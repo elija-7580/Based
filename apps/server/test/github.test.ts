@@ -159,7 +159,9 @@ it("recovers missed webhooks, assigns through MCP and closes on explicit complet
     await vi.waitFor(() => expect(agents.runs()[0]?.data.status).toBe("done"));
     const run = agents.runs()[0]!;
     expect(await call("assign_task", args)).toContain(run.id);
-    expect(await call("get_run", { run_id: run.id })).toContain("Review ready");
+    const receipt = await call("get_run", { run_id: run.id });
+    expect(receipt).toContain("Review ready");
+    expect(receipt).toContain("Trigger: github.issue");
     expect(run.data).toMatchObject({ taskID: id, projectID, instructions: expect.stringContaining("Missed edit") });
     expect(model.requests).toHaveLength(1);
     expect(patches).toHaveLength(0);
@@ -333,4 +335,16 @@ it("distinguishes an interleaved replay from a real second closure by GitHub del
   expect(a.tasks()[0]!.data.state).toBe("question");
   await event("closed", "f", { state: "closed" });
   expect(a.tasks()[0]!.data.state).toBe("done");
+});
+
+it("does not retry an earlier review once the owner requested closure", async () => {
+  const { app, a } = await setup();
+  await deliver(app.url);
+  const id = a.tasks()[0]!.id;
+  const { run } = a.assignIssue(id, { agentID: a.createAgent({ name: "Review" }).id }, "Check");
+  a.updateRun(run.id, { status: "failed", result: "Offline" });
+  expect(a.activity(a.run(run.id)!).retry).toBe(true);
+  a.completeIssue(id, true);
+  expect(a.activity(a.run(run.id)!).blocked).toContain("GitHub");
+  expect(a.retryRun(run.id)?.data.status).toBe("failed");
 });

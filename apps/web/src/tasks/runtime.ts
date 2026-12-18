@@ -73,7 +73,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
-    projectUpdate: (id, markdown) => q({ op: "projectUpdate", id, markdown }),
+    projectUpdate: (id, markdown, runID) => q({ op: "projectUpdate", id, markdown, runID }),
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
   };
@@ -217,7 +217,7 @@ export class TasksRuntime {
     return this.modelEngine(main.model, undefined, 1500);
   }
 
-  private toolHost(): ToolHost {
+  private toolHost(runID?: string): ToolHost {
     this.catalog ??= this.client.chatToolSpecs();
     let specs: ToolCatalog | undefined;
     void this.catalog.then((c) => { specs = c; });
@@ -225,13 +225,14 @@ export class TasksRuntime {
       get specs() { return specs?.specs ?? []; },
       isWrite: (n) => specs?.write.includes(n) ?? true,
       get listed() { return specs?.listed; },
-      call: (name, input) => this.client.chatTool(name, input),
+      recordsWrites: name => !!runID && name !== "remember",
+      call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
     };
   }
 
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     if (this.agentOverride) return this.agentOverride(req);
-    const base = this.toolHost();
+    const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
     // BSD-222: Werkzeuge der MCP-Connections, die für Agenten freigegeben sind (und für den Hauptagenten erlaubt).
     const mcp = mcpRuntime(this.client);

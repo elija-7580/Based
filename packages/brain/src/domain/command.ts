@@ -75,6 +75,7 @@ export type CommandErrorCode =
   | "invalid-assignee"
   | "unknown-agent"
   | "unknown-squad"
+  | "scope"
   | "empty"
   | "conflict"
   | (string & {});

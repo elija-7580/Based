@@ -17,7 +17,8 @@
 // Neustart (frischer Store, frische TaskRowAgents) dasselbe wie davor. Kein neues Feld, kein neuer Record-Typ
 // (docs/data-format.md). Bewusst nicht in index.ts: die öffentlichen Exporte von @based/brain bleiben, wie sie sind.
 import { derivedID, personRef, plainText, type Block, type Database, type WorkspaceStore } from "@based/core";
-import { isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
+import { taskGrant } from "./writeScope.js";
+import { getRecord, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { rowAgents, statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
 import { COMMENT_ASSIGNEE } from "./taskComments.js";
@@ -66,6 +67,7 @@ export type AssignTaskRejection =
   | "invalid-assignee"
   /** Agent oder Squad gibt es (nicht mehr). Die Zeile behält den Wert. */
   | "unknown-agent"
+  | "scope"
   | "unknown-squad";
 
 export type AssignTaskResult =
@@ -77,6 +79,7 @@ export type AssignTaskResult =
   | { status: "rejected"; reason: AssignTaskRejection; message: string };
 
 const MESSAGES: Record<AssignTaskRejection, string> = {
+  scope: "This agent may not write to this database.",
   "read-only": "This workspace is read-only.",
   "not-a-task": "This task no longer exists.",
   untitled: "Give the task a title first.",
@@ -145,6 +148,8 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   }
   const who = resolveAssignee(agents, cmd.assignee, lookup);
   if ("reason" in who) return reject(who.reason);
+  const agent = "agentID" in who.to ? who.to.agentID : getRecord<SquadData>(store, SQUAD_TYPE, who.to.squadID)?.data.leaderID;
+  if (!agent || !taskGrant(store, agent, db)) return reject("scope");
   const value = runAssignee(cmd.source, cmd.assignee);
   const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
   if (dup) return { status: "duplicate", run: dup };

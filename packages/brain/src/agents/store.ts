@@ -1,6 +1,8 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
+import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
+import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
 import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
@@ -54,6 +56,7 @@ export interface AgentSnapshot {
 }
 
 export interface AgentInput {
+  writeScope?: AgentWriteScope;
   name: string;
   role?: string;
   instructions?: string;
@@ -170,6 +173,8 @@ export interface RunPatch {
   requireExpired?: boolean;
   abandonedLease?: RunData["lease"];
   retry?: boolean;
+  writeAttempt?: string;
+  writeTracking?: boolean;
   durationMs?: number;
   modelRef?: string;
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
@@ -288,6 +293,11 @@ export class AgentStore {
   /** Zustandsübergang (wirft TransitionError bei unerlaubten). `understand` legt den Run des Hauptagenten an. */
   apply(id: string, event: TaskEvent): TaskView {
     const t = this.task(id);
+    if (event.type === "retry") {
+      const prior = t.data.runID ? this.run(t.data.runID) : undefined;
+      const blocked = prior ? retryBlock(prior.data, t.data) : taskRetryBlock(t.data);
+      if (blocked) throw new Error(blocked);
+    }
     // A signed issue is still third-party content. Planning and applying changes need separate approval.
     if (t.data.githubIssue && event.type === "planned" && event.next === "executing"
       && event.plan.actions.some((a) => a.type !== "answer" && a.type !== "ask")) {
@@ -345,7 +355,7 @@ export class AgentStore {
       const status: RunData["status"] = next.state === "done" || next.state === "filed" ? "done" : next.state === "failed" ? "failed" : "needsYou";
       this.updateRun(next.runID, { status, ...(next.result ? { result: next.result } : next.error ? { result: next.error } : {}) });
     } else if (next.runID && (event.type === "retry" || next.state === "delegated")) {
-      this.updateRun(next.runID, { status: "running", result: next.result ?? "" });
+      this.updateRun(next.runID, { retry: event.type === "retry", status: "running", result: next.result ?? "" });
     }
     return reviewPrompt ? { ...this.task(id), reviewPrompt } : this.task(id);
   }
@@ -514,6 +524,7 @@ export class AgentStore {
       if (v) d[key] = v;
       else delete d[key];
     };
+    if (input.writeScope !== undefined) d.writeScope = cleanScope(input.writeScope);
     set("role", input.role, AGENT_ROLE_MAX);
     set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
     set("model", input.model, 200);
@@ -739,6 +750,8 @@ export class AgentStore {
       if (patch.model) d.model = patch.model;
       if (patch.modelRef) d.modelRef = patch.modelRef;
       if (patch.durationMs !== undefined) d.durationMs = patch.durationMs;
+      if (patch.writeTracking) d.writeTracking = true;
+      if (patch.writeAttempt) d.writeAttempt = patch.writeAttempt;
       if (patch.retry) {
         d.retryCount = (d.retryCount ?? 0) + 1;
         delete d.durationMs;
@@ -808,10 +821,15 @@ export class AgentStore {
   }
 
   /** Agenten-Graph: einen fehlgeschlagenen oder abgebrochenen Lauf noch einmal einreihen (abhängige Läufe warten wieder). */
+  activity(run: Rec<RunData>) {
+    const task = run.data.taskID ? this.taskView(run.data.taskID)?.data : undefined;
+    return runActivity(run, task, this.nowMs(), this.store, !run.data.planID || this.plan(run.data.planID)?.data.status === "started");
+  }
+
   retryRun(id: string): Rec<RunData> | undefined {
     const r = this.run(id);
     if (!r || (r.data.status !== "failed" && r.data.status !== "cancelled")) return r;
-    if (r.data.planID && this.plan(r.data.planID)?.data.status !== "started") return r;
+    if (r.data.kind === "main" || this.activity(r).blocked) return r;
     return this.updateRun(id, { retry: true, status: "queued", result: "", lease: null, approval: null, resume: null });
   }
 
@@ -1010,9 +1028,15 @@ export class AgentStore {
   }
 
   /** Update des Hauptagenten auf die Projektseite (Seite wird bei Bedarf angelegt). Kein Undo-Schritt. */
-  projectUpdate(projectID: string, markdown: string) {
+  projectUpdate(projectID: string, markdown: string, runID?: string) {
     const p = getRecord<ProjectData>(this.store, PROJECT_TYPE, projectID);
     if (!p) throw new Error("This project no longer exists.");
+    if (runID) {
+      const r = this.run(runID);
+      if (!r || r.data.projectID !== projectID) return;
+      // Preserve automatic project logs for existing projects. Explicit boundaries apply here too.
+      if (writeScope(this.store, r.data.agentID) && (!p.data.pageID || !mayAppend(this.store, r.data.agentID, p.data.pageID))) return;
+    }
     const day = new Date(this.nowMs()).toISOString().slice(0, 10);
     this.store.transact("Project update", (tx) => {
       let page = p.data.pageID && this.store.blocks.get(p.data.pageID) ? p.data.pageID : undefined;

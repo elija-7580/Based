@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { AgentStore, WorkspaceTools, causeOf, fromMs, saveQuickCapture, ScriptedEngine, toMs } from "@based/brain";
+import { scheduleActivity, AgentStore, WorkspaceTools, causeOf, fromMs, saveQuickCapture, ScriptedEngine, toMs } from "@based/brain";
 import { homeModel } from "@based/brain/home";
 import { runNotifications } from "@based/brain/inbox";
 import { changeWorkspaceEvent } from "@based/brain/calendar";
@@ -124,6 +124,7 @@ it.each([true, false])("reports missed meetings and orphaned leases in Home and 
   await after.scheduler.cycle();
   const snapshot = current.snapshot();
   expect(snapshot.runs).toHaveLength(2);
+  expect(scheduleActivity(schedule, current.runs()).missed).toBe(1);
   expect(homeModel({ snapshot, frame: "today", nowMs: now, approvals: [] }).done).toEqual(expect.arrayContaining([
     expect.objectContaining({ runID: run.id, state: "failed", detail: expect.stringContaining("Interrupted") }),
     expect.objectContaining({ state: "failed", detail: expect.stringContaining("Skipped:") }),

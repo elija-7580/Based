@@ -48,7 +48,7 @@ export interface AgentRunBackend {
   /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
   contextPack?(runID: string): Promise<string>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
-  projectUpdate?(projectID: string, markdown: string): Promise<void>;
+  projectUpdate?(projectID: string, markdown: string, runID: string): Promise<void>;
 }
 
 export interface AgentEngineRequest {
@@ -327,6 +327,9 @@ export class AgentRunner {
         },
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
+        beforeWrite: async (call) => {
+          if (!await update({ writeAttempt: call.name })) throw new Error("The run is no longer active.");
+        },
         approve: (call) => new Promise<boolean>((resolve, reject) => {
           if (abort.signal.aborted || this.o.approvals === "deny") return resolve(false);
           if (preApproved && sameCall(preApproved, call)) {
@@ -393,7 +396,7 @@ export class AgentRunner {
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
       const modelRef = selected = engine.modelRef ?? selected;
-      const ready = await update({ chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
+      const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = resume
         ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`
@@ -470,7 +473,7 @@ export class AgentRunner {
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
       const finished = await update({ status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
-      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

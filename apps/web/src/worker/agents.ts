@@ -8,13 +8,14 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
   | ({ op: "finishedSince" } & FinishedQuery)
   | { op: "runBrainSpecs" }
+  | { op: "runWorkspaceTool"; runID: string; name: string; input: JSONValue }
   | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
@@ -68,7 +69,9 @@ export type AgentAction =
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
-  | { op: "retryRun"; id: string }
+  | { op: "runActivity"; id: string }
+  | { op: "scheduleActivity"; id: string }
+  | { op: "retryRun"; id: string; attempt?: number }
   | { op: "followUp"; id: string; text: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
@@ -77,7 +80,7 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
-  | { op: "projectUpdate"; id: string; markdown: string }
+  | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -197,6 +200,11 @@ export class AgentHost {
         const specs = host.specs.filter((spec) => RUN_BRAIN_TOOLS.has(spec.name));
         return { specs, write: specs.filter((spec) => host.isWrite(spec.name)).map((spec) => spec.name) };
       });
+      case "runWorkspaceTool": return this.tools().then((host) => {
+        const lease = s.run(a.runID)?.data.lease;
+        if (!lease || isServerOwner(lease.owner)) return { text: "This tool needs an active local run.", isError: true };
+        return host.callForRun(a.runID, a.name, a.input);
+      });
       case "runBrainTool": return this.memoryTools().then((host) => {
         const run = s.run(a.runID);
         if (!RUN_BRAIN_TOOLS.has(a.name) || !run || run.data.status !== "running" || !run.data.lease
@@ -296,7 +304,30 @@ export class AgentHost {
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
       case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
-      case "retryRun": return this.checked(() => s.retryRun(a.id));
+      case "runActivity": {
+        const run = s.run(a.id);
+        return run && s.activity(run);
+      }
+      case "scheduleActivity": {
+        const schedule = s.schedules().find(item => item.id === a.id);
+        return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : [], Date.now(), run => s.activity(run));
+      }
+      case "retryRun": return this.checked(() => {
+        const run = s.run(a.id);
+        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || run.data.status !== "failed")
+          throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
+        const blocked = s.activity(run).blocked;
+        if (blocked) throw new Error(blocked);
+        if (run.data.kind === "main" && run.data.taskID) {
+          const task = s.task(run.data.taskID);
+          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("Auftrag hat sich geändert.");
+          s.apply(task.id, { type: "retry" });
+          return s.run(run.id);
+        }
+        const result = s.retryRun(a.id);
+        if (result?.data.status === "failed") throw new Error("Dieser Lauf kann nicht neu gestartet werden. Bitte den Plan prüfen.");
+        return result;
+      });
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
@@ -304,7 +335,7 @@ export class AgentHost {
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
-      case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
+      case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();
       case "schedules": return s.schedules();

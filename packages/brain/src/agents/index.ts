@@ -1,4 +1,5 @@
 // Agenten-Kern von Based Next (BSD-195 Aufträge, BSD-196 Plan per Schema, BSD-160 Runs/Projekte/Berechtigungen/Budget).
+export * from "./activity.js";
 export * from "./task.js";
 export * from "./plan.js";
 export * from "./safety.js";
@@ -20,3 +21,4 @@ export * from "./graph.js";
 export * from "./taskComments.js";
 export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";
+export * from "./writeScope.js";

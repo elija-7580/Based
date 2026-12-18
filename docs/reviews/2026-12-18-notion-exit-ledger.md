@@ -8,8 +8,8 @@
 | A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
-| A4 | in Arbeit | automation/capture | – | Aufnahme und Ablage prüfen |
-| A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
+| A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
+| A5 | lokal geprüft, Tagestest offen | automation/agents | #274 | Unabhängige Prüfung und ts-fast |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
 | B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
@@ -79,16 +79,17 @@
 
 - [x] Eigener Basis-PR automation/fixture-time vor A5. Geprüfte Anfrage und getrennte zweite Anfrage unabhängig von der Importdauer testen. Auf 15328a7f einzeln 3,94 s, bei B über fünf Sekunden.
 - [x] Erste Beispielaufnahme auf den heutigen Tag begrenzen, lokal auch 00:00 bis 00:19. Kein Eingriff in echte Aufnahmen. Vorher zeitabhängig, danach dieselben Schritte zu jeder Uhrzeit.
-- [ ] Kein Budget ändern. Tests auf der Basis und nach der Änderung, unabhängige Prüfung und grünes ts-fast.
+- [x] Kein Budget ändern. Tests auf der Basis und nach der Änderung, unabhängige Prüfung und grünes ts-fast.
 - Der erste Testaufbau nutzte eine Zeichenkette als Gerätespeicher. Mit der automatischen Kennung auf 15328a7f drei erwartete Fehler um 00:00, 00:01 und 00:19. Nach Korrektur fünf Fälle grün. Nur der Start der neuesten Beispielaufnahme wird auf den lokalen Tagesbeginn begrenzt. Unveränderte Freigabeprüfungen mit statischen Importen in 117 ms bestanden.
 - D5 Seitenkommentare und D6 Spaltenfolge nach A5, vor B1. Fokus, Tabellenreiter und Drive bleiben im Bereich von B.
+- #273 als ba87e835 auf main. Nach unabhängiger Prüfung die fünf Zeitpunkte auch mit America/New_York und Asia/Kolkata grün. Lokaler Gesamtcheck einschließlich 11 bestandener Calls-Fälle und einem vorgesehenen WebKit-Auslass für die Aufnahme, GitHub ts-fast grün. A5 auf diesen Stand gesetzt, Tagestests laufen auf den unveränderten Archiven weiter.
 
 ## A4 · Ideen
 
-- [ ] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
-- [ ] Lokale Spracherkennung ohne fremden Audiodienst. Transkript an derselben Aufnahme. Sichtbare und änderbare Zielregel je Art, Abo, verknüpftes Original und Ergebnis.
-- [ ] Eingang mit Fortschritt und Ergebnislink an B übergeben. Bisher App suchen → öffnen → aufnehmen → selbst übertragen und ablegen, Ziel Kürzel → Text oder Aufnahme.
-- [ ] Offline, WAV, Neustart, Serverausfall, Wiederholung. Lokaler Server, MCP, Produktivbuild in beiden Browsern, Checkliste, unabhängige Prüfung und ts-fast. Echte Mac-Probe gesondert.
+- [x] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
+- [x] Lokale Spracherkennung ohne fremden Audiodienst. Transkript an derselben Aufnahme. Sichtbare und änderbare Zielregel je Art, Abo, verknüpftes Original und Ergebnis.
+- [x] Eingang mit Fortschritt und Ergebnislink an B übergeben. Bisher App suchen → öffnen → aufnehmen → selbst übertragen und ablegen, Ziel Kürzel → Text oder Aufnahme.
+- [x] Offline, WAV, Neustart, Serverausfall, Wiederholung. Lokaler Server, MCP, Produktivbuild in beiden Browsern, Checkliste, unabhängige Prüfung und ts-fast. Echte Mac-Probe gesondert.
 - Bestandsaufnahme. Das Meeting-Modul enthält bereits eine lokale Whisper-Schnittstelle. Für die automatische Verarbeitung wird dieselbe Warteschlange mit whisper.cpp und Whisper base (beide MIT) genutzt. Kein fremder Audiodienst, kein zweites Audioobjekt. Ein separates Sprachziel schaltet die Verarbeitung ein. Die bisherige Textregel erteilt keine neue Zustimmung. Das neue Fenster nutzt die bestehende, wiederholbare interne Erfassung und den regulären Sync.
 - Die Textregel bleibt unabhängig, ein zusätzliches Sprachziel aktiviert Whisper für WAV. Die Ausarbeitung verlinkt die Originalseite. Fehlt ein Teil des Uploads, wartet die Regel auf das Audio. Bei Modellinstallation wird erneut geprüft. Test mit echtem whisper.cpp v1.8.7, mehrsprachigem Whisper base (SHA-256 aus dem Based-Katalog bestätigt) und Beispiel samples/jfk.wav aus dem Upstream-Repository nach Serverneustart und doppelter Zustellung grün. 17 Bestandstests grün. Erster eigener roter Check war der Typ von stage. Auf e1914221 grün, nach Eingrenzung auf zwei Werte ebenfalls grün. Der lokale Aufbau mit pip schlug wegen eines veralteten Interpreterpfades fehl, python -m pip funktionierte.
 - Das globale Kürzel ⌘⌥⇧I öffnet ein eigenes Seitenfenster mit demselben lokalen Schreiber wie das Hauptfenster. ⌘⌥⇧M für bestehende Sprachnotizen bleibt erhalten. Textentwurf mit fester Kennung, Sprachaufnahme bis fünf Minuten, Kodierung vor Ort. Keine Bestätigung ohne dauerhaften Speicher und Eingangsbeleg. Erste Sichtprobe des Produktivbuilds in Chromium und WebKit erfolgreich. 540 Punkte Breite lösen die Telefonansicht aus. Auf 660 Punkte für die normale Mac-Größe der Bedienelemente geändert.
@@ -97,3 +98,45 @@
 - Unabhängige Prüfung zu a2c86e5e. Bearbeitung erzeugt eine neue Textkennung. Abgeschickte Daten warten vor der Dekodierung in IndexedDB bis zur lokalen Bestätigung. Beim nächsten Start nimmt das Hauptfenster unbestätigte Einträge desselben Geräteknotens wieder auf. Das Ende einer laufenden Aufnahme ohne Stopp bleibt eine Grenze. Die Wahl „Nur fertiger Text“ erläutert die bisherige Verarbeitung vorhandener Transkripte. Änderungen nur am Sprachziel lassen ausstehende Textarbeit bestehen. Vor dem Lesen des WAV prüft der Server das Modell. Das Docker-Modul wurde mit Zertifikatskette des Cloud-Proxys gebaut, nachdem der Abruf aus dem unkonfigurierten Basiscontainer am unbekannten Aussteller gescheitert war. Keine Abschaltung der Prüfung.
 - Rebase auf 9583d2ba nach #264. Im geteilten Tastenregister beide Anhänge erhalten. Keine neuen Anforderungen aus B. Auch im Docker-Container ohne Netzwerk wurde das Beispiel-WAV mit Whisper base verständlich erkannt. Die Auswahlliste im Ideenfenster in Chromium und WebKit hell und dunkel geprüft. Für die bisher wartende Textidee bei Wahl des Sprachziels einen Neustarttest ergänzt.
 - #266. Zweite unabhängige Prüfung auf f27ef570. Entwürfe jetzt pro lokalem Geräteknoten und nur bei passender Kennung bereinigen. Nach Absenden bleibt der Text bis zur Bestätigung unveränderlich. Beim Ändern der Textseite bleibt die unveränderte Sprachregel samt wartenden Aufnahmen erhalten. Ein Regelwechsel erhält die letzte bestätigte Verarbeitungsstufe. Zusätzlicher Browserfall für einen Neustart vor dem Schreiben und nach verlorenem Beleg, ohne erneuten Klick. Gezielte Serverprüfungen zuvor 19/19.
+- #266 als c30ab861 auf main. GitHub ts-fast auf 8ee05e0f grün. Lokaler Gesamtcheck mit vier Browserfällen grün. Typprüfung, Lint und gezielte Tests mit echtem Whisper auf dem letzten Commit erneut grün (19/19). Vorher App öffnen → aufnehmen → selbst transkribieren und ablegen, jetzt ⌘⌥⇧I → Text → Eingabe oder Aufnehmen → Stop. Checkliste: geprüft 96 Aufnahmen der Fensterzustände und Zielauswahl im Produktivbuild, behoben zu schmale Breite und Zwischenspeicherung, offen tatsächliche Mac-Hülle, Tastenkonflikte, Mikrofon und Eingang von B.
+
+## A5 · Agenten
+
+- [ ] Einen echten lokalen Docker-Durchlauf über 24 Stunden mit Skriptmodell und sieben Auslösern belegen. Zu jeder Eingabe genau ein Abschluss, über MCP erreichbar. Zeitraffer gesondert.
+- [x] Gründe und sichere Wiederholung von Aufgaben und Routinen. Externe Wirkungen vor Wiederholung prüfen. Haken für Home und Eingang sowie GitHub-Abschluss mit Zustimmung an B.
+- [x] Datenbankzeile mit Eigenschaften und Beziehungen lesen, Ergebnis in der Seite und nur in erlaubten Eigenschaften, Autor, Schreibgrenzen pro Agent mit sicherer Voreinstellung.
+- [x] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
+- [ ] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
+- Sieben Arten von Eingaben im isolierten Docker-Server vorbereitet. Eigene SQLite-Datei, kein Netzwerk, doppelte Zustellung von Mail, Idee und signiertem GitHub-Ereignis. Nur die getrennte Zuweisung über MCP darf den importierten Auftrag starten. Pilot mit echtem Fünfminutentakt vor dem Tagestest.
+- Typprüfung grün. Der erste Pilot konnte tsx im privaten Archiv ohne Docker-Rechte nicht lesen. Dem Container die lokale Benutzerkennung statt zusätzlicher Rechte geben.
+- Tagestest auf b82e8f2c am 17.12. um 21:03:09 MEZ gestartet. Erste Welle um 21:04:10 mit sechs Eingaben, sechs Modellaufrufen, sechs über MCP belegten Abschlüssen und null ausgehenden Mails. Dieser Stand prüft den bestehenden Scheduler. Die neuen Schutzregeln folgen mit eigenen Tests.
+- Pilot in 301,075 Sekunden fertig, sieben von sieben Abschlüssen mit je einem Modellaufruf und MCP-Abruf, null Versand. Kein Ersatz für den Tagestest. Neuer Schutz vor doppelten Werkzeugaufrufen, Abbruch nach externer Wirkung mit verlorenem Beleg und Neustart geprüft. Vor dem Schreiben wird der Name vermerkt, ein unklarer Ausgang sperrt die Wiederholung. Reiner Anbieterfehler wiederholbar. Kalender-, Zeilen- und Fehlerbelege über MCP sowie Worker für B. 38 bestehende und drei neue Serverfälle sowie Typprüfung für Brain, Server und Web grün. Kein Zugriff auf echte Issues.
+- Schreibgrenzen als exakte Seiten- und Datenbankkennungen, auch bei Entzug nach Zuweisung geprüft. Zusätzliche Datenbanken nur per Freigabe und Personenspalte. Verknüpfte Zeilen gehen mit Titel und ID in den Auftrag. Antworten, ggf. ein freies Textfeld und der Tracker-Status tragen den Autor. Gezielte Tests 86 im Kern, 45 auf dem Server sowie nach Einbeziehung von Mail und Ideen weitere 44, teilweise überlappend. Typprüfung aller drei Pakete grün. Bearbeitungsrechte für Agenten an B übergeben.
+- A5 im Produktivbuild Chromium und WebKit mit lokalem Server 2/2. Verknüpfte Zeile vor dem Öffnen der App erledigt, fehlerhafte Routine über den bestehenden Knopf in der Laufansicht wiederholt und denselben Beleg per MCP und in der App gelesen. Wiederholung nach möglicher Wirkung im Worker abgewiesen. Neue Knöpfe direkt auf Home und im Eingang und die GitHub-Auswahl gehören zu B. #267 von B ist parallel offen. Kein neues Layout in A5.
+- Erste unabhängige Prüfung zu 6fcc6643. Lokale Kalenderregeln bekommen keine falschen Based-Termine. Hauptaufträge und bereits abgeschlossene GitHub-Aufträge sowie gestoppte Pläne prüfen denselben Wiederholungsschutz. Rechteentzug ohne Zustellung verlinkt den Lauf. Bei verweigerter lokaler Aktion oder Vorschau wird kein Schreibversuch vorgetäuscht. Fehler- und Erfolgsblöcke hatten bereits getrennte Kennungen. Neues Beispiel prüft zusätzlich das Ergebnisfeld nach dem Neuversuch. GitHub-Probe verwendet den vorhandenen Test für zwei gleichzeitige Bestätigungen mit genau einem PATCH. Verpasster Kalendertermin im Verlauf geprüft. 26 Serverfälle grün.
+- Erster eigener roter Gesamtcheck A5. Projektbudget stoppte eine bereits vorab genehmigte Anfrage noch vor dem ersten Modellaufruf. Die neue Sperre behandelte das erstmals angelegte Protokoll als Altbestand. Auf c30ab861 alle 1351 aktiven Brain-Tests grün. Jetzt zählt das Vorhandensein eines vorherigen Chats. 56 gezielte Tests einschließlich unverändertem Projektbudget grün. Nächster Schritt ist der erneute Gesamtcheck. D1 bleibt erledigt.
+- Zweiter Tagestest am 17.12. um 21:20:07 MEZ mit allen neuen Schutzregeln aus 8cd698e2 gestartet. Ein separates, unveränderliches Archiv pro Container. Kein Netzwerk, pro Test eigener Dienst auf Loopback und eigener Speicher. Auch hier sechs von sechs Ereignissen in der ersten Minute über MCP abrufbar. Beide Durchgänge werden getrennt gezählt. Erwarteter Abschluss am 18.12. ab 21:20 MEZ.
+- Lokaler Gesamtcheck auf 8cd698e2 grün mit Standardformat, Eigenschafts-Records und verzögertem Laden. 36 Smoke-, 10 Beta- und 2 zusätzliche Browserfälle. Keine Testfotos eingecheckt. Branch an GitHub übertragen. Noch ausstehend sind die zwei realen Zeitmessungen, die erneute Prüfung und der Merge-Check.
+- Nach #267 auf f506f04b die D3-Anfrage in der Automationsübergabe beantwortet. Home hat bereits einen eigenen Wiederholungsknopf. Der bestehende Knopf nutzt den gemeinsamen Worker. Für die Anzeige des Sperrgrunds und die GitHub-Bestätigung stehen die genauen Voraussetzungen, der zuständige Auftrag und die Rückgabewerte bei B. Keine neue Anforderung an den Datenbankkern.
+- Um 22:50 MEZ den Fortbestand nach der Erneuerung der Cloud-Sitzung kontrolliert. Beide Container laufen seit dem ursprünglichen Start. Nur die Überwachung der Protokolle musste wieder verbunden werden.
+
+- Nach Rebase auf ba87e835 lokaler Gesamtcheck grün. Alle 38 zusätzlichen Browserfälle aus agent-activity, idea-window, area-work, mail-routine, mcp-rights, server-model, chatgpt und claude-plan bestanden, je 19 in Chromium und WebKit. Task B hat jetzt die Chat-Hilfe, den Ideenstatus, die getrennten Links zu Original und Ablage sowie die Triage-Vorlage eingebunden. Die Tests von B verwenden dafür Beispieldaten. Keine Unterschiede in Dienst und Scheduler zum laufenden 8cd698e2.
+
+### Stündliche Prüfung im isolierten Docker-Dienst
+
+Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In beiden Containern wird stündlich für jede Eingabe genau ein Lauf, ein Modellaufruf und ein Abruf über MCP geprüft. Die nächste Ereignisgruppe ist in der Tabelle noch nicht mitgezählt.
+
+| Stunde | b82e8f2c | 8cd698e2 | Mailversand |
+|---|---|---|---|
+| 1 | 7 | 7 | 0 |
+| 2 | 14 | 14 | 0 |
+| 3 | 21 | 21 | 0 |
+| 4 | 28 | 28 | 0 |
+| 5 | 35 | 35 | 0 |
+| 6 | 42 | 42 | 0 |
+| 7 | 49 | 49 | 0 |
+| 8 | 56 | 56 | 0 |
+
+- Zwischenstand 18.12. um 05:52 MEZ für beide isolierten Docker-Server. Je 62 Eingaben, 62 abgeschlossene Läufe, 62 Modellaufrufe, 62 MCP-Belege, keine ausgehende Mail. Acht volle Stunden und je sechs Ereignisse der neunten Stunde. Danach meldet die Cloud den Rechner als gestoppt (409 environment_offline). Die 24 Stunden und der abschließende Abruf aller 168 Läufe pro Stand sind offen. Keine Hochrechnung. Die letzte lokal grüne Fassung 8344789c liegt auf GitHub. Ab hier über die GitHub-Verbindung protokolliert, der lokale Graph ist beim Ausfall unerreichbar.
+- #274. GitHub ts-fast grün, in der Browsermatrix scheiterte morning.spec.ts beim Wiederöffnen der Antwort in beiden Browsern. Derselbe Stand ohne A5 war im Lauf 50224557222 vollständig grün. Zweiter eigener roter Check. Home öffnet bei gesetzter Laufkennung die Laufansicht. Deshalb erhält nur die fehlgeschlagene Hauptaufgabe die zusätzliche Kennung. Der WebKit-Fokusverlust nach Escape in crawl.spec.ts ist auf der unveränderten Basis von B belegt. Cloud-Neustart nach 30 Minuten mit Zeitüberschreitung abgebrochen.
+- Unabhängige Prüfung von #274. Lokale Speicherwerkzeuge verwenden denselben Schreibnachweis wie auf dem Server. Die Routine im Worker prüft den Plan und den aktuellen Auftrag. Ohne angezeigte Versuchszahl gilt nur Versuch null und nur der fehlgeschlagene Zustand. Ab dem zweiten Versuch muss die Ansicht die Versionsnummer übergeben. Für B weiterhin offen. Der Tagestest prüft jetzt zusätzlich vor der ausdrücklichen Zuweisung, dass noch kein Lauf oder Modellaufruf vom GitHub-Ereignis kam, und danach den richtigen Agenten. Dieser Zusatz ist im abgebrochenen Tagestest noch nicht enthalten.

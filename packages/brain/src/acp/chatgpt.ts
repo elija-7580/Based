@@ -11,7 +11,7 @@ import { AbortError } from "../messages.js";
 import type { ComputeLevel } from "../routing.js";
 import type { AgentDefinition } from "./agents.js";
 import { handoffTranscript } from "./engine.js";
-import type { InboxItem } from "./inbox.js";
+import { READ_ONLY_KINDS, type InboxItem } from "./inbox.js";
 import type { CodingSessionState, CodingSessionView } from "./sessions.js";
 
 /** Wie die Codex-CLI angemeldet ist. `apiKey` zählt nicht als ChatGPT-Login (Based will das Abo nutzen). */
@@ -181,7 +181,7 @@ export class CodexChatEngine implements ChatEngine {
     const status: PlanStatus = this.o.plan ? await this.o.plan.status() : await b.chatgpt();
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
-    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.mode), effort: this.o.level, purpose: "chat" });
+    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, purpose: "chat" });
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
@@ -260,7 +260,9 @@ export class CodexChatEngine implements ChatEngine {
         if (handled.has(item.id) || item.sessionId !== acp) continue;
         handled.add(item.id);
         const approve = this.o.policy?.approve;
-        const ok = approve ? await approve({ id: item.toolCallId, name: item.title, arguments: { kind: item.kind, ...(item.argument ? { argument: item.argument } : {}), detail: item.detail } }) : false;
+        const call = { id: item.toolCallId, name: item.title, arguments: { kind: item.kind, ...(item.argument ? { argument: item.argument } : {}), detail: item.detail } };
+        const ok = approve ? await approve(call) : false;
+        if (ok && !READ_ONLY_KINDS.has(item.kind)) await this.o.policy?.beforeWrite?.({ ...call, name: "CLI " + item.kind });
         if (signal.aborted) return;
         await b.answer(item.id, optionFor(item, ok)).catch(() => undefined);
       }

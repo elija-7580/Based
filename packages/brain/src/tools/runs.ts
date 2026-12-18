@@ -43,6 +43,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   const r = getRecord<RunData>(store, RUN_TYPE, id);
   if (!r) throw new ToolError(`No run with id ${id}`);
   const d = r.data;
+  const info = new AgentStore(store).activity(r);
   const out = [line(r)];
   out.push(`Kind: ${d.kind}`, `Agent: ${d.agentID}`, `Started: ${iso(d.startedAt) ?? "?"}`);
   if (d.endedAt !== undefined) out.push(`Ended: ${iso(d.endedAt)}`);
@@ -65,7 +66,11 @@ export function getRunText(store: WorkspaceStore, id: string): string {
     if (via === "comment" && store.blocks.has(block)) out.push(`Result comment: ${block}`);
     else if (store.blocks.get(block)?.parent === "b:" + d.taskRowID) out.push(`Result block: ${block}`);
   }
-  if (d.model) out.push(`Model: ${d.model}`);
+  if (!d.scheduleID && !d.captureIdea && !d.taskRowID) out.push("Trigger: " + info.trigger);
+  out.push("Model: " + (d.model || d.modelRef || "not recorded"));
+  if (d.endedAt === undefined) out.push("Duration: " + info.durationMs + " ms");
+  out.push("Result link: " + (info.target.type === "page" ? PAGE_URI + info.target.id : "get_run " + r.id));
+  if (info.reason && info.blocked) out.push("Retry blocked: " + info.blocked);
   if (d.modelRef) out.push(`Model reference: ${d.modelRef}`);
   out.push(`Usage: ${d.usage.inputTokens} in / ${d.usage.outputTokens} out tokens · ${eur(d.costEUR)}${d.budgetEUR !== undefined ? ` of ${eur(d.budgetEUR)}` : ""}`);
   if (d.parentID) out.push(`Parent run: ${d.parentID}`);
@@ -81,9 +86,15 @@ export function getRunText(store: WorkspaceStore, id: string): string {
 
 /** Was auf den Nutzer wartet: Läufe mit „Needs you“. */
 export function inboxText(store: WorkspaceStore): string {
-  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou" || (r.data.kind === "schedule" && (r.data.status === "failed" || (r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))))).sort((a, b) => a.data.startedAt - b.data.startedAt);
+  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou" ||
+    (r.data.status === "failed" && ["main", "subagent", "schedule"].includes(r.data.kind)) ||
+    (r.data.kind === "schedule" && r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))).sort((a, b) => a.data.startedAt - b.data.startedAt);
   if (waiting.length === 0) return "Nothing needs you right now.";
-  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => `${line(r)}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`)].join("\n");
+  const agents = new AgentStore(store);
+  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => {
+    const blocked = r.data.status === "failed" ? agents.activity(r).blocked : undefined;
+    return `${line(r)}${blocked ? " · " + blocked : ""}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`;
+  })].join("\n");
 }
 
 /**
