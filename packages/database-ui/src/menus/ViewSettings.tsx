@@ -25,6 +25,25 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 function PropertiesSection({ view }: { view: DatabaseView }) {
   const { store, db } = useDB();
   const visible = visiblePropertyIDs(view, db);
+  // The task table can present the default assignee column earlier. Save that order only
+  // when the user actually changes columns, together with the change in a single undo step.
+  const columns = view.properties;
+  const adapted = columns && store.views.get(view.id)?.properties?.some((p, i) => columns[i]?.id !== p.id);
+  const move = (id: string, to: number) => {
+    if (!adapted) return movePropertyInView(store, view.id, id, to);
+    updateView(store, view.id, next => {
+      const items = columns.slice();
+      const [item] = items.splice(items.findIndex(p => p.id === id), 1);
+      items.splice(to, 0, item!);
+      next.properties = items;
+    }, "Move property");
+  };
+  const toggle = (id: string, on: boolean) => {
+    if (!adapted) return setPropertyVisible(store, view.id, id, on);
+    updateView(store, view.id, next => {
+      next.properties = columns.map(p => p.id === id ? { ...p, visible: on } : p);
+    }, on ? "Show property" : "Hide property");
+  };
   const ordered = [...visible.flatMap((id) => db.properties.find((p) => p.id === id) ?? []), ...db.properties.filter((p) => !visible.includes(p.id))];
   return (
     <section className="dbui-config-section" aria-label="Properties">
@@ -39,10 +58,10 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
           <div key={p.id} className="dbui-prop-line">
             <span className="dbui-menu-label">{p.name}</span>
             <span className="dbui-hint">{PROPERTY_TYPE_LABELS[p.type] ?? p.type}</span>
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} up`} disabled={i <= 0} onClick={() => movePropertyInView(store, view.id, p.id, Math.max(0, i - 1))}><Icon name="arrowUp" size={12} /></button>}
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} down`} disabled={i >= visible.length - 1} onClick={() => movePropertyInView(store, view.id, p.id, i + 1)}><Icon name="arrowDown" size={12} /></button>}
+            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} up`} disabled={i <= 0} onClick={() => move(p.id, Math.max(0, i - 1))}><Icon name="arrowUp" size={12} /></button>}
+            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} down`} disabled={i >= visible.length - 1} onClick={() => move(p.id, i + 1)}><Icon name="arrowDown" size={12} /></button>}
             <button type="button" className="dbui-icon-btn" aria-label={`${on ? "Hide" : "Show"} ${p.name}`} aria-pressed={on} disabled={p.type === "title"}
-              onClick={() => setPropertyVisible(store, view.id, p.id, !on)}><Icon name={on ? "eye" : "eyeOff"} size={14} /></button>
+              onClick={() => toggle(p.id, !on)}><Icon name={on ? "eye" : "eyeOff"} size={14} /></button>
           </div>
         );
       })}

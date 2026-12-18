@@ -248,11 +248,29 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agent-overview-head, .agent-lane h3 { display: flex; align-items: center; gap: var(--space-2); }
 .agent-overview-head { justify-content: space-between; }
 .agent-overview :is(h2,h3) { margin: 0; }
-.agent-overview > h2 { margin-top: var(--space-4); }
-.agent-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
-.agent-lane { border-radius: var(--radius-xl); padding: var(--space-3); background: var(--surface-soft); }
-.agent-lane h3 .t-meta { margin-inline-start: auto; }
-.agent-live-run { gap: var(--space-1); background: var(--bg); box-shadow: var(--shadow-control); border-radius: var(--radius-lg); padding: var(--space-3); color: var(--ink); text-decoration: none; font-size: var(--type-ui-size); }
+.agent-live { display: grid; gap: var(--space-2); }
+.agent-lane { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); align-items: baseline; }
+.agent-lane > :not(h3) { grid-column: 2; }
+.agent-live-run { gap: var(--space-1); padding-block: var(--space-1); color: var(--ink); text-decoration: none; font-size: var(--type-ui-size); }
+.agent-live-run > button { justify-self: start; }
+.agent-last { display: flex; align-items: center; gap: var(--space-2); }
+.agent-last > button { flex: none; }
+@container team-rows (width > 48rem) {
+  .based-row[data-last] .based-row-desc { display: flex; align-items: center; gap: var(--space-2); }
+  .based-row[data-last] .agent-last { flex: 1 1 60%; min-width: var(--space-8); }
+  .based-row[data-last] [data-testid="team-agent-now"] { flex: 1 1 40%; }
+}
+@container team-rows (max-width: 48rem) {
+  .based-row[data-last] .based-row-line { flex-wrap: wrap; row-gap: 0; }
+  .based-row[data-last] .based-row-desc { order: 1; flex: 0 0 100%; }
+  .based-row[data-last] .based-row-end { margin-inline-start: auto; }
+}
+.agent-last .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-testid="team-agents"] .based-row-desc:has(.agent-last) { overflow: visible; }
+[data-testid="team-agents"] .based-row-desc:has(.agent-last) [data-testid="team-agent-now"] {
+  display: block; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-overview + .team-rows { margin-top: calc(-1 * var(--space-4)); }
 a.agent-live-run:hover { background: var(--selected); }
 .agent-live-run > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agent-lane[data-status="needsYou"] .agent-live-run .t-meta { color: var(--danger); }

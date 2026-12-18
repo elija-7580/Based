@@ -151,6 +151,10 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
         ) : (
           <>
             <BasedField label="Name" value={form.name} onChange={(v) => set({ name: v })} placeholder="Morning briefing" autoFocus={!preset && !id} required {...err("name")} onEnter={save} />
+            {!id && !preset && !form.prompt ? <BasedButton label="Prepare mail triage" variant="ghost" onClick={() => set({
+              start: MAIL_EVENT, name: form.name || "Mail triage",
+              prompt: "[mail:triage] Fasse die Mail zusammen, lege eine Aufgabe an und bereite eine Antwort vor.",
+            })} /> : null}
             <div className="routine-pickers" data-testid="routine-start">
               <BasedPicker label="Starts" options={startOptions} value={form.start} onChange={(v) => set({ start: v as StartKind })} testID="routine-starts" />
               {rowEvent ? <BasedPicker label="Database" options={databaseOptions} value={form.databaseID} onChange={(v) => set({ databaseID: v, propertyID: ANY, equals: "" })} defaultValue={ANY} testID="routine-database" /> : null}
@@ -182,6 +186,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             ) : null}
             {form.start === MAIL_EVENT ? (
               <>
+                {form.prompt.trim().startsWith("[mail:triage]") ? <p className="t-desc routine-text">Requires a server subscription and an agent with mail_read, mail_draft and add_row. Review drafts in Mail → Review replies. Nothing is sent automatically.</p> : null}
                 <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Optional. Name or address of the sender" onEnter={save} />
                 <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the subject has this text" hint="Mail arrives on your server, so this routine runs there." onEnter={save} />
                 {mailAccounts === 0 ? (

@@ -19,6 +19,7 @@ export interface AgentRow {
   /** Zweite Zeile: Rolle, sonst ein Hinweis. */
   detail: string;
   model?: string;
+  last?: { runID: string; summary: string };
   main: boolean;
   /** Läufe, die warten oder laufen. */
   open: number;
@@ -102,7 +103,23 @@ export function mainActivity(snap: AgentSnapshot) {
 }
 
 export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
-  const live = (id: string) => ({ ...presenceOf(snap.runs, id), ...sparkOf(snap.runs, id, nowMs) });
+  const latest = new Map<string, Rec<RunData>>();
+  const finishedAt = (r: RunData) => toMs(r.endedAt ?? r.startedAt);
+  for (const run of snap.runs) {
+    const r = run.data;
+    if ((!isWork(run) && r.kind !== "main") || r.loopGuard || !isRunFinished(r.status)) continue;
+    const id = ownerOf(run);
+    const previous = latest.get(id);
+    if (!previous || finishedAt(previous.data) < finishedAt(r)) latest.set(id, run);
+  }
+  const live = (id: string) => {
+    const run = latest.get(id);
+    const status = { ...presenceOf(snap.runs, id), ...sparkOf(snap.runs, id, nowMs) };
+    if (!run) return status;
+    const r = run.data;
+    const summary = [statusLabel(r.status), r.model || "Model unknown", r.result || r.title || run.name].join(" · ");
+    return { ...status, last: { runID: run.id, summary } };
+  };
   const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
   const { tasks: pending, runs: mainRuns } = mainActivity(snap);
   main.open += pending.length + mainRuns.length;

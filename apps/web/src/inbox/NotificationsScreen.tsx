@@ -6,12 +6,13 @@
 // gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
-import { CaptureTranscript } from "./CaptureTranscript.js";
+import { ideaProgress } from "../capture/filing.js";
+import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
 import { CaptureDialog } from "./CaptureDialog.js";
@@ -58,7 +59,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const sideShown = useAreaSidebarShown();
 
   // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== root)) return;
     (listRef.current ?? root).focus({ preventScroll: true });
@@ -71,6 +72,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   }, [state.ready, snap === undefined, client]);
 
   const notifications = snap?.notifications ?? [];
+  const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
   const all = useMemo(() => inboxRows(notifications, type === ALL ? {} : { categories: [type as InboxCategory] }), [notifications, type]);
   const rows = useMemo(() => (status === "unread" ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, status, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
@@ -78,6 +80,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+  const currentCapture = current && captures.get(current.head.id)?.data;
+  // Marking a notification read updates the record, not the attempt. The server
+  // reuses the run ID across retries but stamps each completion separately.
+  const failedRun = currentCapture?.captureIdea?.status === "failed" ? currentCapture.captureIdea.runID : undefined;
+  const failedAt = failedRun ? snap?.runs.find(r => r.id === failedRun)?.data.endedAt : undefined;
 
   // Vorschau = gelesen (die ganze Zeile).
   useEffect(() => {
@@ -91,6 +98,9 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   }, [selected]);
 
   const open = useCallback((row: InboxRow) => {
+    const capture = captures.get(row.head.id)?.data;
+    const page = capture && ideaProgress(capture).pageID;
+    if (page) return onNavigate({ name: "page", id: page });
     const target = row.head.target;
     if (row.head.kind === "needsYou" && target?.type === "run" && snap?.runs.some(r => r.id === target.id && r.data.kind === "request")) {
       onNavigate({ name: "notifications", request: target.id });
@@ -98,7 +108,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     }
     const route = targetRoute(target);
     if (route) onNavigate(route);
-  }, [onNavigate, snap]);
+  }, [onNavigate, snap, captures]);
 
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
@@ -134,7 +144,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
-    if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    if (e.defaultPrevented || !e.currentTarget.contains(el) || el.closest("input, textarea, [contenteditable=true], dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
+    if (e.key === "q" && writable && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setCapture({});
+      return;
+    }
     if (status !== "suggestions" && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === "x" && !e.metaKey && !e.ctrlKey && selected) {
@@ -224,7 +239,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               </div>
             ) : null}
         <div className="actions">
-          {writable ? <BasedButton label="Capture" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
+          {writable ? <BasedButton label="Capture" ariaLabel="Capture" keys="Q" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
           {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
@@ -233,7 +248,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
         </div>
       </header>
-      {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
+      {capture ? <CaptureDialog quick client={client} initial={capture} onClose={(page) => {
         setCapture(undefined);
         if (page) { setType(ALL); setStatus("all"); setSelected("page:" + page); }
       }} /> : null}
@@ -255,13 +270,16 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
-                <Row key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
+                <Row capture={captures.get(line.row.head.id)?.data} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
                   onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
                   onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} data={writable ? notifications.find((n) => n.id === current.head.id)?.data : undefined} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
+              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+                const route = targetRoute(current.head.target);
+                if (route) onNavigate(route);
+              }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
                 <div className="inbox-empty">
                   <strong>No notification selected</strong>
                   <p className="t-desc">Pick a notification to see it here.</p>
@@ -282,13 +300,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   );
 }
 
-function Row({ row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
+function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { capture: NotificationData | undefined; row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
   const h = row.head;
   const more = row.items.length - 1;
+  const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
   const sub = [h.subject, h.body].filter(Boolean).join(" · ");
   // Dichtes Zeilenmuster (14.12.2026): eine Zeile wie Home; Betreff und Text dahinter, ganz in der Vorschau.
   return (
-    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={rowSummary(row)} className="inbox-row" title={h.title}
+    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" title={h.title}
       icon={<Icon name={categoryIcon(h.category)} size={16} />} unread={row.unseen} description={sub || undefined} meta={shortAge(row.atMs, now)}
       data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
       extra={more > 0 ? (
@@ -306,8 +325,10 @@ function Row({ row, now, selected, picked, expanded, onSelect, onOpen, onDone, o
   );
 }
 
-function Preview({ row, client, data, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; data: NotificationData | undefined; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, capture, revision, writable, onOriginal, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
+  const data = writable ? capture : undefined;
+  const filed = capture && ideaProgress(capture).pageID;
   const canOpen = targetRoute(h.target) !== undefined;
   return (
     <article className="inbox-detail" data-testid="notifications-detail">
@@ -318,9 +339,11 @@ function Preview({ row, client, data, onSetup, onBack, onOpen, onDone }: { onSet
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
-      <VoiceStatus data={data} />
+      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
+      <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
-        {canOpen ? <BasedButton label={targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
+        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
+        {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />
         ) : null}

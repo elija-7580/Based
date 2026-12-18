@@ -4,7 +4,7 @@ import type { AutofillWriter } from "./logic/autofill.js";
 import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  deleteView, duplicateView, renameView,
+  deleteView, duplicateView, renameView, WORKSPACE_TASKS_DATABASE_ID,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
@@ -264,7 +264,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
     const opts = (gp.options ?? []).map((o) => ({ id: o.id, title: o.name }));
     return ["select", "status", "multiSelect"].includes(gp.type) ? [{ id: "", title: `No ${gp.name}` }, ...opts] : (result.groups ?? []).map((g) => ({ id: g.id, title: g.title }));
   }, [gp, result.groups]);
-  const live = store.views.get(view.id) ?? view;
+  const live = noun?.[0] === "task" ? view : store.views.get(view.id) ?? view;
   const showsRows = view.type !== "dashboard";
   const isForm = view.type === "form";
   useImperativeHandle(createRowRef, () => () => {
@@ -405,6 +405,13 @@ function AutoFill() {
 /** `onOpenPage` der Shell (im Kontext steckt die Variante, die Zeilen als Peek öffnet). */
 const OuterOpenPage = createContext<((rowID: string) => void) | undefined>(undefined);
 
+// A synchronized edit can intentionally put Assignee back in the sixth
+// position. Only the unmodified factory view can override a remote order.
+export function taskLayoutSource(view: Pick<View, "updatedAt" | "name" | "stamp">, created: number, node: string) {
+  if (view.updatedAt === created && view.name === "All tasks") return "factory";
+  return view.stamp?.node === node ? "local" : "remote";
+}
+
 function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun }: { historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
@@ -416,7 +423,41 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [back] = useState(() => !inline && historyEntry ? visits.get(historyEntry) : undefined);
   const [selected, setSelected] = useState(viewID ?? back?.view);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
-  const active = views.find((v) => v.id === selected) ?? views[0];
+  const selectedView = views.find((v) => v.id === selected) ?? views[0];
+  // Remember the desktop layout across renames and filters without rewriting the shared view
+  // on load. The first explicit column change saves the real order and retires the preference.
+  const taskKey = noun?.[0] === "task" && db.id === WORKSPACE_TASKS_DATABASE_ID && selectedView?.type === "table"
+    && !globalThis.matchMedia?.("(hover: none)")?.matches ? `based.taskLayout.${selectedView.id}.${selectedView.createdAt}` : undefined;
+  // Undo restores the stored properties (assignee last). Remember where the
+  // displayed factory layout ended so undoing the first move also restores it.
+  const layoutStep = useRef<{ key: string; before: number | undefined } | undefined>(undefined);
+  const source = taskKey && selectedView ? taskLayoutSource(selectedView, db.updatedAt, store.clock.node) : undefined;
+  const taskTable = useMemo(() => {
+    if (!taskKey || !selectedView || source === "remote") return false;
+    if (source === "factory") return true;
+    if (layoutStep.current?.key === taskKey && layoutStep.current.before === store.lastUndoStep) return true;
+    try { return localStorage.getItem(taskKey) === "assignee"; } catch { return false; }
+  }, [taskKey, selectedView, source, store]);
+  // Only adapt the original six columns. Both the view settings and the grid must see the same order.
+  const active = useMemo(() => {
+    const columns = selectedView?.properties;
+    if (!taskTable || !columns) return selectedView;
+    const defaults = ["title", "status", "select", "date", "select", "person"];
+    if (columns.filter(c => c.visible).length !== defaults.length ||
+      !defaults.every((type, i) => columns[i]?.visible && columns[i]?.id === db.properties[i]?.id && db.properties[i]?.type === type)) return selectedView;
+    const properties = columns.slice();
+    properties.splice(2, 0, ...properties.splice(5, 1));
+    return { ...selectedView, properties };
+  }, [selectedView, taskTable, db]);
+  useLayoutEffect(() => {
+    if (!taskKey || (!taskTable && source !== "remote")) return;
+    if (source === "remote") layoutStep.current = undefined;
+    if (active !== selectedView) layoutStep.current = { key: taskKey, before: store.lastUndoStep };
+    try {
+      if (active !== selectedView) localStorage.setItem(taskKey, "assignee");
+      else localStorage.removeItem(taskKey);
+    } catch { /* Without storage, keep the saved workspace order on the next view change. */ }
+  }, [active, selectedView, taskKey, taskTable, source, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);

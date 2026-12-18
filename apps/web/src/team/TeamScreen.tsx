@@ -156,11 +156,20 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>}
           <ul className="team-rows" aria-label="Agents" data-testid="team-agents">
             {/* Dichtes Zeilenmuster (BasedListRow, 14.12.2026): eine Zeile je Agent, Aktionen stehen rechts. */}
-            {agents.map((a) => (
+            {agents.map((a) => {
+              const last = a.last ? <span className="agent-last">
+                  <BasedButton label="Last run" variant="ghost" ariaLabel={`Last run of ${a.name}`} onClick={() => onNavigate({ name: "agent", id: a.last!.runID })} />
+                  <span className="t-desc" title={[a.detail, a.model, a.last.summary].filter(Boolean).join(" · ")}>{a.last.summary}</span>
+                </span> : null;
+              const showLast = a.presence === "idle" && !!last;
+              return (
               <BasedListRow key={a.id} as="li" ariaLabel={a.name} title={a.name} {...(target === a.id ? { tabIndex: -1 } : {})}
-                data={{ presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
+                data={{ last: a.last ? "" : undefined, presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
                 icon={<span className="team-avatar"><Icon name="agent" size={16} /><PresenceDot presence={a.presence} /></span>}
-                description={<span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
+                description={<>
+                  {!showLast && <span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
+                  {last}
+                </>}
                 extra={<><Spark a={a} />{open(a.open)}</>} actionsShown="always" actions={<>
                   {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
                   {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}
@@ -170,7 +179,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
                     ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
                     : <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${a.name}`} onClick={() => setEditing({ kind: "agent", id: a.id })} />}
                 </>} />
-            ))}
+              );
+            })}
           </ul>
           </>
         ) : tab === "memory" ? (
@@ -233,7 +243,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           : tab === "routines"
           // Codex-Review F12: Routinen-Zeilen haben Run now und Pause/Resume, kein Assign task
           ? <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "R", label: "run now" }, { keys: "P", label: "pause or resume" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />
-          : <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
+          : <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && agents.some(a => a.now || a.last) ? [{ keys: "W", label: "watch or last run" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}

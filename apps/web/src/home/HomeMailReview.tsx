@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { BasedLinkRow } from "@based/ui/astryx";
+import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { mailStore } from "../mail/store.js";
 import { commandVisible } from "../shell/beta.js";
@@ -25,4 +25,21 @@ export function useHomeMail(client: StoreClient, ready: boolean, showLink: boole
     </Suspense>}
   </>;
   return { count, action, review };
+}
+
+// Use the run's account, even if a different one was last selected in Mail.
+export function RunReplies({ client, accountID, mail }: { client: StoreClient; accountID: string | undefined; mail: () => void }) {
+  const store = mailStore();
+  const [open, setOpen] = useState(false);
+  useEffect(() => store.watchReviews(), [store]);
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  if (!accountID || !state.accounts.some(a => a.id === accountID)) {
+    return <BasedButton label="Open Mail" onClick={mail} />;
+  }
+  return <>
+    <BasedButton label="Review account replies" onClick={() => setOpen(true)} />
+    {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
+      <Dialog store={store} client={client} initialAccount={accountID} onClose={() => setOpen(false)} />
+    </Suspense>}
+  </>;
 }

@@ -12,11 +12,11 @@ export function voiceReceipt(snapshot: ShellState["agents"], pageID: string) {
       && derivedID("capture-page-v1", source, data.captureID!) === pageID))?.data;
 }
 
-export function VoiceStatus({ data }: { data: NotificationData | undefined }) {
+export function VoiceStatus({ data, withProgress }: { data: NotificationData | undefined; withProgress?: boolean }) {
   if (data?.kind !== "capture" || !data.captureFile?.mime?.startsWith("audio/")) return null;
   const receipt = data.captureFiling;
   return <span className="t-desc voice-status" role="status" data-testid="voice-status">
-    Waiting for filing
+    {withProgress ? "Recording" : "Waiting for filing"}
     {receipt?.status === "failed" ? " · File copy failed" + (receipt.reason ? " · " + receipt.reason : "")
       : receipt?.status === "copied" ? " · File copied · " + receipt.folder + " / " + receipt.filename
       : null}
