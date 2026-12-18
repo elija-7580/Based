@@ -405,6 +405,13 @@ function AutoFill() {
 /** `onOpenPage` der Shell (im Kontext steckt die Variante, die Zeilen als Peek öffnet). */
 const OuterOpenPage = createContext<((rowID: string) => void) | undefined>(undefined);
 
+// A synchronized edit can intentionally put Assignee back in the sixth
+// position. Only the unmodified factory view can override a remote order.
+export function taskLayoutSource(view: Pick<View, "updatedAt" | "name" | "stamp">, created: number, node: string) {
+  if (view.updatedAt === created && view.name === "All tasks") return "factory";
+  return view.stamp?.node === node ? "local" : "remote";
+}
+
 function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun }: { historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
@@ -424,12 +431,13 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   // Undo restores the stored properties (assignee last). Remember where the
   // displayed factory layout ended so undoing the first move also restores it.
   const layoutStep = useRef<{ key: string; before: number | undefined } | undefined>(undefined);
+  const source = taskKey && selectedView ? taskLayoutSource(selectedView, db.updatedAt, store.clock.node) : undefined;
   const taskTable = useMemo(() => {
-    if (!taskKey || !selectedView) return false;
-    if (selectedView.updatedAt === db.updatedAt && selectedView.name === "All tasks") return true;
+    if (!taskKey || !selectedView || source === "remote") return false;
+    if (source === "factory") return true;
     if (layoutStep.current?.key === taskKey && layoutStep.current.before === store.lastUndoStep) return true;
     try { return localStorage.getItem(taskKey) === "assignee"; } catch { return false; }
-  }, [taskKey, selectedView, db.updatedAt, store]);
+  }, [taskKey, selectedView, source, store]);
   // Only adapt the original six columns. Both the view settings and the grid must see the same order.
   const active = useMemo(() => {
     const columns = selectedView?.properties;
@@ -442,13 +450,14 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
     return { ...selectedView, properties };
   }, [selectedView, taskTable, db]);
   useLayoutEffect(() => {
-    if (!taskKey || !taskTable) return;
+    if (!taskKey || (!taskTable && source !== "remote")) return;
+    if (source === "remote") layoutStep.current = undefined;
     if (active !== selectedView) layoutStep.current = { key: taskKey, before: store.lastUndoStep };
     try {
       if (active !== selectedView) localStorage.setItem(taskKey, "assignee");
       else localStorage.removeItem(taskKey);
     } catch { /* Without storage, keep the saved workspace order on the next view change. */ }
-  }, [active, selectedView, taskKey, taskTable, store, version]);
+  }, [active, selectedView, taskKey, taskTable, source, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);

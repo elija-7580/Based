@@ -242,6 +242,11 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await row.click();
   await expect(retry).toBeDisabled();
   expect(requests).toEqual([{ retry: ids.receipt }]);
+  await progress("synced", ids.destination);
+  await expect(retry).toBeHidden();
+  await progress("failed", ids.destination);
+  await expect(retry).toBeEnabled();
+  expect(requests).toHaveLength(1);
   await progress("filed", ids.destination);
   await expect(row).toContainText("Filed");
   await detail.getByRole("button", { name: "Open original" }).click();

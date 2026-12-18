@@ -84,9 +84,12 @@ export function IdeaStatus({ id, data, writable, revision }: { id: string; data:
   const attempt = id + ":" + data.captureIdea?.runID;
   const requested = target && accepted.get(target)?.get(attempt) === revision;
   useEffect(() => {
+    // A new waiting/running receipt can precede the run snapshot. Even when
+    // both failures lack a completion timestamp, allow a new decision.
+    if (!failed && target) accepted.get(target)?.delete(attempt);
     setChecking(undefined);
     setMessage("");
-  }, [failed, revision, target]);
+  }, [attempt, failed, revision, target]);
   const retry = async () => {
     if (!checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
     const receipts = accepted.get(checking) ?? new Map<string, number>();
