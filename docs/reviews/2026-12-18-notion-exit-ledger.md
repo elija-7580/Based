@@ -9,9 +9,9 @@
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
-| A5 | lokal geprüft, Tagestest offen | automation/agents | #274 | Unabhängige Prüfung und ts-fast |
+| A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
-| B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
+| B2 | in Arbeit | automation/task-columns | – | D6, dann D5 vor B1 |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
 
 ## Entscheidungen und Versuche
@@ -140,3 +140,11 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - Zwischenstand 18.12. um 05:52 MEZ für beide isolierten Docker-Server. Je 62 Eingaben, 62 abgeschlossene Läufe, 62 Modellaufrufe, 62 MCP-Belege, keine ausgehende Mail. Acht volle Stunden und je sechs Ereignisse der neunten Stunde. Danach meldet die Cloud den Rechner als gestoppt (409 environment_offline). Die 24 Stunden und der abschließende Abruf aller 168 Läufe pro Stand sind offen. Keine Hochrechnung. Die letzte lokal grüne Fassung 8344789c liegt auf GitHub. Ab hier über die GitHub-Verbindung protokolliert, der lokale Graph ist beim Ausfall unerreichbar.
 - #274. GitHub ts-fast grün, in der Browsermatrix scheiterte morning.spec.ts beim Wiederöffnen der Antwort in beiden Browsern. Derselbe Stand ohne A5 war im Lauf 50224557222 vollständig grün. Zweiter eigener roter Check. Home öffnet bei gesetzter Laufkennung die Laufansicht. Deshalb erhält nur die fehlgeschlagene Hauptaufgabe die zusätzliche Kennung. Der WebKit-Fokusverlust nach Escape in crawl.spec.ts ist auf der unveränderten Basis von B belegt. Cloud-Neustart nach 30 Minuten mit Zeitüberschreitung abgebrochen.
 - Unabhängige Prüfung von #274. Lokale Speicherwerkzeuge verwenden denselben Schreibnachweis wie auf dem Server. Die Routine im Worker prüft den Plan und den aktuellen Auftrag. Ohne angezeigte Versuchszahl gilt nur Versuch null und nur der fehlgeschlagene Zustand. Ab dem zweiten Versuch muss die Ansicht die Versionsnummer übergeben. Für B weiterhin offen. Der Tagestest prüft jetzt zusätzlich vor der ausdrücklichen Zuweisung, dass noch kein Lauf oder Modellaufruf vom GitHub-Ereignis kam, und danach den richtigen Agenten. Dieser Zusatz ist im abgebrochenen Tagestest noch nicht enthalten.
+
+- #274 als 85d53f1c auf main. GitHub-Lauf 50248355235 mit allen acht Browsergruppen und ts-fast grün. Fehlergrund in Home und Wiederholen über den Worker statt erneuter Auftragseingabe. GitHub-Schließknopf, detaillierte Anzeige der Sperrgründe und Schreibgrenzen in der Oberfläche bleiben bei B. Tagestest ausdrücklich offen. D4 und D6 Beispielaufnahmen erledigt.
+
+## B2 · D6 Reihenfolge in All tasks
+
+- [ ] Nur die neu erstellte Workspace-Ansicht hat Assignee nach Status. Bestehende Ansichten, Spaltenkennungen und eigene Tabellen bleiben unverändert.
+- [ ] Vorher seitlich suchen oder verschieben → nachher direkt nach Status. Kernprüfung, Produktivbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
+- Der Rechner ist nach fehlgeschlagener Wiederherstellung weiter offline. Der lokale Graph und Docker sind nicht verfügbar. Querverweise und Änderungen über GitHub prüfen, Tests in der vorhandenen CI ausführen.
