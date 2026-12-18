@@ -22,7 +22,7 @@ export function exitWorld(large = true) {
   add(tasks, "Next", "nx", "relation", { type: "single_property", data_source_id: IDS.TASKS_DS, single_property: {} }, [{ id: IDS.T2 }]);
   add(tasks, "Hours", "hr", "number", { format: "number" }, 6);
   add(tasks, "Double", "dbl", "formula", { expression: 'prop("Hours") * 2' }, { type: "number", number: 12 });
-  add(tasks, "Initials", "ini", "formula", { expression: 'prop("Owner").map(current.name()).join(",")' }, { type: "string", string: "Ada" });
+  add(tasks, "Initials", "ini", "formula", { expression: '{{notion:block_property:missing:x:y}}' }, { type: "string", string: "Ada" });
   add(tasks, "Details", "txt", "rich_text", {}, [{ type: "text", plain_text: "Köln, Mai", text: { content: "Köln, Mai" } }]);
   const option = { id: uid(31, 1), name: "Ready", color: "green" };
   add(tasks, "Phase", "ph", "select", { options: [option] }, option);
@@ -47,8 +47,9 @@ export function exitWorld(large = true) {
   home.cover = { type: "external", external: { url: "https://example.org/cover.jpg" } };
   home.extraHTML = '<figure class="callout"><div>Deadline</div></figure>' +
     '<div class="column-list"><div class="column"><p>Links</p></div><div class="column"><p>Rechts</p></div></div>' +
-    '<iframe src="https://example.org/embed"></iframe><div class="synced-block"><p>Shared excerpt</p></div>' +
-    '<div class="comment"><p>Discussion note</p></div><div class="template"><p>New project</p></div>';
+    '<iframe src="https://example.org/embed"></iframe><div class="synced-block" id="' + uid(81, 1) + '"><p>Shared excerpt</p></div>' +
+    '<div class="synced-block" data-synced-from="' + uid(81, 1) + '"><p>Shared excerpt</p></div>' +
+    '<div class="comment" data-author="Ada"><p>Discussion note</p></div><div class="template" data-template-id="start"><p>New project</p></div>';
   w.pages.get(IDS.NOTES)!.body.push({ t: "db", id: IDS.TASKS });
   if (large) for (let area = 0; area < 60; area++) {
     const root = w.page(uid(50, area), "Department " + area);
