@@ -1,61 +1,61 @@
-success 7f272a1dd2e276023d4e0fdadf45c02b5d29b33b
-  ✓  195 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.2s)
-  ✓  197 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.9s)
-  ✓  199 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (3.3s)
-  ✓  198 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (6.5s)
-  ✓  200 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (3.0s)
-  ✓  201 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (5.9s)
-  ✓  202 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (5.5s)
-  ✓  203 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (3.1s)
-  ✓  205 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (5.1s)
+success a304ec5153ed4bb64e7d66d3ac0e2b9f6c94cdcb
+  ✓  174 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (9.5s)
+  ✓  175 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (6.6s)
+  ✓  177 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (8.1s)
+  ✓  176 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (10.9s)
+  ✓  178 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (9.5s)
+  ✓  180 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (7.7s)
+  ✓  181 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (7.1s)
+  ✓  182 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (8.6s)
+  ✓  179 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (33.4s)
+  ✓  184 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (4.4s)
+  ✓  185 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (4.1s)
+  ✓  183 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (10.1s)
+  -  187 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  ✓  186 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (4.4s)
+  -  188 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  190 [webkit] › e2e/elements-size.spec.ts:50:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (7.1s)
+  -  191 [webkit] › e2e/elements-size.spec.ts:88:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  192 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.7s)
+  ✓  193 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (3.5s)
+  ✓  194 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.6s)
+  ✓  195 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.6s)
+  ✓  189 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (21.5s)
+  ✓  196 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.8s)
+  ✓  198 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (3.2s)
+  ✓  197 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (6.6s)
+  ✓  199 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (5.1s)
+  ✓  200 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (6.6s)
+  ✓  202 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (4.4s)
+  ✓  203 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.9s)
+  ✓  201 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (12.2s)
+  ✓  204 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (4.9s)
   ✓  206 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.6s)
-  ✓  204 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (13.2s)
-  ✓  207 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (5.0s)
-  ✓  209 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (4.9s)
-  ✓  208 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (9.0s)
-  ✓  210 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.3s)
-  ✓  211 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (5.5s)
-  ✓  212 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (3.6s)
-  ✓  214 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.2s)
-  ✓  213 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (6.4s)
-  ✓  215 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (2.9s)
-  ✓  216 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (5.0s)
-  ✓  217 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (4.3s)
-  ✓  218 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (5.0s)
-  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.2s)
-  ✓  220 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (3.0s)
-  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.4s)
-  ✓  222 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.0s)
-  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (4.6s)
-  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.2s)
-  ✓  224 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.2s)
-  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (2.8s)
-  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (3.2s)
-  ✓  227 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.0s)
-  ✓  229 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (4.9s)
-  ✓  230 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (3.4s)
-  ✓  231 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (3.0s)
+  ✓  205 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (8.3s)
+  ✓  207 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (5.1s)
+  ✓  208 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (5.6s)
+  ✓  209 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (5.6s)
+  ✓  210 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (5.7s)
+  ✓  211 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.2s)
+  ✓  212 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (3.9s)
+  ✓  213 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (3.6s)
+  ✓  214 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (4.5s)
+  ✓  215 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.5s)
+  ✓  216 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (2.9s)
+  ✓  218 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.0s)
+  ✓  217 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.4s)
+  ✓  220 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (4.0s)
+  ✓  219 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.3s)
+  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (3.7s)
+  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.3s)
+  ✓  222 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (6.4s)
+  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (3.8s)
+  ✓  225 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (4.6s)
+  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.9s)
+  ✓  227 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (1.6s)
+  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (1.9s)
+  ✓  229 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.9s)
+  ✓  230 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (1.9s)
 
-
-  1) [webkit] › e2e/database-views.spec.ts:301:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 120
-    Received: 100
-
-      355 |   await page.mouse.up();
-      356 |   const after = await map.getByRole("button", { name: "Pin: Berlin office" }).boundingBox();
-    > 357 |   expect(Math.round(after!.x - before!.x)).toBe(120);
-          |                                            ^
-      358 |   expect(Math.round(after!.y - before!.y)).toBe(40);
-      359 |
-      360 |   // Ort von Hand: Koordinaten prüfen, dann erscheint der Pin.
-        at /home/runner/work/Based/Based/apps/web/e2e/database-views.spec.ts:357:44
-
-    Error Context: test-results/database-views-Karte-Pins--31ca7-tion“-Ort-von-Hand-eingeben-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/database-views.spec.ts:301:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben 
   12 skipped
-  217 passed (14.7m)
+  218 passed (14.6m)
