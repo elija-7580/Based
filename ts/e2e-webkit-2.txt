@@ -1,61 +1,61 @@
-failure 70d22fe5a2b2e0a365a557b83510c350ae60ab7a
-  ✓  219 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (5.2s)
-  ✓  220 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (3.3s)
-  ✓  221 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (3.5s)
-  ✓  222 [webkit] › e2e/github-review.spec.ts:5:1 › GitHub preview waits for consent, shows checks and changes and keeps the user in chat (3.6s)
-  ✓  223 [webkit] › e2e/go-keys.spec.ts:20:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (2.3s)
-  ✓  224 [webkit] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (2.0s)
-  ✓  225 [webkit] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (2.5s)
-  ✓  226 [webkit] › e2e/go-keys.spec.ts:83:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (1.6s)
-  ✓  227 [webkit] › e2e/go-keys.spec.ts:91:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (2.5s)
-  ✓  228 [webkit] › e2e/go-keys.spec.ts:124:3 › Area jump, search and sidebar lead to the same People list · light (8.3s)
-  ✓  229 [webkit] › e2e/go-keys.spec.ts:194:3 › Contacts remains a two-tap destination · light (2.5s)
-  ✓  230 [webkit] › e2e/go-keys.spec.ts:124:3 › Area jump, search and sidebar lead to the same People list · dark (7.0s)
-  ✓  231 [webkit] › e2e/go-keys.spec.ts:194:3 › Contacts remains a two-tap destination · dark (2.4s)
-  ✓  232 [webkit] › e2e/go-keys.spec.ts:217:1 › the Library link remains usable in a narrow People header without a page overflow menu (1.5s)
-  ✓  233 [webkit] › e2e/go-keys.spec.ts:230:1 › the title cannot take input before the page replica is ready (2.0s)
+success 3b0d8cc56e0b16558ee4e1fc207c870121e291db
+  ✓  203 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (3.1s)
+  ✓  205 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (4.5s)
+  ✓  206 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.6s)
+  ✓  204 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (12.3s)
+  ✓  207 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (5.7s)
+  ✓  208 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (8.9s)
+  ✓  209 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (5.1s)
+  ✓  210 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (5.3s)
+  ✓  211 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.6s)
+  ✓  213 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (4.0s)
+  ✓  212 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (6.3s)
+  ✓  214 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.3s)
+  ✓  215 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (5.0s)
+  ✓  216 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.7s)
+  ✓  218 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (3.9s)
+  ✓  217 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (4.9s)
+  ✓  220 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (3.0s)
+  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (3.7s)
+  ✓  221 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.0s)
+  ✓  222 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.6s)
+  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (4.0s)
+  ✓  223 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.0s)
+  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.3s)
+  ✓  227 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (3.4s)
+  ✓  226 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.5s)
+  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (3.5s)
+  ✓  229 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (4.3s)
+  ✓  230 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (4.4s)
+  ✓  231 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (1.8s)
 
 
-  1) [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "dead"
-    Received: "ok"
-
-      275 |   });
-      276 |   await quiet(page);
-    > 277 |   expect(await probe(page, "main.main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
-          |                                                                                ^
-      278 |   expect(await probe(page, "main.main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
-      279 | });
-      280 |
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:277:80
-
-    Error Context: test-results/crawl-Ein-eingeschleuster-toter-Knopf-fällt-auf-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  1) [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
 
     Error: expect(received).toBe(expected) // Object.is equality
 
-    Expected: "dead"
-    Received: "ok"
+    - Expected  - 5
+    + Received  + 1
 
-      275 |   });
-      276 |   await quiet(page);
-    > 277 |   expect(await probe(page, "main.main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
-          |                                                                                ^
-      278 |   expect(await probe(page, "main.main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
-      279 | });
-      280 |
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:277:80
+    - # Offer summary.md
+    -
+    - # Offer
+    -
+    - Two pages.
+    + No file with id 4b0f2b6c-a1e9-42c9-993f-d28e01a6ab5f (drive_list shows them).
 
-    Error Context: test-results/crawl-Ein-eingeschleuster-toter-Knopf-fällt-auf-webkit-retry1/error-context.md
+      519 |   expect(made.text).toContain("Created “Offer summary.md”");
+      520 |   const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
+    > 521 |   expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
+          |                                                       ^
+      522 |   expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
+      523 |   await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
+      524 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:521:55
 
-  1 failed
-    [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ─────────────────
+    Error Context: test-results/drive-Agenten-lesen-und-sc-12a71-arkdown-anlegen-verschieben-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
   12 skipped
-  219 passed (13.9m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  217 passed (14.3m)
