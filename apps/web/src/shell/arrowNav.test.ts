@@ -94,3 +94,36 @@ test("a cold chat keeps focus through a nested loading boundary with a disabled 
     expect(document.activeElement).toBe(panel);
   } finally { off(); main.remove(); }
 });
+
+test("Escape restores a collapsed menu's controller while the hidden items are still mounted", async () => {
+  const root = document.createElement("section");
+  root.innerHTML = '<button aria-expanded="true" aria-controls="other">Other</button>' +
+    '<button aria-expanded="true" aria-controls="split">Split view</button>' +
+    '<div id="split" role="menu"><button role="menuitem">Tasks</button></div><input>';
+  document.body.append(root);
+  const trigger = root.querySelector<HTMLElement>('[aria-controls="split"]')!;
+  const item = root.querySelector<HTMLElement>('[role="menuitem"]')!;
+  const field = root.querySelector("input")!;
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  const off = installArrowNav(window);
+  const dismiss = () => {
+    trigger.setAttribute("aria-expanded", "true");
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    trigger.setAttribute("aria-expanded", "false");
+    item.blur();
+  };
+  try {
+    dismiss();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(trigger);
+    dismiss();
+    field.focus();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(field);
+    dismiss();
+    trigger.setAttribute("disabled", "");
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(document.body);
+  } finally { off(); rects.mockRestore(); root.remove(); }
+});

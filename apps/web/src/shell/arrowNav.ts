@@ -149,8 +149,65 @@ export function focusRenderedRoute(doc: Document) {
   }
 }
 
+// A closing popover can lose focus while its menu is still mounted (WebKit).
+// Remember the exact controller before Escape, even after a long menu traversal.
+// The widget gets first choice. Only repair a lost focus after it has collapsed.
+function installMenuReturn(win: Window) {
+  const doc = win.document;
+  let pending: { trigger: HTMLElement; popup: Element; hash: string } | undefined;
+  let frame = 0;
+  const clear = () => {
+    pending = undefined;
+    if (frame) win.cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  const check = () => {
+    if (!pending || frame) return;
+    frame = win.requestAnimationFrame(() => {
+      frame = 0;
+      if (!pending) return;
+      const { trigger, hash } = pending;
+      if (trigger.getAttribute("aria-expanded") === "true") return;
+      clear();
+      if (hash !== win.location.hash || doc.activeElement !== doc.body) return;
+      if (!trigger.isConnected || !visible(trigger) || trigger.matches(":disabled,[aria-disabled=true]") ||
+          trigger.closest('[inert],[aria-hidden="true"]')) return;
+      const modal = [...doc.querySelectorAll<HTMLElement>('dialog[open],[aria-modal="true"]')].filter(visible).at(-1);
+      if (!modal || modal.contains(trigger)) trigger.focus({ preventScroll: true });
+    });
+  };
+  const key = (event: KeyboardEvent) => {
+    clear();
+    if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element)) return;
+    const popup = event.target.closest('[role="menu"],[role="dialog"],[role="listbox"]');
+    if (!popup?.id) return;
+    const trigger = [...doc.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-controls]')]
+      .find(el => el.getAttribute("aria-controls")?.split(/\s+/).includes(popup.id));
+    if (!trigger) return;
+    pending = { trigger, popup, hash: win.location.hash };
+    check();
+  };
+  const onFocus = (event: FocusEvent) => {
+    if (pending && event.target instanceof Node && !pending.popup.contains(event.target)) clear();
+  };
+  win.addEventListener("focusin", onFocus, true);
+  win.addEventListener("keydown", key, true);
+  win.addEventListener("focusout", check, true);
+  win.addEventListener("pointerdown", clear, true);
+  win.addEventListener("hashchange", clear);
+  return () => {
+    clear();
+    win.removeEventListener("focusin", onFocus, true);
+    win.removeEventListener("keydown", key, true);
+    win.removeEventListener("focusout", check, true);
+    win.removeEventListener("pointerdown", clear, true);
+    win.removeEventListener("hashchange", clear);
+  };
+}
+
 export function installArrowNav(win: Window = window): () => void {
   const doc = win.document;
+  const stopMenuReturn = installMenuReturn(win);
   let before: Snapshot = { el: null, expanded: null };
   // Fokus nie verlieren: schließt ein Menü oder verschwindet das fokussierte Element, fällt der Fokus auf die Seite
   // selbst – die nächste Pfeil- oder Tab-Taste holt ihn dorthin zurück, wo er zuletzt war. Ein Mausklick ins Leere
@@ -285,6 +342,7 @@ export function installArrowNav(win: Window = window): () => void {
   win.addEventListener("focusin", onFocus, true);
   win.addEventListener("pointerdown", onPointer, true);
   return () => {
+    stopMenuReturn();
     recovery.disconnect();
     win.removeEventListener("hashchange", onHashChange);
     if (frame) win.cancelAnimationFrame(frame);
