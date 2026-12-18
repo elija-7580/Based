@@ -149,3 +149,4 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - [ ] Vorher seitlich suchen oder verschieben → nachher direkt nach Status. Kernprüfung, Produktivbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
 - Der Rechner ist nach fehlgeschlagener Wiederherstellung weiter offline. Der lokale Graph und Docker sind nicht verfügbar. Querverweise und Änderungen über GitHub prüfen, Tests in der vorhandenen CI ausführen.
 - Nur die Reihenfolge in der neuen Tabellenansicht wird gesetzt. Datenbankschema, Kennungen, Breiten, andere Ansichten und eigene Tracker bleiben erhalten. Test für Anlage, Verschieben und erneutes Öffnen sowie den separaten Tracker ergänzt.
+- #275. Erster ts-fast grün. Nach unabhängiger Prüfung zusätzlich die Folge der gespeicherten Kennungen direkt nach zweimaligem Laden aus derselben Persistenz prüfen. Einmal nach der Anlage und einmal nach dem Verschieben.
