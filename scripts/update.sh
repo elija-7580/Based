@@ -147,8 +147,8 @@ quit_app() {
 # App-Daten vor dem Austausch klonen (APFS: sofort, belegt erst Platz, wenn sich etwas ändert).
 backup_mac_data() {
   local bk d
-  bk="$STATE/backups/$(date +%F-%H%M%S)"
-  mkdir -p "$bk"
+  mkdir -p "$STATE/backups"
+  bk=$(mktemp -d "$STATE/backups/$(date +%F-%H%M%S).XXXXXXXXXX")
   # Both directories have the same bundle identifier. Preserve their distinct Library parents.
   for d in "${DATA_DIRS[@]}"; do
     if [ -d "$d" ]; then
@@ -163,7 +163,7 @@ backup_mac_data() {
 }
 
 start_app() {
-  open "$APP"
+  open "$APP" || return 1
   for _ in $(seq 1 20); do app_running && return 0; sleep 1; done
   return 1
 }
@@ -178,26 +178,31 @@ update_mac() {
   node "$SRC/apps/desktop/scripts/verify-app.mjs" "$new" --expect "$(uname -m)" > "$CACHE/verify.log" 2>&1 \
     || { tail -n 20 "$CACHE/verify.log" >&2; die "die neue App besteht die Prüfung nicht – nichts ersetzt"; }
   stage=$(mktemp -d "/Applications/.based-update.XXXXXXXXXX")
+  # A failed restore must never remove the only remaining copy of the old app.
+  trap 'if [ ! -e "$stage/current.app" ]; then rm -rf -- "$stage"; fi' EXIT
   if ! ditto "$new" "$stage/$APP_NAME.app"; then
-    rm -rf -- "$stage"
     die "App konnte nicht kopiert werden, bisherige Installation unverändert"
   fi
   quit_app
   backup_mac_data
   mkdir -p "$STATE/previous"
-  rm -rf "$STATE/previous/$APP_NAME.app"
-  if [ -d "$APP" ]; then mv "$APP" "$STATE/previous/$APP_NAME.app"; fi
+  if [ -d "$APP" ]; then mv "$APP" "$stage/current.app"; fi
   if ! mv "$stage/$APP_NAME.app" "$APP" || ! start_app; then
-    if [ -d "$STATE/previous/$APP_NAME.app" ]; then
+    if [ -d "$stage/current.app" ]; then
       say "Installation fehlgeschlagen – setze die alte App zurück"
       if [ -e "$APP" ]; then mv "$APP" "$stage/failed.app"; fi
-      mv "$STATE/previous/$APP_NAME.app" "$APP"
+      mv "$stage/current.app" "$APP"
       start_app || die "auch die vorherige Version startet nicht, Sicherung unter $STATE/backups"
       die "Installation fehlgeschlagen, die vorherige Version läuft wieder"
     fi
     die "App startet nicht, keine frühere Installation vorhanden"
   fi
+  if [ -d "$stage/current.app" ]; then
+    rm -rf "$STATE/previous/$APP_NAME.app"
+    mv "$stage/current.app" "$STATE/previous/$APP_NAME.app"
+  fi
   rmdir "$stage"
+  trap - EXIT
   v=$(app_version)
   printf '{"commit":"%s","version":"%s","time":"%s"}\n' "$commit" "$v" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/mac.json"
   say "$APP_NAME $v läuft (${commit:0:8})"

@@ -62,7 +62,7 @@ health_url() { local p; p=$(dc port based 8787 2>/dev/null | head -n1); echo "ht
 free_mb() {
   local root
   root=$(docker info -f '{{.DockerRootDir}}') || return 1
-  df -Pk "$root" "$DIR" "$BACKUP_ROOT" | awk 'NR>1 && (NR==2 || $4<min) {min=$4} END {print int(min/1024)}'
+  df -Pk "$root" "$DIR" "$BACKUP_ROOT" | awk 'NR>1 && (NR==2 || $4<min) {min=$4} END {print int(min/1024)}' || return 1
 }
 free_gb() { local mb; mb=$(free_mb) || return 1; echo $((mb / 1024)); }
 data_dir() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$(container_id)"; }
@@ -176,12 +176,16 @@ prepare_web() {
 
 install_web() {
   [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
-  rm -rf "$DIR/web.old" || return 1
-  mv "$DIR/web" "$DIR/web.old" || return 1
+  local swap
+  swap=$(mktemp -d "$DIR/.web-swap.XXXXXXXXXX") || return 1
+  mv "$DIR/web" "$swap/current" || return 1
   if ! mv "$DIR/web.new" "$DIR/web"; then
-    mv "$DIR/web.old" "$DIR/web"
+    mv "$swap/current" "$DIR/web" || die "Web-App in $swap/current von Hand zurücklegen"
+    rmdir "$swap"
     return 1
   fi
+  rm -rf "$DIR/web.old" && mv "$swap/current" "$DIR/web.old" && rmdir "$swap" \
+    || die "vorige Web-App in $swap/current prüfen"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
 }
 
@@ -215,11 +219,11 @@ build_and_start() {
   # Der Build-Cache bleibt nach dem Bauen liegen; auf einer knappen Platte startet sonst nichts mehr (12.12.: der neue
   # und danach auch der alte Server fanden 0 Byte frei und meldeten „disk I/O error“). Vor dem Start also Platz schaffen.
   if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then docker builder prune -af >/dev/null && log "Build-Cache geleert"; fi
-  local left; left=$(free_mb)
-  if [ "$left" -lt "$RUN_FREE_MB" ]; then
+  local left
+  if ! left=$(free_mb) || [ "$left" -lt "$RUN_FREE_MB" ]; then
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:before-update" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
-    die "nach dem Build nur $left MB frei – neues Image verworfen, der alte Server läuft unverändert weiter"
+    die "nach dem Build zu wenig oder unbekannter freier Platz (${left:-?} MB) – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
   if ! dc up -d --no-build based backup || ! verify_running || ! install_web; then
     log "Prüfung fehlgeschlagen – gehe zurück auf $old"
