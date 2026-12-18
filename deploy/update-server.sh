@@ -178,14 +178,18 @@ install_web() {
   [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
   local swap
   swap=$(mktemp -d "$DIR/.web-swap.XXXXXXXXXX") || return 1
-  mv "$DIR/web" "$swap/current" || return 1
-  if ! mv "$DIR/web.new" "$DIR/web"; then
-    mv "$swap/current" "$DIR/web" || die "Web-App in $swap/current von Hand zurücklegen"
-    rmdir "$swap"
+  if [ -d "$DIR/web.old" ]; then mv "$DIR/web.old" "$swap/prior" || return 1; fi
+  if ! mv "$DIR/web" "$DIR/web.old" || ! mv "$DIR/web.new" "$DIR/web"; then
+    if [ ! -d "$DIR/web" ]; then
+      mv "$DIR/web.old" "$DIR/web" || log "Web-App in $DIR/web.old von Hand zurücklegen"
+    fi
+    if [ -d "$swap/prior" ] && [ ! -e "$DIR/web.old" ]; then
+      mv "$swap/prior" "$DIR/web.old" || log "vorige Web-App in $swap/prior prüfen"
+    fi
+    rmdir "$swap" 2>/dev/null || log "Rückweg in $swap prüfen"
     return 1
   fi
-  rm -rf "$DIR/web.old" && mv "$swap/current" "$DIR/web.old" && rmdir "$swap" \
-    || die "vorige Web-App in $swap/current prüfen"
+  rm -rf -- "$swap" || log "alten Web-Stand in $swap prüfen"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
 }
 

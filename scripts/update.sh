@@ -171,12 +171,13 @@ start_app() {
 mac_commit() { sed -n 's/.*"commit":"\([^"]*\)".*/\1/p' "$STATE/mac.json" 2>/dev/null; }
 
 update_mac() {
-  local commit=$1 new v stage
+  local commit=$1 new v
   new=$(built_app)
   [ -d "$new" ] || die "keine gebaute App unter $new"
   say "prüfe die neue App"
   node "$SRC/apps/desktop/scripts/verify-app.mjs" "$new" --expect "$(uname -m)" > "$CACHE/verify.log" 2>&1 \
     || { tail -n 20 "$CACHE/verify.log" >&2; die "die neue App besteht die Prüfung nicht – nichts ersetzt"; }
+  # Keep the staging path available to EXIT even after the function has unwound.
   stage=$(mktemp -d "/Applications/.based-update.XXXXXXXXXX")
   # A failed restore must never remove the only remaining copy of the old app.
   trap 'if [ ! -e "$stage/current.app" ]; then rm -rf -- "$stage"; fi' EXIT
@@ -195,6 +196,7 @@ update_mac() {
       start_app || die "auch die vorherige Version startet nicht, Sicherung unter $STATE/backups"
       die "Installation fehlgeschlagen, die vorherige Version läuft wieder"
     fi
+    if [ -e "$APP" ]; then mv "$APP" "$stage/failed.app"; fi
     die "App startet nicht, keine frühere Installation vorhanden"
   fi
   if [ -d "$stage/current.app" ]; then
