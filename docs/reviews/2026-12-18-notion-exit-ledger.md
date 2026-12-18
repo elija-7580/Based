@@ -75,6 +75,14 @@
 - Unabhängige Prüfung. Die effektive Liste folgt der authentifizierten Geräte-ID und den verfügbaren Konten. Beim Entzug eines Befehls schließen seine offenen Anfragen, alle anderen bleiben. Keine Freigabe durch MCP selbst. Regeln auch bei Lesen und Löschung verknüpfter Aufgaben und Zuweisungen über stdio prüfen. Die bestehende Vertrauensgrenze bleibt das gekoppelte Besitzergerät. Wer Besitzer-Sync schreiben kann, darf Entscheidungen übertragen. Das lokale Journal bindet Inhalt und Gerät, es ist kein zusätzlicher persönlicher Identitätsnachweis. 58 Tests, Typprüfung und Lint grün. Konfiguration an B übergeben. Ohne explizite Liste bleiben ältere Zugriffe kompatibel.
 - #265 als e1914221 auf main. GitHub ts-fast und lokaler Gesamtcheck mit beiden zusätzlichen Browserfällen grün. Aus direktem Löschen wird Aufruf → einmal persönlich bestätigen. Keine neue Anforderung von B.
 
+## Basis D4 und D6 · Uhrzeit der Testdaten
+
+- [x] Eigener Basis-PR automation/fixture-time vor A5. Geprüfte Anfrage und getrennte zweite Anfrage unabhängig von der Importdauer testen. Auf 15328a7f einzeln 3,94 s, bei B über fünf Sekunden.
+- [x] Erste Beispielaufnahme auf den heutigen Tag begrenzen, lokal auch 00:00 bis 00:19. Kein Eingriff in echte Aufnahmen. Vorher zeitabhängig, danach dieselben Schritte zu jeder Uhrzeit.
+- [ ] Kein Budget ändern. Tests auf der Basis und nach der Änderung, unabhängige Prüfung und grünes ts-fast.
+- Der erste Testaufbau nutzte eine Zeichenkette als Gerätespeicher. Mit der automatischen Kennung auf 15328a7f drei erwartete Fehler um 00:00, 00:01 und 00:19. Nach Korrektur fünf Fälle grün. Nur der Start der neuesten Beispielaufnahme wird auf den lokalen Tagesbeginn begrenzt. Unveränderte Freigabeprüfungen mit statischen Importen in 117 ms bestanden.
+- D5 Seitenkommentare und D6 Spaltenfolge nach A5, vor B1. Fokus, Tabellenreiter und Drive bleiben im Bereich von B.
+
 ## A4 · Ideen
 
 - [ ] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
