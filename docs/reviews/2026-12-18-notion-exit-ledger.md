@@ -183,7 +183,8 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## B3 · Aktualisieren und zurückkehren
 
-- [x] status, server, mac und Rückweg vom Mac aus. Test ausschließlich gegen lokalen Docker-Server. Prüfen, welche Teile die Mac-Hülle und den Tailnet-Zugriff des Besitzers brauchen.
+- [x] status, server, mac und Rückweg mit lokaler Docker-Installation und simulierten Mac-Befehlen.
+- [ ] Echter Mac, APFS, Signatur und Tailnet-Zugriff beim Besitzer.
 - [x] Platzgrenze und geprüfte Sicherung, erfolglose Installation, erfolgreicher Wechsel, unveränderter erneuter Aufruf und Rückweg ohne Datenrücksetzung. Vorher Einzelbefehle und manuelle Prüfung → nachher Status, Server, Mac.
 - [x] Exakte Befehle mit Ergebnissen, kein Zugriff auf fremde Systeme. Unabhängige Prüfung und grünes ts-fast.
 - Nach Wiederverbindung eine getrennte Compose-Installation mit echter Based-Serveranwendung, SQLite und Web-Produktivbuild von a304ec51 angelegt. Die Testinstallation nutzt ein kleines Node-Image mit lokal eingehängten Abhängigkeiten, einen inaktiven Backup-Dienst und den Port 29871 auf Loopback. Kein Tailnet-Ziel. SSH und SCP sind durch lokalen Transport in einen User-Namespace ersetzt, die Docker-Platzabfrage zeigt auf dasselbe Dateisystem, systemweites Löschen des Build-Caches ist abgefangen.
@@ -196,6 +197,7 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## Abschluss · automation/report
 
-- [ ] Bericht auf dem letzten integrierten Stand 35d24495 schreiben. A1–A5 und B1–B3 mit Belegen, Schritten, Einschränkungen und Geräteprüfungen.
-- [ ] Sieben Schritte mit Befehlen und Ausgaben vom Update über den Wechsel bis zur Sprachidee. Teilergebnis des Tagestests getrennt vom Pilot. Unabhängige Prüfung und grünes ts-fast.
-- [ ] Nach Veröffentlichung die veralteten Berichte #250 und #256 mit Link auf den aktuellen Bericht schließen, ohne sie zu integrieren.
+- [x] Bericht auf dem letzten integrierten Stand 35d24495 schreiben. A1–A5 und B1–B3 mit Belegen, Schritten, Einschränkungen und Geräteprüfungen.
+- [x] Sieben Schritte mit Befehlen und Ausgaben vom Update über den Wechsel bis zur Sprachidee. Teilergebnis des Tagestests getrennt vom Pilot. Unabhängige Prüfung durchgeführt.
+- Für die Veröffentlichung zuerst das grüne ts-fast abwarten. Nach Veröffentlichung die veralteten Berichte #250 und #256 mit Link auf den aktuellen Bericht schließen, ohne sie zu integrieren.
+- Nach unabhängiger Prüfung die Voraussetzung der Whisper-Route, den Docker-Zugang per sudo, die Zuweisung in Tasks und die Grenzen des lokalen Testgerüsts ergänzt. Den echten Mac getrennt als offen vermerkt.
