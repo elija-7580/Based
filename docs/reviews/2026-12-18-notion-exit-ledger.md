@@ -5,14 +5,14 @@
 
 | Ablauf | Stand | Branch | PR | Nächster Schritt |
 |---|---|---|---|---|
-| A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
+| A1 | Modellwahl und Hinweise integriert | automation/model | #262 | Echtes Abo prüfen |
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
-| A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
-| A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
+| A3 | Rechte und Auswahl integriert | automation/mcp | #265 | Altgeräte prüfen |
+| A4 | Eingang integriert, Mac offen | automation/capture | #266 | Nativer Test |
 | A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
 | B1 | integriert und geprüft | automation/import | #277 | Persönlichen Export vergleichen |
 | B2 | Kernanforderungen integriert | automation/task-columns, automation/page-comments | #275, #276 | Darstellung bei B |
-| B3 | in Arbeit | automation/update | – | Lokalen Updateweg prüfen |
+| B3 | lokal geprüft und integriert | automation/update | #278 | Echter Mac und Tailnet |
 
 ## Entscheidungen und Versuche
 
@@ -21,7 +21,7 @@
 
 ## A1 · Modellwahl
 
-- [ ] Dieselbe aktuelle Serverentscheidung für Chat, Anrufe, Team, Aufgaben, Home, Planung, Eingang und Ideen. Feste Modellvorgaben und ausdrücklich lokale Wahl respektieren.
+- [x] Dieselbe aktuelle Serverentscheidung für Chat, Anrufe, Team, Aufgaben, Home, Planung, Eingang und Ideen. Feste Modellvorgaben und ausdrücklich lokale Wahl respektieren.
 - [x] Keine Geräteübernahme nötig. Abo ohne Schlüssel, Abmeldung mit deutschem Anmeldebefehl, offline, Wiederverbindung und Serverwechsel prüfen. Keine unbeabsichtigte Abrechnung.
 - [x] Produktivbuild mit lokalem Testserver in Chromium und WebKit, einschließlich Claude und ChatGPT. Sichtbare Arbeit außerhalb der Zuständigkeit an B übergeben.
 - [x] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
@@ -106,7 +106,7 @@
 - [x] Gründe und sichere Wiederholung von Aufgaben und Routinen. Externe Wirkungen vor Wiederholung prüfen. Haken für Home und Eingang sowie GitHub-Abschluss mit Zustimmung an B.
 - [x] Datenbankzeile mit Eigenschaften und Beziehungen lesen, Ergebnis in der Seite und nur in erlaubten Eigenschaften, Autor, Schreibgrenzen pro Agent mit sicherer Voreinstellung.
 - [x] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
-- [ ] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
+- [x] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
 - Sieben Arten von Eingaben im isolierten Docker-Server vorbereitet. Eigene SQLite-Datei, kein Netzwerk, doppelte Zustellung von Mail, Idee und signiertem GitHub-Ereignis. Nur die getrennte Zuweisung über MCP darf den importierten Auftrag starten. Pilot mit echtem Fünfminutentakt vor dem Tagestest.
 - Typprüfung grün. Der erste Pilot konnte tsx im privaten Archiv ohne Docker-Rechte nicht lesen. Dem Container die lokale Benutzerkennung statt zusätzlicher Rechte geben.
 - Tagestest auf b82e8f2c am 17.12. um 21:03:09 MEZ gestartet. Erste Welle um 21:04:10 mit sechs Eingaben, sechs Modellaufrufen, sechs über MCP belegten Abschlüssen und null ausgehenden Mails. Dieser Stand prüft den bestehenden Scheduler. Die neuen Schutzregeln folgen mit eigenen Tests.
@@ -183,12 +183,19 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## B3 · Aktualisieren und zurückkehren
 
-- [ ] status, server, mac und Rückweg vom Mac aus. Test ausschließlich gegen lokalen Docker-Server. Prüfen, welche Teile die Mac-Hülle und den Tailnet-Zugriff des Besitzers brauchen.
-- [ ] Platzgrenze und geprüfte Sicherung, erfolglose Installation, erfolgreicher Wechsel, unveränderter erneuter Aufruf und Rückweg ohne Datenrücksetzung. Vorher Einzelbefehle und manuelle Prüfung → nachher Status, Server, Mac.
-- [ ] Exakte Befehle mit Ergebnissen, kein Zugriff auf fremde Systeme. Unabhängige Prüfung und grünes ts-fast.
+- [x] status, server, mac und Rückweg vom Mac aus. Test ausschließlich gegen lokalen Docker-Server. Prüfen, welche Teile die Mac-Hülle und den Tailnet-Zugriff des Besitzers brauchen.
+- [x] Platzgrenze und geprüfte Sicherung, erfolglose Installation, erfolgreicher Wechsel, unveränderter erneuter Aufruf und Rückweg ohne Datenrücksetzung. Vorher Einzelbefehle und manuelle Prüfung → nachher Status, Server, Mac.
+- [x] Exakte Befehle mit Ergebnissen, kein Zugriff auf fremde Systeme. Unabhängige Prüfung und grünes ts-fast.
 - Nach Wiederverbindung eine getrennte Compose-Installation mit echter Based-Serveranwendung, SQLite und Web-Produktivbuild von a304ec51 angelegt. Die Testinstallation nutzt ein kleines Node-Image mit lokal eingehängten Abhängigkeiten, einen inaktiven Backup-Dienst und den Port 29871 auf Loopback. Kein Tailnet-Ziel. SSH und SCP sind durch lokalen Transport in einen User-Namespace ersetzt, die Docker-Platzabfrage zeigt auf dasselbe Dateisystem, systemweites Löschen des Build-Caches ist abgefangen.
 - Das Entpacken wollte die Eigentümerkennung des Macs übernehmen. Mit dem unveränderten tar-Befehl der Basis reproduziert. Jetzt übernimmt der Zielrechner die Dateien selbst. Mindestplatz 5 GB, Web-Paket vorab geprüft. Ein erneuter Aufruf auf demselben Stand erhält den Rückweg. Das bisherige Rückweg-Image wird erst nach erfolgreichem Start ersetzt.
 - status → server → server auf demselben Stand → Abbruch bei simulierter Platzgrenze von 999 GB → erzwungener Fehler beim Start → rollback-server → status erfolgreich geprüft. Health und MCP 401, SQLite quick_check, Image und Quellkennung, web.old und ein nach dem Update ergänzter SQL-Eintrag auch nach dem Rückweg geprüft. Die Mac-Probe mit Ersatzbefehlen für Tauri und macOS prüfte Abbruch beim Kopieren, separaten Inhalt beider gleichnamigen Datenordner, Start, zweiten Aufruf und rollback-mac. Keine Prüfung der echten Signatur, von APFS oder des Mikrofons.
 - Unabhängige Prüfung zu B3. Bei fehlender Platzabfrage nach dem Bau werden Quelle und Image zurückgesetzt. Die alte Web-App und der bisherige Mac-Rückweg bleiben bis zur Installation erhalten. Die Probe einschließlich eines verhinderten App-Starts und anschließender Rückkehr zur vorletzten App war nach Korrektur der simulierten Versionsnummer erfolgreich. Die Sicherungsordner des Macs sind auch bei zwei Sicherungen in derselben Sekunde getrennt. Erneute vollständige Docker-Probe bestanden.
 - #278, zweite unabhängige Prüfung. Beide Webverzeichnisse bleiben bis zum Wechsel verfügbar. Beim absichtlich gescheiterten letzten Umbenennen nach gesundem Start gingen Dienst und Quelle auf die Ausgangsversion zurück. Beide index.html und das ältere Rückweg-Image hatten danach dieselben Prüfsummen wie davor. Auch nach erzwungenem Abbruch der Datensicherung und gescheiterter Erstinstallation blieb in der Mac-Simulation kein halbes App-Paket. Korrektur der Lebensdauer des temporären Pfads.
 - Die Abo-Abfrage gab auf dem leeren Testdienst erwartungsgemäß ready=false zurück. Ohne Whisper-Konfiguration gab es dort keine Transkriptionsroute. Mit installiertem Whisper und eingebundenem Modell bestätigte ein eigener Docker-Dienst ready=true und engineInstalled=true. A5 auf a304ec51 mit der zusätzlichen Prüfung vor Zuweisung neu gemessen. Der Pilot dauerte 301,414 Sekunden, 7 Eingaben, je ein Aufruf und Abschluss, 7 über MCP geprüft, kein Versand. Kein Ersatz für den abgebrochenen Tagestest.
+- #278 auf 35d24495 integriert. Lokaler Gesamtcheck einschließlich Smoke und Beta grün. GitHub ts-fast auf 31bafd37 im Lauf 50285925950 grün. Beide Testdienste der Updateprobe beendet. Keine neuen Anforderungen von B. Die Anzeige des gemeinsamen Modellzustands, die Rechteauswahl und die Ideen im Eingang sind inzwischen durch #267 und #270 ergänzt. Die Einträge oben beschreiben den damaligen Zwischenstand.
+
+## Abschluss · automation/report
+
+- [ ] Bericht auf dem letzten integrierten Stand 35d24495 schreiben. A1–A5 und B1–B3 mit Belegen, Schritten, Einschränkungen und Geräteprüfungen.
+- [ ] Sieben Schritte mit Befehlen und Ausgaben vom Update über den Wechsel bis zur Sprachidee. Teilergebnis des Tagestests getrennt vom Pilot. Unabhängige Prüfung und grünes ts-fast.
+- [ ] Nach Veröffentlichung die veralteten Berichte #250 und #256 mit Link auf den aktuellen Bericht schließen, ohne sie zu integrieren.
