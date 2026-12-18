@@ -28,6 +28,15 @@ describe("Team: Listen", () => {
     ]);
   });
 
+  it("Das zuletzt eingetroffene Ergebnis bleibt neben der laufenden Arbeit erreichbar", () => {
+    const runs = [
+      run("long", { status: "done", startedAt: 1, endedAt: 10 }),
+      run("short", { status: "failed", startedAt: 3, endedAt: 5 }),
+      run("live", { status: "running", startedAt: 9 }),
+    ];
+    expect(agentRows(snap({ runs }))[0]).toMatchObject({ last: { runID: "long" }, now: { runID: "live" } });
+  });
+
   it("Squads: Leitung und Mitglieder mit Namen, entfernte als „Removed agent“", () => {
     expect(squadRows(s)).toMatchObject([{ id: "q1", name: "Launch", detail: "Lead: Researcher · Writer, Main agent, Removed agent", open: 1 }]);
     expect(squadRows(snap({ squads: [{ id: "q", name: "Solo", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: MAIN_AGENT_ID, memberIDs: [], createdAt: 0 } }] }))[0]!.detail).toBe("Lead: Main agent · no other members");

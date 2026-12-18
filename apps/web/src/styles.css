@@ -1132,8 +1132,15 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .shell:not([data-phone]) .panel:has(> .area-keys:not(:empty), .mail-hints) .based-toast {
   bottom: calc(var(--space-8) + var(--space-5));
 }
-:root:not([data-sidebar]) .shell:not([data-phone]) .panel :is([data-testid="mail-toast"], [data-testid="drive-toast"]) {
-  left: calc(var(--sidebar-current, var(--shell-sidebar)) / 2);
-  max-width: calc(var(--sidebar-current, var(--shell-sidebar)) - var(--space-5));
+:root:not([data-sidebar]) .shell:not([data-phone]) .panel .based-toast:is([data-testid="mail-toast"], [data-testid="drive-toast"]) {
+  left: calc((var(--sidebar-current, var(--shell-sidebar)) + var(--rail-width)) / 2);
+  bottom: var(--space-8);
+  max-width: calc(var(--sidebar-current, var(--shell-sidebar)) - var(--rail-width) - var(--space-4));
+  max-height: calc(var(--space-8) + var(--space-4));
+  overflow-y: auto;
   overflow-wrap: anywhere;
+}
+/* Reserve space between the area links and sync. The rail remains usable. */
+:root:not([data-sidebar]) .shell:not([data-phone]):has(.panel :is([data-testid="mail-toast"], [data-testid="drive-toast"])) .sidebar .area-slot {
+  margin-bottom: calc(var(--space-8) + var(--space-7));
 }

@@ -31,6 +31,8 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die n�
   const toast = (await feedback.boundingBox())!;
   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
+  const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
+  expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();
   await expect(reader).toBeHidden();
@@ -67,6 +69,11 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   const headers = tracker.getByRole("columnheader");
   await expect(headers.nth(3)).toContainText("Priority");
   await expect(headers.nth(4)).toContainText("Assignee");
+  await tracker.getByRole("grid").click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(headers.nth(3)).toContainText("Assignee");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(headers.nth(4)).toContainText("Assignee");
   await tracker.getByRole("button", { name: "View settings" }).click();
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   for (let n = 0; n < 2; n++) await menu.getByRole("button", { name: "Move Assignee down" }).click();
@@ -98,7 +105,7 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
     const task = await c.command({ op: "linkedTask", from, title: "Angebot beantworten" });
     const run = await c.agents({ op: "createRun", data: {
       kind: "schedule", status: "done", title: "Angebot", model: "claude/auto", result: "Antwort vorbereitet.",
-      trigger: { kind: "event", event: "mail.received", mailTriage: true, mailAccountID: "work" }, mailTaskID: task,
+      trigger: { kind: "event", event: "mail.received", mailTriage: true, mailAccountID: "home" }, mailTaskID: task,
     } });
     return { task, run: run.id };
   });
@@ -117,6 +124,8 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
   await detail.getByRole("button", { name: "Review account replies" }).click();
   const review = page.getByTestId("mail-reply-review");
   await expect(review.getByLabel("Reply to leon@example.org")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __mailFake: { calls: { method: string; args: string[] }[] } })
+    .__mailFake.calls.filter(c => c.method === "reviewBatch").at(-1)?.args[0])).toBe("home");
   expect(await page.evaluate(() => (window as unknown as { __mailFake: { calls: { method: string }[] } })
     .__mailFake.calls.some(c => c.method === "sendReviewed"))).toBe(false);
 });
@@ -195,7 +204,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   const row = page.locator(".inbox-row[data-kind=capture]");
   // Only the receipt is simulated. The original and the destination are real local pages.
   const progress = (state: string, pageID?: string) => page.evaluate(async ({ state, pageID }) => {
-    type Receipt = { id: string; data: { kind: string; target: { id: string } } };
+    type Receipt = { id: string; updatedAt: number; data: { kind: string; target: { id: string } } };
     const client = (window as unknown as { __based: { client: {
       getState(): { agents: { notifications: Receipt[] } }; set(patch: object): void;
       command(cmd: object): Promise<string>;
@@ -208,7 +217,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
       status: state === "synced" ? "waiting" : state, reason: state === "failed" ? "Keine Verbindung. " + "a".repeat(200) : undefined,
     };
     client.set({ agents: { ...agents, notifications: agents.notifications.map(n =>
-      n === item ? { ...n, data: { ...n.data, captureIdea } } : n) } });
+      n === item ? { ...n, updatedAt: n.updatedAt + 1, data: { ...n.data, captureIdea } } : n) } });
     return { receipt: item.id, original: item.data.target.id, destination };
   }, { state, pageID });
   const ids = await progress("synced");
@@ -222,8 +231,11 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await expect(detail).toBeVisible();
   expect(requests).toEqual([]);
   await retry.click();
+  await progress("failed", ids.destination);
+  await expect(page.getByRole("alertdialog")).toBeVisible();
   await page.getByRole("alertdialog").getByRole("button", { name: "Retry filing" }).click();
   await expect(detail).toContainText("Retry requested.");
+  await progress("failed", ids.destination);
   await expect(retry).toBeDisabled();
   await expect(row).toContainText("Failed");
   await detail.getByRole("button", { name: "Back", exact: true }).click();

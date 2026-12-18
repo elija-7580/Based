@@ -80,6 +80,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+  const currentCapture = current && captures.get(current.head.id)?.data;
+  // Marking a notification read updates the record, not the attempt. The server
+  // reuses the run ID across retries but stamps each completion separately.
+  const failedRun = currentCapture?.captureIdea?.status === "failed" ? currentCapture.captureIdea.runID : undefined;
+  const failedAt = failedRun ? snap?.runs.find(r => r.id === failedRun)?.data.endedAt : undefined;
 
   // Vorschau = gelesen (die ganze Zeile).
   useEffect(() => {
@@ -271,7 +276,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={captures.get(current.head.id)?.data} revision={captures.get(current.head.id)?.updatedAt ?? 0} writable={writable} onOriginal={() => {
+              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -334,7 +339,7 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
-      {capture ? <IdeaStatus key={h.id + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
+      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
       <VoiceStatus withProgress data={capture} />
       <div className="inbox-detail-actions">
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}

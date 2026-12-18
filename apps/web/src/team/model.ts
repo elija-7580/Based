@@ -104,12 +104,13 @@ export function mainActivity(snap: AgentSnapshot) {
 
 export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
   const latest = new Map<string, Rec<RunData>>();
+  const finishedAt = (r: RunData) => toMs(r.endedAt ?? r.startedAt);
   for (const run of snap.runs) {
     const r = run.data;
     if ((!isWork(run) && r.kind !== "main") || r.loopGuard || !isRunFinished(r.status)) continue;
     const id = ownerOf(run);
     const previous = latest.get(id);
-    if (!previous || toMs(previous.data.startedAt) < toMs(r.startedAt)) latest.set(id, run);
+    if (!previous || finishedAt(previous.data) < finishedAt(r)) latest.set(id, run);
   }
   const live = (id: string) => {
     const run = latest.get(id);

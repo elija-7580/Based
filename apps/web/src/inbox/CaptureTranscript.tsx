@@ -81,20 +81,22 @@ export function IdeaStatus({ id, data, writable, revision }: { id: string; data:
   const [message, setMessage] = useState("");
   const progress = ideaProgress(data);
   const failed = data.captureIdea?.status === "failed";
-  const requested = target && accepted.get(target)?.get(id) === revision;
+  const attempt = id + ":" + data.captureIdea?.runID;
+  const requested = target && accepted.get(target)?.get(attempt) === revision;
   useEffect(() => {
     setChecking(undefined);
     setMessage("");
   }, [failed, revision, target]);
   const retry = async () => {
-    if (!checking || checking !== syncConfig.get() || busy || requested) return;
+    if (!checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
+    const receipts = accepted.get(checking) ?? new Map<string, number>();
+    receipts.set(attempt, revision);
+    accepted.set(checking, receipts);
     setBusy(true);
     try {
       await workspaceAPI(checking, ideaRoute, { retry: id });
-      const receipts = accepted.get(checking) ?? new Map<string, number>();
-      receipts.set(id, revision);
-      accepted.set(checking, receipts);
     } catch (error) {
+      if (receipts.get(attempt) === revision) receipts.delete(attempt);
       setMessage(error instanceof Error ? error.message : "Check the server connection.");
     } finally {
       setChecking(undefined);
@@ -102,7 +104,7 @@ export function IdeaStatus({ id, data, writable, revision }: { id: string; data:
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested ? " · Retry requested." : failed && message ? " · " + message : ""}</span>
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested && !busy ? " · Retry requested." : failed && message ? " · " + message : ""}</span>
     {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
     {writable && failed && checking && checking === target ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"

@@ -421,11 +421,15 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   // on load. The first explicit column change saves the real order and retires the preference.
   const taskKey = noun?.[0] === "task" && db.id === WORKSPACE_TASKS_DATABASE_ID && selectedView?.type === "table"
     && !globalThis.matchMedia?.("(hover: none)")?.matches ? `based.taskLayout.${selectedView.id}.${selectedView.createdAt}` : undefined;
+  // Undo restores the stored properties (assignee last). Remember where the
+  // displayed factory layout ended so undoing the first move also restores it.
+  const layoutStep = useRef<{ key: string; before: number | undefined } | undefined>(undefined);
   const taskTable = useMemo(() => {
     if (!taskKey || !selectedView) return false;
     if (selectedView.updatedAt === db.updatedAt && selectedView.name === "All tasks") return true;
+    if (layoutStep.current?.key === taskKey && layoutStep.current.before === store.lastUndoStep) return true;
     try { return localStorage.getItem(taskKey) === "assignee"; } catch { return false; }
-  }, [taskKey, selectedView, db.updatedAt]);
+  }, [taskKey, selectedView, db.updatedAt, store]);
   // Only adapt the original six columns. Both the view settings and the grid must see the same order.
   const active = useMemo(() => {
     const columns = selectedView?.properties;
@@ -439,11 +443,12 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   }, [selectedView, taskTable, db]);
   useLayoutEffect(() => {
     if (!taskKey || !taskTable) return;
+    if (active !== selectedView) layoutStep.current = { key: taskKey, before: store.lastUndoStep };
     try {
       if (active !== selectedView) localStorage.setItem(taskKey, "assignee");
       else localStorage.removeItem(taskKey);
     } catch { /* Without storage, keep the saved workspace order on the next view change. */ }
-  }, [active, selectedView, taskKey, taskTable]);
+  }, [active, selectedView, taskKey, taskTable, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);
