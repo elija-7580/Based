@@ -213,3 +213,7 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 ### Seitenkommentare · 18.12.2026
 
 Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung.
+
+### Hybridimport · ursprüngliche Formelwerte
+
+Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
