@@ -10,9 +10,9 @@
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
 | A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
-| B1 | in Arbeit | automation/import | – | Großen Beispieldatensatz prüfen |
+| B1 | integriert und geprüft | automation/import | #277 | Persönlichen Export vergleichen |
 | B2 | Kernanforderungen integriert | automation/task-columns, automation/page-comments | #275, #276 | Darstellung bei B |
-| B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
+| B3 | in Arbeit | automation/update | – | Lokalen Updateweg prüfen |
 
 ## Entscheidungen und Versuche
 
@@ -145,8 +145,8 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## B2 · D6 Reihenfolge in All tasks
 
-- [ ] Nur die neu erstellte Workspace-Ansicht hat Assignee nach Status. Bestehende Ansichten, Spaltenkennungen und eigene Tabellen bleiben unverändert.
-- [ ] Vorher seitlich suchen oder verschieben → nachher direkt nach Status. Kernprüfung, Produktivbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
+- [x] Nur die neu erstellte Workspace-Ansicht hat Assignee nach Status. Bestehende Ansichten, Spaltenkennungen und eigene Tabellen bleiben unverändert.
+- [x] Vorher seitlich suchen oder verschieben → nachher direkt nach Status. Kernprüfung, Produktivbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
 - Der Rechner ist nach fehlgeschlagener Wiederherstellung weiter offline. Der lokale Graph und Docker sind nicht verfügbar. Querverweise und Änderungen über GitHub prüfen, Tests in der vorhandenen CI ausführen.
 - Nur die Reihenfolge in der neuen Tabellenansicht wird gesetzt. Datenbankschema, Kennungen, Breiten, andere Ansichten und eigene Tracker bleiben erhalten. Test für Anlage, Verschieben und erneutes Öffnen sowie den separaten Tracker ergänzt.
 - #275. Erster ts-fast grün. Nach unabhängiger Prüfung zusätzlich die Folge der gespeicherten Kennungen direkt nach zweimaligem Laden aus derselben Persistenz prüfen. Einmal nach der Anlage und einmal nach dem Verschieben.
@@ -155,9 +155,9 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## B2 · D5 Kommentare zu Seiten
 
-- [ ] Lesen und Schreiben auf normalen Seiten nach pageID. Freigaben beachten, auch Gast „Can comment“. Normale Erwähnungen dürfen keinen Lauf starten.
-- [ ] Bestehende Aufgabenkommentare unverändert lassen. Vorher nur Aufgabenzeile → nachher Seite direkt. Datenschnittstelle und Übergabe an B. Kein eigenes Bedienelement.
-- [ ] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
+- [x] Lesen und Schreiben auf normalen Seiten nach pageID. Freigaben beachten, auch Gast „Can comment“. Normale Erwähnungen dürfen keinen Lauf starten.
+- [x] Bestehende Aufgabenkommentare unverändert lassen. Vorher nur Aufgabenzeile → nachher Seite direkt. Datenschnittstelle und Übergabe an B. Kein eigenes Bedienelement.
+- [x] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
 - D5. Die Freigabe-API prüft die geerbte Rolle bei jedem Abruf und jedem Kommentar, ohne Push-Rechte zu erweitern. Der Server setzt Autor und Ziel, anonyme Linknamen bleiben privat. Nur gewöhnliche Seiten, keine Erwähnungsaufträge, keine veröffentlichte HTML-Ausgabe und kein Offline-Kommentar. Für B gibt es zwei Methoden von ShareAPI statt einer lokalen Rechteannahme im Worker. Prüfung mit Gast, Einladung, Rollenwechsel und Widerruf ergänzt.
 - #276. Erster ts-fast grün. Unabhängige Prüfung hat eine Abweichung bei schreibgeschütztem Speicher gefunden. Leserecht und Schreibangebot werden nun getrennt geprüft. Tests für den gesperrten Speicher und eine freigegebene Aufgabenzeile ergänzt. Bestehende Aufgabenkommentare mit ihrer eigenen Testsuite geprüft. Der Browserfall prüft den HTTP-Zugang aus dem Produktivbuild. ShareAPI selbst wird im Servertest gegen den laufenden Dienst aufgerufen. Die Ansicht gehört zu B.
 
@@ -166,10 +166,10 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 
 ## B1 · Notion-Daten
 
-- [ ] Hybridimport mit mindestens 3000 Seiten und 25 Datenbanken, allen angeforderten Eigenschaften, Ansichten, Blöcken, Kommentaren, Symbolen, Covern und Vorlagen. Datentypen und Verluste im sichtbaren Bericht und unter Abdeckung dokumentieren.
-- [ ] Beziehungen, Selbstbezüge, Gegenrichtung und Rollups vor und nach Neuladen. Formelwerte erhalten und auswertbare Ausdrücke übernehmen. Stabile IDs, additive Änderungen.
-- [ ] Zwei Aktualisierungen mit Eigenänderung und Konflikt, ohne Löschen. Markdown und CSV pro Datenbank exportieren und zurücklesen.
-- [ ] Vorher einzeln übertragen → nachher ZIP und API → Bericht lesen → während des Übergangs täglich aktualisieren. Lokaler Testserver im CI-Lauf, Produktionsbuild in beiden Browsern, unabhängige Prüfung, ts-fast.
+- [x] Hybridimport mit mindestens 3000 Seiten und 25 Datenbanken, allen angeforderten Eigenschaften, Ansichten, Blöcken, Kommentaren, Symbolen, Covern und Vorlagen. Datentypen und Verluste im sichtbaren Bericht und unter Abdeckung dokumentieren.
+- [x] Beziehungen, Selbstbezüge, Gegenrichtung und Rollups vor und nach Neuladen. Formelwerte erhalten und auswertbare Ausdrücke übernehmen. Stabile IDs, additive Änderungen.
+- [x] Zwei Aktualisierungen mit Eigenänderung und Konflikt, ohne Löschen. Markdown und CSV pro Datenbank exportieren und zurücklesen.
+- [x] Vorher einzeln übertragen → nachher ZIP und API → Bericht lesen → während des Übergangs täglich aktualisieren. Lokaler Testserver im CI-Lauf, Produktionsbuild in beiden Browsern, unabhängige Prüfung, ts-fast.
 - Testwelt aus einer gemeinsamen ZIP- und API-Quelle vorbereitet. 3006 gewöhnliche Seiten, 25 Datenbanken, 280 Zeilen. Zusätzliche HTML-Beispiele für synchronisierten Text, Kommentar, Vorlage, Spalten und Einbettung. Zwei Risiken entdeckt. Beim Delta fehlt das unveränderte Zielschema einer Relation. Lokale Änderungen direkt an einer Zeile oder am Seitentitel erscheinen nicht sicher im Konfliktbericht.
 - Delta lädt die Zielschema-Definitionen mit weiterhin zeitgefilterten Zeilen. Bei geändertem Titel oder geänderten Eigenschaften wird eine beidseitige Änderung als Konflikt gezählt und auch der Seiteninhalt geschützt. Originalwerte von Formeln als Zusatzfeld am Zeilenblock gesichert. Der bestehende Bericht nennt die generellen Grenzen und meldet betroffene Spalten für Schaltflächen, statische Formeln und Rollups sowie auf Text reduzierte Relationen.
 - Neue Kernprüfungen umfassen die gesamte Testwelt, erneutes Öffnen, zwei Deltas mit neuer Änderung je Tag und Wiederimport der Markdown-/CSV-Sicherung. Der Browserfall lädt eine kleinere Variante über den echten Importdialog und prüft die berechnete Summe auf einem getrennt gestarteten Based-Server mit SQLite. Die Notion-Schnittstelle ist simuliert. Ausführung in der CI steht aus.
@@ -177,3 +177,18 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - Erster Lauf #277 auf 63eb20fb. Alle 3286 Eingaben aus dem ZIP, alle Seitenkennungen und beide Delta-Runden bestanden. Die Prüfung des Hinweises zur statischen Formel scheitert. Der verwendete Ausdruck map, name und join ist in Based ausführbar. Gegenprobe auf dem Produktivcode von 7f272a1d mit neuen Tests, sämtliche unabhängigen Erwartungen im selben Lauf auswerten. Keine neuen Branches oder PRs, solange diese Prüfung läuft.
 - Gegenprobe 50270440278. Der Basisimporter verliert beim Delta die Relation zum unveränderten Ziel, macht die Summe zur leeren Zahl und ersetzt den Seiteninhalt trotz lokal bearbeiteter Zeile ohne Konflikt. Das sind die in B1 beauftragten Importfehler. Die bestehende Testsuite blieb grün. Die Testannahme zur angeblich statischen Formel war auch auf der Basis falsch. Vorsorglich als ersten eigenen Fehlversuch vermerkt. Als Fallback-Beispiel dient jetzt eine nicht auflösbare Spaltenreferenz.
 - Unabhängige Prüfung. Ergänzt um die Datenquellenkennung im Bericht, Zeitzonen und Formatverluste, Quell- und Kopietext sowie einen veränderten Rollup und eine neu ausgewertete Formel bei unveränderter Momentaufnahme. Zwei Deltas auch mit lokal verändertem Titel und verschwundener Zeile. Rückimport jeder Datenbank mit Zeilentiteln sowie konkretem Text, Formel- und Summenwert und zugeordnetem Zeileninhalt. Anmerkungen und Vorlagen werden als HTML-Beispiel geprüft, ohne Zugang zu echten Diskussionen. Alle Erwartungen sind verbindlich, der Test sammelt Abweichungen bis zum Ende.
+
+- #277 nach ausdrücklicher Freigabe als a304ec51 auf main. GitHub 50273401589 auf ee7150e3 mit zwei bestandenen Kernfällen in beiden Formaten und erfolgreichem Produktivtest in Chromium und WebKit. Die verknüpfte Summe auf dem Server war 17. Zwei bekannte WebKit-Probleme in crawl.spec.ts waren im zweiten Lauf grün. Alle 25 Tabellen und 280 Zeilen im Rückimport zugeordnet. Der erste Mergeversuch war durch die automatische Freigabeprüfung abgelehnt worden.
+- Nach Wiederverbindung die Docker-Protokolle geprüft. Beide Dienste endeten mit Code 255. Auf b82e8f2c noch 63/63, auf 8cd698e2 62/62, jeweils kein Versand. Keine vollen 24 Stunden.
+
+## B3 · Aktualisieren und zurückkehren
+
+- [ ] status, server, mac und Rückweg vom Mac aus. Test ausschließlich gegen lokalen Docker-Server. Prüfen, welche Teile die Mac-Hülle und den Tailnet-Zugriff des Besitzers brauchen.
+- [ ] Platzgrenze und geprüfte Sicherung, erfolglose Installation, erfolgreicher Wechsel, unveränderter erneuter Aufruf und Rückweg ohne Datenrücksetzung. Vorher Einzelbefehle und manuelle Prüfung → nachher Status, Server, Mac.
+- [ ] Exakte Befehle mit Ergebnissen, kein Zugriff auf fremde Systeme. Unabhängige Prüfung und grünes ts-fast.
+- Nach Wiederverbindung eine getrennte Compose-Installation mit echter Based-Serveranwendung, SQLite und Web-Produktivbuild von a304ec51 angelegt. Die Testinstallation nutzt ein kleines Node-Image mit lokal eingehängten Abhängigkeiten, einen inaktiven Backup-Dienst und den Port 29871 auf Loopback. Kein Tailnet-Ziel. SSH und SCP sind durch lokalen Transport in einen User-Namespace ersetzt, die Docker-Platzabfrage zeigt auf dasselbe Dateisystem, systemweites Löschen des Build-Caches ist abgefangen.
+- Das Entpacken wollte die Eigentümerkennung des Macs übernehmen. Mit dem unveränderten tar-Befehl der Basis reproduziert. Jetzt übernimmt der Zielrechner die Dateien selbst. Mindestplatz 5 GB, Web-Paket vorab geprüft. Ein erneuter Aufruf auf demselben Stand erhält den Rückweg. Das bisherige Rückweg-Image wird erst nach erfolgreichem Start ersetzt.
+- status → server → server auf demselben Stand → Abbruch bei simulierter Platzgrenze von 999 GB → erzwungener Fehler beim Start → rollback-server → status erfolgreich geprüft. Health und MCP 401, SQLite quick_check, Image und Quellkennung, web.old und ein nach dem Update ergänzter SQL-Eintrag auch nach dem Rückweg geprüft. Die Mac-Probe mit Ersatzbefehlen für Tauri und macOS prüfte Abbruch beim Kopieren, separaten Inhalt beider gleichnamigen Datenordner, Start, zweiten Aufruf und rollback-mac. Keine Prüfung der echten Signatur, von APFS oder des Mikrofons.
+- Unabhängige Prüfung zu B3. Bei fehlender Platzabfrage nach dem Bau werden Quelle und Image zurückgesetzt. Die alte Web-App und der bisherige Mac-Rückweg bleiben bis zur Installation erhalten. Die Probe einschließlich eines verhinderten App-Starts und anschließender Rückkehr zur vorletzten App war nach Korrektur der simulierten Versionsnummer erfolgreich. Die Sicherungsordner des Macs sind auch bei zwei Sicherungen in derselben Sekunde getrennt. Erneute vollständige Docker-Probe bestanden.
+- #278, zweite unabhängige Prüfung. Beide Webverzeichnisse bleiben bis zum Wechsel verfügbar. Beim absichtlich gescheiterten letzten Umbenennen nach gesundem Start gingen Dienst und Quelle auf die Ausgangsversion zurück. Beide index.html und das ältere Rückweg-Image hatten danach dieselben Prüfsummen wie davor. Auch nach erzwungenem Abbruch der Datensicherung und gescheiterter Erstinstallation blieb in der Mac-Simulation kein halbes App-Paket. Korrektur der Lebensdauer des temporären Pfads.
+- Die Abo-Abfrage gab auf dem leeren Testdienst erwartungsgemäß ready=false zurück. Ohne Whisper-Konfiguration gab es dort keine Transkriptionsroute. Mit installiertem Whisper und eingebundenem Modell bestätigte ein eigener Docker-Dienst ready=true und engineInstalled=true. A5 auf a304ec51 mit der zusätzlichen Prüfung vor Zuweisung neu gemessen. Der Pilot dauerte 301,414 Sekunden, 7 Eingaben, je ein Aufruf und Abschluss, 7 über MCP geprüft, kein Versand. Kein Ersatz für den abgebrochenen Tagestest.
