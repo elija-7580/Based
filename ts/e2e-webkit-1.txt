@@ -1,61 +1,61 @@
-success ba87e835f657c6ddc5e318d8824c117109d6b3b7
-  ✓  220 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (9.1s)
-  ✓  221 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (6.3s)
-  ✓  222 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (10.3s)
-  ✓  223 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (7.0s)
-  ✓  225 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (7.4s)
-  ✓  224 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (9.8s)
-  ✓  226 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (5.8s)
-  ✓  227 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (7.8s)
-  ✓  228 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (6.3s)
-  ✓  229 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (4.5s)
-  ✓  231 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (4.3s)
-  ✓  230 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (6.4s)
-  ✓  232 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (3.3s)
-  ✓  233 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (6.5s)
-  ✓  235 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (6.9s)
-  ✓  236 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.3s)
-  ✓  237 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.4s)
-  ✓  238 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (6.8s)
-  ✘  234 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (30.1s)
-  ✓  239 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (4.1s)
-  ✓  240 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (retry #1) (3.6s)
+success 85d53f1c3b73587c48c8488f9bd0f6db44bf3f23
+  ✓  208 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (7.4s)
+  ✓  210 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light (10.7s)
+  ✓  209 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (13.2s)
+  ✓  211 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark (10.3s)
+  ✓  212 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (13.9s)
+  ✓  213 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light (11.3s)
+  ✓  215 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark (9.7s)
+  ✓  214 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (16.7s)
+  ✓  217 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (10.6s)
+  ✓  216 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light (11.3s)
+  ✓  218 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (7.9s)
+  ✓  219 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark (10.4s)
+  ✓  220 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (6.8s)
+  ✓  221 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (9.9s)
+  ✓  222 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (7.1s)
+  ✓  224 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (7.8s)
+  ✓  223 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (9.8s)
+  ✓  225 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (9.5s)
+  ✓  226 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (10.7s)
+  ✓  227 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (8.0s)
+  ✓  228 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (9.4s)
+  ✓  229 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (6.1s)
+  ✓  230 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (5.1s)
+  ✓  231 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (7.2s)
+  ✓  232 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (5.1s)
+  ✓  234 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (3.3s)
+  ✓  233 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (8.1s)
+  ✓  235 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (6.5s)
+  ✓  236 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (5.3s)
+  ✓  237 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (6.7s)
+  ✓  238 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.4s)
+  ✓  239 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.3s)
+  ✓  240 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (7.7s)
+  ✓  241 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (4.6s)
 
 
-  1) [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
+  1) [webkit] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(received).toBeLessThan(expected)
 
-    Error: locator.fill: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByLabel('Tell Based', { exact: true })
-        - locator resolved to <textarea rows="1" disabled id="home-ask" class="composer-input" placeholder="Give the main agent a task…">name@ 🌍</textarea>
-        - fill("updated offline")
-      - attempting fill action
-        2 × waiting for element to be visible, enabled and editable
-          - element is not enabled
-        - retrying fill action
-        - waiting 20ms
-        - waiting for element to be visible, enabled and editable
-        - element is not enabled
-      - retrying fill action
-        - waiting 100ms
-        - waiting for element to be visible, enabled and editable
-      - element was detached from the DOM, retrying
+    Expected: < 552
+    Received:   552
 
+      30 |   await expect(feedback).toBeVisible();
+      31 |   const toast = (await feedback.boundingBox())!;
+    > 32 |   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
+         |                                  ^
+      33 |   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
+      34 |   const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
+      35 |   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
+        at /home/runner/work/Based/Based/apps/web/e2e/area-work.spec.ts:32:34
 
-      44 |   await expect(field).toHaveValue("name@ 🌍");
-      45 |   await page.context().setOffline(true);
-    > 46 |   await field.fill("updated offline");
-         |               ^
-      47 |   await page.context().setOffline(false);
-      48 |   await page.reload();
-      49 |   await expect(field).toHaveValue("updated offline");
-        at /home/runner/work/Based/Based/apps/web/e2e/composer-draft.spec.ts:46:15
+    Error Context: test-results/area-work-Mail-zeigt-nur-d-1d53e-ach-E-die-nächste-Nachricht-webkit/error-context.md
 
-    Error Context: test-results/composer-draft-an-unsent-H-e2171-oad-offline-in-the-same-tab-webkit/error-context.md
-
+  Slow test file: [webkit] › e2e/board.spec.ts (5.8m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
   1 flaky
-    [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
+    [webkit] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
   21 skipped
-  217 passed (16.4m)
+  218 passed (18.9m)
