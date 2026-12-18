@@ -10,8 +10,8 @@
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
 | A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
-| B1 | ausstehend | automation/import | – | Hybridimport prüfen |
-| B2 | in Arbeit | automation/page-comments | #275 | D5 vor B1 |
+| B1 | in Arbeit | automation/import | – | Großen Beispieldatensatz prüfen |
+| B2 | Kernanforderungen integriert | automation/task-columns, automation/page-comments | #275, #276 | Darstellung bei B |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
 
 ## Entscheidungen und Versuche
@@ -160,3 +160,13 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - [ ] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
 - D5. Die Freigabe-API prüft die geerbte Rolle bei jedem Abruf und jedem Kommentar, ohne Push-Rechte zu erweitern. Der Server setzt Autor und Ziel, anonyme Linknamen bleiben privat. Nur gewöhnliche Seiten, keine Erwähnungsaufträge, keine veröffentlichte HTML-Ausgabe und kein Offline-Kommentar. Für B gibt es zwei Methoden von ShareAPI statt einer lokalen Rechteannahme im Worker. Prüfung mit Gast, Einladung, Rollenwechsel und Widerruf ergänzt.
 - #276. Erster ts-fast grün. Unabhängige Prüfung hat eine Abweichung bei schreibgeschütztem Speicher gefunden. Leserecht und Schreibangebot werden nun getrennt geprüft. Tests für den gesperrten Speicher und eine freigegebene Aufgabenzeile ergänzt. Bestehende Aufgabenkommentare mit ihrer eigenen Testsuite geprüft. Der Browserfall prüft den HTTP-Zugang aus dem Produktivbuild. ShareAPI selbst wird im Servertest gegen den laufenden Dienst aufgerufen. Die Ansicht gehört zu B.
+
+- #276 als 7f272a1d auf main. Lauf 50263689551, ts-fast und Browsergruppen grün. Eine gewöhnliche Seite kann über ihre Kennung direkt kommentiert werden. Der Gast benötigt mindestens die Kommentierrolle. Keine unverlangten Agentenläufe. Kein Schreibrecht für den Seiteninhalt. Die sichtbare Einbindung bleibt bei B.
+- A5 bleibt beim Tagestest offen. Der Umgebungsdienst meldet inzwischen wieder „running“, die ausgewählte Shell bleibt nach dem fehlgeschlagenen Start unerreichbar. Der Besitzer kann sie ebenfalls nicht starten. Prüfung weiter über GitHub und bestehende CI.
+
+## B1 · Notion-Daten
+
+- [ ] Hybridimport mit mindestens 3000 Seiten und 25 Datenbanken, allen angeforderten Eigenschaften, Ansichten, Blöcken, Kommentaren, Symbolen, Covern und Vorlagen. Datentypen und Verluste im sichtbaren Bericht und unter Abdeckung dokumentieren.
+- [ ] Beziehungen, Selbstbezüge, Gegenrichtung und Rollups vor und nach Neuladen. Formelwerte erhalten und auswertbare Ausdrücke übernehmen. Stabile IDs, additive Änderungen.
+- [ ] Zwei Aktualisierungen mit Eigenänderung und Konflikt, ohne Löschen. Markdown und CSV pro Datenbank exportieren und zurücklesen.
+- [ ] Vorher einzeln übertragen → nachher ZIP und API → Bericht lesen → während des Übergangs täglich aktualisieren. Lokaler Testserver im CI-Lauf, Produktionsbuild in beiden Browsern, unabhängige Prüfung, ts-fast.
