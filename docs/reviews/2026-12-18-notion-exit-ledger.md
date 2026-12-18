@@ -11,7 +11,7 @@
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
 | A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
-| B2 | in Arbeit | automation/task-columns | – | D6, dann D5 vor B1 |
+| B2 | in Arbeit | automation/page-comments | #275 | D5 vor B1 |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
 
 ## Entscheidungen und Versuche
@@ -150,3 +150,11 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - Der Rechner ist nach fehlgeschlagener Wiederherstellung weiter offline. Der lokale Graph und Docker sind nicht verfügbar. Querverweise und Änderungen über GitHub prüfen, Tests in der vorhandenen CI ausführen.
 - Nur die Reihenfolge in der neuen Tabellenansicht wird gesetzt. Datenbankschema, Kennungen, Breiten, andere Ansichten und eigene Tracker bleiben erhalten. Test für Anlage, Verschieben und erneutes Öffnen sowie den separaten Tracker ergänzt.
 - #275. Erster ts-fast grün. Nach unabhängiger Prüfung zusätzlich die Folge der gespeicherten Kennungen direkt nach zweimaligem Laden aus derselben Persistenz prüfen. Einmal nach der Anlage und einmal nach dem Verschieben.
+
+- #275 als 300db509 auf main. Nach Neuladen dieselben Spaltenkennungen. ts-fast grün. WebKit-Fokus nach Escape wie auf der Basis bei Anrufen und Bibliothek einmal rot. Auf demselben Commit beim erneuten Lauf grün, alle Browsergruppen bestanden.
+
+## B2 · D5 Kommentare zu Seiten
+
+- [ ] Lesen und Schreiben auf normalen Seiten nach pageID. Freigaben beachten, auch Gast „Can comment“. Normale Erwähnungen dürfen keinen Lauf starten.
+- [ ] Bestehende Aufgabenkommentare unverändert lassen. Vorher nur Aufgabenzeile → nachher Seite direkt. Datenschnittstelle und Übergabe an B. Kein eigenes Bedienelement.
+- [ ] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
