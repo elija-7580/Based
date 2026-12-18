@@ -16,8 +16,10 @@ roles on several levels, the highest wins.
 |---|---|
 | **Full access** | edit, delete pages for good, share further (never above their own role), revoke, change others' roles |
 | **Can edit** | edit content, add and move blocks *within* the shared area, move pages to the Trash (not delete them for good, BSD-282) |
-| **Can comment** | read (Based has no comments yet, so this is read-only for now) |
+| **Can comment** | read and post plain-text comments on ordinary pages through the authenticated share API |
 | **Can view** | read |
+
+Readers of an ordinary page can see its comments through `GET /share/v1/pages/:page/comments`. Commenters, editors and full-access users can use POST on the same route with `{ "body": "…" }` (up to 8,000 UTF-16 units). Access is checked on every request. Comments are separate from task discussions. Mentions in them do not launch agents. Published HTML does not include them. The endpoint requires a connection to the server.
 
 ## Ways to share
 

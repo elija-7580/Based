@@ -228,7 +228,7 @@ export interface Rec<T> {
 export const CONNECTION_TYPE = "mcpConnection";
 
 // Eingang (11.12.2026, inbox/): Benachrichtigungen, Vorschläge („For you“) und deren Einstellungen.
-const FIELD: Record<string, string> = { calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
+const FIELD: Record<string, string> = { calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", pageComment: "pageComment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {

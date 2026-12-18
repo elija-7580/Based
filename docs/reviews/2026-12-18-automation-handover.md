@@ -43,3 +43,8 @@
 ## D6 · All tasks
 
 - Bei neuen Workspace-Trackern steht Assignee in der gespeicherten Tabelle an dritter Stelle. Schon vorhandene Ansichten einschließlich der bisherigen Ausgangsreihenfolge und eigene Tracker behalten ihre gespeicherte Reihenfolge. Die lokale Hilfe für ältere Ansichten bleibt bei B.
+
+## D5 · Kommentare auf gewöhnlichen Seiten
+
+- In `apps/web/src/screens/PageView.tsx` für eine synchronisierte normale Seite beim Öffnen und nach Absenden `new ShareAPI({url, token}).pageComments(pageID)` aus `@based/sync` verwenden. Beim Gast das zu dieser Freigabe gehörige Server- und Zugangspaar verwenden. Antwort `{canComment, comments: PageComment[]}`, älteste zuerst. Je Kommentar `{id, atMs, author: "owner"|"user"|"link", name, body}`. Namen und Inhalt als Klartext darstellen. Rollenkennzeichen separat zeigen. Ergebnisse nach Seiten- oder Serverwechsel verwerfen.
+- Nur bei canComment und nach ausdrücklichem Absenden `await api.addPageComment(pageID, body)` für höchstens 8000 UTF-16-Einheiten aufrufen. Bei Ausfall Entwurf behalten, bei 401/403/404 neu prüfen. Kein automatisches Wiederholen nach unklarer Antwort. Kein lokales Schreiben als Gast. Aufgaben bleiben im bisherigen Worker. Ohne Server sind diese Seitenkommentare nicht verfügbar.
