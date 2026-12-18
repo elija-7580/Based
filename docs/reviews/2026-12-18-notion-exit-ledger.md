@@ -128,3 +128,4 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | 1 | 7 | 7 | 0 |
 | 2 | 14 | 14 | 0 |
 | 3 | 21 | 21 | 0 |
+| 4 | 28 | 28 | 0 |
