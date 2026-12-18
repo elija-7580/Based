@@ -1,61 +1,61 @@
-success a304ec5153ed4bb64e7d66d3ac0e2b9f6c94cdcb
-  ✓  176 [webkit] › e2e/mail.spec.ts:1592:1 › adding a local attachment waits for Save draft, then .eml exports an original message (9.8s)
-  ✓  179 [webkit] › e2e/motion.spec.ts:17:1 › Einblenden nutzt die Motion-Tokens (Quick Find) (3.5s)
-  ✓  178 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (6.8s)
-  ✓  180 [webkit] › e2e/motion.spec.ts:34:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (10.0s)
-  ✓  181 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (8.2s)
-  ✓  182 [webkit] › e2e/native-free.spec.ts:26:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (4.7s)
-  ✓  183 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (7.3s)
-  ✓  184 [webkit] › e2e/native-free.spec.ts:43:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (5.3s)
-  ✓  185 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (9.6s)
-  ✓  186 [webkit] › e2e/native-free.spec.ts:66:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (9.9s)
-  ✓  187 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (7.4s)
-  ✓  188 [webkit] › e2e/native-free.spec.ts:87:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (5.1s)
-  ✓  189 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (6.0s)
-  ✓  190 [webkit] › e2e/native-free.spec.ts:94:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (8.7s)
-  ✓  191 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (6.3s)
-  ✓  192 [webkit] › e2e/native-free.spec.ts:133:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (6.3s)
-  ✓  193 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (5.7s)
-  ✓  194 [webkit] › e2e/native-free.spec.ts:153:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (5.4s)
-  ✓  195 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (6.5s)
-  ✓  197 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.8s)
-  ✓  196 [webkit] › e2e/native-free.spec.ts:171:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (8.9s)
-  ✓  198 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.9s)
-  ✓  200 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (4.0s)
-  ✓  201 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.6s)
-  ✓  199 [webkit] › e2e/native-free.spec.ts:189:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (11.5s)
-  ✓  202 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (4.6s)
-  ✓  203 [webkit] › e2e/native-free.spec.ts:220:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (6.0s)
-  ✓  204 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (4.4s)
-  ✓  206 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (4.2s)
-  ✓  205 [webkit] › e2e/native-free.spec.ts:243:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (6.6s)
-  ✓  207 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (3.8s)
-  ✓  209 [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen bei 900 auch ohne Baum und direkte Sprünge (3.8s)
-  ✓  208 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (9.4s)
-  ✓  210 [webkit] › e2e/navigation-work.spec.ts:35:1 › Die neunte Seite per Taste, die aktive Aktion bleibt im Bild (4.7s)
-  ✓  211 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (5.7s)
-  ✓  213 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (4.1s)
-  ✓  212 [webkit] › e2e/navigation-work.spec.ts:66:1 › Neue Person trotz vorheriger Suche sofort als Kontakt öffnen (9.0s)
-  ✓  214 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (4.4s)
-  ✓  215 [webkit] › e2e/navigation-work.spec.ts:99:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (4.0s)
-  ✓  217 [webkit] › e2e/navigation-work.spec.ts:115:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (7.4s)
-  ✓  218 [webkit] › e2e/navigation-work.spec.ts:133:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (4.1s)
-  ✓  219 [webkit] › e2e/navigation-work.spec.ts:153:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (4.0s)
-  ✓  220 [webkit] › e2e/navigation-work.spec.ts:187:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (3.6s)
-  ✓  221 [webkit] › e2e/navigation-work.spec.ts:204:1 › Lange Seitennamen behalten ihre Endung (3.7s)
-(node:23099) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 35d24495c6db5a0ffa573c9063bad5952031722b
+  ✓  205 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.9s)
+  ✓  207 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.6s)
+  ✓  208 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.8s)
+  ✓  209 [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen bei 900 auch ohne Baum und direkte Sprünge (2.2s)
+  ✓  210 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (3.2s)
+  ✓  211 [webkit] › e2e/navigation-work.spec.ts:35:1 › Die neunte Seite per Taste, die aktive Aktion bleibt im Bild (3.1s)
+  ✓  212 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (3.1s)
+  ✓  214 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (3.0s)
+  ✓  215 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (2.0s)
+  ✓  213 [webkit] › e2e/navigation-work.spec.ts:66:1 › Neue Person trotz vorheriger Suche sofort als Kontakt öffnen (6.5s)
+  ✓  217 [webkit] › e2e/navigation-work.spec.ts:99:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (2.7s)
+  ✓  218 [webkit] › e2e/navigation-work.spec.ts:115:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (4.5s)
+  ✓  219 [webkit] › e2e/navigation-work.spec.ts:133:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (2.2s)
+  ✓  220 [webkit] › e2e/navigation-work.spec.ts:153:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (2.7s)
+  ✓  221 [webkit] › e2e/navigation-work.spec.ts:187:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (2.4s)
+  ✓  222 [webkit] › e2e/navigation-work.spec.ts:204:1 › Lange Seitennamen behalten ihre Endung (2.4s)
+(node:23035) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  216 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (35.5s)
-  ✓  222 [webkit] › e2e/notion-exit.spec.ts:42:1 › ZIP und API liefern die verknüpfte Summe an den lokalen Based-Server (16.8s)
-  ✓  223 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.8s)
-  ✓  225 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (8.3s)
-  ✓  226 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (4.7s)
-  ✓  224 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (22.2s)
-  ✓  227 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.8s)
-  ✓  228 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (3.9s)
-  -  229 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  216 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (27.2s)
+  ✓  223 [webkit] › e2e/notion-exit.spec.ts:42:1 › ZIP und API liefern die verknüpfte Summe an den lokalen Based-Server (12.7s)
+  ✓  224 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (4.6s)
+  ✓  226 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (4.4s)
+  ✓  227 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (2.5s)
+  ✓  225 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (15.0s)
+  ✓  228 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (8.2s)
+  ✓  229 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (2.5s)
+  -  230 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
 
-  Slow test file: [webkit] › e2e/mail.spec.ts (5.9m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+
+  1) [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
+      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:517ccfcd-c0a3-400f-ab1a-4d41a5470f0f" id="home-row-finished_task_517ccfcd-c0a3-400f-ab1a-4d41a5470f0f">…</div>
+           - unexpected value "false"
+
+
+      62 |       await list.focus();
+      63 |       await page.keyboard.press("End");
+    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
+         |                         ^
+      65 |       await page.keyboard.press("Enter");
+      66 |       await expect(answer).toHaveText(text);
+      67 |       await expect(answer).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
+
+    Error Context: test-results/morning-Home-390-reopens-a-f035d-nd-keeps-fast-typing-·-dark-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark 
   23 skipped
-  206 passed (18.2m)
+  205 passed (11.3m)
