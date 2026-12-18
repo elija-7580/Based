@@ -120,6 +120,8 @@
 - Nach #267 auf f506f04b die D3-Anfrage in der Automationsübergabe beantwortet. Home hat bereits einen eigenen Wiederholungsknopf. Der bestehende Knopf nutzt den gemeinsamen Worker. Für die Anzeige des Sperrgrunds und die GitHub-Bestätigung stehen die genauen Voraussetzungen, der zuständige Auftrag und die Rückgabewerte bei B. Keine neue Anforderung an den Datenbankkern.
 - Um 22:50 MEZ den Fortbestand nach der Erneuerung der Cloud-Sitzung kontrolliert. Beide Container laufen seit dem ursprünglichen Start. Nur die Überwachung der Protokolle musste wieder verbunden werden.
 
+- Nach Rebase auf ba87e835 lokaler Gesamtcheck grün. Alle 38 zusätzlichen Browserfälle aus agent-activity, idea-window, area-work, mail-routine, mcp-rights, server-model, chatgpt und claude-plan bestanden, je 19 in Chromium und WebKit. Task B hat jetzt die Chat-Hilfe, den Ideenstatus, die getrennten Links zu Original und Ablage sowie die Triage-Vorlage eingebunden. Die Tests von B verwenden dafür Beispieldaten. Keine Unterschiede in Dienst und Scheduler zum laufenden 8cd698e2.
+
 ### Stündliche Prüfung im isolierten Docker-Dienst
 
 Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In beiden Containern wird stündlich für jede Eingabe genau ein Lauf, ein Modellaufruf und ein Abruf über MCP geprüft. Die nächste Ereignisgruppe ist in der Tabelle noch nicht mitgezählt.
