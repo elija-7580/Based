@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { createApp } from "../src/app.js";
+import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { accountInput, ME, until } from "./mail-helpers.js";
+import { silentLogger } from "../src/log.js";
+import { answerToolRequest, createToolRequest, AgentStore } from "@based/brain";
 import { expect, it } from "vitest";
 import { openNodeDatabase } from "@based/sync/node";
 import { OwnerDevices } from "../src/devices.js";
@@ -32,11 +37,6 @@ it("binds a one-time effect to the exact payload and a still-authorized device",
 });
 
 it("executes only registered and approved requests and keeps separate app requests separate", async () => {
-  const { createApp } = await import("../src/app.js");
-  const { FakeMailTransport } = await import("../src/mail/fake-transport.js");
-  const { accountInput, ME, until } = await import("./mail-helpers.js");
-  const { silentLogger } = await import("../src/log.js");
-  const { answerToolRequest, createToolRequest, AgentStore } = await import("@based/brain");
   const db = openNodeDatabase(":memory:");
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);

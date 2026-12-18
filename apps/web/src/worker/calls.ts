@@ -211,7 +211,8 @@ function seedCalls(store: WorkspaceStore, count: number, longTitle: boolean): st
   const ids: string[] = [];
   const now = Date.now();
   for (let i = 0; i < count; i++) {
-    const startMs = now - 20 * 60_000 - i * 7 * 3_600_000;
+    const sample = now - 20 * 60_000 - i * 7 * 3_600_000;
+    const startMs = i === 0 ? Math.max(sample, new Date(now).setHours(0, 0, 0, 0)) : sample;
     const voice = i % 4 === 3;
     const topic = SEED_TOPICS[i % SEED_TOPICS.length]!;
     const title = i === 1 && longTitle
