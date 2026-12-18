@@ -290,7 +290,7 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
     const detail = card.answer !== undefined && card.phase === "answered" ? "Answered" : card.result ?? card.error;
     if (detail) c.detail = detail;
     if (card.pageID) c.pageID = card.pageID;
-    if (t.data.runID) c.runID = t.data.runID;
+    if (c.state === "failed" && t.data.runID) c.runID = t.data.runID;
     if (t.data.projectID) c.projectID = t.data.projectID;
     done.push(c);
   }

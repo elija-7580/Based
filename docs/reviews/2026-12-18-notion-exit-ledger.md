@@ -9,7 +9,7 @@
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
-| A5 | lokal geprüft, Tagestest offen | automation/agents | – | Unabhängige Prüfung und ts-fast |
+| A5 | lokal geprüft, Tagestest offen | automation/agents | #274 | Unabhängige Prüfung und ts-fast |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
 | B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
@@ -138,3 +138,4 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | 8 | 56 | 56 | 0 |
 
 - Zwischenstand 18.12. um 05:52 MEZ für beide isolierten Docker-Server. Je 62 Eingaben, 62 abgeschlossene Läufe, 62 Modellaufrufe, 62 MCP-Belege, keine ausgehende Mail. Acht volle Stunden und je sechs Ereignisse der neunten Stunde. Danach meldet die Cloud den Rechner als gestoppt (409 environment_offline). Die 24 Stunden und der abschließende Abruf aller 168 Läufe pro Stand sind offen. Keine Hochrechnung. Die letzte lokal grüne Fassung 8344789c liegt auf GitHub. Ab hier über die GitHub-Verbindung protokolliert, der lokale Graph ist beim Ausfall unerreichbar.
+- #274. GitHub ts-fast grün, in der Browsermatrix scheiterte morning.spec.ts beim Wiederöffnen der Antwort in beiden Browsern. Derselbe Stand ohne A5 war im Lauf 50224557222 vollständig grün. Zweiter eigener roter Check. Home öffnet bei gesetzter Laufkennung die Laufansicht. Deshalb erhält nur die fehlgeschlagene Hauptaufgabe die zusätzliche Kennung. Der WebKit-Fokusverlust nach Escape in crawl.spec.ts ist auf der unveränderten Basis von B belegt. Cloud-Neustart nach 30 Minuten mit Zeitüberschreitung abgebrochen.
