@@ -1,31 +1,4 @@
-failure 35d24495c6db5a0ffa573c9063bad5952031722b
-  ✓  217 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (5.1s)
-  ✓  218 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (7.5s)
-  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.7s)
-  ✓  220 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (3.3s)
-  ✓  222 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.8s)
-  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (4.5s)
-  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (6.4s)
-  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.8s)
-  ✓  223 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (10.6s)
-  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (4.3s)
-  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (4.4s)
-  ✓  227 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (10.1s)
-  ✓  229 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (6.1s)
-  ✓  230 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.2s)
-  ✓  231 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.9s)
-
-
-  1) [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "dead"
-    Received: "ok"
-
-      275 |   });
-      276 |   await quiet(page);
-    > 277 |   expect(await probe(page, "main.main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
+failure 2fe85782ce7dad4e899c821b100084baa2bb9831
           |                                                                                ^
       278 |   expect(await probe(page, "main.main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
       279 | });
@@ -52,10 +25,37 @@ failure 35d24495c6db5a0ffa573c9063bad5952031722b
 
     Error Context: test-results/crawl-Ein-eingeschleuster-toter-Knopf-fällt-auf-webkit-retry1/error-context.md
 
+  2) [webkit] › e2e/connections.spec.ts:195:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('alertdialog')
+    Expected substring: "Remove Work?"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByRole('alertdialog') with timeout 5000ms
+      - waiting for getByRole('alertdialog')
+
+
+      253 |   await page.keyboard.press("Backspace");
+      254 |   const confirm = page.getByRole("alertdialog");
+    > 255 |   await expect(confirm).toContainText("Remove Work?");
+          |                         ^
+      256 |   await page.keyboard.press("Escape");
+      257 |   await expect(confirm).toHaveCount(0);
+      258 |   await expect(work).toHaveCount(1);
+        at /home/runner/work/Based/Based/apps/web/e2e/connections.spec.ts:255:25
+
+    Error Context: test-results/connections-Verbindungen-n-5fadd-fortsetzen-suchen-entfernen-webkit/error-context.md
+
   1 failed
     [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ─────────────────
+  1 flaky
+    [webkit] › e2e/connections.spec.ts:195:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen 
   12 skipped
-  217 passed (17.9m)
+  216 passed (17.9m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
