@@ -96,6 +96,25 @@ describe("Datenbank anlegen", () => {
     expect(s.databases.has(c.databaseID)).toBe(false);
   });
 
+  it("places Assignee after Status only on a new workspace table and preserves later moves", () => {
+    const s = fixture();
+    const names = (blockID: string, databaseID: string) => {
+      const db = s.databases.get(databaseID)!;
+      const view = viewsForBlock(s, blockID).find(v => v.name === "All tasks")!;
+      return visiblePropertyIDs(view, db).map(id => db.properties.find(p => p.id === id)!.name);
+    };
+    const local = createTaskTracker(s, { parent: "w" });
+    const workspace = ensureWorkspaceTasks(s)!;
+    const original = ["Name", "Status", "Priority", "Due", "Project", "Assignee"];
+    expect(names(local.blockID, local.databaseID)).toEqual(original);
+    expect(names(workspace.blockID, workspace.databaseID)).toEqual(["Name", "Status", "Assignee", "Priority", "Due", "Project"]);
+    const view = viewsForBlock(s, workspace.blockID).find(v => v.name === "All tasks")!;
+    const person = s.databases.get(workspace.databaseID)!.properties.find(p => p.name === "Assignee")!;
+    movePropertyInView(s, view.id, person.id, 5);
+    expect(ensureWorkspaceTasks(s)?.created).toBe(false);
+    expect(names(workspace.blockID, workspace.databaseID)).toEqual(original);
+  });
+
   it("ensureWorkspaceTasks: feste Kennungen (zwei Geräte legen dieselben Records an), bleibt beim zweiten Aufruf, wie er ist", () => {
     const a = fixture(), b = fixture();
     const ca = ensureWorkspaceTasks(a)!, cb = ensureWorkspaceTasks(b)!;
