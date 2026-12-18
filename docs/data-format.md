@@ -209,3 +209,7 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 ### Schreibziele von Agenten (18.12.2026)
 
 `agentProfile.props.agent.writeScope` ist optional. Form `{pages: string[], databases: {id: string, resultPropertyID?: string}[]}`. Kennungen sind exakt und vererben sich nicht auf Unterseiten. Ohne Eintrag bleibt die Ergebnisrückgabe für zugewiesene Tracker-Aufgaben bestehen. Zwei leere Listen erteilen keine Schreibziele. Nur ein leeres Textfeld der zugewiesenen Zeile darf die Antwort aufnehmen. Der Ergebnisblock verwendet die vorhandene Autorentabelle aus BSD-522. Keine Umschreibung alter Einträge.
+
+### Seitenkommentare · 18.12.2026
+
+Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung.

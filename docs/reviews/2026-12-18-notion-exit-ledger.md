@@ -158,3 +158,4 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - [ ] Lesen und Schreiben auf normalen Seiten nach pageID. Freigaben beachten, auch Gast „Can comment“. Normale Erwähnungen dürfen keinen Lauf starten.
 - [ ] Bestehende Aufgabenkommentare unverändert lassen. Vorher nur Aufgabenzeile → nachher Seite direkt. Datenschnittstelle und Übergabe an B. Kein eigenes Bedienelement.
 - [ ] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
+- D5. Die Freigabe-API prüft die geerbte Rolle bei jedem Abruf und jedem Kommentar, ohne Push-Rechte zu erweitern. Der Server setzt Autor und Ziel, anonyme Linknamen bleiben privat. Nur gewöhnliche Seiten, keine Erwähnungsaufträge, keine veröffentlichte HTML-Ausgabe und kein Offline-Kommentar. Für B gibt es zwei Methoden von ShareAPI statt einer lokalen Rechteannahme im Worker. Prüfung mit Gast, Einladung, Rollenwechsel und Widerruf ergänzt.

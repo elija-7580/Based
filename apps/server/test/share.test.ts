@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 import { dbops, keyOf } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { AgentStore } from "@based/brain";
+import { ShareAPI } from "@based/sync";
 import { META_KEY } from "../src/share.js";
 import { auth, get, post, startApp } from "./helpers.js";
 
@@ -475,4 +477,32 @@ describe("Review BSD-279: Leseansicht verrät nichts von außerhalb des Bereichs
     expect(html).toContain("Private Diary");
     expect(html).toContain("Acme Corp");
   });
+});
+
+it("checks the current page grant on every comment, ignores forged fields and never dispatches mentions", async () => {
+  const { app, shared, sub, priv } = await setup();
+  const view = app.share.createLink("access", shared, "view", { kind: "owner" });
+  const link = app.share.createLink("access", shared, "comment", { kind: "owner" }, { label: "private label" });
+  const api = new ShareAPI({ url: app.url, token: link.secret! });
+  const path = `${app.url}/share/v1/pages/${sub}/comments`;
+  expect((await post(path, { body: "hello" }, bearer(view.secret!))).status).toBe(403);
+  await expect(api.pageComments(priv)).rejects.toMatchObject({ status: 404 });
+  await expect(api.addPageComment(priv, "no")).rejects.toMatchObject({ status: 404 });
+  await expect(api.addPageComment(sub, " ")).rejects.toMatchObject({ status: 400 });
+  const result = await post(path, { pageID: priv, body: "@main plan", author: "owner", runIDs: ["fake"] }, bearer(link.secret!));
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({ author: "link", name: "Guest", body: "@main plan" });
+  expect(result.body).not.toHaveProperty("runIDs");
+  const invited = app.share.createLink("invite", sub, "comment", { kind: "owner" });
+  const { token, user } = app.share.acceptInvite(invited.secret!, "Jo");
+  const member = new ShareAPI({ url: app.url, token });
+  expect(await member.addPageComment(sub, "Danke")).toMatchObject({ author: "user", name: "Jo" });
+  expect((await get(path, bearer(view.secret!))).body).toMatchObject({ canComment: false, comments: expect.arrayContaining([result.body]) });
+  expect((await api.pageComments(sub)).comments).toHaveLength(2);
+  expect((await api.pageComments(shared)).comments).toEqual([]);
+  expect(new AgentStore(app.sync.store).runs()).toHaveLength(0);
+  app.share.setGrant(user.id, sub, "view", { kind: "owner" });
+  await expect(member.addPageComment(sub, "again")).rejects.toMatchObject({ status: 403 });
+  app.share.revokeLink(link.link.id, { kind: "owner" });
+  await expect(api.pageComments(sub)).rejects.toMatchObject({ status: 401 });
 });

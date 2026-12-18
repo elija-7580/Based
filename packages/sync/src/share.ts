@@ -33,6 +33,14 @@ export interface SharePerson {
   inherited?: boolean;
 }
 
+export interface PageComment {
+  id: string;
+  atMs: number;
+  author: "owner" | "user" | "link";
+  name: string;
+  body: string;
+}
+
 export interface PageAccess {
   pageID: string;
   people: SharePerson[];
@@ -84,6 +92,14 @@ export class ShareAPI {
   /** Wer man für den Server ist; `shareURL`: Adresse des öffentlichen Tors (Etappe 6), unter der Links für alle aufgehen. */
   me(): Promise<{ kind: string; name: string; shareURL?: string }> {
     return this.request("GET", "/share/v1/me");
+  }
+
+  pageComments(pageID: string): Promise<{ canComment: boolean; comments: PageComment[] }> {
+    return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`);
+  }
+
+  addPageComment(pageID: string, body: string): Promise<PageComment> {
+    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body });
   }
 
   access(pageID: string): Promise<PageAccess> {
