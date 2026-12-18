@@ -213,7 +213,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const role = share.rolePage(p, pageID);
     if (!role || page?.type !== "page" || page.parent.startsWith("d:") || isTrashed(store, pageID))
       throw new ShareError(404, "Not found.");
-    return { pageID, p, canComment: role === "full" || role === "edit" || role === "comment" };
+    return { pageID, p, canComment: !store.isReadOnly && (role === "full" || role === "edit" || role === "comment") };
   };
   router.add("GET", "/share/v1/pages/:page/comments", ctx => guarded(() => {
     const { pageID, canComment } = commentAccess(ctx);
@@ -223,7 +223,6 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   router.add("POST", "/share/v1/pages/:page/comments", ctx => guarded(() => {
     const { pageID, p, canComment } = commentAccess(ctx);
     if (!canComment) return error("Comment access required.", 403);
-    if (store.isReadOnly) return error("Workspace is read-only.", 403);
     const input = body(ctx).body;
     if (typeof input !== "string" || !input.trim() || input.length > COMMENT_MAX) return error("Invalid comment.", 400);
     const id = makeRecordID();

@@ -2,7 +2,7 @@
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
 import { dbops, keyOf } from "@based/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
 import { ShareAPI } from "@based/sync";
 import { META_KEY } from "../src/share.js";
@@ -489,6 +489,18 @@ it("checks the current page grant on every comment, ignores forged fields and ne
   await expect(api.pageComments(priv)).rejects.toMatchObject({ status: 404 });
   await expect(api.addPageComment(priv, "no")).rejects.toMatchObject({ status: 404 });
   await expect(api.addPageComment(sub, " ")).rejects.toMatchObject({ status: 400 });
+  expect((await api.pageComments(sub)).canComment).toBe(true);
+  const store = app.sync.store;
+  const tasks = dbops.createTaskTracker(store, { parent: "b:" + shared });
+  const row = dbops.addRow(store, tasks.databaseID)!;
+  expect(app.share.rolePage(app.share.principal(link.secret!)!, row)).toBe("comment");
+  await expect(api.pageComments(row)).rejects.toMatchObject({ status: 404 });
+  await expect(api.addPageComment(row, "@main")).rejects.toMatchObject({ status: 404 });
+  const lock = vi.spyOn(store, "isReadOnly", "get").mockReturnValue(true);
+  try {
+    expect((await api.pageComments(sub)).canComment).toBe(false);
+    await expect(api.addPageComment(sub, "locked")).rejects.toMatchObject({ status: 403 });
+  } finally { lock.mockRestore(); }
   const result = await post(path, { pageID: priv, body: "@main plan", author: "owner", runIDs: ["fake"] }, bearer(link.secret!));
   expect(result.status).toBe(200);
   expect(result.body).toMatchObject({ author: "link", name: "Guest", body: "@main plan" });
