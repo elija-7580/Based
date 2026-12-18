@@ -305,7 +305,12 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     const show = (...ids: string[]) => db.properties.map((p) => ({ id: p.id, visible: ids.includes(p.id) }));
     // Breiten so, dass alle sechs Spalten bei 1280 px ohne Schieben zu sehen sind.
     const widths: Record<string, number> = { [TITLE_PROPERTY_ID]: 260, [status.id]: 120, [priority.id]: 110, [due.id]: 120, [project.id]: 130, [assignee.id]: 160 };
-    all.properties = show(TITLE_PROPERTY_ID, status.id, priority.id, due.id, project.id, assignee.id).map((p) => (widths[p.id] ? { ...p, width: widths[p.id]! } : p));
+    const columns = show(TITLE_PROPERTY_ID, status.id, priority.id, due.id, project.id, assignee.id);
+    if (opts.workspace) {
+      const [owner] = columns.splice(columns.findIndex(p => p.id === assignee.id), 1);
+      columns.splice(columns.findIndex(p => p.id === status.id) + 1, 0, owner!);
+    }
+    all.properties = columns.map((p) => (widths[p.id] ? { ...p, width: widths[p.id]! } : p));
     const board = view("Board", "board", 1);
     // Jede Aufgabe hat einen Status: die leere Spalte bleibt zu (wie in der Startvorlage „Tasks“).
     board.groupBy = { propertyID: status.id, hiddenGroups: [""] };

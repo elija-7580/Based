@@ -96,6 +96,33 @@ describe("Datenbank anlegen", () => {
     expect(s.databases.has(c.databaseID)).toBe(false);
   });
 
+  it("places Assignee after Status only on a new workspace table and preserves later moves", () => {
+    const persistence = new MemoryPersistence();
+    const open = () => new WorkspaceStore({ persistence, node: "workspace" });
+    let s = open();
+    const names = (blockID: string, databaseID: string) => {
+      const db = s.databases.get(databaseID)!;
+      const view = viewsForBlock(s, blockID).find(v => v.name === "All tasks")!;
+      return visiblePropertyIDs(view, db).map(id => db.properties.find(p => p.id === id)!.name);
+    };
+    const local = createTaskTracker(s, { parent: "w" });
+    const workspace = ensureWorkspaceTasks(s)!;
+    const original = ["Name", "Status", "Priority", "Due", "Project", "Assignee"];
+    expect(names(local.blockID, local.databaseID)).toEqual(original);
+    expect(names(workspace.blockID, workspace.databaseID)).toEqual(["Name", "Status", "Assignee", "Priority", "Due", "Project"]);
+    const view = viewsForBlock(s, workspace.blockID).find(v => v.name === "All tasks")!;
+    const person = s.databases.get(workspace.databaseID)!.properties.find(p => p.name === "Assignee")!;
+    const ids = s.databases.get(workspace.databaseID)!.properties.slice(0, 6).map(p => p.id);
+    const saved = () => s.views.get(view.id)!.properties!.filter(p => p.visible).map(p => p.id);
+    s = open();
+    expect(saved()).toEqual([ids[0], ids[1], ids[5], ids[2], ids[3], ids[4]]);
+    movePropertyInView(s, view.id, person.id, 5);
+    s = open();
+    expect(ensureWorkspaceTasks(s)?.created).toBe(false);
+    expect(saved()).toEqual(ids);
+    expect(names(workspace.blockID, workspace.databaseID)).toEqual(original);
+  });
+
   it("ensureWorkspaceTasks: feste Kennungen (zwei Geräte legen dieselben Records an), bleibt beim zweiten Aufruf, wie er ist", () => {
     const a = fixture(), b = fixture();
     const ca = ensureWorkspaceTasks(a)!, cb = ensureWorkspaceTasks(b)!;
