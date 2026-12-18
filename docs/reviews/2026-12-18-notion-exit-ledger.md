@@ -9,7 +9,7 @@
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
-| A5 | in Arbeit | automation/agents | – | Agenten und Dauertest prüfen |
+| A5 | lokal geprüft, Tagestest offen | automation/agents | – | Unabhängige Prüfung und ts-fast |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
 | B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
@@ -103,9 +103,9 @@
 ## A5 · Agenten
 
 - [ ] Einen echten lokalen Docker-Durchlauf über 24 Stunden mit Skriptmodell und sieben Auslösern belegen. Zu jeder Eingabe genau ein Abschluss, über MCP erreichbar. Zeitraffer gesondert.
-- [ ] Gründe und sichere Wiederholung von Aufgaben und Routinen. Externe Wirkungen vor Wiederholung prüfen. Haken für Home und Eingang sowie GitHub-Abschluss mit Zustimmung an B.
-- [ ] Datenbankzeile mit Eigenschaften und Beziehungen lesen, Ergebnis in der Seite und nur in erlaubten Eigenschaften, Autor, Schreibgrenzen pro Agent mit sicherer Voreinstellung.
-- [ ] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
+- [x] Gründe und sichere Wiederholung von Aufgaben und Routinen. Externe Wirkungen vor Wiederholung prüfen. Haken für Home und Eingang sowie GitHub-Abschluss mit Zustimmung an B.
+- [x] Datenbankzeile mit Eigenschaften und Beziehungen lesen, Ergebnis in der Seite und nur in erlaubten Eigenschaften, Autor, Schreibgrenzen pro Agent mit sicherer Voreinstellung.
+- [x] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
 - [ ] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
 - Sieben Arten von Eingaben im isolierten Docker-Server vorbereitet. Eigene SQLite-Datei, kein Netzwerk, doppelte Zustellung von Mail, Idee und signiertem GitHub-Ereignis. Nur die getrennte Zuweisung über MCP darf den importierten Auftrag starten. Pilot mit echtem Fünfminutentakt vor dem Tagestest.
 - Typprüfung grün. Der erste Pilot konnte tsx im privaten Archiv ohne Docker-Rechte nicht lesen. Dem Container die lokale Benutzerkennung statt zusätzlicher Rechte geben.
@@ -136,3 +136,5 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | 6 | 42 | 42 | 0 |
 | 7 | 49 | 49 | 0 |
 | 8 | 56 | 56 | 0 |
+
+- Zwischenstand 18.12. um 05:52 MEZ für beide isolierten Docker-Server. Je 62 Eingaben, 62 abgeschlossene Läufe, 62 Modellaufrufe, 62 MCP-Belege, keine ausgehende Mail. Acht volle Stunden und je sechs Ereignisse der neunten Stunde. Danach meldet die Cloud den Rechner als gestoppt (409 environment_offline). Die 24 Stunden und der abschließende Abruf aller 168 Läufe pro Stand sind offen. Keine Hochrechnung. Die letzte lokal grüne Fassung 8344789c liegt auf GitHub. Ab hier über die GitHub-Verbindung protokolliert, der lokale Graph ist beim Ausfall unerreichbar.
