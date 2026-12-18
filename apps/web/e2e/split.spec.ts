@@ -189,3 +189,22 @@ test("Split view menu opens Tasks next to a page", async ({ page }) => {
   await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
   await expect(pane(page, "right").getByTestId("tasks-tracker")).toBeVisible();
 });
+
+test("Escape returns to Split view after keyboard navigation on Home, Library and People", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const hash of ["home", "library", "customers"]) {
+    await page.evaluate(route => { location.hash = route; }, hash);
+    const trigger = page.getByRole("button", { name: "Split view", exact: true });
+    await expect(page.getByTestId("area-topbar")).toContainText(
+      hash === "home" ? "Home" : hash === "library" ? "Library" : "People",
+    );
+    await trigger.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+  }
+});
