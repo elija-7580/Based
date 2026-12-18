@@ -10,8 +10,8 @@
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
 | A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
 | A5 | integriert, Tagestest offen | automation/agents | #274 | Tagestest erneut auf dauerhaftem Docker-Host starten |
-| B1 | ausstehend | automation/import | – | Hybridimport prüfen |
-| B2 | in Arbeit | automation/page-comments | #275 | D5 vor B1 |
+| B1 | in Arbeit | automation/import | – | Großen Beispieldatensatz prüfen |
+| B2 | Kernanforderungen integriert | automation/task-columns, automation/page-comments | #275, #276 | Darstellung bei B |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
 
 ## Entscheidungen und Versuche
@@ -160,3 +160,20 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - [ ] Gezielte Tests, Produktionsbuild in beiden Browsern, unabhängige Prüfung und ts-fast.
 - D5. Die Freigabe-API prüft die geerbte Rolle bei jedem Abruf und jedem Kommentar, ohne Push-Rechte zu erweitern. Der Server setzt Autor und Ziel, anonyme Linknamen bleiben privat. Nur gewöhnliche Seiten, keine Erwähnungsaufträge, keine veröffentlichte HTML-Ausgabe und kein Offline-Kommentar. Für B gibt es zwei Methoden von ShareAPI statt einer lokalen Rechteannahme im Worker. Prüfung mit Gast, Einladung, Rollenwechsel und Widerruf ergänzt.
 - #276. Erster ts-fast grün. Unabhängige Prüfung hat eine Abweichung bei schreibgeschütztem Speicher gefunden. Leserecht und Schreibangebot werden nun getrennt geprüft. Tests für den gesperrten Speicher und eine freigegebene Aufgabenzeile ergänzt. Bestehende Aufgabenkommentare mit ihrer eigenen Testsuite geprüft. Der Browserfall prüft den HTTP-Zugang aus dem Produktivbuild. ShareAPI selbst wird im Servertest gegen den laufenden Dienst aufgerufen. Die Ansicht gehört zu B.
+
+- #276 als 7f272a1d auf main. Lauf 50263689551, ts-fast und Browsergruppen grün. Eine gewöhnliche Seite kann über ihre Kennung direkt kommentiert werden. Der Gast benötigt mindestens die Kommentierrolle. Keine unverlangten Agentenläufe. Kein Schreibrecht für den Seiteninhalt. Die sichtbare Einbindung bleibt bei B.
+- A5 bleibt beim Tagestest offen. Der Umgebungsdienst meldet inzwischen wieder „running“, die ausgewählte Shell bleibt nach dem fehlgeschlagenen Start unerreichbar. Der Besitzer kann sie ebenfalls nicht starten. Prüfung weiter über GitHub und bestehende CI.
+
+## B1 · Notion-Daten
+
+- [ ] Hybridimport mit mindestens 3000 Seiten und 25 Datenbanken, allen angeforderten Eigenschaften, Ansichten, Blöcken, Kommentaren, Symbolen, Covern und Vorlagen. Datentypen und Verluste im sichtbaren Bericht und unter Abdeckung dokumentieren.
+- [ ] Beziehungen, Selbstbezüge, Gegenrichtung und Rollups vor und nach Neuladen. Formelwerte erhalten und auswertbare Ausdrücke übernehmen. Stabile IDs, additive Änderungen.
+- [ ] Zwei Aktualisierungen mit Eigenänderung und Konflikt, ohne Löschen. Markdown und CSV pro Datenbank exportieren und zurücklesen.
+- [ ] Vorher einzeln übertragen → nachher ZIP und API → Bericht lesen → während des Übergangs täglich aktualisieren. Lokaler Testserver im CI-Lauf, Produktionsbuild in beiden Browsern, unabhängige Prüfung, ts-fast.
+- Testwelt aus einer gemeinsamen ZIP- und API-Quelle vorbereitet. 3006 gewöhnliche Seiten, 25 Datenbanken, 280 Zeilen. Zusätzliche HTML-Beispiele für synchronisierten Text, Kommentar, Vorlage, Spalten und Einbettung. Zwei Risiken entdeckt. Beim Delta fehlt das unveränderte Zielschema einer Relation. Lokale Änderungen direkt an einer Zeile oder am Seitentitel erscheinen nicht sicher im Konfliktbericht.
+- Delta lädt die Zielschema-Definitionen mit weiterhin zeitgefilterten Zeilen. Bei geändertem Titel oder geänderten Eigenschaften wird eine beidseitige Änderung als Konflikt gezählt und auch der Seiteninhalt geschützt. Originalwerte von Formeln als Zusatzfeld am Zeilenblock gesichert. Der bestehende Bericht nennt die generellen Grenzen und meldet betroffene Spalten für Schaltflächen, statische Formeln und Rollups sowie auf Text reduzierte Relationen.
+- Neue Kernprüfungen umfassen die gesamte Testwelt, erneutes Öffnen, zwei Deltas mit neuer Änderung je Tag und Wiederimport der Markdown-/CSV-Sicherung. Der Browserfall lädt eine kleinere Variante über den echten Importdialog und prüft die berechnete Summe auf einem getrennt gestarteten Based-Server mit SQLite. Die Notion-Schnittstelle ist simuliert. Ausführung in der CI steht aus.
+- Die Abdeckung in docs/notion-import.md trennt Zellwerte, ausführbare Regeln und die Grenzen beim Rückweg. Keine Zusage eines verlustfreien Wechsels bei Kommentaren, Vorlagen, Schaltflächen oder externen Dateien. Nächster Schritt ist die gemeinsame Prüfung in GitHub.
+- Erster Lauf #277 auf 63eb20fb. Alle 3286 Eingaben aus dem ZIP, alle Seitenkennungen und beide Delta-Runden bestanden. Die Prüfung des Hinweises zur statischen Formel scheitert. Der verwendete Ausdruck map, name und join ist in Based ausführbar. Gegenprobe auf dem Produktivcode von 7f272a1d mit neuen Tests, sämtliche unabhängigen Erwartungen im selben Lauf auswerten. Keine neuen Branches oder PRs, solange diese Prüfung läuft.
+- Gegenprobe 50270440278. Der Basisimporter verliert beim Delta die Relation zum unveränderten Ziel, macht die Summe zur leeren Zahl und ersetzt den Seiteninhalt trotz lokal bearbeiteter Zeile ohne Konflikt. Das sind die in B1 beauftragten Importfehler. Die bestehende Testsuite blieb grün. Die Testannahme zur angeblich statischen Formel war auch auf der Basis falsch. Vorsorglich als ersten eigenen Fehlversuch vermerkt. Als Fallback-Beispiel dient jetzt eine nicht auflösbare Spaltenreferenz.
+- Unabhängige Prüfung. Ergänzt um die Datenquellenkennung im Bericht, Zeitzonen und Formatverluste, Quell- und Kopietext sowie einen veränderten Rollup und eine neu ausgewertete Formel bei unveränderter Momentaufnahme. Zwei Deltas auch mit lokal verändertem Titel und verschwundener Zeile. Rückimport jeder Datenbank mit Zeilentiteln sowie konkretem Text, Formel- und Summenwert und zugeordnetem Zeileninhalt. Anmerkungen und Vorlagen werden als HTML-Beispiel geprüft, ohne Zugang zu echten Diskussionen. Alle Erwartungen sind verbindlich, der Test sammelt Abweichungen bis zum Ende.

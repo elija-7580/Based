@@ -40,6 +40,9 @@ export interface WPage {
   zipTitle?: string;
   zipBody?: Body[];
   fullWidth?: boolean;
+  icon?: JSONValue;
+  cover?: JSONValue;
+  extraHTML?: string;
 }
 
 export interface WDatabase {
@@ -98,7 +101,7 @@ export class World {
     const props: { [k: string]: JSONValue } = { Name: { id: "title", type: "title", title: rt(p.title) } };
     for (const [k, v] of Object.entries(p.values ?? {})) props[k] = v;
     return { object: "page", id: p.id, created_time: p.created, last_edited_time: p.edited, created_by: { object: "user", id: USER }, last_edited_by: { object: "user", id: USER },
-      icon: null, cover: null, in_trash: false, parent, properties: props };
+      icon: p.icon ?? null, cover: p.cover ?? null, in_trash: false, parent, properties: props };
   }
 
   private dbParent(d: WDatabase): JSONValue {
@@ -288,7 +291,7 @@ export class World {
     for (const p of this.pages.values()) {
       if (!p.inZip) continue;
       const path = this.pathOf(p.id);
-      out.push({ path: path + ".html", data: enc.encode(doc(p.id, p.fullWidth ? " full-width" : "", p.zipTitle ?? p.title, `<div class="page-body">${this.html(p.zipBody ?? p.body, path)}</div>`)) });
+      out.push({ path: path + ".html", data: enc.encode(doc(p.id, p.fullWidth ? " full-width" : "", p.zipTitle ?? p.title, `<div class="page-body">${this.html(p.zipBody ?? p.body, path)}${p.extraHTML ?? ""}</div>`)) });
     }
     for (const d of this.databases.values()) {
       if (d.inline) continue;

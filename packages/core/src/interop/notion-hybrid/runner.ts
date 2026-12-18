@@ -202,6 +202,7 @@ export class HybridNotionImport {
     const r = await this.target.commitStructure(hybridStructureToWire(structure));
     s.totals.pages = structure.stats.pages; s.totals.rows = structure.stats.rows; s.totals.databases = structure.stats.databases;
     s.totals.content = r.pending;
+    s.done.conflicts += r.deviations.filter(d => d.kind === "conflict").length;
     this.note(r.deviations);
     s.warnings.push(...r.report.warnings);
     if (this.index) {

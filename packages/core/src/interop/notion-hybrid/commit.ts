@@ -101,7 +101,17 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
       // Format kennt nur der Export (Schrift, volle Breite …) – die API-Fassung darf es nicht löschen.
       const fmt = existing.props?.format;
       if (fmt !== undefined) b.props = { ...(b.props ?? {}), format: { ...fmt, ...(b.props?.format ?? {}) } };
-      if (changedSinceImport(existing)) localOnly.push(b.id);
+      if (changedSinceImport(existing)) {
+        localOnly.push(b.id);
+        const previous = extra(existing, HYBRID_EDITED_KEY);
+        if (m.kind === "page" && typeof previous === "string" && previous !== m.edited && m.edited !== undefined) {
+          deviations.push({ kind: "conflict", id: b.id, title: plain(existing.text) || "Untitled" });
+          // commitImport protects the edited row itself. Do not replace its body in the following phase.
+          (b as Extra)[HYBRID_EDITED_KEY] = m.edited;
+          (b as Extra)[HYBRID_PARENT_KEY] = m.parent;
+          continue;
+        }
+      }
     } else if (roots.has(b.id)) {
       if (m.parent !== "w" && inStore(m.parent)) {
         unroot(b.id);

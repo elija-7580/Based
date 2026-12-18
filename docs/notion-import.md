@@ -1,6 +1,6 @@
 # Notion-Import für große Workspaces (Hybrid: ZIP + API)
 
-Stand 11. 11. 2026 · BSD-317. Code: `packages/core/src/interop/notion-hybrid/`, Tests:
+Stand 18.12.2026 · BSD-317. Code: `packages/core/src/interop/notion-hybrid/`, Tests:
 `packages/core/test/notion-hybrid.test.ts`, Benchmark: `packages/core/test/notion-hybrid-bench.test.ts`,
 Oberfläche: `apps/web/src/components/NotionHybrid.tsx`, E2E: `apps/web/e2e/notion-hybrid.spec.ts`.
 
@@ -55,6 +55,32 @@ Benchmark mit 20.000 simulierten Seiten (16.000 Zeilen in 40 Datenbanken, 4.000 
 Rechenzeit und keine Anfrage. Der reine API-Import bräuchte dafür mindestens ~24.700 Anfragen (über 2 Stunden).
 Die Attrappe hat kleine Seiten ohne Dateien; ein echter Export ist größer, und Seiten, die nach dem Export
 geändert wurden, kosten je mindestens eine Anfrage. `BASED_HYBRID_BENCH_PAGES` stellt die Größe ein.
+
+## Abdeckung
+
+Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträgt 3006 Seiten außerhalb der Tabellen und 280 Zeilen in 25 Datenbanken. Die API und das HTML-ZIP stammen aus derselben Testwelt. Ihre Ergebnisse sagen nichts über die Freigaben deines privaten Workspaces aus. Hebe das vollständige Original-ZIP auf.
+
+| Notion | Ankunft in Based | Vor dem Wechsel prüfen |
+|---|---|---|
+| Titel, Text, Zahl | Titel der Seite, formatierter Text, Zahl mit unterstütztem Format | Nicht jede Textauszeichnung und jedes Zahlenformat lässt sich übertragen. |
+| Select, Multi-Select, Status | Auswahl mit Optionen, Farben und Statusgruppen | Bei fehlenden Optionsdaten die betroffenen Gruppen vergleichen. |
+| Datum mit Uhrzeit und Bereich | Start, optionales Ende, Kennzeichen für Uhrzeit. Reine Tage bleiben Kalendertage. | Uhrzeiten werden als Zeitpunkt gespeichert. Eine eigene Zeitzonenbezeichnung der Zelle entfällt. |
+| Person | Anzeigename oder verfügbarer Ersatz | Keine Notion-Konten, Gruppenrechte oder Einladungen. Zuständige neu zuordnen. |
+| Dateien, Icon, Cover | Emoji und unterstützte Medien. Notion-Dateien nach erfolgreichem Download lokal, externe Quellen als URL. | Externe URLs und nicht heruntergeladene signierte Dateien sind keine dauerhafte Sicherung. Öffnen, solange der Zugang besteht. |
+| Checkbox, URL, E-Mail, Telefon | Eigene Based-Typen | Leere Einträge bleiben ohne Wert. |
+| Formel | Auswertbarer Ausdruck als Formel. Sonst statischer Wert und Ausdruck in der Beschreibung. Den damaligen API-Wert hält der Zeilenblock zusätzlich in `notionFormulaValues`. | „Formula imported as values only“ nennt statische Spalten. Auch bei einer lebenden Formel Ergebnis mit Notion vergleichen. Ein fehlendes API-Ergebnis kann Based nicht wiederherstellen. |
+| Relation, Selbstbezug, Gegenrichtung | Referenzen auf die ursprünglichen Zeilenkennungen und, wenn vorhanden, die Gegenspalte | Fehlende Zielquelle führt zu Text, fehlende Zeile zu offenem Verweis. Quelle teilen und vollständig neu einlesen. |
+| Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. |
+| Erstellt und geändert, jeweils Zeit und Person | Metadaten des Seitenblocks, angezeigt über Systemspalten | Kein Versionsverlauf. Spätere Änderungen in Based aktualisieren die Bearbeitungsdaten. |
+| Unique ID, Button | Nummer mit Präfix. Knopfspalte ohne Notion-Aktion. | „Button actions ignored“ nennt die Spalten. Aktionen und Automationen separat einrichten. |
+| Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Erkannter zusätzlicher Verweis als Tabelle derselben Datenbank. | Bei einer verknüpften Ansicht können Layout, Filter, Sortierung und Spalten abweichen. Unbekannte Zuordnungen erscheinen im Bericht. |
+| Toggle, Callout, Spalten, Embed | Aufklappbarer Inhalt, Hinweis, Spalten, Einbettungsadresse soweit im HTML erkennbar | Breiten und externe Darstellung kontrollieren. Ein eingebetteter Dienst bleibt extern. |
+| Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
+| Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
+
+Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste betroffener Objekte liefert. „Copy report“ für die Einzelheiten verwenden. Bei einer beidseitigen Änderung gewinnt die lokale Fassung. Die Abweichung `conflict` nennt die betroffene Seite. Es gibt keine automatische Zusammenführung. Auch bei einem erneuten Delta bleiben in Notion entfernte Seiten und Zeilen in Based. Unveränderter importierter Seiteninhalt kann durch eine neuere Fassung ersetzt werden.
+
+**Rückweg.** Der Workspace-Export als Markdown mit Unterseiten enthält CSV-Dateien der Datenbanken und eigene Markdown-Dateien für Zeilen mit Inhalt. Der Test `packages/core/test/notion-exit.test.ts` liest dieses ZIP in einen leeren Speicher zurück. CSV enthält die dargestellten Werte. Beziehungen, Berechnungsregeln, Ansichten, Freigaben und Verlauf lassen sich daraus nicht vollständig zurückgewinnen. Für eine identische Wiederherstellung zusätzlich die Based-Datei und Anhänge sichern.
 
 ## Bekannte Grenzen
 
