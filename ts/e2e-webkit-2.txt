@@ -1,19 +1,13 @@
-failure 6f6393ac515ca63fdc43c623cdcaba2004cdde6c
-  ✓  216 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (6.0s)
-  ✓  219 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (2.9s)
-  ✓  218 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (4.1s)
-  ✓  220 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.1s)
-  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.4s)
-  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.4s)
-  ✓  222 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.6s)
-  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (4.7s)
-  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.1s)
-  ✓  225 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.7s)
-  ✓  227 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (3.2s)
-  ✓  229 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (3.8s)
-  ✓  228 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (4.5s)
-  ✓  230 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (3.3s)
-  ✓  231 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.2s)
+success ba87e835f657c6ddc5e318d8824c117109d6b3b7
+  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (6.2s)
+  ✓  223 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (12.0s)
+  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (5.0s)
+  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (4.3s)
+  ✓  227 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (11.6s)
+  ✓  229 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (4.6s)
+  ✓  230 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (6.0s)
+  ✓  231 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (6.0s)
+  ✓  232 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (3.1s)
 
 
   1) [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ────────────────
@@ -34,28 +28,34 @@ failure 6f6393ac515ca63fdc43c623cdcaba2004cdde6c
 
     Error Context: test-results/crawl-Ein-eingeschleuster-toter-Knopf-fällt-auf-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  2) [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ─
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#calls
 
-    Expected: "dead"
-    Received: "ok"
+    Expected keyboard focus to remain in the app at http://localhost:4173/#calls
 
-      275 |   });
-      276 |   await quiet(page);
-    > 277 |   expect(await probe(page, "main.main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
-          |                                                                                ^
-      278 |   expect(await probe(page, "main.main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
-      279 | });
-      280 |
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:277:80
+    expect(received).toBe(expected) // Object.is equality
 
-    Error Context: test-results/crawl-Ein-eingeschleuster-toter-Knopf-fällt-auf-webkit-retry1/error-context.md
+    Expected: true
+    Received: false
 
-  1 failed
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      308 |   await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), {
+      309 |     message: `Expected keyboard focus to remain in the app at ${page.url()}`,
+    > 310 |   }).toBe(true);
+          |      ^
+      311 |   expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
+      312 | }
+      313 |
+        at checkFocus (/home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:310:6)
+        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:365:15
+
+    Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-webkit/error-context.md
+
+  2 flaky
     [webkit] › e2e/crawl.spec.ts:263:1 › Ein eingeschleuster toter Knopf fällt auf ─────────────────
+    [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ──
   12 skipped
-  217 passed (14.4m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  216 passed (21.9m)
