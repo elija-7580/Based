@@ -10,8 +10,8 @@ import { ImportBuilder, type AssetSink } from "../builder.js";
 import { derivedID } from "../importids.js";
 import { NotionHTMLImporter } from "../notion-html.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
-import { at, jarr, jobj, jstr, nid, NotionCrawler, notionTitle, type NotionRoot, type NotionSnapshot } from "../notion-api/crawler.js";
-import { mapNotionSnapshot, notionPropertyID } from "../notion-api/mapper.js";
+import { at, jarr, jstr, nid, NotionCrawler, notionTitle, type NotionRoot, type NotionSnapshot } from "../notion-api/crawler.js";
+import { mapNotionSnapshot } from "../notion-api/mapper.js";
 import type { NotionExportIndex } from "./export-index.js";
 
 /** Zusatzfelder an importierten Seiten (Blöcke lassen unbekannte Felder zu und syncen sie mit). */
@@ -78,7 +78,7 @@ const abortLike = (e: unknown) => !(e instanceof NotionAPIError && (e.kind === "
 /** Holt die Struktur und rechnet sie in Records um. Kein Seiteninhalt, kein Schreiben. */
 export async function crawlHybridStructure(client: NotionClient, index: NotionExportIndex | undefined, opts: HybridStructureOptions = {}): Promise<HybridStructure> {
   const crawler = new NotionCrawler(client, {
-    rowContent: false, followRelations: true, downloadFiles: opts.downloadFiles ?? true, subpages: true, maxConcurrent: 3,
+    rowContent: false, followRelations: opts.editedSince === undefined, downloadFiles: opts.downloadFiles ?? true, subpages: true, maxConcurrent: 3,
     blockContent: false, strict: true, ...(opts.editedSince !== undefined ? { editedSince: opts.editedSince } : {}),
   });
   crawler.onProgress = opts.onProgress;
@@ -170,35 +170,6 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
 
   const builder = new ImportBuilder({ createdBy: null, now: opts.now });
   mapNotionSnapshot(snap, builder);
-  // Delta queries still restrict rows to the watermark. Related schemas must be present even
-  // when no row on the other side changed, or relations silently become text columns.
-  if (snap.pages.size || snap.databases.size) {
-    builder.notes.unshift(
-      "Comments and template behavior are not imported. Save discussions and check templates in Notion.",
-      "Linked views and synced blocks may become links or static content. Check filters, embeds, columns and page order.",
-      "People are names, not permissions. Check dates, external files, icons and covers before disconnecting Notion.",
-    );
-  }
-  const conversions = new Map<string, Set<string>>();
-  const note = (reason: string, name: string) => {
-    const names = conversions.get(reason) ?? new Set<string>();
-    names.add(name); conversions.set(reason, names);
-  };
-  for (const [ds, source] of snap.dataSources) {
-    const db = builder.database(ds);
-    if (!db) continue;
-    const types = new Map(db.properties.map(p => [p.id, p.type]));
-    for (const [name, raw] of Object.entries(jobj(at(source, "properties")) ?? {})) {
-      const kind = jstr(at(raw, "type"));
-      const type = types.get(notionPropertyID(ds, jstr(at(raw, "id")) ?? name));
-      const label = (notionTitle(source) || ds) + " / " + name;
-      if (kind === "button") note("Button actions ignored", label);
-      if (kind === "formula" && type !== "formula") note("Formula imported as values only", label);
-      if (kind === "rollup" && type !== "rollup") note("Rollup imported as values only", label);
-      if (kind === "relation" && type !== "relation") note("Relation imported as text", label);
-    }
-  }
-  for (const [reason, names] of conversions) builder.notes.push(reason + ": " + [...names].join(", "));
   // Die Struktur kennt den Inhalt nicht: nichts gilt als „vollständig“, also räumt `commitImport` nichts weg.
   builder.complete.clear();
 
@@ -221,17 +192,7 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
     if (b.type !== "page") continue;
     const p = snap.pages.get(b.id);
     if (p === undefined) continue;
-    if (b.parent.startsWith("d:")) {
-      stats.rows += 1;
-      // Keep Notion's original result even for a live formula. Do not shadow Based's own computed cell.
-      const original: Record<string, JSONValue> = {};
-      for (const [name, raw] of Object.entries(jobj(at(p, "properties")) ?? {})) {
-        if (at(raw, "type") !== "formula") continue;
-        const result = at(raw, "formula");
-        if (result !== undefined) original[notionPropertyID(b.parent.slice(2), jstr(at(raw, "id")) ?? name)] = result;
-      }
-      if (Object.keys(original).length) Object.assign(b, { notionFormulaValues: original });
-    } else stats.pages += 1;
+    if (b.parent.startsWith("d:")) stats.rows += 1; else stats.pages += 1;
     const edited = jstr(at(p, "last_edited_time"));
     const meta: HybridPageMeta = { id: b.id, kind: "page", parent: rootSet.has(b.id) ? desired.get(b.id) ?? "w" : b.parent };
     if (edited !== undefined) meta.edited = edited;
