@@ -340,7 +340,7 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
-      <VoiceStatus withProgress data={capture} />
+      <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}

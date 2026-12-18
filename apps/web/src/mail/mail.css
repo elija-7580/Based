@@ -254,3 +254,8 @@
   .mail-row-dot { display: none; }
   .mail-row { --mail-gutter: var(--control-lg); }
 }
+/* The reader's key bar takes the place of the list footer. Keep the virtual
+   list's viewport stable behind the reader for Back and Undo. */
+@container mail (width > 36rem) {
+  .mail-list[aria-hidden="true"] .mail-foot { display: none; }
+}
