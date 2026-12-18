@@ -310,11 +310,11 @@ export class AgentHost {
       }
       case "scheduleActivity": {
         const schedule = s.schedules().find(item => item.id === a.id);
-        return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : []);
+        return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : [], Date.now(), run => s.activity(run));
       }
       case "retryRun": return this.checked(() => {
         const run = s.run(a.id);
-        if (!run || (a.attempt !== undefined && (a.attempt !== (run.data.retryCount ?? 0) || run.data.status !== "failed")))
+        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || run.data.status !== "failed")
           throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
         const blocked = s.activity(run).blocked;
         if (blocked) throw new Error(blocked);

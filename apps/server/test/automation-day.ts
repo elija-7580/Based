@@ -123,10 +123,13 @@ try {
     const tasks = agents.tasks().filter(t => t.data.githubIssue?.number === number);
     assert.equal(tasks.length, 1);
     const task = tasks[0]!.id;
+    assert(!agents.runs().some(r => r.data.taskID === task), "Webhook started an unassigned run");
+    assert(calls.every(id => expected.has(id)), "Unexpected model call before assignment");
     const args = { agent: reviewer.id, task: "Review", issue_task_id: task };
     assert((await mcp("assign_task", args)).includes("Assigned"));
     const run = agents.runs().find(r => r.data.taskID === task);
     assert(run);
+    assert.equal(run.data.agentID, reviewer.id);
     expected.set(run.id, "github.issue");
     assert((await mcp("assign_task", args)).includes(run.id));
     log({ phase: "events", number, ...await verify() });

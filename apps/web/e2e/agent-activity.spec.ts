@@ -51,6 +51,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await detail.getByRole("button", { name: /^Retry\b/ }).click();
     await expect.poll(() => mcp(data.retry), { timeout: 20000 }).toContain("Recovered on server 2");
     await expect(detail).toContainText("Recovered on server 2", { timeout: 20000 });
+    await expect(query({ op: "retryRun", id: data.retry })).rejects.toThrow(/Stand geändert/);
     expect(await mcp(data.blocked)).toContain("Retry blocked");
   } finally {
     child.kill();

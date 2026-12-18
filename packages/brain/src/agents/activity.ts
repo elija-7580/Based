@@ -52,7 +52,7 @@ export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now
 }
 
 /** An event trigger has no fabricated wall-clock deadline. Calendar times use the same lead as the scheduler. */
-export function scheduleActivity(s: Rec<ScheduleData>, runs: readonly Rec<RunData>[], events: readonly CalendarEvent[] = [], nowMs = Date.now()) {
+export function scheduleActivity(s: Rec<ScheduleData>, runs: readonly Rec<RunData>[], events: readonly CalendarEvent[] = [], nowMs = Date.now(), describe?: (run: Rec<RunData>) => ReturnType<typeof runActivity>) {
   const t = triggerOf(s.data);
   const history = runs.filter(r => r.data.scheduleID === s.id && isRunFinished(r.data.status));
   const last = history.sort((a, b) => (b.data.endedAt ?? b.updatedAt) - (a.data.endedAt ?? a.updatedAt))[0];
@@ -66,5 +66,5 @@ export function scheduleActivity(s: Rec<ScheduleData>, runs: readonly Rec<RunDat
       nextMs = Math.min(nextMs ?? Infinity, Math.max(nowMs, event.startMs - lead));
     }
   }
-  return { trigger: t, nextMs, last: last && runActivity(last), missed: history.reduce((n, r) => n + runActivity(r).missed, 0) };
+  return { trigger: t, nextMs, last: last && (describe ? describe(last) : { ...runActivity(last), retry: false }), missed: history.reduce((n, r) => n + runActivity(r).missed, 0) };
 }
