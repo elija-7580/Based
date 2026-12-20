@@ -13,6 +13,7 @@ const P = {
   auto: "M5 12h4l2-6 2 12 2-6h4",
   fast: "M13 3 5 14h6l-1 7 8-11h-6z",
   deep: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  bullets: "M4 6h.5M9 6h11M4 12h.5M9 12h11M4 18h.5M9 18h11",
   pick: "M4 7h16M4 12h16M4 17h10",
   ask: "M12 3.5 19 6.5v5c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9v-5zM12 9v4M12 16h.01",
   free: "M7 11V8a5 5 0 0 1 9.6-2M5.5 11h13a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-6A1.5 1.5 0 0 1 5.5 11z",
@@ -119,4 +120,28 @@ export function iconElement(name: string, size = 18): SVGSVGElement | undefined 
   for (const [k, v] of [["d", d], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) path.setAttribute(k!, v!);
   svg.appendChild(path);
   return svg;
+}
+
+// A small day/night landscape, drawn locally. Keeps the action legible on the left
+// while text, including very long titles, can grow above the horizon.
+export function DayLandscape({ hour }: { hour: number }) {
+  const night = hour < 6 || hour >= 19;
+  return <svg className="phone-landscape" aria-hidden="true" viewBox="0 0 360 128" preserveAspectRatio="none">
+    <svg x="205" width="155" height="128" viewBox="0 0 155 128">
+      {night ? <>
+        <path fill="var(--block-yellow-text)" d="M86 21a19 19 0 1 0 22 26A20 20 0 0 1 86 21Z"/>
+        <path fill="currentColor" opacity=".6" d="M58 33l1 4 4 1-4 1-1 4-1-4-4-1 4-1zm77-19 1 3 3 1-3 1-1 3-1-3-3-1 3-1zM62 56h2v2h-2zM68 12h2v2h-2zM120 51h2v2h-2z"/>
+      </> : <>
+        <circle cx="92" cy={hour < 10 || hour > 16 ? 56 : 38} r="23" fill="var(--block-orange-text)" opacity=".86"/>
+        <path d="M58 14q6-2 10 4 3-6 10-6M86 7q4-1 7 3 2-4 7-4" fill="none" stroke="currentColor" strokeWidth="1.5"/>
+      </>}
+    </svg>
+    <path fill="currentColor" opacity=".17" d="M78 128Q175 101 218 80L248 67 260 70 298 49 313 58 332 54 360 38V128Z"/>
+    <path fill="currentColor" opacity=".3" d="M30 128L135 116 192 96 216 92 242 79 264 85 295 73 320 78 360 57V128Z"/>
+    <path fill="currentColor" opacity=".46" d="M0 126Q117 114 161 110T255 95L294 86 323 85 360 69V128H0Z"/>
+    <path fill="var(--surface-soft)" opacity=".9" d="M191 128Q282 111 242 108T284 94Q230 103 255 105T240 128Z"/>
+    <path fill="currentColor" d="M243 128Q265 113 294 106T360 83V128Z"/>
+    {([[282,111,15], [296,109,26], [306,106,18], [321,101,33], [334,97,47], [347,91,29], [356,91,55]] as const).map(([x,y,h]) =>
+      <path key={x} transform={`translate(${x} ${y}) scale(${h / 40})`} fill="currentColor" d="M0-40l-5 16 3-1-6 12 4-2-7 12h10v5h2v-5h10l-7-12 4 2-6-12 3 1Z"/>)}
+  </svg>;
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 #
-# Apple Watch App „Based“ (ADR 0011: Watch nativ, nur Aufnahme) und ihre Komplikation fürs Zifferblatt.
+# Apple Watch App „Based“ (Aufnahme und Inbox) und ihre Komplikation fürs Zifferblatt.
 # XcodeGen: `xcodegen generate` erzeugt BasedWatch.xcodeproj (nicht eingecheckt). Bauen: docs/watch.md.
 # Die Kennungen hängen an der iPhone-App (apps/mobile/src-tauri/tauri.conf.json, `identifier`): die Uhr-App ist
 # deren Begleiter und heißt <identifier>.watchkitapp.

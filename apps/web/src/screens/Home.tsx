@@ -42,15 +42,16 @@ import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
 import "../home/command.css";
 import "../home/today.css";
+import { PhoneToday } from "../phone/PhoneToday.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
 import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedMenu, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { homeVisit, recentPages } from "../shell/storage.js";
+import { homeVisit, recentPages, WELCOME_TITLE } from "../shell/storage.js";
 
 interface Props {
   client: StoreClient;
@@ -151,9 +152,21 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
   // `due` nur für den Satz der Begrüßung („Due today: …“); in der Liste stehen die Zeilen aus `briefDue` selbst
   const dueToday = useMemo(() => briefDue.items.filter((d) => d.dueMs >= dayStart(Date.now()) && d.dueMs < dayStart(Date.now(), 1)), [briefDue, hour]);
+  // Requests arrive through the workspace before the agent runner refreshes its in-memory
+  // list. Use their actual status immediately. The Inbox still checks the revision on review.
+  const approvals = useMemo(() => {
+    if (!phone || !snap) return ui.approvals;
+    const requests = snap.runs.filter(r => r.data.kind === "request");
+    const ids = new Set(requests.map(r => r.id));
+    return [
+      ...ui.approvals.filter(a => !ids.has(a.runID)),
+      ...requests.flatMap(({ id, data }) => data.status === "needsYou" && data.approval
+        ? [{ runID: id, callID: data.approval.callID, name: data.approval.name }] : []),
+    ];
+  }, [phone, snap, ui.approvals]);
   const model = useMemo(
-    () => (snap ? homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
-    [snap, ui, now, composer.id, dueToday],
+    () => (snap ? homeModel({ snapshot: snap, approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
+    [snap, approvals, ui.active, now, composer.id, dueToday],
   );
   // Offene Benachrichtigungen (Eingang): hängen an den Einträgen mit demselben Ziel, der Rest steht als eigene Zeile
   const inbox = useMemo(() => inboxRows(snap?.notifications ?? []), [snap?.notifications]);
@@ -525,6 +538,16 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           {!phone && list.items.length === 1 && list.items[0]?.key === MAIL_REVIEW &&
             <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
+        {phone && state.ready && day === undefined && !selected && <PhoneToday now={now} items={list.items}
+          writable={!isGuest() && state.status.state !== "readonly"} recent={recent[0]?.title === WELCOME_TITLE ? undefined : recent[0]?.title}
+          onResume={() => { if (recent[0]) onOpenPage(recent[0].id); }} onStart={onNewPage}
+          onReview={item => {
+            if (item.kind === "approval" && isRequest(item.runID)) open(item);
+            else {
+              flushSync(() => setSelectedKey(item.key));
+              homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+            }
+          }} />}
         {phone && agenda}
         {!phone && <h2 className="sr-only">Work list</h2>}
         {loadError}
@@ -538,8 +561,13 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           </section>
         ) : empty ? (
           <section className="home-empty" data-testid="home-empty" aria-label={day === undefined ? "Nothing here yet" : "Schedule"}>
-            <strong className="t-section">{day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
-            <p className="t-desc">{day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
+            {day !== undefined ? <>
+              <strong className="t-section">Nothing scheduled</strong>
+              <p className="t-desc">No events or tasks due on this day.</p>
+            </> : composerView ? <>
+              <strong className="t-section">Current request</strong>
+              <p className="t-desc">{composerView.input}</p>
+            </> : null}
             {day !== undefined ? <BasedButton label="Show all" onClick={() => setFocusDay(undefined)} /> : <div className="agenda-links">
               <BasedButton label="Open inbox" variant="ghost" icon={<Icon name="inbox" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
               {!composerView ? <BasedButton label="Connect apps" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => onNavigate({ name: "connections", setup: "guided" })} /> : null}
@@ -555,9 +583,14 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         {!selected ? (
               <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
                 <div className="home-notes-row">
+                  {phone && <h2 className="t-section">Pages</h2>}
                   <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
-                  {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
-                  {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
+                  {phone && (onNewDatabase || onImport) ? <BasedMenu label="More" align="end" variant="ghost" items={[
+                    ...(onNewDatabase ? [{ label: "New database", onSelect: onNewDatabase }] : []),
+                    ...(onImport ? [{ label: "Import from Notion", onSelect: onImport }] : []),
+                  ]} /> : null}
+                  {!phone && onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
+                  {!phone && onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
                   {onQuickFind ? (
                     <span className="home-search">
                       <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
