@@ -10,6 +10,7 @@ import {
 import type { JSONValue } from "@based/core";
 import { runResearch, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
+import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
 import type { AiConfig, ProviderKind } from "./aiConfig.js";
 
@@ -766,7 +767,7 @@ export class ChatController {
     if (!engine && !turn.some((e) => e.type === "failed")) turn.push({ type: "failed", message: this.modelHint() });
     if (engine) {
       const history = [...historyFromEvents(prior), ...(req.extraHistory ?? [])];
-      const prompt = req.modelPrompt ?? text;
+      const prompt = req.modelPrompt ?? artifactPrompt(text);
       const request = prep?.system ? { prompt, history, system: prep.system } : { prompt, history };
       // Hängt ein Hook Ereignisse an, kommen sie nach dem Turn-Ende – damit nichts in die Antwort fällt.
       let ended = false;

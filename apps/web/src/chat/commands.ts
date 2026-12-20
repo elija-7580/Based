@@ -18,6 +18,7 @@ export interface ChatCommand {
 /** Was im Chat per „/“ geht. Reihenfolge = Reihenfolge im Menü. */
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "new", description: "Start a new chat" },
+  { name: "artifact", description: "Create an HTML app, SVG or Markdown document", hint: "description" },
   { name: "research", description: "Deep research on the web: plan, search, read sources, write a cited report", hint: "question" },
   { name: "remember", description: "Save a memory Based uses in every chat", hint: "fact" },
   { name: "memories", description: "Open your saved memories" },
