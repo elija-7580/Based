@@ -1,0 +1,61 @@
+failure d5ddbe9dd0b88f1048d88a254a03883a519c2876
+    Error Context: test-results/navigation-work-Namen-bei--2bf65-ne-Baum-und-direkte-Sprünge-webkit-retry1/error-context.md
+
+  12) [webkit] › e2e/navigation-work.spec.ts:197:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.focus: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('rail').getByRole('button', { name: /^Trash/ })
+
+
+      198 |   await page.setViewportSize({ width: 1280, height: 820 });
+      199 |   const trash = page.getByTestId("rail").getByRole("button", { name: /^Trash/ });
+    > 200 |   await trash.focus();
+          |               ^
+      201 |   await trash.press("Shift+F10");
+      202 |   const menu = page.getByTestId("nav-menu");
+      203 |   await expect(menu.getByRole("menuitem", { name: "Pin to top" })).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/navigation-work.spec.ts:200:15
+
+    Error Context: test-results/navigation-work-Beim-Verkl-11cd8-scape-gibt-den-Fokus-zurück-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.focus: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('rail').getByRole('button', { name: /^Trash/ })
+
+
+      198 |   await page.setViewportSize({ width: 1280, height: 820 });
+      199 |   const trash = page.getByTestId("rail").getByRole("button", { name: /^Trash/ });
+    > 200 |   await trash.focus();
+          |               ^
+      201 |   await trash.press("Shift+F10");
+      202 |   const menu = page.getByTestId("nav-menu");
+      203 |   await expect(menu.getByRole("menuitem", { name: "Pin to top" })).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/navigation-work.spec.ts:200:15
+
+    Error Context: test-results/navigation-work-Beim-Verkl-11cd8-scape-gibt-den-Fokus-zurück-webkit-retry1/error-context.md
+
+  12 failed
+    [webkit] › e2e/guest.spec.ts:85:1 › Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235) 
+    [webkit] › e2e/keyboard-everywhere.spec.ts:127:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück 
+    [webkit] › e2e/keyboard-everywhere.spec.ts:173:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank 
+    [webkit] › e2e/keyboard-select.spec.ts:78:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen 
+    [webkit] › e2e/keyboard.spec.ts:27:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen 
+    [webkit] › e2e/kit-states.spec.ts:208:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) 
+    [webkit] › e2e/kit-states.spec.ts:208:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) 
+    [webkit] › e2e/mail.spec.ts:70:1 › Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen 
+    [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) 
+    [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) 
+    [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen bei 900 auch ohne Baum und direkte Sprünge ─
+    [webkit] › e2e/navigation-work.spec.ts:197:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück 
+  23 skipped
+  191 passed (14.9m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
