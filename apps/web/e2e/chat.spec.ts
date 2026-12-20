@@ -109,7 +109,7 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
 
   // Verlaufsliste
-  await panel(page).getByRole("button", { name: "Chats" }).click();
+  await panel(page).getByRole("button", { name: "Chats", exact: true }).click();
   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
 
   await page.keyboard.press(`${mod}+j`);

@@ -1,6 +1,7 @@
 // BSD-159: Verlauf eines Chats aus Astryx-Bausteinen – Nachrichten des Nutzers als Blase, Antworten als Teile:
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
+import { ArtifactText } from "./ArtifactWorkspace.js";
 import { MentionText } from "../components/MentionText.js";
 import { GithubReview } from "./GithubReview.js";
 import { ChangePreview } from "../components/ChangePreview.js";
@@ -252,6 +253,7 @@ function Thinking({ part }: { part: ChatPart }) {
 }
 
 function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+  const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
   const [shown, setShown] = useState<number | undefined>(undefined);
@@ -266,10 +268,12 @@ function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo
         <AgentBar label="Answer from Based" />
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel} onMove={setShown} /> : null}
-          {viewing ? <div className="chat-text" data-testid="answer-text"><AnswerMarkdown text={viewing.text} streaming={false} /></div> : turn.parts.map((p) => {
+          {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : turn.parts.map((p) => {
             if (p.kind === "thinking") return <Thinking key={p.id} part={p} />;
             if (p.kind === "tool") return <ToolCard key={p.id} part={p} approval={approvals.find((a) => a.call.id === p.id)} onAnswer={onAnswer} undo={undo} />;
-            return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text"><AnswerMarkdown text={p.text} streaming={p.status === "running"} /></div> : null;
+            return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text">{turn.done && !turn.error && !turn.stopped && !turn.isError
+              ? <ArtifactText text={p.text} render={render} />
+              : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
           {!turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}

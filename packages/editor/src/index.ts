@@ -36,3 +36,4 @@ export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
 
 export { RecordingBlock, RecordingControls } from "./blocks/meeting.js";
+export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";

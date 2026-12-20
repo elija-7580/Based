@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test, type Page } from "@playwright/test";
+
+const widget = `<title>Travel budget</title>
+<main style="padding:5%"><h1>Travel budget</h1>
+<p>Change the number of nights to update the total.</p>
+<label>Nights <input id="stay" type="range" min="1" max="10" value="3"></label>
+<h2 id="total">3 nights · €180</h2>
+<script>
+const nights = document.getElementById("stay");
+nights.oninput = () => document.getElementById("total").textContent = nights.value + " nights · €" + nights.value * 60;
+</script></main>`;
+const answer = "Here’s a calculator for your trip.\n\n```html\n" + widget + "\n```\n\nThe nightly rate is **€60**.";
+
+async function start(page: Page, text = answer) {
+  await page.goto("/#chat");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(t => (globalThis as unknown as {
+    __basedChat: { useScript(steps: unknown, delay: number): void }
+  }).__basedChat.useScript([{ text: t }], 0), text);
+  const input = page.getByTestId("chat-page").getByLabel("Ask Based", { exact: true });
+  await input.fill("/artifact Build a travel budget calculator");
+  await input.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveAttribute("data-done", "");
+  return input;
+}
+
+const panel = (p: Page) => p.getByRole("complementary", { name: "Chat artifacts" });
+
+test("only runs on request, isolated frame, source, private page and draft-safe follow-up", async ({ page }) => {
+  const input = await start(page);
+  const open = page.getByTestId("artifact-open");
+  await expect(open).toContainText("Travel budget");
+  await expect(page.getByTestId("answer-text").locator("strong")).toHaveText("€60");
+  await expect(page.locator('iframe[title="Artifact preview"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "View HTML source" }).click();
+  await expect(panel(page).locator("code")).toHaveText(widget);
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
+  await panel(page).getByText("Preview", { exact: true }).click();
+  const frame = panel(page).locator("iframe");
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+  await expect(frame.contentFrame().locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute("content", /default-src 'none'/);
+  await frame.contentFrame().locator("#stay").press("ArrowRight");
+  await expect(frame.contentFrame().locator("#total")).toHaveText("4 nights · €240");
+  await panel(page).getByText("Save as page").click();
+  await expect(panel(page).getByText("Saved as a page in Private.")).toBeVisible();
+  await panel(page).getByText("Ask for changes").click();
+  await expect(input).toHaveValue(/\/artifact Revise/);
+  await expect(input).toBeFocused();
+  await input.fill("Keep my draft");
+  await open.click();
+  await panel(page).getByText("Ask for changes").click();
+  await expect(input).toHaveValue("Keep my draft");
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("switch between outputs, return focus, leave unclosed fences alone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await start(page, answer + "\n~~~html\n<title>Summary</title><p>Second</p>\n~~~\n```html\n<title>Incomplete</title>");
+  const open = page.getByTestId("artifact-open");
+  await expect(open).toHaveCount(2);
+  await open.first().press("Enter");
+  await page.getByTestId("artifact-picker").getByRole("button").click();
+  await page.getByRole("menuitem", { name: /Summary/ }).click();
+  await expect(panel(page).locator("iframe").contentFrame().locator("p")).toHaveText("Second");
+  await page.getByTestId("artifact-close").press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(open.first()).toBeFocused();
+});
+
+for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]] as const) {
+  for (const theme of ["light", "dark"]) {
+    test(`artifact layout ${width} ${theme}`, async ({ page, browserName }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+      const input = await start(page);
+      await page.getByTestId("artifact-open").click();
+      await expect(panel(page).locator("iframe").contentFrame().locator("#total")).toBeVisible();
+      await expect(page.getByTestId("artifact-close")).toBeInViewport({ ratio: 1 });
+      await expect(panel(page).getByText("Save as page")).toBeInViewport({ ratio: 1 });
+      if (width >= 1280) await expect(input).toBeInViewport();
+      expect(await panel(page).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `../../docs/design/screens/web-chat-artifact-${width}-${theme}.png` });
+    });
+  }
+}
+
+test("the main agent previews a finished project answer only in its project", async ({ page }) => {
+  await page.goto("/#chat");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(async text => {
+    const client = (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<{ id: string }> } } }).__based.client;
+    const project = await client.agents({ op: "createProject", name: "Trip" });
+    const task = await client.agents({ op: "createTask", input: "Estimate costs", projectID: project.id });
+    const apply = (event: unknown) => client.agents({ op: "apply", id: task.id, event });
+    await apply({ type: "understand" });
+    await apply({ type: "planned", plan: { actions: [{ type: "answer", id: "a", text, reason: "", confidence: 1 }] }, decisions: { a: "auto" }, next: "executing" });
+    await apply({ type: "executed", applied: ["a"], undo: [], result: "Done", answer: text });
+    return project.id;
+  }, answer);
+  await page.goto("/#chat-project/" + id);
+  await page.getByTestId("project-thread").getByTestId("artifact-open").click();
+  await expect(panel(page).locator("iframe").contentFrame().locator("#total")).toHaveText("3 nights · €180");
+  await page.goto("/#chat");
+  await expect(page.getByTestId("chat-messages")).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByTestId("artifact-open")).toHaveCount(0);
+});
+
+test("the shelf opens the original source without running it and survives a reload", async ({ page, browserName }) => {
+  await start(page);
+  const shelf = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(shelf).toBeVisible();
+  if (browserName === "chromium") {
+    // WebKit only persists OPFS in a persistent profile.
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
+    await page.reload();
+    await expect(shelf).toBeVisible();
+  }
+  await shelf.click();
+  await page.getByRole("menuitem", { name: /Travel budget/ }).click();
+  await expect(panel(page).locator("code")).toHaveText(widget);
+  await expect(panel(page).locator("iframe")).toHaveCount(0);
+  await page.getByTestId("artifact-close").press("Escape");
+  await expect(shelf).toBeFocused();
+});
+
+async function action(page: Page, name: string) {
+  await panel(page).getByRole("button", { name: "Artifact actions" }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
+test("edits are recoverable and never run on restore, compare, download and revert", async ({ page }) => {
+  const input = await start(page);
+  const pane = panel(page);
+  await page.getByTestId("artifact-open").click();
+  await pane.getByRole("button", { name: "Edit source" }).click();
+  const draft = "<title>Travel budget</title><p>Extra night</p>";
+  await pane.locator("textarea").fill(draft);
+  await page.getByTestId("artifact-close").click();
+  await page.getByRole("button", { name: "View HTML source" }).click();
+  await pane.getByText("Resume unsaved edit").click();
+  await expect(pane.locator("textarea")).toHaveValue(draft);
+  await expect(pane.locator("iframe")).toHaveCount(0);
+  await pane.getByText("Save version").click();
+  await expect(pane.locator("iframe").contentFrame().locator("p")).toHaveText("Extra night");
+  await pane.getByText("Changes", { exact: true }).click();
+  await expect(pane.locator("code")).toContainText("+" + draft);
+  await expect(pane.locator("code")).toContainText("-<main");
+  const download = page.waitForEvent("download");
+  await action(page, "Download HTML");
+  const file = await download;
+  expect(file.suggestedFilename().replaceAll("_", " ")).toBe("Travel budget.html");
+  expect(await (await file.createReadStream()).toArray().then(parts => Buffer.concat(parts).toString())).toBe(draft);
+  await pane.getByRole("button", { name: "Version history" }).click();
+  await page.getByRole("menuitem", { name: /Original/ }).click();
+  await expect(pane.locator("code")).toHaveText(widget);
+  await action(page, "Restore as new version");
+  await expect(pane.getByText("v3 / 3")).toBeVisible();
+  await pane.getByText("Ask for changes").click();
+  await expect(input).toHaveValue(/night.*60/);
+});
+
+test("downloadable documents, sandboxed SVG and responsive preview controls", async ({ page }) => {
+  await start(page, "~~~markdown\n# Trip notes\n\n**Tickets**\n~~~\n~~~svg\n<svg><title>Logo</title><circle r='5'/></svg>\n~~~");
+  const pane = panel(page);
+  await page.getByTestId("artifact-open").first().click();
+  await expect(pane.locator("article strong")).toHaveText("Tickets");
+  await expect(pane.locator("iframe")).toHaveCount(0);
+  await pane.getByRole("button", { name: "Expand artifact" }).click();
+  await expect(page.getByLabel("Ask Based", { exact: true })).not.toBeVisible();
+  await pane.getByRole("button", { name: "Show chat" }).click();
+  await page.getByTestId("artifact-open").last().click();
+  await expect(pane.locator("iframe").contentFrame().locator("svg circle")).toHaveCount(1);
+  await action(page, "Phone width");
+  expect(await pane.locator("iframe").evaluate(el => el.clientWidth)).toBeLessThanOrEqual(400);
+});
+
+test("live counts require opt-in per preview and never enter the source", async ({ page }) => {
+  await start(page, "~~~html\n<p></p><script>document.querySelector('p').textContent = JSON.stringify(window.basedCounts) || 'off'</script>\n~~~");
+  await page.getByTestId("artifact-open").click();
+  const pane = panel(page);
+  const body = pane.locator("iframe").contentFrame().locator("p");
+  await expect(body).toHaveText("off");
+  await pane.getByText("Live workspace request counts").click();
+  await expect(body).toHaveText(/"total":\d+,"done":\d+,"needsYou":\d+/);
+  const old = JSON.parse((await body.innerText())).total;
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<unknown> } } })
+    .__based.client.agents({ op: "createTask", input: "Secret" }));
+  await expect(body).toContainText('"total":' + (old + 1));
+  await pane.getByText("Source", { exact: true }).click();
+  await expect(pane.locator("code")).not.toContainText("Secret");
+  await pane.getByText("Preview", { exact: true }).click();
+  await expect(body).toHaveText("off");
+});
+
+test("only a saved page can receive feedback or enter the existing sharing flow", async ({ page }) => {
+  await start(page);
+  const pane = panel(page);
+  await page.getByTestId("artifact-open").click();
+  await expect(pane.getByText("Share", { exact: true })).toHaveCount(0);
+  await pane.getByText("Save as page").click();
+  await expect(pane.getByText("Open page")).toBeVisible();
+  await action(page, "Add feedback to page");
+  await pane.locator("textarea").fill("Please check the weekend rate");
+  await pane.getByText("Add feedback", { exact: true }).click();
+  await expect(pane.getByText("Feedback added to the saved page.")).toBeVisible();
+  await pane.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(page.getByText("Sharing needs a sync server")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await pane.getByText("Open page").click();
+  await expect(page.getByText(/Please check the weekend rate/).first()).toBeVisible();
+});
+
+test("a script error offers a repair draft, without sending or exposing error text", async ({ page }) => {
+  const input = await start(page, "~~~html\n<script>throw Error('frame' + ' details')</script>\n~~~");
+  await page.getByTestId("artifact-open").click();
+  await panel(page).getByText("Ask to fix").click();
+  await expect(input).toHaveValue(/Fix the script error/);
+  await expect(input).not.toHaveValue(/frame details/);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+});
+
+test("selected edits travel with the revision request and named AI revisions have a diff", async ({ page }) => {
+  const input = await start(page, answer + "\n~~~html\n<title>Travel budget</title><p>New rate</p>\n~~~");
+  await page.getByTestId("artifact-open").last().click();
+  const pane = panel(page);
+  await pane.getByText("Changes", { exact: true }).click();
+  await expect(pane.locator("code")).toContainText("New rate");
+  await pane.getByRole("button", { name: "Edit source" }).click();
+  await pane.locator("textarea").selectText();
+  await pane.getByText("Ask for changes").click();
+  await expect(input).toHaveValue(/"selection":".*New rate/);
+});

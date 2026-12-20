@@ -102,7 +102,7 @@ test("Anheften über das Menü einer Zeile; Suche filtert", async ({ page }) => 
   await ask(page, "Groceries", 1);
   await panel(page).getByRole("button", { name: "New chat" }).click();
   await ask(page, "Taxes", 1);
-  await panel(page).getByRole("button", { name: "Chats" }).click();
+  await panel(page).getByRole("button", { name: "Chats", exact: true }).click();
   await panel(page).getByRole("button", { name: "Actions for Groceries" }).click();
   await page.getByRole("menuitem", { name: "Pin to top" }).click();
   await expect(panel(page).getByText("Pinned", { exact: true })).toBeVisible();

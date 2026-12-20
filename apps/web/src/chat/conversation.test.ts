@@ -73,6 +73,28 @@ function setup(o: { web?: () => Promise<WebApi | string>; research?: boolean } =
 }
 
 describe("Gesprächsführung (Odysseus)", () => {
+  it("/artifact keeps the request in history, including on regenerate, and keeps preparation hooks", async () => {
+    const { c, idle, log, users } = setup();
+    const original = "/artifact Make a slider";
+    const prepared: string[] = [];
+    c.hooks.prepare = async text => {
+      prepared.push(text);
+      return { system: "Use current context" };
+    };
+    c.send(original);
+    await idle();
+    await c.rewrite(1, "again");
+    await idle();
+    expect(users()).toEqual([original]);
+    expect(prepared).toEqual([original, original]);
+    expect(log).toHaveLength(2);
+    for (const request of log) {
+      expect(request.prompt).toContain("fenced html");
+      expect(request.prompt).toMatch(/Make a slider$/);
+      expect(request.system).toBe("Use current context");
+    }
+  });
+
   it("Edit ersetzt die Nachricht und alles danach – gespeichert, nicht nur angezeigt", async () => {
     const { host, c, idle, users } = setup();
     c.send("one");

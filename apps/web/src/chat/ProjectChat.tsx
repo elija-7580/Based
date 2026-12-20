@@ -18,6 +18,8 @@ import type { StoreClient } from "../worker/client.js";
 import { AiSettingsSection } from "./AiSettingsSection.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { projectThread } from "./projectThread.js";
+import { AnswerMarkdown } from "./ChatMessages.js";
+import { ArtifactDock, ArtifactMenu, ArtifactText, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import "./chat.css";
 
 /** The main agent has durable project requests, not an unscoped chat transcript.
@@ -37,6 +39,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const project = snap?.projects.find((p) => p.id === projectID);
   const writable = state.ready && state.status.state !== "readonly" && project?.data.status === "active";
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
+  const sources = useMemo(() => entries.flatMap(({ request }) =>
+    request?.data.state === "done" ? [request.data.answer || request.data.result || ""] : []).reverse(), [entries]);
   const choose = (id: string) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" });
   const setup = () => setSettings(true);
   const act = async (id: string, action: () => Promise<unknown>) => {
@@ -52,7 +56,9 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const status = !state.ready ? "Connecting…" : state.status.state === "readonly" ? "Read-only workspace"
     : !snap ? "Loading project…" : !project ? "This project is unavailable. Choose another context."
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
-  return <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
+  return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
+    markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
+  <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
     <AreaSidebar label="Main agent">
       <BasedNavRow label="General chat" icon={<Icon name="chat" />} onClick={() => choose("")} />
       <AreaSection label="Projects">
@@ -63,6 +69,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
     <header className="chat-head">
       <ChatMark />
       <span className="chat-title t-section">Main agent</span>
+      <ArtifactMenu />
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
     </header>
@@ -97,7 +104,9 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
                   onClick={() => history.navigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
                 {card && <>
-                  {(card.answer || card.result || card.error) && <p className="thread-result">{card.answer || card.result || card.error}</p>}
+                  {request?.data.state === "done" && (card.answer || card.result)
+                    ? <ArtifactText text={card.answer || card.result!} render={text => <p className="thread-result">{text}</p>} />
+                    : (card.answer || card.result || card.error) && <p className="thread-result">{card.answer || card.result || card.error}</p>}
                   {request?.data.goalReview?.state === "complete" && <p className="thread-result">{request.data.goalReview.text}</p>}
                   {card.question && card.phase === "question" && <strong>{card.question.text}</strong>}
                   {writable && <div className="thread-actions">
@@ -135,6 +144,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             }} />
         </div>
       </div>
+      <ArtifactDock />
     </div>
-  </section>;
+  </section>
+  </ArtifactWorkspace>;
 }

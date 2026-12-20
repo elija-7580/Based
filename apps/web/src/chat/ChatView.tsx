@@ -39,13 +39,15 @@ import { modelChoices } from "./modelChoices.js";
 import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
-import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
+import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
 import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
+import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
+import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
@@ -190,6 +192,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useMemo(() => transcriptOf(s.events), [s.events]);
+  const sources = useMemo(() => answerSources(t.items), [t]);
   const messages = useRef<HTMLDivElement>(null);
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const openHit = useCallback((id: string, message?: string) => {
@@ -313,6 +316,10 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     if (!cmd) return false;
     const needsChat = (f: () => void) => (s.chatID ? f() : toast.show("Nothing to do in an empty chat."));
     switch (cmd.name) {
+      case "artifact":
+        if (cmd.arg) return false; // Normal submit path, including approval and privacy checks.
+        toast.show("Describe what to build after /artifact, for example /artifact a travel budget calculator.");
+        break;
       case "new": controller.newChat(); setCli(undefined); setPane("chat"); break;
       case "retry": if (lastUser) report(controller.rewrite(lastUser, "again")); else toast.show("No answer to write again."); break;
       case "shorter": case "simpler": if (lastUser) report(controller.rewrite(lastUser, cmd.name)); else toast.show("No answer to rewrite."); break;
@@ -396,11 +403,14 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
+    <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || showSettings || cli || s.loading ? [] : sources}
+      inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
         {!compact && <ChatMark />}
         <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
         <span className="chat-head-actions">
+          <ArtifactMenu />
           {pane === "chat" && <GithubReview text={draft} launcher />}
           {historyToggle && !showSettings ? (
             <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
@@ -552,6 +562,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
             </>
           )}
         </div>
+        <ArtifactDock />
       </div>
       <SaveSkillDialog draft={skillDraft} onClose={() => setSkillDraft(undefined)} onSave={async (d) => {
         await brain!.client.saveSkill(d.name, d.description, d.body);
@@ -560,6 +571,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
       <RenameChatDialog open={!!renaming} title={renaming?.title ?? ""} onClose={() => setRenaming(undefined)} onRename={(name) => renaming && report(controller.rename(name, renaming.id))} />
       {toast.node}
     </section>
+    </ArtifactWorkspace>
     </AnswerHooksContext.Provider>
     </BrainChatContext.Provider>
   );
