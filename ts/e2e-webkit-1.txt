@@ -1,61 +1,61 @@
-success 2fe85782ce7dad4e899c821b100084baa2bb9831
-  ✘  235 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (30.0s)
-  ✓  242 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (retry #1) (2.5s)
+success 53be9e3d0795bb7cea8bcf53e6315a71398f3bcf
+[onAuthenticate] Error: unauthorized
+    at Object.onAuthenticate (/home/runner/work/Based/Based/apps/server/src/collab.ts:80:94)
+    at <anonymous> (/home/runner/work/Based/Based/node_modules/.pnpm/@hocuspocus+server@4.8.0_y-protocols@1.0.7_yjs@13.6.33__yjs@13.6.33/node_modules/@hocuspocus/server/src/Hocuspocus.ts:583:29)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async ClientConnection.ClientConnection.handleQueueingMessage (/home/runner/work/Based/Based/node_modules/.pnpm/@hocuspocus+server@4.8.0_y-protocols@1.0.7_yjs@13.6.33__yjs@13.6.33/node_modules/@hocuspocus/server/src/ClientConnection.ts:531:5)
+  ✓  194 [webkit] › e2e/chat.spec.ts:119:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (4.6s)
+  ✓  193 [webkit] › e2e/chatgpt.spec.ts:54:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (13.1s)
+  ✓  195 [webkit] › e2e/chat.spec.ts:141:1 › Fehler mit Retry (4.3s)
+(node:19927) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  197 [webkit] › e2e/chat.spec.ts:153:1 › Vollseite und zurück ins Panel (5.7s)
+  ✓  198 [webkit] › e2e/chat.spec.ts:169:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (6.1s)
+  -  199 [webkit] › e2e/chat.spec.ts:187:1 › Screenshots web-chat-*
+  ✓  196 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (14.3s)
+  ✓  201 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (8.7s)
+  ✓  200 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (11.3s)
+  ✓  202 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (6.1s)
+(node:20630) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  203 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (8.2s)
+  ✓  204 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.3s)
+  ✓  205 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (7.6s)
+  ✓  207 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (5.2s)
+  ✓  206 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (13.0s)
+  ✓  208 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light (8.1s)
+  ✓  209 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (9.6s)
+  ✓  210 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark (7.8s)
+  ✓  211 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (11.0s)
+  ✓  212 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light (8.7s)
+  ✓  214 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark (7.4s)
+  ✓  213 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (11.2s)
+  ✓  216 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (7.5s)
+  ✓  215 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light (9.5s)
+  ✓  217 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (5.8s)
+  ✓  218 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark (8.9s)
+  ✓  219 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (5.0s)
+  ✓  221 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (6.3s)
+  ✓  220 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (7.9s)
+  ✓  222 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (5.4s)
+  ✓  223 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (8.2s)
+  ✓  224 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (6.0s)
+  ✓  226 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (5.8s)
+  ✓  225 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (8.2s)
+  ✓  227 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (5.2s)
+  ✓  228 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (7.4s)
+  ✓  229 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (4.4s)
+  ✓  230 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (3.9s)
+  ✓  231 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (5.3s)
+  ✓  232 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (3.6s)
+  ✓  234 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (2.5s)
+  ✓  233 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (6.1s)
+  ✓  235 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (4.5s)
+  ✓  236 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (6.8s)
+  ✓  237 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (4.0s)
+  ✓  238 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.0s)
+  ✓  239 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (6.4s)
+  ✓  240 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.7s)
 
-
-  1) [webkit] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
-
-    Error: expect(received).toBeLessThan(expected)
-
-    Expected: < 552
-    Received:   552
-
-      30 |   await expect(feedback).toBeVisible();
-      31 |   const toast = (await feedback.boundingBox())!;
-    > 32 |   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
-         |                                  ^
-      33 |   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
-      34 |   const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
-      35 |   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
-        at /home/runner/work/Based/Based/apps/web/e2e/area-work.spec.ts:32:34
-
-    Error Context: test-results/area-work-Mail-zeigt-nur-d-1d53e-ach-E-die-nächste-Nachricht-webkit/error-context.md
-
-  2) [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.fill: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByLabel('Tell Based', { exact: true })
-        - locator resolved to <textarea rows="1" disabled id="home-ask" class="composer-input" placeholder="Give the main agent a task…">name@ 🌍</textarea>
-        - fill("updated offline")
-      - attempting fill action
-        2 × waiting for element to be visible, enabled and editable
-          - element is not enabled
-        - retrying fill action
-        - waiting 20ms
-        - waiting for element to be visible, enabled and editable
-        - element is not enabled
-      - retrying fill action
-        - waiting 100ms
-        - waiting for element to be visible, enabled and editable
-      - element was detached from the DOM, retrying
-
-
-      44 |   await expect(field).toHaveValue("name@ 🌍");
-      45 |   await page.context().setOffline(true);
-    > 46 |   await field.fill("updated offline");
-         |               ^
-      47 |   await page.context().setOffline(false);
-      48 |   await page.reload();
-      49 |   await expect(field).toHaveValue("updated offline");
-        at /home/runner/work/Based/Based/apps/web/e2e/composer-draft.spec.ts:46:15
-
-    Error Context: test-results/composer-draft-an-unsent-H-e2171-oad-offline-in-the-same-tab-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
-    [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
   21 skipped
-  217 passed (12.6m)
+  219 passed (14.9m)
