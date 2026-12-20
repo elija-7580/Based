@@ -201,3 +201,10 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 - [x] Sieben Schritte mit Befehlen und Ausgaben vom Update über den Wechsel bis zur Sprachidee. Teilergebnis des Tagestests getrennt vom Pilot. Unabhängige Prüfung durchgeführt.
 - Für die Veröffentlichung zuerst das grüne ts-fast abwarten. Nach Veröffentlichung die veralteten Berichte #250 und #256 mit Link auf den aktuellen Bericht schließen, ohne sie zu integrieren.
 - Nach unabhängiger Prüfung die Voraussetzung der Whisper-Route, den Docker-Zugang per sudo, die Zuweisung in Tasks und die Grenzen des lokalen Testgerüsts ergänzt. Den echten Mac getrennt als offen vermerkt.
+
+## Nachtrag · WebKit erkennt wirkungslose Knöpfe
+
+- [ ] Auf Basis 2fe85782 den roten Test aus GitHub-Lauf 50313475632 prüfen. Branch automation/crawl-button. Den Einfluss später Änderungen auf Home messen und eine wiederholbare Gegenprobe bauen.
+- [ ] Wirkungsloser Knopf bleibt auch bei fremden Änderungen erkennbar. Nachweis für wirksame Knöpfe erhalten. Keine höheren Zeitgrenzen, Ausnahmen für einzelne Knöpfe oder zusätzlichen Wiederholungen in CI.
+- [ ] Produktivbuild in WebKit und Chromium, gesamter Klick-Durchlauf, unabhängige Prüfung und grünes ts-fast. Vorher und nachher ein Klick pro Probe.
+- Das letzte Problem mit dem Tastaturfokus nach Escape wurde in #280 bearbeitet. Im neuen Hauptzweiglauf ist die Tastaturprüfung grün. Der Fehler im anderen Fall ist unabhängig davon. Die separate Designaufgabe liefert einen Prompt für die Modellauswahl. Keine Änderungen an der sichtbaren App.
