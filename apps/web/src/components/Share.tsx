@@ -68,7 +68,7 @@ async function copy(text: string): Promise<boolean> {
 
 const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read (comments come later)", view: "Read only" };
 
-const SharePanel = guarded("SharePanel", SharePanelContent);
+export const SharePanel = guarded("SharePanel", SharePanelContent);
 
 function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
   const config = syncConfig.get();

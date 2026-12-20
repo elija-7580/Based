@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.artifact-link {
+  display: flex; align-items: center; gap: var(--space-1); margin-block: var(--space-2);
+  padding: var(--space-2); border-radius: var(--radius-lg); background: var(--surface-raised);
+}
+.artifact-link .backlink {
+  flex: 1; min-width: 0; margin: 0; min-height: var(--control-md); font-size: var(--type-ui-size);
+}
+.artifact-link .backlink:hover { background: var(--selected); }
+.artifact-link .connected-label { margin-left: auto; }
+.artifact-panel {
+  flex: 0 1 52%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  gap: var(--space-2); margin: var(--space-2) var(--space-3) var(--space-3) 0;
+  background: var(--surface-soft); padding: var(--space-3); border-radius: var(--radius-xl); overflow: auto;
+}
+.artifact-panel > :is(header, footer, .artifact-controls) {
+  display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; flex: none;
+}
+.artifact-panel > footer { justify-content: flex-end; flex-wrap: wrap; }
+.artifact-panel > header > :first-child,
+.artifact-panel .based-picker button, .artifact-panel .based-picker button span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%;
+}
+.artifact-panel > header > button { flex: none; }
+.artifact-panel :is(iframe, pre) {
+  flex: 1; width: 100%; min-height: calc(var(--space-8) * 4); background: var(--bg);
+  border: 0; border-radius: var(--radius-md); margin: 0; color: var(--ink);
+  font: var(--type-ui-size)/1.5 var(--font-ui);
+}
+.artifact-panel pre { padding: var(--space-3); overflow: auto; user-select: text; }
+.artifact-panel code { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.artifact-panel p { margin: 0; overflow-wrap: anywhere; }
+@container chat-body (max-width: 54rem) {
+  .chat-main:has(+ .artifact-panel), .chat-side:has(~ .artifact-panel) { display: none; }
+  .artifact-panel { flex: 1; margin-inline: var(--space-2); }
+}
+html[data-phone] :is(.artifact-link, .artifact-panel) button {
+  min-height: var(--phone-hit); min-width: var(--phone-hit);
+}
+/* Apply the existing small composer layout to its actual column in split view. */
+.chat-main:has(+ .artifact-panel) { container: chat-body / inline-size; }
+.chat-main:has(+ .artifact-panel) .composer-input::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+.artifact-panel > header > :first-child { margin-right: auto; }
+.artifact-panel > .artifact-controls { flex-wrap: wrap; gap: var(--space-1); }
+.artifact-controls > :first-child { margin-right: auto; }
+.artifact-panel > footer > span { margin-right: auto; }
+.artifact-preview, .artifact-edit {
+  display: flex; flex: 1; min-width: 0; min-height: calc(var(--space-8) * 4); overflow: auto;
+}
+.artifact-preview { flex-direction: column; }
+.artifact-preview[data-phone-width] { width: min(100%, 24.375rem); align-self: center; }
+.artifact-preview article { background: var(--bg); flex: 1; min-width: 0; padding: var(--space-4); border-radius: var(--radius-md); }
+.artifact-edit textarea { font-family: var(--font-mono); font-size: var(--type-ui-size); line-height: 1.5; tab-size: 2; }
+.artifact-edit :has(textarea) { flex: 1; min-height: 0; }
+.artifact-panel[data-expanded] { flex: 1; margin-inline: var(--space-2); }
+.chat-main:has(+ .artifact-panel[data-expanded]), .chat-side:has(~ .artifact-panel[data-expanded]) { display: none; }
