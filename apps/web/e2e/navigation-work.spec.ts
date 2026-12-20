@@ -170,9 +170,12 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   const writes: unknown[] = [];
   let finish!: () => void;
   const download = new Promise<void>(resolve => { finish = resolve; });
-  await page.addInitScript(() => localStorage.setItem("based.sync", JSON.stringify({ url: "https://studio.example", token: "test-only" })));
+  // Auch der Meeting-Host fragt den Status ab. Erst der Klick auf „Erneut prüfen“
+  // beendet den Ausfall, unabhängig von Reihenfolge und Zahl der Hintergrundanfragen.
+  let reachable = false;
   await page.context().route("https://studio.example/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/transcribe") && route.request().method() === "GET" && !reachable) return route.abort();
     if (path.endsWith("/transcribe/model") && route.request().method() === "POST") { writes.push(route.request().postDataJSON()); await download; }
     const json = path.endsWith("/capture-ideas") ? { enabled: false }
       : path.endsWith("/transcribe") ? { engineInstalled: true, ready: writes.length > 0, models: [{ id: "whisper-base" }] }
@@ -181,12 +184,18 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
       : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : { seq: 0, oldestSeq: 0 };
     await route.fulfill({ json, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
   });
-  await page.reload();
+  // Verbinden wie im Client. Kein Rennen mit der Migration des alten localStorage-Eintrags.
+  await page.goto("/#prefs-sync");
+  await page.getByLabel("Server URL").fill("https://studio.example");
+  await page.getByLabel("Token", { exact: true }).fill("token-for-test");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#prefs-ai-apps");
-  await page.route("**/local/transcribe", r => r.abort(), { times: 1 });
   await page.getByRole("button", { name: "Set up filing" }).click();
   const dialog = page.getByTestId("idea-filing");
   await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
+  await expect(dialog).toContainText("Sprachstatus nicht erreichbar.");
+  reachable = true;
   await dialog.getByRole("button", { name: "Erneut prüfen" }).click();
   await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
   await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();

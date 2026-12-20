@@ -536,7 +536,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
   .page-topbar .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
 }
 .history-buttons { display: flex; gap: 1px; margin-left: calc(-1 * var(--space-2)); }
-.breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--type-ui-size); }
 .crumb { display: inline-flex; gap: var(--space-2); min-width: 0; flex: 0 1 auto; }
 .crumb-link { border: 0; background: transparent; color: inherit; padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
 .crumb-link:hover, .crumb-link[aria-expanded="true"] { background: var(--surface-raised); }
@@ -917,7 +917,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
    und die Backlinks darunter: auf einer Seite gehört nur ihr Inhalt dir. Inhalte bleiben markierbar – Seiten, Datenbankzellen, Chat,
    Fehlermeldungen, Code – ebenso alles, worin man tippt. Bewusst als Ausschlussliste der Bedienelemente statt als
    „alles aus, Inhalte an“: so kann kein Inhalt versehentlich unkopierbar werden. */
-:is(.sidebar, .rail, .synced-row, .tabbar, .settings-nav, .qf, .sidebar-footer, .key-badge, .topbar, .meta-line, .page-locked, .backlinks, nav, button, summary, label,
+:is(.sidebar, .rail, .workspace-nav, .synced-row, .tabbar, .settings-nav, .qf, .sidebar-footer, .key-badge, .topbar, .meta-line, .page-locked, .backlinks, nav, button, summary, label,
   [role="navigation"], [role="button"], [role="tab"], [role="tablist"], [role="toolbar"], [role="menu"], [role="menubar"],
   [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="listbox"], [role="option"],
   [role="radiogroup"], [role="radio"], [role="switch"], [role="tree"], [role="treeitem"], [role="tooltip"]) {
@@ -1005,7 +1005,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
-.area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; font-size: var(--type-ui-size); }
+.area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein

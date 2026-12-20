@@ -90,6 +90,13 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
     }
     // Scope the jump to this pane, including in split view.
     const panel = event.currentTarget.closest(".panel");
+    // Library opens with the heading focused. A second visit via its breadcrumb
+    // takes the user straight to the search field, keeping any active filters.
+    const search = route.name === "library" && panel?.querySelector<HTMLInputElement>('.lib-switch input[type="search"]');
+    if (search) {
+      search.focus();
+      return;
+    }
     const heading = panel?.querySelector<HTMLElement>("h1, [role=heading]");
     if (heading) {
       if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;

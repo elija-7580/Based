@@ -68,3 +68,10 @@
   .conn-search { flex-basis: calc(var(--space-8) * 3); }
   .conn .conn-market-head { margin-top: 0; }
 }
+
+/* Keep the first account and its actions in view when the provider menus stack. */
+@media (max-height: 42rem) {
+  .column.conn { gap: var(--space-3); }
+  .column.conn .conn-bar { row-gap: var(--space-2); }
+  .column.conn .conn-provider-menus { row-gap: var(--space-2); }
+}

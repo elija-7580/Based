@@ -31,6 +31,15 @@ export const BRAIN_TOOL_LABELS: Record<string, string> = {
 const MEMORY_LIMIT = 12;
 const memoryText = (m: MemoryRecord) => (m.title + " " + m.body).trim();
 
+// UUIDs and the repeated author line can outweigh a short fact in E5. Keep
+// provenance in the record, text search, freshness check and returned result.
+function memoryPassage(m: MemoryRecord): string {
+  const body = m.body.split("\n")
+    .filter(line => !/^Saved by: \[[^\]]*\]\(based:\/\/agent\/[^)\s]+\)$/.test(line.trim()))
+    .join("\n").trim().replace(/\]\(based:\/\/page\/[^)\s]+\)/g, "]");
+  return (m.title + " " + body).trim();
+}
+
 export class BrainTools {
   private vectors = new EmbeddingCache();
 
@@ -73,8 +82,9 @@ export class BrainTools {
         if (words.length >= MEMORY_LIMIT || !rest.length) return this.memoryResult(words);
         // As in semantic_search, bound local inference. Use only approved memory
         // text, never arbitrary workspace pages, inactive rows or linked pages.
-        const texts = new Map(rest.slice(0, 40).map(m => [m.id, memoryText(m)]));
-        const candidates = Array.from(texts, ([pageID, text]) => ({ pageID, chunks: [text] }));
+        const selected = rest.slice(0, 40);
+        const texts = new Map(selected.map(m => [m.id, memoryText(m)]));
+        const candidates = selected.map(m => ({ pageID: m.id, chunks: [memoryPassage(m)] }));
         if (this.vectors.model !== model.id) this.vectors = new EmbeddingCache(4000, model.id);
         const approved: TextEmbedder = {
           id: model.id,

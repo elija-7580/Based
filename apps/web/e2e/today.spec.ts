@@ -45,9 +45,23 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.keyboard.press("End");
   const selected = list.locator('[aria-selected="true"]');
-  await expect(selected).toBeInViewport({ ratio: 1 });
+  // WebKit rundet im IntersectionObserver den rechten Rand der Liste auf 790,
+  // obwohl Liste und Zeile beide bei 790.09375 enden. Vergleiche alle vier
+  // Kanten im selben Layoutdurchlauf ohne Rundung oder Toleranz.
+  const expectWholeRow = async () => {
+    await expect(selected).toBeVisible();
+    await expect.poll(() => selected.evaluate(el => {
+      const row = el.getBoundingClientRect();
+      const bounds = el.closest('[data-testid="home-list"]')!.getBoundingClientRect();
+      return Math.min(
+        row.left - Math.max(0, bounds.left), Math.min(innerWidth, bounds.right) - row.right,
+        row.top - Math.max(0, bounds.top), Math.min(innerHeight, bounds.bottom) - row.bottom,
+      );
+    }), { message: "The selected row fits inside the work list and viewport" }).toBeGreaterThanOrEqual(0);
+  };
+  await expectWholeRow();
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(selected).toBeInViewport({ ratio: 1 });
+  await expectWholeRow();
   await expect(page.getByRole("button", { name: /New idea/ })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Home");
   await expect(review).toHaveAttribute("aria-selected", "true");

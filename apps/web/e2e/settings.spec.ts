@@ -71,8 +71,12 @@ test("phone settings show one level and retain device and sync links", async ({ 
   await page.goto("/#appearance");
   await expect(nav(page)).toBeVisible();
   await expect(page.getByTestId("settings-page")).toBeHidden();
-  await nav(page).getByRole("button", { name: "Sync & server", exact: true }).click();
+  // Auf dem Telefon gehört auch der aktuelle Sync-Status zum zugänglichen Namen.
+  const sync = nav(page).getByTestId("settings-link-sync");
+  await sync.getByRole("button", { name: /^Sync & server\b/ }).click();
   await expect(nav(page)).toBeHidden();
+  await expect(page).toHaveURL(/#prefs-sync$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Sync & server", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "This device", exact: true }).click();
   await expect(page.getByTestId("device-id")).toBeVisible();
   await expect(page).toHaveURL(/#prefs-account$/);

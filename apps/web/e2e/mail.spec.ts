@@ -122,6 +122,12 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await expect(side(page).getByRole("button", { name: "Account settings" })).toBeVisible();
   await expect(side(page).getByRole("button", { name: "Signature…" })).toBeVisible();
 
+  // Der virtuelle Ausschnitt enthält je nach Höhe unterschiedlich viele Zeilen.
+  // Das Grid nennt die Anzahl aller geladenen Unterhaltungen, auch außerhalb des Ausschnitts.
+  const inbox = page.getByTestId("mail-list").getByRole("grid");
+  const before = 27; // Unterhaltungen des ersten Kontos in mail-fake.ts
+  await expect(inbox).toHaveAccessibleName(`Inbox, ${before} conversations`);
+
   // Öffnen: die Lesefläche ersetzt die Liste, die Adresse nennt die Unterhaltung; sie gilt damit als gelesen
   await first.click();
   const reader = page.getByTestId("mail-reader");
@@ -159,18 +165,19 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   expect(sent[0]!.replyTo).toBeTruthy();
 
   // Archivieren: sofort weg, die nächste rückt nach; Undo holt sie zurück
-  const before = await rows(page).count();
+  await expect(reader.getByTestId("mail-position")).toHaveText(`1 of ${before}`);
   await page.getByTestId("mail-archive").click();
   await expect(row(page, "Quarterly numbers are in")).toHaveCount(0);
   await expect(page.getByTestId("mail-toast")).toContainText("Archived");
   await expect(reader.getByRole("heading", { name: "Contract draft v3" })).toBeVisible();
   await expect(page).toHaveURL(/#mail\/t-contract$/);
+  await expect(reader.getByTestId("mail-position")).toHaveText(`1 of ${before - 1}`);
   await page.getByTestId("mail-toast").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("mail-toast")).toHaveText("Moved back");
   await back(page);
   await expect(page).toHaveURL(/#mail$/);
   await expect(row(page, "Quarterly numbers are in")).toBeVisible();
-  await expect(rows(page)).toHaveCount(before);
+  await expect(inbox).toHaveAccessibleName(`Inbox, ${before} conversations`);
   expect((await calls(page, "move")).map((a) => a[1])).toEqual(["archive", "inbox"]);
   expect(errors).toEqual([]);
 });

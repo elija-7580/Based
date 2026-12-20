@@ -380,19 +380,25 @@ test("Ziehen: Einfügestrich und Geisterbild mitten im Ziehen", async ({ page, b
     const drop = page.locator(".bx2-drop");
     await expect(drop).toBeVisible();
     await expect(gamma).toHaveAttribute("data-dragging", "");
-    // der Strich liegt über Alpha (davor) und hat die Farbe von --ink-2
+    const ghost = page.locator(".bx2-ghost");
+    await expect(ghost).toBeVisible();
+    await expect(ghost).toHaveText("Gamma");
+    // Der Griff zeichnet einmal pro Frame. Direkt nach mouse.move kann noch der
+    // Strich vom vorherigen Schritt sichtbar sein. Auf die Zielposition warten.
+    await expect.poll(() => drop.evaluate((el, y) => Math.abs(el.getBoundingClientRect().top - y), a.y)).toBeLessThan(12);
+    // Der Strich vor Alpha hat die Farbe von --ink-2.
     const look = await drop.evaluate((el) => {
       const probe = document.createElement("i");
       probe.style.color = "var(--ink-2)";
       document.body.append(probe);
       const ink2 = getComputedStyle(probe).color;
       probe.remove();
-      return { bg: getComputedStyle(el).backgroundColor, ink2, top: el.getBoundingClientRect().top };
+      return { bg: getComputedStyle(el).backgroundColor, ink2 };
     });
     expect(look.bg).toBe(look.ink2);
-    expect(Math.abs(look.top - a.y)).toBeLessThan(12);
     if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-editor-drag-${theme}.png` });
     await page.mouse.up();
+    await expect(page.locator(".bx2-ghost, .bx2-drop")).toHaveCount(0);
     await expect.poll(() => editor(page).locator("[data-editable-id]").allInnerTexts()).toEqual(["Gamma", "Alpha", "Beta"]);
   }
 });

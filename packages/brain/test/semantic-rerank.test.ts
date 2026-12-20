@@ -91,6 +91,20 @@ describe("Neuordnen nach Bedeutung (BSD-231 Teil 3b)", () => {
 });
 
 describe("recall_memories", () => {
+  it("keeps the author and source in the result without embedding tracking links or the author line", async () => {
+    const store = memoryStore(), brain = new AgentBrain(store), model = fakeEmbedder();
+    const source = createPage(store, { title: "Zug" });
+    brain.remember({ fact: "Reise", source, by: { name: "Main agent", id: "agent-1" } });
+    const tools = new BrainTools(store, brain, () => new LocalSemanticIndex(), async () => model, () => true);
+    const result = await tools.callAsync("recall_memories", { query: "Urlaub" });
+    const passage = model.calls.find(c => c.kind === "passage")?.texts[0];
+    expect(passage).toContain("Reise");
+    expect(passage).toContain("Zug");
+    expect(passage).not.toMatch(/based:\/\/|agent-1|Saved by|Main agent/);
+    expect(result.text).toContain("based://agent/agent-1");
+    expect(result.text).toContain(source);
+  });
+
   it("keeps text matches first and supplements them only with approved local matches", async () => {
     const store = memoryStore(), brain = new AgentBrain(store), model = fakeEmbedder();
     brain.remember({ fact: "Urlaub am Meer" });
