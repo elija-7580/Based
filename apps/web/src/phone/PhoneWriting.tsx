@@ -159,7 +159,7 @@ export function PhoneWriting() {
           onClick={() => turnInto("bulletedList", "5")} />
         <BasedIconButton label="Finish writing" icon={<Icon name="check" />} onClick={() => activeField()?.blur()} />
       </> : <>
-        <BasedIconButton label="Blocks" icon={<span aria-hidden="true">/</span>} onClick={() => input("/")} />
+        <BasedIconButton label="Blocks" icon={<Icon name="plus" size={22} />} onClick={() => input("/")} />
         <BasedIconButton label="Indent" icon={<Icon name="forward" />} onClick={() => key("Tab")} />
         <BasedIconButton label="Outdent" icon={<Icon name="back" />} onClick={() => key("Tab", { shiftKey: true })} />
         <BasedIconButton label="To-do" icon={<Icon name="tasks" />} onClick={todo} />

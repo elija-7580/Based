@@ -17,8 +17,11 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       const home = page.getByTestId("home");
       const list = home.getByTestId("home-list");
       const ask = home.locator("#home-ask");
+      const section = (label: string) => home.getByTestId("phone-sections").getByText(label).tap();
+      if (phone) await section("Agenda");
       await expect(home.getByTestId("home-empty")).toBeVisible();
       if (phone) {
+        await section("Ask");
         const initialSend = home.getByRole("button", { name: "Send", exact: true });
         await expect.poll(() => initialSend.evaluate(button => {
           const box = button.getBoundingClientRect();
@@ -36,6 +39,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.goto("/#page-" + id);
       await expect(page.getByTestId("block-editor")).toBeVisible();
       await page.goto("/#home");
+      if (phone) await section("Agenda");
       await expect(list.getByText("Pay rent", { exact: true })).toBeVisible();
       await list.focus();
       const question = "What is the capital of Portugal?";
@@ -53,11 +57,13 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(answer).toContainText("You asked");
       const text = await answer.innerText();
       await home.getByRole("button", { name: "Put card away" }).click();
+      if (phone) await section("Agenda");
       const row = list.getByTestId("home-row").filter({ hasText: question });
       await expect(row).toBeVisible();
       await page.goto("/#library");
       await expect(home).toHaveCount(0);
       await page.goto("/#home");
+      if (phone) await section("Agenda");
       await expect(row).toBeVisible();
       await list.focus();
       await page.keyboard.press("End");
@@ -73,6 +79,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
+      if (phone) await section("Pages");
       const recent = home.getByTestId("home-recent").getByRole("button", { name: "Open Packing list" });
       await expect(recent).toBeVisible();
       if (phone) await recent.tap();
@@ -92,7 +99,9 @@ for (const width of [390, 430]) {
       await page.goto("/");
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command({ op: "seedDueTasks" }));
+      await page.getByTestId("phone-sections").getByText("Agenda").tap();
       await expect(page.getByTestId("home-list").getByText("Pay rent", { exact: true })).toBeVisible();
+      await page.getByTestId("phone-sections").getByText("Ask").tap();
       const field = page.locator("#home-ask");
       await field.tap();
       await page.setViewportSize({ width, height: height - 300 });
@@ -109,6 +118,7 @@ for (const width of [390, 430]) {
       await page.goto("/#library");
       await expect(field).toHaveCount(0);
       await page.goBack();
+      await page.getByTestId("phone-sections").getByText("Ask").tap();
       await expect(field).toHaveValue("Review the draft\n" + next);
     });
   });
@@ -167,7 +177,7 @@ test("Home shows the history limit after a weekend and opens Inbox", async ({ pa
 test("all four long recent names stay reachable by keyboard on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByTestId("home-empty")).toBeVisible();
+  await expect(page.getByTestId("phone-sections")).toBeVisible();
   for (let i = 0; i < 4; i++) {
     const id = await page.evaluate(i => {
       const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } };

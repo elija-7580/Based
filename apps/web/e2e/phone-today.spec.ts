@@ -99,3 +99,48 @@ test("The iPhone bridge declines only the reviewed revision and never replays a 
     await context.close();
   }
 });
+
+test("Pages, Agenda and Ask share a stable switcher and Quick note keeps the draft", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  const id = await page.evaluate(async () => {
+    const client = (window as unknown as Harness).__based.client;
+    const id = await client.command({ op: "createPage", title: "Weekend in Lisbon" });
+    await client.command({ op: "favorite", ids: [id], on: true });
+    return id;
+  });
+  const tabs = page.getByTestId("phone-sections");
+  const position = () => tabs.evaluate(node => node.getBoundingClientRect().top);
+  const favorite = page.getByTestId("home-favorites").getByText("Weekend in Lisbon");
+  await expect(favorite).toBeVisible();
+  const top = await position();
+  await tabs.getByText("Agenda").tap();
+  await expect(page.getByTestId("home-agenda")).toBeVisible();
+  await expect(page.getByTestId("home-favorites")).toBeHidden();
+  expect(await position()).toBe(top);
+  await tabs.getByText("Ask").tap();
+  await expect(page.locator("#home-ask")).toBeVisible();
+  expect(await position()).toBe(top);
+  await tabs.getByText("Pages").tap();
+  await page.getByTestId("phone-text").tap();
+  const note = page.getByTestId("phone-note");
+  await note.getByRole("textbox").fill("Buy a train ticket");
+  await note.getByRole("button", { name: "Close" }).tap();
+  await favorite.tap();
+  await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+  await page.getByTestId("phone-create").tap();
+  const palette = page.getByTestId("new-palette");
+  await expect(palette.getByRole("combobox")).not.toBeFocused();
+  await palette.getByTestId("new-text").tap();
+  await expect(note.getByRole("textbox")).toHaveValue("Buy a train ticket");
+  await note.getByRole("button", { name: "Close" }).tap();
+  await page.getByTestId("phone-create").tap();
+  await palette.getByRole("button", { name: "All actions" }).tap();
+  await expect(palette.getByText("New database", { exact: true })).toBeVisible();
+  await palette.getByRole("combobox").fill("import");
+  await expect(palette.getByRole("option").first()).toContainText("Import");
+  await palette.getByRole("button", { name: "Close" }).tap();
+  await page.getByTestId("phone-home").tap();
+  await expect(favorite).toBeVisible();
+  await expect(page.getByTestId("home-recent").getByText("Weekend in Lisbon")).toHaveCount(0);
+});

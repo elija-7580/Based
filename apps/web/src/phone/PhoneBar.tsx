@@ -5,6 +5,7 @@ import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
+import { PhonePullSearch } from "./PhoneSearch.js";
 import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
@@ -131,6 +132,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   return (
     <>
       <PhoneWriting />
+      <PhonePullSearch route={route} onSearch={onSearch} />
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar">
@@ -153,6 +155,10 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
         ) : null}
         {open ? (
           <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
+            <div className="phone-menu-search">
+              <BasedNavRow label="Search" testID="phone-menu-search" icon={<Icon name="search" size={20} />} onClick={() => go("search")} />
+              <span className="t-meta">Or pull down from the top of a page</span>
+            </div>
             {more.map(group => (
               <section className="phone-group" key={group.title}>
                 <h2>{group.title}</h2>

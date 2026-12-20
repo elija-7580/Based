@@ -2,6 +2,8 @@
 // Tippen filtert, Pfeiltasten wählen, Enter führt aus, Esc schließt. Aussehen wie Quick Find.
 // BSD-256: Bei leerem Suchfeld führen die Ziffern 1–9 den Eintrag mit dieser Nummer sofort aus (Nummer rechts sichtbar);
 // beim Tippen filtern Ziffern wie jeder andere Buchstabe.
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { creation } from "../shell/capabilities.js";
 import { useEffect, useId, useRef, useState } from "react";
@@ -56,7 +58,7 @@ export function filterCommands(commands: readonly PaletteCommand[], query: strin
 }
 
 export const NewPalette = guarded("NewPalette", NewPaletteContent);
-function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCommand[]; onClose: () => void }) {
+function NewPaletteContent({ commands, onClose, quickNotes }: { quickNotes?: boolean; commands: readonly PaletteCommand[]; onClose: () => void }) {
   // BSD-421/438: Fokus (und Schreibmarke) zurück, wenn die Leiste zugeht – nicht, wenn ein Befehl lief (neue Seite …)
   const ran = useRef(false);
   useRestoreFocus(() => ran.current);
@@ -64,8 +66,14 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   const [selected, setSelected] = useState(0);
   const listID = useId();
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
-  const items = filterCommands(commands, query);
+  const sheet = useRef<HTMLDivElement>(null);
+  // Keep the iPhone keyboard closed until the user actually wants to filter.
+  useEffect(() => { (quickNotes ? sheet : input).current?.focus(); }, [quickNotes]);
+  const [expanded, setExpanded] = useState(false);
+  const compact = quickNotes && !expanded && !query.trim();
+  const items = compact
+    ? ["page", "new-task", "new-event", "capture"].flatMap(id => commands.filter(c => c.id === id))
+    : filterCommands(commands, query);
   const run = (i: number) => {
     const c = items[i];
     if (!c) return;
@@ -75,25 +83,28 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   };
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="New" className="qf" data-testid="new-palette">
+      <div ref={sheet} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New" className="qf" data-testid="new-palette"
+        onKeyDown={e => { if (!e.defaultPrevented && e.key === "Escape") onClose(); }}>
+        {compact && <PhoneQuickActions onPick={() => { ran.current = true; onClose(); }} />}
         <div className="qf-field">
           <Icon name="plus" size={18} />
           <input ref={input} role="combobox" aria-expanded="true" aria-controls={listID}
             aria-activedescendant={items[selected] ? `${listID}-${selected}` : undefined}
-            aria-label="New" placeholder="Create something new…" value={query}
+            aria-label="New" placeholder={quickNotes ? "Find an action…" : "Create something new…"} value={query}
             onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
             onKeyDown={(e) => {
-              if (query === "" && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              if (!quickNotes && query === "" && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
                 const i = Number(e.key) - 1;
                 if (items[i]) { e.preventDefault(); run(i); }
               }
-              else if (e.key === "ArrowDown") { e.preventDefault(); setSelected((s) => Math.min(items.length - 1, s + 1)); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); setSelected((s) => Math.max(0, Math.min(items.length - 1, s + 1))); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setSelected((s) => Math.max(0, s - 1)); }
               else if (e.key === "Enter") { e.preventDefault(); run(selected); }
               else if (e.key === "Escape") { e.preventDefault(); onClose(); }
             }} />
+          {quickNotes && <BasedIconButton label="Close" icon={<Icon name="close" />} onClick={onClose} />}
         </div>
-        <div className="qf-head t-meta">New</div>
+        {!quickNotes && <div className="qf-head t-meta">New</div>}
         <ul id={listID} role="listbox" aria-label="Commands" className="qf-list">
           {items.map((c, i) => (
             <li key={c.id} id={`${listID}-${i}`} role="option" aria-selected={i === selected} className="qf-item"
@@ -106,6 +117,8 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
           ))}
           {items.length === 0 ? <li className="qf-none t-desc">Nothing to create by that name</li> : null}
         </ul>
+        {compact && <BasedButton label="All actions" variant="ghost" icon={<Icon name="more" />}
+          onClick={() => { setExpanded(true); setSelected(0); sheet.current?.focus(); }} />}
       </div>
     </div>
   );

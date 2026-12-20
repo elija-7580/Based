@@ -14,7 +14,6 @@ export function phoneNavigation(opts: NavOpts) {
   const available = (id: Area) => navAvailable(id === "projects" ? "team" : id, opts);
   const tabs: Area[] = ["home", available("notifications") ? "notifications" : "library"];
   if (available("tasks")) tabs.push("tasks");
-  tabs.push("search");
   const more = groups.map(group => ({ ...group, items: group.items.filter(id => !tabs.includes(id) && available(id)) }));
   return { tabs, more: more.filter(group => group.items.length > 0) };
 }
