@@ -75,7 +75,6 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const [feedback, setFeedback] = useState<string>();
   const [status, setStatus] = useState("");
   const [temporary, setTemporary] = useState(false);
-  const selection = useRef("");
   const tasks = useSyncExternalStore(client.subscribe, client.getState).agents?.tasks;
   const counts = live && tasks ? JSON.stringify(requestCounts(tasks, project ? scope : undefined)) : "";
   const versions = [original.source, ...work.versions];
@@ -96,7 +95,6 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const change = (next: Mode) => {
     setStatus("");
     setFeedback(undefined);
-    selection.current = "";
     setLive(false);
     setMode(next);
   };
@@ -135,7 +133,11 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   };
   const ask = (instruction = "") => {
     expand(false);
-    revise?.(item, selection.current, instruction);
+    // Read selectionStart/End synchronously. A programmatic selection or a
+    // focus change can precede React's onSelect on both WebKit and Chromium.
+    const field = panel.current?.querySelector<HTMLTextAreaElement>(".artifact-edit textarea");
+    const selection = field ? field.value.slice(field.selectionStart, field.selectionEnd) : "";
+    revise?.(item, selection, instruction);
   };
   const exportSource = () => {
     const name = exportFileName(item.title).replace(/\.md$/, "") + "." + (item.format === "markdown" ? "md" : item.format);
@@ -196,12 +198,9 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       {item.format === "markdown" ? <article className="chat-text">{markdown(source)}</article> :
         <Preview key={generation} source={source} counts={counts}
           fix={revise ? () => ask("Fix the script error in this preview. Keep the existing functionality.") : undefined} />}
-    </div> : mode === "edit" ? <section className="artifact-edit" onSelect={e => {
-      const el = e.target;
-      if (el instanceof HTMLTextAreaElement) selection.current = el.value.slice(el.selectionStart, el.selectionEnd);
-    }}>
+    </div> : mode === "edit" ? <section className="artifact-edit">
       <BasedTextArea label={"Edit " + label} value={source} rows={14} autoFocus maxLength={blockCommands.HTML_FILE_MAX_CHARS}
-        onChange={draft => { selection.current = ""; update({ versions: work.versions, draft }); }} />
+        onChange={draft => update({ versions: work.versions, draft })} />
     </section> : mode === "changes" ? <Changes before={before ?? ""} after={source} /> :
       <pre tabIndex={0}><code>{source}</code></pre>}
     {mode === "preview" && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
