@@ -52,7 +52,15 @@ async function keyboard(page: Page, shown: boolean, fraction = .54) {
 }
 
 async function find(page: Page, title: string, shot?: string) {
-  await page.getByTestId("phone-search").tap();
+  // Locator.tap scrolls the sticky header toward the viewport centre before dispatch.
+  // Touch the visible button in place and verify it has not moved the reading position.
+  const panel = page.locator(".panel").first();
+  const before = await panel.evaluate(n => n.scrollTop);
+  const search = page.getByTestId("phone-search");
+  await expect(search).toBeInViewport({ ratio: 1 });
+  const box = (await search.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(before);
   const input = page.getByRole("combobox", { name: "Search pages" });
   await expect(input).toBeFocused();
   await input.fill(title);
