@@ -89,6 +89,45 @@ async function probe(page: Page, scope: string, t: Target): Promise<"ok" | "dead
   }, [scope, CLICKABLE, t] as const);
   if (!found) return "missing";
   const target = page.locator("[data-crawl-target]");
+  await target.hover({ timeout: 500 }).catch(() => undefined);
+  // Die App rendert weiter, während Playwright auf einen stabilen Treffer wartet.
+  // Nach dem Lernfenster bis zum Zeigerdruck weder neue Störquellen noch Treffer zählen.
+  const observation = await page.evaluateHandle(() => {
+    const noise = new Set<Node>();
+    const learnUntil = performance.now() + 200;
+    let pressed: Element | null = null;
+    let focus: Element | null = null;
+    let href = "";
+    let changed = false;
+    const observe = (records: MutationRecord[]) => {
+      for (const m of records) {
+        if (m.type === "attributes" && m.attributeName === "data-crawl-target") continue;
+        if (pressed) {
+          if (!noise.has(m.target)) changed = true;
+        } else if (performance.now() < learnUntil) noise.add(m.target);
+      }
+    };
+    const observer = new MutationObserver(observe);
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const start = (event: PointerEvent) => {
+      const button = document.querySelector("[data-crawl-target]");
+      if (!button || !event.composedPath().includes(button)) return;
+      observer.takeRecords();
+      focus = document.activeElement;
+      href = location.href;
+      pressed = button;
+    };
+    window.addEventListener("pointerdown", start, true);
+    return () => {
+      window.removeEventListener("pointerdown", start, true);
+      observer.disconnect();
+      if (!pressed) return false;
+      const active = document.activeElement;
+      const focusMoved = active !== focus && active !== pressed && active !== document.body;
+      return changed || location.href !== href || focusMoved;
+    };
+  });
+  await page.waitForTimeout(220);
   let events = 0;
   const count = () => { events += 1; };
   page.on("download", count);
@@ -96,53 +135,25 @@ async function probe(page: Page, scope: string, t: Target): Promise<"ok" | "dead
   page.on("popup", count);
   page.on("dialog", count);
   try {
-    await target.hover({ timeout: 500 }).catch(() => undefined);
-    // Unruhe ohne Klick (Tooltips, Uhren, Sync-Punkt) messen und danach nicht mitzählen.
-    await page.evaluate(() => {
-      const w = window as unknown as { __crawl?: { noise: Set<Node>; hits: number; obs?: MutationObserver; href: string; focus: Element | null } };
-      const state = { noise: new Set<Node>(), hits: 0, href: location.href, focus: document.activeElement, obs: undefined as MutationObserver | undefined };
-      w.__crawl = state;
-      let learning = true;
-      state.obs = new MutationObserver((ms) => {
-        for (const m of ms) {
-          if (m.type === "attributes" && m.attributeName === "data-crawl-target") continue;
-          if (learning) state.noise.add(m.target);
-          else if (!state.noise.has(m.target)) state.hits += 1;
-        }
-      });
-      state.obs.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-      setTimeout(() => { learning = false; }, 200);
-    });
-    await page.waitForTimeout(220);
-    await page.evaluate(() => {
-      const s = (window as unknown as { __crawl: { focus: Element | null; href: string } }).__crawl;
-      s.focus = document.activeElement;
-      s.href = location.href;
-    });
     // Unter Last kann ein beim Überfahren eingeblendeter Knopf noch animieren („stable“): dann einmal direkt klicken.
     await target.click({ timeout: 1000, noWaitAfter: true })
       .catch(() => target.click({ timeout: 1000, noWaitAfter: true, force: true }))
       .catch((e: Error) => { if (process.env.CRAWL_DEBUG) console.log("click failed:", String(e).split("\n").slice(0, 12).join(" | ")); });
     await page.waitForTimeout(250);
-    const changed = await page.evaluate(() => {
-      const s = (window as unknown as { __crawl: { hits: number; obs: MutationObserver; href: string; focus: Element | null } }).__crawl;
-      s.obs.disconnect();
-      const t = document.querySelector("[data-crawl-target]");
-      const focusMoved = document.activeElement !== s.focus && document.activeElement !== t && document.activeElement !== document.body;
-      return s.hits > 0 || location.href !== s.href || focusMoved;
-    });
+    const changed = await observation.evaluate(finish => finish());
     return changed || events > 0 ? "ok" : "dead";
   } finally {
     page.off("download", count);
     page.off("filechooser", count);
     page.off("popup", count);
     page.off("dialog", count);
+    await observation.dispose();
   }
 }
 
 /**
  * BSD-450: warten, bis die Seite ruhig ist (`ms` ohne DOM-Änderung, höchstens `max`). Unter Last rendert Home nach
- * dem Laden noch nach – neue Knoten nach dem 200-ms-Lernfenster der Probe zählten sonst als Wirkung des toten Knopfs.
+ * dem Laden noch nach. Felder und Menüs sollen beim Tastatur-Durchlauf stabil sein.
  */
 async function quiet(page: Page, ms = 400, max = 5000) {
   await page.evaluate(([ms, max]) => new Promise<void>((done) => {
@@ -261,21 +272,46 @@ test("Start in einem frischen Profil ohne Konsolenfehler (OPFS-Pool nur einmal j
 });
 
 test("Ein eingeschleuster toter Knopf fällt auf", async ({ page }) => {
-  await page.goto("/");
-  await ready(page);
-  await goHash(page, "#home");
-  await page.evaluate(() => {
-    const b = document.createElement("button");
-    b.textContent = "Crawl dead probe";
-    document.querySelector("main.main")!.prepend(b);
-    const live = document.createElement("button");
-    live.textContent = "Crawl live probe";
+  // Der Selbsttest braucht kontrollierte Änderungen. Auf Home können Uhr, Sync und
+  // nachgeladene Einträge auch nach einer ruhigen Phase den nächsten Klick überlagern.
+  await page.setContent(`
+    <main>
+      <button id="dead">Crawl dead probe</button>
+      <button id="live">Crawl live probe</button>
+      <button id="async">Crawl async probe</button>
+    </main>
+    <aside></aside>
+    <output></output>
+  `);
+  const deadClicks = await page.evaluateHandle(() => {
+    let clicks = 0;
+    document.querySelector("#dead")!.addEventListener("click", () => { clicks++; });
+    const live = document.querySelector<HTMLButtonElement>("#live")!;
     live.onclick = () => { live.textContent = "Crawl live probe ✓"; };
-    document.querySelector("main.main")!.prepend(live);
+    document.querySelector<HTMLButtonElement>("#async")!.onclick = () => {
+      requestAnimationFrame(() => {
+        const output = document.querySelector("output")!;
+        if (output.textContent === "Pending") output.textContent = "Done";
+      });
+    };
+    return () => clicks;
   });
-  await quiet(page);
-  expect(await probe(page, "main.main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
-  expect(await probe(page, "main.main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
+  // Zwischen Hover und echtem Klick ein letztes fremdes Update erzwingen.
+  await page.addLocatorHandler(page.locator("#dead:hover"), async () => {
+    await page.locator("aside").evaluate(el => { el.textContent = "Synced"; });
+  }, { times: 1, noWaitAfter: true });
+  expect(await probe(page, "main", { name: "Crawl dead probe", nth: 0 })).toBe("dead");
+  expect(await deadClicks.evaluate(read => read())).toBe(1);
+  await deadClicks.dispose();
+  await expect(page.locator("aside")).toHaveText("Synced");
+  expect(await probe(page, "main", { name: "Crawl live probe", nth: 0 })).toBe("ok");
+  await expect(page.locator("#live")).toHaveText("Crawl live probe ✓");
+  // Eine echte Folgeänderung am selben Knoten muss trotzdem zählen.
+  await page.addLocatorHandler(page.locator("#async:hover"), async () => {
+    await page.locator("output").evaluate(el => { el.textContent = "Pending"; });
+  }, { times: 1, noWaitAfter: true });
+  expect(await probe(page, "main", { name: "Crawl async probe", nth: 0 })).toBe("ok");
+  await expect(page.locator("output")).toHaveText("Done");
 });
 
 // Fotos der in BSD-300 geänderten Screens (Home ohne „Attach“, Chat mit „New chat“ aus, Diagnose-Kopieren), hell
