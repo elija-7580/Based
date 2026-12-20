@@ -8,6 +8,7 @@
 // Tokens, registrierter Client und Google-Client liegen nur im verschlüsselten Gerätespeicher.
 import { beginSignIn, finishSignIn, GOOGLE_AUTH_PARAMS, type FetchLike, type StaticClient } from "@based/brain/mcp";
 import { oauthRefFor, type Connection } from "@based/brain";
+import { trustedGoogleService } from "./googleWorkspace.js";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
 import { secretVault } from "../shell/storage.js";
@@ -81,13 +82,26 @@ export interface SignInHooks {
   /** Zum Testen: Anmelde-Adresse öffnen und den Code liefern (E2E ohne echten Anbieter). */
   open?: (url: URL, state: string) => Promise<string>;
   signal?: AbortSignal;
+  /** Browser popup reserved during the initiating click, before discovery and encrypted storage. */
+  popup?: Window;
+}
+
+const testLogin = () => (globalThis as { __based?: { oauthOpen?: SignInHooks["open"] } }).__based?.oauthOpen;
+
+export function reserveSignInWindow(): Window | undefined {
+  if (isTauri() || testLogin()) return undefined;
+  const popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
+  if (!popup) throw new Error("Allow pop-ups for Based, then try again.");
+  popup.opener = null;
+  return popup;
 }
 
 /** Anmeldung für eine Connection mit `auth: "oauth"` von vorn bis zum gespeicherten Token. */
 export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<void> {
   if (c.data.transport !== "http" || !c.data.url) throw new Error("Only server connections can sign in.");
-  const test = (globalThis as { __based?: { oauthOpen?: SignInHooks["open"] } }).__based?.oauthOpen;
-  const open = hooks.open ?? test;
+  if (c.data.oauthClient === "google" && !trustedGoogleService(c)) throw new Error("Choose a Google Workspace service from the catalogue.");
+  const open = hooks.open ?? testLogin();
+  if (hooks.signal?.aborted) throw new Error("Cancelled.");
   const tauri = isTauri() && !open;
   const server = tauri ? await localServer().syncConfig().catch(() => undefined) : undefined;
   if (tauri && !server) throw new Error("Based's local server is not running. Turn it on in Settings → Sync & server, then try again.");
@@ -99,6 +113,7 @@ export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<vo
     key: oauthRefFor(c.id), name: c.name, vault: secretVault(), redirectUrl, scopes: c.data.scopes, client,
     ...(c.data.oauthClient === "google" ? { authParams: { ...GOOGLE_AUTH_PARAMS } } : {}),
   }, fetchFn);
+  if (hooks.signal?.aborted) throw new Error("Cancelled.");
   if ("done" in begun) return;
   let code: string;
   if (open) code = await open(begun.url, begun.state);
@@ -107,12 +122,16 @@ export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<vo
     await openUrl(begun.url.href);
     code = await waitAtServer(server, begun.state, hooks.signal);
   } else {
+    const popup = hooks.popup ?? reserveSignInWindow();
+    if (!popup || popup.closed) throw new Error("The sign-in window was closed.");
     remember(begun.state, true);
-    const popup = window.open(begun.url.href, "based-oauth", "popup,width=520,height=720");
-    if (!popup) { remember(begun.state, false); throw new Error("Your browser blocked the sign-in window. Allow pop-ups for Based and try again."); }
+    try { popup.location.replace(begun.url.href); }
+    catch (e) { remember(begun.state, false); popup.close(); throw e; }
     code = await waitInBrowser(begun.state, popup, hooks.signal);
   }
+  if (hooks.signal?.aborted) throw new Error("Cancelled.");
   await finishSignIn(c.data.url, begun.provider, code, c.data.scopes, fetchFn);
+  if (hooks.signal?.aborted) throw new Error("Cancelled.");
 }
 
 /** Abmelden: Tokens und registrierten Client auf diesem Gerät vergessen. */

@@ -105,6 +105,15 @@ for (const theme of ["light", "dark"] as const) {
     await expect(review).toContainText("23:50");
     // vorbei ist vorbei: der Termin von 00:05 braucht keine Aufmerksamkeit mehr
     if (new Date().getHours() >= 1) await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
+    // The graphical schedule keeps elapsed events and recurrences. The work list drops elapsed appointments.
+    const schedule = page.getByTestId("overview-schedule");
+    await expect(schedule).toContainText("Standup");
+    await expect(schedule).toContainText("Weekly sync");
+    await expect(schedule).toContainText("Design review");
+    await page.locator(".agenda-strip button").nth(1).click();
+    await expect(schedule).toContainText("Offsite");
+    await expect(schedule).toContainText("Dinner");
+    await page.locator(".agenda-strip button").nth(1).click();
     // ganztägig steht vor der Uhrzeit
     const tomorrow = page.locator("[data-testid=home-group][data-group=tomorrow] [data-testid=home-row][data-kind=event]");
     await expect(tomorrow.first()).toContainText("Offsite");
@@ -124,7 +133,9 @@ for (const theme of ["light", "dark"] as const) {
       const list = (await page.getByTestId("home-list").boundingBox())!;
       for (const box of await events.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { right: r.right, height: r.height }; }))) {
         expect(box.right).toBeLessThanOrEqual(list.x + list.width + 1);
-        expect(box.height).toBeLessThan(40);
+        // A separate second line carries location and calendar without cutting off the time.
+        expect(box.height).toBeGreaterThanOrEqual(40);
+        expect(box.height).toBeLessThanOrEqual(64);
       }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);

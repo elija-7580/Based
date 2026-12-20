@@ -35,6 +35,8 @@ export interface ConnectionAction {
 export interface ConnectionItem {
   /** Eindeutig über alle Quellen (z. B. „calendar:<id>“). */
   id: string;
+  /** Verified built-in offer used to display the provider logo. */
+  offerID?: string;
   group: ConnectionGroup;
   name: string;
   /** Zweite Zeile: wo die Verbindung hinführt („calendar.google.com“). Nie ein Geheimnis. */

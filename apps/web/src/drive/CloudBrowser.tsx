@@ -10,8 +10,10 @@ import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveChat, uploadCloudFile } from "./cloud.js";
 import { driveSources, type CloudEntry, type CloudList, type DriveSource } from "./cloudTypes.js";
+import { ComputerAccessPanel } from "./ComputerAccessPanel.js";
 import { listComputer, readComputer, saveComputer } from "./computer.js";
 import { DriveSidebar, StoragePicker } from "./DriveSidebar.js";
+import { GoogleAccessPanel } from "./GoogleAccessPanel.js";
 import type { DriveRoute } from "./route.js";
 
 interface Props {
@@ -130,11 +132,13 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       }} />
       <BasedButton label="Refresh" variant="ghost" disabled={busy || loading} onClick={retry} />
       {source === "google" && <BasedButton label="Connections" variant="ghost" onClick={() => onNavigate({ name: "connections" })} />}
+      {source === "google" && writable && directory && <GoogleAccessPanel client={client} folderID={folder} folderName={into} />}
       {source === "kdrive" && account && <>
         <BasedChip label="Chat read access" pressed={account.allowChat}
           onChange={(on) => void act(async () => { await setKDriveChat(on); setAccount({ ...account, allowChat: on }); })} />
         <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => void act(async () => { await disconnectKDrive(); retry(); })} />
       </>}
+      {computer && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
       {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync" })} />}
       {!!directory?.entries.length && <div className="drive-search">
         <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />

@@ -3,16 +3,19 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { BasedButton } from "@based/ui/astryx";
 import { routeToHash } from "../shell/router.js";
+import { GoogleMailForm } from "./GoogleMailForm.js";
 import { AccountForm } from "./AccountForm.js";
 import { mailStore } from "./store.js";
 
 /** Resolve the destination before displaying a password field in Connections. */
-export function AddMailConnection(props: { onDone(message?: string): void; onCancel(): void }) {
+export function AddMailConnection(props: { google?: boolean; onDone(message?: string): void; onCancel(): void }) {
   const store = mailStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   useEffect(() => { void store.init(); }, [store]);
   if (s.availability === "loading") return <p role="status">Checking your Based server…</p>;
-  if (s.availability === "ready" && !s.error) return <AccountForm {...props} />;
+  if (s.availability === "ready" && !s.error) return props.google
+    ? <GoogleMailForm target={store.serverURL()} onBack={props.onCancel} onDone={props.onDone} />
+    : <AccountForm {...props} />;
   const local = s.availability === "no-server" && s.localOff;
   const openSync = () => {
     props.onDone();

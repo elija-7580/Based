@@ -44,6 +44,12 @@
     }
     .dbui-root:not(.inline) .dbui-toolbar .dbui-tabs { min-width: calc(var(--control-md) * 3); }
   }
+  /* Im schmalen Split darf die Aktionsleiste den ausgewählten Ansichtsnamen nicht verdecken. */
+  @container db-tools (max-width: 26rem) {
+    .dbui-root:not(.inline) .dbui-toolbar { flex-wrap: wrap; row-gap: 0; }
+    .dbui-root:not(.inline) .dbui-tabs { flex-basis: 100%; }
+    .dbui-root:not(.inline) .dbui-actions { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  }
 }
 
 .dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell, .dbui-calc):nth-child(2) {

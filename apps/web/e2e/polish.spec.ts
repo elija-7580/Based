@@ -877,9 +877,10 @@ test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agent
   expect(Math.max(...values) - Math.min(...values), JSON.stringify(tops)).toBeLessThanOrEqual(2);
 });
 
-// Tastenleiste (docs/design/elements.md „Tastenleiste“): dieselbe Leiste in jedem Bereich mit Liste, immer sichtbar,
+// Tastenleiste (docs/design/elements.md „Tastenleiste“): bei aktivierter Einstellung dieselbe Leiste für jede Liste,
 // und sie beginnt überall mit „J K move“ und „Enter open“.
 test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.showAreaKeys", "true"));
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -922,6 +923,7 @@ test("Notifications: Einstellungen als benannter Knopf statt Sinnbild", async ({
 // Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl
 // nennt ihre Einheit, und die Tasten der Tabelle stehen sichtbar im Fenster.
 test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.showAreaKeys", "true"));
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -1362,6 +1364,7 @@ test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 bene
 });
 
 test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.showAreaKeys", "true"));
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) {
     await page.setViewportSize(size);
     await fresh(page);

@@ -313,3 +313,35 @@ test("Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥�
   // die erste der beiden neuen Seiten bleibt leer, kein Text darin
   await expect(page.getByRole("treeitem", { name: /^Second./ })).toHaveCount(0);
 });
+
+test("Customize Create assigns a direct shortcut and swaps digits without hiding the menu", async ({ page }) => {
+  await ready(page);
+  const palette = page.getByTestId("new-palette");
+  await page.keyboard.press("ControlOrMeta+n");
+  await palette.getByRole("button", { name: "Customize" }).click();
+  const bind = async (key: string, action: string) => {
+    await palette.getByTestId("bind-" + key).getByRole("button").click();
+    await page.keyboard.type(action);
+    await page.keyboard.press("Enter");
+    await expect(palette.getByTestId("bind-" + key).getByRole("button")).toContainText(action);
+  };
+  await bind("Mod+N", "New page");
+  await bind("1", "New database");
+  await expect(palette.getByTestId("bind-4").getByRole("button")).toContainText("New page");
+  await palette.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+n");
+  await expectEditable(page);
+  await expect(palette).toHaveCount(0);
+  await page.getByTestId("rail-create").click();
+  await expect(palette.getByRole("option").first()).toContainText("New database");
+  await page.keyboard.press("1");
+  await expect(page.locator(".shell-database.full")).toBeVisible();
+  await page.getByTestId("rail-create").click();
+  await palette.getByRole("button", { name: "Customize" }).click();
+  await palette.getByRole("button", { name: "Reset" }).click();
+  await palette.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+n");
+  await expect(palette.getByRole("option").first()).toContainText("New page");
+});

@@ -11,7 +11,7 @@ import {
 } from "./cloudTypes.js";
 
 export type { CloudEntry, CloudList, CloudSource } from "./cloudTypes.js";
-export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?: boolean }
+export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?: boolean; googleGuard?: (id: string) => boolean }
 
 const KDRIVE = "drive:kdrive";
 interface KDriveAccount { driveID: string; email: string; password: string; allowChat: boolean }
@@ -36,9 +36,10 @@ export async function setKDriveChat(allowChat: boolean) {
 }
 export const disconnectKDrive = () => secretVault().setSecret(KDRIVE, undefined);
 
-async function request(url: string, init: RequestInit): Promise<Response> {
+async function request(url: string, init: RequestInit, guard?: () => void): Promise<Response> {
   const { oauthFetch } = await import("../connections/oauth.js");
   const transport = await oauthFetch() ?? globalThis.fetch;
+  guard?.();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   try {
@@ -63,10 +64,16 @@ async function google(client: StoreClient, path: string, scope: StorageScope = {
   if (!rt.googleDrive(scope)) await rt.refresh();
   const connection = rt.googleDrive(scope);
   if (!connection) throw new Error("Connect Google Drive in Connections and allow access.");
+  const guard = () => {
+    if (rt.googleDrive(scope)?.id !== connection.id || (scope.googleGuard && !scope.googleGuard(connection.id))) throw new Error("Drive access changed.");
+  };
+  guard();
   const url = "https://www.googleapis.com/" + (body ? "upload/" : "") + "drive/v3/files" + path;
   const send = async (renew: boolean) => {
     const token = await rt.googleDriveToken(connection.id, renew, scope);
-    return request(url, { headers: { Authorization: "Bearer " + token }, ...(body ? { method: "POST", body } : {}) });
+    const response = await request(url, { headers: { Authorization: "Bearer " + token }, ...(body ? { method: "POST", body } : {}) }, guard);
+    guard();
+    return response;
   };
   const result = await send(false);
   return checked(result.status === 401 ? await send(true) : result);
@@ -105,17 +112,48 @@ async function davList(account: KDriveAccount, folder = ""): Promise<CloudList> 
   return { entries: parseDav(await response.text(), kDriveOrigin(account.driveID), folder) };
 }
 
-export async function listCloudFiles(client: StoreClient, source: CloudSource, folder = "", token?: string, scope: StorageScope = {}, foldersOnly = false): Promise<CloudList> {
+/** Check the current parent chain on the provider, including moves since a previous tool call.
+ * Never follow shortcuts, trust a cached path or infer access from a file name. */
+export async function checkGoogleParents(client: StoreClient, id: string, roots: readonly string[], scope: StorageScope): Promise<void> {
+  let current = googleID(id);
+  const seen = new Set<string>();
+  while (seen.size < 100 && !seen.has(current)) {
+    seen.add(current);
+    const response = await google(client, "/" + current + "?fields=id,parents,trashed,mimeType&supportsAllDrives=true", scope);
+    const entry = await response.json() as { id: string; parents?: string[]; trashed: boolean; mimeType: string };
+    if (entry.trashed !== false || entry.id !== current || entry.mimeType === "application/vnd.google-apps.shortcut") break;
+    if (roots.includes(current)) {
+      if (entry.mimeType === "application/vnd.google-apps.folder") return;
+      break;
+    }
+    if (!entry.parents?.[0] || entry.parents.length !== 1) break;
+    current = googleID(entry.parents[0]);
+  }
+  throw new Error("Outside the approved folders.");
+}
+
+export interface GoogleSearch { query?: string; modifiedAfter?: string }
+
+export async function listCloudFiles(client: StoreClient, source: CloudSource, folder = "", token?: string, scope: StorageScope = {}, foldersOnly = false, search?: GoogleSearch): Promise<CloudList> {
   if (source === "kdrive") return davList(await kDrive(scope), folder);
+  const filters = ["trashed = false"];
+  if (folder || !search) filters.push("'" + googleID(folder || "root") + "' in parents");
+  if (foldersOnly) filters.push("mimeType = 'application/vnd.google-apps.folder'");
+  if (search?.query) {
+    const term = search.query.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+    filters.push("(name contains '" + term + "' or fullText contains '" + term + "')");
+  }
+  if (search?.modifiedAfter) filters.push("modifiedTime > '" + new Date(search.modifiedAfter).toISOString() + "'");
   const params = new URLSearchParams({
-    q: "'" + googleID(folder || "root") + "' in parents and trashed = false" + (foldersOnly ? " and mimeType = 'application/vnd.google-apps.folder'" : ""),
-    fields: "nextPageToken,files(id,name,mimeType,size)", pageSize: "100", orderBy: "folder,name_natural",
+    q: filters.join(" and "),
+    fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime)", pageSize: "100",
+    orderBy: search ? "modifiedTime desc" : "folder,name_natural",
     supportsAllDrives: "true", includeItemsFromAllDrives: "true",
   });
   if (token) params.set("pageToken", token);
   const response = await google(client, "?" + params, scope);
-  const data = await response.json() as { files?: Parameters<typeof googleFile>[0][]; nextPageToken?: string };
-  return { entries: (data.files ?? []).map(googleFile), more: data.nextPageToken };
+  const data = await response.json() as { files?: Parameters<typeof googleFile>[0][]; nextPageToken?: string; incompleteSearch?: boolean };
+  return { entries: (data.files ?? []).map(googleFile), more: data.nextPageToken, truncated: data.incompleteSearch };
 }
 
 export async function listCloudFolders(client: StoreClient, source: CloudSource, folderID?: string): Promise<Array<{ id: string; name: string }>> {
@@ -129,7 +167,7 @@ export async function listCloudFolders(client: StoreClient, source: CloudSource,
   return folders;
 }
 
-export async function uploadCloudFile(client: StoreClient, source: CloudSource, file: File, folderID?: string): Promise<{ id: string; name: string }> {
+export async function uploadCloudFile(client: StoreClient, source: CloudSource, file: File, folderID?: string, scope: StorageScope = {}): Promise<{ id: string; name: string }> {
   if (!validName(file.name)) throw new Error("Choose a valid filename.");
   if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error("This file is too large for Drive.");
   if (source === "kdrive") {
@@ -143,7 +181,7 @@ export async function uploadCloudFile(client: StoreClient, source: CloudSource, 
     "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata + "\r\n",
     "--" + boundary + "\r\nContent-Type: " + (file.type || "application/octet-stream") + "\r\n\r\n", file, "\r\n--" + boundary + "--\r\n",
   ], { type: "multipart/related; boundary=" + boundary });
-  const response = await google(client, "?uploadType=multipart&supportsAllDrives=true&fields=id,name", {}, body);
+  const response = await google(client, "?uploadType=multipart&supportsAllDrives=true&fields=id,name", scope, body);
   return response.json();
 }
 

@@ -8,12 +8,10 @@ import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedLinkRow, Ba
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
-import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
-import markDark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
 import { projectFlow } from "./branches.js";
 
-export function ProjectFlow({ client, snap, list, onNavigate, onSelect, writable, projectID }: {
-  projectID?: string; client: StoreClient; snap: AgentSnapshot | undefined; list: HomeList; writable: boolean;
+export function ProjectFlow({ showProjects = true, client, snap, list, onNavigate, onSelect, writable, projectID }: {
+  showProjects?: boolean; projectID?: string; client: StoreClient; snap: AgentSnapshot | undefined; list: HomeList; writable: boolean;
   onNavigate: (r: Route) => void; onSelect: (key: string) => void;
 }) {
   const branches = useMemo(() => snap ? projectFlow(snap, list) : [], [list, snap]);
@@ -21,20 +19,20 @@ export function ProjectFlow({ client, snap, list, onNavigate, onSelect, writable
   return (
     <section aria-label="Main agent and projects" className="home-flow" data-testid="home-flow">
       <header className="home-flow-head">
-        <img className="on-light" src={markLight} alt="" /><img className="on-dark" src={markDark} alt="" />
+        <Icon name="agent" size={18} />
         <h2 className="t-section">Main agent</h2>
         <BasedButton variant="ghost" icon={<Icon name="chat" size={16} />} label="Chat" onClick={() => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} />
-        {writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name="plus" />} onClick={() => setAdding(true)} /> : null}
+        {showProjects && writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name="plus" />} onClick={() => setAdding(true)} /> : null}
       </header>
-      {snap && !branches.length ? <section className="home-flow-empty">
+      {showProjects && snap && !branches.length ? <section className="home-flow-empty">
         <p className="t-desc">Give Based a goal to track decisions and results across projects.</p>
         {writable ? <BasedButton label="Create a project" onClick={() => setAdding(true)} /> : null}
       </section> : null}
-      {branches.length > 0 ? <div className="project-map-heading">
+      {showProjects && branches.length > 0 ? <div className="project-map-heading">
         <BasedButton label="Projects" variant="ghost" icon={<Icon name="folder" size={16} />} onClick={() => onNavigate({ name: "team", tab: "projects" })} />
         <BasedButton label="Runs" variant="ghost" icon={<Icon name="board" size={16} />} onClick={() => onNavigate({ name: "team", tab: "runs" })} />
       </div> : null}
-      <BasedShowMore items={branches} limit={4} noun="projects">
+      <BasedShowMore items={showProjects ? branches : []} limit={4} noun="projects">
         {(shown) => <ul className="home-branches">{shown.map((p) => (
           <li key={p.id} data-current={projectID === p.id ? "" : undefined} data-direction={p.direction} data-needs={p.priority === 0 ? "" : undefined} data-active={p.priority === 1 ? "" : undefined} className="home-branch">
             <div className="branch-title">

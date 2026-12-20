@@ -217,7 +217,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
 
   return (
     <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind}>
-      <CustomersSidebar data={data} list={company ? "companies" : "people"} onNavigate={onNavigate} />
+      <CustomersSidebar data={data} titles={state.titles} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column">
         {recordFailed && <LoadFailure label="this record" retry={reload} />}
         {overviewFailed && <LoadFailure label="Customers" retry={reloadOverview} />}
@@ -423,7 +423,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
         )}
       </div>
 
-      {dialog === "contact" && company ? <NewContactDialog client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
+      {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
       {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
         description={`${title} stays. Details it lacks, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />

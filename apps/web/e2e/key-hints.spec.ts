@@ -16,17 +16,19 @@ test("⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lä
   // wie die App (shell/keyHints.ts): Playwright-WebKit meldet sich als Mac (User-Agent) → ⌘
   const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent));
   const mod = apple ? "Meta" : "Control";
-  const searchKey = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Search" }).locator(".key-badge");
+  const searchKey = page.locator('[data-nav-id=search] [data-key-target="quickFind"]');
   await expect(searchKey).toBeHidden();
   await page.keyboard.down(mod);
   await expect.poll(() => shown(page), { timeout: 3000 }).toBe(true);
   await expect(searchKey).toBeVisible();
   await expect(searchKey).toHaveText(apple ? "⌘K" : "Ctrl+K");
-  await expect(page.locator(".rail-tools .key-badge")).toHaveText([apple ? "⌘K" : "Ctrl+K", apple ? "⌘," : "Ctrl+,"]);
-  const settings = page.getByTestId("rail").getByRole("button", { name: "Settings" }).locator(".key-badge");
+  await expect(page.locator("[data-nav-id=create] [data-key-target=palette]")).toHaveText(apple ? "⌘N" : "Ctrl+N");
+  await expect(page.getByTestId("shortcut-hud")).toHaveCount(0);
+  const settings = page.locator("[data-nav-id=settings] [data-key-target=settings]");
+  await expect(settings).toHaveText(apple ? "⌘," : "Ctrl+,");
   await expect(settings).toBeInViewport({ ratio: 1 });
   expect(await settings.evaluate((badge) => {
-    const b = badge.getBoundingClientRect(), rail = badge.closest(".rail")!.getBoundingClientRect();
+    const b = badge.getBoundingClientRect(), rail = badge.closest("button")!.getBoundingClientRect();
     return b.left >= rail.left && b.right <= rail.right && b.bottom <= rail.bottom;
   })).toBe(true);
   await page.keyboard.up(mod);
@@ -54,3 +56,18 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.up("Meta");
   });
 }
+
+test("List hints stay hidden unless pinned in Keyboard shortcuts", async ({ page }) => {
+  await ready(page);
+  await page.goto("/#library");
+  const hints = page.getByTestId("library-keys");
+  await expect(hints).toBeAttached();
+  await expect(hints).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+Shift+/");
+  const sheet = page.getByTestId("shortcut-sheet");
+  await sheet.getByText("Always show keyboard hints below lists").click();
+  await page.keyboard.press("Escape");
+  await expect(hints).toBeVisible();
+  await page.reload();
+  await expect(hints).toBeVisible();
+});

@@ -6,11 +6,11 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
+import { useLayoutOptions, updateLayout, LayoutOptionsPanel } from "../shell/layoutOptions.js";
+import "./workspace.css";
+import { BasedIconButton, BasedMenu, BasedNavRow, BasedDialog, BasedButton, BasedCheck } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible } from "../shell/beta.js";
 import "./teamspaces.css";
-import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
-import markDark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
 import { Icon, type IconName } from "../icons.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { MoveDialog } from "./MoveDialog.js";
@@ -145,7 +145,21 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // ändert sich dann nicht, am Handy bliebe die Leiste über der Seite stehen).
   const onNavigate: Props["onNavigate"] = (r) => { setPinned(false); navigate(r); };
   const onOpenPage: Props["onOpenPage"] = (...a) => { setPinned(false); return openPage(...a); };
-  const onHome: Props["onHome"] = goHome ? () => { setPinned(false); goHome(); } : undefined;
+  // The worker publishes its new outline asynchronously. Do not reopen a Home
+  // page during the interval between Move to Trash and that publication.
+  const removingHome = useRef<string | undefined>(undefined);
+  const trashPages = (ids: string[]) => {
+    const target = homePage && ids.includes(homePage) ? homePage : undefined;
+    if (target) removingHome.current = target;
+    void client.command({ op: "trash", ids }).finally(() => {
+      if (target && removingHome.current === target) removingHome.current = undefined;
+    });
+  };
+  const onHome: Props["onHome"] = goHome ? () => {
+    setPinned(false);
+    if (homePage && removingHome.current === homePage) navigate({ name: "home" });
+    else goHome();
+  } : undefined;
   const folded = hidden || narrow;
   // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
   // Im schmalen Fenster ebenso; erst bei Handybreite klappt alles ein.
@@ -440,7 +454,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   };
 
   const trashCount = outline?.trash.length ?? 0;
-  // BSD-281: oben Search, Home, Chat (+ Angepinntes), unten Library · Trash · Settings als Icon-Zeile; Rechtsklick pinnt/blendet aus
+  // Expanded shortcuts and the collapsed rail share saved area visibility and order.
+  const options = useLayoutOptions();
+  const [customizing, customize] = useState(false);
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(() => cleanNavPrefs(sidebarNavPrefs.get()));
   const [navMenu, setNavMenu] = useState<{ id: NavID; x: number; y: number; opener: HTMLElement } | undefined>();
   const closeNavMenu = useCallback(() => setNavMenu(undefined), []);
@@ -452,7 +468,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const unread = useMemo(() => unreadCount(state.agents?.notifications ?? []), [state.agents?.notifications]);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
-    home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: route.name === "home" || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
+    home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: (route.name === "home" && !(ai && homePage)) || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
     chat: { id: "chat", name: "Chat", icon: "chat", active: route.name === "chat", key: keyLabel("j"), go: () => onNavigate({ name: "chat" }) },
     tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", go: () => onNavigate({ name: "mail" }) },
@@ -470,13 +486,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
     notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
-  const layout = navLayout(navPrefs, { advanced, ai });
+  const layout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
+  const hasShortcuts = options.create || !navPrefs.hidden.includes("search");
   // Highlight the parent unless the user pinned a dedicated shortcut.
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
+  const chatShortcut = ai && !railOnly && !direct("chat") && !navPrefs.hidden.includes("chat");
   for (const [child, parent] of [
     ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
   ] as const) {
+    if (child === "chat" && chatShortcut) continue;
     if (entries[child].active && !direct(child)) entries[parent].active = true;
   }
   // Meeting-Notizen gehören seit 13.12.2026 zu Calendar (neben Calls), nicht mehr als Reiter in die Library.
@@ -499,7 +518,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     ro?.observe(el);
     return () => { window.removeEventListener("resize", measure); ro?.disconnect(); };
-  }, []);
+  }, [railOnly]);
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | undefined>();
   const closeMore = useCallback(() => setMoreAt(undefined), []);
   useEffect(() => setMoreAt(undefined), [route]);
@@ -511,11 +530,10 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const navDragging = useRef<NavID | undefined>(undefined);
   const [navDrop, setNavDrop] = useState<{ id: NavID; side: "before" | "after" } | undefined>();
   const navDrag = (id: NavID, list: "top" | "footer", go: () => void) => {
-    // oben stehen die Einträge untereinander, im Fuß (Icon-Zeile) nebeneinander
     const navSide = (e: DragEvent<HTMLElement>): "before" | "after" => {
       const r = e.currentTarget.getBoundingClientRect();
-      // Leiste: oben wie unten stehen die Einträge untereinander
-      return e.clientY < r.top + r.height / 2 ? "before" : "after";
+      // The expanded grid reads across. The collapsed rail reads down.
+      return (!railOnly ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2) ? "before" : "after";
     };
     return {
       draggable: true,
@@ -556,7 +574,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         }
         const ids = list === "top" ? layout.top : layout.footer;
         const before = side === "before" ? id : ids[ids.indexOf(id) + 1];
-        changeNav((p) => moveNav(p, moved, list, before === moved ? ids[ids.indexOf(moved) + 1] : before, { advanced, ai }));
+        changeNav((p) => moveNav(p, moved, list, before === moved ? ids[ids.indexOf(moved) + 1] : before, { advanced, ai, workspace: !railOnly }));
       },
     };
   };
@@ -565,16 +583,14 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
-    <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
-      aria-current={n.active ? "page" : undefined} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}
-      aria-keyshortcuts="Shift+F10"
+    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+      aria-current={n.active ? "page" : undefined} {...(n.id === "search" && !railOnly ? {} : { onContextMenu: onNavMenu(n.id), "aria-keyshortcuts": "Shift+F10", ...navDrag(n.id, list, n.go) })}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
       onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
-      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(named ? { size: 16 } : {})} />
-      {named ? n.name : list === "top" && labelled ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
+      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(!railOnly || named ? { size: 18 } : {})} />
+      {named ? n.name : !railOnly || (list === "top" && labelled) ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
-      {n.key ? <span className="key-badge beside" aria-hidden="true">{n.key}</span> : null}
     </button>
   );
   // BSD-422: Überfahren oder Tastaturfokus zeigt, was genau los ist (Speicherort, Zustand, Dateien, Uhr, Warnungen);
@@ -601,7 +617,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="sync-card-hint">Click for sync settings</div>
     </div>
   );
-  const workspaceTitle = outline?.workspaceName.trim() ? <span className="ws-name" data-testid="workspace-name" title={outline.workspaceName}>{outline.workspaceName}</span> : <span className="wordmark">based</span>;
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
 
   // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
@@ -611,11 +626,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // nichts hinter „More“ verschwindet, nur weil die Namen Platz brauchen.
   const railRoom = railHeight === undefined ? Infinity : railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH;
   // In der schmalen Höhe 44 statt 52 für die sieben Bereiche, auch mit der zusätzlichen Taste zum Aufklappen.
-  const compactNames = !tiny && (layout.top.length <= 7 || layout.footer.length < 3) && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
-  const labelled = compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED;
+  const compactNames = options.railLabels && !tiny && (layout.top.length <= 7 || layout.footer.length < 3) && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
+  const labelled = options.railLabels && (compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED);
   const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
   const activeNav = layout.top.find((id) => entries[id].active);
-  const fold = foldRail(layout.top, railFit, activeNav);
+  const fold = foldRail(layout.top, railOnly ? railFit : Infinity, activeNav);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -627,6 +642,32 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <Icon name="sidebar" size={18} />
     </button>
   );
+  const navigation = (
+      <div className={railOnly ? "rail" : "workspace-nav"} data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef} data-size={options.actions} data-actions={Number(options.create) + Number(!navPrefs.hidden.includes("search"))}>
+        {railOnly ? (
+          showButton("icon-btn ghost rail-btn rail-show")
+        ) : null}
+        {options.create && <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
+          <Icon name="plus" size={railOnly ? 20 : 18} />{!railOnly && <span className="rail-label">Create</span>}
+        </button>}
+        {!railOnly && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
+        {!railOnly && hasShortcuts && <div className="workspace-nav-gap" />}
+        {!railOnly && ai && homePage && <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="auto" size={18} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />}
+        {fold.shown.map((id) => railButton(entries[id], "top"))}
+        {fold.more.length ? (
+          <span className="rail-more">
+            <BasedIconButton label="More" tooltip="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more"
+              onClick={(el) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); }} />
+          </span>
+        ) : null}
+        {railOnly && <><span className="rail-gap" aria-hidden="true" />
+        <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div></>}
+      </div>
+  );
+  const resetNavigation = () => {
+    sidebarNavPrefs.set({ pinned: [], hidden: [] });
+    updateLayout({ actions: "regular", create: true, railLabels: false });
+  };
   return (
     <>
     {tiny ? (
@@ -637,30 +678,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     ) : null}
     <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={tiny && !floating} data-picked={picked.size || undefined}
       onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
-      <div className="rail" data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef}>
-        {railOnly ? (
-          showButton("icon-btn ghost rail-btn rail-show")
-        ) : null}
-        <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title={`Create (${keyLabel("n")})`} data-testid="rail-create" onClick={onCreate}>
-          <Icon name="plus" />
-        </button>
-        {fold.shown.map((id) => railButton(entries[id], "top"))}
-        {fold.more.length ? (
-          <span className="rail-more">
-            <BasedIconButton label="More" tooltip="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more"
-              onClick={(el) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); }} />
-          </span>
-        ) : null}
-        <span className="rail-gap" aria-hidden="true" />
-        <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
-      </div>
+      {railOnly && navigation}
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
-      <div className="brand">
-        <img className="on-light" src={markLight} alt="" />
-        <img className="on-dark" src={markDark} alt="" />
-        {/* Elija 22.11.2026 (wie auf der Website): oben steht der Name des Workspace, das Zeichen davor bleibt die Marke. */}
-        {isGuest() ? workspaceTitle : <WorkspaceMenu name={outline?.workspaceName.trim() || "based"} title={workspaceTitle} route={route} navigate={onNavigate} />}
-        {outline?.workspaceIcon ? <span className="ws-icon" data-testid="workspace-icon-badge" title={outline.workspaceName} aria-label={`Workspace ${outline.workspaceName}`}>{outline.workspaceIcon}</span> : null}
+      <div className="workspace-head">
+        {isGuest() ? <span className="t-label">Shared pages</span> :
+          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} />}
+        <BasedIconButton label="Customize sidebar" testID="customize-sidebar" icon={<Icon name="more" size={18} />} onClick={() => customize(true)} />
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -671,14 +694,22 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <Icon name="sidebar" size={18} />
         </button>
       </div>
+      {!railOnly && navigation}
       <RecordingPill onOpenPage={onOpenPage} />
-      {ai && !areaFilled ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
+      {ai && (!areaFilled || (route.name === "chat" && chatShortcut)) ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
         <BasedNavRow label="Projects" current={route.name === "project" || (route.name === "team" && route.tab === "projects")} icon={<Icon name="folder" size={16} />}
           onClick={() => onNavigate({ name: "team", tab: "projects" })} testID="workspace-projects" />
-        {!direct("chat") ? <BasedNavRow label="Main agent" current={route.name === "chat"} icon={<Icon name="chat" size={16} />}
+        {chatShortcut ? <BasedNavRow label="Chat" current={route.name === "chat"} icon={<Icon name="chat" size={16} />}
           onClick={() => onNavigate({ name: "chat" })} testID="workspace-chat" /> : null}
       </div> : null}
       {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
+      {areaFilled && !!outline?.favorites.length && !isGuest() &&
+        <div className="workspace-favorites">
+          <BasedMenu label="Favorites" title={<><Icon name="star" size={16} /> Favorites</>} variant="ghost"
+            items={outline.favorites.filter(id => outline.nodes[id]).map(id => ({
+              label: titles.get(id)?.trim() || "Untitled", onSelect: () => onOpenPage(id),
+            }))} />
+        </div>}
       <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
       {areaFilled ? null : <VirtualList
         className="tree"
@@ -692,16 +723,28 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || (ai && homePage)) ? null : (
+      {areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls")) ? null : (
         <div className="area-section sidebar-files" role="group" aria-label="Library shortcuts">
-          {ai && homePage ? <BasedNavRow label="Agent dashboard" icon={<Icon name="home" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
-          {navCommandVisible("calls") ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
-          {navCommandVisible("customers") && !direct("customers") ? <BasedNavRow label={entries.customers.name} icon={<Icon name={entries.customers.icon} />} onClick={entries.customers.go} testID="sidebar-people" /> : null}
-          {navCommandVisible("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
+          {navCommandVisible("calls") && !direct("calls") && !navPrefs.hidden.includes("calls") ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
+          {(route.name === "library" || route.name === "page") && navCommandVisible("customers") && !direct("customers") && !navPrefs.hidden.includes("customers") ? <BasedNavRow label="People" icon={<Icon name={entries.customers.icon} />} onClick={() => onNavigate({ name: "customers" })} testID="sidebar-people" /> : null}
+          {navCommandVisible("drive") && !direct("drive") && !navPrefs.hidden.includes("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
         </div>
       )}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
+      {!railOnly && <div className="workspace-tools" role="group" aria-label="Workspace tools">
+        {layout.footer.map(id => railButton(entries[id], "footer"))}
+      </div>}
       <div className="synced-row">{syncStatus}{syncCard}</div>
+      {customizing && <BasedDialog open title="Customize sidebar" onClose={() => customize(false)}
+        actions={<><BasedButton label="Reset sidebar" variant="ghost" onClick={resetNavigation} />
+        <BasedButton label="Done" variant="primary" onClick={() => customize(false)} /></>}>
+        <LayoutOptionsPanel area="sidebar" />
+        <BasedCheck label="Show Search" checked={!navPrefs.hidden.includes("search")} onChange={on => changeNav(p => on ? showNav(p, "search") : hideNav(p, "search"))} />
+        <p className="t-desc">Pin areas above your pages. Drag to reorder or right-click to move an area to the bottom.</p>
+        <div className="workspace-options">{NAV.filter(n => n.id !== "settings" && n.id !== "search" && navAvailable(n.id, { advanced, ai })).map(n =>
+          <BasedCheck key={n.id} label={n.name} checked={direct(n.id)} onChange={on => changeNav(p => on ? showNav(p, n.id) : hideNav(p, n.id))} />)}
+        </div>
+      </BasedDialog>}
       </div>
       {moreAt && fold.more.length ? (
         <MoreMenu at={moreAt} onClose={closeMore}>{fold.more.map((id) => railButton(entries[id], "top", true))}</MoreMenu>
@@ -710,8 +753,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={closeNavMenu}
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
           onToggle={(id, on) => changeNav((p) => (on ? showNav(p, id) : hideNav(p, id)))}
-          onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai }))}
-          onReset={() => changeNav(() => ({ pinned: [], hidden: [] }))} />
+          onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai, workspace: !railOnly }))}
+          onReset={resetNavigation} />
       ) : null}
       {menu && picked.size > 1 && picked.has(menu.id) ? (
         <BulkMenu
@@ -726,7 +769,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onCopyLinks={() => void copyPageLinks([...picked])}
           onTrash={() => {
             const ids = [...picked];
-            void client.command({ op: "trash", ids });
+            trashPages(ids);
             movedToTrash(ids, activeID && ids.includes(activeID) ? activeID : undefined);
             clearPicked();
             if (activeID && ids.includes(activeID)) onNavigate({ name: "home" });
@@ -749,12 +792,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onCopyLink={() => void copyPageLinks([menu.id])}
           onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
           isHome={homePage === menu.id}
-          onHome={(on) => startPage.set(on ? menu.id : undefined)}
+          onHome={(on) => {
+            startPage.set(on ? menu.id : undefined);
+            if (on) onOpenPage(menu.id);
+            else onNavigate({ name: "home" });
+          }}
           dashboard={ai}
           quickMoves={(outline?.nodes[menu.id]?.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
           onQuickMove={(section) => void client.command({ op: "moveToSection", ids: [menu.id], section })}
           onTrash={() => {
-            void client.command({ op: "trash", ids: [menu.id] });
+            trashPages([menu.id]);
             movedToTrash([menu.id], activeID === menu.id ? menu.id : undefined);
             if (activeID === menu.id) onNavigate({ name: "home" });
           }}
@@ -1093,10 +1140,10 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
       {place !== "top" ? <button type="button" role="menuitem" className="menu-item" onClick={run(onPin)}><Icon name="plus" size={16} />Pin to top</button> : null}
       {place === "top" && pinned ? <button type="button" role="menuitem" className="menu-item" onClick={run(onUnpin)}><Icon name="back" size={16} />{def.home === "footer" ? "Move back to the bottom" : "Unpin from top"}</button> : null}
       {place === "top" && def.home === "top" ? <button type="button" role="menuitem" className="menu-item" onClick={run(onLower)}><Icon name="back" size={16} />Move to the bottom</button> : null}
-      <button type="button" role="menuitem" className="menu-item" onClick={run(onHide)}><Icon name="close" size={16} />Hide from sidebar</button>
+      {menu.id !== "settings" && <button type="button" role="menuitem" className="menu-item" onClick={run(onHide)}><Icon name="close" size={16} />Hide from sidebar</button>}
       <div className="menu-sep" role="separator" />
       <span className="menu-label t-meta">Show in sidebar</span>
-      {NAV.filter((n) => navAvailable(n.id, { advanced, ai })).map((n) => {
+      {NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced, ai })).map((n) => {
         const on = visible.has(n.id);
         return (
           <button key={n.id} type="button" role="menuitemcheckbox" aria-checked={on} className="menu-item" onClick={run(() => onToggle(n.id, !on))}>

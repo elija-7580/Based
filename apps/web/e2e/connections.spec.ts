@@ -144,7 +144,9 @@ test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Mau
   await expect(page.getByRole("button", { name: "Connect iCloud", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Email address")).toBeFocused();
+  // Without a paired server, offer setup before requesting credentials.
+  await expect(dialog.getByRole("button", { name: "Open Sync & server" })).toBeVisible();
+  await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   // höchstens ein Fokusrahmen

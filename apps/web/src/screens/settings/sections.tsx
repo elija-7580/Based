@@ -21,6 +21,8 @@ import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
+import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
+import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../shell/pairing.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
@@ -37,6 +39,7 @@ import { featureVisible, productBlurb, productName, workspaceNameHint } from "..
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
+import { LayoutOptionsPanel, updateLayout, useLayoutOptions } from "../../shell/layoutOptions.js";
 import { NAV, cleanNavPrefs, hideNav, navAvailable, navLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "theme" | "font" | "style" | "marker" | "density";
@@ -91,16 +94,16 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 }
 
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
-function SyncSection({ client, state }: SettingsSectionProps) {
+function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [url, setURL] = useState(saved?.url ?? "");
-  const [token, setToken] = useState(saved?.token ?? "");
+  const [token, setToken] = useState("");
   const connected = !!saved;
   const [collab, setCollab] = useState(saved?.collab === true);
   useEffect(() => {
-    if (saved) { setURL(saved.url); setToken(saved.token); setCollab(!!saved.collab); }
-    else setToken("");
+    if (saved) { setURL(saved.url); setCollab(!!saved.collab); }
+    setToken("");
   }, [saved]);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
@@ -126,12 +129,24 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     setURL(pair?.url ?? (invalid ? "" : input));
     setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
   };
-  const apply = async (value: ReturnType<typeof syncConfig.get>) => {
+  const apply = async (input: ReturnType<typeof syncConfig.get> | "local") => {
     if (saving) return;
     setSaving(true);
     setError(undefined);
-    let checking = !connected && !!value;
+    let checking = !connected && !!input;
     try {
+      let value = input;
+      if (value === "local") {
+        const ls = localServer();
+        if (connected || syncConfig.get()) return;
+        if (ls.getState().status !== "running") await ls.setEnabled(true);
+        const config = await ls.syncConfig();
+        if (!config || ls.getState().status !== "running" || config.url !== ls.getState().url) {
+          setError("Local server unavailable. Check its status below and try again.");
+          return;
+        }
+        value = collab ? { ...config, collab: true } : config;
+      }
       if (checking && value) {
         const target = joinTarget(value);
         value = { ...value, ...target };
@@ -154,7 +169,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
       }
     } catch (error) {
       setCollab(syncConfig.get()?.collab === true);
-      setError(checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
+      setError(input === "local" ? "Could not connect to the local server. Check its status below." : checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
     } finally { setSaving(false); }
   };
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
@@ -199,7 +214,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
       <Row label="Status" hint={status.persistent ? "Saved in this browser." : "Closing this tab will erase your changes."}>
         <Value testID="sync-settings-status">{SYNC_LABEL[status.state]}{status.detail && status.state !== "synced" ? ` · ${status.detail}` : ""}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
-      {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+      {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
         <Row label="Storage" hint="These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics.">
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
@@ -215,10 +230,9 @@ function SyncSection({ client, state }: SettingsSectionProps) {
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
             onChange={changeAddress} {...(error ? { error } : {})}
             hint={connected ? "Sync resumes when the server is online." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
-          {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
           {pairing.code ? <PairingCode {...pairing} /> : null}
-          {!ticket ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} /> : null}
-          <HStack gap={2}>
+          {!ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} /> : null}
+          <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
                 <BasedButton label="Sync now" onClick={() => void client.syncNow()} />
@@ -230,16 +244,20 @@ function SyncSection({ client, state }: SettingsSectionProps) {
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
+            {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
           </HStack>
           <BasedConfirm open={review} onClose={() => setReview(false)} title="Sync this workspace?"
             description={"Your existing pages, changes and files can be uploaded to " + url + ". Continue only if you created the link and want to sync this workspace."}
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
-          {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge simultaneous edits to a paragraph across devices. Applies to pages you open next."
-            value={collab} isDisabled={saving} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
-      {connected && saved && !/^bd[omul]_/.test(saved.token) && saved.url.startsWith("https://") ?
-        <WebDevices key={saved.url} server={saved} /> : null}
+      {saved && !/^bd[omulr]_/.test(saved.token) ? <>
+        <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
+        {saved.url.startsWith("https://") ? <WebDevices key={saved.url} server={saved} /> : null}
+      </> : null}
+      {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+      {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge simultaneous edits to a paragraph across devices. Applies to pages you open next."
+        value={collab} isDisabled={saving} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
         : "Editing separate columns on two devices at once can overwrite one change."}>
@@ -291,7 +309,7 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         <Row label="Name and icon" hint={workspaceNameHint()}>
           <HStack gap={2} vAlign="center" className="workspace-identity">
             <BasedPopover label="Workspace icon" width={264} align="end"
-              trigger={<BasedButton label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
+              trigger={<BasedButton {...(icon ? { testID: "workspace-icon-badge" } : {})} label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
               <HStack gap={1} wrap="wrap" role="group" aria-label="Workspace icon" data-testid="workspace-icon">
                 <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => void client.command({ op: "setWorkspaceIcon" })}>–</ToggleButton>
                 {TEAMSPACE_ICONS.map((e) => (
@@ -502,11 +520,11 @@ function StartPageSection({ state }: SettingsSectionProps) {
   // Feedback 20. 11.: Wurde Home auf diesem Gerät schon vergeben (oder zurückgesetzt), rückt keine Seite mehr nach.
   const empty = homeStaysEmpty(value, { cleared: startPage.cleared(), trashedID: startPage.trashed() }, state.outline);
   const firstPage = !ai && !empty && state.outline ? fallbackHomePage(state.outline, state.titles) : undefined;
-  const fallback = ai ? "Dashboard" : firstPage ? state.titles.get(firstPage) || "Untitled" : "No page chosen";
+  const fallback = ai ? "Overview" : firstPage ? state.titles.get(firstPage) || "Untitled" : "No page chosen";
   return (
     <Group>
       <Row label="Home" hint={ai
-        ? "Opens at startup and in new tabs. Find Dashboard with ⌘K."
+        ? "Opens at startup and in new tabs. Overview stays available in the sidebar."
         : "Opens at startup and in new tabs."}>
         <HStack gap={2} vAlign="center">
           <Text type="body" color="secondary" data-testid="home-current">{current ?? fallback}</Text>
@@ -597,15 +615,17 @@ function AreasSection({ appearance }: SettingsSectionProps) {
   const opts = { advanced: appearance.agentDetails, ai };
   const layout = navLayout(prefs, opts);
   const shown = new Set<NavID>([...layout.top, ...layout.footer]);
-  const custom = prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
+  const shortcuts = useLayoutOptions();
+  const custom = shortcuts.railLabels || !shortcuts.create || shortcuts.actions !== "regular" || prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
   return (
     <Group>
+      <LayoutOptionsPanel area="sidebar" />
       {NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, opts)).map((n) => (
         <Switch key={n.id} label={n.name} description={AREA_HINTS[n.id]} value={shown.has(n.id)} data-testid={`area-switch-${n.id}`}
           onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}
           labelPosition="start" labelSpacing="spread" width="100%" />
       ))}
-      {custom ? <BasedButton label="Reset sidebar" variant="ghost" onClick={() => sidebarNavPrefs.set({ pinned: [], hidden: [] })} /> : null}
+      {custom ? <BasedButton label="Reset sidebar" variant="ghost" onClick={() => { sidebarNavPrefs.set({ pinned: [], hidden: [] }); updateLayout({ create: true, actions: "regular", railLabels: false }); }} /> : null}
     </Group>
   );
 }
@@ -622,9 +642,11 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
-  if (AI_OPTION) registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
+  registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
     keywords: ["Sidebar", "Show in sidebar", "Hide", ...NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced: true })).map((n) => n.name)] });
+  if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "appearance", ai: true, title: "Overview", order: 40,
+    component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });

@@ -5,6 +5,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
+import { ConnectionIcon } from "./ProviderMenus.js";
 import { STATE_LABEL } from "./model.js";
 import { setupStep, setupSteps, type SetupStep } from "./setup.js";
 import type { ConnectionOffer, ConnectionItem } from "./sources.js";
@@ -53,10 +54,12 @@ function SetupDialogContent({ items, offers, ai, onClose }: {
       <BasedButton label="Enable AI on this device" onClick={() => aiSetting.set(true)} />
     </> : <>
       {existing.length ? <ul className="group setup-options">{existing.map(item => <li className="row" key={item.id}>
+        <ConnectionIcon offer={item.offerID} fallback={item.icon} />
         <span className="grow setup-description"><strong>{item.name}</strong><span className="t-desc">{item.detail}</span></span>
         <span>{STATE_LABEL[item.state]}</span>
       </li>)}</ul> : null}
       {available.length ? <ul className="group setup-options">{available.map(o => <li className="row" key={o.id}>
+        <ConnectionIcon offer={o.id} fallback={o.icon} />
         <span className="grow setup-description"><strong>{o.name}</strong><span className="t-desc">{o.purpose}</span></span>
         <BasedButton label="Set up" ariaLabel={`Set up ${o.name}`} onClick={() => { setNote(""); setOffer(o); }} />
       </li>)}</ul> : <p className="t-desc">No additional options are available on this device.</p>}

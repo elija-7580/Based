@@ -49,7 +49,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
   };
   return <>
     <BasedQuickPicker {...{ label, scope, title, testID }} value={value ?? ""} disabled={!!disabled}
-      placeholder="Search models or thinking levels…" {...(setup ? { shortcut: "⌘ ⇧ M" } : {})}
+      placeholder="Search models or thinking levels…" {...(setup && !fixed ? { shortcut: "⌘ ⇧ M" } : {})}
       options={rows.map(row => ({
         ...row,
         detail: row.group === "Subscriptions" ? row.choice?.kind === "claude" ? "Automatic" : "Thinking" : row.detail,
@@ -59,7 +59,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
         icon: <Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
           : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
       }))} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick}
-      footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} /><BasedKeys keys="Mod+Shift+M" /></>} />
+      footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />{!fixed && <BasedKeys keys="Mod+Shift+M" />}</>} />
     {pending && <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={() => {

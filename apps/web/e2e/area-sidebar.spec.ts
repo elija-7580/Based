@@ -25,13 +25,15 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
   const rail = (await page.getByTestId("rail").boundingBox())!;
   const box = (await area.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+  expect(box.y).toBeGreaterThanOrEqual(rail.y + rail.height);
   expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
   // Zeilen sind 32 px hoch (Standardgröße md)
   expect((await area.getByRole("button", { name: "All calendars" }).boundingBox())!.height).toBe(32);
 
   // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, mit den Pfeilen durch die Zeilen, Enter wählt
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Mail" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
   // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
@@ -130,7 +132,7 @@ test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seite
   await expect(page).toHaveURL(/#library$/);
   // People: eigener Eintrag, öffnet mit den Personen
   await expect(page.getByTestId("sidebar-people")).toHaveCount(0);
-  await expect(rail.locator(":scope > .rail-btn:not(.rail-create)").nth(3)).toHaveAccessibleName("People");
+  await expect(rail.locator(":scope > .rail-btn:not(.rail-create,[aria-label=Search])").nth(3)).toHaveAccessibleName("People");
   await rail.getByRole("button", { name: "People" }).click();
   await expect(page).toHaveURL(/#customers/);
   await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");

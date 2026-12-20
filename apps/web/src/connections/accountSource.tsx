@@ -6,9 +6,10 @@
 // der Server legt alles an, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts), und
 // die Seite zeigt Mail und Kalender als eine Zeile (`mergeAccounts`, ./model.ts).
 import { accountPlan } from "@based/brain/mail";
-import { BasedField } from "@based/ui/astryx";
-import { useState } from "react";
-import { caldavStore } from "../calendar/caldav.js";
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import { useEffect, useState } from "react";
+import { serverAccess } from "../mail/store.js";
+import { routeToHash } from "../shell/router.js";
 import { ConnectionForm } from "./builtin.js";
 import { addAccount, addedMessage } from "./linkedAccounts.js";
 import { serverLabel } from "./model.js";
@@ -22,7 +23,8 @@ const PRESETS: Record<"icloud" | "fastmail", { name: string; placeholder: string
 };
 
 function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fastmail"; onDone(message?: string): void; onCancel(): void }) {
-  const [target] = useState(() => caldavStore().getState().server?.url);
+  const [target, setTarget] = useState<string | null>();
+  useEffect(() => { void serverAccess().then(s => setTarget(s?.url ?? null), () => setTarget(null)); }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,13 +32,25 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
   // Ohne vollständige Adresse (auch mitten im Tippen, „name@“): was der Anbieter grundsätzlich öffnet (eigene Domains
   // gehören ebenso dazu). `accountPlan` gibt für „name@“ nichts zurück – ohne Rückfall fiel die Seite beim Tippen leer.
   const plan = accountPlan(email, provider) ?? accountPlan(`you@${provider === "icloud" ? "icloud.com" : "fastmail.com"}`, provider)!;
+  if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
+  if (!target) return <div className="conn-form">
+    <p className="t-desc">Connect your Based server to store this account and sync in the background.</p>
+    <div className="conn-form-actions">
+      <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
+      <BasedButton label="Open Sync & server" variant="primary" onClick={() => {
+        onDone();
+        window.location.hash = routeToHash({ name: "settings", page: "sync" });
+      }} />
+    </div>
+  </div>;
   const save = () => {
     setBusy(true); setError(undefined);
-    addAccount({ email, password, provider }).then((r) => onDone(addedMessage(r)), (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    addAccount({ email, password, provider }, target).then((r) => onDone(addedMessage(r)), (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   return (
     <ConnectionForm submit="Connect account" busy={busy} disabled={!email.includes("@") || !password} onSubmit={save} onCancel={onCancel}>
       <p className="t-desc">One sign-in connects {plan.calendar ? "your mail and your calendars" : "your mail"}. The password is stored encrypted on {serverLabel(target)}. Sending mail, inviting guests and deleting events always ask you first.</p>
+      {provider === "icloud" ? <p className="t-desc">Contacts use the same login. Choose Manage → Enable contact sync after connecting. Mac folders require separate access.</p> : null}
       {plan.appPassword ? <p className="t-desc">{PRESETS[provider].name} needs an app password here, not your normal password. <a href={plan.appPassword.url} target="_blank" rel="noreferrer noopener">{plan.appPassword.label}</a></p> : null}
       <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); setError(undefined); }} placeholder={PRESETS[provider].placeholder} autoComplete="email" autoFocus required disabled={busy} />
       <BasedField label="App password" type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required disabled={busy} {...(error ? { error } : {})} />

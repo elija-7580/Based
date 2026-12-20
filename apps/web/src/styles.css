@@ -264,7 +264,8 @@ input::placeholder { color: var(--muted); }
 /* Tastenleiste des Bereichs (shell/AreaFootKeys.tsx, 15.12.2026): fest am Fuß der Fläche, in jedem Bereich an derselben
    Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
 .panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
-.panel > .area-keys:empty { display: none; }
+.panel > .area-keys:empty,
+:root:not([data-pin-area-keys]) :is(.panel > .area-keys, .mail-hints) { display: none; }
 /* Geteilte Ansicht (Aufbau wie Macro, 11.12.2026): zwei Flächen nebeneinander, je ein Tab mit eigenem Verlauf. Ohne
    Teilung zählt die Hülle nicht (display: contents), die eine Fläche liegt wie bisher direkt in .main. Die aktive
    Hälfte trägt den Schatten des Panels, die andere nur eine Linie. Wird es zu eng, bleibt nur die aktive Hälfte. */
@@ -1129,7 +1130,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 }
 
 /* Leave the keys and the next message readable while Undo is still available. */
-.shell:not([data-phone]) .panel:has(> .area-keys:not(:empty), .mail-hints) .based-toast {
+:root[data-pin-area-keys] .shell:not([data-phone]) .panel:has(> .area-keys:not(:empty), .mail-hints) .based-toast {
   bottom: calc(var(--space-8) + var(--space-5));
 }
 :root:not([data-sidebar]) .shell:not([data-phone]) .panel .based-toast:is([data-testid="mail-toast"], [data-testid="drive-toast"]) {

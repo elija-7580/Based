@@ -2,12 +2,13 @@
 // über den Kern-Funktionen (QueryEngine, addRow, setValue, addOption). Werte als einfacher Text, Properties per Name.
 // Jede Methode kann mehrere Kern-Transaktionen auslösen; das Werkzeug drumherum fasst sie zu einer (`store.atomic`).
 import {
-  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, deleteOption, deleteProperty,
+  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, createLinkedView, deleteOption, deleteProperty,
   deleteTemplate, deleteView, ENUMS, Formula, isTrashed, makeRelationTwoWay, parseCSVValue, values, plainText, QueryEngine, renameProperty, rowsOf, setDatabaseLocked, setDatabaseTitle,
   setDefaultTemplate, setRelation, setRelationTarget, setRollup, setRowTitle, setValue, templatesOf, titleProperty, updateChart, updateOption, updateProperty, updateView, viewsForBlock,
   visiblePropertyIDs, WIDGET_TYPES, workspaceFiles, wouldCreateRollupCycle,
   type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Value, type WorkspaceStore,
 } from "@based/core";
+import { canEmbedDatabase } from "../database-target.js";
 import { ToolError } from "./base.js";
 
 const TYPE_HINT: Record<string, string> = {
@@ -609,10 +610,14 @@ export class Databases {
     }
   }
 
-  createView(a: ViewArgs & { database_id: string; type: string }): string {
+  createView(a: ViewArgs & { database_id: string; type: string; parent_id?: string }): string {
     const db = this.db(a.database_id);
     if (!(ENUMS.ViewType as readonly string[]).includes(a.type)) throw new ToolError("Unknown layout");
-    const vid = addView(this.store, db.blockID, a.type, a.name);
+    if (a.parent_id !== undefined && (!canEmbedDatabase(this.store, a.parent_id) || a.type === "dashboard")) {
+      throw new ToolError("Choose an editable document page and a non-dashboard layout for a linked view.");
+    }
+    const vid = a.parent_id === undefined ? addView(this.store, db.blockID, a.type, a.name)
+      : createLinkedView(this.store, db.id, "b:" + a.parent_id, a.type)?.viewID;
     if (!vid) throw new ToolError("Could not add view");
     this.applyViewArgs(vid, this.db(db.id), a);
     return `Created view ${vid}.`;

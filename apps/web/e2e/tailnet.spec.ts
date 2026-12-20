@@ -69,7 +69,7 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   const post = (action: string, value: unknown) => fetch(serverURL + "/pairing/" + action, { method: "POST", body: JSON.stringify(value) });
   const { code, receipt } = await (await post("claim", { ticket })).json();
   await pairing.getByLabel("Code from new device").fill(code);
-  await pairing.getByRole("button", { name: "Approve device" }).click();
+  await pairing.getByLabel("Code from new device").press("Enter");
   await expect(pairing).toHaveCount(0);
   const { token } = await (await post("redeem", { receipt })).json();
   expect(token).toMatch(/^bdo_/);
@@ -214,3 +214,42 @@ for (const width of [390, 430]) {
     }
   });
 }
+
+test("Sync opens the local workspace and its matching AI app setup without copying credentials", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("based.ai", "true"); });
+  await page.goto("/#prefs-sync");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.evaluate(({ url, token }) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({
+    status: "running", enabled: true, url, token, cli: { installed: true, target: "/Users/tester/bin/based", busy: false },
+  }), { url: serverURL, token: TOKEN });
+  await page.getByRole("button", { name: "Sync on this Mac" }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  const section = page.getByTestId("settings-section-sync-server");
+  await expect(section.getByLabel("Token", { exact: true })).toHaveCount(0);
+  await section.getByRole("button", { name: "Connect AI apps" }).click();
+  const dialog = page.getByTestId("ai-apps-dialog");
+  await dialog.getByRole("button", { name: "Copy setup for Codex" }).click();
+  const setup = dialog.getByTestId("ai-apps-setup-codex");
+  await expect(setup).toContainText('command = "/Users/tester/bin/based"');
+  await expect(setup).not.toContainText(TOKEN);
+});
+
+test("Pasting a pairing link accepts only invitations and still requires review", async ({ page }) => {
+  await page.addInitScript(() => {
+    const links = ["unrelated clipboard text", "based://pair?url=https://example.org&token=bdo_device", "based://pair?url=https://example.org&token=bdp_invitation"];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => links.shift() } });
+  });
+  await page.goto("/#prefs-sync");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const paste = page.getByRole("button", { name: "Paste pairing link" });
+  for (let i = 0; i < 2; i++) {
+    await paste.click();
+    await expect(page.getByText("Copy a single-use pairing link from your other device first.")).toBeVisible();
+    await expect(page.getByLabel("Server URL")).toHaveValue("");
+  }
+  await paste.click();
+  await expect(page.getByLabel("Server URL")).toHaveValue("https://example.org");
+  await expect(page.getByLabel("Token", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Review pairing code" })).toBeVisible();
+});

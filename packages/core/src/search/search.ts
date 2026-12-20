@@ -100,8 +100,7 @@ function titleScore(title: string, q: string, terms: string[]): number | undefin
   if (!terms.every((t) => title.includes(t))) return undefined;
   if (terms.every((t) => wordStartsWith(title, t))) return 60;
   if (title.includes(q)) return 45;
-  if (terms.every((t) => title.includes(t))) return 35;
-  return undefined;
+  return 35;
 }
 
 /** Ausschnitt um den ersten Treffer (Swift `SearchEngine.snippet`). */
@@ -311,9 +310,6 @@ export function typoDistance(a: string, b: string, max: number): number {
 
 /** Wie viele Tippfehler ein Begriff haben darf: kurze genau, ab 4 Zeichen einer, ab 8 zwei. Ziffern immer genau. */
 export const typoBudget = (term: string): number => (/\p{N}/u.test(term) || term.length < 3 ? 0 : term.length < 8 ? 1 : 2);
-/** Drei Buchstaben: nur zwei vertauschte („mti“ → „mit“) – ein beliebiger Fehler träfe bei so kurzen Wörtern fast alles. */
-const swapped = (a: string, b: string) => a.length === 3 && b.length === 3 && a !== b && ((a[0] === b[1] && a[1] === b[0] && a[2] === b[2]) || (a[0] === b[0] && a[1] === b[2] && a[2] === b[1]));
-
 const WORDS = /[^\p{L}\p{N}]+/u;
 // Wörter mit Ziffern (Nummern, IDs, Daten) gehören nicht ins Wörterbuch: sie werden nie ungefähr gesucht, wären aber
 // in großen Workspaces der größte Teil davon.
@@ -409,6 +405,7 @@ export class SearchIndex implements SearchSource {
   load(src: SearchSource) {
     for (const m of [this.blocks, this.databases, this.children, this.mentionedBy, this.mentionsOf, this.titles, this.contentEntries, this.rows, this.extraEntries, this.extraRows, this.titleWords]) m.clear();
     this.vocabulary.clear();
+    this.spelling.clear();
     for (const d of src.databases.values()) this.databases.set(d.id, d);
     for (const b of src.blocks.values()) this.putBlock(b);
     for (const id of this.blocks.keys()) this.recompute(id);
@@ -485,6 +482,7 @@ export class SearchIndex implements SearchSource {
         mentioning(old.blockID);
       }
     }
+    if (dirty.size) this.spelling.clear();
     for (const id of dirty) this.recompute(id);
     if (delta.upserts.length > 0 || delta.deletions.length > 0) this.revision += 1;
   }
@@ -543,6 +541,20 @@ export class SearchIndex implements SearchSource {
 
   /** Wörter (ab 4 Zeichen) aller Einträge mit ihrer Häufigkeit – das Wörterbuch für die Suche mit Tippfehlern. */
   private readonly vocabulary = new Map<string, number>();
+  // Fixed terms recur across successive keystrokes and the passes that omit one term.
+  // Memoise only their six spelling candidates, never ranked hits, filters or snippets.
+  private readonly spelling = new Map<string, { word: string; distance: number }[]>();
+  private spellingFor(term: string) {
+    const cached = this.spelling.get(term);
+    if (cached) return cached;
+    const words = this.alternatives(term);
+    if (term.length <= 64) {
+      if (this.spelling.size >= 32) this.spelling.delete(this.spelling.keys().next().value!);
+      this.spelling.set(term, words);
+    }
+    return words;
+  }
+
   private countWords(folded: string, by: 1 | -1) {
     for (const w of vocabWords(folded)) {
       const n = (this.vocabulary.get(w) ?? 0) + by;
@@ -561,15 +573,28 @@ export class SearchIndex implements SearchSource {
     const out: { word: string; distance: number; n: number }[] = [];
     const lt = term.length;
     if (lt === 3) {
-      for (const [word, n] of this.vocabulary) if (swapped(word, term)) out.push({ word, distance: 1, n });
+      // For three letters only an adjacent swap is allowed. Look up the two
+      // possible words rather than scanning the whole workspace vocabulary.
+      for (const word of [term[1]! + term[0]! + term[2]!, term[0]! + term[2]! + term[1]!]) {
+        const n = this.vocabulary.get(word);
+        if (word !== term && n) out.push({ word, distance: 1, n });
+      }
       out.sort((a, b) => b.n - a.n || (a.word < b.word ? -1 : 1));
       return out.slice(0, max).map(({ word, distance }) => ({ word, distance }));
     }
+    // With k edits the two (k+1)-character prefixes must share at least one
+    // character. Even a transposition at the boundary can remove only one.
+    // The common-stem fallback is also covered. Use UTF-16 like typoDistance.
+    const prefix = term.slice(0, budget + 1);
     for (const [word, n] of this.vocabulary) {
-      if (word.length < 4 || word.includes(term)) continue; // kurze nie ungefähr; enthaltene findet schon die genaue Suche
+      if (word.length < 4) continue;
+      if (!prefix.includes(word[0]!) && !prefix.includes(word[1]!) && (budget === 1 || !prefix.includes(word[2]!))) continue;
+      if (word.includes(term)) continue; // kurze nie ungefähr; enthaltene findet schon die genaue Suche
       const lw = word.length;
       let d = budget + 1;
-      if (lw >= lt - budget) {
+      if (budget === 1) {
+        if (nearWord(word, term) || (lw > lt && (nearWord(word.slice(0, lt), term) || (lw > lt + 1 && nearWord(word.slice(0, lt + 1), term))))) d = 1;
+      } else if (lw >= lt - budget) {
         d = lw <= lt + budget ? typoDistance(word, term, budget) : budget + 1;
         // erst der Anfang getippt: gegen den Wortanfang gleicher Länge prüfen
         if (d > budget && lw > lt) d = Math.min(typoDistance(word.slice(0, lt), term, budget), typoDistance(word.slice(0, lt + 1), term, budget));
@@ -654,9 +679,10 @@ export class SearchIndex implements SearchSource {
       const b = blocks.get(id);
       if (b && allowed(b)) hits.set(id, { pageID: id, score: s + recency(b) });
     }
+    // Keep the first matching block per page in document order. Reuse these
+    // references for snippets instead of allocating a closure for each hit.
+    const firstMatch = new Map<string, ContentEntry>();
     if (!filters.titleOnly) {
-      // Erster passender Block je Seite in Dokumentreihenfolge.
-      const firstMatch = new Map<string, ContentEntry>();
       for (const e of this.contentEntries.values()) {
         if (tick()) return undefined;
         if (!terms.every((t) => e.folded.includes(t))) continue;
@@ -664,9 +690,8 @@ export class SearchIndex implements SearchSource {
         if (!best || comparePaths(e.path, best.path) < 0) firstMatch.set(e.page, e);
       }
       for (const [page, e] of firstMatch) {
-        const pb = blocks.get(page), b = blocks.get(e.blockID);
-        if (!pb || !b || !allowed(pb)) continue;
-        snippetOf.set(page, () => snippet(contentText(this, b), e.folded, terms[0]!));
+        const pb = blocks.get(page);
+        if (!pb || !blocks.has(e.blockID) || !allowed(pb)) continue;
         const h = hits.get(page);
         if (h) {
           h.blockID = e.blockID;
@@ -723,6 +748,10 @@ export class SearchIndex implements SearchSource {
     for (const h of top) {
       const make = snippetOf.get(h.pageID);
       if (make) h.snippet = make();
+      else if (h.blockID !== undefined) {
+        const match = firstMatch.get(h.pageID);
+        if (match?.blockID === h.blockID) h.snippet = snippet(contentText(this, blocks.get(h.blockID)!), match.folded, terms[0]!);
+      }
     }
     return top;
   }
@@ -754,11 +783,13 @@ export class SearchIndex implements SearchSource {
       for (const [id, folded] of this.extraRows) {
         if (tick()) return undefined;
         if (hits.has(id)) continue;
-        const both = (this.rows.get(id) ?? "") + " " + folded;
-        if (terms.every((t) => both.includes(t))) {
+        // Terms contain no space. Check each field directly and concatenate
+        // only for a snippet that is actually going on screen.
+        const row = this.rows.get(id);
+        if (terms.every(t => folded.includes(t) || row?.includes(t))) {
           const b = blocks.get(id);
           // wie die Zeilen-Treffer der Swift-Suche ohne Aktualitäts-Punkte
-          if (b) add(id, EXTENDED_SCORES.extraRow, undefined, () => snippet(rowText(b) + " " + rowExtraText(b, this.databases.get(b.parent.slice(2)), this), both, terms[0]!), false);
+          if (b) add(id, EXTENDED_SCORES.extraRow, undefined, () => snippet(rowText(b) + " " + rowExtraText(b, this.databases.get(b.parent.slice(2)), this), (row ?? "") + " " + folded, terms[0]!), false);
         }
       }
       // Begriffe über Titel, Blöcke und Zeilenwerte einer Seite verteilt. Begriff für Begriff (der längste, meist
@@ -820,7 +851,7 @@ export class SearchIndex implements SearchSource {
     // desto weiter oben.
     // `skip`: ein Begriff, der fehlen darf (letzte Stufe: bei drei und mehr Begriffen passt einer vielleicht gar nicht).
     const fuzzyPass = (use: string[], penalty: number): true | undefined => {
-      const needles = use.map((t) => ({ term: t, alts: this.alternatives(t) }));
+      const needles = use.map((t) => ({ term: t, alts: this.spellingFor(t) }));
       if (penalty === 0 && !needles.some((x) => x.alts.length > 0)) return true;
       const rare = (t: string) => (/\p{N}/u.test(t) ? 1000 : 0) + t.length;
       needles.sort((a, b) => rare(b.term) - rare(a.term));

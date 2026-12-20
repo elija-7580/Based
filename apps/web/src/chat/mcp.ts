@@ -7,6 +7,9 @@ import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, 
 import { oauthRefFor } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type McpStatus, type StaticClient } from "@based/brain/mcp";
 import type { SecretStore } from "../shell/secrets.js";
+import { trustedGoogleService } from "../connections/googleWorkspace.js";
+import { allowGoogleMcp } from "../drive/googleAccess.js";
+import { askUser } from "../shell/prompts.js";
 import { secretVault } from "../shell/storage.js";
 
 /** Was die Laufzeit vom Store-Client braucht (StoreClient; in Tests ein Fake). */
@@ -89,6 +92,10 @@ export class McpRuntime {
       }
       if (c.data.transport !== "http" || !c.data.url) {
         status[c.id] = { status: "unsupported", tools: 0, error: "Needs the desktop app (local command)." };
+        continue;
+      }
+      if (c.data.oauthClient === "google" && !trustedGoogleService(c)) {
+        status[c.id] = { status: "failed", tools: 0, error: "Reconnect this service from the Google Workspace catalogue." };
         continue;
       }
       const token = c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
@@ -182,9 +189,30 @@ export class McpRuntime {
 
   /** Werkzeuge der bereiten Connections (Chat: alle eingeschalteten; Agenten: freigegebene, siehe connectionsFor). */
   tools(scope: { agent?: AgentData; project?: ProjectData } = {}): ToolHost | undefined {
-    const allowed = new Set(connectionsFor(this.state.connections, scope).map((c) => c.id));
-    const ready = [...this.live.entries()].filter(([id, l]) => allowed.has(id) && l.conn.status === "ready").map(([, l]) => l.conn);
-    return ready.length ? new McpToolHost(ready) : undefined;
+    const permitted = () => connectionsFor(this.state.connections, scope)
+      .filter((c) => c.data.catalogID !== "google-drive" || allowGoogleMcp(c.id));
+    const allowed = permitted();
+    const ready = [...this.live.entries()].filter(([id, l]) => allowed.some((c) => c.id === id) && l.conn.status === "ready");
+    if (!ready.length) return;
+    const tools = new McpToolHost(ready.map(([, l]) => l.conn));
+    const drives = ready.filter(([id]) => allowed.some((c) => c.id === id && c.data.catalogID === "google-drive"));
+    if (!drives.length) return tools;
+    // A tool host may outlive an OAuth session or a change to folder permissions.
+    return {
+      specs: tools.specs,
+      isWrite: (name) => tools.isWrite(name),
+      call: async (name, input, signal) => {
+        const origin = tools.origin(name);
+        if (!drives.some(([, l]) => l.conn.name === origin?.connection)) return tools.call(name, input, signal);
+        const valid = () => !signal?.aborted && drives.every(([id, l]) => this.live.get(id) === l && permitted().some((c) => c.id === id));
+        if (!valid()) return { text: "Drive access changed.", isError: true };
+        if (tools.isWrite(name) && !await askUser((origin?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
+          { title: "Allow this Google Drive change?", okLabel: "Allow change" })) return { text: "Cancelled.", isError: true };
+        if (!valid()) return { text: "Drive access changed.", isError: true };
+        const result = await tools.call(name, input, signal);
+        return valid() ? result : { text: "Drive access changed.", isError: true };
+      },
+    };
   }
 
   // MARK: Einstellungen
@@ -211,6 +239,14 @@ export class McpRuntime {
     if (c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, undefined);
     if (c?.data.auth === "oauth") await this.secrets().setSecret(oauthRefFor(c.id), undefined);
     await this.refresh();
+  }
+
+  /** One refresh opens every newly authorized transport. Wait only for the selected services. */
+  async verifyNew(ids: readonly string[]) {
+    if (this.refreshing) await this.refreshing;
+    await this.refresh();
+    await Promise.all(ids.map(id => this.live.get(id)?.ready));
+    return this.state.status;
   }
 
   /** Neu verbinden (Knopf „Test“) und den Zustand liefern. */

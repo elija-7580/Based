@@ -20,6 +20,16 @@ export const PERMISSIONS: { mode: PermissionMode; name: string; desc: string }[]
   { mode: "plan", name: "Plan first", desc: "Reads freely and proposes a plan; changes run only after you run the plan" },
 ];
 
+export type QuickProvider = "chatgpt" | "claude" | "ollama";
+
+export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) => void }) {
+  return <div className="ai-actions" role="group" aria-label="Quick setup">
+    <BasedButton label="ChatGPT" onClick={() => onChoose("chatgpt")} />
+    <BasedButton label="Claude subscription" onClick={() => onChoose("claude")} />
+    <BasedButton label="Ollama" onClick={() => onChoose("ollama")} />
+  </div>;
+}
+
 export function AiSettingsSection({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const [kind, setKind] = useState<ProviderKind>(() => initialKind ?? config.activeModel()?.kind ?? "anthropic");
@@ -35,11 +45,7 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
         <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Use a subscription, an API key or a local model."}</p>
       </div>
       {(active || config.models().some(m => m.usable)) && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
-      {!active && <div className="ai-actions" role="group" aria-label="Quick setup">
-        <BasedButton label="ChatGPT" onClick={() => setKind("chatgpt")} />
-        <BasedButton label="Claude subscription" onClick={() => setKind("claude")} />
-        <BasedButton label="Ollama" onClick={() => setKind("ollama")} />
-      </div>}
+      {!active && <QuickModelSetup onChoose={setKind} />}
       <BasedPicker label="Provider" value={kind} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
         options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name }))} />
       {info.viaServer ? <>

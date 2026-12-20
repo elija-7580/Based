@@ -15,7 +15,7 @@ interface Props {
   client: StoreClient;
   state: ShellState;
   onOpenPage: (id: string) => void;
-  onSwitch: (to: "library" | "graph" | "meetings") => void;
+  onSwitch: (to: "library" | "graph" | "meetings" | "customers") => void;
   onNewMeeting: () => void;
 }
 

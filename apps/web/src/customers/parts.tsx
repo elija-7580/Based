@@ -3,14 +3,14 @@
 //
 // Bereich Customers: was Liste und Seite einer Firma oder Person gemeinsam brauchen – Daten laden, Zeilen, Dialoge.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialogFooter, BasedField, BasedPicker, BasedSheet } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { RELATION_CHOICES } from "@based/brain/crm/types";
 import type { AddEntryResult, CompanyItem, Created, CustomersOverview, Encounter, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
-import { normalizeDomain, normalizeEmail } from "./domains.js";
+import { companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, normalizeDomain, normalizeEmail, personNameFromEmail } from "./domains.js";
 import { initial } from "./model.js";
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -64,15 +64,34 @@ export const personLabel = (p: Pick<PersonItem, "name" | "email">) => p.name || 
 
 // MARK: Dialoge
 
-interface DialogProps { client: StoreClient; onClose: () => void }
+interface DialogProps { client: StoreClient; onClose: () => void; data?: CustomersOverview | undefined }
+
+/** Der Ausschnitt bleibt neben der Liste. Im schmalen Fenster übernimmt das gemeinsame Sheet
+ * den verfügbaren Platz; Escape und ein Klick daneben schließen es wie andere Seitenblätter. */
+function RecordSheet({ title, subtitle, onClose, testID, busy, children, actions }: {
+  title: string; subtitle?: string; onClose: () => void; testID: string; busy: boolean; children: ReactNode; actions: ReactNode;
+}) {
+  return (
+    <BasedSheet open title={title} {...(subtitle ? { subtitle } : {})} onClose={() => { if (!busy) onClose(); }} testID={testID}>
+      <div className="cust-sheet" aria-busy={busy}>
+        {children}
+        <BasedDialogFooter>{actions}</BasedDialogFooter>
+      </div>
+    </BasedSheet>
+  );
+}
 
 export const NewCompanyDialog = guarded("NewCompanyDialog", NewCompanyDialogContent);
-function NewCompanyDialogContent({ client, onClose, onDone }: DialogProps & { onDone: (r: Created) => void }) {
+function NewCompanyDialogContent({ client, onClose, onDone, data }: DialogProps & { onDone: (r: Created) => void }) {
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const badDomain = domain.trim() !== "" && !normalizeDomain(domain);
+  const normalized = normalizeDomain(domain);
+  const personal = normalized && isPersonalDomain(normalized);
+  const badDomain = domain.trim() !== "" && (!normalized || personal);
+  const existing = normalized && data?.companies.find(c => c.domains.includes(normalized));
+  const suggestion = normalized && !badDomain ? companyNameFromDomain(normalized) : "";
   const ok = (name.trim() !== "" || domain.trim() !== "") && !badDomain;
   const save = async () => {
     if (!ok || busy) return;
@@ -85,47 +104,58 @@ function NewCompanyDialogContent({ client, onClose, onDone }: DialogProps & { on
     }
   };
   return (
-    <BasedDialog open onClose={onClose} title="New company" form busy={busy} testID="customers-new-company"
-      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Create company" variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
+    <RecordSheet onClose={onClose} title="New company" busy={busy} testID="customers-new-company"
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open company" : "Create company"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <div className="cust-form">
-        <BasedField label="Company name" value={name} onChange={setName} autoFocus onEnter={() => void save()} />
-        <BasedField label="Domain" value={domain} onChange={setDomain} placeholder="acme.com" hint="Optional. People with an address at this domain are linked to the company."
-          {...(badDomain ? { error: "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
+        <BasedField label="Company name" placeholder={suggestion || "Acme"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
+        <BasedField label="Domain" value={domain} onChange={setDomain} placeholder="acme.com" hint={existing ? `Already in Companies as ${companyLabel(existing)}. No duplicate will be created.`
+            : suggestion ? `Save ${name.trim() || suggestion} with domain ${normalized}.` : "Optional. A work domain links new contacts automatically."}
+          {...(badDomain ? { error: personal ? "Use a company domain or leave this blank." : "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
-    </BasedDialog>
+    </RecordSheet>
   );
 }
 
 export const NewContactDialog = guarded("NewContactDialog", NewContactDialogContent);
-function NewContactDialogContent({ client, onClose, onDone, company }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
+function NewContactDialogContent({ client, onClose, onDone, company, data }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const badEmail = email.trim() !== "" && !normalizeEmail(email);
+  const [linkCompany, setLinkCompany] = useState(true);
+  const normalized = normalizeEmail(email);
+  const existing = normalized && data?.people.find(p => p.email?.toLowerCase() === normalized);
+  const domain = normalized && domainOfEmail(normalized);
+  const match = domain && data?.companies.find(c => c.domains.includes(domain));
+  const badEmail = email.trim() !== "" && !normalized;
   const ok = (name.trim() !== "" || email.trim() !== "") && !badEmail;
   const save = async () => {
     if (!ok || busy) return;
     setBusy(true);
     try {
-      onDone(await client.customers<Created>({ op: "createContact", name, email, ...(company ? { companyID: company.id } : {}) }));
+      onDone(await client.customers<Created>({ op: "createContact", name, email, linkCompany, ...(company ? { companyID: company.id } : {}) }));
     } catch (e) {
       setError(message(e));
       setBusy(false);
     }
   };
   return (
-    <BasedDialog open onClose={onClose} title={company ? `New contact at ${company.name}` : "New contact"} form busy={busy} testID="customers-new-contact"
-      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Create contact" variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
+    <RecordSheet onClose={onClose} title={company ? `New contact at ${company.name}` : "New contact"} busy={busy} testID="customers-new-contact"
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open contact" : "Create contact"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <div className="cust-form">
-        <BasedField label="Name" value={name} onChange={setName} autoFocus onEnter={() => void save()} />
+        <BasedField label="Name" placeholder={normalized ? personNameFromEmail(normalized) : "Jane Doe"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
         <BasedField label="Email" type="email" value={email} onChange={setEmail} placeholder="jane@acme.com"
-          hint={company ? "Optional." : "Optional. A work address links the contact to the company with that domain."}
+          hint={existing ? `Already saved as ${personLabel(existing)}. No duplicate will be created.`
+            : normalized && !name.trim() ? `Save as ${personNameFromEmail(normalized)}.` : "Optional. Enter a work address to link a company."}
           {...(badEmail ? { error: "Enter an address like jane@acme.com." } : {})} onEnter={() => void save()} />
+        {!existing && !company && domain && isCompanyDomain(domain) ? (
+          <BasedCheck label={match ? `Link to ${companyLabel(match)}` : `Create and link ${companyNameFromDomain(domain)}`}
+            description={domain} checked={linkCompany} onChange={setLinkCompany} />
+        ) : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
-    </BasedDialog>
+    </RecordSheet>
   );
 }
 
@@ -152,14 +182,14 @@ function NewPipelineDialogContent({ client, onClose, onDone }: DialogProps & { o
     }
   };
   return (
-    <BasedDialog open onClose={onClose} title="New pipeline" subtitle="A pipeline moves companies or contacts through stages. It starts with Lead, Qualified, Demo, Trial, Negotiation, Customer and Churned; you can change them on the board." form busy={busy} testID="customers-new-pipeline"
+    <RecordSheet onClose={onClose} title="New pipeline" subtitle="Choose what moves through the pipeline. You can edit the stages on the board." busy={busy} testID="customers-new-pipeline"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Create pipeline" variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <div className="cust-form">
         <BasedField label="Pipeline name" value={name} onChange={setName} placeholder="Sales" autoFocus onEnter={() => void save()} />
         <BasedPicker label="Tracks" options={[...TRACKS]} value={tracks} onChange={(v) => setTracks(v === "contact" ? "contact" : "company")} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
-    </BasedDialog>
+    </RecordSheet>
   );
 }
 
@@ -216,7 +246,7 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
   };
   const title = company ? "Add deal" : "Add contact";
   return (
-    <BasedDialog open onClose={onClose} title={title} subtitle={pipeline.name} form busy={busy} testID="customers-add-entry"
+    <RecordSheet onClose={onClose} title={title} subtitle={pipeline.name} busy={busy} testID="customers-add-entry"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={title} variant="primary" busy={busy} disabled={!q} onClick={() => void save()} /></>}>
       <div className="cust-form">
         <BasedField label={company ? "Company" : "Contact"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
@@ -224,7 +254,7 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
         {plan ? <p className="t-desc" data-testid="customers-entry-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
-    </BasedDialog>
+    </RecordSheet>
   );
 }
 
@@ -267,7 +297,7 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
     }
   };
   return (
-    <BasedDialog open onClose={onClose} title="Add relationship" subtitle={person.name} form busy={busy} testID="customers-add-relation"
+    <RecordSheet onClose={onClose} title="Add relationship" subtitle={person.name} busy={busy} testID="customers-add-relation"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Add relationship" variant="primary" busy={busy} disabled={!q || self} onClick={() => void save()} /></>}>
       <div className="cust-form">
         <BasedPicker label="Relationship" options={RELATION_CHOICES.map((c) => ({ id: c.id, label: c.label }))} value={type} onChange={setType} testID="customers-relation-type" />
@@ -277,6 +307,6 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
         {plan ? <p className="t-desc" data-testid="customers-relation-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
-    </BasedDialog>
+    </RecordSheet>
   );
 }

@@ -84,13 +84,22 @@ async function listOf(source: ObjectSource, since = 0): Promise<ObjectEntry[]> {
   return entries;
 }
 
+const WORD_BREAK = /[\s\-_.@]/;
+
 /** Treffer bewerten: Anfang des Titels vor Wortanfang vor irgendwo; Angabe zählt schwächer. */
 export function matchScore(e: ObjectEntry, q: string): number {
   if (!q) return 1;
   const t = e.title.toLowerCase();
   if (t.startsWith(q)) return 4;
-  if (t.split(/[\s\-_.@]+/).some((w) => w.startsWith(q))) return 3;
-  if (t.includes(q)) return 2;
+  // Scan only actual occurrences. A query containing a delimiter can match a
+  // title or substring but never fit inside one of the old split() words.
+  const at = t.indexOf(q);
+  if (at >= 0) {
+    if (!WORD_BREAK.test(q)) {
+      for (let i = at; i >= 0; i = t.indexOf(q, i + 1)) if (WORD_BREAK.test(t[i - 1]!)) return 3;
+    }
+    return 2;
+  }
   return e.detail?.toLowerCase().includes(q) ? 1 : 0;
 }
 
@@ -116,29 +125,73 @@ export async function contactRows(ids: Set<string>, since: number): Promise<Map<
 
 const LIMIT = 8;
 
-export function objectDirectory(open: (link: string) => void, since = 0): ObjectDirectory {
+interface WorkspaceDirectory extends ObjectDirectory {
+  search(query: string, unavailable?: (type: string) => void,
+    localHits?: (refs: ObjectMentionRef[]) => void, signal?: AbortSignal): Promise<ObjectMentionRef[]>;
+}
+
+type Ranked = { e: ObjectEntry; type: string; score: number };
+const order = (a: Ranked, b: Ranked) => b.score - a.score || a.e.title.localeCompare(b.e.title);
+
+// A source cannot contribute more than LIMIT entries to the combined result.
+// Insert after ties to preserve source order, including across async replies.
+function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean): Ranked[] {
+  const best: Ranked[] = [];
+  if (!q) return entries[0] ? [{ e: entries[0], type, score: 1 }] : best;
+  for (const e of entries) {
+    const score = Math.max(searched ? 2 : 0, matchScore(e, q));
+    if (!score) continue;
+    const last = best[LIMIT - 1];
+    if (last && (last.score > score || (last.score === score && last.e.title.localeCompare(e.title) <= 0))) continue;
+    const hit = { e, type, score };
+    let at = best.length;
+    while (at && order(hit, best[at - 1]!) < 0) at--;
+    best.splice(at, 0, hit);
+    if (best.length > LIMIT) best.pop();
+  }
+  return best;
+}
+
+export function objectDirectory(open: (link: string) => void, since = 0): WorkspaceDirectory {
   return {
-    async search(query, unavailable) {
+    async search(query, unavailable, localHits, signal) {
       const q = query.trim().toLowerCase();
-      const all = await Promise.all([...sources.values()].map(async (s) => {
-        try {
-          // Eigene Suche ab zwei Zeichen (große Mengen: Mail, ganze Lauf-Geschichte); sonst die Liste der Art
-          if (s.search && q.length >= 2) return (await readDeadline(s.search(q))).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
-          if (s.search && !s.list) return [];
-          return (await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
-        } catch { unavailable?.(s.type); return []; }
-      }));
-      const hits = all.flat().filter((h) => h.score > 0);
-      // Ohne Suchwort: die ersten Dinge jeder Art, damit jede Art einmal sichtbar wird
-      if (!q) {
-        const firstOf = new Map<string, (typeof hits)[number]>();
-        for (const h of hits) if (!firstOf.has(h.type)) firstOf.set(h.type, h);
-        return [...firstOf.values()].slice(0, LIMIT).map((h) => remember(h.type, h.e));
+      const combine = (groups: Ranked[][]) => {
+        const hits = groups.flat();
+        if (q) hits.sort(order);
+        const refs = hits.slice(0, LIMIT).map(h => remember(h.type, h.e));
+        notify();
+        return refs;
+      };
+      const local: Promise<Ranked[]>[] = [];
+      let pending = 0;
+      const all = [...sources.values()].map(s => {
+        const searched = !!s.search && q.length >= 2;
+        if (searched) pending++;
+        const read = async () => {
+          try {
+            const entries = searched ? await readDeadline(s.search!(q))
+              : await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0);
+            return signal?.aborted ? [] : rank(entries, s.type, q, searched);
+          } catch {
+            if (!signal?.aborted) unavailable?.(s.type);
+            return [];
+          } finally {
+            if (searched) pending--;
+          }
+        };
+        const result = read();
+        if (!searched) local.push(result);
+        return result;
+      });
+      // Quick Find can show contacts, projects and files while mail and run
+      // history are still in flight. Other callers only consume the final list.
+      if (localHits && pending) {
+        const groups = await Promise.all(local);
+        if (pending && !signal?.aborted && groups.some(g => g.length)) localHits(combine(groups));
       }
-      hits.sort((a, b) => b.score - a.score || a.e.title.localeCompare(b.e.title));
-      const refs = hits.slice(0, LIMIT).map((h) => remember(h.type, h.e));
-      notify();
-      return refs;
+      const groups = await Promise.all(all);
+      return signal?.aborted ? [] : combine(groups);
     },
     get(link) {
       const known = titles.get(link);

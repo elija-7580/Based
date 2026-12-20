@@ -83,3 +83,48 @@ it("reports unavailable sources alongside good hits and retries immediately", as
   expect(unavailable).toHaveBeenCalledWith("person");
   expect(await dir.search("test", unavailable)).toHaveLength(2);
 });
+
+describe("Quick Find under load", () => {
+  it("publishes local matches before mail completes, then ranks all sources together", async () => {
+    const local = [{ id: "1", title: "Team notes" }];
+    let finish!: (value: typeof local) => void;
+    const mail = new Promise<typeof local>(resolve => { finish = resolve; });
+    registerObjectSource({ type: "person", list: async () => local });
+    registerObjectSource({ type: "mail", search: async () => mail });
+    const early = vi.fn();
+    const result = objectDirectory(() => undefined).search("notes", undefined, early);
+    await vi.waitFor(() => expect(early).toHaveBeenCalledWith([expect.objectContaining({ title: "Team notes" })]));
+    finish([{ id: "2", title: "Notes from Kim" }]);
+    expect((await result).map(h => h.title)).toEqual(["Notes from Kim", "Team notes"]);
+  });
+
+  it("does not publish a stale query after cancellation", async () => {
+    const cancel = new AbortController();
+    const early = vi.fn();
+    registerObjectSource({ type: "person", list: async () => [{ id: "1", title: "Anna" }] });
+    registerObjectSource({ type: "mail", search: async () => [{ id: "2", title: "Anna" }] });
+    const request = objectDirectory(() => undefined).search("an", undefined, early, cancel.signal);
+    cancel.abort();
+    expect(await request).toEqual([]);
+    expect(early).not.toHaveBeenCalled();
+  });
+
+  it("matches full stable sorting across sources, title ties and delimiters", async () => {
+    const names = ["Ann", "JoAnn", "Ann X", "Team-Ann", "Ann.x", "Ann_Ann", "Johann.Ann", "ann@team", "Other"];
+    const sources = ["person", "file"].map(type => {
+      const entries = Array.from({ length: 600 }, (_, i) => ({ id: type + i, title: names[i % names.length]!, detail: "Team Ann" }));
+      registerObjectSource({ type, list: async () => entries });
+      return entries;
+    });
+    for (const q of ["ann", "ann.", "team ann", "nn", "x", ".an", "absent"]) {
+      const expected = sources.flat().map(e => {
+        const t = e.title.toLowerCase();
+        const score = t.startsWith(q) ? 4 : t.split(/[\s\-_.@]+/).some(w => w.startsWith(q)) ? 3
+          : t.includes(q) ? 2 : e.detail.toLowerCase().includes(q) ? 1 : 0;
+        return { ...e, score };
+      }).filter(h => h.score).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 8);
+      const hits = await objectDirectory(() => undefined).search(q);
+      expect(hits.map(h => h.link.split("/").at(-1))).toEqual(expected.map(h => h.id));
+    }
+  });
+});

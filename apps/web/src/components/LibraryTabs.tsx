@@ -4,13 +4,14 @@
 import { commandVisible, featureVisible } from "../shell/beta.js";
 import { BasedSwitcher } from "@based/ui/astryx";
 
-export function LibraryTabs({ value, onNavigate }: { value: "library" | "graph" | "meetings"; onNavigate: (to: "library" | "graph" | "meetings") => void }) {
+export function LibraryTabs({ value, onNavigate }: { value: "library" | "graph" | "meetings" | "customers"; onNavigate: (to: "library" | "graph" | "meetings" | "customers") => void }) {
   // 13.12.2026: „Meetings“ steht nicht mehr hier, sondern unter Calendar → Calls (dieselben Meeting-Blöcke). Nur wo
   // Calls fehlt (Beta), bleibt der Reiter.
   const graph = featureVisible("graph"), meetings = featureVisible("meetings") && !commandVisible("calls");
-  if (!graph && !meetings) return null;
+  const crm = commandVisible("customers");
+  if (!graph && !meetings && !crm) return null;
   return (
-    <BasedSwitcher label="Library view" value={value} onChange={(v) => onNavigate(v === "graph" || v === "meetings" ? v : "library")}
-      items={[{ id: "library", label: "Pages" }, ...(graph ? [{ id: "graph", label: "Graph" }] : []), ...(meetings ? [{ id: "meetings", label: "Meetings" }] : [])]} />
+    <BasedSwitcher label="Library view" value={value} onChange={(v) => onNavigate(v === "customers" || v === "graph" || v === "meetings" ? v : "library")}
+      items={[{ id: "library", label: "Pages" }, ...(crm ? [{ id: "customers", label: "CRM" }] : []), ...(graph ? [{ id: "graph", label: "Graph" }] : []), ...(meetings ? [{ id: "meetings", label: "Meetings" }] : [])]} />
   );
 }

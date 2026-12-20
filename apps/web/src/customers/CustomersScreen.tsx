@@ -5,10 +5,11 @@
 // gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, je
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
+import { LibraryTabs } from "../components/LibraryTabs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
-import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
@@ -16,11 +17,12 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
+import { PagePickerDialog } from "../components/MoveDialog.js";
 import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
-import { personVCard } from "@based/brain/crm";
+import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
@@ -346,18 +348,55 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   );
 
   const rows = at.list === "people" ? people : companies;
+  const source = at.list === "people" ? { id: PEOPLE_DB_ID, blockID: PEOPLE_BLOCK_ID }
+    : at.list === "companies" ? { id: COMPANIES_DB_ID, blockID: COMPANIES_BLOCK_ID }
+    : at.list === "pipelines" ? pipeline : undefined;
+  const title = (source && state.titles.get(source.blockID)) || LISTS.find(item => item.id === at.list)?.label || "People";
+  const favorite = source && state.outline?.favorites.includes(source.blockID);
+  const [embedding, setEmbedding] = useState<string>();
+  const readOnly = state.status.state === "readonly";
+  // Nur eine bewusste Aktion richtet in einem leeren Workspace die beiden Tabellen ein.
+  const openSource = async (databaseID: string, star?: boolean) => {
+    try {
+      const id = await client.customers<string>({ op: "openDatabase", databaseID });
+      if (star === undefined) onOpenPage(id);
+      else await client.command({ op: "favorite", ids: [id], on: star });
+    } catch (error) { setNotice(message(error)); }
+  };
+  const embed = async (databaseID: string, pageID: string) => {
+    setEmbedding(undefined);
+    try {
+      const block = await client.customers<string>({ op: "embedDatabase", databaseID, pageID });
+      onNavigate({ name: "page", id: pageID, block });
+    } catch (error) { setNotice(message(error)); }
+  };
+  const newDatabase = async () => {
+    try {
+      const id = await client.command<string | undefined>({ op: "createDatabase", rows: 0 });
+      if (id) onOpenPage(id);
+      else setNotice("Could not create a database.");
+    } catch (error) { setNotice(message(error)); }
+  };
 
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
-      <CustomersSidebar data={data} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
+      <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
+        <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />
         <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading">People</h1>
+          <div className="trash-title cust-title">
+            <h1 className="t-heading">{title}</h1>
+            {source && !readOnly ? <BasedIconButton label={favorite ? "Remove database from Favorites" : "Add database to Favorites"}
+              tooltip={favorite ? "Remove from Favorites" : "Add to Favorites"} pressed={!!favorite}
+              icon={<Icon name="star" size={18} filled={!!favorite} />} onClick={() => void openSource(source.id, !favorite)} /> : null}
             <p className="t-meta" data-head-count="" data-testid="customers-count">{total}</p>
           </div>
           <span className="cust-actions">
+            {source ? <BasedMenu label="Database" variant="ghost" align="end" items={[
+              { label: "Open as database", description: "Edit properties, rows and views", onSelect: () => void openSource(source.id) },
+              { label: "Embed in page…", description: "Same rows, independent filters and layout", disabled: readOnly, onSelect: () => setEmbedding(source.id) },
+            ]} /> : null}
             <BasedMenu label="Import and export" variant="ghost" align="end" items={[
               { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
               { label: "Import contacts…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
@@ -372,6 +411,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               { label: "Company", description: "An organization, its people and your deals with it", onSelect: () => setEditing({ kind: "company" }) },
               { label: "Contact", description: "A person, linked to their company", onSelect: () => setEditing({ kind: "contact" }) },
               { label: "Pipeline", description: "Stages for deals or another repeatable process", onSelect: () => setEditing({ kind: "pipeline" }) },
+              {},
+              { label: "Blank database", description: "Start with your own properties in Private", disabled: readOnly, onSelect: () => void newDatabase() },
             ]} />
           </span>
         </header>
@@ -432,10 +473,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <input ref={fileRef} type="file" accept=".csv,.vcf,text/csv,text/vcard,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
 
+      {embedding ? <PagePickerDialog state={state} pagesOnly title="Embed in page" onClose={() => setEmbedding(undefined)} onPick={page => void embed(embedding, page.id)} /> : null}
       {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} onConnections={() => { setPhone(false); onNavigate({ name: "connections" }); }} /> : null}
       {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
-      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
-      {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+      {editing?.kind === "company" ? <NewCompanyDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
+      {editing?.kind === "contact" ? <NewContactDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
       {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
       {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customers-notice">{notice}</BasedToast>

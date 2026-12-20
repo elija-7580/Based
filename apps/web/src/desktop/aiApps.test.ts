@@ -22,6 +22,13 @@ describe("Connect AI apps (BSD-581)", () => {
     expect(JSON.parse(serverSetup("claude-desktop", url, token, "/u/based"))).toEqual({ mcpServers: { based: { command: "/u/based", args: ["mcp"], env: { BASED_URL: "https://based.example.com", BASED_TOKEN: "bdo_abc" } } } });
   });
 
+  it("Codex uses a local command or the remote MCP endpoint with a dedicated key", () => {
+    expect(macSetup("codex", "/Users/Some User/bin/based")).toBe('[mcp_servers.based]\ncommand = "/Users/Some User/bin/based"\nargs = ["mcp"]');
+    expect(serverSetup("codex", "https://example.org/", "bdm_test", "ignored")).toBe('[mcp_servers.based]\nurl = "https://example.org/mcp"\nhttp_headers = { Authorization = "Bearer bdm_test" }');
+    expect(whereToPaste("codex")).toContain("~/.codex/config.toml");
+    expect(tokenName("codex", ["Codex"])).toBe("Codex 2");
+  });
+
   it("Token-Namen eindeutig, Ziel Server nur mit eigenem (nicht dem lokalen) Server", () => {
     expect(tokenName("cursor", [])).toBe("Cursor");
     expect(tokenName("claude-code", ["Claude Code", "Claude Code 2", "iPhone"])).toBe("Claude Code 3");

@@ -11,7 +11,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { ASSET_HASH, type AssetStore } from "./assets.js";
 import { error, json, type Router, type RouteResult } from "./router.js";
 
-export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string }
+export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string; backgroundAgents?: string[] }
 export type CloudSource = () => Promise<CloudFolder[]>;
 const providers = new Set(["icloud", "google", "kdrive", "other"]);
 const MAX_READ = 64 * 1024 * 1024;
@@ -122,6 +122,34 @@ export async function createCloudCopy(root: string, folder: string, filename: st
   } finally { await file.close(); }
 }
 
+async function listDirectory(dir: string, path: string) {
+  const entries = [];
+  let truncated = false;
+  for await (const item of await opendir(dir)) {
+    if (!safe(item.name) || !(item.isDirectory() || item.isFile())) continue;
+    if (entries.length >= 1000) { truncated = true; break; }
+    const meta = await lstat(join(dir, item.name)).catch(() => undefined);
+    if (!meta || (!meta.isDirectory() && !(meta.isFile() && meta.nlink === 1))) continue;
+    entries.push({ name: item.name, path: path ? path + "/" + item.name : item.name,
+      kind: meta.isDirectory() ? "folder" : "file", size: meta.isDirectory() ? 0 : meta.size,
+      ...(meta.isFile() ? { modifiedMs: Math.floor(meta.mtimeMs) } : {}) });
+  }
+  entries.sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return { entries, truncated };
+}
+
+export async function listCloudFolder(root: string, path: string) {
+  return listDirectory(await inside(root, path), path);
+}
+
+export async function readCloudFile(root: string, path: string, limit: number) {
+  const parts = path.split("/");
+  const name = parts.pop();
+  if (!name || !safe(name) || parts.some((part) => !safe(part))) throw invalid();
+  const dir = await inside(root, parts.join("/"));
+  return bytes(join(dir, name), Math.min(limit, MAX_READ));
+}
+
 export function registerCloudFolders(router: Router, assets: AssetStore, source: CloudSource = async () => []) {
   const lookup = async (id: unknown) => {
     const root = (await approvedCloudFolders(source)).find((r) => r.id === id);
@@ -132,29 +160,25 @@ export function registerCloudFolders(router: Router, assets: AssetStore, source:
     json({ roots: (await approvedCloudFolders(source)).map(({ id, name, provider }) => ({ id, name, provider })) })));
   router.add("GET", "/cloud/v1/list", ({ url }) => attempt(async () => {
     const path = url.searchParams.get("path") ?? "";
-    const dir = await inside(await lookup(url.searchParams.get("root")), path);
-    const entries = [];
-    let truncated = false;
-    for await (const item of await opendir(dir)) {
-      if (!safe(item.name) || !(item.isDirectory() || item.isFile())) continue;
-      if (entries.length >= 1000) { truncated = true; break; }
-      const meta = await lstat(join(dir, item.name)).catch(() => undefined);
-      if (!meta || (!meta.isDirectory() && !(meta.isFile() && meta.nlink === 1))) continue;
-      entries.push({ name: item.name, path: path ? path + "/" + item.name : item.name,
-        kind: meta.isDirectory() ? "folder" : "file", size: meta.isDirectory() ? 0 : meta.size });
-    }
-    entries.sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-    return json({ entries, truncated });
+    return json(await listCloudFolder(await lookup(url.searchParams.get("root")), path));
   }));
   router.add("GET", "/cloud/v1/file", ({ url }) => attempt(async () => {
-    const parts = (url.searchParams.get("path") ?? "").split("/");
-    const name = parts.pop();
-    if (!name || !safe(name) || parts.some((part) => !safe(part))) throw invalid();
-    const dir = await inside(await lookup(url.searchParams.get("root")), parts.join("/"));
-    const body = await bytes(join(dir, name), MAX_READ);
+    const body = await readCloudFile(await lookup(url.searchParams.get("root")), url.searchParams.get("path") ?? "", MAX_READ);
     return { status: 200, body, headers: { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment",
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } };
   }));
+  router.add("POST", "/cloud/v1/create-text", ({ body }) => attempt(async () => {
+    let data;
+    try { data = JSON.parse(body.toString("utf8")); } catch { throw invalid(); }
+    if (data?.confirmed !== true) throw new Denied(400, "Confirm the destination and file contents.");
+    const { root, folder, filename, text } = data;
+    if (typeof folder !== "string" || typeof filename !== "string" || !safe(filename) ||
+      !/\.(?:txt|md|csv)$/i.test(filename) || typeof text !== "string" || text.includes("\0")) throw invalid();
+    const content = Buffer.from(text, "utf8");
+    if (content.length > 128 * 1024) throw new Denied(413, "Text exceeds the size limit.");
+    await createCloudCopy(await lookup(root), folder, filename, content);
+    return json({ path: folder ? folder + "/" + filename : filename, size: content.length }, 201);
+  }), { bodyLimit: 6 * 128 * 1024 + 16384 });
   router.add("POST", "/cloud/v1/save", ({ body }) => attempt(async () => {
     let data;
     try { data = JSON.parse(body.toString("utf8")); } catch { throw invalid(); }

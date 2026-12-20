@@ -77,7 +77,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const [took, setTook] = useState<number | undefined>();
   const [selected, setSelected] = useState<string>();
   const actionList = useRef<HTMLUListElement>(null);
-  const [found, setFound] = useState<{ q: string; refs: ObjectMentionRef[] }>();
+  const [found, setFound] = useState<{ q: string; refs: ObjectMentionRef[]; partial: boolean }>();
   const [actions, setActions] = useState<{ title: string; entries: Entry[]; at: number }>();
   const [since] = useState(() => Date.now());
   const directory = useMemo(() => (objects ? objectDirectory(() => undefined, desktop ? since : 0) : undefined), [objects, desktop, since]);
@@ -145,10 +145,15 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   useEffect(() => {
     setSourceError(false);
     if (!directory || !q || filters.inPage) { setFound(undefined); return; }
-    let alive = true;
-    const unavailable = () => { if (alive) setSourceError(true); };
-    void directory.search(q, unavailable).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, unavailable);
-    return () => { alive = false; };
+    const request = new AbortController();
+    const unavailable = () => { if (!request.signal.aborted) setSourceError(true); };
+    const publish = (refs: ObjectMentionRef[], partial: boolean) => {
+      if (request.signal.aborted) return;
+      setFound({ q, partial, refs: refs.filter(r => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) });
+    };
+    void directory.search(q, unavailable, refs => publish(refs, true), request.signal)
+      .then(refs => publish(refs, false), unavailable);
+    return () => request.abort();
   }, [directory, q, filters.inPage, attempt]);
   const directoryHits = !filters.inPage && found && found.q === q ? found.refs : [];
 
@@ -160,7 +165,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const linked = onCommand ? objectFromLink(query) : undefined;
   const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8, attempt);
   const incomplete = failed || sourceError || chat.error;
-  const waiting = chat.loading || (!!directory && !!q && !filters.inPage && found?.q !== q && !sourceError);
+  const waiting = chat.loading || (!!directory && !!q && !filters.inPage && (found?.q !== q || found.partial) && !sourceError);
   const others: ObjectMentionRef[] = [
     ...chat.hits.map(h => ({
       title: h.title || "New chat", noun: "Chat", group: "Chats",

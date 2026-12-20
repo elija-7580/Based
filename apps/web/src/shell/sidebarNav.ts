@@ -64,7 +64,7 @@ const KNOWN = new Set<string>(NAV.map((n) => n.id));
 export function cleanNavPrefs(v: unknown): NavPrefs {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const list = (x: unknown) => [...new Set(Array.isArray(x) ? x.filter((s): s is NavID => typeof s === "string" && KNOWN.has(s)) : [])];
-  const hidden = list(o.hidden);
+  const hidden: NavID[] = list(o.hidden).filter(id => id !== "settings");
   const pinned = list(o.pinned).filter((id) => !hidden.includes(id));
   const lowered = list(o.lowered).filter((id) => !hidden.includes(id) && !pinned.includes(id));
   const order = list(o.order);
@@ -77,7 +77,7 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
 }
 
 /** Optionen: erweiterter Agenten-Modus und AI-Schalter (shell/ai.ts; fehlt `ai`, gilt an). */
-export interface NavOpts { advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
+export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
 
 /**
  * Einträge, die nur mit eingeschalteter AI erscheinen. Tasks gehört seit 14.12.2026 nicht mehr dazu (Elijá: der
@@ -108,6 +108,14 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const top = NAV.filter((n) => n.home === "top" && shown(n.id) && !lowered.includes(n.id)).map((n) => n.id);
   for (const id of prefs.pinned) if (shown(id) && !top.includes(id)) top.push(id);
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
+  if (opts.workspace) {
+    // Search is a quick action in expanded mode. Keep its stored rail position intact.
+    const order: NavID[] = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
+    return {
+      top: sorted(top.filter(id => id !== "search"), prefs.order?.length ? prefs.order : order),
+      footer: sorted(footer.filter(id => id !== "search"), prefs.footerOrder),
+    };
+  }
   return { top: sorted(top, prefs.order), footer: sorted(footer, prefs.footerOrder) };
 }
 

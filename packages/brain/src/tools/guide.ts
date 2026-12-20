@@ -54,7 +54,8 @@ timeline, map, form, chart, dashboard). Read: list_databases, database_schema, l
 \`view\` to get what a view shows, including its footer calculations). Rows: add_row(s), update_row(s); values are
 plain text by property name; relations take row ids or titles. Schema: update_database (formulas, relations,
 rollups, options, templates). Looks: create_view / update_view (filters, sorts, grouping, visible properties,
-calculations, chart).`,
+calculations, chart). Give create_view a parent_id to embed a linked view of the same rows on another page.
+Use set_favorite with the database id to pin its source in the sidebar.`,
   safety: `# Safety
 Prefer appending over replacing. Never empty pages or move many pages without the user asking. trash_page is
 reversible and undo_last takes back your last change. delete_forever and empty_trash never run on their own: they put

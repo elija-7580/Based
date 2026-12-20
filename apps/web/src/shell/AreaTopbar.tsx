@@ -7,7 +7,7 @@
 // Seite: Zurück/Vor (⌘[ ⌘]) und der Pfad „Bereich / Ort“. Der Bereich darin führt zu seiner Startansicht.
 import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
-import { BasedMenu, BasedIconButton, BasedPageHeader, visibleKeys } from "@based/ui/astryx";
+import { BasedMenu, BasedIconButton, BasedPageHeader, BasedSwitcher, visibleKeys } from "@based/ui/astryx";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
@@ -20,14 +20,14 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
   switch (route.name) {
     case "notifications": return { area: name("notifications"), root: { name: "notifications" }, place: "Notifications" };
     case "foryou": return { area: name("notifications"), root: { name: "notifications" }, place: "For you" };
-    case "home": return { area: name("home"), root: { name: "home" } };
+    case "home": return { area: "Overview", root: { name: "home" } };
     case "library": return { area: name("library"), root: { name: "library" }, place: "Pages" };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: "Drive" };
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
       return { area: name("library"), root: { name: "library" }, place: list,
-        ...(list !== "People" ? { mid: { label: name("customers"), route: { name: "customers" as const } } } : {}) };
+        mid: { label: "CRM", route: { name: "customers", view: "pipelines" } } };
     }
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("library"), root: { name: "library" }, mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" };
@@ -96,6 +96,10 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
           </span>
         ))
       }>
+      {commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
+        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name}
+          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }, { id: "calls", label: "Calls" }]}
+          onChange={v => onNavigate({ name: v === "meetings" || v === "calls" ? v : "calendar" })} /></span>}
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
     </BasedPageHeader>
   );

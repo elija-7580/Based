@@ -83,7 +83,16 @@ html[data-phone] .home { overflow: auto; padding: var(--space-3); }
 html[data-phone] .home:not([data-selected]) .home-inner { display: flex; flex-direction: column; height: auto; }
 html[data-phone] .home:not([data-selected]) .home-main { display: contents; }
 html[data-phone] .home .home-main > .home-notes { display: flex; order: 3; }
-html[data-phone] .home .home-list { max-height: 36dvh; flex: none; scrollbar-gutter: auto; }
+/* Reserve the first viewport for the task input, including its setup notice.
+   Short displays retain at least two rows and scroll as one page. */
+html[data-phone] .home .home-list {
+  max-height: clamp(9rem, 100dvh - 39rem, 36dvh);
+  flex: none;
+  scrollbar-gutter: auto;
+}
+html[data-phone] .home:not(:has(.home-agenda)) .home-list {
+  max-height: clamp(9rem, 100dvh - 30rem, 44dvh);
+}
 html[data-phone] .home .home-side { flex: none; max-height: none; overflow: visible; }
 html[data-phone] .home[data-selected] .home-main { display: none; }
 html[data-phone] .home[data-selected] .home-side { min-height: 100%; }

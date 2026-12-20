@@ -42,6 +42,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
       const s = store();
       return s.getState().accounts.map((a): ConnectionItem => ({
         id: `mail:${a.id}`,
+        ...(a.auth === "google" ? { offerID: "mail:google" } : a.imap?.host === "imap.mail.me.com" ? { offerID: "account:icloud" } : {}),
         account: a.user.toLowerCase(),
         group: "accounts",
         name: a.name,

@@ -53,7 +53,7 @@ export type LocalServerStatus = "off" | "starting" | "running" | "failed" | "una
 export interface NodeInfo { ok: boolean; path: string | undefined; version: string | undefined; message: string; /** BSD-414: die mit der App gelieferte Node */ bundled?: boolean }
 export interface CliState { installed: boolean; target: string | undefined; message: string | undefined; busy: boolean }
 
-export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string }
+export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string; backgroundAgents?: string[] }
 export interface LocalServerState {
   cloudFolders: CloudFolder[];
   status: LocalServerStatus;

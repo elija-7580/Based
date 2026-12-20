@@ -265,6 +265,17 @@ function finishOutline(store: WorkspaceStore, sections: OutlineSection[], childr
     trash.push(e);
   }
   trash.sort((a, b) => b.trashedAt - a.trashedAt || (a.id < b.id ? -1 : 1));
+  // CRM-Datenbanken haben eine Bereichsmarkierung statt einer Elternseite. Nur ein
+  // ausdrücklicher Stern macht sie sichtbar, nie ein zusätzlicher Eintrag unter „Private“.
+  for (const id of store.workspace.favorites) {
+    if (nodes[id]) continue;
+    const db = store.blocks.get(id);
+    if (db?.type !== "databaseInline" || db.trashedAt !== undefined || !ownsDatabase(store, db) || !db.parent.startsWith("b:")) continue;
+    const root = store.blocks.get(db.parent.slice(2));
+    if (root?.type !== "crm" || root.parent !== "w" || root.trashedAt !== undefined) continue;
+    const icon = iconText(db);
+    nodes[id] = { kind: "database", section: PRIVATE_SECTION, ...(icon ? { icon } : {}) };
+  }
   const wsIcon = store.workspace.icon;
   return { workspaceName: store.workspace.name, ...(typeof wsIcon === "string" && wsIcon ? { workspaceIcon: wsIcon } : typeof wsIcon === "object" && wsIcon?.emoji ? { workspaceIcon: wsIcon.emoji } : {}), sections, children, nodes, favorites: store.workspace.favorites.filter((f) => nodes[f]), trash };
 }

@@ -44,6 +44,7 @@ for (const theme of ["light", "dark"] as const) {
       test.setTimeout(90_000);
       const page = await browser.newPage({ baseURL, colorScheme: theme, isMobile: phone, hasTouch: phone });
       try {
+        await page.addInitScript(() => localStorage.setItem("based.showAreaKeys", "true"));
         await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
         const sizes = phone ? [[390,844], [430,932]] as const : [[900,600], [1280,820], [1728,1000]] as const;
         for (const [width, height] of sizes) {
@@ -138,7 +139,7 @@ test("Virtual rows, native text, context menu and focus after closing the sheet"
   } finally { await context.close(); }
 });
 
-test("Whiteboard tool keys match the shortcut sheet and the canvas HUD", async ({ page }) => {
+test("Whiteboard tool keys match the shortcut sheet and the tool badges", async ({ page }) => {
   await library(page);
   await page.keyboard.press("ControlOrMeta+n");
   await page.keyboard.type("board");
@@ -148,7 +149,7 @@ test("Whiteboard tool keys match the shortcut sheet and the canvas HUD", async (
   await tabTo(page, board);
   const mod = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? "Meta" : "Control");
   await page.keyboard.down(mod);
-  await expect(page.getByTestId("shortcut-hud")).toContainText("Whiteboard");
+  await expect(board.locator('[data-testid="board-tool-pen"] [data-key-target="whiteboard.pen"]')).toHaveText("P");
   await page.keyboard.up(mod);
   const tools = ["select", "hand", "pen", "highlighter", "eraser", "lasso", "text", "note", "shape", "connector", "frame"];
   await page.keyboard.press("ControlOrMeta+Shift+/");

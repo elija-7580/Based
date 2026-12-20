@@ -24,6 +24,7 @@ import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, mergeAccounts
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import { SetupDialog } from "./SetupDialog.js";
+import { ConnectionIcon, ProviderMenus } from "./ProviderMenus.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -196,14 +197,16 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
         <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
         <BasedButton label="Guided setup" onClick={() => navigate({ name: "connections", setup: "guided" })} />
+        <BasedButton label="Cloud storage" variant="ghost" onClick={() => navigate({ name: "drive" })} />
         <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
         <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
       </div> : null}
-      {ai ? <div className="conn-bar">
-        <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
-          items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} />
+      <div className="conn-bar">
+        {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
+          items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
+        {navigate && !mcp && !isGuest() ? <ProviderMenus ai={ai} offers={offers} navigate={navigate} onAdd={(offer) => setOpen({ kind: "add", offer })} /> : null}
         {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
-      </div> : null}
+      </div>
       {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose “Apps with access”.</p>
         : !ai && AI_OPTION && navigate && !isGuest() ? <div className="conn-bar">
           <span className="t-desc">To use external MCP servers in chat, enable AI.</span>
@@ -238,7 +241,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     if (item.Edit) setOpen({ kind: "edit", name: item.name, Edit: item.Edit });
                     else e.currentTarget.querySelector<HTMLButtonElement>(".conn-menu button")?.click();
                   }}>
-                  <span className="tile"><Icon name={item.icon} /></span>
+                  <span className="tile"><ConnectionIcon offer={item.offerID ?? (item.group === "models" ? item.id : undefined)} fallback={item.icon} /></span>
                   <span className="grow conn-text">
                     <strong title={item.name}>{item.name}</strong>
                     {second ? <span className="t-desc" title={second} data-testid="connection-detail">{second}</span> : null}
@@ -270,7 +273,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                 {g.items.map((o) => (
                   <li key={o.id} className="row conn-row" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}
                     onClick={(e) => { if (!(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
-                    <span className="tile"><Icon name={o.icon} /></span>
+                    <span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span>
                     <span className="grow conn-text">
                       <strong title={o.name}>{o.name}</strong>
                       <span className="t-desc" title={o.purpose}>{o.purpose}</span>

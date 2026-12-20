@@ -27,16 +27,16 @@ async function newPage(page: Page, title: string): Promise<string> {
   return id;
 }
 
-/** ⌘ (Strg) lange halten, bis die Kurzanzeige erscheint; liefert ihre Überschriften. */
+/** ⌘ (Strg) lange halten, bis die Tasten direkt an ihren Zielen stehen. */
 async function holdMod(page: Page): Promise<string[]> {
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? "Meta" : "Control"));
   await page.keyboard.down(mod);
-  const hud = page.getByTestId("shortcut-hud");
-  await expect(hud).toBeVisible();
-  const titles = await hud.locator(".keys-group-title").allTextContents();
+  const hints = page.locator("[data-key-target]");
+  await expect(hints.first()).toBeVisible();
+  const keys = await hints.evaluateAll(els => els.map(el => el.getAttribute("data-key-target")!));
   await page.keyboard.up(mod);
-  await expect(hud).toHaveCount(0);
-  return titles;
+  await expect(hints).toHaveCount(0);
+  return keys;
 }
 
 test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite", { tag: "@smoke" }, async ({ page }) => {
@@ -72,26 +72,24 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   }
   expect(seen).toContain("Private");
 
-  // ← führt in die Icon-Leiste (Aufbau wie Macro, 11.12.2026); dort ↑/↓ durch alle Bereiche bis Settings (genug Schritte für alle Bereiche)
-  await page.keyboard.press("ArrowLeft");
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".rail"))).toBe(true);
-  const rail: string[] = [await focused(page)];
-  for (let i = 0; i < 24; i++) { await page.keyboard.press("ArrowUp"); }
-  rail.push(await focused(page));
-  for (let i = 0; i < 24; i++) {
-    await page.keyboard.press("ArrowDown");
-    rail.push(await focused(page));
-  }
-  expect(rail).toContain("Create");
-  expect(rail).toContain("Search");
-  expect(rail).toContain("Home");
-  expect(rail.at(-1)).toBe("Settings");
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".rail-tools"))).toBe(true);
-
-  // → zurück in die Leiste des Bereichs; vom Sync-Status ↑ auf die letzte Seite
+  // Die aufgeklappte Seitenleiste hat zwei Spalten. Aus dem Baum zum gewählten Bereich,
+  // innerhalb der Zeile nach rechts, dann zu den beiden abgesetzten Schnellaktionen.
+  const areas = page.getByTestId("rail");
+  await areas.getByRole("button", { name: "Library" }).focus();
   await page.keyboard.press("ArrowRight");
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
-  await page.getByTestId("sync-status").focus();
+  await expect(areas.getByRole("button", { name: "Tasks" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(areas.getByRole("button", { name: /^Inbox/ })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(areas.getByRole("button", { name: "Search" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(areas.getByRole("button", { name: "Create" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(areas.getByRole("button", { name: "Home" })).toBeFocused();
+  const tools = page.getByRole("group", { name: "Workspace tools" });
+  await tools.getByRole("button", { name: /^Trash/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
   // Alle drei Direktziele am Fuß der Library sind auch mit der Tastatur erreichbar.
   const drive = page.getByTestId("sidebar-drive");
   const people = page.getByTestId("sidebar-people");
@@ -180,11 +178,11 @@ test("⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blö
   await expect(editor).toBeVisible();
   await editor.getByTestId("block-editor-tail").click();
   await page.keyboard.type("hello");
-  expect(await holdMod(page)).toEqual(["While writing", "Everywhere"]);
+  expect(await holdMod(page)).toEqual(expect.arrayContaining(["editor.slash", "palette"]));
   await page.keyboard.press("Escape");
-  expect(await holdMod(page)).toEqual(["With blocks selected", "Everywhere"]);
+  expect(await holdMod(page)).toEqual(expect.arrayContaining(["blocks.edit", "palette"]));
   await page.keyboard.press("ControlOrMeta+Shift+E");
-  expect(await holdMod(page)).toEqual(["In the sidebar", "Everywhere"]);
+  expect(await holdMod(page)).toEqual(expect.arrayContaining(["sidebar.menu", "palette"]));
   // ein normales Kürzel lässt die Anzeige nicht aufblitzen
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByTestId("shortcut-hud")).toHaveCount(0);
@@ -194,7 +192,7 @@ test("⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blö
   const grid = page.locator(".shell-database.full").getByRole("grid");
   await grid.focus();
   await page.keyboard.press("ArrowDown");
-  expect(await holdMod(page)).toEqual(["In a database table", "Everywhere"]);
+  expect(await holdMod(page)).toEqual(expect.arrayContaining(["db.edit", "palette"]));
 });
 
 test("Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen", async ({ page }) => {
@@ -245,5 +243,5 @@ test("Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten", async ({ page }
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toBeVisible();
   await canvas.focus();
-  expect(await holdMod(page)).toContain("On the graph");
+  expect(await holdMod(page)).toContain("graph.fit");
 });

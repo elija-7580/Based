@@ -6,6 +6,9 @@
 @container cust-bar (max-width: 48rem) {
   .cust-bar .cust-search { flex-basis: 100%; max-width: none; margin-left: 0; }
 }
+.trash-title.cust-title { align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.cust-title .t-heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-title .t-meta { flex: none; }
 .cust-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cust-list ul { list-style: none; margin: 0; }
@@ -21,7 +24,10 @@
 .cust-text { display: flex; flex-direction: column; min-width: 0; }
 .cust-text strong, .cust-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cust-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.cust-name strong { min-width: 0; }
+.cust-name strong {
+  min-width: 0; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere;
+}
 .cust-flag { flex: none; color: var(--muted); white-space: nowrap; user-select: none; }
 .cust-tile { font-weight: var(--weight-heading); user-select: none; }
 .cust-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; }
@@ -32,6 +38,7 @@
 .cust-pipeline { min-width: 0; }
 .cust-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .cust-form p { margin: 0; }
+.cust-sheet { display: grid; gap: var(--space-5); padding-block: var(--space-3) var(--space-5); overflow-wrap: anywhere; }
 /* Seite einer Firma oder Person */
 .cust-top { display: flex; align-items: center; gap: var(--space-2); }
 .cust-record-head { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; }

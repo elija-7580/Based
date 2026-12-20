@@ -38,9 +38,10 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   return <section className="home-planner" aria-label="Main agent settings">
     {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" testID="home-context"
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
-    {choices.length && snap ? <ModelPicker label="Planner" config={config} testID="home-planner" disabled={saving}
-      fixed={{ value: selected?.ref ?? snap.main.model ?? "", id: "", label: "Task default",
-        api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : "Unavailable", scope: "Main agent · Future requests", onChange: save }} /> : null}
+    {snap ? <ModelPicker label="Planner" config={config} testID="home-planner" disabled={saving}
+      setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}
+      fixed={{ value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Task default" : "No model",
+        api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}
     {setup && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;

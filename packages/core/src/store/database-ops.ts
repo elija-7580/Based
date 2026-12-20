@@ -362,10 +362,12 @@ export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; 
 
 /** „Linked view of database“: ein Block, der eine bestehende Datenbank mit eigenen Ansichten zeigt. */
 export function createLinkedView(store: WorkspaceStore, databaseID: string, parent: string, type = "table", opts: { blockID?: string; position?: InsertPosition; undoable?: boolean } = {}): { blockID: string; viewID: string } | undefined {
-  if (!store.databases.has(databaseID)) return undefined;
+  const source = store.databases.get(databaseID);
+  if (!source) return undefined;
   return store.transact("Linked view", (tx) => {
     const blockID = opts.blockID ?? newID();
     const view = newView(store, databaseID, blockID, defaultViewName(type), type, keyBetween(undefined, undefined));
+    viewDefaults(view, source);
     tx.put({ kind: "view", data: view });
     const b = newBlock(store, { type: "databaseInline", parent, sk: sortKeyIn(store, parent, opts.position) });
     b.id = blockID;

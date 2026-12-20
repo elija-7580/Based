@@ -5,16 +5,11 @@
 // Farben und Schrift kommen zur Laufzeit aus den Design-Tokens (CSS-Variablen), keine Literale.
 // Design: Seiten der obersten Ebene gefüllt in Tinte, Seiten darunter als Ringe (docs/design/README.md). Der Marker
 // (Agent-Änderungen) bleibt frei, bis Records die Herkunft „Agent“ tragen.
-import { BasedShowMore } from "@based/ui/astryx";
+import { type Box, fitGraph, overviewOf, placeLabel, projectOverview } from "./graphOverview.js";
+import { BasedButton, BasedCheck, BasedField, BasedIconButton, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { graphStep } from "./graphKeys.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
-import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
@@ -29,14 +24,15 @@ interface Props {
   state: ShellState;
   onOpenPage: (id: string) => void;
   /** BSD-281: Reiter Pages/Graph. */
-  onSwitch?: (to: "library" | "graph" | "meetings") => void;
+  onSwitch?: (to: "library" | "graph" | "meetings" | "customers") => void;
 }
 
 const ALL = "all";
 const EDGE_LABEL: Record<GraphEdgeKind, string> = { child: "Sub-pages", mention: "Mentions and links", relation: "Relations" };
 const KIND_LABEL: Record<GraphNode["kind"], string> = { page: "Page", database: "Database", row: "Row" };
 const FRAME_BUDGET_MS = 7;
-const MAX_LABELS = 260;
+const MAX_LABELS = 64;
+interface Projection { graph: PageGraph; counts: Map<string, number>; isolated: number }
 
 /** Farben und Schrift aus den Tokens (zur Laufzeit gelesen; ändern sich mit Theme, Stil, Marker). */
 interface Paint {
@@ -59,6 +55,7 @@ interface View { k: number; x: number; y: number }
 /** Alles, was die Zeichenschleife braucht (außerhalb von React, damit Frames nichts neu rendern). */
 interface Scene {
   graph: PageGraph;
+  counts: Map<string, number>;
   layout: GraphLayout;
   neighbors: number[][];
   index: Map<string, number>;
@@ -68,17 +65,18 @@ interface Scene {
   byDegree: number[];
 }
 
-function buildScene(graph: PageGraph, previous: GraphLayout | undefined): Scene {
+function buildScene({ graph, counts }: Projection, previous: GraphLayout | undefined): Scene {
   const adj = graphAdjacency(graph);
   const layout = startLayout(graph.nodes.map((n) => n.id), adj.links, previous);
   const radius = new Float32Array(graph.nodes.length);
   graph.nodes.forEach((n, i) => {
-    const deg = adj.neighbors[i]!.length;
+    const deg = adj.neighbors[i]!.length + (counts.get(n.id) ?? 0);
     const base = n.kind === "row" ? 2.6 : 3.6;
-    radius[i] = Math.min(13, base + Math.sqrt(deg) * 1.5 + (n.top ? 1.4 : 0));
+    radius[i] = Math.min(counts.has(n.id) ? 8 : 13, base + Math.sqrt(deg) * 1.5 + (n.top ? 1.4 : 0));
   });
-  const byDegree = graph.nodes.map((_, i) => i).sort((a, b) => adj.neighbors[b]!.length - adj.neighbors[a]!.length || a - b);
-  return { graph, layout, neighbors: adj.neighbors, index: adj.index, links: adj.links, radius, byDegree };
+  const degree = (i: number) => adj.neighbors[i]!.length + (counts.get(graph.nodes[i]!.id) ?? 0);
+  const byDegree = graph.nodes.map((_, i) => i).sort((a, b) => degree(b) - degree(a) || a - b);
+  return { graph, counts, layout, neighbors: adj.neighbors, index: adj.index, links: adj.links, radius, byDegree };
 }
 
 /** Gleiche Knoten in gleicher Reihenfolge und gleiche Kanten: das Layout kann bleiben, nur Titel sind neu. */
@@ -90,7 +88,7 @@ export function sameShape(scene: Pick<Scene, "graph" | "links">, next: PageGraph
 }
 
 export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
-  const [result, setResult] = useState<GraphResult | undefined>();
+  const [source, setResult] = useState<GraphResult | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [section, setSection] = useState(ALL);
   const [connectedOnly, setConnectedOnly] = useState(false);
@@ -100,6 +98,13 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | undefined>();
   const [hovered, setHovered] = useState<string | undefined>();
+  const [full, setFull] = useState(false);
+  const graph = source?.graph;
+  const plan = useMemo(() => graph && !focus ? overviewOf(graph) : undefined, [graph, focus]);
+  const reveal = selected && (plan?.parent.has(selected) || plan?.isolated.has(selected)) ? selected : undefined;
+  const result: Projection | undefined = useMemo(() => !graph ? undefined : plan && !full
+    ? projectOverview(graph, plan, reveal)
+    : { graph, counts: new Map<string, number>(), isolated: 0 }, [graph, plan, reveal, full]);
   const [settled, setSettled] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -107,9 +112,10 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const scene = useRef<Scene | undefined>(undefined);
   const drag = useRef<{ kind: "pan" | "node"; node: number; sx: number; sy: number; vx: number; vy: number; moved: boolean } | undefined>(undefined);
   /** Während des Ziehens angekommener Graph: erst beim Loslassen übernehmen. */
-  const pending = useRef<GraphResult | undefined>(undefined);
+  const pending = useRef<Projection | undefined>(undefined);
   const view = useRef<View>({ k: 1, x: 0, y: 0 });
   const autoFit = useRef(true);
+  const revealOnLayout = useRef<string | undefined>(undefined);
   const dirty = useRef(true);
   const paint = useRef<Paint | undefined>(undefined);
   const hover = useRef(-1);
@@ -151,15 +157,15 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   // baute Szene und Layout neu – auch mitten im Ziehen; das Bild lief wieder an und der gezogene Index zeigte auf
   // einen anderen Knoten. Jetzt: während des Ziehens wartet der neue Graph bis zum Loslassen, und bleiben Knoten und
   // Kanten gleich (nur Titel geändert), läuft das Layout einfach weiter.
-  const apply = useCallback((r: GraphResult) => {
+  const apply = useCallback((r: Projection) => {
     const cur = scene.current;
-    if (cur && sameShape(cur, r.graph)) {
+    if (cur && cur.counts.size === r.counts.size && [...r.counts].every(([id, count]) => cur.counts.get(id) === count) && sameShape(cur, r.graph)) {
       scene.current = { ...cur, graph: r.graph };
       dirty.current = true;
       return;
     }
     const prev = cur?.layout;
-    scene.current = buildScene(r.graph, prev);
+    scene.current = buildScene(r, prev);
     prev?.dispose();
     hover.current = -1;
     setHovered(undefined);
@@ -173,7 +179,6 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     apply(result);
   }, [result, apply]);
 
-  const graph = result?.graph;
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!graph || !q) return [];
@@ -183,26 +188,33 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
 
   useEffect(() => {
     const s = scene.current;
-    live.current = { selected, query: query.trim(), matches: new Set(matches.map((m) => s?.index.get(m.id) ?? -1)) };
+    const hits = new Set<number>();
+    for (const m of matches) {
+      const i = s?.index.get(m.id) ?? s?.index.get(plan?.parent.get(m.id) ?? "");
+      if (i !== undefined) hits.add(i);
+    }
+    live.current = { selected, query: query.trim(), matches: hits };
     dirty.current = true;
-  }, [selected, matches, query, result]);
+  }, [selected, matches, query, result, plan]);
 
   const fit = useCallback(() => {
     const s = scene.current;
     const { w, h } = size.current;
     if (!s || w === 0 || h === 0) return;
-    const b = s.layout.bounds();
-    const pad = 48;
-    const gw = Math.max(1, b.maxX - b.minX), gh = Math.max(1, b.maxY - b.minY);
-    const k = Math.min(2.2, Math.max(0.02, Math.min((w - pad * 2) / gw, (h - pad * 2) / gh)));
-    view.current = { k, x: w / 2 - ((b.minX + b.maxX) / 2) * k, y: h / 2 - ((b.minY + b.maxY) / 2) * k };
+    view.current = fitGraph(s.layout.bounds(), w, h);
     dirty.current = true;
   }, []);
 
   const centerOn = useCallback((id: string) => {
     const s = scene.current;
     const i = s?.index.get(id);
-    if (!s || i === undefined) return;
+    revealOnLayout.current = undefined;
+    if (!s || i === undefined) {
+      // A search result inside a group becomes an individual node on the next layout.
+      revealOnLayout.current = id;
+      autoFit.current = true;
+      return;
+    }
     const { w, h } = size.current;
     const k = Math.max(view.current.k, 1.1);
     view.current = { k, x: w / 2 - s.layout.x[i]! * k, y: h / 2 - s.layout.y[i]! * k };
@@ -214,7 +226,11 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     const { w, h } = size.current;
     const px = cx ?? w / 2, py = cy ?? h / 2;
     const v = view.current;
-    const k = Math.min(6, Math.max(0.02, v.k * factor));
+    const minZoom = scene.current && v.k * factor < 0.02 ? Math.min(0.02, fitGraph(scene.current.layout.bounds(), w, h).k) : 0.02;
+    const k = Math.min(6, Math.max(minZoom, v.k * factor));
+    revealOnLayout.current = undefined;
+    hover.current = -1;
+    setHovered(undefined);
     view.current = { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k };
     autoFit.current = false;
     dirty.current = true;
@@ -233,7 +249,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       const id = s.graph.nodes[next]!.id;
       setSelected(id);
       centerOn(id);
-    } else if (e.key === "Enter" && selected) {
+    } else if (e.key === "Enter" && selected && s?.index.has(selected)) {
       e.preventDefault();
       onOpenPage(selected);
     } else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBy(1.4); }
@@ -278,6 +294,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
         if (autoFit.current) fit();
         dirty.current = true;
       }
+      if (s.layout.settled && revealOnLayout.current && s.index.has(revealOnLayout.current)) centerOn(revealOnLayout.current);
       const t1 = performance.now();
       if (s.layout.settled !== settledRef.current) {
         settledRef.current = s.layout.settled;
@@ -319,7 +336,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       themeWatch.disconnect();
       scene.current?.layout.dispose();
     };
-  }, [fit]);
+  }, [fit, centerOn]);
 
   // Zeiger: Überfahren, Ziehen (Knoten oder Fläche), Klick öffnet.
   const local = (e: { clientX: number; clientY: number }) => {
@@ -330,7 +347,16 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     const s = scene.current;
     if (!s) return -1;
     const v = view.current;
-    return s.layout.nodeAt((x - v.x) / v.k, (y - v.y) / v.k, Math.max(9 / v.k, 13));
+    // Hit-test the circles as rendered, rather than a large invisible disk at high zoom.
+    let best = -1, nearest = Infinity;
+    const scale = Math.min(1.6, Math.sqrt(v.k));
+    for (let i = 0; i < s.radius.length; i++) {
+      const dx = x - (s.layout.x[i]! * v.k + v.x), dy = y - (s.layout.y[i]! * v.k + v.y);
+      const distance = dx * dx + dy * dy;
+      const hit = Math.max(v.k < 0.5 ? 4 : 9, s.radius[i]! * scale + 2);
+      if (distance <= hit * hit && distance < nearest) { best = i; nearest = distance; }
+    }
+    return best;
   };
   const setHover = (i: number) => {
     if (i === hover.current) return;
@@ -352,6 +378,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     if (!d) { setHover(pick(p.x, p.y)); return; }
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) < 4) return;
     d.moved = true;
+    revealOnLayout.current = undefined;
     autoFit.current = false;
     const s = scene.current;
     if (d.kind === "pan") view.current = { ...view.current, x: d.vx + p.x - d.sx, y: d.vy + p.y - d.sy };
@@ -413,7 +440,14 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const sectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? "Private";
   const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
   const nodes = graph?.nodes.length ?? 0, edges = graph?.edges.length ?? 0;
-  const cut = result !== undefined && nodes < result.totalNodes;
+  const cut = source !== undefined && nodes < source.totalNodes;
+  const grouped = nodes - (result?.graph.nodes.length ?? nodes) - (result?.isolated ?? 0);
+  const resetView = () => {
+    revealOnLayout.current = undefined;
+    autoFit.current = true;
+    setHover(-1);
+    fit();
+  };
 
   return (
     <div className="gx" data-testid="graph">
@@ -422,20 +456,21 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
           {/* BSD-530: Zeile 1 Titel + Anzahl (meta), Zeile 2 Umschalter */}
           <h1 className="t-heading">Graph</h1>
           <span className="t-meta" role="status" data-testid="graph-stats" data-head-count="">
-            {result === undefined ? (failed ? `Couldn't build the graph: ${failed}` : "Building…") : `${count(nodes, "page")} · ${count(edges, "link")}${cut ? ` of ${result.totalNodes.toLocaleString("en-US")}` : ""}`}
+            {failed ? `Couldn't build the graph: ${failed}` : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
           </span>
           {onSwitch ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
         </div>
         <div className="gx-zoom" role="group" aria-label="Zoom">
-          <IconButton label="Zoom in" icon={<Icon name="plus" size={16} />} onClick={() => zoomBy(1.4)} />
-          <IconButton label="Zoom out" icon={<span className="gx-minus" aria-hidden="true" />} onClick={() => zoomBy(1 / 1.4)} />
-          <Button label="Fit" onClick={() => { autoFit.current = true; fit(); }} />
+          <BasedIconButton label="Zoom in" icon={<Icon name="plus" size={16} />} onClick={() => zoomBy(1.4)} />
+          <BasedIconButton label="Zoom out" icon={<span className="gx-minus" aria-hidden="true" />} onClick={() => zoomBy(1 / 1.4)} />
+          <BasedButton label="Fit" onClick={resetView} />
           {/* BSD-262: gemerktes Layout verwerfen und neu anordnen */}
-          <Button label="Re-layout" onClick={() => {
+          <BasedButton label="Re-layout" onClick={() => {
             if (!result) return;
             forgetPositions();
             const prev = scene.current?.layout;
-            scene.current = buildScene(result.graph, undefined);
+            scene.current = buildScene(result, undefined);
+            setHover(-1);
             prev?.dispose();
             settledRef.current = scene.current.layout.settled;
             setSettled(settledRef.current);
@@ -453,6 +488,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
             data-testid="graph-canvas"
             data-nodes={nodes}
             data-edges={edges}
+            data-visible-nodes={result?.graph.nodes.length ?? 0}
             data-settled={settled ? "" : undefined}
             data-hovered={hovered}
             className={hovered ? "pointing" : undefined}
@@ -462,15 +498,15 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
             onPointerCancel={onPointerUp}
             onPointerLeave={() => { if (!drag.current) setHover(-1); }}
           />
+          {source !== undefined && nodes === 0 ? (
+            <p className="gx-empty t-desc">{source.totalNodes === 0 ? "No pages yet." : "No pages match these filters."}</p>
+          ) : null}
         </div>
-        {result !== undefined && nodes === 0 ? (
-          <p className="gx-empty t-desc">{result.totalNodes === 0 ? "No pages yet." : "No pages match these filters."}</p>
-        ) : null}
       </section>
 
       <aside className="gx-side" aria-label="Graph options">
         <div className="gx-block">
-          <TextInput type="search" label="Find a page" placeholder="Find a page" value={query} onChange={setQuery} hasClear onEnter={() => { const at = matches.findIndex((x) => x.id === selected); const m = matches[(at + 1) % Math.max(1, matches.length)]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
+          <BasedField type="search" label="Find a page" placeholder="Find a page" value={query} onChange={setQuery} onEnter={() => { const at = matches.findIndex((x) => x.id === selected); const m = matches[(at + 1) % Math.max(1, matches.length)]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
           {query.trim() ? (
             matches.length ? (
               <BasedShowMore items={matches} limit={8} noun="matches">{(list) => (
@@ -483,7 +519,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
                     </button>
                   </li>
                 ))}
-                {matches.length > 8 && list.length <= 8 ? <li className="t-desc gx-more">{matches.length} matches highlighted in the graph · Enter goes to the next</li> : null}
+                {matches.length > 8 && list.length <= 8 ? <li className="t-desc gx-more">{matches.length} matches · Enter goes to the next</li> : null}
               </ul>)}</BasedShowMore>
             ) : <p className="t-desc">No page with that title in this view.</p>
           ) : null}
@@ -497,14 +533,15 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
               <span>Type</span><span>{KIND_LABEL[shown.kind]}</span>
               <span>In</span><span>{sectionName(shown.section)}</span>
               <span>Links</span><span>{degree.in} in · {degree.out} out</span>
+              {result?.counts.has(shown.id) && <><span>Grouped</span><span>{count(result.counts.get(shown.id)!, "child page")}</span></>}
               <span>Edited</span><span>{relative(fromSwift(shown.edited))}</span>
             </div>
             {!hovered || selected === shown.id ? (
               <div className="gx-actions">
-                <Button label="Open page" variant="primary" onClick={() => onOpenPage(shown.id)} />
+                <BasedButton label="Open page" variant="primary" onClick={() => onOpenPage(shown.id)} />
                 {focus === shown.id
-                  ? <Button label="Show whole graph" onClick={() => setFocus(undefined)} />
-                  : <Button label="Show neighbourhood" onClick={() => { setFocus(shown.id); autoFit.current = true; }} />}
+                  ? <BasedButton label="Show whole graph" onClick={() => { setFocus(undefined); resetView(); }} />
+                  : <BasedButton label="Show neighbourhood" onClick={() => { setFocus(shown.id); autoFit.current = true; }} />}
               </div>
             ) : null}
           </div>
@@ -512,22 +549,28 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
 
         <div className="gx-block">
           <h2 className="t-section">Show</h2>
-          <Selector
+          {plan && <>
+            <BasedSwitcher label="Graph detail" value={full ? "all" : "overview"}
+              items={[{ id: "overview", label: "Overview" }, { id: "all", label: "All pages" }]}
+              onChange={v => { setFull(v === "all"); resetView(); }} />
+            {!full && <p className="t-desc gx-grouped" data-testid="graph-grouped">
+              {grouped.toLocaleString("en-US")} sub-pages grouped.{result?.isolated ? " " + result.isolated.toLocaleString("en-US") + " unlinked pages hidden." : ""} Search includes every page.
+            </p>}
+          </>}
+          <BasedPicker
             label="Teamspace"
+            defaultValue={ALL}
             value={activeSection}
-            onChange={(v) => { setSection(v ?? ALL); autoFit.current = true; }}
-            options={[{ value: ALL, label: "All pages" }, ...sections.map((s) => ({ value: s.id, label: s.name }))]}
+            onChange={(v) => { setSection(v); setFocus(undefined); setSelected(undefined); resetView(); }}
+            options={[{ id: ALL, label: "All pages" }, ...sections.map((s) => ({ id: s.id, label: s.name }))]}
           />
           <Switch label="Only connected pages" description="Hide pages without any link." value={connectedOnly} onChange={(v) => { setConnectedOnly(v); autoFit.current = true; }} />
-          {focusNode ? (
+          {focus ? (
             <div className="gx-focus">
-              <span className="t-desc">Around “{focusNode.title}”</span>
-              <SegmentedControl label="Depth" value={String(depth)} onChange={(v) => { setDepth(Number(v)); autoFit.current = true; }}>
-                <SegmentedControlItem value="1" label="1 step" />
-                <SegmentedControlItem value="2" label="2 steps" />
-                <SegmentedControlItem value="3" label="3 steps" />
-              </SegmentedControl>
-              <Button label="Show whole graph" variant="ghost" onClick={() => { setFocus(undefined); autoFit.current = true; }} />
+              <span className="t-desc">Around “{focusNode?.title ?? "Selected page"}”</span>
+              <BasedSwitcher label="Depth" value={String(depth)} onChange={v => { setDepth(Number(v)); resetView(); }}
+                items={[{ id: "1", label: "1 step" }, { id: "2", label: "2 steps" }, { id: "3", label: "3 steps" }]} />
+              <BasedButton label="Show whole graph" variant="ghost" onClick={() => { setFocus(undefined); autoFit.current = true; }} />
             </div>
           ) : null}
         </div>
@@ -535,7 +578,8 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
         <div className="gx-block">
           <h2 className="t-section">Links</h2>
           {GRAPH_EDGE_KINDS.map((k) => (
-            <CheckboxInput key={k} label={EDGE_LABEL[k]} value={kinds.includes(k)} onChange={(on) => setKinds(on ? GRAPH_EDGE_KINDS.filter((x) => x === k || kinds.includes(x)) : kinds.filter((x) => x !== k))} />
+            <BasedCheck key={k} label={EDGE_LABEL[k]} checked={kinds.includes(k)}
+              onChange={on => { setKinds(on ? GRAPH_EDGE_KINDS.filter(x => x === k || kinds.includes(x)) : kinds.filter(x => x !== k)); resetView(); }} />
           ))}
         </div>
 
@@ -568,16 +612,18 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
   else if (searching) lit = live.matches;
   const dim = lit !== undefined;
   // Knoten wachsen beim Hineinzoomen nur gedämpft
-  const scale = Math.max(0.55, Math.min(1.6, Math.sqrt(v.k)));
+  const scale = Math.min(1.6, Math.sqrt(v.k));
+  const dot = (i: number) => Math.max(0.6, radius[i]! * scale);
   const visible = (i: number, m = 20) => { const x = X(i), y = Y(i); return x > -m && x < w + m && y > -m && y < h + m; };
 
   // Kanten
   ctx.lineWidth = 1;
-  ctx.strokeStyle = p.line;
-  ctx.globalAlpha = dim ? 0.45 : 1;
+  ctx.strokeStyle = p.muted;
+  ctx.globalAlpha = (dim ? 0.14 : 0.55) * Math.min(1, scale * 1.5, 40 / Math.sqrt(s.links.length || 1));
   ctx.beginPath();
   for (const [a, b] of s.links) {
     if (center >= 0 && (a === center || b === center)) continue;
+    if (Math.max(X(a), X(b)) < 0 || Math.max(Y(a), Y(b)) < 0 || Math.min(X(a), X(b)) > w || Math.min(Y(a), Y(b)) > h) continue;
     ctx.moveTo(X(a), Y(a));
     ctx.lineTo(X(b), Y(b));
   }
@@ -585,6 +631,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
   ctx.globalAlpha = 1;
   if (center >= 0) {
     ctx.lineWidth = 1.5;
+    ctx.globalAlpha = Math.min(1, 12 / Math.sqrt(neighbors[center]!.length || 1));
     ctx.strokeStyle = p.ink2;
     ctx.beginPath();
     for (const b of neighbors[center]!) {
@@ -592,6 +639,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
       ctx.lineTo(X(b), Y(b));
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   // Knoten in drei Durchgängen (je Stil ein Pfad): Zeilen als Punkte, Seiten als Ringe, oberste Ebene gefüllt.
@@ -600,7 +648,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       if (!want(graph.nodes[i]!) || (only && !only(i)) || !visible(i)) continue;
-      const r = radius[i]! * scale;
+      const r = dot(i);
       ctx.moveTo(X(i) + r, Y(i));
       ctx.arc(X(i), Y(i), r, 0, Math.PI * 2);
     }
@@ -611,7 +659,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
   const isRing = (x: GraphNode) => x.kind !== "row" && !x.top;
   const isTop = (x: GraphNode) => x.kind !== "row" && x.top;
   const rows = () => { ctx.fillStyle = p.muted; ctx.fill(); };
-  const rings = () => { ctx.fillStyle = p.bg; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = p.muted; ctx.stroke(); };
+  const rings = () => { ctx.fillStyle = p.bg; ctx.fill(); ctx.lineWidth = Math.min(1.4, scale * 2); ctx.strokeStyle = p.muted; ctx.stroke(); };
   const tops = () => { ctx.fillStyle = p.ink; ctx.fill(); };
   if (dim) {
     const off = (i: number) => !lit!.has(i), on = (i: number) => lit!.has(i);
@@ -624,7 +672,7 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
   // Gewählter Knoten und Knoten unter dem Zeiger: kräftiger Ring in Tinte
   for (const i of new Set([sel, hover])) {
     if (i < 0 || i >= n) continue;
-    const r = radius[i]! * scale + 3;
+    const r = dot(i) + 3;
     ctx.beginPath();
     ctx.arc(X(i), Y(i), r, 0, Math.PI * 2);
     ctx.lineWidth = 2;
@@ -632,33 +680,54 @@ function draw(ctx: CanvasRenderingContext2D, s: Scene, v: View, size: { w: numbe
     ctx.stroke();
   }
 
-  // Beschriftungen: hervorgehobene immer; sonst die größten Naben, beim Hineinzoomen alle sichtbaren (gedeckelt).
-  const labels: number[] = [];
-  if (lit) for (const i of lit) { if (i >= 0 && i < n && visible(i, 0)) labels.push(i); if (labels.length >= MAX_LABELS) break; }
-  else {
-    const all = v.k >= 1.15;
-    const cap = all ? MAX_LABELS : Math.min(n, n > 400 ? 14 : 40);
-    for (const i of s.byDegree) {
-      if (labels.length >= cap) break;
-      if (!all && neighbors[i]!.length === 0 && n > 60) break;
-      if (visible(i, 0)) labels.push(i);
-    }
+  // Reserve a box before painting each label. Search and keyboard selection
+  // take precedence over hub labels. Never draw text on top of other text.
+  const used: Box[] = [], obstacles: Box[] = [];
+  // Keep the text clear of the most prominent nodes, including all hubs
+  // on compact graphs. Bound the candidate work for large ungrouped views.
+  for (const i of s.byDegree) {
+    if (obstacles.length >= 250) break;
+    if (!visible(i, 0)) continue;
+    const r = dot(i) + 1;
+    obstacles.push({ x: X(i) - r, y: Y(i) - r, w: 2 * r, h: 2 * r });
   }
-  if (sel >= 0 && !labels.includes(sel)) labels.push(sel);
+  const cap = Math.min(MAX_LABELS, Math.max(4, Math.floor(w * h / 10000)));
+  const detail = v.k >= 1.15;
   ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.lineJoin = "round";
-  for (const i of labels) {
+  ctx.textBaseline = "middle";
+  const label = (i: number) => {
+    if (i < 0 || i >= n || !visible(i, 0)) return;
     const node = graph.nodes[i]!;
-    const strong = i === center || i === sel || (node.top && node.kind !== "row");
+    const count = s.counts.get(node.id);
+    const strong = i === center || i === sel || !!count || (node.top && node.kind !== "row");
     ctx.font = strong ? p.fontStrong : p.font;
-    const text = node.title.length > 34 ? node.title.slice(0, 33) + "…" : node.title;
-    const x = X(i), y = Y(i) + radius[i]! * scale + 5;
-    // Halo in der Flächenfarbe, damit die Schrift über Kanten lesbar bleibt
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = p.surface;
-    ctx.strokeText(text, x, y);
-    ctx.fillStyle = strong ? p.ink : p.muted;
-    ctx.fillText(text, x, y);
+    const suffix = count ? "  +" + count.toLocaleString("en-US") : "";
+    const letters = Array.from(node.title || "Untitled");
+    const max = Math.min(w - 20, p.labelSize * (strong ? 18 : 14));
+    if (max <= 0) return;
+    let length = Math.min(34, letters.length);
+    const title = () => letters.slice(0, length).join("") + (length < letters.length ? "…" : "") + suffix;
+    while (length > 1 && ctx.measureText(title()).width > max) length = Math.max(1, length - 3);
+    const text = title();
+    const width = ctx.measureText(text).width + 12;
+    const box = placeLabel(used, w, h, X(i), Y(i), dot(i) + 4, width, p.labelSize + 8, obstacles)
+      ?? (i === center || i === sel ? placeLabel(used, w, h, X(i), Y(i), dot(i) + 4, width, p.labelSize + 8) : undefined);
+    if (!box) return;
+    ctx.fillStyle = p.surface;
+    ctx.beginPath();
+    ctx.roundRect(box.x, box.y, box.w, box.h, 5);
+    ctx.fill();
+    ctx.fillStyle = strong ? p.ink : p.ink2;
+    ctx.fillText(text, box.x + box.w / 2, box.y + box.h / 2);
+  };
+  label(center);
+  if (sel !== center) label(sel);
+  let tried = 0;
+  for (const i of lit ?? s.byDegree) {
+    if (used.length >= cap || tried >= MAX_LABELS) break;
+    if (i === center || i === sel || i < 0 || !visible(i, 0)) continue;
+    if (!lit && !detail && n > 60 && neighbors[i]!.length === 0 && !s.counts.has(graph.nodes[i]!.id)) break;
+    tried++;
+    label(i);
   }
 }

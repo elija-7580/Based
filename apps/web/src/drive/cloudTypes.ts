@@ -9,6 +9,7 @@ export interface CloudEntry {
   folder: boolean;
   size?: number;
   mime?: string;
+  modifiedTime?: string;
   url?: string;
 }
 export interface CloudList { entries: CloudEntry[]; more?: string; truncated?: boolean }
@@ -36,14 +37,14 @@ const workspace: Record<string, { type: string; mime: string; suffix: string }> 
   "application/vnd.google-apps.drawing": { type: "drawings", mime: "application/pdf", suffix: ".pdf" },
 };
 
-export function googleFile(file: { id: string; name: string; mimeType?: string; size?: string }): CloudEntry {
+export function googleFile(file: { id: string; name: string; mimeType?: string; size?: string; modifiedTime?: string }): CloudEntry {
   const id = googleID(file.id);
   const type = file.mimeType ?? "";
   const app = Object.hasOwn(workspace, type) ? workspace[type] : undefined;
   const folder = type === "application/vnd.google-apps.folder";
   const url = app ? "https://docs.google.com/" + app.type + "/d/" + id + "/edit" :
     folder ? "https://drive.google.com/drive/folders/" + id : "https://drive.google.com/file/d/" + id + "/view";
-  return { id, name: file.name, folder, mime: type, url, size: file.size ? Number(file.size) : undefined };
+  return { id, name: file.name, folder, mime: type, url, modifiedTime: file.modifiedTime, size: file.size ? Number(file.size) : undefined };
 }
 
 export function googleDownload(entry: CloudEntry) {

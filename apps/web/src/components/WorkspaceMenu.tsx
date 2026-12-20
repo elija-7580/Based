@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { BasedMenu } from "@based/ui/astryx";
 import { routeToHash, type Route } from "../shell/router.js";
 
-export function WorkspaceMenu({ name, title, route, navigate }: {
-  name: string; title: ReactNode; route: Route; navigate: (route: Route) => void;
+export function WorkspaceMenu({ name, route, navigate }: {
+  name: string; route: Route; navigate: (route: Route) => void;
 }) {
   const from = useRef<string | undefined>(undefined);
   const host = useRef<HTMLSpanElement>(null);
@@ -21,9 +21,10 @@ export function WorkspaceMenu({ name, title, route, navigate }: {
     if (back) host.current?.querySelector("button")?.focus({ preventScroll: true });
   }, [route]);
   return <span ref={host} className="based-menu-host">
-    <BasedMenu label={"Workspace menu, " + name} title={title} variant="ghost"
+    <BasedMenu label={"Workspace menu, " + name} title={<span className="t-label">Workspace</span>} variant="ghost"
       items={[
         { label: "Add a device", onSelect: () => open("pair") },
+        { label: "Workspace settings", description: name, onSelect: () => open("workspace") },
         { label: "Settings", onSelect: () => open() },
       ]} />
   </span>;

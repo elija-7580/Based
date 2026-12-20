@@ -127,15 +127,18 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     done.add(i.account!);
     const state = parts.map((p) => p.state).sort((a, b) => worst[a] - worst[b])[0]!;
     const services = parts.map((p) => (p.icon === "calendar" ? "Calendar" : "Mail"));
-    const removes = parts.flatMap((p) => p.actions.filter((a) => a.danger));
+    // Confirmation is also used to opt in to contact sync. Never run that action during removal.
+    const removes = parts.flatMap((p) => p.actions.filter((a) => a.danger && a.id.startsWith("remove")));
+    const offerID = parts.find(p => p.offerID)?.offerID;
     const edit = parts.find((p) => p.Edit)?.Edit;
-    const text = parts.filter((p) => p.state === state && p.stateText).map((p) => p.stateText!);
+    const text = parts.filter((p) => (p.state === state || p.actions.some(a => a.id.startsWith("contacts-"))) && p.stateText).map((p) => p.stateText!);
     out.push({
+      ...(offerID ? { offerID } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
       detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
       ...(text.length ? { stateText: text.join(" · ") } : {}),
       actions: [
-        ...parts.flatMap((p) => p.actions.filter((a) => !a.danger)),
+        ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
         ...(removes.length ? [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password for mail and calendar. Nothing changes in the account itself.", run: async () => { for (const a of removes) await a.run(); } }] : []),
       ],
       ...(edit ? { Edit: edit } : {}),

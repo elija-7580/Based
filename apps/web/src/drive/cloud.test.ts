@@ -2,12 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
 import { davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin } from "./cloudTypes.js";
 import { driveRouteFromHash, driveRouteToHash } from "./route.js";
 import type { StoreClient } from "../worker/client.js";
 import { cloudStorageTools } from "./cloudTools.js";
+
+import { allowGoogleMcp, googleAccess, setGoogleAccess } from "./googleAccess.js";
+import { prompts } from "../shell/prompts.js";
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 
 const mock = vi.hoisted(() => ({
   request: vi.fn(),
@@ -80,5 +84,108 @@ describe("cloud storage", () => {
     expect((await tools!.call("cloud_drive_list", { source: "google" })).isError).toBe(true);
     mock.drive.mockReturnValueOnce(undefined);
     expect(cloudStorageTools(client, { project: { status: "active", v: 1, createdAt: 1 } }, true)).toBeUndefined();
+  });
+});
+
+describe("Google Drive agent access", () => {
+  const folders = [{ id: "project", name: "Project" }];
+  const scope = { chat: true };
+  const source = "google";
+  const folderInfo = () => Response.json({ id: "project", trashed: false, mimeType: "application/vnd.google-apps.folder" });
+  const listing = () => Response.json({ files: [{ id: "ticket", name: "Ticket.txt", mimeType: "text/plain", modifiedTime: "2026-09-01T09:00:00Z" }] });
+  beforeEach(() => {
+    vi.stubGlobal("File", NodeFile);
+    vi.stubGlobal("Blob", NodeBlob);
+    mock.request.mockReset();
+    localStorage.clear();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+  it("searches Google names and indexed content, quotes search terms and rejects malformed dates", async () => {
+    const tools = cloudStorageTools(client, scope)!;
+    const query = "O'Neil\\design";
+    const modified_after = "2026-08-25T13:00:00Z";
+    mock.request.mockResolvedValueOnce(listing());
+    const result = await tools.call("cloud_drive_list", { source, query, modified_after });
+    expect(result.isError).toBe(false);
+    expect(result.text).toContain("2026-09-01T09:00:00Z");
+    const q = new URL(mock.request.mock.calls[0]![0]).searchParams.get("q");
+    expect(q).toContain("fullText contains 'O\\'Neil\\\\design'");
+    expect(q).toContain("modifiedTime > '2026-08-25T13:00:00.000Z'");
+    expect(q).not.toContain("in parents");
+    expect((await tools.call("cloud_drive_list", { source, modified_after: "invalid" })).isError).toBe(true);
+    expect(mock.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists only chosen roots, verifies ancestry before reading, and denies a moved file", async () => {
+    setGoogleAccess("google-1", { mode: "read", folders });
+    const tools = cloudStorageTools(client, scope)!;
+    const roots = await tools.call("cloud_drive_list", { source });
+    expect(roots.text).toContain("Project");
+    expect((await tools.call("cloud_drive_list", { source, folder: "elsewhere" })).isError).toBe(true);
+    expect(mock.request).not.toHaveBeenCalled();
+    mock.request.mockResolvedValueOnce(folderInfo()).mockResolvedValueOnce(listing()).mockResolvedValueOnce(folderInfo());
+    expect((await tools.call("cloud_drive_list", { source, folder: "project", query: "ticket" })).text).toContain("Ticket.txt");
+    expect(new URL(mock.request.mock.calls[1]![0]).searchParams.get("q")).toContain("'project' in parents");
+    mock.request.mockResolvedValueOnce(Response.json({ id: "ticket", trashed: false, parents: ["private"] }))
+      .mockResolvedValueOnce(Response.json({ id: "private", trashed: false }));
+    expect((await tools.call("cloud_drive_read_text", { source, id: "ticket" })).isError).toBe(true);
+    expect(mock.request).toHaveBeenCalledTimes(5);
+    expect(mock.request.mock.calls.some(([url]) => url.includes("alt=media"))).toBe(false);
+    setGoogleAccess("google-1", { mode: "read", folders: [] });
+    expect((await tools.call("cloud_drive_list", { source })).isError).toBe(true);
+    expect(cloudStorageTools(client, scope)).toBeUndefined();
+  });
+
+  it("allows an explicit new text file only after confirmation and rechecks access", async () => {
+    setGoogleAccess("google-1", { mode: "edit", folders });
+    const tools = cloudStorageTools(client, scope)!;
+    expect(allowGoogleMcp("google-1")).toBe(false);
+    await tools.call("cloud_drive_list", { source });
+    const create = () => tools.call("cloud_drive_create_text", { source, folder: "project", name: "Summary.md", text: "Hello" });
+    mock.request.mockResolvedValueOnce(folderInfo()).mockResolvedValueOnce(folderInfo()).mockResolvedValueOnce(Response.json({ id: "new", name: "Summary.md" }));
+    const action = create();
+    await vi.waitFor(() => expect(prompts.current()?.text).toContain("Summary.md"));
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    prompts.settle(prompts.current()!.id, true);
+    expect((await action).text).toContain("Summary.md");
+    expect(mock.request.mock.calls.at(-1)?.[1].method).toBe("POST");
+    mock.request.mockResolvedValueOnce(folderInfo());
+    const cancelled = create();
+    await vi.waitFor(() => expect(prompts.current()).toBeTruthy());
+    setGoogleAccess("google-1", { mode: "off", folders });
+    prompts.settle(prompts.current()!.id, true);
+    expect((await cancelled).isError).toBe(true);
+    expect(mock.request.mock.calls.filter(([, opts]) => opts.method === "POST")).toHaveLength(1);
+  });
+
+  it("denies invalid permissions, account switches and withdrawals while awaiting results", async () => {
+    setGoogleAccess("google-1", { mode: "edit", folders: null });
+    expect(allowGoogleMcp("google-1")).toBe(true);
+    const tools = cloudStorageTools(client, scope)!;
+    mock.drive.mockReturnValueOnce({ id: "different" });
+    expect((await tools.call("cloud_drive_list", { source })).isError).toBe(true);
+    mock.request.mockImplementationOnce(() => {
+      localStorage.setItem("based.drive.google.access.v1.google-1", "invalid");
+      return listing();
+    });
+    const result = await tools.call("cloud_drive_list", { source });
+    expect(result.isError).toBe(true);
+    expect(result.text).not.toContain("Ticket.txt");
+    expect(googleAccess("google-1").mode).toBe("off");
+    expect(allowGoogleMcp("google-1")).toBe(false);
+  });
+
+  it("continues reading long text at Unicode boundaries", async () => {
+    const tools = cloudStorageTools(client, scope)!;
+    mock.request.mockResolvedValueOnce(listing());
+    await tools.call("cloud_drive_list", { source });
+    const body = "x".repeat(23999) + "📚end";
+    const result = { headers: new Headers(), ok: true, blob: async () => new NodeBlob([body]) };
+    mock.request.mockResolvedValue(result);
+    const first = await tools.call("cloud_drive_read_text", { source, id: "ticket" });
+    expect(JSON.parse(first.text)).toMatchObject({ nextPage: 1, nextOffset: 23999 });
+    const last = await tools.call("cloud_drive_read_text", { source, id: "ticket", page: 1, offset: 23999 });
+    expect(JSON.parse(last.text)).toMatchObject({ truncated: false, text: "📚end" });
   });
 });

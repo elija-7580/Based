@@ -1,30 +1,33 @@
 /* Graph auf echten Daten (screens/Graph.tsx): Canvas-Fläche links, Optionen rechts. Nur Tokens. */
-.gx { display: flex; flex: 1; min-height: 0; height: 100%; }
-.gx-stage { flex: 1 1 0; min-width: 0; position: relative; background: var(--surface-soft); display: flex; }
+.gx { display: flex; flex: 1; min-width: 0; min-height: 0; height: 100%; }
+.gx-stage { flex: 1 1 0; min-width: 0; min-height: 0; position: relative; background: var(--surface-soft); display: flex; flex-direction: column; }
 .gx-canvas { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .gx-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .gx-canvas canvas:active { cursor: grabbing; }
 .gx-canvas canvas.pointing { cursor: pointer; }
-.gx-title { position: absolute; left: var(--space-5); top: var(--space-4); display: flex; flex-wrap: wrap; column-gap: var(--space-3); row-gap: var(--space-2); align-items: baseline; z-index: 1; pointer-events: none; max-width: calc(100% - var(--space-8)); }
-.gx-title .gx-switch { flex-basis: 100%; display: flex; pointer-events: auto; }
+.gx-title { padding: var(--space-3) var(--space-4) var(--space-2); display: flex; flex-wrap: wrap; column-gap: var(--space-3); row-gap: var(--space-2); align-items: baseline; flex: none; min-width: 0; }
+.gx-title h1, .gx-side h2, .gx-grouped { margin: 0; }
+.gx-title .gx-switch { margin-left: auto; display: flex; max-width: 100%; overflow: auto; }
 .gx-title .t-meta { color: var(--muted); font-variant-numeric: tabular-nums; }
 .gx-zoom {
-  position: absolute; right: var(--space-4); bottom: var(--space-4); z-index: 1; display: flex; gap: var(--space-1); align-items: center;
-  background: var(--bg); border-radius: var(--radius-pill); box-shadow: var(--shadow-float); padding: var(--space-1);
+  order: 1; align-self: flex-end; flex: none; max-width: 100%; overflow: auto; margin: var(--space-2) var(--space-3) var(--space-3) 0; display: flex; gap: var(--space-1); align-items: center;
+  padding: var(--space-1);
 }
 .gx-minus { display: block; width: var(--space-3); height: var(--icon-stroke); border-radius: var(--radius-pill); background: currentColor; }
 .gx-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); }
 
-.gx-side { flex: none; width: calc(var(--sidebar-width) + var(--space-8) + var(--space-5)); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); border-left: 1px solid var(--line); overflow-y: auto; }
-.gx-block { display: flex; flex-direction: column; gap: var(--space-3); }
+.gx-side { flex: none; width: min(40%, 19rem); box-sizing: border-box; min-width: 0; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); border-left: 1px solid var(--line); overflow-y: auto; }
+.gx-block { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.gx-side .based-picker, .gx-side .based-picker button { max-width: 100%; }
+.gx-side .based-picker button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gx-name { margin: 0; overflow-wrap: anywhere; }
-.gx-facts { display: grid; grid-template-columns: var(--space-8) 1fr; gap: var(--space-1) var(--space-3); }
+.gx-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); overflow-wrap: anywhere; gap: var(--space-1) var(--space-3); }
 .gx-facts > span:nth-child(odd) { color: var(--muted); }
 .gx-facts > span:nth-child(even) { color: var(--ink); }
 .gx-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .gx-focus { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-3); }
 .gx-results { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; gap: 1px; background: var(--surface-raised); border-radius: var(--radius-lg); }
-.gx-result { width: 100%; display: flex; align-items: baseline; gap: var(--space-2); justify-content: space-between; min-height: var(--space-6); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
+.gx-result { width: 100%; display: flex; align-items: baseline; gap: var(--space-2); justify-content: space-between; min-height: var(--control-md); font-size: var(--type-ui-size); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
 .gx-result:hover, .gx-result.active { background: var(--bg); box-shadow: var(--shadow-panel); }
 .gx-result-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-meta-weight); }
 .gx-result .t-desc, .gx-more { color: var(--muted); flex: none; }
@@ -41,12 +44,17 @@
 .main:has(.panel > .gx), .main:has(.panel > .lib) { height: 100vh; height: 100dvh; }
 .main:has(.panel > .gx) .panel, .main:has(.panel > .lib) .panel { min-height: 0; }
 
-@media (max-width: 900px) {
+.panel:has(> .gx) { container: graph-pane / inline-size; }
+@container graph-pane (max-width: 46rem) {
   .gx { flex-direction: column; }
-  .gx-side { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 45%; }
+  .gx-side { width: auto; border-left: 0; max-height: 35%; padding: var(--space-3); gap: var(--space-3); }
+  .gx-title { padding: var(--space-2) var(--space-3); }
+  .gx-zoom { margin-block: 0 var(--space-1); }
+}
+@container graph-pane (max-width: 32rem) {
+  .gx-title .gx-switch { flex-basis: 100%; margin-left: 0; }
 }
 .gx-side, .gx-side h2, .gx-title h1 { color: var(--ink); }
 .gx-result { color: var(--ink); }
-/* BSD-281: Reiter Pages/Graph oben links (der Titelbereich lässt sonst Klicks zur Fläche durch) */
 /* BSD-238 Teil 3: Fläche per Tastatur bedienbar – sichtbarer Fokusrahmen */
 .gx-canvas canvas:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

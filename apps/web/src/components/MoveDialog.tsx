@@ -149,11 +149,11 @@ export function pickablePages(outline: Outline, titles: ReadonlyMap<string, stri
  * Titel und Pfad, tolerant (Wortanfänge, Abkürzungen, ein Tippfehler); höchstens 40 Treffer auf einmal.
  */
 export const PagePickerDialog = guarded("PagePickerDialog", PagePickerDialogContent);
-function PagePickerDialogContent({ state, title, onPick, onClose }: { state: ShellState; title: string; onPick: (page: PickedPage) => void; onClose: () => void }) {
+function PagePickerDialogContent({ state, title, pagesOnly, onPick, onClose }: { state: ShellState; pagesOnly?: boolean; title: string; onPick: (page: PickedPage) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   useReturnFocus();
   const outline = state.outline;
-  const index = useMemo(() => createFuzzyIndex(outline ? pickablePages(outline, state.titles) : [], (p) => ({ label: p.label, terms: [p.path] })), [outline, state.titles]);
+  const index = useMemo(() => createFuzzyIndex(outline ? pickablePages(outline, state.titles).filter(p => !pagesOnly || p.kind === "page") : [], (p) => ({ label: p.label, terms: [p.path] })), [outline, state.titles, pagesOnly]);
   const hits = useMemo(() => index.search(query, MAX_PAGES + 1), [index, query]);
   const shown = hits.slice(0, MAX_PAGES);
   return (

@@ -32,7 +32,15 @@ import { ProjectFlow } from "../home/ProjectFlow.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
-import { agendaWindow } from "../home/agendaWindow.js";
+
+import { BasedDialog, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
+import { derivedID } from "@based/core";
+import type { CalendarEvent } from "@based/brain/calendar";
+import { EventDialog } from "../calendar/EventDialog.js";
+import { hiddenCalendarIDs } from "../shell/storage.js";
+import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
+import { DaySchedule, WorkProgress } from "../home/WorkSummary.js";
+import { workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { HomeList } from "../home/HomeList.js";
@@ -42,6 +50,7 @@ import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
 import "../home/command.css";
 import "../home/today.css";
+import "../home/overview.css";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
 import { PageTile } from "../components/PageTile.js";
@@ -86,6 +95,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return () => media.removeEventListener("change", notify);
   }, [media]), () => media.matches);
   const replies = useHomeMail(client, state.ready, phone);
+  const prefs = useLayoutOptions();
+  const [customizing, customize] = useState(false);
+  const [event, editEvent] = useState<CalendarEvent>();
+  const [eventsOnly, showEvents] = useState(false);
+  const view = eventsOnly && prefs.calendar ? "events" : prefs.view;
   const [capture, setCapture] = useState(false);
   const canCapture = !phone && commandVisible("notifications") && state.ready && state.status.state !== "readonly";
   const [snoozed, updateSnoozed] = useState(readSnoozed);
@@ -130,6 +144,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
+    const refresh = () => setDueRev(n => n + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  useEffect(() => {
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
@@ -139,13 +158,17 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       setOpenTasks(o);
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, hour, state.titles, state.outline, dueRev]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
   const calendar = calendarStore();
   const cal = useSyncExternalStore(calendar.subscribe, calendar.getState);
   useEffect(() => { void calendar.refresh(); }, [calendar, minute]);
+
+  const excluded = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
+  const events = useMemo(() => cal.loaded && prefs.calendar
+    ? cal.events.filter(e => !e.calendarID || !excluded.includes(derivedID("visible-calendar", e.calendarID))) : [], [cal.loaded, cal.events, excluded, prefs.calendar]);
 
   const composer = useMemo(() => (snap ? composerTask(snap.tasks, snap.runs, now, dismissed) : {}), [snap, now, dismissed]);
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
@@ -166,16 +189,16 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, events: cal.loaded ? cal.events : [], inbox, held, hidden }),
-    [now, model, briefDue, openTasks, cal.loaded, cal.events, inbox, held, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, events, inbox, held, hidden }),
+    [now, model, briefDue, openTasks, events, inbox, held, hidden],
   );
 
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
-  const day = focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
+  const day = prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
   const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
     [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
-  const list = useMemo(() => agendaWindow(today, day), [today, day]);
+  const list = useMemo(() => workList(today, view, day), [today, view, day]);
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
   const [, tick] = useState(0);
@@ -496,8 +519,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const agenda = <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
-          onDay={(value) => { setFocusDay(value); setSelectedKey(undefined); }} />;
+  const agenda = prefs.calendar && <HomeAgenda events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
+          onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
@@ -512,8 +535,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
-            {canCapture && <BasedButton label="New idea" keys="Q" onClick={() => setCapture(true)} />}
-            <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />
+            {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="plus" size={18} />} onClick={() => setCapture(true)} />}
+            {prefs.briefing && <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
+            <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={() => { showEvents(false); setFocusDay(undefined); customize(true); }} />
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></>}</span>
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
@@ -525,12 +549,21 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           {!phone && list.items.length === 1 && list.items[0]?.key === MAIL_REVIEW &&
             <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
-        {phone && agenda}
+        {agenda}
+        <div className="work-heading work-views">
+          <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
+            value={view} onChange={v => {
+              showEvents(v === "events");
+              if (v !== "events") updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" });
+              setSelectedKey(undefined); setFocusDay(undefined);
+            }} />
+          <span className="t-meta">{list.items.length}</span>
+        </div>
         {!phone && <h2 className="sr-only">Work list</h2>}
         {loadError}
         {empty && loadError ? null : empty && !phone ? (
           <section className="home-empty" data-testid="home-empty">
-            <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : "No open decisions"}
+            <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
               description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
               secondary={day === undefined && !composerView ? { label: "Connect apps", onClick: () => onNavigate({ name: "connections", setup: "guided" }) } : undefined}
               action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
@@ -551,8 +584,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         )}
-        {!phone && agenda}
-        {!selected ? (
+        {!selected && prefs.notes ? (
               <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
                 <div className="home-notes-row">
                   <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
@@ -581,33 +613,40 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           <HomePreview onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
-          <>
             <section className="home-idle" aria-label="What Based is doing">
-              <ProjectFlow client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
-                onSelect={(key) => { setFocusDay(undefined); setSelectedKey(key); }} writable={state.status.state !== "readonly"} />
-              <p data-testid="home-sentence" className="home-sentence">
+              <ProjectFlow showProjects={prefs.projects} client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
+                onSelect={(key) => { showEvents(false); updateLayout({ view: "all" }); setFocusDay(undefined); setSelectedKey(key); }} writable={state.status.state !== "readonly"} />
+              {prefs.progress && <WorkProgress list={today} />}
+              {prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
                 {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
-              </p>
-              <MorningBrief brief={brief} capped={briefDue.capped} />
+              </p>}
+              {prefs.briefing && <MorningBrief brief={brief} capped={briefDue.capped} />}
+              {prefs.calendar && cal.loaded && <DaySchedule date={day ?? dayStart(now)} events={events} now={now} onEvent={editEvent} />}
 
             </section>
-            <div className="home-dock">
+        )}
+        {(!selected || !phone) && <div className="home-dock">
               <div className="home-cardslot">
                 {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
               </div>
-              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={composerView?.phase === "received" && composerView.waiting === "no model set up" ? undefined : onNavigate} />
+              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate} />
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
 
-            </div>
-          </>
-        )}
+            </div>}
         {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
       </aside>
      </div>
 
+      {customizing && <BasedDialog open title="Customize overview" onClose={() => customize(false)}
+        actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
+        <LayoutOptionsPanel area="overview" />
+      </BasedDialog>}
+      {event && <EventDialog client={client} event={event} calendars={cal.writable}
+        readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
+        onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} />}
       {capture && <CaptureDialog quick client={client} onClose={id => {
         setCapture(false);
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }

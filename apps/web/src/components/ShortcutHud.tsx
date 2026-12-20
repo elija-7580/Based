@@ -1,48 +1,124 @@
-// Kurzanzeige beim langen Halten von ⌘ (Strg): die Tasten, die an der Stelle gelten, an der man gerade ist
-// (Seitenleiste, Text, ausgewählte Blöcke, Datenbank-Tabelle, Menü …), dazu das Wichtigste von überall. Die Stelle
-// ergibt sich aus dem Fokus in dem Moment, in dem die Anzeige erscheint (shell/keymap.ts scopeOf).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { BasedKeys } from "@based/ui/astryx";
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { keyHints } from "../shell/keyHints.js";
-import { chordHint } from "../shell/goKeys.js";
-import { areaOf, hudFor, listSupport, scopeOf } from "../shell/keymap.js";
+import { chordHint, ownsPlainKeys } from "../shell/goKeys.js";
+import { listSupport, scopeOf } from "../shell/keymap.js";
 import { workspaceKeys } from "../shell/jumpKeys.js";
+import { readBindings } from "../shell/createPrefs.js";
+import "./commands.css";
 
-/** Angefangene Tastenfolge → Gruppe im Register (shell/keymap.ts), deren Einträge die Folgetasten zeigen. */
 const CHORD_GROUP: Record<string, string> = { g: "Go to", s: "Split view" };
 
-export function ShortcutHud({ ai }: { ai: boolean }) {
-  const shown = useSyncExternalStore(keyHints.subscribe, keyHints.get);
-  // `shown` ist der Auslöser: die Stelle gilt für den Moment, in dem die Anzeige erscheint
-  const groups = useMemo(() => {
-    if (!shown) return [];
-    const focus = document.activeElement;
-    // The canvas handles its own keys only on the root. Tool buttons, text and slides own theirs.
-    if (focus?.matches(".wb-root:not([data-editing], [data-present], [data-tool=text])")
-        && focus.querySelector('[data-testid="board-tool-pen"]:enabled')) {
-      return hudFor("global", { ai, area: "Whiteboard" });
+type Props = { ai: boolean; commands: readonly { id: string }[] };
+
+function InlineHints({ ai, commands }: Props) {
+  const focus = document.activeElement;
+  const scope = scopeOf(focus);
+  const plain = !ownsPlainKeys(focus);
+  const registry = new Map(workspaceKeys(ai).map(entry => [entry.id, entry.keys]));
+  const results: ReactNode[] = [];
+  const active = document.querySelector(".panel[data-active], .panel:not([data-pane])");
+  const modal = document.querySelector("dialog[open], [role=dialog][aria-modal=true]");
+  // Insert into controls, never the editable DOM. Position the one active editing hint
+  // against its row. These portals move with their controls when the user scrolls.
+  function add(target: Element | null | undefined, id: string, choice?: number) {
+    const keys = choice === undefined ? registry.get(id) : registry.get(id)?.split(" / ")[choice];
+    if (!target || !keys || target.matches(":disabled, [aria-disabled=true]") || target.closest("[inert], [hidden], [aria-hidden=true]")) return;
+    if (modal && !modal.contains(target)) return;
+    const host = target.matches("input, textarea, [contenteditable=true]") ? target.parentElement : target;
+    if (!host || host.closest("[contenteditable=true]") || !host.getClientRects().length) return;
+    const row = id.startsWith("list.") || target.matches(".bx2-block, [data-editable-id], [role=gridcell], [role=treeitem], #home-ask, [data-testid=block-editor], [role=grid]");
+    results.push(createPortal(<span className="command-hint" data-key-target={id} data-row={row || undefined} aria-hidden="true">
+      <BasedKeys keys={keys} />
+    </span>, host, String(results.length)));
+  }
+
+  if (!modal) {
+    const direct = readBindings(commands).direct;
+    const navKeys: Record<string, string> = { search: "quickFind", create: direct ? "go.create" : "palette", settings: "settings", chat: "chat" };
+    for (const button of document.querySelectorAll<HTMLElement>("nav.sidebar [data-nav-id]")) {
+      const id = button.dataset.navId!;
+      let key = navKeys[id] ?? "go." + id;
+      if (id === "home" && !plain) key = "home";
+      if (key.startsWith("go.") && !plain) continue;
+      if (key === "quickFind" && scope === "editor" && !document.getSelection()?.isCollapsed) continue;
+      add(button, key);
     }
-    return hudFor(scopeOf(focus), { ai, list: listSupport(focus), area: areaOf(focus) ?? areaOf(document.querySelector("main .panel[data-active], main .panel:not([data-pane])")) });
-  }, [shown, ai]);
-  // Nach „g“ oder „s“ (shell/goKeys.ts): dieselbe Anzeige, nur mit den Tasten, die jetzt folgen können.
+    for (const button of document.querySelectorAll("[data-testid=sidebar-hide], [data-testid=sidebar-show]")) add(button, "toggleSidebar");
+    add(document.querySelector("[data-testid=workspace-chat]"), "chat");
+    if (plain) {
+      add(document.querySelector("[data-testid=sidebar-meetings]"), "go.meetings");
+      add(document.querySelector("[data-testid=sidebar-people]"), "go.customers");
+      add(document.querySelector("[data-testid=sidebar-drive]"), "go.drive");
+      add(active?.querySelector("#home-ask"), "home.ask");
+      add(active?.querySelector(".drive-search input"), "drive.find");
+      add(active?.querySelector(".mail-search input"), "mail.search");
+      add(active?.querySelector(".mail-head button[data-variant=primary]"), "mail.compose");
+      const list = focus?.closest("[data-list-keys]") ?? active?.querySelector(".home-list");
+      if (list && listSupport(list)?.has("open")) {
+        const selected = list.querySelector('[aria-selected=true], [data-cursor], .lib-title:focus');
+        if (selected) add(selected, "list.open");
+      }
+      const calendar = active?.querySelector(".cal-planner");
+      if (calendar) {
+        add(calendar.querySelector('button[aria-label^="Previous "]'), "calendar.week", 0);
+        add(calendar.querySelector('button[aria-label^="Next "]'), "calendar.week", 1);
+        add(calendar.querySelector('button[aria-label="Search events"]'), "calendar.find");
+        for (const button of calendar.querySelectorAll(".cal-toolbar button")) {
+          if (button.textContent?.startsWith("Today")) add(button, "calendar.today");
+          if (button.textContent?.startsWith("New event")) add(button, "calendar.new");
+        }
+      }
+    }
+    const note = active?.querySelector(".home-notes-row");
+    add(note?.querySelector("button"), direct === "page" ? "palette" : "newPage");
+    add(note?.querySelector(".home-search button"), "quickFind");
+    add(active?.querySelector('.topbar button[aria-label="Back"]'), "back");
+    add(active?.querySelector('.topbar button[aria-label="Forward"]'), "forward");
+    if (scope === "graph") {
+      const zoom = active?.querySelector(".gx-zoom");
+      add(zoom?.querySelector('[aria-label="Zoom in"]'), "graph.zoom", 0);
+      add(zoom?.querySelector('[aria-label="Zoom out"]'), "graph.zoom", 1);
+      add([...zoom?.querySelectorAll("button") ?? []].find(b => b.textContent?.startsWith("Fit")), "graph.fit");
+    }
+    if (focus?.matches(".wb-root:not([data-editing], [data-present], [data-tool=text])")) {
+      for (const button of focus.querySelectorAll<HTMLElement>('[data-testid^="board-tool-"]')) {
+        add(button, "whiteboard." + button.dataset.testid?.slice("board-tool-".length));
+      }
+    }
+  }
+  if (focus?.matches("[data-editable-id]")) add(focus, "editor.slash");
+  else if (scope === "blocks") add(focus?.querySelector(".bx2-block[data-selected]") ?? focus, "blocks.edit");
+  else if (scope === "sidebar" && focus?.matches("[role=treeitem]")) add(focus, "sidebar.menu");
+  else if (scope === "database" && focus?.matches("[role=grid], [role=gridcell]")) {
+    const selected = focus.getAttribute("aria-activedescendant");
+    add((selected && document.getElementById(selected)) || focus.querySelector('[role=gridcell][aria-selected=true]') || focus, "db.edit");
+  }
+  return <>{results}</>;
+}
+
+export function ShortcutHud(props: Props) {
+  const shown = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   const chord = useSyncExternalStore(chordHint.subscribe, chordHint.get);
-  const chordGroup = chord ? CHORD_GROUP[chord] : undefined;
-  const follow = useMemo(() => (chordGroup ? [{ title: chordGroup, entries: workspaceKeys(ai).filter((e) => e.group === chordGroup && e.keys.toLowerCase().startsWith(`${chord} `)) }] : []), [chord, chordGroup, ai]);
-  const list = shown ? groups : follow;
-  if (!list.length) return null;
+  if (shown) return <InlineHints {...props} />;
+  const group = chord && CHORD_GROUP[chord];
+  if (!group) return null;
+  // Keep the second-key chooser for an already started G or S sequence.
+  const follow = workspaceKeys(props.ai).filter(e => e.group === group && e.keys.toLowerCase().startsWith(`${chord} `));
   return (
-    <div className="keys-hud" data-jumps={!shown && chord === "g" ? "" : undefined} aria-hidden="true" data-testid={shown ? "shortcut-hud" : "chord-hud"}>
-      {list.map((g) => (
-        <div key={g.title} className="keys-hud-group">
-          <div className="keys-group-title t-meta">{g.title}</div>
-          {g.entries.map((e) => (
-            <div key={e.id} className="keys-row">
-              <span className="keys-label">{e.label}</span>
-              <BasedKeys keys={e.keys} />
-            </div>
-          ))}
-        </div>
-      ))}
+    <div className="keys-hud" data-jumps={chord === "g" ? "" : undefined} aria-hidden="true" data-testid="chord-hud">
+      <div className="keys-hud-group">
+        <div className="keys-group-title t-meta">{group}</div>
+        {follow.map(e => (
+          <div key={e.id} className="keys-row">
+            <span className="keys-label">{e.label}</span>
+            <BasedKeys keys={e.keys} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -27,9 +27,11 @@
 .conn-menu { flex: none; display: inline-flex; }
 /* Zustand und Bedienung bleiben zusammen und rechts, auch wenn sie im schmalen Fenster unter den Namen rutschen. */
 .conn-side { display: inline-flex; align-items: center; gap: var(--space-3); margin-left: auto; }
-.conn-form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.conn-form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; min-height: 0; }
+.conn-fields { min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1); }
+.conn-fields > * { flex: none; }
 .conn-form p { margin: 0; }
-.conn-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.conn-form-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 @media (prefers-reduced-motion: reduce) { .conn-state[data-state="connecting"]::before { animation: none; } }
 /* Tastatur: die gewählte Zeile ist eine Fläche (selected), kein Rahmen – der Fokusrahmen bleibt dem Element mit Fokus. */
 .conn-row[aria-current="true"] { background: var(--selected); }
@@ -47,3 +49,18 @@
 .conn-row:hover { background: var(--selected); }
 .conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }
 .conn-row .conn-how { overflow-wrap: anywhere; }
+
+.conn-provider-menus { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.conn-provider-menus .based-menu-title { display: inline-flex; align-items: center; gap: var(--space-2); }
+.conn-logo { display: inline-flex; line-height: 1; font-size: var(--icon-md); }
+.conn-logo .bx-phosphor { width: 1em; height: 1em; }
+.conn-logo .bx-phosphor-wrap { display: inline-flex; }
+.conn-google-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-5) * 6)), 1fr)); gap: var(--space-2); }
+
+/* Keep the category beside search when there is room, including narrow split panes. */
+@container (max-width: 32rem) {
+  .conn { gap: var(--space-4); }
+  .conn-bar { gap: var(--space-2); }
+  .conn-search { flex-basis: calc(var(--space-8) * 3); }
+  .conn .conn-market-head { margin-top: 0; }
+}

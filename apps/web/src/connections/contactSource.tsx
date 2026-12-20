@@ -116,7 +116,7 @@ function ContactForm({ provider, onDone, onCancel }: {
   );
 }
 
-export function contactsConnectionSource(): ConnectionSource {
+export function contactsConnectionSource(): ConnectionSource & { withSharedContacts(item: ConnectionItem): ConnectionItem } {
   let version = 0, outstanding = 0;
   let accounts: Account[] = [];
   const listeners = new Set<() => void>();
@@ -125,7 +125,7 @@ export function contactsConnectionSource(): ConnectionSource {
     const server = await serverAccess();
     const data = server && await request<{ accounts: Account[] }>(server, sync).catch(() => undefined);
     if (revision !== outstanding) return;
-    accounts = data?.accounts?.filter((a) => a.provider) ?? [];
+    accounts = data?.accounts ?? [];
     version++;
     for (const fn of listeners) fn();
   };
@@ -145,10 +145,26 @@ export function contactsConnectionSource(): ConnectionSource {
       Form: ({ onDone, onCancel }) => <ContactForm provider={provider} onCancel={onCancel}
         onDone={(message) => { void refresh(); onDone(message); }} />,
     })),
-    items: () => accounts.map((a): ConnectionItem => {
+    // The server already exposes the iCloud CalDAV login as a CardDAV source. Link by server ID,
+    // never by an editable display name. No extra app password, no implicit two-way sync.
+    withSharedContacts(item) {
+      if (item.offerID !== "account:icloud") return item;
+      const account = accounts.find(a => !a.provider && "caldav:" + a.id === item.id);
+      if (!account || (!account.enabled && accounts.some(a => a.provider === "icloud" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
+      const path = sync + "/" + encodeURIComponent(account.id);
+      const status = !account.enabled ? "Contacts off" : account.error || "Contacts · " + account.linked + " linked";
+      return { ...item, stateText: item.state === "reconnect" && item.stateText ? item.stateText + " · " + status : status,
+        actions: [...item.actions, account.enabled
+          ? { id: "contacts-pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
+          : { id: "contacts-enable", label: "Enable contact sync for", danger: true,
+              confirm: "Use this calendar login to sync People and iCloud Contacts in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
+              run: () => run(path, "PUT", { enabled: true }) }],
+      };
+    },
+    items: () => accounts.filter(a => a.provider).map((a): ConnectionItem => {
       const path = sync + "/" + encodeURIComponent(a.id);
       return {
-        id: "contacts:" + a.id, group: "accounts", name: a.name, icon: "person",
+        id: "contacts:" + a.id, offerID: "contacts:" + a.provider, group: "accounts", name: a.name, icon: "person",
         detail: [a.user, a.book, a.error || a.linked + " linked"].filter(Boolean).join(" · "),
         state: !a.enabled ? "paused" : a.report?.held ? "paused" : a.error ? "reconnect" : "connected",
         ...(a.enabled && a.report?.held ? { stateText: "Review deletions in People" } : {}),

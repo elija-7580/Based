@@ -115,7 +115,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       </Group>
 
       <TailnetGroup syncing={syncsHere} />
-      <CloudFoldersGroup />
+      <CloudFoldersGroup client={client} />
       <ToolCard
         testID="tool-cli"
         title="Terminal command"

@@ -9,8 +9,9 @@ import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
-import { toggleVoiceNote, VoiceNote, voiceKeys } from "./inbox/VoiceNote.js";
+import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
+import { readBindings } from "./shell/createPrefs.js";
 import { createCommands, NewPalette, type PaletteCommand } from "./components/NewPalette.js";
 import { requestCreate } from "./shell/createIntent.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
@@ -399,6 +400,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
   const [palette, setPalette] = useState(false);
+  const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
   useEffect(() => { if (state.ready) void hybridImport.restore(client); }, [client, state.ready]);
@@ -428,7 +430,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         // Sofort zeichnen, damit das Suchfeld den Fokus hat, bevor die nächste Taste kommt (schnelles Tippen nach ⌘K).
         case "quickFind": flushSync(() => { setPalette(false); setQuickFind((v) => !v); }); break;
         case "voiceNote": if (!e.repeat) toggleVoiceNote(); break;
-        case "palette": setQuickFind(false); setPalette((v) => !v); break;
+        case "palette": if (!e.repeat) newShortcut.current(); break;
         case "newPage": void newPage(); break;
         // BSD-421: ⌘, in den Einstellungen geht zurück, wo man war
         case "settings":
@@ -483,10 +485,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     };
   }, [history, newPage, setAppearance, navigate, client]);
 
-  // BSD-256: feste Reihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
+  // BSD-256: Standardreihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
   const commands: PaletteCommand[] = [
-    { id: "page", title: "New page", hint: "⌥⌘N", icon: "page", keywords: "document note", run: () => void newPage() },
-    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "⌘J", icon: "chat", keywords: "ai agent ask", run: () => history.navigate({ name: "chat" }) } satisfies PaletteCommand] : []),
+    { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
+    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => history.navigate({ name: "chat" }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
@@ -496,13 +498,23 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
-    ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", hint: voiceKeys(), run: toggleVoiceNote } satisfies PaletteCommand] : []),
+    ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", hint: "Mod+Alt+Shift+M", run: toggleVoiceNote } satisfies PaletteCommand] : []),
     // Aufgaben-Tracker: fertige Datenbank mit Status, Priorität, Fälligkeit, Projekt (nach den festen Ziffern 1–5; nicht
     // auf beta, dort bleibt die Liste, wie sie ist). Heißt „project tracker“, damit „tasks“ + Enter die Vorlage Tasks trifft.
     ...(CHANNEL !== "beta" ? [{ id: "task-tracker", title: "New project tracker", icon: "database", keywords: "priorities kanban roadmap todo", run: () => void newTaskTracker() } satisfies PaletteCommand] : []),
     // BSD-436: Startvorlagen auch später (wie im Willkommensbildschirm), oben unter Private
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];
+
+  // The sidebar and C always open the palette, including after assigning a direct action.
+  newShortcut.current = () => {
+    if (!palette && !quickFind && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) {
+      const { direct } = readBindings(commands);
+      const command = direct && commands.find(c => c.id === direct);
+      if (command) { command.run(); return; }
+    }
+    flushSync(() => { setQuickFind(false); setPalette(v => !v); });
+  };
 
   goKeys.current = (a) => {
     if (a.kind === "create") { setQuickFind(false); setPalette(true); }
@@ -580,14 +592,14 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "project") {
     screen = <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "library") {
-    screen = <Library client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
+    screen = <Library client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "graph") {
-    screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
+    screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "meetings" && commandVisible("calls")) {
     // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
     screen = <CallsScreen key="meetings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
-    screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} onNewMeeting={() => void newMeeting()} />;
+    screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {
     screen = <Settings page={route.page} value={appearance} onChange={setAppearance} client={client} state={state} onNavigate={navigate} onClose={() => history.leaveSettings()} />;
   } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
@@ -648,8 +660,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
-      {sheet ? <ShortcutSheet ai={ai} onClose={() => setSheet(false)} /> : null}
-      <ShortcutHud ai={ai} />
+      {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
+      <ShortcutHud ai={ai} commands={commands} />
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <TrashUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}

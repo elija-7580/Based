@@ -135,7 +135,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(preview.getByTestId("approval-details").getByText("markdown", { exact: true })).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 820 });
-  await expect(field(page)).toHaveCount(0);
+  await expect(field(page)).toBeInViewport();
   await preview.getByRole("button", { name: "Details" }).click();
   const detail = page.getByTestId("agent-detail");
   await expect(detail).toBeVisible();
@@ -227,12 +227,12 @@ test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öff
   await page.keyboard.press("ArrowDown");
   await expect(selected).toHaveText(/Pay rent/);
   await expect(list).toHaveAttribute("aria-activedescendant", (await selected.getAttribute("id"))!);
-  // Vorschau rechts: Datenbank, Datum, Inhalt der Zeile; der Composer macht Platz
+  // Vorschau rechts: Datenbank, Datum, Inhalt der Zeile; der Composer bleibt erreichbar
   const preview = page.getByTestId("home-preview");
   await expect(preview.getByRole("heading", { name: "Pay rent" })).toBeVisible();
   await expect(preview).toContainText("Due tasks · due");
   await expect(page.getByTestId("home-preview-page")).toBeVisible();
-  await expect(field(page)).toHaveCount(0);
+  await expect(field(page)).toBeInViewport();
   // ein Rahmen zur Zeit: die gewählte Zeile trägt ihn, die Liste nicht
   expect(await list.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   expect(await selected.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");

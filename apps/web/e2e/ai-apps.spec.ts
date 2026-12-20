@@ -143,14 +143,17 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   await access.getByRole("button", { name: "Cancel" }).click();
 
   if (browserName === "chromium") {
+    await patch(page, MAC);
+    const d = dialog;
     for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      const d = await openDialog(page);
-      await patch(page, MAC);
+      if (await page.locator("html").getAttribute("data-theme") !== theme) await page.keyboard.press("ControlOrMeta+Shift+l");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      // A workspace connected over HTTP opens Server first. Switch explicitly before copying the local, token-free setup.
+      await d.getByTestId("ai-apps-target").getByRole("radio", { name: "This Mac" }).click();
+      await expect(d.getByTestId("ai-apps-local-mcp-value")).toBeVisible();
       await d.getByRole("button", { name: "Copy setup for Claude Desktop" }).click();
       await expect(d.getByTestId("ai-apps-setup-claude-desktop")).toBeVisible();
+      await expect(d.getByTestId("ai-apps-setup-claude-desktop")).not.toContainText(/bd[mop]_/);
       await page.screenshot({ path: `${screens}/web-ai-apps-mac-${theme}.png` });
       await d.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
       await expect(d.getByTestId("ai-apps-tokens")).toBeVisible();

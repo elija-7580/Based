@@ -4,8 +4,9 @@
 // Customers: Datenschicht für Oberfläche (Store-Worker) und Agenten-Werkzeuge (tools/crm-tools.ts).
 // customers.ts: Firmen, Personen, Pipelines. relations.ts: Beziehungen, Verlauf, In Kontakt bleiben, Dubletten.
 // sales.ts: Deals, Prognose, nächste Schritte.
-import type { WorkspaceStore } from "@based/core";
-import { baseRequest, listPipelines, type BaseQuery } from "./customers.js";
+import { canEmbedDatabase } from "../database-target.js";
+import { createLinkedView, trashedRoot, type WorkspaceStore } from "@based/core";
+import { COMPANIES_DB_ID, PEOPLE_DB_ID, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
 import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
 import { privateNote, setPrivateNote } from "./notes.js";
@@ -22,6 +23,9 @@ export * from "./contacts-sync.js";
 
 export type CustomersQuery =
   | BaseQuery
+  /** Öffnet die Originaldatenbank (Block-ID) oder bettet eine eigene Ansicht in eine Seite ein. */
+  | { op: "openDatabase"; databaseID: string }
+  | { op: "embedDatabase"; databaseID: string; pageID: string }
   /** Beziehungen, Verlauf und mögliche Dubletten einer Person oder Firma (Antwort: RecordExtras). */
   | { op: "extras"; id: string }
   | { op: "link"; fromID: string; toID: string; type?: string; note?: string }
@@ -62,6 +66,20 @@ export interface SalesOverview extends ReturnType<typeof salesSummary> {
 
 export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unknown {
   switch (q.op) {
+    case "openDatabase":
+    case "embedDatabase": {
+      if (q.op === "embedDatabase" && !canEmbedDatabase(store, q.pageID)) throw new Error("Choose an editable document page.");
+      const id = q.databaseID;
+      const builtIn = id === PEOPLE_DB_ID || id === COMPANIES_DB_ID;
+      if (!builtIn && !listPipelines(store).some(p => p.id === id)) throw new Error("Unknown pipeline.");
+      if (builtIn && !store.databases.has(id) && !store.isReadOnly) ensureSpace(store);
+      const source = store.databases.get(id)?.blockID;
+      if (!source || store.blocks.get(source)?.props?.databaseID !== id || trashedRoot(store, source)) throw new Error("The database is unavailable.");
+      if (q.op === "openDatabase") return source;
+      const linked = createLinkedView(store, id, "b:" + q.pageID);
+      if (!linked) throw new Error("Could not embed this database.");
+      return linked.blockID;
+    }
     case "extras": return { relations: relationsOf(store, q.id), timeline: timeline(store, q.id), duplicates: duplicatesOf(store, q.id), network: network(store, q.id) } satisfies RecordExtras;
     case "link": return link(store, q);
     case "unlink": return unlink(store, q.edgeID);

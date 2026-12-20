@@ -20,6 +20,8 @@ import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { fileText } from "./contentIndex.js";
 import { CONTENT_QUERY_MIN, contentHits, contentSummary, type ContentHit } from "./contentSearch.js";
+import { DriveSources } from "./DriveSources.js";
+import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
@@ -69,7 +71,7 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
   return { connected: mcp.connections.some((c) => c.data.catalogID === "google-drive"), onOpen };
 }
 
-function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
+function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: Route) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | DriveKind>("all");
@@ -363,6 +365,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
             ]} />
           )}
         </header>
+        {tab === "drive" && !route.folder && !isGuest() && <DriveSources client={client} navigate={onNavigate} google={google} />}
         <div className="drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />

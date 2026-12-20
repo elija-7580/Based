@@ -4,19 +4,19 @@
 // Zwei Ziele, derselbe MCP (`POST /mcp`, gleiche Werkzeuge):
 // - „This Mac“: der Client startet `based mcp` (stdio). Kein Token in fremden Dateien; `based` findet den lokalen
 //   Server der App selbst (Discovery-Datei, Token 0600).
-// - „Server“ (Based Cloud oder eigener based-server): je Client ein eigenes, widerrufbares Token (`bdo_…`, wie beim
-//   Koppeln eines Geräts, BSD-315), einmal gezeigt im kopierten Befehl.
+// - „Server“ (Based Cloud oder eigener based-server): je Client ein eigenes, widerrufbares Token (`bdm_…`), einmal gezeigt im kopierten Befehl.
 // Reine Funktionen (getestet); die Ansicht steht in AIAppsSection.tsx.
 
 import { relative } from "../shell/format.js";
 
 export type AIAppTarget = "mac" | "server";
-export type AIAppClient = "claude-code" | "claude-desktop" | "cursor";
+export type AIAppClient = "claude-code" | "claude-desktop" | "cursor" | "codex";
 
-export const AI_APP_CLIENTS: readonly { id: AIAppClient; name: string; kind: "command" | "json" }[] = [
+export const AI_APP_CLIENTS: readonly { id: AIAppClient; name: string; kind: "command" | "json" | "toml" }[] = [
   { id: "claude-code", name: "Claude Code", kind: "command" },
   { id: "claude-desktop", name: "Claude Desktop", kind: "json" },
   { id: "cursor", name: "Cursor", kind: "json" },
+  { id: "codex", name: "Codex", kind: "toml" },
 ];
 
 /** Name des Eintrags im Client (Claude Code: `claude mcp add <name>`, JSON: Schlüssel unter `mcpServers`). */
@@ -27,6 +27,7 @@ export function whereToPaste(client: AIAppClient): string {
   switch (client) {
     case "claude-code": return "Run it in Terminal. Claude Code then lists Based under /mcp.";
     case "claude-desktop": return "In Claude Desktop: Settings → Developer → Edit Config. Add it to claude_desktop_config.json and restart Claude.";
+    case "codex": return "Add the Based entry to your private ~/.codex/config.toml and restart Codex.";
     case "cursor": return "In Cursor: Settings → MCP → Add new global MCP server. Add it to mcp.json.";
   }
 }
@@ -40,6 +41,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\[\s+([^[\]{}]*
  * Claude Desktop und Cursor den PATH der Shell nicht kennen) oder sonst der Befehlsname.
  */
 export function macSetup(client: AIAppClient, command: string): string {
+  if (client === "codex") return `[mcp_servers.${MCP_ENTRY}]\ncommand = ${JSON.stringify(command)}\nargs = ["mcp"]`;
   if (client === "claude-code") return `claude mcp add --scope user ${MCP_ENTRY} -- ${shellQuote(command)} mcp`;
   return json({ mcpServers: { [MCP_ENTRY]: { command, args: ["mcp"] } } });
 }
@@ -50,7 +52,8 @@ export function macSetup(client: AIAppClient, command: string): string {
  */
 export function serverSetup(client: AIAppClient, url: string, token: string, command: string): string {
   const endpoint = `${url.replace(/\/+$/, "")}/mcp`;
-  if (client === "claude-code") return `claude mcp add --scope user --transport http ${MCP_ENTRY} ${endpoint} --header ${shellQuote(`Authorization: Bearer ${token}`)}`;
+  if (client === "codex") return `[mcp_servers.${MCP_ENTRY}]\nurl = ${JSON.stringify(endpoint)}\nhttp_headers = { Authorization = ${JSON.stringify("Bearer " + token)} }`;
+  if (client === "claude-code") return `claude mcp add --scope user --transport http ${MCP_ENTRY} ${shellQuote(endpoint)} --header ${shellQuote(`Authorization: Bearer ${token}`)}`;
   if (client === "cursor") return json({ mcpServers: { [MCP_ENTRY]: { url: endpoint, headers: { Authorization: `Bearer ${token}` } } } });
   return json({ mcpServers: { [MCP_ENTRY]: { command, args: ["mcp"], env: { BASED_URL: url.replace(/\/+$/, ""), BASED_TOKEN: token } } } });
 }

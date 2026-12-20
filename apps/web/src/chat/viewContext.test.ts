@@ -30,6 +30,14 @@ describe("viewContext", () => {
     for (const name of ["calls", "customers", "foryou", "notifications", "connections"] as const) expect(contextOfRoute({ name }, titles)?.label).toBeTruthy();
   });
 
+  it("directs chat to the correct provider without including private paths", () => {
+    for (const source of ["computer", "google", "kdrive"] as const) {
+      const view = contextOfRoute({ name: "drive", source, cloudFolder: "private/clients" }, titles)!;
+      expect(view.prompt).toContain(source === "computer" ? "computer_list" : "cloud_drive_list");
+      expect(view.prompt).not.toContain("private/clients");
+    }
+  });
+
   it("adds the open area to the prompt", () => {
     expect(viewContextPrompt()).toBeUndefined();
     setRouteContext(contextOfRoute({ name: "calendar" }, titles));

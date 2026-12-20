@@ -1,5 +1,5 @@
 // BSD-157: inkrementeller Suchindex, Worker-Protokoll, Abbruch.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { attachSearchIndex, handleSearchMessage, MemoryPersistence, SearchCorpus, SearchIndex, searchSnapshot, WorkspaceStore } from "../src/index.js";
 import type { Block, SearchRequest } from "../src/index.js";
 
@@ -57,5 +57,37 @@ describe("SearchIndex", () => {
     expect(big.run("lorem", { isCancelled: () => true })).toBeUndefined();
     expect(handleSearchMessage(big, { type: "search", id: 1, query: "lorem" }, () => true)).toBeUndefined();
     expect(big.run("lorem 9999", { now: 0 })?.[0]?.pageID).toBe("x9999");
+  });
+});
+
+describe("Quick Find spelling candidates", () => {
+  it("reuses spelling across keystrokes but invalidates it on delta and load", () => {
+    const s = store();
+    const index = SearchIndex.fromSource(s);
+    const candidates = vi.spyOn(index, "alternatives");
+    const q = () => index.run("budegt", { extended: true })?.map(h => h.pageID);
+    expect(q()).toEqual([]);
+    index.run("budegt missing typo", { extended: true });
+    expect(candidates.mock.calls.map(([term]) => term)).toEqual(["budegt", "missing", "typo"]);
+    index.apply({ upserts: [{ kind: "block", data: para("b1", "budget", "p1") }], deletions: [] });
+    expect(q()).toEqual(["p1"]);
+    index.load(s);
+    expect(q()).toEqual([]);
+    index.apply({ upserts: [{ kind: "block", data: para("b2", "budget", "p2") }], deletions: [] });
+    expect(q()).toEqual(["p2"]);
+  });
+
+  it("includes prefix edits, transpositions and boundary substitutions", () => {
+    const index = SearchIndex.fromRecords([{ kind: "block", data: page("p", "mit project forecast documentation") }]);
+    const words = (term: string) => index.alternatives(term).map(a => a.word);
+    expect(words("mti")).toContain("mit");
+    expect(words("imt")).toContain("mit");
+    expect(words("mat")).not.toContain("mit");
+    expect(words("proej")).toContain("project");
+    expect(words("prje")).toContain("project");
+    expect(words("roje")).not.toContain("project"); // exact substring
+    expect(words("xroject")).toContain("project");
+    expect(words("xxrecast")).toContain("forecast");
+    expect(words("oducment")).toContain("documentation");
   });
 });

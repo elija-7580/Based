@@ -98,3 +98,26 @@ test("Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mi
   await page.keyboard.press("Escape"); // Peek
   await expect(peek).toHaveCount(0);
 });
+
+test("Side Peek keeps slash commands at the caret and permits slashes in titles", async ({ page }) => {
+  await setup(page);
+  await openPeek(page, "Row 2");
+  const peek = page.getByTestId("row-peek");
+  const title = page.getByLabel("Row title");
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("/A");
+  await expect(title).toHaveValue("Row 2/A");
+  await focusEditorEnd(peek);
+  await page.keyboard.type("/");
+  const menu = page.getByTestId("slash-menu");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const box = (await menu.boundingBox())!;
+  expect(Math.abs(box.x - (await peek.locator("[data-editable-id]:focus").boundingBox())!.x)).toBeLessThan(32);
+  await menu.getByText("Heading 1", { exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(peek.locator(".bx2-t-heading1")).toBeFocused();
+  await page.keyboard.type("Notes");
+  await expect(peek.locator(".bx2-t-heading1")).toHaveText("Notes");
+  await expect(page.getByRole("dialog", { name: "Quick Find" })).toHaveCount(0);
+});

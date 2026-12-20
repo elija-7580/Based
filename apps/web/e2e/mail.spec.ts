@@ -975,6 +975,7 @@ test("Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in alle
 });
 
 test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der Übersicht", async ({ page }) => {
+  await page.addInitScript(() => { if (window === window.top) localStorage.setItem("based.showAreaKeys", "true"); });
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
@@ -1071,6 +1072,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
 });
 
 test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich", async ({ page }) => {
+  await page.addInitScript(() => { if (window === window.top) localStorage.setItem("based.showAreaKeys", "true"); });
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();

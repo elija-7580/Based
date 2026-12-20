@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 
-// Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): die Seitenleiste nennt oben den Workspace und zeigt je Seite in
+// Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): die Seitenleiste öffnet das Workspace-Menü und zeigt je Seite in
 // Ruhe nur das Icon; der Pfeil zum Aufklappen liegt an derselben Stelle und erscheint beim Überfahren.
 // Fotos mit BASED_SCREENSHOTS=1 (Chromium): docs/design/screens/web-sidebar-look-<theme>-<breite>.png.
 
@@ -11,7 +11,7 @@ const opacity = (page: Page, row: string, sel: string) =>
   page.getByRole("treeitem", { name: row }).locator(sel).first().evaluate((el) => Number(getComputedStyle(el).opacity));
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Seitenleiste: Name des Workspace oben, Pfeil erst beim Überfahren (${theme})`, async ({ page, browserName }) => {
+  test(`Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/");
@@ -23,10 +23,15 @@ for (const theme of ["light", "dark"] as const) {
       return c.command({ op: "createPage", title: "Reading list" });
     });
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    const name = nav.getByTestId("workspace-name");
-    await expect(name).toBeVisible();
-    await expect(name).not.toHaveText("");
-    expect(await name.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+    const workspace = nav.getByRole("button", { name: /^Workspace menu/ });
+    await expect(workspace).toBeVisible();
+    await expect(nav.getByTestId("workspace-name")).toHaveCount(0);
+    await expect(nav.locator(".workspace-head img")).toHaveCount(0);
+    await workspace.click();
+    await page.getByRole("menuitem", { name: /Workspace settings/ }).click();
+    await expect(page.getByTestId("workspace-name").getByRole("textbox")).not.toHaveValue("");
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back", exact: true }).click();
+    await expect(nav.getByRole("tree", { name: "Pages" })).toBeVisible();
 
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);

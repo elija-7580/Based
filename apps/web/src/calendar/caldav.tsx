@@ -154,6 +154,7 @@ export function caldavConnectionSource(): ConnectionSource {
     subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
     getVersion: () => version,
     items: () => store.getState().accounts.map((a): ConnectionItem => ({
+      ...(a.server === CALDAV_PRESETS.icloud.server ? { offerID: "account:icloud" } : {}),
       id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(store.getState().server?.url)}`, icon: "calendar",
       state: store.getState().failed ? "reconnect" : "configured",
       stateText: store.getState().failed ? "Could not refresh calendars" : "CalDAV · access depends on the calendar",

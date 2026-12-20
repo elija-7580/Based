@@ -23,7 +23,7 @@ const TARGETS = [{ id: "mac", label: "This Mac" }, { id: "server", label: "Serve
 
 async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
   const r = await fetch(`${target.url}${route}`, {
-    method, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(30_000),
+    method, redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${target.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -112,8 +112,8 @@ function localHint(enabled: boolean, status: string, error: string | undefined):
 
 /** BSD-630: Adresse des lokalen Servers für MCP-Clients, die HTTP sprechen (127.0.0.1, Token des Macs als Bearer). */
 function LocalMcpAddress({ url, inDialog = false }: { url: string; inDialog?: boolean }) {
-  const setups = inDialog ? "the setups below use `based mcp`, which finds it by itself" : "the setups under Connect… use `based mcp`, which finds it by itself";
-  return <CopyAddress label="Local MCP address" hint={`For apps that connect over HTTP on this Mac. They need this Mac's local token; ${setups}.`} address={mcpEndpoint(url)} testID="ai-apps-local-mcp" />;
+  const setups = inDialog ? "The setups above find the token automatically" : "The setups under Connect… find the token automatically";
+  return <CopyAddress label="Local MCP address" hint={`HTTP clients need this Mac’s local token. ${setups}.`} address={mcpEndpoint(url)} testID="ai-apps-local-mcp" />;
 }
 
 function MacTarget() {
@@ -134,9 +134,9 @@ function MacTarget() {
       <Row label="Command line tool" hint={s.cli.installed ? `Apps start \`${PLACES.cliName} mcp\`. Installed at ${s.cli.target ?? ""}.` : `Apps start \`${PLACES.cliName} mcp\`, so no token ends up in their settings. Install the command first.`}>
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
-      {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}
       <ClientRows disabled={!s.cli.installed} make={async (c) => macSetup(c, command)} />
+      {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
     </Lines>
   );
 }
@@ -301,10 +301,13 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
 }
 
 export const ConnectAIAppsDialog = guarded("ConnectAIAppsDialog", ConnectAIAppsDialogContent);
-function ConnectAIAppsDialogContent({ open, onClose, onOpenSync }: { open: boolean; onClose: () => void; onOpenSync: () => void }) {
-  const [target, setTarget] = useState<AIAppTarget>("mac");
+function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }: { initialTarget?: AIAppTarget; open: boolean; onClose: () => void; onOpenSync: () => void }) {
+  const [target, setTarget] = useState<AIAppTarget>(() => {
+    const local = localServer().getState();
+    return initialTarget ?? (local.status !== "running" && serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
+  });
   return (
-    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop or Cursor." width={640} testID="ai-apps-dialog"
+    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor or Codex." width={640} testID="ai-apps-dialog"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <BasedSwitcher label="Where Based runs for the app" items={TARGETS} value={target} onChange={(v) => setTarget(v as AIAppTarget)} testID="ai-apps-target" />
       {target === "mac" ? <MacTarget /> : <ServerTarget onOpenSync={onOpenSync} />}
@@ -319,7 +322,7 @@ function AIAppsSection({ navigate, client }: SettingsSectionProps) {
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   return (
     <Group>
-      <Row label="Claude Code, Claude Desktop, Cursor"
+      <Row label="Claude Code, Claude Desktop, Cursor, Codex"
         hint={`Choose which MCP commands server apps may use.${rules ? " Writing follows the permission rules under Agents & AI." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
@@ -332,4 +335,4 @@ function AIAppsSection({ navigate, client }: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "Claude Code", "Claude Desktop", "Cursor", "Connect AI apps", "based mcp", "Ideas", "Ablage", "whisper", "Berechtigungen"] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Ideas", "Ablage", "whisper", "Berechtigungen"] });

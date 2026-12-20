@@ -4,6 +4,7 @@
 // Leiste des Bereichs Customers (Elija 11.12.2026: jede Ansicht hat ihre eigene Leiste, wie Macro): Listen und
 // Pipelines. Steht in der Seitenleiste der Hülle (shell/areaSidebar.tsx), auf der Liste wie auf der Seite einer
 // Firma oder Person.
+import { COMPANIES_BLOCK_ID, PEOPLE_BLOCK_ID } from "@based/brain/crm";
 import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
@@ -11,8 +12,9 @@ import type { Route } from "../shell/router.js";
 import type { CustomersOverview } from "../worker/customers.js";
 import { viewFor, type ListName } from "./model.js";
 
-export function CustomersSidebar({ data, list, pipelineID, followUps, onNavigate, onNewPipeline }: {
+export function CustomersSidebar({ data, titles, list, pipelineID, followUps, onNavigate, onNewPipeline }: {
   data: CustomersOverview | undefined;
+  titles: ReadonlyMap<string, string>;
   /** Die gezeigte Liste; auf der Seite einer Firma oder Person die Liste, zu der sie gehört. */
   list: ListName;
   pipelineID?: string | undefined;
@@ -26,8 +28,8 @@ export function CustomersSidebar({ data, list, pipelineID, followUps, onNavigate
   return (
     <AreaSidebar label="People">
       <AreaSection label="Contacts">
-        <BasedNavRow label="People" icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
-        <BasedNavRow label="Companies" icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
+        <BasedNavRow label={titles.get(PEOPLE_BLOCK_ID) || "People"} icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
+        <BasedNavRow label={titles.get(COMPANIES_BLOCK_ID) || "Companies"} icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
       </AreaSection>
       <AreaSection label="Sales">
         <BasedNavRow label="Follow-ups" icon={<Icon name="flag" size={16} />} {...(followUps ? { count: followUps } : {})} current={list === "sales"} onClick={() => go("sales")} testID="customers-nav-sales" />

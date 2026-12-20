@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+});
+
+test("Shortcuts and work sections persist independently across reload", async ({ page }) => {
+  const rail = page.getByTestId("rail");
+  const create = page.getByTestId("rail-create");
+  const before = (await create.boundingBox())!.height;
+  await page.getByTestId("customize-sidebar").click();
+  const menu = page.getByRole("dialog", { name: "Customize sidebar" });
+  await menu.getByRole("radio", { name: "Large" }).click();
+  await menu.getByText("Connections", { exact: true }).click();
+  await menu.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByTestId("customize-overview").click();
+  const options = page.getByRole("dialog", { name: "Customize overview" });
+  await options.getByRole("radio", { name: "Agents" }).click();
+  for (const label of ["Calendar and events", "Daily briefing", "Projects"]) await options.getByText(label, { exact: true }).click();
+  await options.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await expect(page.getByTestId("work-progress")).toBeVisible();
+  expect((await create.boundingBox())!.height).toBeGreaterThan(before);
+  await expect(page.getByTestId("home-agenda")).toHaveCount(0);
+  await expect(page.getByTestId("home-sentence")).toHaveCount(0);
+  await expect(page.getByTestId("overview-schedule")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await rail.getByRole("button", { name: "Connections" }).click();
+  await expect(page).toHaveURL(/#connections/);
+  await page.getByRole("group", { name: "Workspace tools" }).getByRole("button", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/#appearance|#prefs|#settings/);
+});
+
+test("Home and Chat both expose model search and setup", async ({ page }) => {
+  await page.getByTestId("home-planner").getByRole("button").click();
+  const picker = page.getByRole("dialog", { name: /selection/i });
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await picker.getByRole("button", { name: /Set up a model/ }).click();
+  await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
+  await page.goto("/#chat");
+  await expect(page.getByTestId("chat-setup").getByRole("button", { name: "Ollama" })).toBeVisible();
+  await expect(page.getByTestId("workspace-chat")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await page.getByTestId("chat-model").getByRole("button").click();
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await picker.getByRole("button", { name: /Set up a model/ }).click();
+  await expect(page.getByRole("region", { name: "Chat settings" })).toBeVisible();
+});
+
+test("Personal Home and agent overview remain separate", async ({ page, browserName }) => {
+  const sidebar = page.getByRole("navigation", { name: "Workspace" });
+  await sidebar.getByRole("treeitem", { name: /Welcome to Based/ }).first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as Home" }).click();
+  await expect(page).toHaveURL(/#page-/);
+  const saved = page.url();
+  // The ephemeral WebKit test profile discards its workspace on reload.
+  if (browserName === "chromium") {
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  }
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.startPage")!))).toBe(saved.split("#page-")[1]);
+  await page.getByTestId("sidebar-dashboard").click();
+  await expect(page.getByTestId("work-progress")).toBeVisible();
+  await sidebar.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(saved);
+});
+
+test("CRM belongs to Library, and calls and meetings share the calendar header", async ({ page }) => {
+  const rail = page.getByTestId("rail");
+  await rail.getByRole("button", { name: "Library" }).click();
+  const library = page.getByRole("radiogroup", { name: "Library view" });
+  await library.getByRole("radio", { name: "CRM" }).click();
+  await expect(page.getByTestId("customers-screen")).toBeVisible();
+  await expect(library.getByRole("radio", { name: "CRM" })).toHaveAttribute("aria-checked", "true");
+  await library.getByRole("radio", { name: "Pages" }).click();
+  await expect(page.getByTestId("library")).toBeVisible();
+  await rail.getByRole("button", { name: "Calendar" }).click();
+  const times = page.getByRole("radiogroup", { name: "Calendar areas" });
+  for (const name of ["Meetings", "Calls", "Calendar"]) {
+    await times.getByRole("radio", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp("#" + name.toLowerCase()));
+  }
+});

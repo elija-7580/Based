@@ -48,6 +48,14 @@ function spatialTarget(active: HTMLElement, dir: Direction): HTMLElement | undef
   // landet man auf der letzten Seite, nicht irgendwo weiter oben.
   const rows = scope.matches("nav.sidebar") ? [...scope.querySelectorAll<HTMLElement>("[role=tree] [role=treeitem]")].map(rowTarget).filter((t): t is HTMLElement => !!t) : [];
   const list = [...new Set([...scope.querySelectorAll<HTMLElement>(TABBABLE), ...rows])].filter((el) => el !== active && !active.contains(el) && visible(el));
+  // The bottom tools can visually cover a scrolled area's next item. Finish
+  // traversing that area before moving focus to another sidebar section.
+  const area = (dir === "up" || dir === "down") && active.closest(".area-sidebar");
+  if (area) {
+    const inside = list.filter(el => area.contains(el));
+    const at = nextInDirection(active.getBoundingClientRect(), inside.map(el => el.getBoundingClientRect()), dir);
+    if (at >= 0) return inside[at];
+  }
   const i = nextInDirection(active.getBoundingClientRect(), list.map((el) => el.getBoundingClientRect()), dir);
   return i < 0 ? undefined : list[i];
 }
@@ -111,7 +119,7 @@ function treeKey(e: KeyboardEvent, active: HTMLElement, tree: HTMLElement, befor
         if (levelOf(rows[i]!) < levelOf(row)) { const t = rowTarget(rows[i]!); if (t) focusTo(t); return true; }
       }
       // Ganz außen (zugeklappter Abschnitt): ← geht in die Icon-Leiste, zum offenen Bereich.
-      const rail = tree.closest("nav.sidebar")?.querySelector<HTMLElement>(".rail");
+      const rail = tree.closest("nav.sidebar")?.querySelector<HTMLElement>(".rail, .workspace-nav");
       const t = rail?.querySelector<HTMLElement>("button[aria-current=page]") ?? rail?.querySelector<HTMLElement>("button");
       if (t) focusTo(t);
       return true;
@@ -316,10 +324,18 @@ export function installArrowNav(win: Window = window): () => void {
     if (!sidebar && active.closest(OWN_KEYS)) return;
     // Leiste eines Bereichs (shell/areaSidebar.tsx): → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück.
     if (sidebar && (dir === "right" || dir === "left")) {
+      // Keep the horizontal axis available inside a two-column row.
+      const grid = active.closest(".workspace-nav,.workspace-tools");
+      if (grid) {
+        const next = spatialTarget(active, dir);
+        if (next && grid.contains(next) && Math.abs(next.getBoundingClientRect().top - active.getBoundingClientRect().top) < 1) {
+          e.preventDefault(); focusTo(next); return;
+        }
+      }
       const area = sidebar.querySelector<HTMLElement>(".area-sidebar");
       const to = !area ? undefined
-        : dir === "right" && active.closest(".rail") ? area.querySelector<HTMLElement>(".nav-row[aria-current=page]") ?? area.querySelector<HTMLElement>(".nav-row")
-        : dir === "left" && area.contains(active) ? sidebar.querySelector<HTMLElement>(".rail button[aria-current=page]") ?? sidebar.querySelector<HTMLElement>(".rail button")
+        : dir === "right" && active.closest(".rail, .workspace-nav") ? area.querySelector<HTMLElement>(".nav-row[aria-current=page]") ?? area.querySelector<HTMLElement>(".nav-row")
+        : dir === "left" && area.contains(active) ? sidebar.querySelector<HTMLElement>(":is(.rail,.workspace-nav) button[aria-current=page]") ?? sidebar.querySelector<HTMLElement>(":is(.rail,.workspace-nav) button")
         : undefined;
       if (to) { e.preventDefault(); focusTo(to); return; }
       // → am rechten Rand der Bereichsleiste geht in den Inhalt (erstes Bedienelement unter dem Kopf), wie in Linear;

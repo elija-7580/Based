@@ -10,6 +10,7 @@ async function open(page: Page, hash: string) {
 }
 
 test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht", async ({ page }) => {
+  await page.addInitScript(() => { if (window === window.top) localStorage.setItem("based.showAreaKeys", "true"); });
   await page.addInitScript(installMailFake, { accounts: 2 as const });
   await open(page, "mail");
   const list = page.getByTestId("mail-hints");

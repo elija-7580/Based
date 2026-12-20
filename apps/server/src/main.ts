@@ -333,7 +333,9 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const selfMcp = (): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp`, headers: { Authorization: `Bearer ${token}` } }] : []);
   const coding = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
   const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
-  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost) => new ServerAgents(store, { env: process.env, coding, codingHost, mail, calendar, web });
+  // Outside the desktop sidecar, only an explicit private host file can grant background access.
+  const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
+  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost) => new ServerAgents(store, { env: process.env, coding, codingHost, mail, calendar, web, cloudRoots });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
@@ -347,7 +349,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
-    ...(opts.local ? { cloudRoots: cloudSource(process.env) } : {}),
+    ...(opts.local && cloudRoots ? { cloudRoots } : {}),
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
     ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate } : {}),
     // BSD-334: Gerätekennung im Ordner – ohne Angabe der Knotenname (nur erlaubte Zeichen)

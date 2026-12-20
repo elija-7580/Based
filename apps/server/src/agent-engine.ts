@@ -5,6 +5,8 @@ import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isCom
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
+import { backgroundFolderTools } from "./cloud-agent-tools.js";
+import type { CloudSource } from "./cloud-folders.js";
 import { planMemory } from "./plan-memory.js";
 import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
@@ -82,6 +84,7 @@ export interface ServerProviderStatus {
 }
 
 export interface ServerAgentConfig {
+  cloudRoots?: CloudSource | undefined;
   env: Readonly<Record<string, string | undefined>>;
   /** Coding-Sitzungen dieses Servers (für die Abo-Anbieter); ohne: nur API-Keys. */
   coding?: CodingSessions | undefined;
@@ -226,7 +229,6 @@ export class ServerAgents {
     const workspaceTools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] });
     return async (req) => {
       const workspace = workspaceTools.host(req.runID);
-      const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       // A run pinned to a subscription must never silently spend API credit on retry.
       if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);
@@ -252,7 +254,20 @@ export class ServerAgents {
       if (!model) return undefined;
       // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
       const id = req.agentID ?? MAIN_AGENT_ID;
-      const name = id === MAIN_AGENT_ID ? "Main agent" : (new AgentStore(this.store).agents().find((a) => a.id === id)?.name ?? "Agent");
+      const agents = new AgentStore(this.store);
+      const name = id === MAIN_AGENT_ID ? "Main agent" : (agents.agents().find((a) => a.id === id)?.name ?? "Agent");
+      const { runID, agentID } = req;
+      const folders = this.c.cloudRoots && runID && agentID ? await backgroundFolderTools(this.c.cloudRoots, agentID, root => {
+        const run = agents.run(runID)?.data;
+        if (!run || run.status !== "running" || run.agentID !== agentID) return false;
+        if (agentID !== MAIN_AGENT_ID && !agents.agents().some(a => a.id === agentID)) return false;
+        if (!run.projectID) return !req.project;
+        const project = agents.projects().find(p => p.id === run.projectID)?.data;
+        return project?.status === "active" && (!project.connections || project.connections.includes(root)) &&
+          (!req.project?.connections || req.project.connections.includes(root));
+      }) : undefined;
+      const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
+        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
       return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }

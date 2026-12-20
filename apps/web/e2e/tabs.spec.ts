@@ -158,13 +158,19 @@ async function shellTabs(page: Page) {
 test("Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen", async ({ page }) => {
   await page.goto("/");
   await ready(page);
-  await page.evaluate(() => localStorage.setItem("based.sync", JSON.stringify({ url: "http://127.0.0.1:9", token: "legacy-secret-token" })));
+  let authorized = false;
+  await page.context().route("http://127.0.0.1:17891/**", async route => {
+    if (route.request().headers().authorization === "Bearer legacy-secret-token") authorized = true;
+    await route.fulfill({ status: 503 });
+  });
+  await page.evaluate(() => localStorage.setItem("based.sync", JSON.stringify({ url: "http://127.0.0.1:17891", token: "legacy-secret-token" })));
   await page.reload();
   await ready(page);
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
-  await expect(page.getByLabel("Server URL")).toHaveValue("http://127.0.0.1:9");
-  await expect(page.getByLabel("Token")).toHaveValue("legacy-secret-token");
+  await expect(page.getByLabel("Server URL")).toHaveValue("http://127.0.0.1:17891");
+  await expect(page.getByLabel("Token")).toHaveCount(0);
+  await expect.poll(() => authorized).toBe(true);
   const stored = await page.evaluate(async () => {
     const all: string[] = [];
     for (let i = 0; i < localStorage.length; i++) all.push(localStorage.getItem(localStorage.key(i)!) ?? "");

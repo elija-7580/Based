@@ -3147,9 +3147,13 @@ function useFitInWindow(ref: { current: HTMLElement | null }, state: SlashState 
     const fit = () => {
       const { x, y, above } = position.current;
       const pad = 8;
+      // A transformed side peek establishes its own fixed-position origin. Measure it in
+      // viewport coordinates before converting the caret position to local offsets.
       el.style.maxHeight = "";
+      el.style.left = "0";
+      el.style.top = "0";
       const r = el.getBoundingClientRect();
-      el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad))}px`;
+      el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad)) - r.left}px`;
       const bottom = window.innerHeight - pad;
       const anchor = Math.min(y, bottom);
       const top = Math.max(pad, Math.min(above ?? anchor, bottom));
@@ -3158,7 +3162,7 @@ function useFitInWindow(ref: { current: HTMLElement | null }, state: SlashState 
       const up = side.current.up;
       const height = Math.min(r.height, above === undefined ? bottom - pad : up ? top - pad : below);
       if (height < r.height) el.style.maxHeight = `${Math.max(0, height)}px`;
-      el.style.top = `${up ? top - height : Math.max(pad, Math.min(anchor, bottom - height))}px`;
+      el.style.top = `${(up ? top - height : Math.max(pad, Math.min(anchor, bottom - height))) - r.top}px`;
       revealSelection(el);
     };
     const resize = () => {

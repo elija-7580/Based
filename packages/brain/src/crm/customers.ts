@@ -162,7 +162,7 @@ export type BaseQuery =
   | { op: "overview" }
   | { op: "record"; id: string }
   | { op: "createCompany"; name?: string; domain?: string }
-  | { op: "createContact"; name?: string; email?: string; companyID?: string }
+  | { op: "createContact"; name?: string; email?: string; companyID?: string; linkCompany?: boolean }
   | { op: "createPipeline"; name: string; tracks: Tracks }
   | { op: "addEntry"; pipelineID: string; recordID: string; stageID?: string }
   | { op: "update"; id: string; patch: RecordPatch }

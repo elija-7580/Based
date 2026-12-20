@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { addOption, addProperty, appendTranscript, createMeeting, type Block, createDatabase, createPage, keyOf, makeBlock, plainText, restorePages, rowsOf, trashPages, type WorkspaceStore } from "@based/core";
 import { AgentBrain, AgentStore, WorkspaceTools } from "../src/index.js";
 import { MAIN_AGENT_ID } from "../src/agents/records.js";
+import { PEOPLE_DB_ID, PEOPLE_BLOCK_ID, ensureSpace } from "../src/crm/index.js";
 import { memoryStore } from "./helpers.js";
 
 function setup() {
@@ -228,6 +229,21 @@ describe("WorkspaceTools – Datenbanken", () => {
     addProperty(s.store, db, "Due", "date");
     return { ...s, db };
   }
+
+  it("agents can star a native CRM database and embed its live rows in another page", () => {
+    const { store, ok, call } = setup();
+    ensureSpace(store);
+    const page = createPage(store, { title: "Notes" });
+    expect(ok("list_databases")).toContain(PEOPLE_DB_ID);
+    ok("set_favorite", { id: PEOPLE_DB_ID, favorite: true });
+    expect(store.workspace.favorites).toContain(PEOPLE_BLOCK_ID);
+    const view = viewIn(ok("create_view", { database_id: PEOPLE_DB_ID, type: "table", name: "Friends", parent_id: page }));
+    const linked = store.views.get(view)!;
+    expect(linked).toMatchObject({ name: "Friends", databaseID: PEOPLE_DB_ID });
+    expect(store.blocks.get(linked.blockID)?.parent).toBe("b:" + page);
+    expect(linked.blockID).not.toBe(PEOPLE_BLOCK_ID);
+    expect(call("create_view", { database_id: PEOPLE_DB_ID, type: "table", parent_id: "invalid" }).isError).toBe(true);
+  });
 
   it("list_databases zeigt Schema und Optionen", () => {
     const { ok, db } = withDatabase();

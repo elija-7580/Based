@@ -71,6 +71,10 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "notifications": return { key: "notifications", label: "Notifications", prompt: "The user is looking at their notifications. The tool overview lists the unread ones." };
     case "connections": return { key: "connections", label: "Connections", prompt: "The user is looking at their connections: calendars, mail accounts, agent tools and AI providers." };
     case "drive":
+      // Folder names can contain private or untrusted data. Only mention the provider.
+      if (route.source === "computer") return { key: "drive:computer", label: "Computer folders", prompt: "The user is viewing synced folders. Use computer_list and computer_read only for permitted folders. If unavailable, explain that this agent needs folder access." };
+      if (route.source) return { key: "drive:" + route.source, label: route.source === "google" ? "Google Drive" : "kDrive",
+        prompt: `The user is looking at ${route.source === "google" ? "Google Drive" : "kDrive"}. Start with cloud_drive_list (source: ${route.source}), then cloud_drive_read_text. Respect the available folders. Do not substitute local Drive if the connection is unavailable.` };
       if (route.file) return { key: `drive:file:${route.file}`, label: "Drive file", prompt: `The user has a Drive file open (file id: ${route.file}). Read its content with drive_read.` };
       if (route.folder) return { key: `drive:folder:${route.folder}`, label: "Drive folder", prompt: `The user has a Drive folder open (folder id: ${route.folder}). List it with drive_list; drive_read reads a file.` };
       return { key: "drive", label: "Drive", prompt: "The user is looking at their Drive, the files and folders. drive_list shows them (with query it searches names); drive_read reads text files and PDFs." };

@@ -80,8 +80,8 @@ test("Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverände
   await key("h");
   await expect(due).toHaveCount(0);
   await expect(page.getByTestId("home-toast")).toContainText("Snoozed");
-  expect(await page.getByTestId("home-toast").evaluate(el => el.getBoundingClientRect().bottom <=
-    document.querySelector('[data-testid="home-keys"]')!.getBoundingClientRect().top)).toBe(true);
+  await expect(page.getByTestId("home-keys")).toBeHidden();
+  await expect(page.getByTestId("home-toast")).toBeInViewport({ ratio: 1 });
   await key("z");
   await expect(due).toBeInViewport();
   await page.getByTestId("home-preview").getByRole("button", { name: /Snooze/ }).click();

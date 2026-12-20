@@ -52,7 +52,7 @@ export function ownsPlainKeys(t: EventTarget | null): boolean {
   if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   // Eine Bereichsliste (data-list-keys) ist kein Menü und kein Zellenraster: dort gelten g, c, / und s weiter.
   // Vom Ziel aus prüfen, nicht per querySelector: geschlossene Astryx-Menüs stehen mit role=menu im DOM.
-  return !!t.closest("[role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
+  return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
 /** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */
@@ -83,7 +83,9 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
     const idleGridJump = (state.prefix === "g" || e.key.toLowerCase() === "g")
       && e.target instanceof HTMLElement && e.target.matches("[data-jump-ready]")
       && !ownsPlainKeys(e.target.parentElement);
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && ownsPlainKeys(e.target))) { state = {}; show(undefined); return; }
+    // Retargeted keyboard events can report a custom element instead of its inner input.
+    const origin = e.composedPath()[0] ?? e.target;
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target))))) { state = {}; show(undefined); return; }
     if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;

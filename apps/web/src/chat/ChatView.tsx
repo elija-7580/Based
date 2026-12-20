@@ -33,7 +33,7 @@ import { Composer, type ComposerOption } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
-import { AiSettingsSection, PERMISSIONS } from "./AiSettingsSection.js";
+import { AiSettingsSection, PERMISSIONS, QuickModelSetup, type QuickProvider } from "./AiSettingsSection.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { modelChoices } from "./modelChoices.js";
 import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
@@ -186,6 +186,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
+  const [setupKind, setSetupKind] = useState<QuickProvider>();
   const [pane, setPane] = useState<ChatPane>("chat");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
@@ -371,6 +372,13 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
 
   const empty = s.ready ? (
     <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." />
+  ) : mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length ? (
+    <div className="chat-setup" data-testid="chat-setup">
+      <h2 className="t-heading">Choose a model for chat</h2>
+      <p className="t-desc">Connect a subscription, use a local model or add an API key. Your draft stays here.</p>
+      <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />
+      <BasedButton variant="ghost" label="All providers" icon={<Icon name="settings" size={16} />} onClick={openModelSettings} />
+    </div>
   ) : null;
 
   const showSettings = pane === "settings";
@@ -380,6 +388,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     else if (wasSettings.current && !cli && !document.documentElement.hasAttribute("data-phone")) {
       view.current?.querySelector<HTMLTextAreaElement>(".chat-composer textarea")?.focus();
     }
+    if (!showSettings) setSetupKind(undefined);
     wasSettings.current = showSettings;
   }, [showSettings, cli]);
   const sideShown = useAreaSidebarShown();
@@ -437,7 +446,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         ) : null}
         <div className="chat-main">
           {showSettings ? (
-            <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
+            <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(setupKind ? { initialKind: setupKind } : serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
               <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />

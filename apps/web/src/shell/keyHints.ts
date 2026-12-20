@@ -15,8 +15,16 @@ export const keyHints = {
   subscribe: (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; },
 };
 
+const areaPref = "based.showAreaKeys";
+
+export function pinAreaKeys(pinned: boolean, win: Window = window) {
+  win.document.documentElement.toggleAttribute("data-pin-area-keys", pinned);
+  try { win.localStorage.setItem(areaPref, String(pinned)); } catch { /* Session only. */ }
+}
+
 export function installKeyHints(win: Window = window): () => void {
   const root = win.document.documentElement;
+  try { root.toggleAttribute("data-pin-area-keys", win.localStorage.getItem(areaPref) === "true"); } catch { /* Storage disabled. */ }
   const d = holdDetector({
     modifier: isApple(win.navigator) ? "Meta" : "Control",
     onChange: (v) => {

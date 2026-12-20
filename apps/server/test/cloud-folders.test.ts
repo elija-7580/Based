@@ -40,7 +40,7 @@ describe("Approved cloud folders", () => {
     expect((await get(api + "/roots", { Authorization: "Bearer " + mcp.body!.token })).status).toBe(403);
     expect((await get(api + "/roots", { Authorization: "Bearer " + device.body!.token })).body).toEqual({ roots: [{ id: root, name: "Workspace", provider: "google" }] });
     expect((await get(api + "/list?root=" + root)).body!.entries).toEqual([{ name: "Photos", path: "Photos", kind: "folder", size: 0 }]);
-    expect((await get(api + "/list?root=" + root + "&path=Photos")).body!.entries).toEqual([{ name: "sample.txt", path: "Photos/sample.txt", kind: "file", size: 5 }]);
+    expect((await get(api + "/list?root=" + root + "&path=Photos")).body!.entries).toEqual([{ name: "sample.txt", path: "Photos/sample.txt", kind: "file", size: 5, modifiedMs: expect.any(Number) }]);
     const address = api + "/file?root=" + root + "&path=Photos/sample.txt";
     const read = await fetch(address, { headers: auth });
     expect(await read.text()).toBe("photo");
@@ -55,6 +55,24 @@ describe("Approved cloud folders", () => {
     }
     expect((await get(api + "/list?root=" + root + "&path=shortcut")).status).toBe(403);
     expect((await get(api + "/list?root=unknown")).status).toBe(404);
+  });
+
+  it("creates only confirmed new UTF-8 text files with a valid root, name, size and destination", async () => {
+    const { app, api, root, folder, file } = await setup();
+    const url = api + "/create-text";
+    const data = { root, folder: "Photos", filename: "Notes.md", confirmed: true, text: "Überblick" };
+    const mcp = await post(app.url + "/devices/mcp", { name: "MCP" });
+    expect((await post(url, data, {})).status).toBe(401);
+    expect((await post(url, data, { Authorization: "Bearer " + mcp.body!.token })).status).toBe(403);
+    for (const patch of [{ confirmed: false }, { filename: "../a.txt" }, { folder: "shortcut" }, { filename: "x.html" },
+      { filename: ".config.txt" }, { text: null }, { text: "a\0b" }, { text: "ä".repeat(65537) }]) {
+      expect((await post(url, { ...data, ...patch })).status).toBeGreaterThanOrEqual(400);
+    }
+    expect((await post(url, data)).status).toBe(201);
+    expect((await post(url, { ...data, text: "replace" })).status).toBe(409);
+    expect(readFileSync(join(folder, "Photos", "Notes.md"), "utf8")).toBe(data.text);
+    writeFileSync(file, "[]");
+    expect((await post(url, { ...data, filename: "another.csv" })).status).toBe(404);
   });
 
   it("saves only explicitly confirmed existing assets, never replacing a file", async () => {

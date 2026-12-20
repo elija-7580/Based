@@ -6,6 +6,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { contactsConnectionSource } from "./contactSource.js";
+import { mergeAccounts } from "./model.js";
+import type { ConnectionItem } from "./sources.js";
 
 vi.mock(import("../mail/store.js"), async (original) => ({
   ...await original(), serverAccess: async () => ({ url: "https://based.test", token: "owner" }),
@@ -56,4 +58,31 @@ test("lists paused dedicated accounts and calls the owner server only after an a
   await enable.run();
   expect(requests[1]).toEqual({ path: "https://based.test/contacts/v1/sync/abc", method: "PUT" });
   expect(item.actions.find((a) => a.id === "remove")?.danger).toBe(true);
+});
+
+test("iCloud reuses the calendar login only after confirmation, never on removal", async () => {
+  const source = contactsConnectionSource();
+  const calls: { url: string; body?: BodyInit | null }[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    calls.push({ url, body: init.body });
+    return Response.json({ accounts: [{ id: "cal", name: "iCloud", user: "me@example.com", enabled: false, linked: 0 }] });
+  });
+  const remove = vi.fn();
+  const calendar: ConnectionItem = { id: "caldav:cal", name: "Apple", icon: "calendar", account: "me@example.com",
+    group: "accounts", offerID: "account:icloud", state: "configured", actions: [{ id: "remove", label: "Remove", danger: true, run: remove }] };
+  source.refresh?.();
+  await vi.waitFor(() => expect(source.withSharedContacts(calendar).stateText).toBe("Contacts off"));
+  expect(source.withSharedContacts({ ...calendar, offerID: undefined }).actions).toHaveLength(1);
+  const [item] = mergeAccounts([source.withSharedContacts(calendar), {
+    id: "mail:1", name: "iCloud", group: "accounts", account: calendar.account, icon: "mail", state: "connected", actions: [],
+  }]);
+  expect(item!.stateText).toBe("Contacts off");
+  const enable = item!.actions.find(a => a.id === "contacts-enable")!;
+  expect(enable.danger).toBe(true);
+  expect(enable.confirm).toContain("both directions");
+  await item!.actions.find(a => a.id === "remove")!.run();
+  expect(remove).toHaveBeenCalledOnce();
+  expect(calls).toHaveLength(1);
+  await enable.run();
+  expect(calls[1]).toEqual({ url: "https://based.test/contacts/v1/sync/cal", body: '{"enabled":true}' });
 });

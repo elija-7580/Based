@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { dayStart, type HomeList } from "@based/brain/home";
+import type { CalendarEvent } from "@based/brain/calendar";
+import { daySchedule } from "./overview.js";
 import { onAgendaDay } from "./agendaWindow.js";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
@@ -11,9 +13,9 @@ import type { Route } from "../shell/router.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
-export function HomeAgenda({ client, state, onNavigate, day, onDay, all, now }: {
+export function HomeAgenda({ client, state, onNavigate, day, onDay, all, now, events }: {
   client: StoreClient; state: ShellState; onNavigate: (route: Route) => void;
-  day: number | undefined; onDay: (day: number | undefined) => void; all: HomeList; now: number;
+  events: readonly CalendarEvent[]; day: number | undefined; onDay: (day: number | undefined) => void; all: HomeList; now: number;
 }) {
   const [recent, setRecent] = useState<CallListItem>();
   useEffect(() => {
@@ -39,14 +41,18 @@ export function HomeAgenda({ client, state, onNavigate, day, onDay, all, now }: 
         const at = dayStart(now, i);
         const date = new Date(at);
         const label = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-        const count = all.items.filter((item) => onAgendaDay(item, at)).length;
+        const appointments = daySchedule(events, at).length;
+        const tasks = all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
+        const count = tasks + appointments;
         const active = at === day;
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
           <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : date.toLocaleDateString("en-GB", { weekday: "short" })}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
             ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + " scheduled"}
             onClick={() => onDay(active ? undefined : at)} />
-          <span className="agenda-dots" aria-hidden="true">{Array.from({ length: Math.min(3, count) }, (_, n) => <i key={n} />)}</span>
+          <span className="agenda-dots" title={appointments + " events · " + tasks + " tasks"} aria-hidden="true">
+            <i style={{ width: Math.min(100, count * 16) + "%" }} />
+          </span>
         </li>;
       })}
     </ol>

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedConfirm, BasedPicker } from "@based/ui/astryx";
+import { MAIN_AGENT_ID } from "@based/brain";
+import type { StoreClient } from "../worker/client.js";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedPicker } from "@based/ui/astryx";
 import { Group, Row } from "../screens/settings/parts.js";
 import { localServer, type CloudFolder } from "./localServer.js";
 
@@ -12,9 +14,22 @@ const providers = [
   { id: "other", label: "Other folder" },
 ];
 
-export function CloudFoldersGroup() {
+export function CloudFoldersGroup({ client }: { client: StoreClient }) {
   const server = localServer();
   const state = useSyncExternalStore(server.subscribe, server.getState);
+  const [editing, setEditing] = useState<CloudFolder>();
+  const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const openAgents = async (item: CloudFolder) => {
+    setBusy(true); setNote("");
+    try {
+      const snapshot = await client.agentSnapshot();
+      setAgents([{ id: MAIN_AGENT_ID, name: "Main agent" }, ...(snapshot.agents ?? []).filter(a => a.id !== MAIN_AGENT_ID)]);
+      setSelected(item.backgroundAgents ?? []);
+      setEditing(item);
+    } catch { setNote("Could not load agents. Check the workspace and try again."); }
+    finally { setBusy(false); }
+  };
   const [provider, setProvider] = useState("icloud");
   const [pending, setPending] = useState<CloudFolder>();
   const [note, setNote] = useState("");
@@ -54,8 +69,23 @@ export function CloudFoldersGroup() {
         <BasedButton label="Choose folder…" disabled={busy || state.status === "starting" || state.cloudFolders.length >= 24} onClick={() => void selectFolder()} />
       </Row>
       {state.cloudFolders.map((item) => <Row key={item.path} label={providers.find((p) => p.id === item.provider)?.label ?? "Folder"} hint={item.path}>
+        {(item.provider === "icloud" || item.provider === "google") && <BasedButton label={"Server agents · " + (item.backgroundAgents?.length ?? 0)} disabled={busy || state.status === "starting"}
+          onClick={() => void openAgents(item)} />}
         <BasedButton variant="ghost" label="Disconnect" disabled={busy} onClick={() => void change(state.cloudFolders.filter((other) => other.path !== item.path))} />
       </Row>)}
+      {editing && <BasedDialog open title="Server agents" subtitle={editing.path} onClose={() => setEditing(undefined)}
+        actions={<><BasedButton variant="ghost" label="Cancel" onClick={() => setEditing(undefined)} />
+          <BasedButton variant="primary" label="Save and restart" onClick={() => {
+            const backgroundAgents = selected.filter(id => agents.some(a => a.id === id));
+            setEditing(undefined);
+            void change(state.cloudFolders.map(f => f === editing ? { ...f, backgroundAgents } : f));
+          }} /></>}>
+        <section className="fields">
+          <p className="t-desc">Allow these agents to read this folder and its subfolders in runs on this server. Contents may be sent to your AI provider. The server must be running.</p>
+          {agents.map(a => <BasedCheck key={a.id} label={a.name} checked={selected.includes(a.id)}
+            onChange={on => setSelected(ids => on ? [...ids, a.id] : ids.filter(id => id !== a.id))} />)}
+        </section>
+      </BasedDialog>}
       {note && <Row label="Status" hint={note} />}
       <BasedConfirm open={!!pending} title="Connect this folder?" actionLabel="Connect folder"
         description={(pending?.path ?? "") + " and its subfolders will be readable on this Mac and paired devices through the local server. Saving a copy requires confirmation. The local server will start or restart."}

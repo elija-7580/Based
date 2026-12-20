@@ -29,6 +29,7 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const load = useCallback(() => { if (running) ls.devices().then(setDevices, () => setDevices([])); }, [ls, running]);
   useEffect(load, [load]);
   const urls = s.tailnetUrls;
+  const [retrying, setRetrying] = useState(false);
   return (
     <Group>
       <Switch
@@ -41,11 +42,18 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
         urls && urls.length > 0 ? (
           <Row label="Address for your phone" hint="Your computer in Tailscale"><Value testID="tailnet-address">{urls.join(" · ")}</Value></Row>
         ) : (
-          <Text type="supporting" color="secondary" role="status" data-testid="tailnet-missing">Tailscale isn't running on this computer. Install Tailscale, sign in, then turn this off and on again.</Text>
+          <div data-testid="tailnet-missing">
+            <Row label="Tailscale isn't running" hint="Sign in to Tailscale on this computer. Retry restarts your local server.">
+              <BasedButton label="Retry" busy={retrying} onClick={async () => {
+                setRetrying(true);
+                try { await ls.setTailnet(true); } finally { setRetrying(false); }
+              }} />
+            </Row>
+          </div>
         )
       ) : null}
       {s.tailnet && running && urls && urls.length > 0 ? (
-        <PairDevice address={urls[0]!} access={() => ls.syncConfig()} onChange={load} />
+        <PairDevice key={urls[0]} address={urls[0]!} access={() => ls.syncConfig()} onChange={load} />
       ) : null}
       {running && devices.length > 0 ? (
         <List aria-label="Paired devices" data-testid="tailnet-devices">
@@ -147,6 +155,7 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
 
   useEffect(() => {
     if (!ticket && !approved) return;
+    let issued = false;
     const deadline = Date.now() + 120000;
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,7 +189,8 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
         if (done) return;
         if (data?.state === "claimed") setClaimed(true);
         if (data?.state === "connected" || data?.state === "issued") {
-          actions.current.onChange?.();
+          if (!issued || data.state === "connected") actions.current.onChange?.();
+          issued = true;
           if (data.state === "connected") return finish("Device connected. Sync is available.");
           setNote("Key issued. Waiting for the new device to connect.");
         }
@@ -236,6 +246,7 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
         {browserLink ? <BasedButton label={web ? "Use native app code" : "Use browser code"} variant="ghost" onClick={() => setWeb(!web)} /> : null}
       </> : null}
       <BasedField inputRef={digits} label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={code}
+        onEnter={() => { if (!busy && /^\d{6}$/.test(code)) void run("approve"); }}
         onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} />
       <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(code)} busy={busy} onClick={() => void run("approve")} />
       <BasedButton label="Cancel pairing" variant="ghost" disabled={busy} onClick={() => void run("cancel")} />

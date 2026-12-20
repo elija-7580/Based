@@ -6,13 +6,15 @@
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen in
 // die verschlüsselte Ablage des Geräts und stehen nie in einer Zeile.
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
-import { BasedButton, BasedField } from "@based/ui/astryx";
-import { useEffect, useState, type ReactNode } from "react";
+import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
 import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
+import { connectGoogleServices, googleServices } from "./googleWorkspace.js";
+import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
@@ -20,7 +22,7 @@ import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState
 import { mailConnectionSource } from "../mail/connectionSource.js";
 import { contactsConnectionSource } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
-import { googleClient, googleClientProblem, signIn } from "./oauth.js";
+import { googleClient, googleClientProblem, reserveSignInWindow, signIn } from "./oauth.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
@@ -36,7 +38,7 @@ function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: P
 export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel" }: { children: ReactNode; submit: string; busy?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
   return (
     <form className="conn-form" onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
-      {children}
+      <div className="conn-fields">{children}</div>
       <div className="conn-form-actions">
         {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy} /> : null}
         <BasedButton type="submit" label={submit} variant="primary" busy={busy} disabled={disabled} />
@@ -137,38 +139,74 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => { if (google) void googleClient.get().then((c) => setHasClient(Boolean(c))); }, [google]);
   const needClient = google && hasClient === false;
   const problem = needClient ? googleClientProblem(clientID) : undefined;
-  const [signedIn, setSignedIn] = useState<Connection>();
+  const [signedIn, setSignedIn] = useState<Connection[]>();
+  const [selected, setSelected] = useState([entry.id]);
   const provider = google ? "Google" : entry.name;
+  const running = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => running.current?.abort(), []);
   const go = () => {
+    const abort = new AbortController();
+    running.current = abort;
+    let popup: Window | undefined;
+    const login = (connection: Connection) => signIn(connection, { signal: abort.signal, popup });
+    const close = () => { try { popup?.close(); } catch { /* Already closed. */ } };
+    abort.signal.addEventListener("abort", close, { once: true });
     setBusy(true); setError(undefined);
     (async () => {
-      if (signedIn) {
-        await rt.verify(signedIn.id);
-        return signedIn.name;
+      let pending = signedIn;
+      if (!pending) {
+        popup = reserveSignInWindow();
+        if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
+        if (google) pending = await connectGoogleServices(rt, selected, login, secretVault());
+        else {
+          const c = await rt.add(connectionFromCatalog(entry));
+          try { await login(c); }
+          catch (e) {
+            await rt.remove(c.id).catch(() => undefined);
+            throw e;
+          }
+          pending = [c];
+        }
+        close();
+        setSignedIn(pending);
       }
-      if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
-      const c = await rt.add(connectionFromCatalog(entry));
-      try {
-        await signIn(c);
-      } catch (e) {
-        await rt.remove(c.id).catch(() => undefined);
-        throw e;
+      const failed: Connection[] = [];
+      const problems: string[] = [];
+      const initial = !signedIn && pending.length > 1 ? await rt.verifyNew(pending.map(c => c.id)) : undefined;
+      for (const service of pending) {
+        try {
+          if (!initial) await rt.verify(service.id);
+          else if (initial[service.id]?.status !== "ready") throw new Error(initial[service.id]?.error || "Connection is not ready.");
+        } catch (e) { failed.push(service); problems.push(service.name + ": " + message(e)); }
       }
-      setSignedIn(c);
-      await rt.verify(c.id);
-      return c.name;
-    })().then((name) => onDone(`Connected ${name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+      if (failed.length) {
+        setSignedIn(failed);
+        throw new Error(problems.join(" "));
+      }
+      return pending.map(c => c.name).join(", ");
+    })().then((name) => {
+      if (!abort.signal.aborted) onDone(`Connected ${name}.`);
+    }, (e: unknown) => {
+      if (!abort.signal.aborted) { setBusy(false); setError(message(e)); }
+    }).finally(close);
   };
   return (
-    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && hasClient === undefined) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
+    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
       <p className="t-desc">
-        {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there; changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}A {provider} window opens to sign in. The sign-in stays encrypted on this device. Only chat has access until you choose “Let agents use it”.
+        {google ? "Choose which services chat can read and edit with one sign-in. Give agents access separately under Manage." :
+          <>{entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+            {" "}Only chat has access until you choose “Let agents use it”.</>}
+        {" "}Your sign-in stays encrypted on this device.
       </p>
+      {google && !signedIn ? <div className="conn-google-options" role="group" aria-label="Google Workspace services">
+        {googleServices.map(service => <BasedCheck key={service.id} label={service.name.replace(" (Google Workspace)", "")}
+          checked={selected.includes(service.id)} disabled={busy}
+          onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />)}
+      </div> : null}
       {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
-            Google needs your own sign-in client once. In Google Cloud, create an OAuth client for an AI agent (personal mode is enough), then paste its ID and secret here. Based uses it for all Google connections.{" "}
+            Create a Google Cloud OAuth client for an AI agent once. Based reuses this client for Workspace tools. Server mail and contact sync need separate permission.{" "}
             <a href={GOOGLE_SETUP} target="_blank" rel="noreferrer">How to create it</a>
           </p>
           <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" autoFocus required {...(problem ? { error: problem } : {})} />
@@ -208,6 +246,7 @@ const toolSource = (client: StoreClient): ConnectionSource => {
   const item = (c: Connection): ConnectionItem => {
     const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents);
     return {
+      ...(c.data.catalogID && c.data.url === catalog(c.data.catalogID)?.url ? { offerID: "tool:" + c.data.catalogID } : {}),
       id: `tool:${c.id}`, group: "tools", name: c.name, icon: iconFor(catalog(c.data.catalogID)), ...state,
       ...(c.data.url ?? c.data.command ? { detail: c.data.url ? hostOf(c.data.url) : c.data.command! } : {}),
       actions: [
@@ -312,10 +351,12 @@ export function registerBuiltinConnections(client: StoreClient): void {
   registered = true;
   // Ein Konto je Anbieter (Etappe 2): iCloud und Fastmail mit einer Anmeldung für Mail und Kalender
   registerConnectionSource(accountConnectionSource());
-  registerConnectionSource(contactsConnectionSource());
+  const contacts = contactsConnectionSource();
+  registerConnectionSource(contacts);
   registerConnectionSource(calendarSource());
   // Kalender mit Schreibrecht (iCloud, CalDAV) über den Based-Server: apps/web/src/calendar/caldav.tsx
-  registerConnectionSource(caldavConnectionSource());
+  const calendars = caldavConnectionSource();
+  registerConnectionSource({ ...calendars, items: () => calendars.items().map(contacts.withSharedContacts) });
   registerConnectionSource(toolSource(client));
   registerConnectionSource(modelSource());
   // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts

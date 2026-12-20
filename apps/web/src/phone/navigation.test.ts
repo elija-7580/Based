@@ -24,6 +24,20 @@ describe("phone destinations", () => {
     }
   });
 
+  it("pins one shortcut without losing Tasks, duplicating links or exposing unavailable features", () => {
+    const opts = { advanced: false, ai: true, channel: "dev" as const };
+    for (const id of phoneNavigation(opts).options) {
+      const { tabs, more } = phoneNavigation(opts, id);
+      expect(tabs).toEqual(["home", "notifications", id, "search"]);
+      const all = [...tabs, ...more.flatMap(group => group.items)];
+      expect(new Set(all).size).toBe(all.length);
+      for (const dest of ["tasks", "connections", "settings"]) expect(all).toContain(dest);
+    }
+    expect(phoneNavigation(opts, "unknown").shortcut).toBe("tasks");
+    expect(phoneNavigation({ ...opts, ai: false }, "chat").shortcut).toBe("tasks");
+    expect(phoneNavigation({ ...opts, channel: "beta", ai: false }, "calendar").shortcut).toBeUndefined();
+  });
+
   it("keeps nested records under their parent and honors a custom home page", () => {
     expect(currentArea({ name: "page", id: "p" }, "p")).toBe("home");
     expect(currentArea({ name: "page", id: "q" }, "p")).toBe("library");

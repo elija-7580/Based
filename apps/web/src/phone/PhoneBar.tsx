@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
-import { BasedDialog, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
+import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { PhoneWriting } from "./PhoneWriting.js";
@@ -34,6 +34,13 @@ const labels: Record<Area, string> = {
   foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "Contacts",
   connections: "Connections", settings: "Settings", trash: "Trash",
 };
+
+const shortcutKey = "based.phone.shortcut";
+
+function readShortcut() {
+  try { return localStorage.getItem(shortcutKey); }
+  catch { return null; }
+}
 
 function destination(id: Exclude<Area, "search">): Route {
   if (id === "projects") return { name: "team", tab: "projects" };
@@ -106,7 +113,14 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   const [open, setOpen] = useState(false);
   const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   useEffect(watchOfflineEditor, []);
-  const { tabs, more } = phoneNavigation({ ai, advanced });
+  const [choice, setChoice] = useState(readShortcut);
+  const { tabs, more, shortcut, options } = phoneNavigation({ ai, advanced }, choice);
+  function choose(id: string) {
+    setChoice(id);
+    try { localStorage.setItem(shortcutKey, id); } catch { /* Private browsing: session only. */ }
+  }
+  const overview = !!homePage && ai;
+  const onOverview = overview && route.name === "home";
   const active = currentArea(route, homePage);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
   const windows = useSyncExternalStore(history.subscribe, () => history.tabs);
@@ -121,9 +135,11 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
 
   function row(id: Area) {
     const icon = id === "search" ? "search" : id === "projects" ? "teamspace" : id === "customers" ? "person" : routeIcon(destination(id));
+    const selected = !onOverview && active === id;
+    const label = tabs.includes(id) && id === "connections" ? "Connect" : labels[id];
     return (
-      <BasedNavRow key={id} testID={"phone-" + id} label={labels[id]} current={active === id}
-        icon={<Icon name={icon} size={tabs.includes(id) ? 22 : 20} filled={active === id} cut={id === "home" ? "homeDoor" : undefined} />}
+      <BasedNavRow key={id} testID={"phone-" + id} label={label} current={selected}
+        icon={<Icon name={icon} size={tabs.includes(id) ? 22 : 20} filled={selected} cut={id === "home" ? "homeDoor" : undefined} />}
         count={id === "notifications" ? Math.min(99, unread) : 0} onClick={() => go(id)} />
     );
   }
@@ -136,7 +152,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
         <div className="phone-bar">
           <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
             {tabs.map(row)}
-            <BasedNavRow label="More" current={open || !tabs.includes(active)} icon={<Icon name="more" size={22} />}
+            <BasedNavRow label="More" current={open || onOverview || !tabs.includes(active)} icon={<Icon name="more" size={22} />}
               testID="phone-more" onClick={() => setOpen(true)} />
           </nav>
           {onCreate ? (
@@ -155,10 +171,21 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
           <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
             {more.map(group => (
               <section className="phone-group" key={group.title}>
-                <h2>{group.title}</h2>
-                <div>{group.items.map(row)}</div>
+                {group.title !== "Manage" ? <h2>{group.title}</h2> : null}
+                <div>{group.items.map(row)}
+                  {overview && group.title === "Workspace" ? (
+                    <BasedNavRow label="Overview" testID="phone-overview" current={onOverview}
+                      icon={<Icon name="auto" size={20} />} onClick={() => { setOpen(false); onNavigate({ name: "home" }); }} />
+                  ) : null}
+                </div>
               </section>
             ))}
+            {shortcut ? (
+              <div className="phone-shortcut">
+                <BasedPicker label="Pinned tab" value={shortcut} testID="phone-shortcut"
+                  options={options.map(id => ({ id, label: labels[id] }))} onChange={choose} />
+              </div>
+            ) : null}
             {windows.length > 1 ? (
               <section className="phone-group">
                 <h2>Open tabs</h2>

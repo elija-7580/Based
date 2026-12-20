@@ -210,9 +210,9 @@ export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
       spec: {
         name: "create_view",
         description: `Add a view (${E("ViewType")}) to a database, with filters, sorts, grouping and display settings.`,
-        inputSchema: obj({ database_id: dbID, type: S, ...VIEW_ARGS, ...VIEW_LOOK }, ["database_id", "type"]),
+        inputSchema: obj({ database_id: dbID, type: S, parent_id: str("Embed as a linked view in this editable page instead of adding a tab. Shared rows, independent filters. No dashboard."), ...VIEW_ARGS, ...VIEW_LOOK }, ["database_id", "type"]),
       },
-      run: (a) => dbs.createView(a as unknown as ViewArgs & { database_id: string; type: string }),
+      run: (a) => dbs.createView(a as unknown as Parameters<typeof dbs.createView>[0]),
     },
     {
       group: "databases", write: true,

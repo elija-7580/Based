@@ -23,3 +23,5 @@
   border-radius: var(--radius-md);
 }
 .tailnet-qr { object-fit: contain; }
+.pairing-scan { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.pairing-scan video, .pairing-scan p { flex-basis: 100%; }

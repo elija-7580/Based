@@ -66,6 +66,7 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
   const Detector = (globalThis as typeof globalThis & { BarcodeDetector?: Scanner }).BarcodeDetector;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const receive = useRef(onLink);
   receive.current = onLink;
@@ -111,10 +112,26 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
     void start().catch(unavailable);
     return () => { stop(); document.removeEventListener("visibilitychange", hidden); };
   }, [Detector, open, disabled]);
-  if (!Detector || !navigator.mediaDevices?.getUserMedia || disabled) return null;
+  const paste = async () => {
+    setReading(true);
+    setError("");
+    try {
+      const value = await navigator.clipboard.readText();
+      if (!parsePairingLink(value)?.token.startsWith("bdp_")) {
+        setError("Copy a single-use pairing link from your other device first.");
+        return;
+      }
+      receive.current(value);
+    } catch { setError("Paste the link directly into the server address field."); }
+    finally { setReading(false); }
+  };
+  const canScan = !!Detector && !!navigator.mediaDevices?.getUserMedia;
+  const canPaste = typeof navigator.clipboard?.readText === "function";
+  if (disabled || (!canScan && !canPaste)) return null;
   return <div className="pairing-scan">
     {open ? <video aria-label="Scan the Based pairing code" playsInline muted ref={video} /> : null}
-    <BasedButton type="button" variant="ghost" label={open ? "Close camera" : "Scan QR code"} onClick={() => { setError(""); setOpen(!open); }} />
+    {canScan ? <BasedButton type="button" disabled={reading} variant="ghost" label={open ? "Close camera" : "Scan QR code"} onClick={() => { setError(""); setOpen(!open); }} /> : null}
+    {canPaste && !open ? <BasedButton type="button" variant="ghost" busy={reading} label="Paste pairing link" onClick={() => void paste()} /> : null}
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
   </div>;
 }

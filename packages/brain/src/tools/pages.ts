@@ -486,10 +486,12 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
     },
     {
       group: "pages", write: true, aliases: ID,
-      spec: { name: "set_favorite", description: "Add a page to or remove it from Favorites.", inputSchema: obj({ id: pageID, favorite: bool("true to add, false to remove") }, ["id", "favorite"]) },
+      spec: { name: "set_favorite", description: "Add a page or source database to or remove it from Favorites.", inputSchema: obj({ id: str("Page id or database id from list_databases"), favorite: bool("true to add, false to remove") }, ["id", "favorite"]) },
       run: (a) => {
-        const id = needStr(a, "id");
-        ctx.page(id, true);
+        const requested = needStr(a, "id");
+        const id = store.databases.get(requested)?.blockID ?? requested;
+        const block = store.blocks.get(id);
+        if (block?.type !== "databaseInline" || !block.props?.databaseID || store.databases.get(block.props.databaseID)?.blockID !== id) ctx.page(id, true);
         const on = a.favorite === true;
         setFavorite(store, [id], on);
         return `${on ? "Added" : "Removed"} “${ctx.title(id)}” ${on ? "to" : "from"} Favorites.`;
