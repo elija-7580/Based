@@ -51,12 +51,13 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
     }
 }
 
-/// Expose only the durable queue and one-time pairing URL, only to the bundled main frame.
+/// Expose the durable queue, one-time pairing URL and selection feedback, only to the bundled main frame.
 /// Reply values go through WebKit's serializer. No untrusted strings are interpolated into scripts.
 final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
     @MainActor static weak var active: NativeInbox?
     private let worker = DispatchQueue(label: "based.delivery", qos: .userInitiated)
     private var link: String?
+    private var lastSelection: TimeInterval = 0
     weak var webView: WKWebView?
     var enabled = false
 
@@ -83,6 +84,15 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
               origin.host == AppRoutes.host, origin.port == Int(AppRoutes.port),
               let body = message.body as? [String: Any], let op = body["op"] as? String else {
             reply(nil, "Invalid request.")
+            return
+        }
+        if op == "selection" {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastSelection >= 0.08, UIApplication.shared.applicationState == .active {
+                lastSelection = now
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+            reply(true, nil)
             return
         }
         if op == "pair" {

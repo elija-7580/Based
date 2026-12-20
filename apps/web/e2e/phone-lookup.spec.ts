@@ -213,6 +213,10 @@ test("Pull to search respects the editor, scroll position, other gestures and ov
   await expect(field).toBeFocused();
   await page.getByRole("button", { name: "Close search" }).tap();
   await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
+  await swipe(page, 138, 2, -100, ".phone-tabs .nav-row");
+  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "Close search" }).tap();
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
   await panel.evaluate(n => n.scrollTop = 0);
   await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(0);
   await pull(".panel");
