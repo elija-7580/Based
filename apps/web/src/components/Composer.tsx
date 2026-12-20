@@ -47,6 +47,7 @@ const MENUS: Menu[] = [
 export interface ComposerProps {
   client?: StoreClient;
   showDetails: boolean;
+  modelPicker?: ReactNode;
   /**
    * Senden (macht das Feld zum echten Chat-Eingabefeld). Gibt `false` zurück, wenn nicht gesendet wurde. Ein Promise
    * hält den Entwurf, bis das Schreiben bestätigt ist; scheitert es, bleibt der Text stehen und der Grund erscheint
@@ -84,7 +85,7 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -230,6 +231,12 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
               mention.onInput(e);
             }}
             onKeyDown={(e) => {
+              if (modelPicker && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
+                e.preventDefault();
+                e.stopPropagation();
+                ref.current?.querySelector<HTMLButtonElement>(".based-quick-trigger")?.click();
+                return;
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
@@ -249,6 +256,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
               <Icon name="plus" size={18} />
             </button>
           ) : null}
+          {modelPicker}
           {menus.map((m) => (
             <button key={m.key} type="button" className="pill" data-option={m.key} aria-haspopup="listbox" aria-expanded={open === m.key}
               aria-controls={open === m.key ? menuID : undefined}

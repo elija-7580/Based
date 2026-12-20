@@ -5,6 +5,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { copyText } from "../shell/copyText.js";
 import { routeToHash } from "../shell/router.js";
 import { isChatPanelOpen, toggleChatPanel } from "./panel.js";
+import { ModelPicker } from "./ModelPicker.js";
 import { ProviderEditor } from "./ProviderEditor.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -19,37 +20,31 @@ export const PERMISSIONS: { mode: PermissionMode; name: string; desc: string }[]
   { mode: "plan", name: "Plan first", desc: "Reads freely and proposes a plan; changes run only after you run the plan" },
 ];
 
-export function AiSettingsSection({ config = aiConfig(), compact = false }: { config?: AiConfig; compact?: boolean }) {
+export function AiSettingsSection({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
-  const [kind, setKind] = useState<ProviderKind>(() => config.activeModel()?.kind ?? "anthropic");
+  const [kind, setKind] = useState<ProviderKind>(() => initialKind ?? config.activeModel()?.kind ?? "anthropic");
   const info = providerInfo(kind);
   const p = state.settings.providers[kind];
   const active = config.activeModel();
-  const choices = config.models().filter((m) => m.usable);
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   const permissions = PERMISSIONS.map((x) => ({ id: x.mode, label: x.name }));
   return (
     <section className="ai-settings" aria-label="AI models" data-testid="ai-settings">
       <div>
         <h2 className="t-heading">AI models</h2>
-        <p className="t-desc">{active ? "Choose a model or add a provider." : "Use a subscription, an API key or a local model."}</p>
+        <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Use a subscription, an API key or a local model."}</p>
       </div>
-      {active && <BasedPicker label="Chat model" testID="ai-active-model"
-        value={state.settings.compute ? "routing" : active.ref}
-        options={[
-          ...(state.settings.compute ? [{ id: "routing", label: "Automatic routing · " + state.settings.compute }] : []),
-          ...choices.map((m) => ({ id: m.ref, label: m.ref })),
-        ]}
-        onChange={(ref) => { if (ref !== "routing") config.setModel(ref); }} />}
+      {(active || config.models().some(m => m.usable)) && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
       {!active && <div className="ai-actions" role="group" aria-label="Quick setup">
         <BasedButton label="ChatGPT" onClick={() => setKind("chatgpt")} />
-        <BasedButton label="Claude plan" onClick={() => setKind("claude")} />
+        <BasedButton label="Claude subscription" onClick={() => setKind("claude")} />
         <BasedButton label="Ollama" onClick={() => setKind("ollama")} />
       </div>}
       <BasedPicker label="Provider" value={kind} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
-        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.name }))} />
+        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name }))} />
       {info.viaServer ? <>
-        <p className="t-desc">{info.hint}</p>
+        <p className="t-desc">{info.hint} No API key required.</p>
+        <p className="t-desc">{kind === "chatgpt" ? "Thinking levels change reasoning effort. Standard uses medium effort." : "Claude Code selects the model automatically."}</p>
         {kind === "claude" ? <ClaudePlanPanel config={config} on={p.models.length > 0} /> : <ChatGPTPanel config={config} on={p.models.length > 0} />}
       </> : <ProviderEditor key={kind} config={config} kind={kind} />}
       <div className="fields">
@@ -77,7 +72,7 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
   const [copied, setCopied] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const client = config.codingClient();
-  const name = providerInfo(kind).name;
+  const name = kind === "claude" ? "Claude subscription" : "ChatGPT";
   const tool = kind === "claude" ? "Claude Code" : "Codex";
   const active = !ai.settings.compute && config.activeModel()?.kind === kind;
   const enable = (enabled: boolean) => kind === "claude" ? config.setClaudePlan(enabled) : config.setChatGPT(enabled);
@@ -127,6 +122,10 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
       <div className="ai-actions">
         {status?.ready && (active ? <span className="t-meta" role="status">In use</span> :
           <BasedButton variant="primary" label={"Use " + name} onClick={() => enable(true)} />)}
+        {status?.ready && config.executionLocation() === "Your server" && <BasedButton variant="ghost" label="View usage" onClick={() => {
+          if (isChatPanelOpen()) toggleChatPanel();
+          window.location.hash = routeToHash({ name: "team", tab: "runtimes" });
+        }} />}
         {client && <BasedButton variant="ghost" label="Check again" onClick={check} />}
         {on && <BasedButton variant="ghost" label={"Turn off " + name} onClick={() => enable(false)} />}
       </div>

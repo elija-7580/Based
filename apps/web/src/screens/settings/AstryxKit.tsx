@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedQuickPicker, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -18,6 +18,7 @@ export function AstryxKit() {
   const rename = () => { setDraft(name); setDialog(true); };
   const save = () => { if (draft.trim()) { setName(draft.trim()); setDialog(false); } };
   const [url, setURL] = useState("based.example");
+  const [pinned, setPinned] = useState(true);
   const [picked, setPicked] = useState("nothing yet");
   const [option, setOption] = useState(0);
   const [tab, setTab] = useState("notes");
@@ -72,6 +73,9 @@ export function AstryxKit() {
         <Card>
           <VStack gap={3}>
             <HStack gap={2} wrap="wrap" vAlign="center">
+              <BasedQuickPicker label="Model" title="ChatGPT · Standard" value="standard" scope="Design kit"
+                options={[{ id: "standard", label: "ChatGPT · Standard", detail: "Subscription", group: pinned ? "Favorites" : "Models", favorite: pinned }]}
+                onFavorite={() => setPinned(!pinned)} onChange={setPicked} />
               <BasedMenu label="Workspace menu, Studio" title="Studio" variant="ghost"
                 items={[{ label: "Add a device", onSelect: () => setPicked("Add a device") }, { label: "Settings", onSelect: () => setPicked("Settings") }]} />
               <BasedMenu

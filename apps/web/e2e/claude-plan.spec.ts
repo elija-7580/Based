@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Claude-Abo über Claude Code (wie BSD-257 für ChatGPT). TS-based-server mit --coding-root, Fake-`claude` im PATH,
-// isoliertes Abo-Testkonto als Anmeldung und dem Fake-ACP-Agenten als „claude“. Anbieter „Claude plan“ in
+// isoliertes Abo-Testkonto als Anmeldung und dem Fake-ACP-Agenten als „claude“. Anbieter „Claude subscription“ in
 // Einstellungen → Agents & AI wählen, Status sehen, Chat-Turn über die Claude-Code-Sitzung.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
@@ -71,7 +71,7 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
   await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Claude plan" }).click();
+  await page.getByRole("menuitem", { name: "Claude subscription" }).click();
   await expect(section.getByTestId("claude-plan-status")).toHaveAttribute("data-state", "no-server");
 
   await nav.getByRole("button", { name: "Sync & server" }).click();
@@ -82,11 +82,11 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
 
   await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
   await section.getByTestId("ai-provider").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Claude plan" }).click();
+  await page.getByRole("menuitem", { name: "Claude subscription" }).click();
   const status = section.getByTestId("claude-plan-status");
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
   await expect(status).toContainText("Logged in through Claude Code");
-  await section.getByRole("button", { name: "Use Claude plan" }).click();
+  await section.getByRole("button", { name: "Use Claude subscription" }).click();
   await expect(section.getByText("In use")).toBeVisible();
 
   // Sechs Anbieter stehen als Menü, der gewählte ungekürzt im Knopf (kein Überlauf, kein Seitwärtsrollen)
@@ -94,7 +94,7 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     const pick = section.getByTestId("ai-provider").getByRole("button");
-    await expect(pick).toHaveText("Provider: Claude plan");
+    await expect(pick).toHaveText("Provider: Claude subscription");
     expect(await pick.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     const row = await pick.boundingBox();
     const box = await section.boundingBox();
@@ -125,14 +125,14 @@ test("Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen base
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents & AI", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Claude plan" }).click();
+  await page.getByRole("menuitem", { name: "Claude subscription" }).click();
   const status = section.getByTestId("claude-plan-status");
   await expect(status).toHaveAttribute("data-state", "no-server");
   // Die Hülle meldet ihren lokalen Server (im Browser über den Test-Haken)
   await page.evaluate((p) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(p), { status: "running", url: serverURL, token: TOKEN });
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
   // Noch kein Modell eingerichtet: das auf dem Server angemeldete Abo wird von selbst übernommen (AiConfig.adoptServerPlan),
-  // ohne „Use Claude plan“ (Mac-Test 12.12.: „Claude plan … connected“, aber „No model is set up“).
+  // ohne „Use Claude subscription“ (Mac-Test 12.12.: „Claude subscription … connected“, aber „No model is set up“).
   await expect(section.getByText("In use")).toBeVisible();
-  await expect(section.getByRole("button", { name: "Use Claude plan" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Use Claude subscription" })).toHaveCount(0);
 });

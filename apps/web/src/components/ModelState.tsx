@@ -45,6 +45,11 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
     if (!loaded && !ready && !config.getState().loaded) void config.load();
   }, [config, loaded, ready]);
   if (ready || !loaded || model.checking) return null;
+  if (notice.context === "chat" && !model.ready && config.serverModel() !== undefined) {
+    const offline = !config.serverReachable() && !config.needsDeviceModel();
+    return <BasedInlineStatus message={offline ? "Server unavailable. Your draft is saved." : "Model unavailable. Check your connection or sign-in."}
+      action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
+  }
   if (config.serverModel() !== undefined) {
     return model.ready ? null : <BasedInlineStatus testID={notice.testID} message={model.fix} action={null} />;
   }

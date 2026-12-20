@@ -25,6 +25,7 @@ import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
+import { ModelPicker } from "../chat/ModelPicker.js";
 import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
@@ -303,8 +304,6 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [busy, setBusy] = useState(false);
   const [designing, setDesigning] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const models = aiConfig().models().filter((m) => m.usable);
-  const options = [{ id: SAME, label: "Same as main agent" }, ...models.map((m) => ({ id: m.ref, label: m.ref })), ...(model !== SAME && !models.some((m) => m.ref === model) ? [{ id: model, label: model }] : [])];
   const save = () => {
     if (busy || designing) return;
     if (!name.trim()) return setError("Give the agent a name.");
@@ -327,7 +326,9 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedField label="Role" value={role} onChange={setRole} onEnter={save} />
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} />
-        <BasedPicker label="Model" options={options} value={model} onChange={setModel} defaultValue={SAME} testID="team-agent-model" />
+        <ModelPicker config={aiConfig()} testID="team-agent-model" fixed={{ value: model, id: SAME, label: "Task default",
+          detail: "", scope: "This agent and its routines · After saving", onChange: setModel }} />
+        <p className="t-desc">Applies to future runs, including routines run by this agent.</p>
         <fieldset className="team-members" data-testid="team-agent-skills">
           <legend className="t-meta">Skills</legend>
           {skillList.length

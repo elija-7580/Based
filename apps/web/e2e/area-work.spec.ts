@@ -168,22 +168,22 @@ test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurüc
   await expect(page.getByTestId("home-empty")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+j");
   const chat = page.getByTestId("chat-panel");
-  const button = chat.locator("button").filter({ hasText: /Model: / });
+  const button = chat.getByRole("button", { name: /^Model:/ });
   await expect(button).toContainText("No model");
   await button.click();
-  await expect(page.getByText("Sync & server…", { exact: true })).toBeVisible();
+  await expect(page.getByText("Check sign-in…", { exact: true })).toBeVisible();
   await expect(page.getByText("Set up a model…")).toBeHidden();
   await page.keyboard.press("Escape");
   login();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(button).toContainText("chatgpt/auto");
+  await expect(button).toContainText("ChatGPT · Standard · Subscription");
   await button.click();
-  await expect(page.getByText("chatgpt/auto · plan")).toBeVisible();
+  await expect(page.getByRole("option", { name: /Server default/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await expect(button).toContainText("No model");
+  await expect(button).toContainText("Server offline");
   await button.click();
-  await page.getByText("Sync & server…", { exact: true }).click();
+  await chat.getByTestId("chat-model").getByText("Sync & server…", { exact: true }).click();
   await expect(page.getByLabel("Server URL")).toBeVisible();
 });
 

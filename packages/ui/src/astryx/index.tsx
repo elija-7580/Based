@@ -310,3 +310,4 @@ export function BasedActionStrip({ label, children, testID }: { label: string; c
     <span className="t-meta">{label}</span>{children}
   </div>;
 }
+export { BasedQuickPicker, type QuickChoice } from "./quickPicker.js";

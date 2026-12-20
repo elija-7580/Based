@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it, vi } from "vitest";
+import { currentChoice, modelChoices } from "../chat/modelChoices.js";
 import { AiConfig } from "../chat/aiConfig.js";
 import { ChatController, type ChatBackend } from "../chat/controller.js";
 import { ServerRuntime } from "../chat/serverRuntime.js";
@@ -195,7 +196,45 @@ describe("G1", () => {
     const request = vi.fn(async () => new Response('{"result":{"message":{"content":"Hi"}}}\n'));
     const chat = new ChatController({ config, fetch: request, backend: {} as ChatBackend });
     expect(chat.reach()).toBe("external");
+    await expect(chat.write("", "hello", new AbortController().signal)).rejects.toThrow(/Review the server API/);
+    expect(request).not.toHaveBeenCalled();
+    config.followServer();
     expect(await chat.write("", "hello", new AbortController().signal)).toBe("Hi");
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/other" } });
+    expect(config.needsApproval()).toBe(true);
     expect(request).toHaveBeenCalledWith("https://example.org/agents/v1/model", expect.objectContaining({ body: expect.stringContaining('"ref":"mistral/mock"') }));
+  });
+});
+
+describe("Quick picker", () => {
+  it("separates subscriptions, named models and the server default", () => {
+    const { config, rt } = device();
+    rt.note({ ...plan, providers: ["chatgpt", "claude"].map(id => ({ id, ready: true, summary: "Test" })) });
+    config.setPermission("plan");
+    config.toggleFavorite("claude/auto");
+    config.setModel("chatgpt/high");
+    const rows = modelChoices(config);
+    expect(rows.map(row => row.label)).toEqual(["Claude", "ChatGPT · Standard", "ChatGPT · Low", "ChatGPT · High", "Server default"]);
+    expect(currentChoice(config, rows)).toBe("chatgpt/high");
+    expect(config.taskModel()?.ref).toBe("chatgpt/auto");
+    config.followServer();
+    expect(currentChoice(config, rows)).toBe("server");
+    expect(config.getState().settings.permission).toBe("plan");
+    config.setClaudePlan(false);
+    expect(modelChoices(config).some(row => row.choice?.kind === "claude")).toBe(false);
+  });
+  it("keeps the original task fallback and favorites on reload, even while switching local models", () => {
+    const config = new AiConfig({ storage: undefined });
+    config.setProvider("ollama", { models: ["one", "two"] });
+    config.setModel("ollama/two");
+    config.toggleFavorite("ollama/two");
+    const saved = JSON.stringify(config.getState().settings);
+    const restored = new AiConfig({ storage: { getItem: () => saved, setItem: vi.fn() } });
+    expect(modelChoices(restored)[0]).toMatchObject({ favorite: true, label: "two", api: false });
+    expect(restored.activeModel()?.ref).toBe("ollama/two");
+    expect(restored.taskModel()?.ref).toBe("ollama/one");
+    expect(modelChoices(restored).filter(row => row.level)).toHaveLength(3);
+    restored.setProvider("ollama", { models: ["two"] });
+    expect(restored.taskModel()).toBeUndefined();
   });
 });

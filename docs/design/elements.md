@@ -362,3 +362,11 @@ Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Sei
 - Bei / und @ bleibt der Fokus im Schreibfeld. Die Eingabe steuert die Auswahl in `BasedMenuOption`, der Variante des Menüs für den Editor. Das ausgewählte Ziel zeigt `BasedKeys`. Nach Größenwechsel und ↑/↓ nur die Liste rollen. Gleicher Eintrag im Design-Kit unter „Editor menu“.
 - `BasedPageHeader` zeigt den Pfad. Enter öffnet die Auswahl, Umschalt+Enter den Vorfahren. Die Zielzeile öffnet mit Enter. Vollständige Namen im Hinweis.
 - Verlinkte und unverlinkte Erwähnungen verwenden `BasedLinkRow` mit Eingabetaste bei Fokus. „Link“ liegt daneben. Aufgabenseiten und Vorschau teilen `TaskActivity` mit `BasedToolbar`, `BasedTextArea` und der Sendetaste.
+
+### Suchbare Auswahl mit Favoriten
+
+`BasedQuickPicker` in `@based/ui/astryx` erweitert die Auswahlpille für lange Listen im Chat, in Einstellungen und im Agentendialog.
+Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus im Suchfeld. ↑/↓ bewegen das Ziel, Eingabe übernimmt,
+Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
+Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
+Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.

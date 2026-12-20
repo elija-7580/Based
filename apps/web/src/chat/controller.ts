@@ -531,6 +531,7 @@ export class ChatController {
     if (routed?.route) this.set({ lastRoute: { model: routed.choice?.ref, level: routed.route.level, reason: routed.route.reason } });
     const choice = routed?.choice ?? cfg?.activeModel();
     if (!cfg || !choice) return undefined;
+    if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: ChatGPT (Codex) ist eine Engine ohne Anbieter-Schnittstelle (wie eine CLI) → wrapEngine.
     const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider });
     return viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e;
@@ -567,6 +568,7 @@ export class ChatController {
       const cfg = this.o.config;
       const choice = cfg?.activeModel();
       if (!cfg || !choice) throw new Error(this.modelHint());
+      if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
       if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal, onText);
       const provider = await cfg.provider(choice, this.o.fetch);
       let soFar = "";
@@ -592,6 +594,7 @@ export class ChatController {
     const cfg = this.o.config;
     const choice = cfg?.activeModel();
     if (!cfg || !choice) throw new Error(this.modelHint());
+    if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
     if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
     let provider = await cfg.provider(choice, this.o.fetch);

@@ -176,6 +176,8 @@
 .chat-view[data-compact] .chat-head { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
+.chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
+.chat-main .composer-bar .based-quick-trigger span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
   .chat-main .composer-field { padding-inline: var(--space-2); }

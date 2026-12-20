@@ -60,6 +60,10 @@ export interface AiSettings {
   pinnedPlan?: true;
   pinnedDevice?: true;
   pinnedServer?: true;
+  favorites?: string[];
+  /** Keep the previous local task default independent of subsequent chat choices. */
+  taskDefault?: string;
+  disabledPlans?: string[];
   permission: PermissionMode;
   /** BSD-245: Modus vor dem Plan-Modus. */
   planReturn?: PermissionMode;
@@ -116,6 +120,9 @@ function sanitize(raw: unknown): AiSettings {
     if (Array.isArray(p.models)) out.providers[k].models = p.models.filter((m): m is string => typeof m === "string" && m !== "" && (k !== "chatgpt" || isComputeLevel(m)) && (k !== "claude" || CLAUDE_PLAN_MODELS.includes(m)));
   }
   if (typeof r.model === "string") out.model = r.model;
+  if (typeof r.taskDefault === "string" && (r.taskDefault === "server" || r.taskDefault.includes("/"))) out.taskDefault = r.taskDefault;
+  if (Array.isArray(r.favorites)) out.favorites = [...new Set(r.favorites.filter(id => typeof id === "string" && id.includes("/")))];
+  if (Array.isArray(r.disabledPlans)) out.disabledPlans = r.disabledPlans.filter(id => id === "chatgpt" || id === "claude");
   if (r.permission === "ask" || r.permission === "askEdits" || r.permission === "free" || r.permission === "plan") out.permission = r.permission;
   if (r.planReturn === "ask" || r.planReturn === "askEdits" || r.planReturn === "free") out.planReturn = r.planReturn;
   if (isComputeLevel(r.compute)) out.compute = r.compute;
@@ -260,6 +267,10 @@ export class AiConfig {
     const s = this.state.settings;
     const next: AiSettings = { ...s, providers: { ...s.providers, [kind]: { ...s.providers[kind], ...patch } } };
     // Ein gewähltes Modell, das es nicht mehr gibt, abwählen.
+    if ((kind === "chatgpt" || kind === "claude") && patch.models) {
+      const others = (s.disabledPlans ?? []).filter(id => id !== kind);
+      next.disabledPlans = patch.models.length ? others : [...others, kind];
+    }
     const chosen = next.model ? splitModelRef(next.model) : undefined;
     if (!next.pinnedServer && chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
       delete next.model;
@@ -292,9 +303,57 @@ export class AiConfig {
     }
   }
 
+  toggleFavorite(ref: string) {
+    const current = this.state.settings;
+    const ids = current.favorites ?? [];
+    this.save({ ...current, favorites: ids.includes(ref) ? ids.filter(id => id !== ref) : [...ids, ref] });
+  }
+
+  private approvedDefault?: string;
+
+  executionLocation() {
+    return this.automaticServer?.() === false ? "This Mac" : "Your server";
+  }
+
+  needsApproval() {
+    const active = this.activeModel();
+    return active?.source === "server" && !this.state.settings.pinnedServer && active.ref !== this.approvedDefault;
+  }
+
+  followServer() {
+    this.approvedDefault = this.serverDefault()?.ref;
+    this.setModel(undefined);
+  }
+
+  serverDefault() { return this.serverChoice(this.runtime?.().serverModel()); }
+
+  followsServer() {
+    const { pinnedPlan, pinnedDevice, pinnedServer } = this.state.settings;
+    return !pinnedPlan && !pinnedDevice && !pinnedServer && !!this.activeModel()?.source;
+  }
+
+  /** Preserve the pre-existing fallback for unassigned local runs. Never write chat changes to agent records. */
+  private chatSettings(): AiSettings {
+    const next = { ...this.state.settings };
+    if (!next.taskDefault) {
+      const previous = this.followsServer() ? "server" : this.activeModel()?.ref ?? next.model;
+      if (previous) next.taskDefault = previous;
+    }
+    return next;
+  }
+
+  taskModel(ref?: string) {
+    if (ref) return this.models().find(m => m.usable && (m.ref === ref || (!splitModelRef(ref) && m.model === ref)));
+    const saved = this.state.settings.taskDefault;
+    if (!saved) return this.activeModel();
+    if (saved === "server") return this.serverDefault();
+    return this.models().find(m => m.usable && m.ref === saved);
+  }
+
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   setModel(ref: string | undefined) {
-    const next = { ...this.state.settings };
+    const next = this.chatSettings();
+    if (ref !== undefined) this.approvedDefault = undefined;
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
     const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref);
@@ -310,7 +369,7 @@ export class AiConfig {
 
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
-    const next = { ...this.state.settings };
+    const next = this.chatSettings();
     if (level) { delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
@@ -323,8 +382,8 @@ export class AiConfig {
    */
   modelFor(task: RouteTask, opts: { forceLow?: boolean } = {}): { choice: ModelChoice | undefined; route?: RouteDecision } {
     // BSD-392: Budget des Agenten ab 80 % → Low, auch ohne eingestellte Stufe.
-    const level = this.state.settings.compute ?? (opts.forceLow ? "auto" : undefined);
-    const active = this.activeModel();
+    const level = opts.forceLow ? "auto" : this.state.settings.compute;
+    const active = opts.forceLow ? this.taskModel() : this.activeModel();
     if (!level || !active || this.serverModel()) return { choice: active };
     const usable = this.models().filter((m) => m.usable && !providerInfo(m.kind).viaServer);
     if (usable.length === 0) return { choice: active };
@@ -349,6 +408,15 @@ export class AiConfig {
   models(): ModelChoice[] {
     const selected = this.serverChoice(this.runtime?.().serverModel());
     const local = this.deviceModels();
+    // A ready server subscription may never have been enabled in this device's settings.
+    for (const kind of ["chatgpt", "claude"] as const) {
+      if (this.state.settings.disabledPlans?.includes(kind)) continue;
+      if (selected?.kind !== kind && !this.providers().some(p => p.id === kind && p.ready)) continue;
+      for (const model of kind === "chatgpt" ? CHATGPT_MODELS : CLAUDE_PLAN_MODELS) {
+        const ref = kind + "/" + model;
+        if (!local.some(m => m.ref === ref)) local.push({ ref, kind, model, source: "plan", usable: true });
+      }
+    }
     if (!selected || (this.state.settings.model === selected.ref && !this.state.settings.pinnedServer &&
       local.some(m => m.ref === selected.ref && (this.state.settings.pinnedDevice || this.isLocal(m))))) return local;
     return [selected, ...local.filter(m => m.ref !== selected.ref)];
@@ -356,7 +424,7 @@ export class AiConfig {
 
   private planReady(kind: ProviderKind) {
     if (!this.runtime) return this.server() !== undefined;
-    return this.serverModel()?.ref?.startsWith(kind + "/") === true ||
+    return this.runtime().serverModel()?.ref?.startsWith(kind + "/") === true ||
       this.providers().some(p => p.id === kind && p.ready);
   }
 
@@ -463,9 +531,13 @@ export class AiConfig {
 
   providers() { return this.runtime?.().providerList() ?? []; }
 
-  modelChanged() { this.set({}); }
+  modelChanged() {
+    if (this.approvedDefault !== this.serverDefault()?.ref) this.approvedDefault = undefined;
+    this.set({});
+  }
 
   serverChanged() {
+    this.approvedDefault = undefined;
     this.codexSessions.clear();
     this.set({});
   }
@@ -504,7 +576,7 @@ export class AiConfig {
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     if (choice.source === "server") {
       const server = this.server();
-      if (!server || this.serverModel()?.ref !== choice.ref) throw new Error("Server connection changed. Try again.");
+      if (!server || this.serverDefault()?.ref !== choice.ref) throw new Error("Server connection changed. Try again.");
       return serverProvider(server, choice.ref, fetch);
     }
     const p = this.state.settings.providers[choice.kind];

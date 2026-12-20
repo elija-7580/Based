@@ -84,7 +84,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
           const panel = page.getByTestId("chat-panel");
           await expect(panel).toBeVisible();
-          await expect(panel.getByText(provider + "/auto", { exact: true }).first()).toBeVisible();
+          await expect(panel.getByTestId("chat-model")).toContainText(provider === "claude" ? "Claude · Subscription" : "ChatGPT · Standard · Subscription");
           await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
           const count = restart ? 1 : 0;
           await expect(panel.getByTestId("assistant-message")).toHaveCount(count);

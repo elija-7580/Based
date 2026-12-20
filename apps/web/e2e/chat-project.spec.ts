@@ -18,9 +18,11 @@ for (const width of [390, 1280]) {
     const menu = chat.getByRole("listbox", { name: "Model" });
     await expect(menu).toBeInViewport({ ratio: 0.99 });
     await menu.getByRole("option", { name: /Second/ }).click();
+    await page.getByRole("button", { name: "Use this option" }).click();
     await expect(model).toContainText("Second");
     await model.press("ArrowDown");
-    await expect(menu.getByRole("option", { selected: true })).toBeFocused();
+    const active = await menu.getByRole("option", { selected: true }).getAttribute("id");
+    await expect(chat.getByRole("combobox", { name: "Search model" })).toHaveAttribute("aria-activedescendant", active!);
     await page.keyboard.press("Escape");
     await expect(model).toBeFocused();
     await page.reload();

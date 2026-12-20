@@ -8,8 +8,7 @@ import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
-import { resolveModel } from "../ai/model.js";
-import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
+import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
@@ -131,7 +130,7 @@ export class TasksRuntime {
   }
 
   private isReady() {
-    return this.plannerOverride !== undefined || resolveModel(this.config).ready;
+    return this.plannerOverride !== undefined || !!this.config.taskModel(this.client.getState?.().agents?.main.model);
   }
 
   /** Einmal nach dem Start des Stores: Stand laden, offene Aufträge fortsetzen, Zeitpläne/Unteragenten prüfen. */
@@ -259,12 +258,10 @@ export class TasksRuntime {
     return this.modelEngine(ref, { tools, policy: req.policy });
   }
 
-  /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst das aktive Chat-Modell. */
+  /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst die Vorgabe für lokale Aufträge. */
   private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number): Promise<ChatEngine | undefined> {
-    const models = this.config.models().filter((m) => m.usable);
-    const wanted = ref ? models.find((m) => m.ref === ref || (splitModelRef(ref) === undefined && m.model === ref)) : undefined;
-    if (ref && !wanted) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Connections → AI models, then retry.");
-    const choice = wanted ?? this.config.activeModel();
+    const choice = this.config.taskModel(ref);
+    if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Connections → AI models, then retry.");
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.
     const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy } : {}), maxTokensPerReply: maxTokens });

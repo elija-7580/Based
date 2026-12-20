@@ -9,6 +9,8 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { aiConfig } from "../chat/aiConfig.js";
+import { modelText } from "../chat/modelChoices.js";
 import { runsOnServer, serverRuntime } from "../chat/serverRuntime.js";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
@@ -58,6 +60,12 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
   const rowEvent = form.start === "row.created" || form.start === "row.changed";
   const agents = snap.agents ?? [];
   const withAgent = agents.length > 0;
+  const config = aiConfig();
+  useSyncExternalStore(config.subscribe, config.getState);
+  const agentModel = agents.find(a => a.id === form.agentID)?.data.model;
+  const choice = config.taskModel(agentModel);
+  const model = !agentModel && runsOnServer(runtime) ? "Server default" :
+    choice ? modelText(config, choice).title : agentModel ? "Check agent model" : "Task default";
 
   useEffect(() => {
     if (form.start === "calendar.event") { void cal.load(); void rt.refresh(); }
@@ -208,6 +216,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
                 <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
               </div>
             ) : null}
+            <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p>
             <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
             <BasedTextArea label="What to do" value={form.prompt} onChange={(v) => set({ prompt: v })} rows={5} required {...err("prompt")} />
             {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}

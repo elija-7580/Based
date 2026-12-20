@@ -180,7 +180,7 @@ test("Einstellungen: Schlüssel nie im Klartext im localStorage", async ({ page 
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(panel(page).getByLabel("Ask Based")).toBeEnabled();
-  await expect(panel(page).getByText("anthropic/my-model-a").first()).toBeVisible();
+  await expect(panel(page).getByTestId("chat-model")).toContainText("my-model-a · Anthropic API");
 });
 
 // Screenshots für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium).

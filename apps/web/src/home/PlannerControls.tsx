@@ -5,6 +5,8 @@ import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
+import { ModelPicker } from "../chat/ModelPicker.js";
+import { modelText } from "../chat/modelChoices.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -16,6 +18,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   useSyncExternalStore(config.subscribe, config.getState);
   const [saving, setSaving] = useState(false);
   const choices = config.models().filter((m) => m.usable);
+  const fallback = config.taskModel();
   const projects = (snap?.projects ?? []).filter((p) => p.data.status === "active");
   const selected = choices.find((m) => m.ref === snap?.main.model || m.model === snap?.main.model);
   const save = async (v: string) => {
@@ -35,9 +38,9 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   return <section className="home-planner" aria-label="Main agent settings">
     {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" testID="home-context"
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
-    {choices.length && snap ? <BasedPicker label="Planner" value={selected?.ref ?? ""} testID="home-planner"
-      options={[{ id: "", label: "Same as chat", description: config.activeModel()?.ref ?? "Use your chat model" }, ...choices.map((m) => ({ id: m.ref, label: m.model, description: m.ref }))]}
-      onChange={save} /> : null}
+    {choices.length && snap ? <ModelPicker label="Planner" config={config} testID="home-planner" disabled={saving}
+      fixed={{ value: selected?.ref ?? snap.main.model ?? "", id: "", label: "Task default",
+        api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : "Unavailable", scope: "Main agent · Future requests", onChange: save }} /> : null}
     {setup && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;

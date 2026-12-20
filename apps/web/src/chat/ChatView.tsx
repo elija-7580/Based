@@ -19,8 +19,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
-import type { ChatInfo, CliSession, ComputeLevel, PermissionMode } from "@based/brain";
-import { BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
+import { BasedInlineStatus, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
@@ -34,13 +34,14 @@ import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS } from "./AiSettingsSection.js";
-import { aiConfig, providerInfo, type AiConfig } from "./aiConfig.js";
+import { ModelPicker } from "./ModelPicker.js";
+import { modelChoices } from "./modelChoices.js";
+import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
 import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
-import { BasedButton } from "@based/ui/astryx";
 import { CompareDialog } from "./CompareDialog.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
@@ -324,11 +325,15 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
       case "export": needsChat(() => report(exportChat({ id: s.chatID!, title }))); break;
       case "model": {
         const want = cmd.arg.toLowerCase();
-        const lvl = LEVELS.find((l) => l.name.toLowerCase() === want || l.level === want);
-        const m = models.find((x) => x.ref.toLowerCase() === want) ?? models.find((x) => x.ref.toLowerCase().includes(want));
-        if (lvl && routing) { config.setCompute(lvl.level); toast.show(`Model: ${lvl.name}.`); }
-        else if (want && m) { config.setModel(m.ref); toast.show(`Model: ${m.ref}.`); }
-        else toast.show(`Models: ${[...(routing ? LEVELS.map((l) => l.name.toLowerCase()) : []), ...models.map((x) => x.ref)].join(", ") || "none set up"}.`);
+        const rows = modelChoices(config);
+        const row = rows.find(r => r.id.toLowerCase() === want || r.label.toLowerCase() === want || r.level === want);
+        if (!row || row.api) {
+          requestAnimationFrame(openModelPicker);
+        } else {
+          if (row.level) config.setCompute(row.level);
+          else config.setModel(row.id === "server" ? undefined : row.id);
+          toast.show("Model: " + row.label + ".");
+        }
         break;
       }
       case "chats": setPane("history"); break;
@@ -347,28 +352,20 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   };
 
   const models = config.models().filter((m) => m.usable);
-  const active = config.activeModel();
   const localModel = models.find((m) => config.isLocal(m));
   const [submitRequest, setSubmitRequest] = useState(0);
-  // Automatic routing is only available for non-subscription providers (AiConfig.modelFor).
-  const routable = models.filter((m) => !providerInfo(m.kind).viaServer);
-  const computeLevel = routable.length ? ai.settings.compute : undefined;
-  const routing = routable.length > 1 || !!computeLevel;
-  const computeLevelName = computeLevel ? ({ auto: "Auto", low: "Fast", high: "Deep" } as const)[computeLevel] : undefined;
-  // BSD-242: Low/Auto/High vor den einzelnen Modellen (die Wahl eines Modells schaltet das Routing aus).
-  const LEVELS: { name: string; level: ComputeLevel; desc: string; icon: ComposerOption["icon"] }[] = [
-    { name: "Auto", level: "auto", desc: "Picks a model per task", icon: "auto" },
-    { name: "Fast", level: "low", desc: "Smallest model, quick answers", icon: "fast" },
-    { name: "Deep", level: "high", desc: "Strongest model, long reasoning", icon: "deep" },
-  ];
-  const levelOptions: ComposerOption[] = routing ? LEVELS.map((l) => ({ name: l.name, desc: l.desc, icon: l.icon })) : [];
-  const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: config.isLocal(m) ? "On this device" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : m.kind === "claude" ? "Your Claude plan via Claude Code" : providerInfo(m.kind).name, icon: (config.isLocal(m) ? "fast" : "model") as ComposerOption["icon"] }))];
   const modelState = useModel(config);
   const serverMissing = !s.ready && !modelState.ready && config.serverModel() !== undefined;
-  const connection = "Sync & server…";
-  const signIn = serverMissing && modelState.settings === "connections";
-  if (serverMissing) computeOptions.push({ name: connection, desc: signIn ? "Check model sign-in on your server" : "Check the server connection", icon: "pick" });
-  else computeOptions.push({ name: models.length ? "Manage models…" : "Set up a model…", desc: "Subscriptions, API keys and local models", icon: "pick" });
+  const openModelPicker = () => view.current?.querySelector<HTMLButtonElement>(".composer-bar .based-quick-trigger")?.click();
+  const offline = serverMissing && !modelState.checking && modelState.settings === "sync";
+  const openModelSettings = () => {
+    if (offline) {
+      if (mode === "panel") onClose?.();
+      window.location.hash = routeToHash({ name: "settings", page: "sync" });
+    } else setPane("settings");
+  };
+  const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
+    ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
@@ -440,7 +437,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         ) : null}
         <div className="chat-main">
           {showSettings ? (
-            <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} /></div>
+            <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
               <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
@@ -511,7 +508,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (pane === "chat" && e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
-                {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={() => setPane("settings")} />}
+                {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
+                {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
+                  action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
                 {scope && <div className="chat-contexts">{scope}</div>}
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
@@ -524,6 +523,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   onSubmit={(text) => {
                     setPane("chat");
                     if (runCommand(text)) return;
+                    if (config.needsApproval()) return false;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
                     if (brain && !brain.gate(text, controller.reach(text))) return false;
                     brain?.captureSend(text);
@@ -532,22 +532,16 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   busy={s.running}
                   onStop={() => controller.stop()}
                   disabled={s.loading}
-                  sendDisabled={!s.ready}
+                  sendDisabled={!s.ready || config.needsApproval()}
                   hide={["agent"]}
-                  options={{ compute: computeOptions, permission: permissionOptions }}
-                  foot={{ compute: serverMissing ? (modelState.checking ? "Checking server…" : signIn ? "Server connected. Model unavailable." : "Server unavailable.")
-                    : s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : modelState.ready ? modelState.ref + " · " + modelState.source : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}
-                  picked={{ compute: computeLevelName ?? active?.ref ?? (s.ready ? "Scripted" : "No model"), permission: permissionName }}
+                  modelPicker={<ModelPicker config={config} testID="chat-model"
+                    fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
+                    setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: openModelSettings }} />}
+                  options={{ permission: permissionOptions }}
+                  foot={{ permission: "Every change by Based is one undo step." }}
+                  picked={{ permission: permissionName }}
                   onPick={(key, name) => {
-                    if (key === "compute") {
-                      const lvl = LEVELS.find((l) => l.name === name);
-                      if (lvl) config.setCompute(lvl.level);
-                      else if (models.some((m) => m.ref === name)) config.setModel(name);
-                      else if (name === connection) {
-                        if (mode === "panel") onClose?.();
-                        window.location.hash = routeToHash({ name: "settings", page: "sync" });
-                      } else setPane("settings");
-                    } else if (key === "permission") {
+                    if (key === "permission") {
                       const p = PERMISSIONS.find((x) => x.name === name);
                       if (p) config.setPermission(p.mode as PermissionMode);
                     }
