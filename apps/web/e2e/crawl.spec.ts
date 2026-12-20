@@ -446,7 +446,9 @@ test("linked task opens from Quick Find and has its source", async ({ page }) =>
   await expect(page.getByTestId("connected").getByText("Agenda source")).toBeVisible();
 });
 
-test("Team creation through New opens the correct dialog with its first field focused", async ({ page }) => {
+test("Team creation through New opens the correct editor with its first field focused", async ({ page }) => {
+  // Eigenes persistentes Profil: Die Team-Befehle brauchen eingeschaltete KI.
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.goto("/");
   await ready(page);
   for (const kind of ["agent", "squad", "routine", "plan"]) {
@@ -454,11 +456,12 @@ test("Team creation through New opens the correct dialog with its first field fo
     const palette = page.getByTestId("new-palette");
     await palette.locator("input").fill("New " + kind);
     await palette.locator("input").press("Enter");
-    const dialog = page.getByRole("dialog", { name: new RegExp("New " + kind, "i") });
-    await expect(dialog).toBeVisible();
-    // Pflichtfelder tragen „Required“ im Namen (Codex G-Runde): der Name beginnt mit dem Feld
-    await expect(dialog.getByRole("textbox", { name: kind === "plan" ? /^Goal\b/ : /^Name\b/ })).toBeFocused();
+    // Squads werden direkt in der Liste bearbeitet, die anderen drei Arten im Dialog.
+    const editor = page.getByRole(kind === "squad" ? "region" : "dialog", { name: new RegExp("New " + kind, "i") });
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole("textbox", { name: kind === "plan" ? /^Goal\b/ : /^Name\b/ })).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
   }
 });
 

@@ -80,7 +80,8 @@ test("Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs s
 // der Seitenleiste im kleinsten Fenster.
 test("Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster", async ({ page }) => {
   await ready(page);
-  await page.setViewportSize({ width: 900, height: 600 });
+  // Alle 16 Einträge zuerst erfassen, bevor der kleine Ausschnitt den Baum virtualisiert.
+  await page.setViewportSize({ width: 1400, height: 1300 });
   await page.evaluate(async () => {
     const b = (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based;
     for (let i = 1; i <= 16; i++) await b.client.command({ op: "createPage", title: `Page ${String(i).padStart(2, "0")}` });
@@ -88,7 +89,12 @@ test("Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster", async ({ page
   const tree = page.getByRole("tree", { name: "Pages" });
   const items = tree.getByRole("treeitem", { name: /^Page \d\d$/ });
   await expect(items).toHaveCount(16);
-  const last = items.last(), before = items.nth(14);
+  const titles = await items.evaluateAll(rows => rows.map(row => row.getAttribute("aria-label")!));
+  await page.setViewportSize({ width: 900, height: 600 });
+  await tree.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const last = tree.getByRole("treeitem", { name: titles[15]!, exact: true });
+  const before = tree.getByRole("treeitem", { name: titles[14]!, exact: true });
+  await expect(last).toBeInViewport();
   await before.scrollIntoViewIfNeeded();
   await before.click();
   await last.click({ modifiers: ["Shift"] });

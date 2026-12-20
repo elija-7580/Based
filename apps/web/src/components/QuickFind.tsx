@@ -301,12 +301,42 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     const key = i === active ? "Enter" : !actions && i < 9 ? "Ctrl+Shift+" + (i + 1) : undefined;
     return key ? <span className="qf-key" aria-hidden="true"><BasedKeys keys={key} /></span> : null;
   };
+  // A listbox option cannot contain a second interactive control. Reserve its
+  // place and put one real button next to the list, aligned with the selection.
+  const moreButton = useRef<HTMLSpanElement>(null);
+  const active = items[cur];
+  const canAct = !actions && desktop && !!objects && !!active && !("command" in active) && !resolving(active);
   const more = (i: number) => desktop && objects && !resolving(items[i]) && (
-    <span className="qf-more" onClick={e => e.stopPropagation()}>
+    <span className="qf-more-slot" aria-hidden="true">
       {showKeys && cur === i && <BasedKeys keys="ArrowRight" />}
-      <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => showActions(i)} />
+      <span className="qf-more-anchor" />
     </span>
   );
+  useLayoutEffect(() => {
+    const results = list.current;
+    const button = moreButton.current;
+    const container = button?.parentElement;
+    const anchor = results?.querySelector<HTMLElement>('[aria-selected="true"] .qf-more-anchor');
+    if (!canAct || !results || !button || !container || !anchor) return;
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const box = results.getBoundingClientRect();
+      const dialog = container.getBoundingClientRect();
+      const y = a.top + a.height / 2;
+      button.style.visibility = y >= box.top + button.offsetHeight / 2 && y <= box.bottom - button.offsetHeight / 2 ? "visible" : "hidden";
+      button.style.top = (y - dialog.top) + "px";
+      button.style.left = (a.left + a.width / 2 - dialog.left) + "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(results);
+    observer.observe(anchor);
+    results.addEventListener("scroll", place, { passive: true });
+    return () => {
+      results.removeEventListener("scroll", place);
+      observer.disconnect();
+    };
+  }, [canAct, cur, active, showKeys]);
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : hits ? (!items.length ? "" : hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
@@ -465,6 +495,9 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             </li>
           ) : null}
         </ul>
+        {canAct && <span className="qf-more" ref={moreButton}>
+          <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => showActions(cur)} />
+        </span>}
         {incomplete && <LoadProblem what={problem} retry={retry} />}
       </div>
     </div>

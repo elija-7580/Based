@@ -97,7 +97,7 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
 
   // Dichte: eigenes Theme mit kleineren Steuerhöhen
   expect(await css(page, card, "--size-element-md")).toBe("32px");
-  await page.getByRole("radio", { name: "Compact" }).click();
+  await page.getByRole("radiogroup", { name: "Density" }).getByRole("radio", { name: "Compact", exact: true }).click();
   await expect(html).toHaveAttribute("data-astryx-theme", "based-compact");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect.poll(() => css(page, card, "--size-element-md")).toBe("28px");
@@ -114,16 +114,16 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
   expect(await css(page, card, "background-color")).toBe(token("surface-raised", "dark"));
 });
 
-// Regression (Hauptlauf, 10. 11.): Mit dem alten <Theme mode="system"> erbten Seitentitel und Wortmarke die
+// Regression (Hauptlauf, 10. 11.): Mit dem alten <Theme mode="system"> erbten Seitentitel und aktive Navigation die
 // Astryx-Textfarbe nach dem Systemschema – bei hellem System fast schwarz auf dunklem Grund.
 for (const [theme, os] of [["dark", "light"], ["light", "dark"]] as const) {
-  test(`Seitentitel und Wortmarke in Tinte: Theme ${theme} bei System ${os}`, async ({ page }) => {
+  test(`Seitentitel und aktive Navigation in Tinte: Theme ${theme} bei System ${os}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: os });
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.goto("/");
     await ready(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    expect(await css(page, ".ws-name", "color")).toBe(token("ink", theme));
+    expect(await css(page, "nav.sidebar .workspace-nav [aria-current=page] .rail-label", "color")).toBe(token("ink", theme));
     await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
     const title = page.getByLabel("Page title");
     await expect(title).toHaveValue("Welcome to Based");
@@ -166,7 +166,7 @@ for (const style of ["default", "bold"] as const) {
     await page.goto("/");
     await ready(page);
     // Home, Einstellungen (Astryx), Design-Kit und eine Seite öffnen – alles ohne fremde Hosts
-    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.getByTestId("settings-page")).toBeVisible();
     await page.goto("/#prefs-kit");
     await expect(page.getByTestId("astryx-kit")).toBeVisible();

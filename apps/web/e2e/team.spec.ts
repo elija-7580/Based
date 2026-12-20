@@ -170,7 +170,8 @@ for (const theme of ["light", "dark"] as const) {
     await tab(page, "Routines").click();
     const routines = page.getByTestId("team-routines");
     const presets = page.getByTestId("team-routine-presets");
-    await expect(presets.getByRole("listitem")).toHaveCount(7);
+    await expect(presets.getByRole("listitem")).toHaveCount(8);
+    await expect(presets.getByRole("button", { name: "Add Review changed files" })).toBeVisible();
 
     // Vorlage: der Dialog ist ausgefüllt, ein Klick legt an
     await presets.getByRole("button", { name: "Add Morning briefing" }).click();
@@ -182,7 +183,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const row = routines.getByRole("listitem", { name: "Morning briefing" }).first();
     await expect(row).toContainText(/daily 07:00 · next (\w{3} )?07:00/);
-    await expect(presets.getByRole("listitem")).toHaveCount(6);
+    await expect(presets.getByRole("listitem")).toHaveCount(7);
 
     // Eigene Routine: unlesbare Zeit wird am Feld abgelehnt
     await page.getByRole("button", { name: "New routine" }).click();
@@ -213,7 +214,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Remove routine" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove routine" }).click();
     await expect(routines.getByRole("list", { name: "Your routines" }).getByRole("listitem")).toHaveCount(1);
-    await expect(presets.getByRole("listitem")).toHaveCount(7);
+    await expect(presets.getByRole("listitem")).toHaveCount(8);
 
     // Analytics: leer, dann mit einem erledigten Lauf
     await tab(page, "Analytics").click();

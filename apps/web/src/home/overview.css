@@ -86,7 +86,8 @@ html:not([data-phone]) .home {
     .work-views { padding-inline: 0; }
     .work-progress { padding-inline: var(--space-2); }
     .home-notes { max-height: var(--control-lg); overflow: auto; }
-    .home-notes-row { overflow-x: auto; }
+    .home-notes-row { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; }
+    .home-notes-row > * { flex-shrink: 0; }
   }
 }
 @media (max-height: 43rem) {

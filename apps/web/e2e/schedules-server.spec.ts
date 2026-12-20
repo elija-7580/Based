@@ -41,9 +41,11 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const open = async (name: string) => {
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name }).click();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Settings pages" });
+  const open = async (name: "Agents & AI" | "Sync & server") => {
+    await nav.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents & AI" ? "agents" : "sync");
   };
   await open("Agents & AI");
   await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");

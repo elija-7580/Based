@@ -11,7 +11,7 @@ async function ready(page: Page) {
 
 test("Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen", async ({ page, browserName }) => {
   await ready(page);
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
@@ -52,7 +52,7 @@ test("Workspace-Name in Einstellungen → General", async ({ page }) => {
   await expect(page.getByTestId("workspace-name").getByRole("textbox")).toHaveValue("Acme Notes");
 });
 
-test("Workspace-Icon in Einstellungen → General, erscheint in der Seitenleiste und lässt sich entfernen (BSD-205)", async ({ page, browserName }) => {
+test("Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205)", async ({ page, browserName }) => {
   await ready(page);
   await page.goto("/#prefs-workspace");
   // Feedback 20. 11.: das Icon ist ein Knopf neben dem Namen, die Auswahl öffnet sich im Popover

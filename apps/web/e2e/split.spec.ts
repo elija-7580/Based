@@ -197,7 +197,7 @@ test("Escape returns to Split view after keyboard navigation on Home, Library an
     await page.evaluate(route => { location.hash = route; }, hash);
     const trigger = page.getByRole("button", { name: "Split view", exact: true });
     await expect(page.getByTestId("area-topbar")).toContainText(
-      hash === "home" ? "Home" : hash === "library" ? "Library" : "People",
+      hash === "home" ? "Overview" : hash === "library" ? "Library" : "People",
     );
     await trigger.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");

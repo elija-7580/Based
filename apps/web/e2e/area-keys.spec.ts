@@ -173,6 +173,7 @@ test("Whiteboard tool keys match the shortcut sheet and the tool badges", async 
 });
 
 test("Main areas, People, assignment, Back and reload without a pointer", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.showAreaKeys", "true"));
   await page.setViewportSize({ width: 1280, height: 820 });
   await library(page);
   const key = (k: string) => page.keyboard.press(k);

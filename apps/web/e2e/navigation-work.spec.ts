@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.reload();
-  const labels = page.getByTestId("rail").locator('[data-nav-id]:not([data-nav-id="search"]) .rail-label');
+  const labels = page.getByTestId("rail").locator('[data-nav-id]:not([data-nav-id="search"], [data-nav-id="create"]) .rail-label');
   await expect(page.getByTestId("sync-card")).toHaveAttribute("aria-label", /Stored/);
   for (const toggle of [false, true]) {
     if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
@@ -58,7 +58,11 @@ test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ pa
     probe.remove();
     return value;
   }));
-  await options.first().getByRole("button", { name: "Show actions" }).click();
+  const more = page.getByRole("button", { name: "Show actions" });
+  const row = (await options.first().boundingBox())!;
+  const icon = (await more.boundingBox())!;
+  expect(Math.abs((row.y + row.height / 2) - (icon.y + icon.height / 2))).toBeLessThan(2);
+  await more.click();
   await expect(page.getByTestId("qf-actions")).toBeVisible();
   await page.getByRole("button", { name: "Back to results" }).click();
   await expect(field).toBeFocused();

@@ -6,10 +6,16 @@ import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveN
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
-const TOP = ["notifications", "home", "library", "tasks", "team", "mail", "calendar"];
+const TOP = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
+  it("keeps the same default and personal order when collapsing the sidebar", () => {
+    const custom = moveNav(EMPTY_NAV_PREFS, "mail", "top", "tasks", { ...basic, workspace: true });
+    for (const prefs of [EMPTY_NAV_PREFS, custom]) {
+      expect(navLayout(prefs, { ...basic, workspace: true }).top).toEqual(navLayout(prefs, basic).top);
+    }
+  });
   it("seven destinations plus utilities, advanced coding opt-in", () => {
     expect(navLayout(EMPTY_NAV_PREFS, basic)).toEqual({ top: TOP, footer: FOOT });
     expect(navPlace("calendar", EMPTY_NAV_PREFS, basic)).toBe("top");
@@ -71,16 +77,16 @@ describe("Seitenleiste: Einträge", () => {
 // Feedback 11. 11.: Die Reihenfolge von Search, Home, Chat … ließ sich nicht ändern.
 describe("Seitenleiste: Einträge ziehen", () => {
   it("moves primary and optional entries before a destination or to the end", () => {
-    let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "notifications", basic);
+    let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "home", basic);
     expect(navLayout(p, basic)).toEqual({ top: ["chat", ...TOP], footer: FOOT });
     p = moveNav(p, "chat", "top", undefined, basic);
     expect(navLayout(p, basic).top).toEqual([...TOP, "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "tasks", "team", "mail", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "library", "tasks", "mail", "team", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {
-    let p = moveNav(EMPTY_NAV_PREFS, "trash", "top", "notifications", basic);
+    let p = moveNav(EMPTY_NAV_PREFS, "trash", "top", "home", basic);
     expect(navLayout(p, basic)).toEqual({ top: ["trash", ...TOP], footer: ["search", "settings"] });
     p = moveNav(p, "home", "footer", "settings", basic);
     expect(navLayout(p, basic).footer).toEqual(["search", "home", "settings"]);
@@ -100,7 +106,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
 
   it("keeps unavailable pins and ignores self drops", () => {
     expect(moveNav(EMPTY_NAV_PREFS, "home", "top", "home", basic)).toBe(EMPTY_NAV_PREFS);
-    const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "notifications", basic);
+    const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "home", basic);
     expect(navLayout(p, basic).top).toEqual(["chat", ...TOP]);
     expect(navLayout(p, adv).top).toEqual(["chat", ...TOP, "coding"]);
   });
@@ -125,7 +131,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Agents, Coding – auch nicht angepinnt; Library, Tasks und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "tasks", "mail", "calendar", "graph"], footer: FOOT });
+    expect(navLayout(p, off)).toEqual({ top: ["home", "notifications", "library", "tasks", "calendar", "mail", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);

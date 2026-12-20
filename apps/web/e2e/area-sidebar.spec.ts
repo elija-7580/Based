@@ -44,13 +44,16 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(area.getByRole("button", { name: "Calls", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#prefs-my-connections$/);
-  // Einstellungen zeigen seit 15.12.2026 ihre Seitenliste in der Leiste (statt des Seitenbaums daneben).
-  await expect(area).toHaveAttribute("aria-label", "Settings pages");
+  // Einstellungen haben eine eigene Navigation und blenden die Workspace-Leiste aus.
+  await expect(page.getByRole("navigation", { name: "Settings pages" })).toBeVisible();
+  await expect(page.getByTestId("rail")).toBeHidden();
   await expect(page.getByRole("tree", { name: "Pages" })).toBeHidden();
 
   if (process.env.BASED_SCREENSHOTS) {

@@ -527,7 +527,8 @@ for (const theme of ["light", "dark"] as const) {
     await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
     await s.getByRole("button", { name: "Save" }).click();
     await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
+    await expect(page.getByTestId("home")).toBeVisible();
     await send(page, "Research open-source sync engines");
     await expect(card(page)).toHaveAttribute("data-phase", "proposal", { timeout: 10_000 });
     await shot("proposal");

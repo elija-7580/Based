@@ -26,23 +26,39 @@ test("ohne KI: Tasks bleibt, mit „New task“ im Kopf, ohne Requests und Workf
 });
 
 test("Schalter je Bereich: Mail aus- und wieder einblenden, Leiste folgt sofort", async ({ page }) => {
-  await ready(page, "#prefs-appearance");
+  await ready(page, "#home");
+  expect(await railNames(page)).toContain("Mail");
+  const settings = async () => {
+    await nav(page).getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(nav(page)).toBeHidden();
+  };
+  const back = () => page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back", exact: true }).click();
+  await settings();
   const section = page.getByTestId("settings-section-areas");
   await expect(section).toBeVisible();
   const mail = section.getByRole("switch", { name: /^Mail/ });
   await expect(mail).toBeChecked();
-  expect(await railNames(page)).toContain("Mail");
   await mail.click();
   await expect(mail).not.toBeChecked();
+  await back();
+  await expect(nav(page)).toBeVisible();
   await expect.poll(() => railNames(page)).not.toContain("Mail");
+  await settings();
+  await expect(mail).not.toBeChecked();
   // Settings selbst lässt sich nicht abschalten
   await expect(section.getByRole("switch", { name: /^Settings/ })).toHaveCount(0);
   await mail.click();
+  await expect(mail).toBeChecked();
+  await back();
   await expect.poll(() => railNames(page)).toContain("Mail");
   // Wahl bleibt nach dem Neuladen
+  await settings();
   await mail.click();
+  await expect(mail).not.toBeChecked();
+  await back();
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(nav(page)).toBeVisible();
   expect(await railNames(page)).not.toContain("Mail");
 });
 

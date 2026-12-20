@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +39,16 @@ test.afterAll(async () => {
   try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* /tmp */ }
 });
 
+async function openSync(page: Page) {
+  // After a reload the full-window settings view is still open, with no workspace navigation.
+  const nav = page.getByRole("navigation", { name: "Settings pages" });
+  if (!await nav.isVisible()) {
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
+  }
+  await nav.getByRole("button", { name: "Sync & server", exact: true }).click();
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
+}
+
 test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup wiederherstellen", async ({ page, browserName }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -48,11 +58,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   const patch = (p: Record<string, unknown>) => page.evaluate((x) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(x), p);
   // Die Einstellungen ersetzen seit 15.12.2026 die Leiste (kein Seitenbaum daneben): ob die Seite da ist, sagt der Workspace.
   const hasPage = (title: string) => page.evaluate(async (t) => (await (globalThis as unknown as { __based: { client: { library(): Promise<{ title: string }[]> } } }).__based.client.library()).some((i) => i.title === t), title);
-  const openSettings = async () => {
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
-  };
-  await openSettings();
+  await openSync(page);
   await page.getByLabel("Server URL").fill(serverURL);
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
@@ -60,7 +66,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   const id = await cmd({ op: "createPage", title: "Precious notes" }) as string;
   await expect.poll(() => hasPage("Precious notes")).toBe(true);
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  await openSettings();
+  await openSync(page);
   await patch({ status: "running", enabled: true, url: serverURL, token: TOKEN });
   // der Server hat die Seite (sonst wäre sie nicht im Backup)
   await expect.poll(async () => JSON.stringify(await (await fetch(`${serverURL}/sync/v2/pull?after=0&limit=500`, { headers: { Authorization: `Bearer ${TOKEN}`, "X-Based-Protocol": "3" } })).json()), { timeout: 20_000 }).toContain("Precious notes");
@@ -95,7 +101,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      await openSettings();
+      await openSync(page);
       await patch({ status: "running", enabled: true, url: serverURL, token: TOKEN });
       const list = page.getByTestId("backup-list");
       await expect(list).toBeVisible();
@@ -122,7 +128,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
     await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await openSettings();
+    await openSync(page);
     await patch({ status: "running", enabled: true, url: serverURL, token: TOKEN });
     const label = await page.evaluate((x) => new Date(x).toLocaleString(), Math.floor(at / 1000) * 1000);
     await page.getByTestId("backup-list").getByRole("listitem").filter({ hasText: label }).getByRole("button", { name: "Restore…" }).click();
@@ -162,8 +168,7 @@ test("BSD-449: gewählter Backup-Ordner – Backup landet dort, fehlender Ordner
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     const patch = (p: Record<string, unknown>) => page.evaluate((x) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(x), p);
     const open = async () => {
-      await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-      await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+      await openSync(page);
       await patch({ status: "running", enabled: true, url, token: TOKEN, backupDir: chosen });
     };
     await open();

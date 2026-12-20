@@ -24,7 +24,7 @@ const gutter = (page: Page, style = "") =>
   }, style);
 
 async function openLongPageWithInlineDatabase(page: Page) {
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
@@ -93,7 +93,7 @@ test("Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfot
 // BSD-623: Ein Menü mit festem Balken (Typ-Menü „New property“, lange Auswahllisten) rollt nur senkrecht – die
 // Balkenspalte macht den Inhalt nicht breiter als das Menü, es gibt keinen waagrechten Balken.
 test("Rollbalken: Menü „New property“ rollt nicht waagrecht", async ({ page }) => {
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();

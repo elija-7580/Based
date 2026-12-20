@@ -108,15 +108,14 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const top = NAV.filter((n) => n.home === "top" && shown(n.id) && !lowered.includes(n.id)).map((n) => n.id);
   for (const id of prefs.pinned) if (shown(id) && !top.includes(id)) top.push(id);
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
-  if (opts.workspace) {
-    // Search is a quick action in expanded mode. Keep its stored rail position intact.
-    const order: NavID[] = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
-    return {
-      top: sorted(top.filter(id => id !== "search"), prefs.order?.length ? prefs.order : order),
-      footer: sorted(footer.filter(id => id !== "search"), prefs.footerOrder),
-    };
-  }
-  return { top: sorted(top, prefs.order), footer: sorted(footer, prefs.footerOrder) };
+  // Keep destinations in place when the user folds the sidebar. Search moves
+  // into the quick actions on expansion without losing its saved rail position.
+  const order: NavID[] = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
+  const visible = (id: NavID) => !opts.workspace || id !== "search";
+  return {
+    top: sorted(top.filter(visible), prefs.order?.length ? prefs.order : order),
+    footer: sorted(footer.filter(visible), prefs.footerOrder),
+  };
 }
 
 /** Höhe eines Knopfs der Icon-Leiste samt Abstand (40 + 4 px). */

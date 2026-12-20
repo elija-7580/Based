@@ -40,6 +40,8 @@ test("Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sid
   // seit 11.12.2026: ausgeblendet wird die Leiste des Bereichs, die Icon-Leiste bleibt stehen
   const view = page.locator("nav.sidebar .sidebar-view");
   await page.getByTestId("sidebar-hide").click();
+  // Der neue kompakte Kopf setzt „Show sidebar“ direkt unter den Mauszeiger.
+  await page.mouse.move(700, 450);
   await expect(view).toBeHidden();
   await expect(page.getByTestId("rail")).toBeVisible();
   await page.reload();
@@ -141,7 +143,7 @@ test("Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-
   await section.click({ clickCount: 3 });
   expect(await selected()).toBe("");
   expect(await select(".sidebar")).toBe("none");
-  expect(await select(".rail")).toBe("none");
+  expect(await select("[data-testid=rail]")).toBe("none");
   expect(await select(".synced-row")).toBe("none");
   await page.evaluate(() => getSelection()!.selectAllChildren(document.body));
   const all = await selected();
@@ -171,7 +173,7 @@ test("Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler 
   const id = await command<string>(page, { op: "createPage", title: "Quarterly Roadmap" });
   await command<string>(page, { op: "createPage", title: "Reading list" });
   await page.keyboard.press("ControlOrMeta+Comma");
-  // seit #34 öffnet ⌘, „Appearance“; Home liegt unter „Pages“
+  // Home liegt in der Einstellungsseite „Home & pages“.
   await page.getByRole("navigation", { name: "Settings pages" }).getByText("Home & pages", { exact: true }).click();
   const section = page.getByTestId("settings-section-start-page");
   await expect(section.getByTestId("home-current")).toBeVisible();

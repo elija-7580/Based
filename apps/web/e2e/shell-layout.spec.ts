@@ -50,9 +50,9 @@ test("Seitenleiste: Breite ziehen (gemerkt), ⌘\\ blendet aus und ein", async (
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(view).toBeHidden();
   await expect(page.getByTestId("rail")).toBeVisible();
-  // Icon-Leiste mit Namen unter den Icons (15.12.2026): 64 breit
-  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(64);
-  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(64);
+  // Standard ohne Namen: Höhe einer großen Aktion plus 12 px Rand.
+  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(52);
+  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(52);
   await expect(page.getByTestId("sidebar-show")).toBeVisible();
   await page.getByTestId("sidebar-show").click();
   await expect(view).toBeVisible();
@@ -62,7 +62,7 @@ test("Seitenleiste: Breite ziehen (gemerkt), ⌘\\ blendet aus und ein", async (
 test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await ready(page);
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
@@ -71,7 +71,7 @@ test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten n
   await expect(page.locator(".bx-database-placeholder")).toHaveCount(0);
   await expect(page.locator(".shell-database.inline").getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New database");
   await expect(page.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   const panel = (await page.locator(".panel").boundingBox())!;
@@ -81,7 +81,7 @@ test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten n
 
 test("Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367)", async ({ page }) => {
   await ready(page);
-  await page.getByRole("button", { name: "Home" }).focus();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).focus();
   await page.keyboard.press("Tab");
   const [outline, marker] = await page.evaluate(() => {
     const el = document.activeElement as HTMLElement;
@@ -98,15 +98,15 @@ test("Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-3
 test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+Comma");
-  // seit #34 öffnet ⌘, „Appearance“; Home liegt unter „Pages“
+  // ⌘, öffnet Appearance. Home liegt unter „Home & pages“.
   await page.getByRole("navigation", { name: "Settings pages" }).getByText("Home & pages", { exact: true }).click();
   await expect(page.getByTestId("settings-section-start-page")).toBeVisible();
   // Die Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
-  await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
+  await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as Home" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
-  const pageID = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/?page-/, ""));
-  await page.evaluate((v) => localStorage.setItem("based.startPage", JSON.stringify(v)), pageID);
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   // BSD-281: Graph ist ein Reiter der Library
   await page.getByRole("button", { name: "Library" }).click();
   await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
@@ -118,7 +118,7 @@ test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", as
 test("Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.)", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
   await ready(page);
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);

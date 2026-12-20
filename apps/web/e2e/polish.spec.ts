@@ -60,7 +60,7 @@ test("Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit d
   expect(color).toBe(ink);
 });
 
-test("Seitenleiste: im ruhigen Zustand nur der Punkt, Text nur wenn etwas Aufmerksamkeit braucht – und nie gekürzt (BSD-308)", async ({ page }) => {
+test("Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   const status = page.getByTestId("sync-status");
@@ -69,11 +69,11 @@ test("Seitenleiste: im ruhigen Zustand nur der Punkt, Text nur wenn etwas Aufmer
     el.setAttribute("data-state", s!);
     el.querySelector(".synced-text")!.textContent = l!;
   }, [state, label]);
-  const width = () => text.evaluate((el) => el.getBoundingClientRect().width);
 
   for (const [state, label] of [["local", "On this device"], ["synced", "Synced"]] as const) {
     await set(state, label);
-    expect(await width(), state).toBeLessThanOrEqual(1);
+    await expect(text, state).toBeVisible();
+    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth), `${state} ungekürzt`).toBe(true);
     await expect(status.locator(".dot")).toBeVisible();
     await expect(status).toHaveText(label); // bleibt für Screenreader lesbar
     // BSD-422: statt Tooltip eine Karte mit Details (eigener Test unten); der Name bleibt für Screenreader
@@ -1058,8 +1058,21 @@ test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab",
   // höchstens ein Viertel der Zahl ragt über die Kante des Knopfs
   expect(b.x + b.width).toBeLessThanOrEqual(k.x + k.width + b.width / 3);
   expect(b.y).toBeGreaterThanOrEqual(k.y - b.height / 3);
-  const [bg, rail] = await Promise.all([badge.evaluate((el) => getComputedStyle(el).backgroundColor), page.getByTestId("rail").evaluate((el) => getComputedStyle(el).backgroundColor)]);
-  expect(bg).not.toBe(rail);
+  // Die offene Leiste zeigt die Zahl als Text auf dem Hintergrund der Leiste.
+  const [fg, bg] = await badge.evaluate((el) => {
+    let background = getComputedStyle(el).backgroundColor;
+    for (let parent = el.parentElement; parent && background === "rgba(0, 0, 0, 0)"; parent = parent.parentElement) {
+      background = getComputedStyle(parent).backgroundColor;
+    }
+    return [getComputedStyle(el).color, background];
+  });
+  expect(fg).not.toBe(bg);
+  expect(fg).not.toBe("rgba(0, 0, 0, 0)");
+  // In der eingeklappten Icon-Leiste muss sich der Badge selbst abheben.
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(page.getByTestId("rail")).toHaveClass("rail");
+  await expect(badge).toBeVisible();
+  expect(await badge.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await page.getByTestId("rail").evaluate((el) => getComputedStyle(el).backgroundColor));
 });
 
 test("Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“", async ({ page }) => {
@@ -1100,8 +1113,11 @@ test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem er
   await expect(page.getByTestId("shortcut-sheet")).toHaveCount(0);
   await page.evaluate(() => { location.hash = "#team"; });
   await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
+  const assignment = page.getByTestId("team-assignment");
+  await expect(assignment).toBeVisible();
   await page.keyboard.press("a");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(assignment.getByTestId("team-assign-to")).toContainText("Main agent");
+  await expect(assignment.getByRole("textbox", { name: /^Task/ })).toBeFocused();
 });
 
 test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }) => {
@@ -1250,17 +1266,28 @@ test("Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Tast
   await expect(page.getByTestId("database-keys")).toContainText("duplicate");
 });
 
-test("Listen: Home, Inbox und Agents teilen die dichte Zeile (md, Titel 14 px)", async ({ page }) => {
+test("Listen: Home zweizeilig, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await seedRuns(page);
   for (const hash of ["#home", "#notifications", "#team"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
-    const row = page.locator(".based-row").first();
+    if (hash !== "#home") await expect(page.getByRole("heading", { level: 1, name: hash === "#notifications" ? "Inbox" : "Agents", exact: true })).toBeVisible();
+    const row = hash === "#home" ? page.getByTestId("home-row").filter({ hasText: "Compare competitor pricing" }) : page.locator(".panel .based-row").first();
     await expect(row, hash).toBeVisible();
-    const m = await row.evaluate((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".based-row-title")!).fontSize) }));
-    expect(m.h, hash).toBe(32);
-    expect(m.f, hash).toBeGreaterThanOrEqual(14);
+    const title = row.locator(".based-row-title");
+    expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), hash).toBeGreaterThanOrEqual(14);
+    if (hash === "#home") {
+      // Das Briefing zeigt die Zusammenfassung unter dem Titel. Für beide Zeilen muss Platz sein.
+      const detail = row.locator(".based-row-desc");
+      await expect(detail).toContainText("Failed · No model is set up.");
+      const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
+      expect(d.y).toBeGreaterThanOrEqual(t.y + t.height);
+      expect(d.y + d.height).toBeLessThanOrEqual(r.y + r.height);
+      expect(r.height).toBeLessThanOrEqual(64);
+    } else {
+      expect((await row.boundingBox())!.height, hash).toBe(32);
+    }
   }
 });
 
@@ -1274,16 +1301,17 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
     await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
   }
-  // Namen passen in die Kachel (nicht gekürzt)
+  // Namen passen in die offene Leiste (nicht gekürzt)
   const cut = await rail.locator(".rail-label").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
   expect(cut).toEqual([]);
 
   await page.goto("/#settings");
-  const side = page.getByTestId("area-sidebar");
+  const side = page.getByRole("navigation", { name: "Settings pages" });
   await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
   await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
   await expect(page.locator(".sidebar .tree")).toBeHidden();
-  await expect(page.locator(".panel .settings-nav")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
+  await expect(page.locator(".panel .settings-nav")).toHaveCount(1);
 
   await page.goto("/#team");
   await expect(page.getByTestId("area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Agents");

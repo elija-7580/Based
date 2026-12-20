@@ -97,6 +97,9 @@ async function walk(page: Page, screen: string, max = 60, within?: string): Prom
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.locator("body").click({ position: { x: 1, y: 1 } }).catch(() => undefined);
   }
+  // Dialogs can have fewer than four tab stops. Stop after a full cycle,
+  // when focus returns to the original element, even in a short dialog.
+  const origin = within ? await page.evaluateHandle(() => document.activeElement) : undefined;
   const seen = new Set<string>();
   let prev: Stop | undefined;
   for (let i = 0; i < max; i++) {
@@ -114,14 +117,18 @@ async function walk(page: Page, screen: string, max = 60, within?: string): Prom
     for (const p of s.problems) found.push(`${screen}: ${s.tag} „${s.name}“ – ${p}`);
     // Leserichtung: im selben Bereich geht Tab nach unten oder in derselben Zeile nach rechts – nie zurück nach oben
     // oder in derselben Zeile nach links (Ausnahme: ein neuer Bereich beginnt).
-    if (prev && prev.region === s.region) {
+    // Wrapping from the last control back to the first is expected in a modal.
+    const wrapped = origin && await page.evaluate(el => document.activeElement === el, origin);
+    if (!wrapped && prev && prev.region === s.region) {
       const sameLine = Math.abs(s.y - prev.y) < Math.max(8, Math.min(s.h, prev.h) / 2);
       // Der Trenngriff der Seitenleiste ist so hoch wie das Fenster und steht nach ihrer letzten Zeile (Sync-Status).
       if (!sameLine && s.y < prev.y && !s.tag.includes("sidebar-resize")) found.push(`${screen}: Leserichtung – „${s.name}“ (${s.tag}) liegt über „${prev.name}“ (${s.region})`);
       else if (sameLine && s.x < prev.x - 4) found.push(`${screen}: Leserichtung – „${s.name}“ (${s.tag}) liegt links von „${prev.name}“ (${s.region})`);
     }
     prev = s;
+    if (wrapped) break;
   }
+  await origin?.dispose();
   return [...new Set(found)];
 }
 
@@ -159,6 +166,7 @@ test("Tab-Durchlauf: Namen, Fokusrahmen, Klickflächen auf allen Hauptscreens", 
   await expect(page.getByRole("dialog").first()).toBeVisible();
   found.push(...(await walk(page, "Quick Find", 20, "[role=dialog]")));
   // Fund vom 11.11.: Filter im Quick Find waren 17 px hoch
+  await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
   await page.keyboard.type("a"); // die Filterzeile erscheint erst beim Tippen
   await expect(page.locator(".qf-filters")).toBeVisible();
   for (const h of await page.locator(".qf-filters").locator("button, label, input:not([type=hidden])").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(24);
