@@ -11,13 +11,14 @@ export interface LayoutOptions {
   briefing: boolean;
   progress: boolean;
   notes: boolean;
+  lastMeeting: boolean;
   projects: boolean;
   view: "all" | "agents" | "tasks";
 }
 
 const defaults: LayoutOptions = {
   actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: true,
-  notes: true, projects: true, view: "all",
+  notes: false, lastMeeting: false, projects: true, view: "all",
 };
 
 export function readLayout(raw: unknown): LayoutOptions {
@@ -25,9 +26,11 @@ export function readLayout(raw: unknown): LayoutOptions {
   const result = { ...defaults };
   if (o?.actions === "large" || o?.actions === "compact") result.actions = o.actions;
   if (o?.view === "agents" || o?.view === "tasks") result.view = o.view;
-  for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "notes", "projects"] as const) {
+  for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "notes", "lastMeeting", "projects"] as const) {
     if (typeof o?.[key] === "boolean") result[key] = o[key];
   }
+  // The old default wrote notes=true even when only sidebar size changed.
+  if (!Object.hasOwn(o ?? {}, "lastMeeting") && o?.notes === true) result.notes = false;
   return result;
 }
 
@@ -57,7 +60,7 @@ const sizes = [{ id: "compact", label: "Compact" }, { id: "regular", label: "Def
 
 export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
   const prefs = useLayoutOptions();
-  const check = (id: "create" | "railLabels" | "calendar" | "progress" | "briefing" | "notes" | "projects", label: string) =>
+  const check = (id: "create" | "railLabels" | "calendar" | "progress" | "briefing" | "notes" | "lastMeeting" | "projects", label: string) =>
     <BasedCheck label={label} checked={prefs[id]} onChange={on => updateLayout({ [id]: on })} />;
   return <section className="layout-options" data-testid={area + "-layout"}>
     {area === "sidebar" ? <>
@@ -75,7 +78,8 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       {check("briefing", "Daily briefing")}
       {check("progress", "Work progress")}
       {check("projects", "Projects")}
-      {check("notes", "Pages and quick actions")}
+      {prefs.calendar && check("lastMeeting", "Last meeting")}
+      {check("notes", "Recent pages and quick actions")}
       <div><BasedButton label="Restore overview" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels })} /></div>
     </>}
   </section>;

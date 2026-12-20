@@ -5,7 +5,7 @@ import { expectFaster } from "./perf.js";
 // leeren Stelle der Seite – rechts neben kurzem Text, in einer leeren Zeile, zwischen Blöcken, im Rand; wer im Text
 // beginnt, markiert Text. Ein bloßer Klick rechts neben dem Text setzt den Cursor ans Zeilenende.
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = process.env.BASED_MARQUEE_SHOTS ?? "../../docs/design/screens/";
 
 async function pageWith(page: Page, theme: "light" | "dark" = "light", size = { width: 1280, height: 820 }): Promise<void> {
   await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -97,7 +97,7 @@ test("Aufziehen rechts neben kurzem Text und aus einer leeren Zeile wählt Blöc
 
 for (const theme of ["light", "dark"] as const) {
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
-    test(`Aussehen wie auf dem Board: getönte Fläche, feiner Rand (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
+    test(`Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
       await pageWith(page, theme, size);
       await typeLines(page, ["Plan the trip", "Book flights", "Pack", "Call Ana"]);
       const a = await textEnd(page, 0);
@@ -105,25 +105,27 @@ for (const theme of ["light", "dark"] as const) {
       await page.mouse.move(a.x + 80, a.y);
       await page.mouse.down();
       await page.mouse.move(a.x + 20, last.y + last.height / 2, { steps: 6 });
-      const box = page.locator(".bx2-marquee");
-      await expect(box).toHaveCount(1);
-      const style = await box.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        const probe = document.createElement("div");
-        probe.style.color = "var(--focus-ring)";
-        document.body.append(probe);
-        const ring = getComputedStyle(probe).color;
-        probe.remove();
-        return { border: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor, ring };
-      });
-      expect(style.width).toBe("1px");
-      expect(style.border).toBe(style.ring);
-      expect(style.bg).not.toBe("rgba(0, 0, 0, 0)");
       await expect.poll(() => selected(page)).toEqual(["Plan the trip", "Book flights", "Pack"]);
+      await expect(editor(page)).toHaveClass(/bx2-is-selecting/);
+      await expect(page.locator(".bx2-marquee")).toHaveCount(0);
+      const rows = editor(page).locator(".bx2-block[data-selected]");
+      const feedback = await rows.evaluateAll(els => els.map(el => ({
+        rail: parseFloat(getComputedStyle(el, "::before").width),
+        row: getComputedStyle(el).backgroundColor,
+        gutter: getComputedStyle(el.querySelector(":scope > .bx2-gutter")!).opacity,
+      })));
+      for (const f of feedback) {
+        expect(f.rail).toBeGreaterThan(0);
+        expect(f.rail).toBeLessThanOrEqual(3);
+        expect(f.row).toBe("rgba(0, 0, 0, 0)");
+        expect(f.gutter).toBe("0");
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}web-editor-marquee-${theme}-${size.width}x${size.height}.png` });
       await page.mouse.up();
-      await expect(box).toHaveCount(0);
+      await expect(editor(page)).not.toHaveClass(/bx2-is-selecting/);
+      await expect(rows).toHaveCount(3);
+      await expect.poll(() => rows.locator(":scope > .bx2-gutter").evaluateAll(els => els.filter(el => Number(getComputedStyle(el).opacity) > 0).length)).toBeLessThanOrEqual(1);
     });
   }
 }
@@ -166,4 +168,24 @@ test("300 Blöcke: Aufziehen über alle bleibt unter einem Bild je Bewegung", { 
   // ein Bild = 16,7 ms; gemessen wird Bewegung + nächstes Bild + ein Takt. WebKit im Testlauf zeichnet in Software
   // (ein Bild einer langen Seite ~300 ms, auch ohne Auswahl) – dort nur die Funktion, keine Zeit.
   if (browserName === "chromium") expectFaster(info, "Rechteck-Auswahl über 300 Blöcke (p95 je Bewegung)", result.p95, 34);
+});
+
+test("Abbruch stellt die vorherige Blockauswahl wieder her, auch bei einer leeren Zeile", async ({ page }) => {
+  await pageWith(page, "dark");
+  await typeLines(page, ["one", "", "three", "four"]);
+  await fields(page).nth(3).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => selected(page)).toEqual(["four"]);
+  for (const cancel of ["Escape", "blur"]) {
+    const start = await textEnd(page, 0), end = await textEnd(page, 2);
+    await page.mouse.move(start.x + 240, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x + 70, end.y, { steps: 5 });
+    await expect.poll(() => selected(page)).toEqual(["one", "", "three"]);
+    if (cancel === "Escape") await page.keyboard.press("Escape");
+    else await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.mouse.up();
+    await expect(editor(page)).not.toHaveClass(/bx2-is-selecting/);
+    await expect.poll(() => selected(page)).toEqual(["four"]);
+  }
 });

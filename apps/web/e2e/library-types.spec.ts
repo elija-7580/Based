@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test } from "@playwright/test";
+
+test("Library types: assign an existing database, filter, pin and create a second source", async ({ page }) => {
+  await page.goto("/#library");
+  const library = page.getByTestId("library");
+  await expect(library).toHaveAttribute("data-loaded", "");
+  await page.evaluate(() => {
+    type Client = { command: (q: unknown) => Promise<unknown> };
+    return (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createDatabase", title: "Pflanzen", rows: 0 });
+  });
+  const manage = library.getByRole("button", { name: "Manage types" });
+  await manage.click();
+  const panel = page.getByTestId("library-types");
+  await panel.getByRole("button", { name: "Edit type for Pflanzen" }).click();
+  await panel.getByLabel("Type name").fill("Pflanze");
+  await panel.getByRole("button", { name: "Save type" }).click();
+  const type = panel.getByText("Pflanze", { exact: true });
+  await expect(type).toBeVisible();
+  await panel.getByRole("button", { name: "Pin Pflanzen", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Unpin Pflanzen" })).toBeVisible();
+  await type.click();
+  await expect(library.getByRole("listitem", { name: "Pflanzen" })).toBeVisible();
+  await expect(library.getByRole("button", { name: "Clear type" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await manage.click();
+  await panel.getByRole("button", { name: "New database" }).click();
+  await panel.getByLabel("Database name").fill("Erde");
+  await panel.getByLabel("Type name").fill("Boden");
+  await panel.getByRole("button", { name: "Create database" }).click();
+  await expect(panel.getByText("Boden", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

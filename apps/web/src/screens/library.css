@@ -60,3 +60,28 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 
 /* Audit A14: Suche und Zustand über der Meeting-Liste */
 .meet-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Typen sitzen auf der Originaldatenbank. Im schmalen Fenster ersetzt die Marke das Datum. */
+.lib-types { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-3) var(--space-5); }
+.lib-type-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.lib-manage { margin-left: auto; }
+.lib-manage > * { max-width: 100%; }
+.lib-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+.lib-source-info { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.lib-source .lib-source-info { flex: 1 1 calc(var(--control-md) * 5); }
+.lib-source .lib-source-info > .t-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-source > .lib-type-controls { margin-left: auto; }
+@container (min-width: 47.01rem) {
+  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 3fr) calc(var(--space-8) * 3) minmax(0, 1.4fr) calc(var(--space-8) + var(--space-5)) calc(var(--space-8) + var(--space-5)); }
+}
+@container (max-width: 47rem) {
+  .lib-table[data-show-types] .lib-kind { display: flex; justify-content: flex-end; }
+  .lib-table[data-show-types] .lib-date { display: none; }
+  .lib-table[data-show-types] .lib-row {
+    grid-template-columns: var(--control-sm) var(--icon-sm) minmax(0, 1fr) minmax(0, 29%);
+    padding-inline: var(--space-1); gap: var(--space-2);
+  }
+}
+@container (max-width: 30rem) {
+  .lib-manage > [data-library-color] { display: none; }
+}

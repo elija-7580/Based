@@ -89,3 +89,51 @@ describe("Neuordnen nach Bedeutung (BSD-231 Teil 3b)", () => {
     expect(await relatedByMeaning(e, [], [{ pageID: "x", chunks: ["a"] }])).toEqual([]);
   });
 });
+
+describe("recall_memories", () => {
+  it("keeps text matches first and supplements them only with approved local matches", async () => {
+    const store = memoryStore(), brain = new AgentBrain(store), model = fakeEmbedder();
+    brain.remember({ fact: "Urlaub am Meer" });
+    brain.remember({ fact: "Reise Zug" });
+    brain.remember({ fact: "Kosten Euro" });
+    brain.remember({ fact: "Urlaub intern", review: true });
+    const prior = brain.remember({ fact: "Frühere Reise" });
+    brain.setMemoryStatus(prior.id, "Superseded");
+    createPage(store, { title: "Reise außerhalb" });
+    let allowed = false, loads = 0;
+    const tools = new BrainTools(store, brain, () => new LocalSemanticIndex(), async () => { loads++; return model; }, () => allowed);
+    const query = { query: "Urlaub" };
+    const exact = tools.call("recall_memories", query);
+    expect(exact.text).toContain("Urlaub am Meer");
+    expect(exact.text).not.toContain("Urlaub intern");
+    expect(await tools.callAsync("recall_memories", query)).toEqual(exact);
+    expect(loads).toBe(0);
+    allowed = true;
+    const all = await tools.callAsync("recall_memories", {});
+    expect(all.text).not.toMatch(/Urlaub intern|Frühere Reise/);
+    expect(loads).toBe(0);
+    const result = await tools.callAsync("recall_memories", query);
+    expect(result.text).toContain("Reise Zug");
+    expect(result.text.indexOf("Urlaub am Meer")).toBeLessThan(result.text.indexOf("Reise Zug"));
+    expect(result.text).not.toMatch(/Urlaub intern|Frühere Reise|Kosten Euro|außerhalb/);
+    expect(model.calls.flatMap(c => c.texts).join(" ")).not.toMatch(/intern|Frühere|außerhalb/);
+  });
+
+  it("falls back to active text after revocation, model errors or approval changes", async () => {
+    const store = memoryStore(), brain = new AgentBrain(store);
+    brain.remember({ fact: "Urlaub am Meer" });
+    const memory = brain.remember({ fact: "Reise Zug" });
+    const query = { query: "Urlaub" };
+    let allowed = true;
+    const tool = (model: TextEmbedder | undefined) => new BrainTools(store, brain, () => new LocalSemanticIndex(), async () => model, () => allowed);
+    const baseline = tool(undefined).call("recall_memories", query);
+    for (const model of [undefined, { id: "failed", embed: async () => { throw new Error("offline"); } }]) {
+      expect(await tool(model).callAsync("recall_memories", query)).toEqual(baseline);
+    }
+    const model = fakeEmbedder();
+    const guarded = (update: () => void) => tool({ id: model.id, embed: (...args) => { update(); return model.embed(...args); } });
+    expect(await guarded(() => { allowed = false; }).callAsync("recall_memories", query)).toEqual(baseline);
+    allowed = true;
+    expect(await guarded(() => brain.setMemoryStatus(memory.id, "To review")).callAsync("recall_memories", query)).toEqual(baseline);
+  });
+});

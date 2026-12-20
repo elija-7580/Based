@@ -32,7 +32,7 @@ export interface RunsBoardProps {
   snap: AgentSnapshot | undefined;
   now: number;
   onNavigate: (r: Route) => void;
-  /** Leeres Board: „Assign task“ öffnet den Dialog im Bereich. */
+  /** Leeres Board: „Assign task“ fokussiert die Eingabe in Agents. */
   onAssign: () => void;
   /** Tastenleiste: Reiter wechseln („1–7“). */
   tabKeys: string;

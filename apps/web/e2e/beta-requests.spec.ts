@@ -71,7 +71,7 @@ async function trashedPage(page: Page, title: string): Promise<string> {
 }
 
 async function openSettings(page: Page, name: string) {
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
+  if (!(await page.getByRole("navigation", { name: "Settings pages" }).isVisible())) await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name, exact: true }).click();
 }
 

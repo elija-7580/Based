@@ -80,3 +80,41 @@ test("Calendar editor validates links and fits a phone viewport", async ({ page 
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
 });
+
+test("Calendar navigates the full agenda, including overflow items and links in invitations", async ({ page }) => {
+  const screen = await openAgenda(page);
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as { __based: { client: { agents(action: unknown): Promise<unknown> } } }).__based;
+    const today = new Date().setHours(9, 0, 0, 0);
+    for (const [i, title] of ["Standup", "Pricing", "Review", "Call with Nora", "Flight"].entries()) {
+      const startMs = today + i * 3600000;
+      const fields = { title, startMs, endMs: startMs + 1800000, allDay: false,
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone, notes: i === 3 ? "Room https://meet.google.com/abc-defg-uvw" : "" };
+      await client.agents({ op: "calendarChange", change: { kind: "create", fields } });
+    }
+  });
+  await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
+  await page.keyboard.press("j");
+  await page.keyboard.press("ArrowDown");
+  await expect(screen.locator(".cal-list-item[data-selected]")).toContainText("Pricing");
+  await page.keyboard.press("f");
+  await screen.getByPlaceholder("Title, guest, location, calendar or link").fill("nora meet.google");
+  await expect(screen.getByTestId("calendar-count")).toContainText("1 event");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("event-dialog");
+  await expect(dialog.getByRole("button", { name: "Join Google Meet" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("m");
+  await expect(screen.locator(".cal-month")).toBeVisible();
+  await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("j");
+  await expect(screen.locator(".cal-month [data-selected]")).toContainText("Call with Nora");
+  await page.keyboard.press("d");
+  await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
+  await page.keyboard.press("ArrowRight");
+  await expect(screen.getByTestId("calendar-count")).toContainText("No events");
+  await page.keyboard.press("PageUp");
+  await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
+});

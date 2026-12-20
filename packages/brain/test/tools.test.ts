@@ -245,6 +245,16 @@ describe("WorkspaceTools – Datenbanken", () => {
     expect(call("create_view", { database_id: PEOPLE_DB_ID, type: "table", parent_id: "invalid" }).isError).toBe(true);
   });
 
+  it("sets, finds and resets a custom library type without creating a CRM source", () => {
+    const { ok, call } = setup();
+    const database_id = dbIn(ok("create_database", { title: "Pflanzen", properties: { Erde: "text" } }));
+    ok("update_database", { database_id, library_type: { name: "Pflanze", color: "green" } });
+    expect(ok("list_databases")).toContain("type: Pflanze (green)");
+    expect(call("update_database", { database_id, library_type: { name: "Bad", color: "invalid" } }).isError).toBe(true);
+    ok("update_database", { database_id, library_type: "auto" });
+    expect(ok("list_databases")).not.toContain("type: Pflanze");
+  });
+
   it("list_databases zeigt Schema und Optionen", () => {
     const { ok, db } = withDatabase();
     const text = ok("list_databases");

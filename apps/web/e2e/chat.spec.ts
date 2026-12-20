@@ -109,7 +109,7 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
 
   // Verlaufsliste
-  await panel(page).getByRole("button", { name: "Chats" }).click();
+  await panel(page).getByRole("button", { name: "Chats", exact: true }).click();
   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
 
   await page.keyboard.press(`${mod}+j`);
@@ -451,11 +451,11 @@ test("model setup paths return to the unsent assignment", async ({ page }) => {
   await page.goto("/#team");
   await expect(page.getByTestId("team-no-model")).toBeVisible();
   await page.keyboard.press("a");
-  const dialog = page.getByTestId("team-assign-dialog");
-  const text = dialog.getByRole("textbox", { name: "Task" });
+  const form = page.getByTestId("team-assignment");
+  const text = form.getByRole("textbox", { name: "Task" });
   await text.fill("Plan tomorrow");
   for (const escape of [true, false]) {
-    await dialog.getByRole("button", { name: "Set up a model" }).press("Enter");
+    await form.getByRole("button", { name: "Set up a model" }).press("Enter");
     const settings = page.getByTestId("assignment-settings");
     await expect(settings.getByTestId("ai-settings")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -465,5 +465,7 @@ test("model setup paths return to the unsent assignment", async ({ page }) => {
     await expect(text).toHaveValue("Plan tomorrow");
   }
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await expect(form).toBeVisible();
+  await expect(text).toHaveValue("Plan tomorrow");
+  await expect(page.getByTestId("team-assigned")).toHaveCount(0);
 });

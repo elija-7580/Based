@@ -13,7 +13,7 @@ import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
 import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
-import { connectGoogleServices, googleServices } from "./googleWorkspace.js";
+import { connectGoogleServices, googlePermissions, googleServices, googleToolStatus } from "./googleWorkspace.js";
 import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
@@ -140,7 +140,12 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const needClient = google && hasClient === false;
   const problem = needClient ? googleClientProblem(clientID) : undefined;
   const [signedIn, setSignedIn] = useState<Connection[]>();
-  const [selected, setSelected] = useState([entry.id]);
+  // Snapshot once. The runtime publishes provisional records during sign-in.
+  const [existing] = useState(() => googleToolStatus(rt.getState()));
+  const [another, setAnother] = useState(false);
+  const [selected, setSelected] = useState<string[]>(() => existing.has(entry.id) ? [] : [entry.id]);
+  const choices = googleServices.filter(s => another || !existing.has(s.id));
+  const allSelected = choices.length > 0 && choices.every(s => selected.includes(s.id));
   const provider = google ? "Google" : entry.name;
   const running = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => running.current?.abort(), []);
@@ -192,25 +197,42 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   };
   return (
     <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
-      <p className="t-desc">
-        {google ? "Choose which services chat can read and edit with one sign-in. Give agents access separately under Manage." :
-          <>{entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-            {" "}Only chat has access until you choose “Let agents use it”.</>}
-        {" "}Your sign-in stays encrypted on this device.
-      </p>
-      {google && !signedIn ? <div className="conn-google-options" role="group" aria-label="Google Workspace services">
-        {googleServices.map(service => <BasedCheck key={service.id} label={service.name.replace(" (Google Workspace)", "")}
-          checked={selected.includes(service.id)} disabled={busy}
-          onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />)}
-      </div> : null}
+      {google ? signedIn ? <p className="t-desc" role="status">
+        Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
+      </p> : <>
+        <div className="conn-google-summary">
+          <strong aria-live="polite">{selected.length ? "1 sign-in" : "No sign-in yet"} · {selected.length} of {googleServices.length} selected</strong>
+          {choices.length ? <BasedButton variant="ghost" label={allSelected ? "Clear selection" : existing.size && !another ? "Select missing" : "Select all"}
+            disabled={busy} onClick={() => setSelected(allSelected ? [] : choices.map(c => c.id))} /> : null}
+        </div>
+        <p className="t-desc">Chat only on this device. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
+        {existing.size ? <>
+          <p className="t-desc">Existing connections stay separate. Use Manage to resume or reconnect a tool, or sign in once for additional tools.</p>
+          <BasedCheck label="Connect another account" checked={another} disabled={busy}
+            onChange={next => { setAnother(next); setSelected([]); }} />
+        </> : null}
+        <div className="conn-google-options" role="group" aria-label="Google Workspace services">
+          {googleServices.map(service => {
+            const configured = !another && existing.get(service.id);
+            return <BasedCheck key={service.id} label={service.name.replace(" (Google Workspace)", "")}
+              description={configured || googlePermissions(service.scopes!)}
+              checked={selected.includes(service.id)} disabled={busy || !!configured}
+              onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />;
+          })}
+        </div>
+        <p className="t-desc">This sign-in stays encrypted on this device. Full mailbox sync in Based Mail and contact sync in People each require a separate server sign-in.</p>
+      </> : <p className="t-desc">
+        {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+        {" "}Only chat has access until you choose “Let agents use it”. Your sign-in stays encrypted on this device.
+      </p>}
       {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
-            Create a Google Cloud OAuth client for an AI agent once. Based reuses this client for Workspace tools. Server mail and contact sync need separate permission.{" "}
+            One-time setup for Workspace tools. Create a Google Cloud OAuth client for an AI agent.{" "}
             <a href={GOOGLE_SETUP} target="_blank" rel="noreferrer">How to create it</a>
           </p>
-          <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" autoFocus required {...(problem ? { error: problem } : {})} />
-          <BasedField label="Client secret" type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
+          <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}

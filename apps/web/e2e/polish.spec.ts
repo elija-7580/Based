@@ -818,9 +818,7 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
   }
 });
 
-// Leerzustände (docs/design/elements.md „Leerzustand“): jeder leere Bereich zeigt denselben Baustein – Icon-Kachel,
-// Titel und ein Satz –, kein loser Absatz. Agents bietet den nächsten Schritt gleich an.
-test("Leerzustand: Trash und Agents zeigen die Icon-Kachel, der lokale Kalender ist sofort nutzbar", async ({ page }) => {
+test("Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -832,20 +830,18 @@ test("Leerzustand: Trash und Agents zeigen die Icon-Kachel, der lokale Kalender 
   await expect(page.getByTestId("event-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("event-dialog")).toBeHidden();
-  for (const [hash, id, title] of [["trash", "trash-empty", "The Trash is empty"], ["team", "team-work-empty", "Nothing assigned yet"]] as const) {
-    await page.evaluate((h) => { location.hash = h; }, hash);
-    const empty = page.getByTestId(id);
-    await expect(empty).toBeVisible();
-    await expect(empty).toHaveClass(/based-empty/);
-    await expect(empty.getByRole("heading", { name: title })).toBeVisible();
-    const tile = (await empty.locator(".based-empty-icon").boundingBox())!;
-    expect([tile.width, tile.height], id).toEqual([40, 40]);
-    // mittig in der Spalte, nichts läuft heraus
-    const box = (await empty.boundingBox())!;
-    expect(Math.abs(tile.x + tile.width / 2 - (box.x + box.width / 2)), id).toBeLessThanOrEqual(1);
-  }
-  await page.getByTestId("team-work-empty").getByRole("button", { name: "Assign task" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goto("/#trash");
+  const empty = page.getByTestId("trash-empty");
+  await expect(empty).toBeVisible();
+  await expect(empty).toHaveClass(/based-empty/);
+  await expect(empty.getByRole("heading", { name: "The Trash is empty" })).toBeVisible();
+  const tile = (await empty.locator(".based-empty-icon").boundingBox())!;
+  expect([tile.width, tile.height]).toEqual([40, 40]);
+  const box = (await empty.boundingBox())!;
+  expect(Math.abs(tile.x + tile.width / 2 - (box.x + box.width / 2))).toBeLessThanOrEqual(1);
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 // Tastenkürzel sichtbar an der Hauptaktion (docs/design/elements.md „Button“, `keys`): die Kappe steht im Knopf,
@@ -944,20 +940,15 @@ test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im F
   await expect(keys).toContainText("row menu");
 });
 
-// 11.12.2026 (tastaturbasiert): In Dialogen mit mehrzeiligem Feld ist ↩ eine neue Zeile; ⌘↩ schickt ab und steht am Knopf.
-test("Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 820 });
+test("Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile", async ({ page }) => {
   await page.goto("/#team");
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Assign task" }).first().click();
-  const dialog = page.getByTestId("team-assign-dialog");
-  await expect(dialog.getByRole("button", { name: /Assign task/ })).toContainText(/⌘|Ctrl/);
-  await page.keyboard.type("Fasse die Woche zusammen");
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("Fasse die Woche zusammen").first()).toBeVisible();
+  const form = page.getByTestId("team-assignment");
+  const task = form.getByRole("textbox", { name: /^Task/ });
+  await task.fill("Fasse die Woche zusammen");
+  await task.press("Shift+Enter");
+  await expect(form.getByTestId("team-assigned")).toHaveCount(0);
+  await task.press("Enter");
+  await expect(form.getByTestId("team-assigned")).toContainText("Fasse die Woche zusammen");
 });
 
 // 11.12.2026: Der Composer auf Home bekam seine Regeln erst mit dem Chat (chat.css lädt nach): schmales Feld mit Ziehgriff.
@@ -1387,16 +1378,16 @@ test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stel
   }
 });
 
-test("Aufgabe an Agent ohne Modell: der Dialog sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile", async ({ page }) => {
+test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await page.goto("/#team");
   await page.getByRole("button", { name: "Assign a task to Main agent" }).click();
-  const dialog = page.getByTestId("team-assign-dialog");
-  await expect(dialog.getByTestId("team-assign-no-model")).toContainText("No model is set up yet");
+  const dialog = page.getByTestId("team-assignment");
+  await expect(dialog.getByTestId("team-no-model")).toContainText("No model is set up yet");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Offene Aufgaben zusammenfassen");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog.getByTestId("team-assigned")).toBeVisible();
   await page.goto("/#tasks");
   const row = page.getByTestId("tasks-tracker").getByRole("row").filter({ hasText: "Offene Aufgaben" });
   await expect(row.getByTestId("task-agent-badge")).toContainText("Failed");

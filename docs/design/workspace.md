@@ -1,10 +1,10 @@
 # Arbeitsoberfläche in Based
 
-Home öffnet die persönlich gewählte Seite. Über „Set as Home“ im Seitenmenü wird diese Wahl lokal gespeichert. Bei aktiver KI bleibt die Übersicht unter „Overview“ erreichbar. Ohne eigene Startseite führt Home direkt dorthin. Ohne KI bleibt die bisherige Startseite erhalten.
+Home öffnet die persönlich gewählte Seite. Über „Set as Home“ im Seitenmenü wird diese Wahl lokal gespeichert. Bei aktiver KI bleibt die Übersicht unter „Overview“ erreichbar. Ohne eigene Startseite führt Home direkt dorthin. Ohne KI bleibt die bisherige Startseite erhalten. Über „Overview“ oder Workspace → Home & pages ist „Enable AI and open overview“ erreichbar. „Open overview“ lässt eine eigene Startseite bestehen. „Set as Home“ in der Zeile „Agent overview“ ersetzt sie.
 
 ## Gemeinsame Bedienelemente
 
-- Über die drei Punkte beim Workspace lassen sich Create und Search einzeln ausblenden und in drei Größen anzeigen. Bereiche wie Connections können hinzugefügt und per Drag-and-drop sortiert werden. Settings bleibt erreichbar.
+- Über Workspace → Customize sidebar lassen sich Create und Search einzeln ausblenden und in drei Größen anzeigen. Bereiche wie Connections können hinzugefügt und per Drag-and-drop sortiert werden. Settings bleibt erreichbar.
 - Die Bereichsleiste unter den Schnellaktionen wechselt mit dem aktiven Tab. CRM und Pipelines gehören zur Library. Kalender, Besprechungen und Anrufe haben eine gemeinsame Navigation.
 - Unter Appearance und über die drei Punkte der Übersicht werden dieselben Gerätepräferenzen verwendet. Kalender, Briefing, Arbeitsfortschritt, Projekte und Seiten lassen sich einzeln umschalten. Offene Entscheidungen erscheinen in jeder Arbeitsliste.
 - Der Kalender berücksichtigt die sichtbaren Kalender. Die Tagesleiste zeigt auch vergangene Termine. Der Arbeitsvorrat unterscheidet fällige Aufgaben, laufende Aufträge und Freigaben.
@@ -21,9 +21,9 @@ Die Arbeitsfläche gehört dem Inhalt. Auf großen Bildschirmen bleiben Arbeitsl
 | Aufgabe | Einstieg | Erwartetes Verhalten |
 | --- | --- | --- |
 | Arbeitsbereich erkennen oder wechseln | Workspace → Workspace settings | Name und Symbol stehen in den Einstellungen. Die Seitenleiste braucht keinen dauerhaften Markenkopf. |
-| Eigene Navigation | Drei Punkte neben Workspace | Größe von Create und Search, Bereichsauswahl und Namen in der eingeklappten Leiste sind Gerätepräferenzen. Ältere Sortierungen bleiben erhalten. |
-| Geräte verbinden | Workspace → Add a device | Dieselbe Arbeitsfläche verwenden. Ein Geheimnis erscheint nur in dem Schritt, der es braucht. |
-| Tastatur | Create → Customize | ⌘N öffnet das Menü oder die gewünschte Aktion. 1 bis 9 sind belegbar. Beim Halten von ⌘ gehören die Hinweise direkt zu den erreichbaren Zielen. |
+| Eigene Navigation | Workspace → Customize sidebar | Größe von Create und Search, Bereichsauswahl und Namen in der eingeklappten Leiste sind Gerätepräferenzen. Ältere Sortierungen bleiben erhalten. |
+| Geräte verbinden | Settings → Sync & server | Dieselbe Arbeitsfläche verwenden. Ein Geheimnis erscheint nur in dem Schritt, der es braucht. |
+| Tastatur | Create → Customize | ⌘N öffnet das Menü oder die gewünschte Aktion. Am Griff lassen sich die Befehle per Maus und Touch verschieben. Die ersten neun Positionen legen die Ziffern fest. Beim Halten von ⌘ gehören die Hinweise direkt zu den erreichbaren Zielen. |
 | Eingaben | Offene Seite in der Seitenansicht | / im Editor zeigt das Blockmenü am Cursor. Normale Texteingaben dürfen nicht von globalen Befehlen abgefangen werden. |
 | Wiederkehrende Entscheidungen | Übersicht → … | Agenten, Aufgaben und Ereignisse filtern die Arbeitsliste. Offene Freigaben bleiben erreichbar. Keine Freigabe wird automatisch erteilt. |
 | Konten | Settings → Connections | Apple und Google bündeln Dienste mit lokalen Anbietersymbolen. Ein vorhandenes Konto wird nur mit den passenden Berechtigungen verwendet. Die Auswahl der Dienste ist keine Pauschalfreigabe. |

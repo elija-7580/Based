@@ -80,7 +80,7 @@ async function assetFiles(page: Page): Promise<Record<string, Buffer>> {
 }
 
 async function importPanel(page: Page) {
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
+  if (!(await page.getByRole("navigation", { name: "Settings pages" }).isVisible())) await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
 }
 
@@ -94,6 +94,7 @@ async function importFile(page: Page, name: string, buffer: Buffer): Promise<str
   const text = (await summary.textContent()) ?? "";
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   return text;
 }
 

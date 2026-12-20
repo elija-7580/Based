@@ -1345,104 +1345,112 @@ export function BlockEditor(props: PageEditorProps) {
     doc.addEventListener("pointerup", done);
   };
 
+  const cancelMarquee = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancelMarquee.current?.(), [ctrl]);
+
   /**
-   * Rechteck-Auswahl. `additive` (⇧/⌘): zur bestehenden Auswahl hinzu. `fromMargin`: im Seitenrand begonnen – dann
-   * zählt nur die Höhe (wie Notion, man muss nicht bis in die Textspalte ziehen). Rollt am Rand des Fensters weiter.
-   * `onClick`: was ein bloßer Klick ohne Ziehen tut (z. B. Cursor ans Zeilenende). BSD-531: Blockrahmen werden einmal
-   * zu Beginn vermessen; die Auswahl wird nur gesetzt, wenn sich die getroffenen Blöcke ändern (kein Neuzeichnen je Bild).
+   * BSD-531: Im Seitenrand zählt die Höhe, in der Seite der aufgezogene Bereich.
+   * Nur die getroffenen Zeilen markieren. Während des Ziehens keine React-Runde pro Bild.
+   * Die Auswahl im Controller bleibt bis zum Loslassen erhalten, auch bei Abbruch mit Esc.
    */
-  const startMarquee = (e: { clientX: number; clientY: number }, opts: { additive?: boolean; fromMargin?: boolean; outside?: boolean; onClick?: () => void } = {}) => {
+  const startMarquee = (e: Pick<PointerEvent, "clientX" | "clientY" | "pointerId">, opts: { additive?: boolean; fromMargin?: boolean; outside?: boolean; onClick?: () => void } = {}) => {
+    cancelMarquee.current?.();
     const root = rootRef.current!;
     const doc = root.ownerDocument;
     const scroller = scrollParent(root) ?? doc.documentElement;
     const startY = e.clientY - scroller.getBoundingClientRect().top + scroller.scrollTop;
     const startX = e.clientX;
-    const base = opts.additive ? [...ctrl.selected] : [];
+    const base = new Set(opts.additive ? ctrl.selected : []);
     const baseAnchor = ctrl.anchor;
     let rows: Measured[] | undefined;
-    let box: HTMLDivElement | undefined;
     let frame = 0;
     let last = { x: e.clientX, y: e.clientY };
-    let shown = "";
-    let current: string[] = [];
-    // BSD-531: Während des Ziehens färbt die Auswahl die Blöcke direkt im DOM (kein React-Durchlauf je Bild – in
-    // WebKit kostete das bei 300 Blöcken 300 ms je Bewegung); erst am Ende wird sie einmal in den Controller übernommen.
+    let current = [...ctrl.selected];
     const painted = new Map<string, HTMLElement>();
     const paint = (ids: readonly string[]) => {
+      if (ids.length === current.length && ids.every((id, i) => current[i] === id)) return;
+      current = [...ids];
       const want = new Set(cmd.topLevel(store, ids));
       for (const [id, el] of painted) if (!want.has(id)) { el.removeAttribute("data-selected"); painted.delete(id); }
-      for (const r of rows ?? []) if (want.has(r.id) && !painted.has(r.id) && !r.el.hasAttribute("data-selected")) { r.el.setAttribute("data-selected", ""); painted.set(r.id, r.el); }
+      for (const r of rows ?? []) if (want.has(r.id) && !painted.has(r.id)) { r.el.setAttribute("data-selected", ""); painted.set(r.id, r.el); }
     };
-    if (!opts.additive && !opts.onClick) ctrl.clearSelection();
     const update = () => {
       frame = 0;
       const sb = scroller.getBoundingClientRect();
       const edge = 48;
+      const previousScroll = scroller.scrollTop;
       if (last.y < sb.top + edge) scroller.scrollTop -= Math.ceil((sb.top + edge - last.y) / 3);
       else if (last.y > sb.bottom - edge) scroller.scrollTop += Math.ceil((last.y - (sb.bottom - edge)) / 3);
       const y = last.y - sb.top + scroller.scrollTop;
       const top = Math.min(startY, y), bottom = Math.max(startY, y);
       const left = Math.min(startX, last.x), right = Math.max(startX, last.x);
-      box!.style.left = `${left}px`;
-      box!.style.width = `${right - left}px`;
-      box!.style.top = `${top - scroller.scrollTop + sb.top}px`;
-      box!.style.height = `${bottom - top}px`;
-      const hit = rows!.filter((r) => r.bottom > top && r.top < bottom && (opts.fromMargin || (r.right > left - 400 && r.left < right + 400))).map((r) => r.id);
-      const all = base.length ? [...base, ...hit.filter((x) => !base.includes(x))] : hit;
-      const key = all.join("\u0000");
-      if (key !== shown) {
-        shown = key;
-        current = all;
-        paint(all);
+      const all = [...base];
+      for (const r of rows!) {
+        if (r.bottom > top && r.top < bottom && (opts.fromMargin || (r.right > left - 400 && r.left < right + 400)) && !base.has(r.id)) all.push(r.id);
       }
-      if (last.y < sb.top + edge || last.y > sb.bottom - edge) frame = requestAnimationFrame(update);
+      paint(all);
+      // Am Anfang oder Ende der Seite keine weiteren Bilder im Leerlauf anfordern.
+      if (previousScroll !== scroller.scrollTop) frame = requestAnimationFrame(update);
     };
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       last = { x: ev.clientX, y: ev.clientY };
-      if (!box) {
-        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
-        if (!opts.additive && opts.onClick) ctrl.clearSelection();
-        shown = opts.additive ? base.join("\u0000") : "";
-        current = [...base];
+      if (!rows) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - e.clientY) < 4) return;
         rows = measure(new Set());
+        for (const r of rows) if (r.el.hasAttribute("data-selected")) painted.set(r.id, r.el);
         const active = doc.activeElement as HTMLElement | null;
-        if (active && active.isContentEditable) active.blur();
-        box = doc.createElement("div");
-        box.className = "bx2-marquee";
-        doc.body.append(box);
+        if (active?.isContentEditable) active.blur();
         doc.getSelection()?.removeAllRanges();
-        doc.documentElement.classList.add("bx2-is-selecting");
+        root.classList.add("bx2-is-selecting");
       }
       if (!frame) frame = requestAnimationFrame(update);
     };
-    const done = (ev: PointerEvent) => {
+    const cleanup = () => {
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", done);
       doc.removeEventListener("pointercancel", done);
+      doc.removeEventListener("keydown", onKey, true);
+      doc.defaultView?.removeEventListener("blur", cancel);
       if (frame) cancelAnimationFrame(frame);
-      if (box) {
+      root.classList.remove("bx2-is-selecting");
+      cancelMarquee.current = undefined;
+    };
+    const cancel = () => {
+      if (rows) paint(ctrl.selected);
+      cleanup();
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape" || !rows) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancel();
+    };
+    const done = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (ev.type === "pointercancel") return cancel();
+      if (rows) {
+        if (frame) cancelAnimationFrame(frame);
         last = { x: ev.clientX, y: ev.clientY };
         update();
-        if (frame) cancelAnimationFrame(frame);
-        for (const el of painted.values()) el.removeAttribute("data-selected");
-        painted.clear();
-        if (current.length) ctrl.select(current, base.length ? baseAnchor : undefined);
+        cleanup();
+        // Die Vorschau bleibt beim Übergang zu React sichtbar, kein kurzes Entfärben.
+        if (current.length) ctrl.select(current, base.size ? baseAnchor : undefined);
         else ctrl.clearSelection();
-      }
-      box?.remove();
-      doc.documentElement.classList.remove("bx2-is-selecting");
-      // Ein bloßer Klick im Seitenrand gehört der Seite (z. B. „Klick unter den Inhalt schreibt am Ende weiter“).
-      if (!box && opts.onClick) {
-        if (!opts.additive) ctrl.clearSelection();
-        opts.onClick();
         return;
       }
-      if (!box && !ctrl.selected.length && !opts.outside) root.focus({ preventScroll: true });
-      if (box && ctrl.selected.length) root.focus({ preventScroll: true });
+      cleanup();
+      // Ein bloßer Klick gehört der Seite (z. B. Cursor ans Zeilenende).
+      if (!opts.additive) ctrl.clearSelection();
+      if (opts.onClick) return opts.onClick();
+      if (!ctrl.selected.length && !opts.outside) root.focus({ preventScroll: true });
     };
+    cancelMarquee.current = cancel;
     doc.addEventListener("pointermove", onMove);
     doc.addEventListener("pointerup", done);
     doc.addEventListener("pointercancel", done);
+    doc.addEventListener("keydown", onKey, true);
+    doc.defaultView?.addEventListener("blur", cancel);
   };
 
   // Rechteck-Auswahl auch aus dem Seitenrand (links/rechts neben der Textspalte und darunter), wie in Notion.

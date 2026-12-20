@@ -58,7 +58,7 @@ export function parseTeamCommand(id: string, snap: AgentSnapshot | undefined): T
   return undefined;
 }
 
-// „Assign a task to …“ öffnet den Dialog im Bereich Agents; der Bereich holt den Auftrag beim Öffnen ab.
+// „Assign a task to …“ fokussiert die Aufgabe im Bereich Agents; der Bereich holt den Auftrag beim Öffnen ab.
 let pending: Extract<TeamCommand, { kind: "assign" }> | undefined;
 const listeners = new Set<() => void>();
 export function requestAssign(c: Extract<TeamCommand, { kind: "assign" }>) { pending = c; listeners.forEach((l) => l()); }

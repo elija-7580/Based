@@ -12,33 +12,51 @@ const agents = <T,>(page: Page, q: unknown) =>
 test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten Agenten", async ({ page }) => {
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await agents(page, { op: "createAgent", input: { name: "Writer" } });
-  const agentsList = page.getByTestId("team-agents");
-  await agentsList.getByRole("button", { name: "Assign a task to Main agent" }).click();
-  const dialog = page.getByTestId("team-assign-dialog");
-  await dialog.getByRole("textbox", { name: /^Task/ }).fill("Draft the launch post\nShort, friendly, one link");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0);
+  const writer = await agents<{ id: string }>(page, { op: "createAgent", input: { name: "Writer" } });
+  const project = await agents<{ id: string }>(page, { op: "createProject", name: "Launch" });
+  const form = page.getByTestId("team-assignment");
+  const task = form.getByRole("textbox", { name: /^Task/ });
+  await expect(task).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(form.getByTestId("team-assign-to")).toContainText("Main agent");
+  await form.getByTestId("team-assign-project").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Launch" }).click();
+  await task.fill("Draft the launch post");
+  await task.press("Shift+Enter");
+  await page.keyboard.insertText("Short, friendly, one link");
+  await expect(form.getByTestId("team-assigned")).toHaveCount(0);
+  await task.press("Enter");
+  const receipt = form.getByTestId("team-assigned-row");
+  await expect(receipt).toContainText("Draft the launch post");
+  await expect(task).toHaveValue("");
+  type Run = { data: { taskRowID?: string; projectID?: string; agentID?: string } };
+  const runs = async () => (await agents<Run[]>(page, { op: "runs" })).filter(r => r.data.taskRowID);
+  const created = await runs();
+  expect(created).toHaveLength(1);
+  expect(created[0]!.data.projectID).toBe(project.id);
+  await receipt.click();
+  await expect(page).toHaveURL(new RegExp("#page-" + created[0]!.data.taskRowID));
 
-  // Die Aufgabe steht in Tasks
   await page.goto("/#tasks");
   const tracker = page.getByTestId("tasks-tracker");
   await expect(tracker.getByRole("row").filter({ hasText: "Draft the launch post" })).toBeVisible();
 
-  // Bestehende Aufgabe an Writer: per Tastatur suchen, wählen, ⌘↵
+  // Bestehende Aufgabe an Writer, keine zweite Zeile in Tasks.
   await page.goto("/#team");
-  await agentsList.getByRole("button", { name: "Assign a task to Writer" }).click();
-  await dialog.getByRole("radio", { name: "Existing task" }).click();
-  await page.keyboard.type("launch");
-  const list = dialog.getByTestId("team-assign-tasks");
+  await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Writer" }).click();
+  await expect(form.getByTestId("team-assign-to")).toContainText("Writer");
+  await form.getByRole("radio", { name: "Existing task" }).click();
+  const search = form.getByRole("searchbox");
+  await search.fill("launch");
+  const list = form.getByTestId("team-assign-tasks");
   await expect(list.getByRole("option", { name: /Draft the launch post/ })).toHaveAttribute("aria-selected", "true");
   await shots(page, "team-assign-existing");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0);
-  const runs = await agents<Array<{ data: { taskRowID?: string; title?: string } }>>(page, { op: "runs" });
-  const onTask = runs.filter((r) => r.data.taskRowID);
+  await search.press("ControlOrMeta+Enter");
+  await expect(receipt).toBeVisible();
+  const onTask = await runs();
   expect(onTask).toHaveLength(2);
-  expect(new Set(onTask.map((r) => r.data.taskRowID)).size).toBe(1);
+  expect(onTask.some(r => r.data.agentID === writer.id)).toBe(true);
+  expect(new Set(onTask.map(r => r.data.taskRowID)).size).toBe(1);
 });
 
 // Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (Taste E)

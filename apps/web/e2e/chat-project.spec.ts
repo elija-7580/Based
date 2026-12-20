@@ -82,15 +82,70 @@ test("an assignment from a page links its task and run back to that page", async
   });
   await page.goto("/#page-" + id);
   await page.getByRole("button", { name: "Assign to agent…", exact: true }).click();
-  const dialog = page.getByTestId("source-assignment");
-  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Review the draft");
-  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Open run" })).toBeVisible();
+  const assignment = page.getByTestId("source-assignment");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await assignment.getByRole("textbox", { name: "Instructions" }).fill("Review the draft");
+  await assignment.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(assignment.getByRole("button", { name: "Open run" })).toBeVisible();
   const links = await page.evaluate(id => {
     const api = globalThis as unknown as { __based: { client: { connected(id: string): Promise<{ type: string }[]> } } };
     return api.__based.client.connected(id);
   }, id);
   expect(links.map(link => link.type)).toEqual(expect.arrayContaining(["task", "run"]));
-  await dialog.getByRole("button", { name: "Open run" }).click();
+  await assignment.getByRole("button", { name: "Open run" }).click();
   await expect(page).toHaveURL(/#agent-/);
+});
+
+test("databases and boards delegate inline to a squad or main agent, once per submit", async ({ page }) => {
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const ids = await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; agents(c: unknown): Promise<{ id: string }> } } }).__based.client;
+    const editor = await c.agents({ op: "createAgent", input: { name: "Editor" } });
+    await c.agents({ op: "createSquad", input: { name: "Launch crew", leaderID: editor.id, memberIDs: [editor.id] } });
+    return [await c.command({ op: "createDatabase", title: "Partners", rows: 3 }), await c.command({ op: "createBoard", title: "Launch plan" })];
+  });
+  for (const id of ids) {
+    await page.goto("/#page-" + id);
+    const trigger = page.getByRole("button", { name: "Assign to agent…", exact: true });
+    await expect(trigger).toHaveCount(1);
+    await trigger.click();
+    const assignment = page.getByTestId("source-assignment");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (id === ids[0]) {
+      await assignment.getByTestId("source-recipient").getByRole("button").click();
+      await page.getByRole("menuitem", { name: /Launch crew/ }).click();
+    }
+    const instructions = assignment.getByRole("textbox", { name: "Instructions" });
+    await instructions.fill("Summarize next steps");
+    await instructions.press("Enter");
+    await expect(assignment.getByRole("button", { name: "Open task" })).toBeVisible();
+    const links = await page.evaluate(async id => {
+      const c = (globalThis as unknown as { __based: { client: { connected(id: string): Promise<{ type: string }[]> } } }).__based.client;
+      return (await c.connected(id)).map(link => link.type);
+    }, id);
+    expect(links.filter(t => t === "task")).toHaveLength(1);
+    expect(links.filter(t => t === "run")).toHaveLength(1);
+    await assignment.getByRole("button", { name: "Done" }).click();
+  }
+});
+
+test("pages, databases and boards never offer assignments with AI disabled", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "false"));
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const ids = await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client;
+    return [
+      await c.command({ op: "createPage", title: "Private notes" }),
+      await c.command({ op: "createDatabase", title: "Partners", rows: 3 }),
+      await c.command({ op: "createBoard", title: "Launch plan" }),
+    ];
+  });
+  for (const id of ids) {
+    await page.goto("/#page-" + id);
+    await expect(page.getByTestId("page-content")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Assign to agent…", exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("source-assignment")).toHaveCount(0);
+  }
 });

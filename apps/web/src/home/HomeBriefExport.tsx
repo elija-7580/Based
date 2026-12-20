@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useState } from "react";
-import { BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
 import { download } from "../components/ImportExport.js";
 import { Icon } from "../icons.js";
 import { printHTML } from "../shell/print.js";
@@ -65,7 +65,8 @@ export function HomeBriefExport(props: BriefInput) {
   }
 
   return <>
-    <BasedButton variant="ghost" icon={<Icon name="export" size={16} />} label="Briefing" onClick={open} />
+    <span className="brief-full"><BasedButton variant="ghost" icon={<Icon name="export" size={16} />} label="Briefing" onClick={open} /></span>
+    <span className="brief-compact"><BasedIconButton label="Briefing" tooltip="Briefing" icon={<Icon name="export" size={16} />} onClick={open} /></span>
     {brief && <BasedDialog open onClose={() => setSnapshot(undefined)} title="Briefing" width={640} testID="paper-brief"
       actions={<>
         <BasedButton label="Print / PDF" disabled={printing} onClick={print} />

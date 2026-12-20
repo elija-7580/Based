@@ -139,3 +139,19 @@ export function eventURL(input: string) {
   } catch { /* Plain text and unsupported schemes stay inert. */ }
   return undefined;
 }
+
+/** Only recognise conferencing hosts, never a lookalike or a URL with credentials. */
+export function meetingLink(...fields: Array<string | undefined>) {
+  for (const field of fields) {
+    for (const match of field?.matchAll(/https:\/\/[^\s<>"']+/gi) ?? []) {
+      const url = eventURL(match[0].replace(/[.,;)\]]+$/, ""));
+      if (!url || url.protocol !== "https:" || url.port || url.pathname === "/") continue;
+      const host = url.hostname;
+      if (host === "meet.google.com") return { url, name: "Google Meet" };
+      if (host === "teams.microsoft.com" || host === "teams.live.com") return { url, name: "Teams" };
+      if (host === "zoom.us" || host.endsWith(".zoom.us")) return { url, name: "Zoom" };
+      if (host.endsWith(".webex.com")) return { url, name: "Webex" };
+      if (host === "facetime.apple.com") return { url, name: "FaceTime" };
+    }
+  }
+}

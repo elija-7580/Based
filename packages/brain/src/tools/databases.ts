@@ -2,7 +2,7 @@
 // über den Kern-Funktionen (QueryEngine, addRow, setValue, addOption). Werte als einfacher Text, Properties per Name.
 // Jede Methode kann mehrere Kern-Transaktionen auslösen; das Werkzeug drumherum fasst sie zu einer (`store.atomic`).
 import {
-  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, createLinkedView, deleteOption, deleteProperty,
+  libraryTypeFor, setLibraryType, parseLibraryType, addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, createLinkedView, deleteOption, deleteProperty,
   deleteTemplate, deleteView, ENUMS, Formula, isTrashed, makeRelationTwoWay, parseCSVValue, values, plainText, QueryEngine, renameProperty, rowsOf, setDatabaseLocked, setDatabaseTitle,
   setDefaultTemplate, setRelation, setRelationTarget, setRollup, setRowTitle, setValue, templatesOf, titleProperty, updateChart, updateOption, updateProperty, updateView, viewsForBlock,
   visiblePropertyIDs, WIDGET_TYPES, workspaceFiles, wouldCreateRollupCycle,
@@ -73,7 +73,8 @@ export class Databases {
   list(): string[] {
     return this.live().map((d) => {
       const props = d.properties.map((p) => `${p.name}: ${p.type}${p.options?.length ? ` [${p.options.map((o) => o.name).join(", ")}]` : ""}`).join("; ");
-      return `- ${plainText(d.title) || "Untitled"} (id: ${d.id}) — ${rowsOf(this.store, d.id).length} rows — ${props}`;
+      const type = libraryTypeFor(this.store, this.store.blocks.get(d.blockID));
+      return `- ${plainText(d.title) || "Untitled"} (id: ${d.id})${type ? ` — type: ${type.name} (${type.color})` : ""} — ${rowsOf(this.store, d.id).length} rows — ${props}`;
     });
   }
 
@@ -363,6 +364,12 @@ export class Databases {
     }
     for (const t of a.delete_templates ?? []) this.template(cur(), t);
 
+    if (a.library_type !== undefined) {
+      const type = parseLibraryType(a.library_type);
+      if (!type && a.library_type !== "auto" && a.library_type !== "none") throw new ToolError("Choose a valid type name and color, auto or none.");
+      setLibraryType(this.store, id, a.library_type === "none" ? false : type);
+      log.push("changed library type");
+    }
     if (a.title !== undefined) { setDatabaseTitle(this.store, id, a.title); log.push("renamed"); }
     for (const [name, t] of entries(a.add_properties)) { addProperty(this.store, id, name, Databases.propertyType(t)!); log.push(`added ${name}`); }
     for (const [old, name] of entries(a.rename_properties)) { renameProperty(this.store, id, this.prop(cur(), old).id, name); log.push(`renamed ${old}`); }
@@ -668,6 +675,7 @@ export interface ViewArgs {
 }
 
 export interface DatabaseChanges {
+  library_type?: { name: string; color: string } | "none" | "auto";
   database_id: string;
   title?: string | undefined;
   add_properties?: Record<string, string> | undefined;

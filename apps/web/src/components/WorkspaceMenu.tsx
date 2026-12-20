@@ -5,8 +5,8 @@ import { useLayoutEffect, useRef } from "react";
 import { BasedMenu } from "@based/ui/astryx";
 import { routeToHash, type Route } from "../shell/router.js";
 
-export function WorkspaceMenu({ name, route, navigate }: {
-  name: string; route: Route; navigate: (route: Route) => void;
+export function WorkspaceMenu({ name, route, navigate, customize }: {
+  name: string; customize: () => void; route: Route; navigate: (route: Route) => void;
 }) {
   const from = useRef<string | undefined>(undefined);
   const host = useRef<HTMLSpanElement>(null);
@@ -23,7 +23,8 @@ export function WorkspaceMenu({ name, route, navigate }: {
   return <span ref={host} className="based-menu-host">
     <BasedMenu label={"Workspace menu, " + name} title={<span className="t-label">Workspace</span>} variant="ghost"
       items={[
-        { label: "Add a device", onSelect: () => open("pair") },
+        { label: "Home & pages", onSelect: () => open("editor") },
+        { label: "Customize sidebar", onSelect: customize },
         { label: "Workspace settings", description: name, onSelect: () => open("workspace") },
         { label: "Settings", onSelect: () => open() },
       ]} />

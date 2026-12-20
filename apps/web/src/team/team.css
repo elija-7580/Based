@@ -243,6 +243,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .squad-unit pre { max-height: 12rem; overflow: auto; }
 .memory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .memory-controls .grow { flex: 1 1 16rem; white-space: normal; overflow-wrap: anywhere; }
+.memory-controls[role=group] + .memory-controls { margin-top: var(--space-4); }
 
 .agent-overview, .agent-lane, .agent-live-run { display: grid; min-width: 0; gap: var(--space-2); align-content: start; }
 .agent-overview-head, .agent-lane h3 { display: flex; align-items: center; gap: var(--space-2); }
@@ -283,3 +284,19 @@ a.agent-live-run:hover { background: var(--selected); }
 .agent-request-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .agent-request [role="alert"] { color: var(--danger); }
 .agent-live-run > strong, .agent-live-run > .t-desc { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Auftrag und Team bearbeiten, direkt im Seitenfluss. */
+.team-assignment, .team-squad-form {
+  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
+}
+.team-assignment-options, .team-assignment-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0;
+}
+.team-assignment-actions { justify-content: space-between; }
+.team-assignment-options .based-picker, .team-assignment-options .based-picker button { min-width: 0; max-width: 100%; }
+.team-assignment-options .based-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-assignment p, .team-squad-form p { margin: 0; }
+.team-assignment .object-picker-list { grid-template-columns: minmax(0, 1fr); max-height: 12rem; overflow: auto; }
+.team-assignment .backlink { margin-inline: 0; min-width: 0; }
+.team-squad-form .team-assignment-options { justify-content: flex-end; }
+.team-work .based-row { cursor: pointer; }

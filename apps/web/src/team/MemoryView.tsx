@@ -9,10 +9,53 @@ import { useEffect, useMemo, useState } from "react";
 import { BrainClient } from "../brain/client.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
+import type { MemoryEmbeddingStatus } from "../worker/protocol.js";
 import type { StoreClient } from "../worker/client.js";
 import { matchesMemory, memoryGroups, origins, type Entry } from "./memory.js";
 
 import { objectAttr, routeOfObject } from "../shell/objects.js";
+function MemoryEmbeddings({ client }: { client: StoreClient }) {
+  const [status, setStatus] = useState<MemoryEmbeddingStatus>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const read = () => {
+      void client.request<MemoryEmbeddingStatus>({ type: "memoryEmbeddings" }).then(result => {
+        if (live) { setStatus(result); setError(false); }
+      }, () => { if (live) setError(true); });
+    };
+    const progress = (event: { done?: boolean | undefined }) => { if (event.done) read(); };
+    client.modelProgress.add(progress);
+    read();
+    return () => { live = false; client.modelProgress.delete(progress); };
+  }, [client]);
+  const change = async (allow?: boolean) => {
+    setBusy(true);
+    try {
+      setStatus(await client.request<MemoryEmbeddingStatus>({ type: "memoryEmbeddings", ...(allow === undefined ? {} : { allow }) }));
+      setError(false);
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  };
+  const details = status?.model === "installed" ? "Local model installed."
+    : status?.model === "downloading" ? "Model downloading. Using text for now."
+    : status?.model === "missing" ? "No local model installed. Using text."
+    : "Local model unavailable. Using text.";
+  return (
+    <div className="memory-controls" role="group" aria-label="Local memory matching">
+      <div className="grow">
+        <strong>Match memories by meaning</strong>
+        <div className="t-desc" role="status">{error ? "Couldn’t check the current setting." : !status ? "Checking local model…" :
+          `${status.allowed ? "Allowed this session." : "Off."} ${details}`}</div>
+        <div className="t-desc">Agents can match active memories on this device. No automatic downloads.</div>
+      </div>
+      {error ? <BasedButton label="Retry" busy={busy} onClick={() => void change()} /> : status ?
+        <BasedButton label={status.allowed ? "Revoke" : "Allow this session"} busy={busy} onClick={() => void change(!status.allowed)} /> : null}
+    </div>
+  );
+}
+
 export const MemoryView = guarded("MemoryView", MemoryViewContent);
 function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   client: StoreClient; snap: AgentSnapshot | undefined; only?: string | undefined; onShowAll: () => void; onNavigate: (r: Route) => void;
@@ -62,6 +105,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const any = { id: "", label: "All" };
   return (
     <section data-batch-list="" aria-label="Memory selection">
+      <MemoryEmbeddings client={client} />
       {undo && <div role="status">{undo.message} <BasedButton label="Undo" disabled={busy} onClick={() => void change(undo.command)} /></div>}
       {error && <p role="alert">{error}</p>}
       <div className="memory-controls">
@@ -78,7 +122,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
           void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.");
           batch.clear();
         }} />}
-        <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories" value={query} onChange={setQuery} />
+        <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories by text" value={query} onChange={setQuery} />
         {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> :
           <BasedPicker label="Agent" options={[any, ...all.map(g => ({ id: g.agentID, label: g.name }))]} value={agent} defaultValue="" onChange={setAgent} />}
         <BasedPicker label="Squad" options={[any, ...(snap?.squads ?? []).map(q => ({ id: q.id, label: q.name }))]} value={squad} defaultValue="" onChange={setSquad} />

@@ -3,7 +3,7 @@
 
 import { connectionFromCatalog, MCP_CATALOG, oauthRefFor, type Connection } from "@based/brain";
 import { BasedOAuthProvider, type OAuthVault } from "@based/brain/mcp";
-import type { McpRuntime } from "../chat/mcp.js";
+import type { McpRuntime, McpState } from "../chat/mcp.js";
 
 export const googleServices = MCP_CATALOG.filter(e => e.auth === "oauth" && e.oauthClient === "google"
   && e.transport === "http" && e.scopes?.length && /^https:\/\/[a-z]+mcp\.googleapis\.com\/mcp\/v1$/.test(e.url ?? ""));
@@ -11,6 +11,35 @@ export const googleServices = MCP_CATALOG.filter(e => e.auth === "oauth" && e.oa
 export function trustedGoogleService(c: Connection): boolean {
   return c.data.transport === "http" && c.data.auth === "oauth" && c.data.oauthClient === "google" &&
     googleServices.some(g => g.id === c.data.catalogID && c.data.url === g.url);
+}
+
+/** OAuth grants apply to a device. There is no verified account email in the MCP record. */
+export function googleToolStatus(state: McpState): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const c of state.connections) {
+    if (!trustedGoogleService(c)) continue;
+    const service = c.data.catalogID!;
+    const access = state.status[c.id];
+    const status = !c.data.enabled ? "Paused" : access?.signIn ? "Sign in again" :
+      access?.status === "ready" ? c.data.exposeToAgents ? "Agent sharing on" : "Chat only" :
+      access?.status === "failed" ? "Check connection" : "Checking…";
+    result.set(service, result.has(service) ? "Multiple connections" : status);
+  }
+  return result;
+}
+
+const permissionNames: Record<string, string> = {
+  "drive.file": "edit app files", "drive.readonly": "read files", "documents": "read and edit documents",
+  "spreadsheets": "read and edit sheets", "presentations": "read and edit slides",
+  "gmail.readonly": "read mail", "gmail.compose": "compose and send mail",
+  "calendar.events": "read and edit events", "tasks": "read and edit tasks",
+};
+
+export function googlePermissions(scopes: string[]) {
+  return scopes.map(scope => {
+    const key = scope.replace("https://www.googleapis.com/auth/", "");
+    return permissionNames[key] ?? key;
+  }).join(", ");
 }
 
 /** One fresh authorization for this selection only. Never look up a different account's token.
@@ -35,8 +64,14 @@ export async function connectGoogleServices(rt: Pick<McpRuntime, "add" | "remove
     const tokens = await credentials(first).tokens();
     // OAuth 2.0 permits omitting scope only when the grant matches the request (RFC 6749 §5.1).
     const granted = tokens?.scope?.split(/\s+/);
-    if (!tokens?.access_token || (granted && scopes.some(s => !granted.includes(s)))) {
-      throw new Error("Google did not grant every selected permission. Choose fewer services or sign in again.");
+    if (!tokens?.access_token) throw new Error("Google did not return access. Sign in again.");
+    const missing = granted ? selected.flatMap(service => {
+      const denied = service.scopes!.filter(s => !granted.includes(s));
+      return denied.length ? [service.name + " (" + googlePermissions(denied) + ")"] : [];
+    }) : [];
+    if (missing.length) {
+      throw new Error("Google did not grant every selected permission. Missing: " + missing.join(", ") +
+        ". Nothing was added. Uncheck these tools or allow the permissions when signing in again.");
     }
     for (const c of added.slice(1)) await credentials(c).saveTokens(tokens);
     return added;

@@ -38,7 +38,7 @@ test("Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute", { tag: "@
   await expect(html).toHaveAttribute("data-style", "bold");
   await page.getByRole("radio", { name: "Mint" }).click();
   await expect(html).toHaveAttribute("data-marker", "mint");
-  await page.getByRole("radio", { name: "Compact" }).click();
+  await page.getByTestId("settings-section-appearance").getByRole("radio", { name: "Compact" }).click();
   await expect(html).toHaveAttribute("data-density", "compact");
   await page.getByRole("switch", { name: "Calm mode" }).click();
   await expect(html).toHaveAttribute("data-calm", "");
@@ -59,6 +59,6 @@ test("Show agent details blendet Planer und Laufzeit auf Home ein", { tag: "@smo
   await expect(page.getByText(/^planner /)).toHaveCount(0);
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("switch", { name: "Show agent details" }).click();
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   await expect(page.getByText(/^planner auto · /)).toBeVisible();
 });

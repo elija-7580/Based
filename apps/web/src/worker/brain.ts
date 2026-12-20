@@ -74,13 +74,13 @@ export class BrainHost {
   readonly tools: BrainTools;
 
   /** `embedder` (BSD-231 Teil 3b): lokales Embedding-Modell, falls per Opt-in geladen (Suche nach Bedeutung). */
-  constructor(private readonly store: WorkspaceStore, embedder?: () => Promise<TextEmbedder | undefined>) {
+  constructor(private readonly store: WorkspaceStore, embedder?: () => Promise<TextEmbedder | undefined>, allowMemoryEmbeddings?: () => boolean) {
     this.brain = new AgentBrain(store);
     if (this.brain.exists) {
       this.brain.protect();
       this.active = true;
     }
-    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder);
+    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings);
   }
 
   handle(a: BrainAction): unknown {

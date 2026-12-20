@@ -95,6 +95,8 @@ function ContactForm({ provider, onDone, onCancel }: {
     <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
       disabled={!server || !secret || !user.trim() || (google ? !!problem : !user.includes("@"))}
       onSubmit={() => void save()} onCancel={onCancel}>
+      {google ? <p className="t-desc">1 separate Google sign-in for this server. Workspace chat tools and Gmail cannot authorize contact sync.</p>
+        : provider === "icloud" ? <p className="t-desc">Already connected your iCloud calendar? Use Apple → Enable contact sync without entering another password.</p> : null}
       <p className="t-desc">Contacts only. Sync starts paused. Your Based server stores credentials encrypted.</p>
       {google ? <>
         <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
@@ -141,7 +143,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
     offers: () => (Object.keys(providers) as Provider[]).map((provider): ConnectionOffer => ({
       id: "contacts:" + provider, group: "accounts", name: providers[provider], icon: "person",
       purpose: "Sync one address book with People in both directions. Review deletions before applying them.",
-      access: "write", how: provider === "google" ? "Google sign-in" : "App password", keywords: ["carddav", "contacts", "people", "phone"],
+      access: "write", how: provider === "google" ? "1 server sign-in" : provider === "icloud" ? "Standalone app password" : "App password", keywords: ["carddav", "contacts", "people", "phone"],
       Form: ({ onDone, onCancel }) => <ContactForm provider={provider} onCancel={onCancel}
         onDone={(message) => { void refresh(); onDone(message); }} />,
     })),

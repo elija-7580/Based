@@ -519,7 +519,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const agenda = prefs.calendar && <HomeAgenda events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
+  const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
@@ -535,8 +535,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
-            {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="plus" size={18} />} onClick={() => setCapture(true)} />}
             {prefs.briefing && <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
+            {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="bulb" size={18} />} onClick={() => setCapture(true)} />}
             <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={() => { showEvents(false); setFocusDay(undefined); customize(true); }} />
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></>}</span>

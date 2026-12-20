@@ -2,6 +2,7 @@
 // Port von Swift Store/LibraryOps.swift (`libraryItems`, `filterLibrary`) – reine Funktionen, damit die Liste im
 // Worker gebaut und im Hauptthread gefiltert werden kann. Memories/Skills/Dateien der Swift-Fassung fehlen hier
 // (kein Agent Brain, Dateien haben in der Web-Shell keine eigene Zeile).
+import { libraryTypeFor, type LibraryType } from "./library-type.js";
 import { titleOf } from "../query/engine.js";
 import type { Block } from "../model/records.js";
 import { PRIVATE_SECTION } from "./outline.js";
@@ -11,6 +12,10 @@ export type LibraryKind = "page" | "database" | "row";
 export const LIBRARY_KINDS: readonly LibraryKind[] = ["page", "database", "row"];
 
 export interface LibraryItem {
+  libraryType?: LibraryType;
+  /** Nur auf dem Quellblock, keine Feldwerte oder Kopien auf jeder Zeile. */
+  source?: { databaseID: string; properties: string[]; locked: boolean };
+  crm?: true;
   id: string;
   title: string;
   kind: LibraryKind;
@@ -46,7 +51,7 @@ export interface LibraryQuery {
 export const titleKey = (t: string) => t.trim().toLowerCase();
 
 /** Jeder Eintrag außerhalb des Papierkorbs, unsortiert. Ein Durchlauf über das Gerüst, Vorfahren-Infos gemerkt. */
-export function libraryItems(store: WorkspaceStore): LibraryItem[] {
+export function libraryItems(store: WorkspaceStore, includeCRM = false): LibraryItem[] {
   const favorites = new Set(store.workspace.favorites);
   const teamspaces = new Map((store.workspace.teamspaces ?? []).map((t) => [t.id, t.name]));
   // Je Block: im Papierkorb? Abschnitt? (über die Elternkette, gemerkt)
@@ -106,11 +111,24 @@ export function libraryItems(store: WorkspaceStore): LibraryItem[] {
     } else if (b.type === "page") kind = b.parent.startsWith("d:") ? "row" : "page";
     else continue;
     const st = resolve(b);
-    if (st.trashed || st.area) continue;
+    if (st.trashed || (st.area && !includeCRM)) continue;
+    const dbID = kind === "database" ? b.props?.databaseID : kind === "row" ? b.parent.slice(2) : undefined;
+    const db = dbID && store.databases.get(dbID);
+    // Keine internen Beziehungslisten, Notizen oder Unterseiten des CRM veröffentlichen.
+    if (st.area && (!db || !db.properties.some(p => ["crmDomain", "crmEmail", "crmRecord"].includes(p.id)))) continue;
     const parentID = b.parent === "w" ? undefined : container(b);
     const location = b.parent === "w" ? (st.section === PRIVATE_SECTION ? "Private" : (teamspaces.get(st.section) ?? "Private")) : parentID ? titleOf(store, parentID) : "—";
     const item: LibraryItem = { id: b.id, title: titleOf(store, b.id), kind, location, section: st.section, created: b.createdAt, edited: b.updatedAt, favorite: favorites.has(b.id) };
     if (parentID) item.parentID = parentID;
+    if (st.area) {
+      item.crm = true;
+      if (kind === "database") item.location = "CRM";
+    }
+    if (db) {
+      const type = libraryTypeFor(store, b);
+      if (type) item.libraryType = type;
+      if (kind === "database") item.source = { databaseID: db.id, properties: db.properties.map(p => p.name), locked: !!(db.locked || b.props?.format?.locked) };
+    }
     const icon = b.props?.icon;
     const emoji = typeof icon === "string" ? icon : icon?.emoji;
     if (emoji) item.icon = emoji;
@@ -147,7 +165,7 @@ export function filterLibrary(items: readonly LibraryItem[], q: LibraryQuery = {
     if (kinds && !kinds.has(i.kind)) return false;
     if (q.section !== undefined && i.section !== q.section) return false;
     if (q.favoritesOnly && !i.favorite) return false;
-    if (text && !i.title.toLowerCase().includes(text) && !i.location.toLowerCase().includes(text)) return false;
+    if (text && !i.title.toLowerCase().includes(text) && !i.location.toLowerCase().includes(text) && !i.libraryType?.name.toLowerCase().includes(text)) return false;
     if (dup && !dup.has(titleKey(i.title))) return false;
     return true;
   });

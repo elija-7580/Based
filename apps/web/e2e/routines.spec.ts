@@ -282,7 +282,7 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await expect(page.getByTestId("team-agents")).toBeVisible();
   await page.keyboard.press("j");
   await page.keyboard.press("a");
-  await expect(dialog).toContainText("Assign a task to");
+  await expect(page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ })).toBeFocused();
 });
 
 test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto", async ({ page }) => {

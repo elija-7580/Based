@@ -20,7 +20,9 @@ test("Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl ste
   await open(page);
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
   await expect(nav(page).getByRole("listitem").first()).toContainText("Sync & server");
-  await expect(nav(page).getByText("Mail & calendar")).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "Connections", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
+  await expect(page.getByTestId("rail")).toBeHidden();
   await expect(nav(page).getByRole("button", { name: "This device", exact: true })).toHaveCount(0);
   for (const group of ["App", "Workspace", "System"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
 

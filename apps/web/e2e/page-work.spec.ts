@@ -192,3 +192,40 @@ test("Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile", async ({ pag
     return !!line && document.activeElement!.getBoundingClientRect().height > 40 && el.getBoundingClientRect().top >= line.bottom;
   })).toBe(true);
 });
+
+test("Section and current page are actionable, related results open directly and shortcuts wait for Mod", async ({ page }) => {
+  await page.evaluate(`(async () => {
+    const c = globalThis.__based.client;
+    await c.command({op:"createPage",title:"Anfahrt Berlin"});
+    await c.command({op:"createPage",title:"Werkstatt"});
+    location.hash = "#page-" + await c.command({op:"createPage",title:"Anfahrt"});
+  })()`);
+  const nav = page.getByRole("navigation", { name: "Breadcrumb" });
+  const section = nav.getByRole("button", { name: "Private" });
+  await nav.getByRole("link", { name: "Anfahrt", exact: true }).click();
+  await expect(page.getByLabel("Page title", { exact: true })).toBeFocused();
+  await section.click();
+  const menu = page.getByTestId("crumb-menu");
+  await expect(menu.getByRole("menuitem", { name: "Werkstatt" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(section).toBeFocused();
+  await expect(page.getByRole("button", { name: "Actions", exact: true })).toHaveCount(0);
+  const keys = page.locator(".page-topbar .based-button-keys");
+  await expect(keys).not.toBeVisible();
+  await page.keyboard.down("ControlOrMeta");
+  await expect(keys).toBeVisible();
+  await page.keyboard.up("ControlOrMeta");
+  await expect(keys).not.toBeVisible();
+  await page.getByRole("button", { name: "Page menu", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /Update rows/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: /Find related passages/ }).click();
+  const dialog = page.getByTestId("related-passages");
+  await expect(dialog.getByRole("link", { name: /Anfahrt Berlin/ })).toBeVisible();
+  await dialog.locator("input").fill("Werkstatt");
+  await expect(dialog.getByRole("link", { name: /Werkstatt/ })).toBeVisible();
+  await dialog.locator("input").press("Enter");
+  await expect(page.getByLabel("Page title", { exact: true })).toHaveValue("Werkstatt");
+  await section.click();
+  await menu.getByRole("menuitem", { name: "Anfahrt Berlin" }).click();
+  await expect(page.getByLabel("Page title", { exact: true })).toHaveValue("Anfahrt Berlin");
+});

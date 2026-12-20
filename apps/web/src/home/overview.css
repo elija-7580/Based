@@ -91,7 +91,7 @@ html:not([data-phone]) .home {
 }
 @media (max-height: 43rem) {
   html:not([data-phone]) .home {
-    .home-main .home-notes { display: none; }
+    .home-main .home-notes { max-height: calc(var(--control-lg) * 2); overflow: auto; }
     .home-agenda { padding-block: var(--space-1); }
     .home-agenda .agenda-strip li button { height: var(--control-md); }
     .home-side, .home-idle { gap: var(--space-1); }
@@ -99,4 +99,40 @@ html:not([data-phone]) .home {
     .home-idle .home-sentence { margin-block: var(--space-1); }
     .home-title h1 { width: auto; font-size: 1.25rem; }
   }
+}
+
+/* One reading edge per column. Secondary controls share the same baseline. */
+.home .home-title, .home .home-flow-head { justify-content: flex-start; gap: var(--space-1); min-height: var(--control-lg); }
+.home .home-title h1, .home .home-flow-head h2 { margin-inline-end: auto; }
+.home .home-flow-head > svg { margin-inline-end: var(--space-1); }
+.home .home-flow-head { flex-wrap: nowrap; }
+.home .work-progress[data-empty] { background: none; padding: 0; }
+.home .work-progress[data-empty] > div { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--space-1); }
+.home .work-progress[data-empty] strong { font-size: var(--type-ui-size); }
+.home .work-progress[data-empty] .work-track { display: none; }
+.home .home-greet { padding-inline: 0; }
+html:not([data-phone]) .home {
+  .home-idle { padding-block-start: 0; }
+  .home-flow-head h2 { font-size: var(--type-heading-size); }
+  .home-flow-head { margin: 0; }
+  .work-views { padding-inline: 0; }
+  .home-title .t-greeting { font-size: var(--type-heading-size); }
+  .home-agenda { border-radius: var(--radius-md); }
+  .home-agenda .agenda-strip { margin-block: 0; }
+}
+@container home (max-width: 46rem) {
+  html:not([data-phone]) .home .home-title h1 { width: auto; }
+  .home .home-flow-head h2 { font-size: var(--type-section-size); }
+  .home .home-flow-head { flex-wrap: wrap; }
+  .home .work-progress[data-empty] > div { flex-direction: column; }
+}
+
+.home .brief-full { display: inline-flex; }
+.home .brief-compact { display: none; }
+.home .home-greet { container: greeting / inline-size; }
+@container greeting (max-width: 23rem) {
+  .home .brief-full { display: none; }
+  .home .brief-compact { display: inline-flex; }
+  html:not([data-phone]) .home .home-title .t-greeting { font-size: var(--type-section-size); }
+  .home .home-title { gap: 0; }
 }

@@ -9,6 +9,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
   test.describe("Home " + width, () => {
     test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
     for (const theme of ["light", "dark"]) test("reopens an answer and keeps fast typing · " + theme, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
       await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });
       await page.addInitScript(theme => {
         try { localStorage.setItem("based.appearance", JSON.stringify({ theme, font: theme === "dark" ? "based" : "system" })); } catch { /* isolated mail frame */ }
@@ -165,6 +166,7 @@ test("Home shows the history limit after a weekend and opens Inbox", async ({ pa
 });
 
 test("all four long recent names stay reachable by keyboard on a phone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByTestId("home-empty")).toBeVisible();

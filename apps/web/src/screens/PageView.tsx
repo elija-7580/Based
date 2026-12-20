@@ -1,14 +1,15 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
-import { AssignSource } from "../components/AssignSource.js";
+import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
-import { JobMenu } from "../components/WorkspaceAction.js";
+import { WorkspaceAction } from "../components/WorkspaceAction.js";
+import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -27,7 +28,7 @@ import { ShareButton } from "../components/Share.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
 import { SYNC_LABEL } from "../components/Sidebar.js";
-import { Icon } from "../icons.js";
+import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
@@ -112,6 +113,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   }, [client, pageID]);
   const revision = useRevision(replica?.store);
   const [menu, setMenu] = useState<{ top: number; right: number } | undefined>();
+  const [job, setJob] = useState<Job>();
+  const [assignment, setAssignment] = useState<string>();
+  const assignTrigger = useRef<HTMLSpanElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [restored, setRestored] = useState<HistoryRestoreResult | undefined>();
@@ -220,7 +224,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const guest = isGuest();
 
   // Breadcrumb: Abschnitt und Elternseiten aus der Seitenleisten-Struktur.
-  const crumbs: { id?: string; label: string }[] = [];
+  const crumbs: { id?: string; section?: string; label: string }[] = [];
   const node = outline?.nodes[pageID];
   // BSD-168: Datenbank-Zeilen fehlen in der Seitenleisten-Struktur – ihre Kette (Datenbankseite, Seiten darüber)
   // fragt die Seite beim Worker nach.
@@ -238,7 +242,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     for (let p = node.parent, n = 0; p && n < 100; p = outline?.nodes[p]?.parent, n++) chain.unshift(p);
     const section = outline?.sections.find((s) => s.id === node.section);
     // Elija 22.11.2026 (wie auf der Website „Private / Projects“): der Abschnitt steht immer im Pfad, auch wenn es nur einen gibt.
-    if (section) crumbs.push({ label: section.name });
+    if (section) crumbs.push({ label: section.name, section: sectionKey(section.id) });
     for (const id of chain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
   }
 
@@ -247,7 +251,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const r = e.currentTarget.getBoundingClientRect();
     setCrumbMenu((open) => (open?.key === m.key ? undefined : { ...m, top: r.bottom + 4, left: r.left }));
   };
-  useEffect(() => setCrumbMenu(undefined), [pageID]);
+  useEffect(() => { setCrumbMenu(undefined); setJob(undefined); }, [pageID]);
+  const focusTitle = () => {
+    const field = article.current?.querySelector<HTMLTextAreaElement>(".title-input");
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+    field.scrollIntoView({ block: "center" });
+  };
 
   const favorite = outline?.favorites.includes(pageID) ?? false;
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
@@ -260,6 +271,16 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const edited = store && page ? editedLabel(editedAt) : undefined;
 
   const board = isBoardPage(page);
+  const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
+  const assigning = canAssign && assignment === pageID;
+  const closeAssignment = () => {
+    setAssignment(undefined);
+    requestAnimationFrame(() => assignTrigger.current?.querySelector("button")?.focus({ preventScroll: true }));
+  };
+  const assign = canAssign && !assigning ? <span ref={assignTrigger} className={board ? "board-assign" : "page-assign"}>
+    {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
+      : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
+  </span> : null;
   const loading = !store && !failed;
   let body;
   if (failed) body = <p className="t-desc">Couldn't open this page: {failed}</p>;
@@ -285,8 +306,6 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {Editor
           ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} />
           : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
-        {!readOnly && page?.type === "page" && !page.parent.startsWith("d:") &&
-          <AssignSource client={client} source={{ type: "page", id: pageID }} />}
         {Activity ? <Activity focusPost={focusBlock} key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
       </>
     );
@@ -295,6 +314,11 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   return (
     <>
       <BasedPageHeader className="topbar page-topbar t-desc" title={title || "Untitled"}
+        current={<a href={"#" + routeToHash({ name: "page", id: pageID })} className="crumb-destination" onClick={e => {
+          e.preventDefault();
+          if (board || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) onOpenPage(pageID);
+          else focusTitle();
+        }}>{title || "Untitled"}</a>}
         history={<HistoryButtons history={history} />} path={<>
           {/* BSD-301: tiefe Seiten – erster und die zwei letzten Vorfahren, dazwischen „…“ (wie Notion); jeder Teil
               kürzt mit „…“, der volle Name steht im Tooltip. Ein Klick klappt die Seite mit ihren Unterseiten auf
@@ -304,18 +328,23 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               {"hidden" in c ? (
                 <button type="button" className="crumb-link crumb-more" aria-label="Show hidden pages" title={c.hidden.map((h) => h.label).join(" / ")} data-menu-trigger="" aria-haspopup="menu"
                   aria-expanded={crumbMenu?.key === "more"} onClick={(e) => toggleCrumb(e, { key: "more", pages: c.hidden.flatMap((h) => (h.id ? [h.id] : [])) })}>…</button>
-              ) : c.id ? (
-                <button type="button" className="crumb-link" aria-label={c.label} data-tip={c.label + " · Shift+Enter"} data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === c.id}
-                  onKeyDown={e => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); onOpenPage(c.id!); } }}
-                  aria-keyshortcuts="Shift+Enter" onClick={(e) => toggleCrumb(e, { key: c.id!, self: c.id!, pages: outline?.children[c.id!] ?? [] })}>
-                  <CrumbIcon id={c.id} node={outline?.nodes[c.id]} /><span className="crumb-label">{c.label}</span>
+              ) : (
+                <button type="button" className={c.id ? "crumb-link" : "crumb-link crumb-text"} aria-label={c.label} data-tip={c.label}
+                  data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === (c.id ?? c.section)}
+                  onKeyDown={e => { if (c.id && e.key === "Enter" && e.shiftKey) { e.preventDefault(); onOpenPage(c.id); } }}
+                  aria-keyshortcuts={c.id ? "Shift+Enter" : undefined} onClick={e => {
+                    const key = c.id ?? c.section!;
+                    toggleCrumb(e, { key, ...(c.id ? { self: c.id } : {}), pages: outline?.children[key] ?? [] });
+                  }}>
+                  {c.id ? <CrumbIcon id={c.id} node={outline?.nodes[c.id]} /> : null}<span className="crumb-label">{c.label}</span>
                 </button>
-              ) : <span className="crumb-text" title={c.label}>{c.label}</span>}
+              )}
               <span aria-hidden="true">/</span>
             </span>
           ))}
         </>}>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : isGuest() && state.status.state === "memory" ? "Shared link" : SYNC_LABEL[state.status.state]}</span>
+        {board ? assign : null}
         {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
           <>
@@ -340,13 +369,17 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           </>
         ) : null}
       </BasedPageHeader>
-      {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); onOpenPage(id); }} /> : null}
+      {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} title={title} snap={state.agents}
+        kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
+      {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); if (id === pageID && !board) focusTitle(); else onOpenPage(id); }} /> : null}
       {menu ? (
         <PageMenu pos={menu} onClose={() => setMenu(undefined)} onHistory={() => { setMenu(undefined); setHistoryOpen(true); }}
           outline={store && page && !dbID && !board && !readOnly ? { hidden: isOutlineHidden(store, pageID), toggle: () => { setMenu(undefined); setOutlineHidden(store, pageID, !isOutlineHidden(store, pageID)); } } : undefined}
           options={store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined}
           board={board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined}
           actions={page && !trashed ? {
+            jobs: guest || readOnly || board ? [] : ["recall", "notify_user", "add_log", ...(dbID || parentID ? ["update_rows" as const] : [])],
+            run: setJob,
             copyLink: () => void copyPageLink(pageID),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
             duplicate: guestReadOnly ? undefined : () => void client.command({ op: "duplicate", ids: [pageID] }),
@@ -360,6 +393,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             edited,
           } : undefined} />
       ) : null}
+      {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
       {moving && outline ? (
         <MoveDialog client={client} state={state} ids={[pageID]} onClose={() => setMoving(false)} />
       ) : null}
@@ -421,7 +455,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                   <button type="button" className="page-add-icon btn ghost" onClick={() => setIconPicker(true)}>Add icon</button>
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
-                {!guest && !readOnly && page && <JobMenu key={pageID} type="page" id={pageID} client={client} />}
+                {assign}
                 {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Shift+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {iconPicker && !readOnly ? (
                   <>
@@ -480,13 +514,18 @@ function useMenuKeys(ref: RefObject<HTMLDivElement | null>, onClose: () => void)
   const close = useRef(onClose);
   useLayoutEffect(() => { close.current = onClose; }, [onClose]);
   useLayoutEffect(() => {
+    const trigger = document.activeElement;
     ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus({ preventScroll: true });
     const down = (e: globalThis.MouseEvent) => {
       const t = e.target as Element;
       if (!ref.current?.contains(t) && !t.closest?.("[data-menu-trigger]")) close.current();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+        if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+      }
       // BSD-238: ↑/↓ zwischen den Einträgen.
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ref.current?.contains(document.activeElement)) {
         const items = [...ref.current.querySelectorAll<HTMLElement>("[role^=menuitem]")];
@@ -531,6 +570,7 @@ function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: 
   );
   return (
     <div ref={ref} role="menu" aria-label="Pages" className="menu crumb-menu" data-testid="crumb-menu" style={{ top: menu.top, left: menu.left }}>
+      {!menu.self && !shown.length ? <p className="menu-foot t-meta">No pages here yet.</p> : null}
       {menu.self ? row(menu.self, true) : null}
       {menu.self && shown.length ? <div className="menu-sep" role="separator" /> : null}
       {shown.map((id) => row(id, false))}
@@ -548,6 +588,8 @@ const FONTS: readonly { id: PageFont; label: string }[] = [{ id: "default", labe
 
 /** BSD-204: Seitenaktionen im •••-Menü (wie Notion): Link kopieren, Duplizieren, Verschieben, Favorit, Export, Papierkorb. */
 interface PageActions {
+  jobs: Job[];
+  run: (job: Job) => void;
   copyLink: () => void;
   openWindow: () => void;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
@@ -615,20 +657,29 @@ function ChoiceRow({ label, items, checked, onPick, className }: {
 function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }: { pos: { top: number; right: number }; onClose: () => void; onHistory: () => void; outline?: { hidden: boolean; toggle: () => void } | undefined; options?: PageOptionsMenu | undefined; actions?: PageActions | undefined; board?: BoardMenuOptions | undefined }) {
   const ref = useRef<HTMLDivElement>(null);
   useMenuKeys(ref, onClose);
+  const commands: { label: string; icon: IconName; run: () => void; keys?: string }[] = [];
+  if (actions) {
+    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink }, { label: "Open in new window", icon: "expand", run: actions.openWindow });
+    if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
+    if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });
+    if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
+    if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
+    if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
+    for (const job of actions.jobs) {
+      if (job === "recall") continue;
+      commands.push({ label: jobs[job] + "…", icon: job === "notify_user" ? "bell" : job === "update_rows" ? "database" : "history", run: () => actions.run(job) });
+    }
+    commands.push({ label: "Export…", icon: "export", run: actions.exportPage });
+  }
   return (
     <div ref={ref} role="menu" aria-label="Page menu" className="menu page-menu" style={{ top: pos.top, right: pos.right, maxHeight: `calc(100vh - ${pos.top}px - var(--space-2))` }}>
-      {actions ? (
-        <>
-          <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.copyLink(); }}><Icon name="link" size={18} />Copy link</button>
-          <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.openWindow(); }}><Icon name="expand" size={18} />Open in new window</button>
-          {!actions.board ? <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.find(); }}><Icon name="search" size={18} />Find in page<kbd className="menu-kbd t-meta">⌘F</kbd></button> : null}
-          {actions.duplicate ? <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.duplicate?.(); }}><Icon name="duplicate" size={18} />Duplicate</button> : null}
-          {actions.move ? <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.move?.(); }}><Icon name="move" size={18} />Move to…</button> : null}
-          {actions.favorite ? <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.favorite?.toggle(); }}><Icon name="star" size={18} />{actions.favorite.on ? "Remove from Favorites" : "Add to Favorites"}</button> : null}
-          <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); actions.exportPage(); }}><Icon name="export" size={18} />Export…</button>
-          <div className="menu-sep" role="separator" />
-        </>
-      ) : null}
+      {commands.map(command => (
+        <button key={command.label} type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); command.run(); }}>
+          <Icon name={command.icon} size={18} />{command.label}
+          {command.keys ? <span className="menu-kbd t-meta"><BasedKeys keys={command.keys} /></span> : null}
+        </button>
+      ))}
+      {commands.length ? <div className="menu-sep" role="separator" /> : null}
       {board ? (
         <>
           <p className="menu-label t-meta">Background</p>

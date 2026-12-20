@@ -2,6 +2,7 @@
 // serialisierbarer Stand – getrennt von den Titeln, damit Tippen im Titel nicht die ganze Struktur neu schickt.
 // Eine Seite hängt in der Seitenleiste unter der nächsten Seite über ihr (auch wenn sie in einem Toggle liegt);
 // Datenbankzeilen erscheinen nicht. Reihenfolge = Dokumentreihenfolge.
+import { libraryTypeFor, parseLibraryType, type LibraryType } from "./library-type.js";
 import { richPlain, titleOf } from "../query/engine.js";
 import type { Block } from "../model/records.js";
 import type { WorkspaceStore } from "./store.js";
@@ -20,6 +21,7 @@ export interface OutlineSection {
 }
 
 export interface OutlineNode {
+  libraryType?: LibraryType;
   kind: "page" | "database";
   /** Emoji oder Symbolname, falls gesetzt. */
   icon?: string;
@@ -276,6 +278,12 @@ function finishOutline(store: WorkspaceStore, sections: OutlineSection[], childr
     const icon = iconText(db);
     nodes[id] = { kind: "database", section: PRIVATE_SECTION, ...(icon ? { icon } : {}) };
   }
+  for (const id in nodes) {
+    const node = nodes[id]!;
+    if (node.kind !== "database") continue;
+    const type = libraryTypeFor(store, store.blocks.get(id));
+    if (type) node.libraryType = type;
+  }
   const wsIcon = store.workspace.icon;
   return { workspaceName: store.workspace.name, ...(typeof wsIcon === "string" && wsIcon ? { workspaceIcon: wsIcon } : typeof wsIcon === "object" && wsIcon?.emoji ? { workspaceIcon: wsIcon.emoji } : {}), sections, children, nodes, favorites: store.workspace.favorites.filter((f) => nodes[f]), trash };
 }
@@ -312,7 +320,9 @@ export function pageTitles(store: WorkspaceStore): Record<string, string> {
 export function structureSignature(b: Block | undefined): string {
   if (!b) return "";
   if (b.parent.startsWith("d:")) return b.trashedAt === undefined ? "" : ["row", b.parent, b.trashedAt].join("\u0001");
-  return [b.type, b.parent, b.sk, b.trashedAt ?? "", b.props?.teamspace ?? "", iconText(b) ?? ""].join("\u0001");
+  const type = b.props?.libraryType;
+  const custom = parseLibraryType(type);
+  return [b.type, b.parent, b.sk, b.trashedAt ?? "", b.props?.teamspace ?? "", iconText(b) ?? "", type === false ? "-" : custom?.name ?? "", custom?.color ?? ""].join("\u0001");
 }
 
 /** Kette der Seiten über `id` (ohne `id`), oberste zuerst; Datenbankzeilen gehen über ihre Datenbank. */

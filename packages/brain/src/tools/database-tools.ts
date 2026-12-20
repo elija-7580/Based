@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Datenbanken: auflisten, Schema, Zeilen lesen und schreiben, Schema ändern, Ansichten. Die Logik liegt in
 // `Databases`; hier stehen nur Name, Beschreibung, Argumente und die Antwort.
-import { ENUMS, plainText, titleOf, WIDGET_TYPES, type JSONValue } from "@based/core";
+import { LIBRARY_COLORS, ENUMS, plainText, titleOf, WIDGET_TYPES, type JSONValue } from "@based/core";
 const E = (k: keyof typeof ENUMS) => (ENUMS[k] as readonly string[]).join(", ");
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, pageID, S, str, stringMap, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -178,6 +178,10 @@ export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
         description: "Change a database's schema: properties, options, formulas, relations, rollups, formats, templates, lock. Deleting a property or option, or changing a type or relation target, can discard values.",
         inputSchema: obj({
           database_id: dbID, title: S,
+          library_type: {
+            description: "Library label and color for this database and its rows. Does not alter CRM or tasks. Use auto to reset, none to hide.",
+            anyOf: [obj({ name: S, color: { type: "string", enum: [...LIBRARY_COLORS] } }, ["name", "color"]), { type: "string", enum: ["auto", "none"] }],
+          },
           add_properties: stringMap("name → type"),
           rename_properties: stringMap("old name → new name"),
           change_types: stringMap("name → new type"),

@@ -108,3 +108,15 @@ export function clashes(events:readonly CalendarEvent[]) {
 export function swipeDays(x:number,y:number) {
   return Math.abs(x)>=64 && Math.abs(x)>Math.abs(y)*2 ? (x>0?-1:1) : 0;
 }
+
+export function matchesEvent(event: CalendarEvent, query: string) {
+  const text = [event.title, event.location, event.calendar, event.notes, event.url,
+    ...(event.people ?? []).flatMap(person => [person.name, person.email])].join(" ").toLowerCase();
+  return query.toLowerCase().trim().split(/\s+/).every(word => text.includes(word));
+}
+
+export function adjacentEvent(events: readonly CalendarEvent[], selected: string | undefined, direction: 1 | -1) {
+  const index = events.findIndex(e => eventKey(e) === selected);
+  if (index < 0) return direction === 1 ? events[0] : events.at(-1);
+  return events[Math.max(0, Math.min(events.length - 1, index + direction))];
+}

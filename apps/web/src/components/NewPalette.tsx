@@ -2,8 +2,8 @@
 // Tippen filtert, Pfeiltasten wählen, Enter führt aus, Esc schließt. Aussehen wie Quick Find.
 // BSD-256: Bei leerem Suchfeld führen die Ziffern 1–9 den Eintrag mit dieser Nummer sofort aus (Nummer rechts sichtbar);
 // beim Tippen filtern Ziffern wie jeder andere Buchstabe.
-import { BasedButton, BasedKeys, BasedQuickPicker, visibleKeys } from "@based/ui/astryx";
-import { bindDigit, defaultBindings, readBindings, saveBindings, type CreatePrefs } from "../shell/createPrefs.js";
+import { BasedButton, BasedKeys, BasedIconButton, visibleKeys } from "@based/ui/astryx";
+import { bindDigit, defaultBindings, moveAction, readBindings, saveBindings, type CreatePrefs } from "../shell/createPrefs.js";
 import "./commands.css";
 import { guarded } from "../shell/ViewBoundary.js";
 import { creation } from "../shell/capabilities.js";
@@ -71,14 +71,27 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   const [prefs, setPrefs] = useState(() => readBindings(commands));
   const [draft, setDraft] = useState<CreatePrefs>();
   const [failed, setFailed] = useState(false);
+  const orderList = useRef<HTMLUListElement>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number; offset: number }>();
+  const pointer = useRef<{ id: number; from: number; to: number; start: number; y: number; height: number; count: number; frame: number } | undefined>(undefined);
   const editing = !!draft;
+  const focusRow = (index: number) => {
+    const row = orderList.current?.children[index]?.querySelector<HTMLElement>("[role=slider]")
+      ?? orderList.current?.querySelector<HTMLElement>("[role=slider]");
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  };
   useEffect(() => {
-    if (editing) dialog.current?.querySelector<HTMLElement>(".based-quick-trigger")?.focus();
+    if (editing) focusRow(0);
     else input.current?.focus();
+    return () => {
+      if (pointer.current) cancelAnimationFrame(pointer.current.frame);
+      pointer.current = undefined;
+    };
   }, [editing]);
   const byId = new Map(commands.map(c => [c.id, c]));
   const pinned = prefs.slots.flatMap(id => byId.get(id) ?? []);
-  const rest = commands.filter(c => !prefs.slots.includes(c.id));
+  const rest = prefs.more.flatMap(id => byId.get(id) ?? []);
   const items = query ? filterCommands(commands, query) : [...pinned, ...rest];
   const run = (i: number) => {
     const c = items[i];
@@ -92,26 +105,41 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
     setSelected(to);
     document.getElementById(`${listID}-${to}`)?.scrollIntoView({ block: "nearest" });
   };
-  const binding = (prefs: CreatePrefs, index: number) => {
-    const direct = index < 0;
-    const keys = direct ? "Mod+N" : String(index + 1);
-    const id = direct ? prefs.direct : prefs.slots[index] ?? "";
-    const fallback = direct ? "Open Create menu" : "Unassigned";
-    const options = commands.map(c => {
-      const slot = prefs.slots.indexOf(c.id);
-      return { id: c.id, label: c.title, group: "Actions", detail: direct || slot < 0 ? "" : String(slot + 1),
-        icon: <Icon name={c.icon} size={16} />, keywords: c.keywords ?? "" };
-    });
-    return <div className="create-binding" key={keys}>
-      <BasedKeys keys={keys} />
-      <BasedQuickPicker testID={"bind-" + keys} label={visibleKeys(keys)} value={id} title={byId.get(id)?.title ?? fallback}
-        scope={direct ? "Create shortcut" : "Create menu"} placeholder="Find an action…"
-        options={[{ id: "", label: fallback, detail: "", group: "" }, ...options]}
-        onChange={value => setDraft(direct ? { ...prefs, direct: value } : bindDigit(prefs, index, value))}
-        onFavorite={() => {}} />
-    </div>;
+
+  // Capture on the list, not the moving row. React reorders the same keyed elements
+  // underneath the pointer. Keep scrolling near either edge even when the finger rests.
+  const track = () => {
+    const p = pointer.current, list = orderList.current;
+    if (!p || !list) return;
+    cancelAnimationFrame(p.frame);
+    const { top, bottom } = list.getBoundingClientRect();
+    const edge = p.height * 0.7;
+    const speed = Math.max(-1, Math.min(1, (p.y - Math.max(top + edge, Math.min(bottom - edge, p.y))) / edge));
+    const before = list.scrollTop;
+    if (speed) list.scrollTop += Math.sign(speed) * Math.ceil(Math.abs(speed) * p.height / 4);
+    if (list.scrollTop !== before) p.frame = requestAnimationFrame(track);
+    const distance = p.y + list.scrollTop - p.start;
+    p.to = Math.max(0, Math.min(p.count - 1, p.from + Math.round(distance / p.height)));
+    const offset = distance - (p.to - p.from) * p.height;
+    setDrag({ from: p.from, to: p.to, offset: Math.max(-p.height / 2, Math.min(p.height / 2, offset)) });
   };
-  const cancel = () => draft ? setDraft(undefined) : onClose();
+  const release = (commit: boolean) => {
+    const p = pointer.current;
+    if (!p) return;
+    cancelAnimationFrame(p.frame);
+    pointer.current = undefined;
+    setDrag(undefined);
+    if (commit && draft) {
+      setDraft(moveAction(draft, p.from, p.to));
+      requestAnimationFrame(() => focusRow(p.to));
+    }
+  };
+  const preview = draft && drag ? moveAction(draft, drag.from, drag.to) : draft;
+  const order = preview ? [...preview.slots, ...preview.more] : [];
+  const toggle = (id: string) => {
+    if (draft) setDraft({ ...draft, direct: draft.direct === id ? "" : id });
+  };
+  const cancel = () => pointer.current ? release(false) : draft ? setDraft(undefined) : onClose();
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-label="New" className="qf create-palette" data-testid="new-palette"
@@ -119,7 +147,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") { e.preventDefault(); cancel(); }
           if (e.key !== "Tab") return;
-          const stops = e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled)");
+          const stops = e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled), [role=slider]");
           const first = stops[0], last = stops[stops.length - 1];
           if (e.target === (e.shiftKey ? first : last)) {
             e.preventDefault();
@@ -127,21 +155,80 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
           }
         }}>
         {draft ? <>
-          <div className="qf-field">
-            <strong>Customize Create</strong>
+          <div className="qf-field create-order-head">
+            <strong>Reorder</strong>
             <BasedButton label="Reset" variant="ghost" onClick={() => setDraft(defaultBindings(commands))} />
             <BasedButton label="Done" variant="primary" onClick={() => {
               if (!saveBindings(draft)) { setFailed(true); return; }
               setPrefs(draft); setDraft(undefined); setQuery(""); setSelected(0);
             }} />
           </div>
-          <div className="create-bindings">
-            {failed && <div role="alert">Could not save shortcuts on this device.</div>}
-            {binding(draft, -1)}
-            <div className="t-desc">Create in the sidebar always opens this menu.</div>
-            <div className="qf-head t-meta">Number keys in Create</div>
-            {draft.slots.map((_, i) => binding(draft, i))}
+          <div className="create-order-help t-meta" id={listID + "-help"}>
+            <span>Drag or use ↑ ↓ to move</span>
+            <span><Icon name="star" size={14} /> sets <BasedKeys keys="Mod+N" /></span>
           </div>
+          {failed && <div role="alert">Could not save shortcuts on this device.</div>}
+          <ul ref={orderList} aria-label="Create order" className="qf-list create-order" data-moving={drag ? "" : undefined}
+            onPointerMove={e => {
+              if (pointer.current?.id !== e.pointerId) return;
+              pointer.current.y = e.clientY;
+              track();
+            }}
+            onPointerUp={e => { if (e.pointerId === pointer.current?.id) release(true); }}
+            onPointerCancel={e => { if (e.pointerId === pointer.current?.id) release(false); }}
+            onLostPointerCapture={e => { if (e.pointerId === pointer.current?.id) release(false); }}>
+            {order.map((id, i) => {
+              const c = byId.get(id);
+              const direct = !!c && draft.direct === id;
+              const flying = drag?.to === i;
+              const clear = () => {
+                setDraft(bindDigit(draft, i, ""));
+                requestAnimationFrame(() => focusRow(9));
+              };
+              return <li key={id || "empty-" + i} className="create-order-row" data-create-id={id} data-dragging={flying || undefined}
+                style={flying ? { transform: `translateY(${drag.offset}px)` } : undefined}>
+                {c ? <>
+                  <div role="slider" tabIndex={0} aria-label={"Move " + c.title} aria-orientation="vertical"
+                    aria-valuemin={1} aria-valuemax={order.length} aria-valuenow={i + 1} aria-describedby={listID + "-help"}
+                    title="Move with ↑ ↓, assign 1–9, clear with Delete" className="create-grip"
+                    onPointerDown={e => {
+                      if (!e.isPrimary || e.button || pointer.current || !orderList.current) return;
+                      // On touch screens leave the title free for normal list scrolling.
+                      if (e.pointerType === "touch" && !(e.target as Element).closest(".create-grip-mark")) return;
+                      const list = orderList.current;
+                      const height = e.currentTarget.getBoundingClientRect().height;
+                      list.setPointerCapture(e.pointerId);
+                      pointer.current = { id: e.pointerId, from: i, to: i, start: e.clientY + list.scrollTop, y: e.clientY, height, count: order.length, frame: 0 };
+                      setDrag({ from: i, to: i, offset: 0 });
+                    }}
+                    onKeyDown={e => {
+                      if (pointer.current || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+                      const digit = /^[1-9]$/.test(e.key);
+                      const to = digit ? Number(e.key) - 1 : e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 :
+                        e.key === "Home" ? 0 : e.key === "End" ? order.length - 1 : undefined;
+                      if (to !== undefined) {
+                        e.preventDefault();
+                        if (to < 0 || to >= order.length) return;
+                        setDraft(digit ? bindDigit(draft, to, id) : moveAction(draft, i, to));
+                        requestAnimationFrame(() => focusRow(to));
+                      } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); }
+                      else if (i < 9 && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); clear(); }
+                    }}>
+                    <span className="create-grip-mark" aria-hidden="true"><Icon name="more" size={16} /><Icon name="more" size={16} /></span>
+                    <Icon name={c.icon} size={18} />
+                    <span>{c.title}</span>
+                  </div>
+                  {direct && <BasedKeys keys="Mod+N" />}
+                  <BasedIconButton label={"Use " + visibleKeys("Mod+N") + " for " + c.title} pressed={direct}
+                    icon={<Icon name="star" size={16} filled={direct} />} onClick={() => toggle(id)} />
+                </> : <span className="create-empty t-meta">Drop an action here</span>}
+                <span className="create-digit">
+                  {i < 9 && (c ? <BasedIconButton label={"Clear shortcut " + (i + 1)}
+                    icon={<BasedKeys keys={String(i + 1)} />} onClick={clear} /> : <BasedKeys keys={String(i + 1)} />)}
+                </span>
+              </li>;
+            })}
+          </ul>
         </> : <>
           <div className="qf-field">
             <Icon name="plus" size={18} />

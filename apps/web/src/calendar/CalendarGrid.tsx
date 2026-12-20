@@ -180,11 +180,15 @@ export function CalendarGrid(p:GridProps) {
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
     {days.map(d=>{
       const items=dayEntries(events,d);
+      const shown=items.slice(0,3);
+      // Keep a keyboard selection beyond the first three events visible.
+      const selected=p.selected && items.find(e=>eventKey(e)===p.selected);
+      if(selected && !shown.includes(selected)) shown[2]=selected;
       return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={new Date(day).getMonth()!==new Date(d).getMonth()||undefined}
         data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} {...dropDay(d)}
         onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
         {dayButton(d,true)}
-        {items.slice(0,3).map(e=>chip(e,undefined,true))}
+        {shown.map(e=>chip(e,undefined,true))}
         {items.length>3 ? <BasedButton label={"+"+(items.length-3)} variant="ghost" onClick={()=>p.go(d,"day")} />:null}
         {items.length ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length}</span> : null}
       </div>;

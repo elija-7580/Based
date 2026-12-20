@@ -603,8 +603,8 @@ export class StoreClient {
   }
 
   /** Alle Einträge für die Library (Seiten, Datenbanken, Zeilen). */
-  library(): Promise<LibraryItem[]> {
-    return this.request<LibraryItem[]>({ type: "library" });
+  library(includeCRM = false): Promise<LibraryItem[]> {
+    return this.request<LibraryItem[]>({ type: "library", includeCRM });
   }
 
   /** Seitengraph, im Worker gebaut und zugeschnitten. */

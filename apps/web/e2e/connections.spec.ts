@@ -319,7 +319,8 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await expect(market.getByRole("heading", { name: "Marketplace" })).toBeVisible();
   for (const name of ["Google Workspace", "Docs & notes", "Projects & code", "Developer platforms"]) await expect(market.getByRole("heading", { name, exact: true })).toBeVisible();
   const docs = market.getByRole("listitem", { name: "Google Docs", exact: true });
-  await expect(docs.getByTestId("connection-how")).toHaveText("Reads and edits · Sign in with Google");
+  await expect(market.getByRole("button", { name: "Connect Google Workspace" })).toHaveCount(1);
+  await expect(docs).toHaveCount(0);
   await shoot(page, browserName, "market-light-1280");
 
   // Filter auf eine Kategorie, dann wieder alle
@@ -327,8 +328,7 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await page.getByRole("menuitem", { name: "Google Workspace" }).click();
   await expect(market.getByRole("heading", { level: 3 })).toHaveText(["Google Workspace"]);
   await expect(market.getByRole("listitem", { name: "Notion", exact: true })).toHaveCount(0);
-  await page.getByTestId("connections-category").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "All" }).click();
+  await expect(docs.getByTestId("connection-how")).toHaveText("Reads and edits · Sign in with Google");
 
   // Google braucht einmal den eigenen Client; eine falsche ID wird erklärt
   await docs.getByRole("button", { name: "Connect Google Docs" }).click();
@@ -339,6 +339,9 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
   await shoot(page, browserName, "google-client-light-1280");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByTestId("connections-category").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "All" }).click();
 
   // Notion: Anmeldung ohne eigene App, danach verbunden mit den Werkzeugen des Servers
   await page.evaluate(() => {

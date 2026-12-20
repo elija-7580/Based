@@ -10,7 +10,7 @@ import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedS
 import { useEffect, useRef, useState } from "react";
 import { openExternal } from "../desktop.js";
 import { caldavStore } from "./caldav.js";
-import { caldavTimes, displayZone, eventURL, readRange, readTime } from "./eventTime.js";
+import { caldavTimes, displayZone, eventURL, meetingLink, readRange, readTime } from "./eventTime.js";
 import { EventChoice, EventTiming, initRepeat, LocalTime, readRepeat, repeatLabel, RepeatPicker, type Choice } from "./EventTiming.js";
 import "./eventEditor.css";
 
@@ -32,15 +32,18 @@ interface Props {
 }
 type Scope = "occurrence" | "series";
 
-function LinkAction({ value }: { value: string }) {
+function LinkAction({ value, location, notes }: { value: string; location?: string | undefined; notes?: string | undefined }) {
   const [failed, setFailed] = useState(false);
   const url = eventURL(value.trim());
-  if (!url) return null;
+  const meeting = meetingLink(value, location, notes);
+  if (!url && !meeting) return null;
+  const open = (link: URL) => {
+    setFailed(false);
+    void openExternal(link.href).catch(() => setFailed(true));
+  };
   return <div className="event-strip">
-    <BasedButton variant="ghost" label={"Open " + url.hostname} onClick={() => {
-      setFailed(false);
-      void openExternal(url.href).catch(() => setFailed(true));
-    }} />
+    {meeting && <BasedButton label={"Join " + meeting.name} onClick={() => open(meeting.url)} />}
+    {url && url.href !== meeting?.url.href && <BasedButton variant="ghost" label={"Open " + url.hostname} onClick={() => open(url)} />}
     {failed ? <span className="t-desc" role="alert">Could not open this link.</span> : null}
   </div>;
 }
@@ -61,7 +64,8 @@ function EventDetails({ event, close }: { event: CalendarEvent; close: () => voi
       {event.people?.length ? <div><span className="t-meta">Guests</span>
         {event.people.map((p, i) => <p key={i}>{p.name ? p.name + " · " : ""}{p.email}{p.organizer ? " · Organizer" : ""}</p>)}</div> : null}
       {event.notes ? <div><span className="t-meta">Notes</span><p>{event.notes}</p></div> : null}
-      {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p><LinkAction value={event.url} /></div> : null}
+      {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p></div> : null}
+      <LinkAction value={event.url ?? ""} location={event.location} notes={event.notes} />
       <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
         ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
     </div>
@@ -239,7 +243,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         <BasedField label="Location" value={location} onChange={(v) => modify(setLocation, v)} />
         <BasedField label="Link" value={url} type="url" placeholder="https://" onChange={(v) => modify(setURL, v)} />
       </div>
-      <LinkAction value={url} />
+      <LinkAction value={url} location={location} notes={notes} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
       {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
       {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target

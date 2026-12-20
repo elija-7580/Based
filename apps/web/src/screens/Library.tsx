@@ -7,6 +7,8 @@ import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { emptyHints, libraryHints } from "../shell/listHints.js";
 import { useVirtualRowKeys } from "../shell/virtualRowKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
+import { LibraryTypeBadge } from "../components/LibraryTypeBadge.js";
+import { LibraryTypes } from "./LibraryTypes.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
@@ -16,9 +18,9 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
-import { duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
+import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedEmpty } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
@@ -70,6 +72,8 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");
   const [type, setType] = useState(DEFAULT_TYPE);
+  const [managing, setManaging] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [section, setSection] = useState<string | undefined>();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sameTitle, setSameTitle] = useState(false);
@@ -85,13 +89,13 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   useEffect(() => {
     let alive = true;
     const t = setTimeout(() => {
-      client.library().then((list) => alive && (setItems(list), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
+      client.library(true).then((list) => alive && (setItems(list), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
     }, items === undefined ? 0 : 120);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [client, state.outline, state.titles]);
+  }, [client, state.outline, state.titles, revision]);
 
   const sections = state.outline?.sections ?? [];
   // Der gewählte Teamspace kann inzwischen gelöscht sein
@@ -101,7 +105,29 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
     if (activeSection !== undefined) q.section = activeSection;
     return q;
   }, [text, type, activeSection, favoritesOnly, sameTitle, sort, ascending]);
-  const rows = useMemo(() => filterLibrary(items ?? [], query), [items, query]);
+  const sources = useMemo(() => (items ?? []).filter(i => i.source).sort((a, b) =>
+    Number(!!b.libraryType) - Number(!!a.libraryType) || a.title.localeCompare(b.title)), [items]);
+  const types = useMemo(() => {
+    const byName = new Map<string, LibraryType>();
+    for (const i of items ?? []) if (i.libraryType) byName.set(i.libraryType.name, i.libraryType);
+    const order = new Map<string, number>(Object.values(LIBRARY_PRESETS).map((t, i) => [t.name, i]));
+    return [...byName.values()].sort((a, b) => (order.get(a.name) ?? order.size) - (order.get(b.name) ?? order.size) || a.name.localeCompare(b.name));
+  }, [items]);
+  const custom = types.find(t => type === "type:" + t.name);
+  const rows = useMemo(() => {
+    const visible = custom ? items?.filter(item => item.libraryType?.name === custom.name) : items;
+    return filterLibrary(visible ?? [], query);
+  }, [items, query, custom]);
+  const filterType = (target: LibraryType) => {
+    setType("type:" + target.name);
+    setManaging(false);
+    setText("");
+    setSection(undefined);
+    setSameTitle(false);
+    setFavoritesOnly(false);
+    setSelected(new Set());
+  };
+  useEffect(() => { if (items && type.startsWith("type:") && !custom) setType(DEFAULT_TYPE); }, [custom, type, items]);
   const duplicates = useMemo(() => (items ? duplicateTitleKeys(items).size : 0), [items]);
 
   // Auswahl: nur, was es noch gibt
@@ -166,6 +192,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids); }, false, `Moving ${things(n)} to Trash…`);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
+  if (types.length) typeItems.push({ type: "divider" }, ...types.map(t => ({
+    id: "type:" + t.name, label: t.name, icon: custom?.name === t.name ? check : none, onClick: () => setType("type:" + t.name),
+  })));
   const locationItems: DropdownMenuOption[] = [
     { id: "any", label: "Anywhere", icon: activeSection === undefined ? check : none, onClick: () => setSection(undefined) },
     { type: "divider" },
@@ -177,7 +206,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
     { id: "asc", label: sort === "title" ? "A to Z" : "Oldest first", icon: ascending ? check : none, onClick: () => setAscending(true) },
     { id: "desc", label: sort === "title" ? "Z to A" : "Newest first", icon: !ascending ? check : none, onClick: () => setAscending(false) },
   ];
-  const typeLabel = TYPE_FILTERS.find((t) => t.id === type)?.label ?? "All types";
+  const typeLabel = custom?.name ?? TYPE_FILTERS.find((t) => t.id === type)?.label ?? "All types";
   const locationLabel = activeSection === undefined ? "Anywhere" : (sections.find((s) => s.id === activeSection)?.name ?? "Anywhere");
   const sortLabel = SORTS.find((s) => s.id === sort)?.label ?? "Last edited";
 
@@ -206,7 +235,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
           <span className="lib-title-text">{item.title}</span>
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}
         </button>
-        <span className="lib-kind t-desc">{KIND_LABEL[item.kind]}</span>
+        <span className="lib-kind t-desc" data-typed={item.libraryType ? "" : undefined}>
+          {item.libraryType ? <LibraryTypeBadge type={item.libraryType} onClick={() => filterType(item.libraryType!)} /> : KIND_LABEL[item.kind]}
+        </span>
         <span className="lib-location t-desc" title={item.location}>{item.location}</span>
         <span className="lib-date t-meta">{relative(fromSwift(item.edited), now)}</span>
         <span className="lib-date t-meta">{relative(fromSwift(item.created), now)}</span>
@@ -214,7 +245,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
     );
   };
 
-  const total = items?.length ?? 0;
+  const total = filtered ? items?.length ?? 0 : rows.length;
   return (
     <div className="lib" onKeyDown={keys.onKeyDown} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
       <header className="lib-head">
@@ -223,11 +254,16 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
           {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}
           {notice ? ` · ${notice}` : ""}
         </p>
+        <div className="lib-type-controls lib-manage">
+          {custom ? <BasedButton label="Clear type" variant="ghost" onClick={() => setType(DEFAULT_TYPE)} />
+            : types.slice(0, 6).map(t => <LibraryTypeBadge key={t.name} type={t} onClick={() => filterType(t)} />)}
+          <BasedButton label="Manage types" icon={<Icon name="database" size={16} />} onClick={() => setManaging(true)} />
+        </div>
       </header>
 
       <div className="lib-switch">
         {onSwitch ? <LibraryTabs value="library" onNavigate={onSwitch} /> : <span />}
-        <TextInput type="search" label="Search the library" isLabelHidden placeholder="Search by title or location" value={text} onChange={setText} hasClear width={280} />
+        <TextInput type="search" label="Search the library" isLabelHidden placeholder="Search titles, locations or types" value={text} onChange={setText} hasClear width={280} />
       </div>
 
       <Toolbar
@@ -268,7 +304,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
         />
       ) : null}
 
-      <div className="lib-table">
+      <div className="lib-table" data-show-types={types.length ? "" : undefined}>
         <div className="lib-row lib-columns t-meta">
           <span className="lib-check">
             <CheckboxInput label="Select all" isLabelHidden isDisabled={rows.length === 0} value={allVisible ? true : selectedRows.length > 0 ? "indeterminate" : false}
@@ -298,6 +334,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
       </div>
 
       <AreaKeys testID="library-keys" hints={rows.length ? libraryHints : emptyHints} />
+      {managing ? <LibraryTypes client={client} sources={sources} readOnly={state.status.state === "readonly"}
+        onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
+        onChange={() => setRevision(r => r + 1)} /> : null}
       {moving && state.outline ? (
         <MoveDialog client={client} state={state} ids={ids} onClose={() => setMoving(false)} onMoved={(t) => {
           setNotice(`Moved ${things(n)} to ${t.label}.`);

@@ -34,7 +34,7 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
   const plan = accountPlan(email, provider) ?? accountPlan(`you@${provider === "icloud" ? "icloud.com" : "fastmail.com"}`, provider)!;
   if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
   if (!target) return <div className="conn-form">
-    <p className="t-desc">Connect your Based server to store this account and sync in the background.</p>
+    <p className="t-desc">Connect your Based server first. You’ll then enter 1 app password for mail and calendars{provider === "icloud" ? ", with optional contact sync" : ""}.</p>
     <div className="conn-form-actions">
       <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
       <BasedButton label="Open Sync & server" variant="primary" onClick={() => {
@@ -50,7 +50,7 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
   return (
     <ConnectionForm submit="Connect account" busy={busy} disabled={!email.includes("@") || !password} onSubmit={save} onCancel={onCancel}>
       <p className="t-desc">One sign-in connects {plan.calendar ? "your mail and your calendars" : "your mail"}. The password is stored encrypted on {serverLabel(target)}. Sending mail, inviting guests and deleting events always ask you first.</p>
-      {provider === "icloud" ? <p className="t-desc">Contacts use the same login. Choose Manage → Enable contact sync after connecting. Mac folders require separate access.</p> : null}
+      {provider === "icloud" ? <p className="t-desc">No second sign-in. Allow contact sync under Apple after connecting. Choose iCloud Drive folders separately on your Mac.</p> : null}
       {plan.appPassword ? <p className="t-desc">{PRESETS[provider].name} needs an app password here, not your normal password. <a href={plan.appPassword.url} target="_blank" rel="noreferrer noopener">{plan.appPassword.label}</a></p> : null}
       <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); setError(undefined); }} placeholder={PRESETS[provider].placeholder} autoComplete="email" autoFocus required disabled={busy} />
       <BasedField label="App password" type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required disabled={busy} {...(error ? { error } : {})} />
@@ -66,7 +66,7 @@ export function accountConnectionSource(): ConnectionSource {
     getVersion: () => 0,
     items: () => [],
     offers: () => [
-      { id: "account:icloud", group: "accounts", name: "iCloud", purpose: "Mail, calendars and contacts from your Apple account with one app password. Read and write.", icon: "mail", access: "write", how: "App password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"], Form: (p) => <AccountForm provider="icloud" {...p} /> },
+      { id: "account:icloud", group: "accounts", name: "iCloud", purpose: "Mail and calendars with optional contact sync.", icon: "mail", access: "write", how: "1 app password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"], Form: (p) => <AccountForm provider="icloud" {...p} /> },
       { id: "account:fastmail", group: "accounts", name: "Fastmail", purpose: "Mail and calendars from Fastmail with one app password. Read and write.", icon: "mail", access: "write", how: "App password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap"], Form: (p) => <AccountForm provider="fastmail" {...p} /> },
     ] satisfies ConnectionOffer[],
   };

@@ -29,6 +29,8 @@ import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
 import { IconView } from "@based/editor";
 import { keyLabel } from "../shell/keyHints.js";
+import { AI_OPTION } from "../shell/ai.js";
+import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { SyncState } from "../worker/protocol.js";
@@ -420,6 +422,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         style={style}
         title={titles.get(row.id) ?? "Untitled"}
         icon={outline?.nodes[row.id]?.icon}
+        libraryType={outline?.nodes[row.id]?.libraryType}
         active={row.id === activeID}
         picked={picked.has(row.id)}
         onPick={pick}
@@ -652,7 +655,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         </button>}
         {!railOnly && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
         {!railOnly && hasShortcuts && <div className="workspace-nav-gap" />}
-        {!railOnly && ai && homePage && <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="auto" size={18} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />}
+        {!railOnly && AI_OPTION && !isGuest() && (!ai || homePage) && <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={18} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" />}
         {fold.shown.map((id) => railButton(entries[id], "top"))}
         {fold.more.length ? (
           <span className="rail-more">
@@ -676,14 +679,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         {showButton("sidebar-show icon-btn ghost")}
       </>
     ) : null}
-    <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={tiny && !floating} data-picked={picked.size || undefined}
+    <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={route.name === "settings" || (tiny && !floating)} data-picked={picked.size || undefined}
       onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
       {railOnly && navigation}
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
-        {isGuest() ? <span className="t-label">Shared pages</span> :
-          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} />}
-        <BasedIconButton label="Customize sidebar" testID="customize-sidebar" icon={<Icon name="more" size={18} />} onClick={() => customize(true)} />
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -693,6 +693,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           }}>
           <Icon name="sidebar" size={18} />
         </button>
+        {isGuest() ? <span className="t-label">Shared pages</span> :
+          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
       </div>
       {!railOnly && navigation}
       <RecordingPill onOpenPage={onOpenPage} />
@@ -861,6 +863,7 @@ interface RowProps {
   style: CSSProperties;
   title: string;
   icon: string | undefined;
+  libraryType: import("@based/core").LibraryType | undefined;
   active: boolean;
   picked: boolean;
   onPick: (id: string, mode: "toggle" | "range") => void;
@@ -948,6 +951,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       ) : (
         <span className="tree-title">{p.title}</span>
       )}
+      {p.libraryType && !p.renaming && <span className="tree-type" aria-hidden="true"><LibraryTypeBadge type={p.libraryType} /></span>}
       <span className="tree-actions">
         <button
           type="button"

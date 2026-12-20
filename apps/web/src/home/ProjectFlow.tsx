@@ -22,12 +22,8 @@ export function ProjectFlow({ showProjects = true, client, snap, list, onNavigat
         <Icon name="agent" size={18} />
         <h2 className="t-section">Main agent</h2>
         <BasedButton variant="ghost" icon={<Icon name="chat" size={16} />} label="Chat" onClick={() => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} />
-        {showProjects && writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name="plus" />} onClick={() => setAdding(true)} /> : null}
+        {showProjects && writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name="folder" size={16} />} onClick={() => setAdding(true)} /> : null}
       </header>
-      {showProjects && snap && !branches.length ? <section className="home-flow-empty">
-        <p className="t-desc">Give Based a goal to track decisions and results across projects.</p>
-        {writable ? <BasedButton label="Create a project" onClick={() => setAdding(true)} /> : null}
-      </section> : null}
       {showProjects && branches.length > 0 ? <div className="project-map-heading">
         <BasedButton label="Projects" variant="ghost" icon={<Icon name="folder" size={16} />} onClick={() => onNavigate({ name: "team", tab: "projects" })} />
         <BasedButton label="Runs" variant="ghost" icon={<Icon name="board" size={16} />} onClick={() => onNavigate({ name: "team", tab: "runs" })} />

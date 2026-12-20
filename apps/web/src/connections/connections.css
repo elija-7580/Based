@@ -50,11 +50,15 @@
 .conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }
 .conn-row .conn-how { overflow-wrap: anywhere; }
 
-.conn-provider-menus { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.conn-provider-menus { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-8) * 5)), 1fr)); gap: var(--space-4); }
+.conn-provider { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.conn-provider-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.conn-provider-head strong { font-size: var(--type-description-size); font-weight: var(--type-section-weight); }
 .conn-provider-menus .based-menu-title { display: inline-flex; align-items: center; gap: var(--space-2); }
 .conn-logo { display: inline-flex; line-height: 1; font-size: var(--icon-md); }
 .conn-logo .bx-phosphor { width: 1em; height: 1em; }
 .conn-logo .bx-phosphor-wrap { display: inline-flex; }
+.conn-google-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); flex-wrap: wrap; }
 .conn-google-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-5) * 6)), 1fr)); gap: var(--space-2); }
 
 /* Keep the category beside search when there is room, including narrow split panes. */

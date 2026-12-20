@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { describe, expect, it } from "vitest";
-import { applyDuration, caldavTimes, durationUnits, durationValue, eventURL, readRange, readTime, toggleAllDay, type TimeDraft } from "./eventTime.js";
+import { applyDuration, caldavTimes, durationUnits, durationValue, eventURL, meetingLink, readRange, readTime, toggleAllDay, type TimeDraft } from "./eventTime.js";
 
 const ny: TimeDraft = {
   day: "2026-03-08", from: "01:30", endDay: "2026-03-08", to: "03:30", zone: "America/New_York", allDay: false,
@@ -51,4 +51,11 @@ describe("Event editor dates", () => {
       expect(eventURL(bad)).toBeUndefined();
     }
   });
+});
+
+it("recognises conference links in invitations while rejecting credentials and lookalikes",()=>{
+  expect(meetingLink(undefined, "Room 8", "Join (https://meet.google.com/abc-defg-uvw).")?.url.href).toBe("https://meet.google.com/abc-defg-uvw");
+  expect(meetingLink("https://us02web.zoom.us/j/123?pwd=token")?.name).toBe("Zoom");
+  expect(meetingLink("https://teams.microsoft.com/l/meetup-join/abc")?.name).toBe("Teams");
+  expect(meetingLink("https://zoom.us.example.org/j/123", "https://user:pass@meet.google.com/aaa", "http://zoom.us/j/123")).toBeUndefined();
 });

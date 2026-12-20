@@ -56,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-count")).toHaveText("1 agent · 0 squads");
     await expect(page.getByTestId("team-agents").getByRole("listitem")).toHaveCount(1);
     await expect(page.getByTestId("team-no-model")).toBeVisible();
-    await expect(page.getByTestId("team-work-empty")).toBeVisible();
+    await expect(page.getByTestId("team-assignment")).toBeVisible();
     await shots(page, "empty", theme, browserName);
 
     // Agent anlegen: leerer Name wird abgelehnt, dann mit Rolle und Anweisungen
@@ -93,7 +93,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("team-tab-squads").click();
     await expect(page.getByTestId("team-squads-empty")).toBeVisible();
     await page.getByRole("button", { name: "New squad" }).click();
-    const squadDialog = page.getByRole("dialog");
+    const squadDialog = page.getByTestId("team-squad-editor");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await squadDialog.getByLabel("Name").fill("Launch");
     await squadDialog.getByTestId("team-squad-lead").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Researcher" }).click();
@@ -107,7 +108,8 @@ for (const theme of ["light", "dark"] as const) {
     // Aufgabe an den Squad: die Leitung gibt an Writer weiter, beide Läufe werden fertig
     await hook(page, "useSquadScript", [{ tool: "delegate_task", input: { agent: "Writer", task: "Draft the launch post from the notes." } }, { text: "Writer drafts the post." }], [{ text: "Draft is on the page." }]);
     await page.getByTestId("team-squads").getByRole("button", { name: "Assign a task to Launch" }).click();
-    const assign = page.getByRole("dialog");
+    const assign = page.getByTestId("team-assignment");
+    await expect(assign.getByTestId("team-assign-to")).toContainText("Launch");
     await assign.getByRole("button", { name: "Assign task" }).click();
     await expect(assign).toContainText("Say what should be done.");
     await assign.getByRole("textbox", { name: /^Task/ }).fill("Write a launch post for Based");
@@ -222,8 +224,8 @@ for (const theme of ["light", "dark"] as const) {
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 100);
     await tab(page, "Agents").click();
     await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Main agent" }).click();
-    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
-    await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
+    await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
+    await page.getByTestId("team-assignment").getByRole("button", { name: "Assign task" }).click();
     await expect(page.getByTestId("team-work").getByRole("listitem").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await tab(page, "Analytics").click();
     await expect(page.getByTestId("team-analytics-empty")).toHaveCount(0);
@@ -276,8 +278,8 @@ for (const theme of ["light", "dark"] as const) {
 
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
     await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
-    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
-    await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
+    await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
+    await page.getByTestId("team-assignment").getByRole("button", { name: "Assign task" }).click();
     await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
     await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
     await expect(page.getByTestId("team-working")).toHaveText("1 working");
@@ -312,7 +314,7 @@ test("Team: ⌘K gibt einem Agenten eine Aufgabe", async ({ page }) => {
   await expect(cmd).toBeVisible();
   await cmd.click();
   await expect(page).toHaveURL(/#team/);
-  await expect(page.getByRole("dialog")).toContainText("Main agent");
+  await expect(page.getByTestId("team-assign-to")).toContainText("Main agent");
   await expect(page.getByRole("textbox", { name: /^Task/ })).toBeFocused();
 });
 
@@ -341,17 +343,18 @@ test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-team-runtimes-light-1280.png" });
 });
 
-// Mac-Test 12.12.2026: Ein groß gezogenes Textfeld schob „Cancel“ und „Create squad“ aus dem Dialog (der Dialog ist
-// höchstens 75dvh hoch und schnitt ab). Der Inhalt scrollt jetzt, die Aktionen bleiben als Fußzeile sichtbar.
-test("Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt", async ({ page }) => {
+test("Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page);
   await page.getByTestId("team-tab-squads").click();
   await page.getByRole("button", { name: "New squad" }).click();
-  const dialog = page.getByRole("dialog");
-  const area = dialog.getByRole("textbox", { name: /How this squad works/ });
+  const section = page.getByTestId("team-squad-editor");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const area = section.getByRole("textbox", { name: /How this squad works/ });
   await area.evaluate((el) => { (el as HTMLElement).style.height = "900px"; });
-  for (const name of ["Cancel", "Create squad"]) await expect(dialog.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
-  const box = await dialog.boundingBox();
-  expect(box!.y + box!.height).toBeLessThanOrEqual(600);
+  for (const name of ["Cancel", "Create squad"]) {
+    const button = section.getByRole("button", { name });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
 });

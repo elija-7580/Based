@@ -11,12 +11,10 @@ import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
-import { isGuest } from "../shell/guest.js";
 import { devViewPref } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { NARROW_WINDOW, SYNC_LABEL } from "../components/Sidebar.js";
-import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
@@ -67,23 +65,11 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const subpage = page.id === "account" && pages.some((p) => p.id === "sync");
   const selected = subpage ? "sync" : page.id;
   const [developer, setDeveloper] = useState(() => devViewPref.get());
-  const status = state.status;
-  const hints: Record<string, string> = {
-    sync: isGuest() ? "Shared link" : status.state === "local" ? "Pair a device" : SYNC_LABEL[status.state],
-    connections: "Mail & calendar",
-    agents: ai ? "Models & automation" : "Manage AI features",
-  };
   const props = { client, state, appearance: value, setAppearance: onChange, navigate: onNavigate };
   // Schmales Fenster (Handy): Liste und Seite passen nicht nebeneinander – erst die Liste, nach der Wahl die Seite
   // mit einem Weg zurück. Ohne gewählte Seite steht die Liste da.
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const narrowMode = !narrow ? "" : pageID === undefined ? " narrow-nav" : " narrow-page";
-  // Elija 14./15.12.2026: In den Einstellungen blieb links der Seitenbaum stehen und daneben kam eine zweite Leiste mit
-  // den Einstellungsseiten. Wie in Linear und Notion ersetzen die Einstellungsseiten jetzt die Leiste des Bereichs
-  // („Back“ oben führt zurück in die App). Nur ohne sichtbare Leiste (⌘\, schmales Fenster) stehen sie im Inhalt.
-  const sideShown = useAreaSidebarShown();
-  const inSidebar = sideShown && !narrow;
-
   // Suche: ersetzt die Seitenliste durch Treffer (Seiten, Abschnitte, einzelne Einstellungen). ↓/↑ wandern, Enter
   // öffnet, Escape leert. Bewusst nicht in ⌘K – dort stehen Seiten und Befehle, keine Einstellungen.
   const [query, setQuery] = useState("");
@@ -184,7 +170,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
 
   const nav = (
     <VStack gap={3}>
-      <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /></span>
+      <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
       <span className="settings-search" data-testid="settings-search">
         <BasedField label="Search settings" labelHidden type="search" placeholder="Search settings" value={query}
           onChange={(v) => { setQuery(v); setActive(0); }} onEnter={() => { if (hits[cur]) open(hits[cur]); }} onKeyDown={onSearchKey} />
@@ -197,7 +183,6 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               data-testid={"settings-link-" + p.id}
               startContent={<span className="settings-nav-icon" aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
               label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
-              description={hints[p.id] ? <span className="settings-link-hint" aria-hidden>{hints[p.id]}</span> : undefined}
               isSelected={!kit && p.id === selected}
               onClick={() => onNavigate({ name: "settings", page: p.id })}
               {...(narrow ? { endContent: <span className="settings-nav-icon" aria-hidden><Icon name="right" size={16} /></span> } : {})}
@@ -210,11 +195,10 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
 
   return (
     <>
-    {inSidebar ? <AreaSidebar label="Settings pages"><div className="settings-nav settings-nav-side">{nav}</div></AreaSidebar> : null}
     <Layout
       height="fill"
       className={"settings-screen" + narrowMode}
-      {...(inSidebar ? {} : { start: <LayoutPanel label="Settings pages" role="navigation" width={236} padding={3} className="settings-nav">{nav}</LayoutPanel> })}
+      start={<LayoutPanel label="Settings pages" role="navigation" width={248} padding={3} className="settings-nav">{nav}</LayoutPanel>}
       content={
         <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : page.title}>
           {kit ? <AstryxKit /> : (
@@ -232,7 +216,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               {sections.map((s) => (
                 <VStack key={s.id} gap={2} data-testid={`settings-section-${s.id}`} tabIndex={-1} className="settings-section">
                   {/* Eine Seite mit nur einem gleichnamigen Abschnitt (Appearance, Updates, About) nennt ihren Namen nicht zweimal. */}
-                  {sections.length === 1 && s.title === page.title && !s.description ? null : (
+                  {s.title === page.title && !s.description ? null : (
                     <VStack gap={0}>
                       <Heading level={2}>{s.title}</Heading>
                       {s.description ? <Text type="supporting" color="secondary" display="block">{s.description}</Text> : null}

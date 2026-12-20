@@ -186,10 +186,10 @@ test("Main areas, People, assignment, Back and reload without a pointer", async 
     if (name === "team") {
       await expect(page.getByTestId("team-keys")).toContainText("assign");
       await key("a");
-      const dialog = page.getByTestId("team-assign-dialog");
-      await expect(dialog.getByRole("button", { name: /Assign task/ })).toContainText(/⌘|Ctrl/);
+      const field = page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ });
+      await expect(field).toBeFocused();
       await key("Escape");
-      await expect(dialog).toHaveCount(0);
+      await expect(field).not.toBeFocused();
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".panel"))).toBe(true);
     }
   }

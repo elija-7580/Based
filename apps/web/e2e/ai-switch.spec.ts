@@ -79,13 +79,15 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   await settingsNav.getByRole("button", { name: "Connections", exact: true }).click();
   await expect(page.getByTestId("connections-available").getByRole("button", { name: "Connect Custom MCP server" })).toBeVisible();
   await settingsNav.getByRole("button", { name: "Agents & AI", exact: true }).click();
-  expect(await topNames(page)).toEqual(["Home", "Inbox", "Library", "Tasks", "Calendar", "Mail", "Agents"]);
+  await expect(nav(page)).toBeHidden();
   await page.reload();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
 
   // Wieder aus
   await page.getByTestId("settings-section-ai-switch").getByRole("switch").click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
+  await settingsNav.getByRole("button", { name: "Back" }).click();
+  await expect(nav(page)).toBeVisible();
   expect(await topNames(page)).toEqual(["Home", "Inbox", "Library", "Tasks", "Calendar", "Mail"]);
 });
 
@@ -218,4 +220,23 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
   await expect(plain).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByLabel("Page title")).toHaveCount(0);
+});
+
+test("Overview is discoverable from plain Home and respects a local AI opt-in", async ({ page }) => {
+  await ready(page, "#home");
+  await page.getByTestId("sidebar-dashboard").click();
+  await expect(nav(page)).toBeHidden();
+  await expect(page.getByTestId("home-current")).toHaveText("Welcome to Based");
+  await page.getByRole("button", { name: "Enable AI and open overview" }).click();
+  await expect(page.getByTestId("home-planner")).toBeVisible();
+  await expect(page.getByTestId("home-notes")).toHaveCount(0);
+  await expect(page.getByTestId("home-last-meeting")).toHaveCount(0);
+  await expect(nav(page)).toBeVisible();
+  await page.getByTestId("customize-overview").click();
+  const settings = page.getByTestId("overview-layout");
+  await settings.getByText("Recent pages and quick actions").click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByTestId("home-notes")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("home-notes")).toBeVisible();
 });

@@ -28,3 +28,8 @@ it("only accepts supported settings and preserves deliberate hidden sections", (
   expect(readLayout({ actions: "big", calendar: false, progress: "false", view: "events" }))
     .toEqual({ ...readLayout(null), calendar: false });
 });
+it("keeps quick actions and the last meeting optional across layout upgrades", () => {
+  expect(readLayout(null)).toMatchObject({ notes: false, lastMeeting: false });
+  expect(readLayout({ actions: "large", notes: true })).toMatchObject({ actions: "large", notes: false });
+  expect(readLayout({ notes: true, lastMeeting: false })).toMatchObject({ notes: true, lastMeeting: false });
+});

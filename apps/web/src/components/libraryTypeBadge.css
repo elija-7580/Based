@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Die kompakte Astryx-Palette fasst mehrere Farben zusammen. Ein Punkt aus der Block-Palette
+   unterscheidet sie auch im neutralen Theme. Der Name bleibt als Text lesbar. */
+[data-library-color="blue"] { --library-tone: var(--block-blue-text); }
+[data-library-color="purple"] { --library-tone: var(--block-purple-text); }
+[data-library-color="orange"] { --library-tone: var(--block-orange-text); }
+[data-library-color="green"] { --library-tone: var(--block-green-text); }
+[data-library-color="yellow"] { --library-tone: var(--block-yellow-text); }
+[data-library-color="pink"] { --library-tone: var(--block-pink-text); }
+[data-library-color="red"] { --library-tone: var(--block-red-text); }
+[data-library-color="teal"] { --library-tone: color-mix(in oklch, var(--block-green-text) 65%, var(--block-blue-text)); }
+[data-library-color="cyan"] { --library-tone: color-mix(in oklch, var(--block-blue-text) 65%, var(--block-green-text)); }
+[data-library-color="gray"] { --library-tone: var(--muted); }
+span[data-library-color] {
+  background-color: color-mix(in srgb, var(--library-tone) 14%, var(--bg));
+  color: var(--ink);
+  vertical-align: middle;
+}
+span[data-library-color]::before {
+  content: ""; flex: none; width: var(--space-2); height: var(--space-2);
+  border-radius: 50%; background: var(--library-tone);
+}

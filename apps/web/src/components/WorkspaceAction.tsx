@@ -6,9 +6,18 @@ import type { JSONValue } from "@based/core";
 import { useState } from "react";
 import { jobs, jobsFor, type Job } from "../shell/workspaceJobs.js";
 import type { StoreClient } from "../worker/client.js";
+import { RelatedPassages } from "./RelatedPassages.js";
+import type { Route } from "../shell/router.js";
 import { ChangePreview } from "./ChangePreview.js";
 
-export function WorkspaceAction({ client, job, id, close }: { client: StoreClient; job: Job; id: string; close: () => void }) {
+type ActionProps = { client: StoreClient; job: Job; id: string; close: () => void; onNavigate?: (route: Route) => void };
+
+export function WorkspaceAction({ client, job, id, close, onNavigate }: ActionProps) {
+  return job === "recall" ? <RelatedPassages client={client} id={id} close={close} onNavigate={onNavigate} />
+    : <ActionForm client={client} job={job} id={id} close={close} />;
+}
+
+function ActionForm({ client, job, id, close }: Omit<ActionProps, "job"> & { job: Exclude<Job, "recall"> }) {
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
   const [status, setStatus] = useState("unchanged");
@@ -26,7 +35,6 @@ export function WorkspaceAction({ client, job, id, close }: { client: StoreClien
       }
       case "update_run": return { id, ...(status === "unchanged" ? {} : { status }), ...(text ? { result: text } : {}) };
       case "person_context": return { person: id };
-      case "recall": return { about: id, query: text };
       case "add_log": return { title, text, about: [id] };
       case "notify_user": return { body: text, page_id: id };
     }
@@ -49,7 +57,7 @@ export function WorkspaceAction({ client, job, id, close }: { client: StoreClien
     } catch (e) { setError(e instanceof Error ? e.message : "Action failed"); }
     finally { setBusy(false); }
   };
-  const read = job === "person_context" || job === "recall";
+  const read = job === "person_context";
   const label = undo ? "Undo" : read ? "Show" : job === "update_rows" && !preview ? "Preview" : "Apply";
   return <BasedDialog open form onSubmit={() => { if (!result) void submit(); }} title={jobs[job]} onClose={close} busy={busy} actions={<>
     <BasedButton label="Close" variant="ghost" onClick={close} disabled={busy} />
@@ -59,7 +67,7 @@ export function WorkspaceAction({ client, job, id, close }: { client: StoreClien
       {job === "add_log" && <BasedField autoFocus label="Title" value={title} onChange={setTitle} />}
       {job === "update_run" && <BasedPicker label="Status" value={status} options={["unchanged", "running", "needsYou", "done", "failed"].map(id => ({ id, label: id }))} onChange={setStatus} />}
       {job === "person_context" ? <p className="t-desc">Show contact history and related records for this person.</p> :
-        <BasedTextArea autoFocus={job !== "add_log"} label={job === "update_rows" ? "Rows (JSON array, up to 200)" : job === "update_run" ? "Replacement result (optional)" : read ? "Search around this page" : "Text"}
+        <BasedTextArea autoFocus={job !== "add_log"} label={job === "update_rows" ? "Rows (JSON array, up to 200)" : job === "update_run" ? "Replacement result (optional)" : "Text"}
           value={text} disabled={busy} onChange={value => { setText(value); setPreview(""); }}
           placeholder={job === "update_rows" ? JSON.stringify([{ id, title: "New title", values: { Status: "Done" } }]) : ""} />}
       {preview && <ChangePreview text={preview} />}

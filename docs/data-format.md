@@ -16,6 +16,12 @@ sind? Diese Seite sagt je Schicht, was gilt. Sie wird bei jeder Formatänderung 
   schreibt es vor jedem Update. Eine neuere App liest jedes ältere Archiv.
 - Eine Datei aus einer neueren App öffnet eine ältere nicht (`newerFormat`), statt sie falsch zu lesen.
 
+## Library-Typen (20. 12. 2026)
+
+Optionales Zusatzfeld `props.libraryType` auf einem Datenbank-Quellblock. Ein Objekt mit `name` und `color`
+legt die Farbmarke für die Quelle und ihre Zeilen fest, `false` blendet sie aus, ohne Feld gilt die Vorgabe.
+Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients ignorieren die Marke.
+
 ## Stand je Schicht
 
 | Schicht | Stand | Für Beta-Daten heißt das |

@@ -127,3 +127,13 @@
   [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { flex:1 1 100%; gap:0; }
   .cal-heading.trash-title h1 { width:100%; }
 }
+/* The selected event already has the focus outline. Avoid framing the whole calendar as well. */
+.cal-body:focus-visible:has(:is(.cal-list-item, .cal-event)[data-selected]) { outline: none; }
+/* Reserve enough room for three rows, with the overflow action beside the date. */
+@container planner (width > 40rem) {
+  .cal-month { grid-template-rows: auto repeat(6, minmax(calc(var(--control-lg) + var(--keycap) * 3 + var(--space-2)), 1fr)); }
+  .cal-date { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-auto-rows: max-content; align-content: start; }
+  .cal-date > button:first-child { justify-self: start; }
+  .cal-date > button:not(:first-child) { grid-area: 1 / 2; padding-inline: var(--space-1); }
+  .cal-date > .cal-event[data-compact] { grid-column: 1 / -1; padding-block: 0; line-height: var(--keycap); }
+}

@@ -8,11 +8,60 @@
 .create-palette .qf-item > svg { color: var(--muted); flex: none; }
 .create-palette .qf-item[aria-selected=true] > svg { color: var(--ink); }
 .create-palette .qf-item strong { font-weight: inherit; }
-.create-bindings { padding: var(--space-2) var(--space-4); overflow: auto; }
-.create-binding { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding-block: var(--space-1); }
-.create-binding .based-quick { margin-inline-start: auto; }
-.create-binding + .t-desc { margin-block: var(--space-2); }
-.create-bindings .qf-head { padding-inline: 0; border-top: 1px solid var(--line); }
+.create-order-head strong { color: var(--ink); }
+.create-order-help, .create-order-help > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.create-order-help {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+}
+.create-order { overscroll-behavior: contain; overflow-anchor: none; }
+.create-order-row, .create-grip, .create-digit {
+  display: flex;
+  align-items: center;
+}
+.create-order-row {
+  height: calc(var(--control-md) + var(--space-2));
+  padding-inline: var(--space-2) var(--space-1);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.create-order-row:nth-child(10) { box-shadow: 0 -1px 0 var(--line); }
+.create-order:not([data-moving]) .create-order-row:is(:hover,:focus-within) { background: var(--surface-raised); }
+.create-order .create-order-row[data-dragging] {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  box-shadow: var(--shadow-menu), inset 0 0 0 1px var(--line);
+}
+.create-grip, .create-empty { flex: 1; min-width: 0; }
+.create-grip { height: 100%; gap: var(--space-2); cursor: grab; outline-offset: calc(-1 * var(--space-half)); border-radius: var(--radius-md); }
+.create-order[data-moving], .create-order[data-moving] .create-grip { cursor: grabbing; }
+.create-grip > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.create-grip-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-md);
+  height: 100%;
+  color: var(--muted);
+  touch-action: none;
+}
+.create-grip-mark > svg { transform: rotate(90deg); margin-inline: calc(-1 * var(--space-1)); pointer-events: none; }
+.create-digit { width: var(--control-md); justify-content: center; }
+.create-order-row > .keycaps { margin-inline-end: var(--space-1); }
+.create-order-row > button[aria-pressed=false] { color: var(--muted); }
+@media (pointer: coarse) {
+  .create-order-row { height: calc(var(--control-lg) + var(--space-1)); }
+}
 
 /* Keep the action visible. Keycaps replace only its leading icon in the expanded sidebar. */
 .command-hint { display: inline-flex; pointer-events: none; user-select: none; position: absolute; inset-inline-end: 0; inset-block-end: 0; z-index: 3; }
@@ -30,3 +79,7 @@
 .sidebar-view .sidebar-hide:has(> .command-hint) > svg { visibility: hidden; }
 .sidebar-view .sidebar-hide > .command-hint { inset: 0; align-items: center; justify-content: center; }
 .command-hint[data-key-target^="go."] .keycap { text-transform: uppercase; }
+/* In reorder mode numbers are controls, even on a touch-only device. */
+html[data-phone] .create-palette :is(.create-order-help, .create-order) .keycap { display: inline-flex; }
+html[data-phone] .create-order-row { height: var(--phone-hit); }
+html[data-phone] .create-grip-mark, html[data-phone] .create-digit { width: var(--phone-hit); }

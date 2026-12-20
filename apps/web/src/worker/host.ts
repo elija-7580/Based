@@ -13,7 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   filterGraph,
-  libraryItems,
+  libraryItems, libraryTypeFor, setLibraryType,
   renameTeamspace,
   setTeamspaceIcon,
   dropPages,
@@ -246,7 +246,7 @@ export class StoreHost {
   }
 
   private get brain(): BrainHost {
-    return (this.brainHost ??= new BrainHost(this.store, this.embedder));
+    return (this.brainHost ??= new BrainHost(this.store, this.embedder, () => this.memoryEmbeddingsAllowed));
   }
 
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
@@ -320,7 +320,7 @@ export class StoreHost {
         case "exportPage": reply(await exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": reply(await exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html)); break;
         case "printPage": reply(await printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
-        case "library": reply(libraryItems(this.store)); break;
+        case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
         case "graph": reply(this.graph(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
@@ -338,6 +338,11 @@ export class StoreHost {
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
         case "pendingLocal": reply(this.pendingLocal(msg.rootID)); break;
         case "ydocSave": this.ydocs.put(msg.rootID, msg.state); reply(true); break;
+        case "memoryEmbeddings": {
+          if (typeof msg.allow === "boolean") this.memoryEmbeddingsAllowed = msg.allow;
+          reply(await this.memoryEmbeddingStatus());
+          break;
+        }
         // BSD-231: Laden dauert – nicht abwarten, die Nachrichten-Schlange des Workers läuft weiter.
         case "localModels":
           void this.localModels(msg.action, msg.consent).then(
@@ -531,6 +536,14 @@ export class StoreHost {
       case "createDatabase": {
         // Ganze Datenbankseite (Tabelle) oben in Private bzw. unter `parent` (Phase 2, @based/database-ui).
         const parent = c.parent ? "b:" + c.parent : "w";
+        if (c.libraryType && !c.template) {
+          if (store.isReadOnly) throw new Error("This workspace is read-only.");
+          return store.atomic("Create typed database", () => {
+            const db = createDatabase(store, { parent, title: c.title?.trim() || c.libraryType!.name, sampleRows: 0 });
+            setLibraryType(store, db.databaseID, c.libraryType);
+            return db.blockID;
+          });
+        }
         const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}), ...(typeof c.rows === "number" ? { sampleRows: c.rows } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
@@ -549,6 +562,7 @@ export class StoreHost {
         if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
         return id;
       }
+      case "setLibraryType": return setLibraryType(store, c.databaseID, c.value);
       case "ensureTasks": {
         // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
         const t = ensureWorkspaceTasks(store);
@@ -1386,6 +1400,22 @@ export class StoreHost {
 
   /** Eigener based-server (Quelle für Modelldateien ohne feste URL). */
   private syncURL: string | undefined;
+  // Per-worker permission, independent of consent to download model files.
+  private memoryEmbeddingsAllowed = false;
+  private async memoryEmbeddingStatus(): Promise<import("./protocol.js").MemoryEmbeddingStatus> {
+    const allowed = this.memoryEmbeddingsAllowed;
+    const spec = this.modelCatalog().find(s => s.purpose === "embeddings");
+    if (!spec) return { allowed, model: "unavailable" };
+    if (this.modelDownloads.has(spec.id)) return { allowed, model: "downloading" };
+    try {
+      const installed = this.modelInstalled.get(spec.id) ?? await (await this.models()).installed(spec);
+      if (!this.modelDownloads.has(spec.id)) this.modelInstalled.set(spec.id, installed);
+      return { allowed, model: installed ? "installed" : "missing" };
+    } catch {
+      return { allowed, model: "unavailable" };
+    }
+  }
+
   private modelConsent = new Set<localModels.LocalModelPurpose>();
   private modelManager: localModels.LocalModelManager | undefined;
   private modelInstalled = new Map<string, boolean>();
@@ -1546,6 +1576,8 @@ export class StoreHost {
         path: path.join(" / "),
         kind: b?.type === "databasePage" ? "database" : b?.parent.startsWith("d:") ? "row" : "page",
       };
+      const libraryType = libraryTypeFor(store, b);
+      if (libraryType) hit.libraryType = libraryType;
       if (hit.kind === "row" && isTaskTracker(store.blocks.get(store.databases.get(b?.parent.slice(2) ?? "")?.blockID ?? ""))) hit.task = true;
       if (h.snippet) hit.snippet = h.snippet;
       if (h.approx) hit.approx = true;

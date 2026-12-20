@@ -51,8 +51,8 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.bx2-block[data-hover] > .bx2-gutter, .bx2-block[data-selected] > .bx2-gutter { opacity: 1; }
-.bx2-is-dragging .bx2-gutter { opacity: 0 !important; }
+.bx2-block[data-hover] > .bx2-gutter, .bx2-gutter:focus-within { opacity: 1; }
+.bx2-is-dragging .bx2-gutter, .bx2-is-selecting .bx2-gutter { opacity: 0 !important; transition: none; }
 .bx2-gutter-btn {
   display: inline-flex;
   align-items: center;
@@ -267,9 +267,37 @@
 /* Fläche unter dem letzten Block einer Spalte bis zum Ende der Spaltenzeile: Klick schreibt dort weiter (wie Notion). */
 .bx2-col-tail { flex: 1 0 0; cursor: text; }
 
-/* Auswahl, Ziehen, Rechteck */
-.bx2-block[data-selected] { background: var(--selected); }
-.bx2-block[data-selected] .bx2-block[data-selected] { background: transparent; }
+/* Eine durchgehende Markierung am Textrand. Sie erfasst auch leere Absätze,
+   ohne Zeilenbreite, Einrückung oder die Farbe des Inhalts zu verändern. */
+.bx2-block[data-selected]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--space-1));
+  inline-size: var(--space-half);
+  background: var(--ink-2);
+}
+.bx2-block[data-selected]:not([data-selected] + *)::before {
+  border-start-start-radius: var(--radius-xs);
+  border-start-end-radius: var(--radius-xs);
+}
+.bx2-block[data-selected]:not(:has(+ [data-selected]))::before {
+  border-end-start-radius: var(--radius-xs);
+  border-end-end-radius: var(--radius-xs);
+}
+.bx2-block[data-selected]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--space-1));
+  inline-size: min(100%, 24rem);
+  background: linear-gradient(to right, color-mix(in srgb, var(--ink) 7%, transparent), transparent);
+}
+@media (forced-colors: active) {
+  .bx2-block[data-selected]::before { background: Highlight; forced-color-adjust: none; }
+}
 .bx2-block[data-dragging] { opacity: 0.35; }
 .bx2-drop {
   position: fixed;
@@ -300,17 +328,8 @@
   pointer-events: none;
   opacity: 0.92;
 }
-/* BSD-531: wie das Aufziehen auf dem Board (whiteboard/render.ts): getönte Fläche in der Auswahlfarbe, feiner Rand */
-.bx2-marquee {
-  position: fixed;
-  z-index: 999;
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--selected) 50%, transparent);
-  border: 1px solid var(--focus-ring);
-  pointer-events: none;
-}
-/* Während der Rechteck-Auswahl keine Textmarkierung (auch nicht im Seitenrand) */
-.bx2-is-selecting, .bx2-is-selecting * { user-select: none !important; -webkit-user-select: none !important; }
+/* Nur die aktive Seite sperren. In einer zweiten Ansicht bleibt Text auswählbar. */
+.bx2-is-selecting, .bx2-is-selecting .bx2-field { user-select: none !important; -webkit-user-select: none !important; }
 /* Sprungziel kurz hervorheben: eine Fläche über dem Block, die ausblendet (fade-in rückwärts; BSD-529: keine eigenen
    @keyframes). */
 .bx2-flash { position: relative; }

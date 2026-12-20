@@ -14,8 +14,8 @@ export function BasedToolbar({ label, children, className, testID }: {
   return <section data-testid={testID} className={className ?? "based-tools"} role="group" aria-label={label}>{children}</section>;
 }
 
-export function BasedPageHeader({ title, path, history, primary, children, className, testID }: {
-  title: string; path?: ReactNode; history?: ReactNode; children?: ReactNode;
+export function BasedPageHeader({ title, current, path, history, primary, children, className, testID }: {
+  title: string; current?: ReactNode; path?: ReactNode; history?: ReactNode; children?: ReactNode;
   primary?: Omit<BasedButtonProps, "variant">; className?: string; testID?: string;
 }) {
   return (
@@ -23,7 +23,7 @@ export function BasedPageHeader({ title, path, history, primary, children, class
       {history && <BasedToolbar label="History" className="history-buttons">{history}</BasedToolbar>}
       <nav aria-label="Breadcrumb" className="breadcrumb">
         {path}
-        <span className="crumb-current" aria-current="page" title={title}>{title}</span>
+        <span className="crumb-current" aria-current="page" title={title}>{current ?? title}</span>
       </nav>
       {children}
       {primary && <BasedButton {...primary} variant="primary" />}

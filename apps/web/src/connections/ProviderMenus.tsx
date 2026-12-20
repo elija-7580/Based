@@ -7,13 +7,14 @@ import { AI_OPTION } from "../shell/ai.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
-import type { ConnectionOffer } from "./sources.js";
+import { googleServices } from "./googleWorkspace.js";
+import type { ConnectionAction, ConnectionItem, ConnectionOffer } from "./sources.js";
 
 // Only local icons and exact built-in identifiers. Never infer a brand from a user's connection name.
 const logos: Record<string, string> = {
   "account:icloud": "apple", "calendar:icloud": "apple", "contacts:icloud": "apple",
   "mail:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive",
-  "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
+  "tool:google-workspace": "google", "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
   "tool:google-gmail": "google", "tool:google-calendar": "google", "tool:google-tasks": "google",
   "tool:github": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
   "tool:stripe": "stripe", "tool:dropbox": "dropbox", "model:openai": "open-ai", "model:chatgpt": "open-ai",
@@ -27,38 +28,75 @@ export function ConnectionIcon({ offer, fallback }: { offer: string | undefined;
   </span>;
 }
 
-export function ProviderMenus({ offers, ai, onAdd, navigate }: {
+/** Keep the individual tools discoverable by search, category and deep links. */
+export function workspaceOffer(offers: ConnectionOffer[]): ConnectionOffer | undefined {
+  const drive = offers.find(o => o.id === "tool:google-drive");
+  return drive && { ...drive, id: "tool:google-workspace", name: "Google Workspace",
+    purpose: "Choose Drive, Docs, Sheets, Slides, Gmail, Calendar or Tasks together.",
+    how: "1 sign-in for the selection" };
+}
+
+export function providerCatalog(offers: ConnectionOffer[]): ConnectionOffer[] {
+  const bundle = workspaceOffer(offers);
+  if (!bundle) return offers;
+  return offers.flatMap(offer => offer.id === "tool:google-drive" ? [bundle]
+    : googleServices.some(s => "tool:" + s.id === offer.id) ? [] : [offer]);
+}
+
+export function ProviderMenus({ offers, connections, ai, onAdd, onAction, navigate }: {
   offers: ConnectionOffer[];
+  connections: ConnectionItem[];
   ai: boolean;
   onAdd(offer: ConnectionOffer): void;
+  onAction(item: ConnectionItem, action: ConnectionAction): void;
   navigate(route: Route): void;
 }) {
   const item = (id: string, label: string, description: string): BasedMenuItem[] => {
     const offer = offers.find(o => o.id === id);
     if (!offer) return [];
-    const action: ConnectionOffer = id === "tool:google-drive" ? { ...offer, name: "Google Workspace" }
-      : id === "mail" ? { ...offer, name: "Gmail", Form: p => <AddMailConnection google {...p} /> }
-      : offer;
+    const action: ConnectionOffer = id === "mail" ? { ...offer, name: "Gmail", Form: p => <AddMailConnection google {...p} /> } : offer;
     return [{ label, description, onSelect: () => onAdd(action) }];
   };
+  const shared = connections.flatMap(c => {
+    const action = c.actions.find(a => a.id === "contacts-enable" || a.id === "contacts-pause");
+    return action ? [{ label: action.id === "contacts-enable" ? "Enable contact sync" : "Pause contact sync",
+      description: c.account + " · No sign-in", onSelect: () => onAction(c, action) }] : [];
+  });
   const apple = [
-    ...item("account:icloud", "iCloud account", "Mail, calendars and optional contact sync"),
-    { label: "iCloud Drive", description: "Choose shared Mac folders in Sync & server", onSelect: () => navigate({ name: "settings", page: "sync" }) },
+    ...item("account:icloud", shared.length ? "Add another iCloud account" : "iCloud account", "1 app password · Mail and calendars"),
+    ...shared,
+    { label: "iCloud Drive", description: "No sign-in · Allow Mac folders", onSelect: () => navigate({ name: "settings", page: "sync" }) },
     {},
-    ...item("contacts:icloud", "Contacts only", "Connect an address book without mail"),
-    ...item("calendar:icloud", "Calendar subscription", "Read-only link"),
+    ...(!shared.length ? item("contacts:icloud", "Contacts only", "Alternative · 1 app password without Mail") : []),
+    ...item("calendar:icloud", "Calendar subscription", "No sign-in · Read-only link"),
   ];
+  const workspace = workspaceOffer(offers);
+  const active = new Set(connections.filter(c => c.state === "connected" && googleServices.some(g => "tool:" + g.id === c.offerID)).map(c => c.offerID));
   const google = [
-    ...(!AI_OPTION ? [] : ai ? item("tool:google-drive", "Google Workspace", "Choose Drive, Gmail, Calendar and more for chat")
-      : [{ label: "Google Workspace", description: "Enable AI to connect tools for chat", onSelect: () => navigate({ name: "settings", page: "agents" }) }]),
-    { label: "Drive access", description: "Manage folders and agent permissions", onSelect: () => navigate({ name: "drive" }) },
+    ...(!AI_OPTION || !workspace ? [] : ai ? [{ label: "Google Workspace",
+      description: "1 sign-in · " + (active.size ? active.size + " of " + googleServices.length + " tools ready" : "Choose up to " + googleServices.length + " tools for chat"),
+      onSelect: () => onAdd(workspace) }]
+      : [{ label: "Google Workspace", description: "Enable AI to connect chat tools", onSelect: () => navigate({ name: "settings", page: "agents" }) }]),
+    { label: "Drive folder access", description: "No new sign-in · Set agent permissions", onSelect: () => navigate({ name: "drive" }) },
     {},
-    ...item("mail", "Gmail in Based Mail", "Full mailbox access on your server"),
-    ...item("contacts:google", "Google Contacts", "Separate permission to sync with People"),
-    ...item("calendar:google", "Calendar subscription", "Read-only link"),
+    ...item("mail", "Gmail in Based Mail", "1 separate sign-in · Full mailbox sync"),
+    ...item("contacts:google", "Google Contacts", "1 separate sign-in · Sync with People"),
+    ...item("calendar:google", "Calendar subscription", "No sign-in · Read-only link"),
   ];
-  return <div className="conn-provider-menus" role="group" aria-label="Connect by provider">
-    <span><BasedMenu label="Apple services" title={<><ConnectionIcon offer="account:icloud" fallback="mail" />Apple</>} items={apple} /></span>
-    <span><BasedMenu label="Google services" title={<><ConnectionIcon offer="contacts:google" fallback="mail" />Google</>} items={google} /></span>
-  </div>;
+  return <section className="conn-provider-menus" aria-label="Sign-ins per account">
+    <div className="conn-provider">
+      <div className="conn-provider-head">
+        <span><BasedMenu label="Apple services" title={<><ConnectionIcon offer="account:icloud" fallback="mail" />Apple</>} items={apple} /></span>
+        <strong>1 app password</strong>
+      </div>
+      <span className="t-desc">Mail and calendars share one login. Contacts and Mac folders need permission only.</span>
+    </div>
+    <div className="conn-provider">
+      <div className="conn-provider-head">
+        <span><BasedMenu label="Google services" title={<><ConnectionIcon offer="contacts:google" fallback="mail" />Google</>} items={google} /></span>
+        <strong>{AI_OPTION && workspace ? "1–3 sign-ins" : "1–2 sign-ins"}</strong>
+      </div>
+      <span className="t-desc">{AI_OPTION && workspace ? "1 for all selected chat tools. " : ""}Full mailbox sync and contact sync each need 1 separate sign-in.</span>
+    </div>
+  </section>;
 }

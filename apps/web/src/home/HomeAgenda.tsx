@@ -13,19 +13,19 @@ import type { Route } from "../shell/router.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
-export function HomeAgenda({ client, state, onNavigate, day, onDay, all, now, events }: {
-  client: StoreClient; state: ShellState; onNavigate: (route: Route) => void;
+export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay, all, now, events }: {
+  lastMeeting: boolean; client: StoreClient; state: ShellState; onNavigate: (route: Route) => void;
   events: readonly CalendarEvent[]; day: number | undefined; onDay: (day: number | undefined) => void; all: HomeList; now: number;
 }) {
   const [recent, setRecent] = useState<CallListItem>();
   useEffect(() => {
-    if (!state.ready || !commandVisible("calls")) return;
+    if (!lastMeeting || !state.ready || !commandVisible("calls")) return;
     let live = true;
     client.calls<CallListItem[]>({ op: "list" }).then((items) => {
       if (live) setRecent(items.find((it) => it.kind === "meeting"));
     }, () => { if (live) setRecent(undefined); });
     return () => { live = false; };
-  }, [client, state.ready, state.outline, state.titles]);
+  }, [lastMeeting, client, state.ready, state.outline, state.titles]);
   return <section className="home-agenda" aria-label="Agenda" data-testid="home-agenda">
     <header className="home-agenda-head">
       <h2 className="t-section">Agenda</h2>
@@ -56,7 +56,7 @@ export function HomeAgenda({ client, state, onNavigate, day, onDay, all, now, ev
         </li>;
       })}
     </ol>
-    {recent && day === undefined ? <BasedLinkRow label={recent.title} meta="Last meeting" icon={<Icon name="phone" size={16} />} testID="home-last-meeting"
+    {lastMeeting && recent && day === undefined ? <BasedLinkRow label={recent.title} meta="Last meeting" icon={<Icon name="phone" size={16} />} testID="home-last-meeting"
       onClick={() => onNavigate({ name: "call", id: recent.id })} /> : null}
   </section>;
 }

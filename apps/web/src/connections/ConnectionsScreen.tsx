@@ -24,7 +24,7 @@ import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, mergeAccounts
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import { SetupDialog } from "./SetupDialog.js";
-import { ConnectionIcon, ProviderMenus } from "./ProviderMenus.js";
+import { ConnectionIcon, providerCatalog, ProviderMenus } from "./ProviderMenus.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -76,7 +76,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const groups = grouped(searchConnections(visible, query), view);
   const [category, setCategory] = useState("all");
   const sections = marketplace(catalog, { ...view, order: MARKET_ORDER });
-  const available = !showOffers ? [] : marketplace(searchOffers(catalog, query), { ...view, order: MARKET_ORDER, ...(category !== "all" ? { category } : {}) });
+  const listing = !mcp && !searching && category === "all" ? providerCatalog(catalog) : catalog;
+  const available = !showOffers ? [] : marketplace(searchOffers(listing, query), { ...view, order: MARKET_ORDER, ...(category !== "all" ? { category } : {}) });
   const offerCount = available.reduce((n, g) => n + g.items.length, 0);
 
   // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
@@ -201,12 +202,14 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
         <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
       </div> : null}
-      <div className="conn-bar">
-        {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
-          items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
-        {navigate && !mcp && !isGuest() ? <ProviderMenus ai={ai} offers={offers} navigate={navigate} onAdd={(offer) => setOpen({ kind: "add", offer })} /> : null}
+      {ai ? <div className="conn-bar">
+        <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
+          items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} />
         {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
-      </div>
+      </div> : null}
+      {navigate && !mcp && !searching && category === "all" && !isGuest()
+        ? <ProviderMenus ai={ai} offers={offers} connections={visible} navigate={navigate}
+            onAdd={(offer) => setOpen({ kind: "add", offer })} onAction={pick} /> : null}
       {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose “Apps with access”.</p>
         : !ai && AI_OPTION && navigate && !isGuest() ? <div className="conn-bar">
           <span className="t-desc">To use external MCP servers in chat, enable AI.</span>

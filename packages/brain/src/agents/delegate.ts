@@ -11,7 +11,7 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
-import { addOption, addRow, agentPerson, isTrashed, ensureWorkspaceTasks, makeBlock, makeRecordID, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { addOption, addRow, agentPerson, hasPageTitle, isTrashed, ensureWorkspaceTasks, makeBlock, makeRecordID, objectLink, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
@@ -52,7 +52,7 @@ export function delegateTask(store: WorkspaceStore, agents: AgentStore, input: D
   const invalid: DelegateResult = { status: "rejected", reason: "invalid-source", message: "Choose an existing page or person." };
   if (source && ((source.type !== "page" && source.type !== "person") || !source.id
     || objectRefOf(store, source.id)?.type !== source.type || isTrashed(store, source.id)
-    || (source.type === "page" && store.blocks.get(source.id)?.type !== "page"))) return invalid;
+    || (source.type === "page" && !hasPageTitle(store.blocks.get(source.id))))) return invalid;
   if (store.isReadOnly) return { status: "rejected", reason: "read-only", message: "This workspace is read-only." };
   // Roll back the row, project and assignee as well as the links if the assignment is refused.
   const rollback = new Error("Rejected delegation");
@@ -109,7 +109,8 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
     type: "assignTask", rowID, assignee: value, source: { kind: "field" },
     ...(!input.rowID ? { orderSource: { blocks: [rowID, ...store.children("b:" + rowID)] } }
       : extra ? { orderSource: { suffix: extra.length } } : {}),
-    brief: (t) => [taskRowBrief(store, t.row, t.db), extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n"),
+    // Pass the address, never the source contents. Reads still follow the agent’s permission rules.
+    brief: (t) => [taskRowBrief(store, t.row, t.db), input.source?.type === "page" ? "Source " + objectLink(input.source) : "", extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n"),
     ...(project ? { projectID: project.id } : {}),
   }, new AssignLookup(agents));
   if (r.status === "rejected") return { status: "rejected", reason: r.reason, message: r.message };

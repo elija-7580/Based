@@ -21,7 +21,7 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import "./planner.css";
 
@@ -114,7 +114,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const visible=useMemo(()=>{
     const q=query.trim().toLowerCase();
     return events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
-      (!q || [e.title,e.location,e.calendar,e.notes].some(v=>v?.toLowerCase().includes(q))));
+      (!q || matchesEvent(e,q)));
   },[events,from,to,query,included,choices]);
   const go=(d:number,v:View)=>{
     setDay(d);setSel(undefined);
@@ -141,23 +141,36 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   },[events,now,from,to,offerStart,today,canWrite,included.length,query,incomplete,view]);
   const touch=useRef<{x:number;y:number}|undefined>(undefined);
   const paneActive=useContext(ActivePane);
+  const body = useRef<HTMLDivElement>(null);
+  const stepEvent = (direction: 1 | -1) => {
+    const event = adjacentEvent(visible, sel, direction);
+    if (!event) return;
+    setSel(eventKey(event));
+    // A focused button must not intercept Enter after the selection has moved.
+    body.current?.focus({ preventScroll: true });
+  };
   useEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
-      if(e.key==="Escape" && search && !dialog && !panel && (e.target as HTMLElement)?.closest?.(".cal-controls-search")){setSearch(false);setQuery("");e.preventDefault();return;}
-      if(e.isComposing || dialog || panel || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
+      if(e.isComposing || e.defaultPrevented || dialog || panel || e.metaKey || e.ctrlKey || e.altKey) return;
+      if(search && (e.target as HTMLElement)?.closest?.(".cal-controls-search")){
+        if(e.key==="Escape"){setSearch(false);setQuery("");body.current?.focus();e.preventDefault();}
+        else if(e.key==="Enter" && visible[0]){e.preventDefault();pick(visible[0]);}
+        else if((e.key==="ArrowDown" || e.key==="ArrowUp") && view!=="year"){e.preventDefault();stepEvent(e.key==="ArrowDown"?1:-1);}
+        return;
+      }
+      if(ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
       const k=e.key.toLowerCase();
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);
       else if(k==="n" && canWrite) create();
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
-        const i=visible.findIndex(x=>eventKey(x)===sel);
-        setSel(eventKey(visible[Math.max(0,Math.min(visible.length-1,i<0?0:i+(k==="j"?1:-1)))]!));
+        stepEvent(k==="j"?1:-1);
       } else if(k==="enter" && sel) {const ev=visible.find(x=>eventKey(x)===sel);if(ev)pick(ev);}
       else if(k==="escape" && search) {setSearch(false);setQuery("");}
       else if(k==="escape") setSel(undefined);
-      else if(k==="[" || k==="]") go(shift(day,view,k==="]"?1:-1),view);
+      else if(k==="[" || k==="]" || k==="pageup" || k==="pagedown") go(shift(day,view,k==="]"||k==="pagedown"?1:-1),view);
       else if(k==="t") go(today,view);
       else return;
       e.preventDefault();
@@ -168,7 +181,16 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const settings=()=>onNavigate({name:"settings",page:"my-connections"});
   const unit=view==="list"?"week":view;
   const title=titleFor(view,day,from,to);
-  return <div className="content cal-planner" data-testid="calendar-screen">
+  return <div className="content cal-planner" data-testid="calendar-screen" onKeyDown={e=>{
+    if(!paneActive || dialog || panel || e.defaultPrevented || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const target=e.target as HTMLElement;
+    if(target.closest("input,textarea,select,[contenteditable=true],[role=tab],button,[role=dialog]")) return;
+    if(e.key==="ArrowLeft" || e.key==="ArrowRight") {
+      e.preventDefault();go(shift(day,view,e.key==="ArrowRight"?1:-1),view);
+    } else if((e.key==="ArrowUp" || e.key==="ArrowDown") && visible.length && view!=="year") {
+      e.preventDefault();stepEvent(e.key==="ArrowDown"?1:-1);
+    }
+  }}>
     <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:"open"},{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
@@ -178,6 +200,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         </AreaSection>
         {commandVisible("calls") ? <AreaSection label="Meetings">
           <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} />
+          <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
           <BasedNavRow label="Voice notes" icon={<Icon name="mic" size={16} />} onClick={() => onNavigate({ name: "calls", voice: true })} />
         </AreaSection> : null}
         <AreaSection label="Accounts">
@@ -212,10 +235,10 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} />
         </div>
       </div>
-      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={setQuery} placeholder="Title, location, calendar or notes" autoFocus /></div>:null}
+      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
         <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
-      <div className="cal-body" onTouchStart={e=>{
+      <div className="cal-body" ref={body} tabIndex={-1} onTouchStart={e=>{
         const t=e.touches[0];
         touch.current=(view==="day" || view==="month" || view==="list") && t && e.touches.length===1 && !showTasks &&
           !(e.target as Element).closest("button,input,select,textarea,a,[role=button]") ? {x:t.clientX,y:t.clientY}:undefined;

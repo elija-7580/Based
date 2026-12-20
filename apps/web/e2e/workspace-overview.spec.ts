@@ -12,7 +12,8 @@ test("Shortcuts and work sections persist independently across reload", async ({
   const rail = page.getByTestId("rail");
   const create = page.getByTestId("rail-create");
   const before = (await create.boundingBox())!.height;
-  await page.getByTestId("customize-sidebar").click();
+  await page.getByRole("button", { name: /^Workspace menu/ }).click();
+  await page.getByRole("menuitem", { name: "Customize sidebar" }).click();
   const menu = page.getByRole("dialog", { name: "Customize sidebar" });
   await menu.getByRole("radio", { name: "Large" }).click();
   await menu.getByText("Connections", { exact: true }).click();
@@ -84,4 +85,16 @@ test("CRM belongs to Library, and calls and meetings share the calendar header",
     await times.getByRole("radio", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("#" + name.toLowerCase()));
   }
+});
+
+test("The overview header fits a small laptop without a separate menu row", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  const title = page.getByRole("heading", { level: 1 });
+  const action = page.getByTestId("customize-overview");
+  await expect(action).toBeVisible();
+  const heading = (await title.boundingBox())!;
+  const menu = (await action.boundingBox())!;
+  expect(Math.abs(heading.y + heading.height / 2 - menu.y - menu.height / 2)).toBeLessThan(4);
+  await page.getByRole("button", { name: "Briefing", exact: true }).click();
+  await expect(page.getByTestId("paper-brief")).toBeVisible();
 });

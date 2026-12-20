@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -35,4 +35,19 @@ it("shows collisions with hidden sources without counting free events or adjacen
   const a=event(300,450),b=event(360,420),c=event(450,540);
   expect(clashes([c,b,a,{...event(390,500),free:true}])).toEqual(new Set([eventKey(a),eventKey(b)]));
   expect([swipeDays(90,10),swipeDays(-90,10),swipeDays(64,80),swipeDays(20,2)]).toEqual([-1,1,0,0]);
+});
+
+it("moves through every overlapping or all-day entry, stopping at either end",()=>{
+  const rows = [event(10,30),event(12,20),event(14,40),event(50,60)];
+  expect(adjacentEvent(rows,undefined,-1)).toBe(rows[3]);
+  expect(adjacentEvent(rows,undefined,1)).toBe(rows[0]);
+  expect(adjacentEvent(rows,eventKey(rows[2]!),1)).toBe(rows[3]);
+  expect(adjacentEvent(rows,eventKey(rows[0]!),-1)).toBe(rows[0]);
+  expect(adjacentEvent([],undefined,-1)).toBeUndefined();
+});
+it("searches across meeting details and guests",()=>{
+  const review = {...event(10,30),people:[{name:"Nora",email:"nora@example.org",organizer:false}],url:"https://meet.google.com/test"};
+  expect(matchesEvent(review,"nora Meet.GOOGLE")).toBe(true);
+  expect(matchesEvent(review,"talk example.org")).toBe(true);
+  expect(matchesEvent(review,"nora finance")).toBe(false);
 });

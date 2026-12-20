@@ -314,20 +314,17 @@ test("Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥�
   await expect(page.getByRole("treeitem", { name: /^Second./ })).toHaveCount(0);
 });
 
-test("Customize Create assigns a direct shortcut and swaps digits without hiding the menu", async ({ page }) => {
+test("Customize Create reorders by drag, assigns a direct action and resets", async ({ page }) => {
   await ready(page);
   const palette = page.getByTestId("new-palette");
+  const row = (id: string) => palette.locator(`[data-create-id="${id}"]`);
   await page.keyboard.press("ControlOrMeta+n");
   await palette.getByRole("button", { name: "Customize" }).click();
-  const bind = async (key: string, action: string) => {
-    await palette.getByTestId("bind-" + key).getByRole("button").click();
-    await page.keyboard.type(action);
-    await page.keyboard.press("Enter");
-    await expect(palette.getByTestId("bind-" + key).getByRole("button")).toContainText(action);
-  };
-  await bind("Mod+N", "New page");
-  await bind("1", "New database");
-  await expect(palette.getByTestId("bind-4").getByRole("button")).toContainText("New page");
+  await row("database").locator(".create-grip-mark").dragTo(row("page").locator(".create-grip-mark"));
+  await expect(row("database").getByRole("slider")).toHaveAttribute("aria-valuenow", "1");
+  await expect(row("page").getByRole("slider")).toHaveAttribute("aria-valuenow", "2");
+  await row("page").getByRole("button", { name: /^Use/ }).click();
+  await expect(row("page").getByRole("button", { name: /^Use/ })).toHaveAttribute("aria-pressed", "true");
   await palette.getByRole("button", { name: "Done" }).click();
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+n");
@@ -344,4 +341,39 @@ test("Customize Create assigns a direct shortcut and swaps digits without hiding
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+n");
   await expect(palette.getByRole("option").first()).toContainText("New page");
+});
+
+test("Customize Create supports keyboard movement, free digits, cancellation and touch", async ({ page, browserName }) => {
+  await ready(page);
+  const palette = page.getByTestId("new-palette");
+  const rows = palette.getByRole("slider");
+  await page.keyboard.press("ControlOrMeta+n");
+  await palette.getByRole("button", { name: "Customize" }).click();
+  const item = palette.getByRole("slider", { name: "Move New page", exact: true });
+  await expect(item).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item).toHaveAttribute("aria-valuenow", "2");
+  await expect(item).toBeFocused();
+  await page.keyboard.press("7");
+  await expect(item).toHaveAttribute("aria-valuenow", "7");
+  await expect(item).toBeFocused();
+  await page.keyboard.press("Delete");
+  await expect(palette.getByText("Drop an action here")).toHaveCount(1);
+  await expect(item).toHaveAttribute("aria-valuenow", "10");
+  await page.keyboard.press("Escape");
+  await expect(palette.getByRole("option").first()).toContainText("New page");
+  await palette.getByRole("button", { name: "Customize" }).click();
+  await expect(rows.first()).toHaveText("New page");
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    const source = (await rows.nth(2).locator(".create-grip-mark").boundingBox())!;
+    const first = (await rows.first().locator(".create-grip-mark").boundingBox())!;
+    const at = (y: number) => [{ x: source.x + source.width / 2, y: y + source.height / 2 }];
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(source.y) });
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(first.y) });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(item).toHaveAttribute("aria-valuenow", "2");
+    await session.detach();
+  }
 });

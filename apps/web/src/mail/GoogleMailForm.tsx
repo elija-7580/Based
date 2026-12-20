@@ -89,7 +89,7 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
   return <div className="mail-form" data-testid="mail-google-form">
     <div className="mail-form-fields">
       {server ? <>
-        <p className="t-desc">Google will ask for full mail access{email ? " for " + email : ""}. Based uses it to sync and send mail. Your sign-in is encrypted on {serverLabel(server.url)}.</p>
+        <p className="t-desc">1 separate server sign-in for Based Mail. Google will ask for full mail access{email ? " for " + email : ""}. Based uses it to sync and send mail. Your sign-in is encrypted on {serverLabel(server.url)}.</p>
         {configured ? <div className="mail-form-toggle">
           <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => setManual(!manual)} />
         </div> : null}

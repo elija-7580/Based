@@ -7,7 +7,6 @@
 }
 .sidebar-view .workspace-head { display: flex; align-items: center; padding: 0 0 var(--space-2); gap: var(--space-1); flex: none; }
 .sidebar-view .workspace-head .sidebar-hide { margin-left: 0; }
-.sidebar-view .workspace-head [data-testid=customize-sidebar] { flex: none; margin-left: auto; }
 .workspace-nav, .workspace-tools {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
@@ -57,7 +56,7 @@
 }
 .sidebar-view .rail-btn:is(.rail-create,[aria-label="Search"]) {
   background: var(--bg);
-  box-shadow: inset 0 0 0 var(--marker-width) var(--line);
+  box-shadow: none; border: thin solid var(--line);
   color: var(--ink);
   font-weight: var(--weight-heading);
   height: var(--control-lg);
@@ -104,9 +103,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main { padding-top:
 }
 .shell:not([data-phone]) .tabbar .tab.active { background: var(--bg); box-shadow: none; }
 .shell:not([data-phone]) .settings-page { max-width: 50rem; }
-.shell:not([data-phone]) .settings-nav-side .settings-search { display: block; margin-block: var(--space-2); }
 .shell:not([data-phone]) .settings-section .settings-row { min-height: var(--control-lg); }
-.shell:not([data-phone]) .sidebar-view .workspace-head [data-testid=customize-sidebar] { width: var(--control-md); flex: none; }
 .sidebar-view .rail-btn:hover { background: var(--selected); }
 .shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-4); min-height: var(--control-lg); }
 .shell:not([data-phone]) :is(.chat-page,.home-dock) .composer-field {
@@ -160,3 +157,14 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .sidebar-view .synced-row .synced { padding-inline: var(--space-2); }
 .sidebar-view .synced-row .synced:hover { background: var(--selected); }
 .workspace-nav > [data-testid=sidebar-dashboard] { grid-column: 1 / -1; }
+.sidebar-view .workspace-head .sidebar-hide { margin-inline: 0 var(--space-1); }
+.sidebar-view .workspace-head { padding-inline: var(--space-1); }
+.workspace-head .based-menu-host { min-width: 0; }
+.sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
+.tree-row:is(:hover,:focus-within) > .tree-type { display: none; }
+.shell[data-settings] > :is(.sidebar,.sidebar-peek-zone,.sidebar-show,.sidebar-resize),
+.shell[data-settings] > .main > .tabbar,
+.shell[data-settings] .panes.split > :not(.panel[data-active]) { display: none; }
+.shell[data-settings] .panes.split { display: flex; }
+.shell[data-settings] .panes.split > .panel[data-active] { flex: 1 1 100%; }
+.shell[data-settings] .main { margin: 0; border-radius: 0; }

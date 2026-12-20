@@ -72,3 +72,18 @@
 .settings-screen.narrow-nav .settings-nav ~ * { display: none; }
 .settings-screen.narrow-page .settings-nav { display: none; }
 .settings-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
+
+/* The workspace stays mounted to preserve focus and scroll when leaving settings. */
+.settings-screen .settings-leave {
+  margin-block: 0; display: flex; align-items: center; justify-content: space-between;
+  padding-inline-end: var(--space-3); min-height: var(--control-lg);
+}
+.settings-screen .settings-nav { border-inline-end: thin solid var(--line); }
+.settings-screen .settings-nav-head {
+  text-transform: none; letter-spacing: normal; color: var(--muted);
+  padding-block-start: var(--space-2);
+}
+.settings-screen .settings-search { margin-inline: var(--space-1); }
+.settings-screen .settings-page > .settings-title { margin-bottom: var(--space-2); }
+.settings-screen .settings-choice [aria-checked=true] { color: var(--ink); }
+.settings-screen .settings-choice { min-width: 0; }

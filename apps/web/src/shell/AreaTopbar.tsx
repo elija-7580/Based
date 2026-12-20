@@ -8,10 +8,11 @@
 import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
 import { BasedMenu, BasedIconButton, BasedPageHeader, BasedSwitcher, visibleKeys } from "@based/ui/astryx";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type MouseEvent } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
+import "./breadcrumbs.css";
 import { TABS } from "../team/tabs.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */
@@ -81,17 +82,32 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   if (!raw) return null;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
+  const go = (event: MouseEvent<HTMLAnchorElement>, target: Route) => {
+    event.preventDefault();
+    if (routeToHash(target) !== routeToHash(route) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      onNavigate(target);
+      return;
+    }
+    // Scope the jump to this pane, including in split view.
+    const panel = event.currentTarget.closest(".panel");
+    const heading = panel?.querySelector<HTMLElement>("h1, [role=heading]");
+    if (heading) {
+      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    const content = panel?.querySelector<HTMLElement>(".content");
+    content?.scrollTo({ top: 0 });
+    panel?.scrollTo({ top: 0 });
+  };
   return (
     <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
+      current={<a href={"#" + routeToHash(route)} className="crumb-destination" onClick={e => go(e, route)}>{c.place ?? c.area}</a>}
       history={<HistoryButtons history={history} />} path={
         (c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
-            {/* Führt der Teil dorthin, wo man schon ist (Library → Pages), ist er Text statt eines toten Links. */}
-            {routeToHash(l.route) === routeToHash(route) ? <span className="crumb-label">{l.label}</span> : (
-              <a className="crumb-link" aria-label={l.label} href={"#" + routeToHash(l.route)} onClick={(e) => { e.preventDefault(); onNavigate(l.route); }}>
-                <span className="crumb-label">{l.label}</span>
-              </a>
-            )}
+            <a className="crumb-link" aria-label={l.label} href={"#" + routeToHash(l.route)} onClick={e => go(e, l.route)}>
+              <span className="crumb-label">{l.label}</span>
+            </a>
             <span aria-hidden="true">/</span>
           </span>
         ))

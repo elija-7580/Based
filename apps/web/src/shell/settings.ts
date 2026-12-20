@@ -48,7 +48,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
   { id: "import", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
   { id: "appearance", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
-  { id: "editor", group: "app", title: "Pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
+  { id: "editor", group: "app", title: "Home & pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "language", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
   { id: "account", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },

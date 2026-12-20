@@ -44,6 +44,7 @@ export interface SquadRow {
 }
 
 export interface WorkRow {
+  rowID?: string;
   runID: string;
   title: string;
   /** „Researcher · Launch“ (Agent, dann Squad). */
@@ -158,7 +159,7 @@ export function workRows(snap: AgentSnapshot, limit = 12): WorkRow[] {
   return snap.runs.filter((r) => isWork(r) && r.data.loopGuard !== true).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit).map((r) => {
     const squad = typeof r.data.squadID === "string" ? squads.find((q) => q.id === r.data.squadID)?.name : undefined;
     return {
-      runID: r.id, title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
+      runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
       status: r.data.status, label: statusLabel(r.data.status), ...(r.data.result ? { result: r.data.result } : {}),
     };
   });

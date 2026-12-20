@@ -48,7 +48,7 @@ interface Choice { key: ChoiceKey; label: string; hint?: string; options: { valu
 const CHOICES: Choice[] = [
   {
     key: "theme", label: "Theme",
-    options: [{ value: "light", label: "Light", swatch: "light" }, { value: "dark", label: "Dark", swatch: "dark" }, { value: "system", label: "System" }],
+    options: [{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }],
   },
   // Elija 18.11.: Schrift und Stil getrennt – „Font“ wählt die Schrift der ganzen App, „Style“ nur noch Größe und Gewicht.
   { key: "font", label: "Font", hint: "Based uses Schibsted Grotesk.", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
@@ -509,7 +509,7 @@ function AboutSection() {
  * Home: wohin „Home“ in der Seitenleiste, neue Tabs, der Start der App und das Schließen des letzten Tabs führen.
  * Feedback 14. 11.: Seite über einen Dialog mit Suche wählen statt über eine Auswahlliste aller Seiten.
  */
-function StartPageSection({ state }: SettingsSectionProps) {
+function StartPageSection({ state, navigate }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const value = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
   const [picking, setPicking] = useState(false);
@@ -532,6 +532,15 @@ function StartPageSection({ state }: SettingsSectionProps) {
           <BasedButton label="Choose page…" variant="secondary" onClick={() => setPicking(true)} />
         </HStack>
       </Row>
+      {AI_OPTION && <Row label="Agent overview" hint={ai ? "See your work list, calendar and main agent together." : "Enable AI features on this device to use the overview. You choose the model and permissions."}>
+        <HStack gap={2} vAlign="center">
+          {ai && current ? <BasedButton label="Set as Home" onClick={() => startPage.set(undefined)} /> : null}
+          <BasedButton label={ai ? "Open overview" : "Enable AI and open overview"} variant="primary" onClick={() => {
+            if (!ai) aiSetting.set(true);
+            navigate({ name: "home" });
+          }} />
+        </HStack>
+      </Row>}
       {picking ? (
         <PagePickerDialog state={state} title="Choose Home" onClose={() => setPicking(false)}
           onPick={(p) => { startPage.set(p.id); setPicking(false); }} />
@@ -582,7 +591,7 @@ function AiSwitchSection({ navigate }: SettingsSectionProps) {
         width="100%"
       />
       {on ? <Row label="Agent overview">
-        <BasedButton label="Open overview" variant="secondary" onClick={() => navigate({ name: "team" })} />
+        <BasedButton label="Open overview" variant="secondary" onClick={() => navigate({ name: "home" })} />
       </Row> : null}
     </Group>
   );

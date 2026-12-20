@@ -19,15 +19,15 @@ test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
       parseFloat(getComputedStyle(e).fontSize) >= 14 && e.getBoundingClientRect().bottom < innerHeight))).toBe(true);
   }
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(page.locator(".qf-jump")).toHaveCount(7);
-  await expect(page.getByTestId("qf-command").filter({ hasText: "Agents" }).locator(".qf-jump")).toContainText(/G A/i);
+  await expect(page.locator(".qf-jump, .qf-key, .qf-foot")).toHaveCount(0);
+  await expect(page.getByTestId("qf-command").filter({ hasText: "Agents" })).toHaveCount(1);
   const field = page.getByLabel("Search pages");
   await field.press("Alt+5");
   await expect(field).toBeFocused();
   await field.fill("");
   await page.keyboard.type("agents");
   await expect(page.getByTestId("qf-command").first()).toContainText("Agents");
-  await expect(page.locator(".qf-foot")).not.toContainText("Split");
+  await expect(page.locator(".qf-foot")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#team/);
 });
@@ -39,8 +39,15 @@ test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ pa
   await field.pressSequentially("Zebra");
   const options = page.locator(".qf-list:not([hidden]) .qf-item");
   await expect(options).toHaveCount(20);
-  await expect(options.locator(".qf-key")).toHaveCount(20);
-  await expect(options.nth(6)).toBeInViewport({ ratio: 1 });
+  await expect(options.locator(".qf-key")).toHaveCount(0);
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await expect(options.nth(8)).not.toBeInViewport();
+  const modifier = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? "Meta" : "Control");
+  await page.keyboard.down(modifier);
+  await expect(options.locator(".qf-key")).toHaveCount(9);
+  await expect(options.nth(8).locator(".qf-key")).toContainText("9");
+  await page.keyboard.up(modifier);
+  await expect(options.locator(".qf-key")).toHaveCount(0);
   await expect(page.locator(".qf")).toHaveCSS("background-color", await page.evaluate(() => {
     const probe = document.createElement("span");
     probe.style.backgroundColor = "var(--bg)";
@@ -49,7 +56,10 @@ test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ pa
     probe.remove();
     return value;
   }));
-  await expect(options.nth(11).locator(".qf-key")).toContainText("×11");
+  await options.first().getByRole("button", { name: "Show actions" }).click();
+  await expect(page.getByTestId("qf-actions")).toBeVisible();
+  await page.getByRole("button", { name: "Back to results" }).click();
+  await expect(field).toBeFocused();
   const name = await options.nth(8).locator("strong").innerText();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByTestId("qf-actions")).toBeVisible();

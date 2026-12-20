@@ -5,7 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
-import { AiSettingsSection } from "../chat/AiSettingsSection.js";
+import { TaskAssignment } from "./TaskAssignment.js";
 import { ModelState } from "../components/ModelState.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -15,8 +15,8 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedPicker, BasedTextArea, BasedIconButton, BasedLinkRow, BasedListRow } from "@based/ui/astryx";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedTextArea, BasedIconButton, BasedListRow } from "@based/ui/astryx";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
@@ -49,11 +49,9 @@ type Editing =
   | { kind: "agent"; id?: string }
   | { kind: "squad"; id?: string }
   | { kind: "routine"; id?: string; preset?: RoutinePreset }
-  | { kind: "assign"; to: Assignee; name: string }
   | { kind: "plan" };
 
 const SAME = "same";
-const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined; /** Agent, Squad oder Routine aus einem Link (#team-squads/<id>). */ itemID?: string | undefined }) {
@@ -89,12 +87,19 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const [editing, setEditing] = useState<Editing>();
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
   const [memoryOf, setMemoryOf] = useState<string>();
-  // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
+  const [recipient, setRecipient] = useState<Assignee>();
+  const composing = tab === "agents" || tab === "squads";
+  const editingSquad = tab === "squads" && editing?.kind === "squad";
+  const assign = useCallback((to: Assignee) => {
+    setTarget(undefined);
+    setRecipient(to);
+  }, []);
+  // ⌘K, Tastatur und Zeilenaktionen fokussieren dasselbe Feld.
   useEffect(() => {
-    const take = () => { const c = takeAssign(); if (c) setEditing({ kind: "assign", to: c.to, name: c.name }); };
+    const take = () => { const c = takeAssign(); if (c) assign(c.to); };
     take();
     return onAssignRequest(take);
-  }, []);
+  }, [assign]);
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const now = useNow(60_000);
@@ -133,16 +138,21 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Agents</h1>
+            <h1 className="t-heading">{tab === "squads" ? "Squads" : "Agents"}</h1>
             <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}{working ? <span className="team-working" data-testid="team-working"><PresenceDot presence="working" />{working} working</span> : null}</p>
           </div>
-          {tab === "agents" ? <BasedButton label="New agent" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
-          {tab === "squads" ? <BasedButton label="New squad" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
+          {tab === "agents" ? <BasedButton label="New agent" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
+          {tab === "squads" && !editingSquad ? <BasedButton label="New squad" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
           {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
           {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
           {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
         </header>
-        <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />
+        {editingSquad && snap ? <SquadEditor key={editing.id ?? "new"} client={client} snap={snap} id={editing.id}
+          onClose={() => setEditing(undefined)} onCreated={id => assign({ squadID: id })} /> : null}
+        {composing && snap ? <div hidden={editingSquad}>
+          <TaskAssignment client={client} snap={snap} agents={agents} squads={squads} requested={recipient}
+            ready={ui.ready} readOnly={state.status.state === "readonly"} onNavigate={onNavigate} />
+        </div> : !composing ? <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} /> : null}
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
             <span className="dot error-dot" aria-hidden="true" />
@@ -175,7 +185,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
                   {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
                   {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}
                   <BasedIconButton label={`What ${a.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => { setMemoryOf(a.id); setTab("memory"); }} />
-                  <BasedButton label="Assign task" ariaLabel={`Assign a task to ${a.name}`} onClick={() => setEditing({ kind: "assign", to: { agentID: a.id }, name: a.name })} />
+                  <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${a.name}`} onClick={() => assign({ agentID: a.id })} />
                   {a.main
                     ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
                     : <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${a.name}`} onClick={() => setEditing({ kind: "agent", id: a.id })} />}
@@ -191,13 +201,13 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
-          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" })} tabKeys={TAB_KEYS} />
+          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => { setTab("agents"); assign({ agentID: MAIN_AGENT_ID }); }} tabKeys={TAB_KEYS} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
-        ) : squads.length === 0 ? (
-          <p className="t-desc" data-testid="team-squads-empty">No squads yet.</p>
+        ) : editingSquad ? null : squads.length === 0 ? (
+          <p className="t-desc" data-testid="team-squads-empty">Create a squad to share tasks between agents.</p>
         ) : (
           <ul className="team-rows" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (
@@ -210,30 +220,25 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
                   </span>
                   {open(q.open)}
                 </>} actionsShown="always" actions={<>
-                  <BasedButton label="Assign task" ariaLabel={`Assign a task to ${q.name}`} onClick={() => setEditing({ kind: "assign", to: { squadID: q.id }, name: q.name })} />
+                  <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${q.name}`} onClick={() => assign({ squadID: q.id })} />
                   <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${q.name}`} onClick={() => setEditing({ kind: "squad", id: q.id })} />
                 </>} />
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
+        {tab === "squads" && !editingSquad && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" || tab === "memory" ? null : <section className="team-work" aria-label="Recent tasks">
+        {editingSquad || !work.length || !(composing || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
-          {work.length === 0 ? (
-            <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Assign a task to an agent or squad." testID="team-work-empty"
-              action={{ label: "Assign task", onClick: () => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" }) }} />
-          ) : (
             <ul className="team-rows" data-testid="team-work">
               {work.map((w) => (
                 <BasedListRow key={w.runID} as="li" ariaLabel={w.title} title={w.title} data={{ status: w.status }}
                   icon={<span className={`dot${w.status === "running" ? " agent" : w.status === "failed" || w.status === "needsYou" ? " error-dot" : w.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />}
                   iconTone={w.status === "failed" || w.status === "needsYou" ? "danger" : "muted"}
-                  description={`${w.who} · ${w.label}${w.result ? ` · ${w.result}` : ""}`} onDoubleClick={() => onNavigate({ name: "agent", id: w.runID })}
+                  description={`${w.who} · ${w.label}${w.result ? ` · ${w.result}` : ""}`} onClick={() => onNavigate(w.rowID ? { name: "page", id: w.rowID } : { name: "agent", id: w.runID })}
                   actions={<BasedButton label="Open" variant="ghost" ariaLabel={`Open ${w.title}`} onClick={() => onNavigate({ name: "agent", id: w.runID })} />} />
               ))}
             </ul>
-          )}
         </section>}
         {tab === "plans" || tab === "runs"
           ? null /* PlansView und RunsBoard zeigen die Tasten, die für die Auswahl gelten */
@@ -248,12 +253,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
-      {editing?.kind === "squad" && snap ? <SquadDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
       {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
       {editing?.kind === "plan" && snap ? <NewPlanDialog client={client} snap={snap} onClose={() => setEditing(undefined)} onCreated={(id) => onNavigate({ name: "team", plan: id })} /> : null}
-      {editing?.kind === "assign" && snap ? (
-        <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} ready={ui.ready} />
-      ) : null}
     </div>
   );
 }
@@ -353,7 +354,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   );
 }
 
-function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
+function SquadEditor({ client, snap, id, onClose, onCreated }: { client: StoreClient; snap: AgentSnapshot; id: string | undefined; onClose: () => void; onCreated: (id: string) => void }) {
   const cur = id ? snap.squads?.find((q) => q.id === id) : undefined;
   const everyone = useMemo(() => agentRows(snap), [snap]);
   const [name, setName] = useState(cur?.name ?? "");
@@ -364,20 +365,24 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const save = () => {
+    if (busy) return;
     if (!name.trim()) return setError("Give the squad a name.");
     setBusy(true);
     const input = { name, leaderID, memberIDs: members.filter((m) => m !== leaderID), instructions };
-    client.agents(id ? { op: "updateSquad", id, patch: input } : { op: "createSquad", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+    client.agents<{ id: string }>(id ? { op: "updateSquad", id, patch: input } : { op: "createSquad", input }).then(result => {
+      onClose();
+      if (!id) onCreated(result.id);
+    }, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   const others = everyone.filter((a) => a.id !== leaderID);
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit squad" : "New squad"} form busy={busy} width={480} testID="team-squad-dialog" onSubmit={save}
-        actions={<>
-          {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
-          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
-        </>}>
+      <section className="team-squad-form" aria-label={id ? "Edit squad" : "New squad"} data-testid="team-squad-editor"
+        onKeyDown={e => {
+          if (e.defaultPrevented || e.nativeEvent.isComposing || busy || removing) return;
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
+        }}>
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Launch" autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedPicker label="Lead" options={everyone.map((a) => ({ id: a.id, label: a.name }))} value={leaderID} onChange={setLeaderID} testID="team-squad-lead" />
         <fieldset className="team-members" data-testid="team-squad-members">
@@ -387,88 +392,17 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
               onChange={(on) => setMembers((m) => (on ? [...m.filter((x) => x !== a.id), a.id] : m.filter((x) => x !== a.id)))} />
           ))}
         </fieldset>
-        <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={3} />
-      </BasedDialog>
+        <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={2} />
+        <div className="team-assignment-options">
+          {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
+          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
+          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+        </div>
+      </section>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "squad"}?`}
         description="The agents stay, and so do the squad's finished tasks." actionLabel="Remove squad"
         onConfirm={async () => { await client.agents({ op: "deleteSquad", id: id! }); onClose(); }} />
     </>
-  );
-}
-
-// Der wartende Lauf startet von selbst: tasks/runtime.ts beobachtet neue „queued“-Läufe (ein zweiter Anstoß von hier ließe ihn doppelt laufen).
-// Elijá 13.12.2026 (Codex-Review F16/F23): eine Aufgabe an einen Agenten ist immer auch eine Aufgabe in Tasks – neu
-// angelegt oder eine bestehende gewählt. Das Ergebnis landet dort, das Projekt reist als Kennung (brain delegate.ts).
-type TaskHit = { id: string; title: string; status?: string };
-function AssignDialog({ client, snap, to, name, onClose, ready }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void; ready: boolean }) {
-  const [settings, setSettings] = useState(false);
-  const [mode, setMode] = useState<"new" | "existing">("new");
-  const [task, setTask] = useState("");
-  const [projectID, setProjectID] = useState(NONE);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<TaskHit[]>([]);
-  const [picked, setPicked] = useState<string>();
-  const listID = useId();
-  const projects = snap.projects.filter((p) => p.data.status === "active");
-  useEffect(() => {
-    if (mode !== "existing") return;
-    let alive = true;
-    const t = setTimeout(() => void client.agents<TaskHit[]>({ op: "searchTasks", q, limit: 8 }).then((r) => {
-      if (!alive) return;
-      setHits(r);
-      setPicked((cur) => (cur && r.some((h) => h.id === cur) ? cur : r[0]?.id));
-    }, () => undefined), q ? 120 : 0);
-    return () => { alive = false; clearTimeout(t); };
-  }, [client, mode, q]);
-  const send = () => {
-    if (mode === "new" && !task.trim()) return setError("Say what should be done.");
-    if (mode === "existing" && !picked) return setError("Choose a task.");
-    setBusy(true);
-    client.agents<{ status: string; message?: string }>({ op: "delegate", to, text: task, ...(mode === "existing" && picked ? { rowID: picked } : {}), ...(projectID !== NONE ? { projectID } : {}) })
-      .then((r) => { if (r.status === "rejected") { setBusy(false); setError(r.message ?? "Couldn't assign the task."); } else onClose(); }, (e: unknown) => { setBusy(false); setError(message(e)); });
-  };
-  const move = (d: 1 | -1) => {
-    const i = hits.findIndex((h) => h.id === picked);
-    const next = hits[Math.max(0, Math.min(hits.length - 1, i + d))];
-    if (next) setPicked(next.id);
-  };
-  if (settings) {
-    const back = () => setSettings(false);
-    return <BasedDialog key="model-settings" open title="Model settings" onClose={back} testID="assignment-settings"
-      actions={<BasedButton label="Back to assignment" variant="ghost" onClick={back} />}>
-      <AiSettingsSection compact />
-    </BasedDialog>;
-  }
-  return (
-    <BasedDialog open onClose={onClose} title={`Assign a task to ${name}`} form busy={busy} width={480} testID="team-assign-dialog" onSubmit={send}
-      subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members. The task and its result stay in Tasks." : "It runs in the background. The task and its result stay in Tasks."}
-      actions={<>
-        <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-        <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
-      </>}>
-      {/* Bedienung 15.12.2026: ohne Modell scheiterte die Aufgabe sofort nach dem Zuweisen – das steht jetzt vorher da */}
-      <ModelState context="assignment" ready={ready} testID="team-assign-no-model" onSetup={() => setSettings(true)} />
-      <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode} onChange={(v) => { setMode(v as "new" | "existing"); setError(undefined); }} testID="team-assign-mode" />
-      {mode === "new" ? (
-        <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder={"First line is the title.\nThen what should be done, and what a good result looks like."} {...(error ? { error } : {})} />
-      ) : (
-        <>
-          <BasedField label="Find a task" type="search" value={q} onChange={setQ} autoFocus placeholder="Open tasks by title"
-            onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); } }} {...(error ? { error } : {})} />
-          {hits.length ? (
-            <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Open tasks" data-testid="team-assign-tasks">
-              {hits.map((h) => <BasedLinkRow key={h.id} option selected={h.id === picked} label={h.title} {...(h.status ? { meta: h.status } : {})} icon={<Icon name="tasks" size={18} />} onClick={() => setPicked(h.id)} />)}
-            </div>
-          ) : <p className="t-desc">{q.trim() ? "No open task with that title." : "No open tasks yet. Switch to New task."}</p>}
-          <BasedTextArea label="Also (optional)" value={task} onChange={setTask} rows={3} placeholder="Anything the agent should know beyond the task itself" />
-        </>
-      )}
-      {projects.length ? (
-        <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-assign-project" />
-      ) : null}
-    </BasedDialog>
   );
 }
 

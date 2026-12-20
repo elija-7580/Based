@@ -54,6 +54,12 @@ describe("BSD-231 lokale Modelle im Store-Worker", () => {
     const { client, store } = setup(catalog, fetcher);
     await client.init({ device: "dev" });
 
+    const memory = (allow?: boolean) => client.request({ type: "memoryEmbeddings", ...(allow === undefined ? {} : { allow }) });
+    expect(await memory()).toEqual({ allowed: false, model: "missing" });
+    expect(await memory(true)).toEqual({ allowed: true, model: "missing" });
+    expect(await memory()).toEqual({ allowed: true, model: "missing" });
+    expect(await memory(false)).toEqual({ allowed: false, model: "missing" });
+    expect(asked).toEqual([]);
     const status = await client.localModels({ op: "status" }, []);
     expect(status.map((m) => [m.id, m.purpose, m.size, m.installed, m.downloading])).toEqual([["e5-test", "embeddings", 4000, false, false], ["whisper-test", "transcription", 3, false, false]]);
 
@@ -63,6 +69,9 @@ describe("BSD-231 lokale Modelle im Store-Worker", () => {
     const progress: { loaded: number; done?: boolean }[] = [];
     client.modelProgress.add((p) => { if (p.id === "e5-test") progress.push({ loaded: p.loaded, ...(p.done ? { done: true } : {}) }); });
     const after = await client.localModels({ op: "download", id: "e5-test" }, ["embeddings"]);
+    expect(await memory()).toEqual({ allowed: false, model: "installed" });
+    expect(await memory(true)).toEqual({ allowed: true, model: "installed" });
+    expect(await memory(false)).toEqual({ allowed: false, model: "installed" });
     expect(asked).toEqual(["https://models.example/e5-test"]);
     expect(after.find((m) => m.id === "e5-test")).toMatchObject({ installed: true, downloading: false });
     await new Promise((r) => setTimeout(r, 10));

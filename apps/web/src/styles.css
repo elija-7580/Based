@@ -480,14 +480,12 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .qf-item .grow { flex: 1; min-width: 0; }
 .qf-item .qf-key { color: var(--muted); }
 /* Art des Treffers rechts (Elijá 13.12.2026: „Art und Aktionen“), Aktionen-Liste nach → */
-.qf-item .qf-kind { flex: none; color: var(--muted); font-size: var(--type-ui-size); }
+.qf-item .qf-kind { flex: none; max-width: 32%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--type-ui-size); }
 .qf-item[data-danger] strong { color: var(--danger); }
 .qf-sep { height: 1px; margin: var(--space-1) var(--space-3); background: var(--line); }
 .qf-snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qf-none { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3); }
 .qf-none button { margin-top: var(--space-2); }
-.qf-foot { display: flex; gap: var(--space-4); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); color: var(--muted); user-select: none; }
-.qf-foot > span { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* BSD-529: die drei Animationen von Based (docs/design/elements.md, Abschnitt 5). Neue Keyframes legt niemand an;
    Pakete (Editor, native Menüs) nutzen dieselben Namen. */
 @keyframes fade-in { from { opacity: 0; } }
@@ -1086,24 +1084,37 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 /* Namen und Kurzbefehle auf dem Desktop. Die schmalere Höhe behält auch „Show sidebar“. */
 html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: var(--type-ui-size); }
 .rail[data-compact-names] .icon-btn.rail-btn.rail-named { height: calc(var(--control-lg) + var(--space-1)); padding-block: var(--space-half); }
-.qf[data-desktop] { max-height: clamp(70vh, 28rem, 78vh); }
+/* Quick Find lets the results scroll independently of the query and filters. */
+.quick-find .qf-close, .quick-find .qf-more { display: flex; flex: none; align-items: center; color: var(--muted); }
+.quick-find .qf-field input { min-width: 0; }
+.quick-find .qf-more { visibility: hidden; margin-block: calc(-1 * var(--space-1)); }
+.quick-find .qf-item:is(:hover, [aria-selected=true], :focus-within) .qf-more { visibility: visible; }
+.quick-find > [role=status] { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
+.qf[data-desktop] { --qf-row: calc(var(--control-lg) + var(--space-1)); max-height: 76vh; }
+.quick-find[data-desktop] .qf-field { padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5); flex: none; }
+.quick-find[data-desktop] .qf-list { min-height: 0; max-height: calc(6 * var(--qf-row) + var(--space-3)); overscroll-behavior: contain; }
+.quick-find[data-desktop] .qf-list:has(> .qf-head) { max-height: calc(6 * var(--qf-row) + var(--control-md) + var(--space-3)); }
+.quick-find[data-desktop] .qf-list:has(> .qf-head ~ .qf-head) { max-height: calc(5 * var(--qf-row) + 2 * var(--control-md) + var(--space-5)); }
+.quick-find[data-desktop] .qf-head { padding: var(--space-3) var(--space-5) var(--space-1); }
+.quick-find[data-desktop] .qf-list .qf-head { display: flex; align-items: center; height: var(--control-md); padding: 0 var(--space-3); }
+.quick-find[data-desktop] .qf-list .qf-head:not(:first-child) { margin-top: var(--space-2); border-top: 1px solid var(--line); }
+.quick-find[data-desktop] .qf-item strong { font-weight: inherit; }
+.quick-find[data-desktop] .qf-item .tile { color: var(--ink-2); flex: none; }
+.quick-find[data-desktop] .qf-item[aria-selected=true] { background: var(--selected); }
 .qf[data-desktop] .qf-item :is(.qf-path, .qf-snippet) { font-size: var(--type-ui-size); }
-.qf[data-desktop] .qf-item { min-height: var(--control-md); padding-block: var(--space-1); gap: var(--space-2); }
+.qf[data-desktop] .qf-item { min-height: var(--qf-row); padding-block: var(--space-2); gap: var(--space-3); border-radius: var(--radius-md); }
 .qf[data-desktop] .qf-item .tile { width: var(--space-5); height: var(--space-5); background: transparent; }
 .qf[data-desktop] .qf-item .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qf[data-desktop] .qf-item mark { color: var(--ink); }
-.qf[data-desktop] .qf-foot { flex-wrap: wrap; gap: var(--space-3); }
-.qf[data-desktop] .qf-key { flex: none; display: flex; justify-content: flex-end; min-width: var(--control-lg); }
-.qf[data-desktop] .qf-head { padding-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.qf[data-desktop] .qf-key { flex: none; display: flex; align-items: center; }
+.qf[data-desktop] .qf-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 .qf[data-desktop] .qf-none { overflow-wrap: anywhere; }
 .idea-settings, .app-rights, .app-rights section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
 .idea-settings .idea-choices, .idea-settings footer { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .idea-settings footer { justify-content: flex-end; }
 .idea-settings footer > :first-child { margin-inline-end: auto; }
 .qf[data-desktop] .qf-list { scroll-padding-block: var(--space-half); }
-.qf[data-desktop] .qf-jump { text-transform: uppercase; }
 [data-material] .qf[data-desktop] { background: var(--bg); }
-.qf[data-desktop] .qf-key { align-items: center; gap: var(--space-half); }
 .qf[data-desktop] .keycap { font-variant-emoji: text; }
 html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .qf[data-desktop] .qf-long { display: inline-flex; max-width: 100%; padding-inline-end: var(--space-half); line-height: var(--space-5); vertical-align: bottom; }

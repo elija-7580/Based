@@ -85,9 +85,10 @@ export type AssetGetResult =
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
-  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks"; /** Leere Zeilen zum Start (Standard 0, Tests). */ rows?: number }
+  | { op: "createDatabase"; libraryType?: import("@based/core").LibraryType; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks"; /** Leere Zeilen zum Start (Standard 0, Tests). */ rows?: number }
   /** Bereich „Tasks“ (11.12.2026): den Aufgaben-Tracker des Workspaces anlegen, falls es ihn noch nicht gibt; Antwort `{ blockID, trashed }`. */
   | { op: "ensureTasks" }
+  | { op: "setLibraryType"; databaseID: string; value?: import("@based/core").LibraryType | false }
   /** BSD-256: neue Seite „Meeting …“ mit einem Meeting-Block darin (⌘N → Meeting notes). */
   | { op: "createMeetingPage" }
   /**
@@ -149,6 +150,7 @@ export interface StoreInfo {
 }
 
 export interface QuickFindHit {
+  libraryType?: import("@based/core").LibraryType;
   pageID: string;
   title: string;
   /** Pfad über der Seite („Teamspace / Elternseite“). */
@@ -287,7 +289,7 @@ export type Request =
   /** Druckansicht einer Seite (Antwort: PrintDocument). */
   | { type: "printPage"; pageID: string; css?: string }
   /** Library: alle Einträge (Antwort: LibraryItem[]); gefiltert und sortiert wird im Hauptthread. */
-  | { type: "library" }
+  | { type: "library"; includeCRM?: boolean }
   /** Seitengraph, im Worker gebaut und zugeschnitten (Antwort: GraphResult). */
   | { type: "graph"; filter?: GraphFilter }
   /** Versionsverlauf einer Seite (BSD-73). */
@@ -342,8 +344,16 @@ export type Request =
   | { type: "pendingLocal"; rootID: string }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
+  /** Without allow, this only reads the session setting and local installation status. */
+  | { type: "memoryEmbeddings"; allow?: boolean }
   /** BSD-231 Teil 2c: lokale Modelle (Status, laden, abbrechen, entfernen). `consent`: eingeschaltete Zwecke. */
   | { type: "localModels"; action: LocalModelAction; consent: LocalModelPurpose[] };
+
+/** Only permits local inference for memory recall in this worker session. */
+export interface MemoryEmbeddingStatus {
+  allowed: boolean;
+  model: "installed" | "downloading" | "missing" | "unavailable";
+}
 
 export type LocalModelPurpose = "transcription" | "embeddings" | "redact";
 export type LocalModelAction = { op: "status" } | { op: "download"; id: string } | { op: "cancel"; id: string } | { op: "remove"; id: string };

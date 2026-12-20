@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { oauthRefFor, type Connection, type NewConnection } from "@based/brain";
-import { connectGoogleServices, googleServices, trustedGoogleService } from "./googleWorkspace.js";
+import { connectionFromCatalog, oauthRefFor, type Connection, type NewConnection } from "@based/brain";
+import { connectGoogleServices, googleServices, googleToolStatus, trustedGoogleService } from "./googleWorkspace.js";
 
 function setup() {
   const store = new Map<string, string>();
@@ -63,4 +63,35 @@ it("rejects custom connectors before registering or signing in", async () => {
   await expect(connectGoogleServices(rt, ["google-drive", "custom"], login, vault)).rejects.toThrow();
   expect(rt.add).not.toHaveBeenCalled();
   expect(login).not.toHaveBeenCalled();
+});
+
+it("explains which Google permission was omitted and never attaches a partial grant", async () => {
+  const { rt, vault, store } = setup();
+  const login = async (c: Connection) => {
+    await vault.setSecret(oauthRefFor(c.id), JSON.stringify({
+      tokens: { access_token: "test", scope: "https://www.googleapis.com/auth/gmail.readonly" },
+    }));
+  };
+  await expect(connectGoogleServices(rt, ["google-gmail"], login, vault))
+    .rejects.toThrow("Gmail (compose and send mail)");
+  expect(store.size).toBe(0);
+  expect(rt.remove).toHaveBeenCalledOnce();
+});
+
+it("distinguishes tools already configured on this device from missing services and agent access", async () => {
+  const { rt } = setup();
+  const connections = await Promise.all(googleServices.slice(0, 4).map(g => rt.add(connectionFromCatalog(g))));
+  const [drive, docs, sheets, slides] = connections as [Connection, Connection, Connection, Connection];
+  docs.data.exposeToAgents = true;
+  sheets.data.enabled = false;
+  const status = googleToolStatus({ connections, status: {
+    [drive.id]: { status: "ready", tools: 2 },
+    [docs.id]: { status: "ready", tools: 2 },
+    [slides.id]: { status: "failed", signIn: true, tools: 0 },
+  } });
+  expect(status.get("google-drive")).toBe("Chat only");
+  expect(status.get("google-docs")).toBe("Agent sharing on");
+  expect(status.get("google-sheets")).toBe("Paused");
+  expect(status.get("google-slides")).toBe("Sign in again");
+  expect(status.has("google-calendar")).toBe(false);
 });

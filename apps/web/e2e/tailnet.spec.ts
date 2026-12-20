@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -105,7 +105,15 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   }
 });
 
-test("Workspace menu opens device pairing and returns to the same place", async ({ page }) => {
+async function openPairing(page: Page) {
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("Pair a device");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/#prefs-pair$/);
+}
+
+test("Device pairing belongs to Settings and returns to the same place", async ({ page }) => {
   await page.goto("/#prefs-sync");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
   await page.evaluate(({ url, token }) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({
@@ -115,15 +123,9 @@ test("Workspace menu opens device pairing and returns to the same place", async 
   const menu = page.getByRole("button", { name: /^Workspace menu/ });
   await expect(menu).toBeVisible();
   await menu.press("Enter");
-  const addDevice = page.getByRole("menuitem", { name: "Add a device" });
-  await expect(addDevice).toBeVisible();
-  // The dropdown transfers keyboard focus on its first animation frame.
-  // Enter before that frame would toggle the trigger a second time.
-  await expect(addDevice).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(addDevice).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#prefs-pair$/);
+  await expect(page.getByRole("menuitem", { name: "Home & pages" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Add a device" })).toHaveCount(0);
+  await openPairing(page);
   const pair = page.getByRole("button", { name: "Pair…" });
   await expect(pair).toBeFocused();
   await expect(pair).toBeInViewport({ ratio: 1 });
@@ -132,7 +134,7 @@ test("Workspace menu opens device pairing and returns to the same place", async 
   await expect(page).toHaveURL(/#library$/);
   await expect(menu).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Add a device" }).click();
+  await openPairing(page);
   await expect(pair).toBeFocused();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL(/#library$/);
@@ -162,7 +164,7 @@ for (const width of [390, 430]) {
       }), { url: serverURL, token: TOKEN });
       await page.goto("/#library");
       await page.getByRole("button", { name: /^Workspace menu/ }).click();
-      await page.getByRole("menuitem", { name: "Add a device" }).click();
+      await openPairing(page);
       const start = page.getByRole("button", { name: "Pair…" });
       await expect(start).toBeFocused();
       await page.keyboard.press("Enter");

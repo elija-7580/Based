@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // „Assign task“ legt immer eine Aufgabe an (Elijá 13.12.2026, Codex-Review F16/F23).
-import { createPage, addRow, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
+import { createBoardPage, createDatabase, createPage, addRow, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { createContact } from "../src/crm/customers.js";
 import { domain, AgentStore, delegateTask, fromMs, splitTaskText } from "../src/index.js";
@@ -63,11 +63,14 @@ describe("delegateTask", () => {
 it("links the explicit source, task and run in one transaction or rolls back the whole delegation", () => {
   const { store, agents } = open();
   const page = createPage(store, { title: "Private context" });
+  const board = createBoardPage(store, { title: "Private board" });
+  const database = createDatabase(store, { parent: "w", title: "Private database" }).blockID;
+  const inline = createDatabase(store, { parent: "b:" + page, inline: true, title: "Inline database" }).blockID;
   const person = createContact(store, { name: "Private person" }).id;
   const agentID = agents.createAgent({ name: "Author" }).id;
   const commits: unknown[] = [];
   store.observe(c => commits.push(c));
-  for (const source of [{ type: "person", id: person }, { type: "page", id: page }] as const) {
+  for (const source of [{ type: "person", id: person }, { type: "page", id: page }, { type: "page", id: board }, { type: "page", id: database }, { type: "page", id: inline }] as const) {
     const before = store.blocks.size;
     expect(delegateTask(store, agents, { source, to: { agentID: "missing" }, text: "Check" }).status).toBe("rejected");
     expect(store.blocks.size).toBe(before);
@@ -78,5 +81,6 @@ it("links the explicit source, task and run in one transaction or rolls back the
     expect(commits).toHaveLength(1);
     expect(new Set(domain.objectLinks(store).filter(l => l.data.a.id === source.id).map(l => l.data.b.id))).toEqual(new Set([r.rowID, r.run.id]));
     expect(r.run.data.instructions).not.toContain("Private");
+    if (source.type === "page") expect(r.run.data.instructions).toContain("based://page/" + source.id);
   }
 });
