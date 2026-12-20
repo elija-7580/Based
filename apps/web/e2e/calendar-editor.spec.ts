@@ -110,7 +110,20 @@ test("Calendar navigates the full agenda, including overflow items and links in 
   await expect(screen.locator(".cal-month")).toBeVisible();
   await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
   for (let i = 0; i < 4; i++) await page.keyboard.press("j");
-  await expect(screen.locator(".cal-month [data-selected]")).toContainText("Call with Nora");
+  const selected = screen.locator(".cal-month [data-selected]");
+  await expect(selected).toContainText("Call with Nora");
+  await page.keyboard.press("j");
+  await expect(selected).toContainText("Flight");
+  // Key repeats arriving before a paint must each advance the selection.
+  const repeat = (key: "j" | "k") => screen.locator(".cal-body").evaluate((el, key) => {
+    for (let i = 0; i < 4; i++) el.dispatchEvent(new KeyboardEvent("keydown", { key, repeat: true, bubbles: true, cancelable: true }));
+  }, key);
+  await repeat("k");
+  await expect(selected).toContainText("Standup");
+  await repeat("j");
+  await expect(selected).toContainText("Flight");
+  await page.keyboard.press("k");
+  await expect(selected).toContainText("Call with Nora");
   await page.keyboard.press("d");
   await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
   await page.keyboard.press("ArrowRight");

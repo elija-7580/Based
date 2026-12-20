@@ -630,7 +630,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
               <div className="home-cardslot">
                 {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
               </div>
-              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate} />
+              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
+                hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
+                  .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />

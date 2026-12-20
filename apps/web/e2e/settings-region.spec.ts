@@ -56,18 +56,23 @@ test("Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt 
   await ready(page);
   await page.goto("/#prefs-workspace");
   // Feedback 20. 11.: das Icon ist ein Knopf neben dem Namen, die Auswahl öffnet sich im Popover
-  await page.getByRole("button", { name: "Add a workspace icon" }).click();
+  const section = page.getByTestId("settings-section-workspace");
+  const add = section.getByRole("button", { name: "Add a workspace icon", exact: true });
+  const badge = section.getByRole("button", { name: "Workspace icon 🚀, change", exact: true });
+  await add.click();
   const icons = page.getByTestId("workspace-icon");
   await icons.getByRole("button", { name: "Icon 🚀" }).click();
   await expect(icons.getByRole("button", { name: "Icon 🚀" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("workspace-icon-badge")).toHaveText("🚀");
+  await expect(badge).toHaveText("🚀");
   if (browserName === "chromium") {
-    await page.waitForTimeout(500);
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await expect(page.getByTestId("workspace-icon-badge")).toHaveText("🚀");
+    await expect(badge).toHaveText("🚀");
   }
-  if (!(await page.getByTestId("workspace-icon").isVisible())) await page.getByRole("button", { name: "Workspace icon 🚀, change" }).click();
-  await page.getByTestId("workspace-icon").getByRole("button", { name: "No icon" }).click();
-  await expect(page.getByTestId("workspace-icon-badge")).toHaveCount(0);
+  if (!(await icons.isVisible())) await badge.click();
+  const none = icons.getByRole("button", { name: "No icon" });
+  await none.click();
+  await expect(none).toHaveAttribute("aria-pressed", "true");
+  await expect(badge).toHaveCount(0);
+  await expect(add).toHaveText("Add icon");
 });

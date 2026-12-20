@@ -124,7 +124,11 @@ input::placeholder { color: var(--muted); }
   background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); overflow: auto;
 }
 [data-sidebar="rail"] .titlebar-drag-sidebar { width: var(--rail-width); }
-[data-shell="desktop"][data-sidebar="rail"] .tabbar { padding-left: var(--space-8); }
+/* Der ganze Scrollbereich beginnt rechts der Mac-Ampel. Ein Innenabstand würde
+   beim horizontalen Rollen mit den Tabs unter die Fensterknöpfe wandern. */
+[data-shell="desktop"][data-sidebar="rail"] .main > .tabbar {
+  margin-left: calc(2 * var(--space-7) - var(--rail-width));
+}
 /* Mac-Test 12.12.2026: Nur die Icon-Leiste ist schmaler als die Ampel (Schließen/Ausblenden/Vergrößern). Ohne Tabs
    lag die Ampel deshalb über der linken oberen Ecke der Seite. Wie bei ausgeblendeter Leiste bekommt die Seite eine
    eigene Zeile darüber, die zugleich Zugfläche fürs Fenster ist. */

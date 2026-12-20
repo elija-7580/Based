@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { useEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarViewPref, calendarExtraZone, calendarRolling, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
@@ -143,13 +143,17 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const paneActive=useContext(ActivePane);
   const body = useRef<HTMLDivElement>(null);
   const stepEvent = (direction: 1 | -1) => {
-    const event = adjacentEvent(visible, sel, direction);
-    if (!event) return;
-    setSel(eventKey(event));
+    if (!visible.length) return;
+    // A held key may advance several times before React commits the next frame.
+    setSel(previous => {
+      const event = adjacentEvent(visible, previous, direction);
+      return event ? eventKey(event) : previous;
+    });
     // A focused button must not intercept Enter after the selection has moved.
     body.current?.focus({ preventScroll: true });
   };
-  useEffect(()=>{
+  // Bind the new range before it is painted so the first key sees the displayed events.
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if(e.isComposing || e.defaultPrevented || dialog || panel || e.metaKey || e.ctrlKey || e.altKey) return;

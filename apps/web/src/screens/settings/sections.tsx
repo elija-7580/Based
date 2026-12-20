@@ -309,7 +309,7 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         <Row label="Name and icon" hint={workspaceNameHint()}>
           <HStack gap={2} vAlign="center" className="workspace-identity">
             <BasedPopover label="Workspace icon" width={264} align="end"
-              trigger={<BasedButton {...(icon ? { testID: "workspace-icon-badge" } : {})} label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
+              trigger={<BasedButton label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
               <HStack gap={1} wrap="wrap" role="group" aria-label="Workspace icon" data-testid="workspace-icon">
                 <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => void client.command({ op: "setWorkspaceIcon" })}>–</ToggleButton>
                 {TEAMSPACE_ICONS.map((e) => (

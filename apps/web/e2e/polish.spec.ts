@@ -133,7 +133,12 @@ test("Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Ico
   await page.getByTestId("sidebar-show").click();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ modifiers: ["ControlOrMeta"] });
   await page.keyboard.press("ControlOrMeta+Backslash");
-  const tab = (await page.getByRole("tab").first().boundingBox())!;
+  await expect(page.locator("html")).toHaveAttribute("data-shell", "desktop");
+  await expect(page.locator("html")).toHaveAttribute("data-sidebar", "rail");
+  const strip = page.getByRole("tablist", { name: "Tabs" });
+  // Die scrollbare Fläche selbst muss die Ampel auch bei vielen Tabs freihalten.
+  expect((await strip.boundingBox())!.x).toBeGreaterThanOrEqual(80);
+  const tab = (await strip.getByRole("tab").first().boundingBox())!;
   expect(tab.x).toBeGreaterThanOrEqual(80);
 });
 

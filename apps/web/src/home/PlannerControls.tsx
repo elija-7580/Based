@@ -10,9 +10,9 @@ import { modelText } from "../chat/modelChoices.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 
-export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, ready, onError, onSaving }: {
+export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, hideNotice, ready, onError, onSaving }: {
   client: StoreClient; snap: AgentSnapshot | undefined; projectID: string; setProject: (id: string) => void; hideProject?: boolean;
-  ready: boolean; setup?: ModelSetup | undefined; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
+  ready: boolean; setup?: ModelSetup | undefined; hideNotice?: boolean; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
 }) {
   const config = aiConfig();
   useSyncExternalStore(config.subscribe, config.getState);
@@ -42,7 +42,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
       setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}
       fixed={{ value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Task default" : "No model",
         api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}
-    {setup && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
+    {setup && !hideNotice && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;
 }
