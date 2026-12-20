@@ -43,7 +43,7 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const patch = (p: Record<string, unknown>) => page.evaluate((x) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(x), p);
   const open = async () => {
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
+    if (!(await page.getByRole("navigation", { name: "Settings pages" }).isVisible())) await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
     await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
   };
   await open();

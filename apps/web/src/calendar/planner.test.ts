@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -50,4 +50,13 @@ it("searches across meeting details and guests",()=>{
   expect(matchesEvent(review,"nora Meet.GOOGLE")).toBe(true);
   expect(matchesEvent(review,"talk example.org")).toBe(true);
   expect(matchesEvent(review,"nora finance")).toBe(false);
+});
+
+it("opens on the day's appointments at night and retains an ongoing night call", () => {
+  const midnight = atMinutes(d, 5);
+  const meetings = [event(540, 600), event(780, 850)];
+  expect(firstVisibleMinute(midnight, true, meetings, 480)).toBe(465);
+  expect(firstVisibleMinute(midnight, true, [...meetings, event(-15, 15)], 480)).toBe(0);
+  expect(firstVisibleMinute(midnight, true, [{ ...event(0, 1440), allDay: true }], 480)).toBe(420);
+  expect(firstVisibleMinute(atMinutes(d, 1380), true, meetings, 180)).toBe(735);
 });

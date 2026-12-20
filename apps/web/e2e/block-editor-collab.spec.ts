@@ -52,7 +52,7 @@ async function connect(page: Page, serverURL: string) {
   await live.click();
   await expect(live).toBeChecked();
   // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
-  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
 }
 
 const pulled = async (serverURL: string, text: string) => {

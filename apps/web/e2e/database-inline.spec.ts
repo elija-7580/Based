@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
@@ -15,7 +16,7 @@ async function ready(page: Page) {
 /** Seite mit Text, Inline-Datenbank (40 Zeilen) und Text danach. */
 async function setup(page: Page) {
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("Notes before the table.");

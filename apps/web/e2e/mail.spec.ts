@@ -170,7 +170,7 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await back(page);
   await expect(page).toHaveURL(/#mail$/);
   await expect(row(page, "Quarterly numbers are in")).toBeVisible();
-  expect(await rows(page).count()).toBe(before);
+  await expect(rows(page)).toHaveCount(before);
   expect((await calls(page, "move")).map((a) => a[1])).toEqual(["archive", "inbox"]);
   expect(errors).toEqual([]);
 });

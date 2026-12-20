@@ -54,7 +54,7 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await open(page);
   await search(page).fill("spell");
   await expect(results(page).first()).toContainText("Spell-check");
-  await expect(results(page).first()).toContainText("Pages · New pages");
+  await expect(results(page).first()).toContainText("Home & pages · New pages");
   // die Seitenliste weicht den Treffern, der Inhalt rechts bleibt stehen
   await expect(nav(page).getByRole("button", { name: "Sync & server" })).toHaveCount(0);
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
@@ -102,7 +102,7 @@ test("⌘K findet keine Einstellungen", async ({ page }) => {
   await expect(quick).toBeVisible();
   await quick.fill("Spell-check");
   await page.waitForTimeout(400);
-  await expect(page.getByRole("dialog").getByText("Pages · New pages")).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByText("Home & pages · New pages")).toHaveCount(0);
 });
 
 test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal", async ({ page }) => {

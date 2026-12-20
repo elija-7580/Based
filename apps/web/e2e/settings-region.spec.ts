@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // BSD-205: Einstellungen – Wochenbeginn (Language & region) wirkt im Kalender; Workspace-Name änderbar.
@@ -11,7 +12,7 @@ async function ready(page: Page) {
 test("Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen", async ({ page, browserName }) => {
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   await db.getByRole("button", { name: "Add property" }).click();

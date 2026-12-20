@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test } from "@playwright/test";
 import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
@@ -9,7 +10,7 @@ test("Inline-Tabelle: leere Titel bleiben leer, Zelleneditor ist ein BasedField,
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
@@ -52,7 +53,7 @@ test("Textzelle bearbeiten zeigt genau einen Rahmen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
@@ -82,7 +83,7 @@ test("Lostippen in einer Zelle verliert keine Zeichen, während der Editor öffn
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");

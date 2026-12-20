@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +35,7 @@ async function run(page: Page) {
   await page.goto("/");
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   await db.getByRole("button", { name: "Add property" }).click();
@@ -91,7 +92,7 @@ test("neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übe
     await ready(page);
     expect(await status(page)).toBe(true);
     await page.getByRole("button", { name: "Home" }).click();
-    await page.getByRole("button", { name: "New database" }).click();
+    await createFromMenu(page, "New database");
     const db = page.locator(".shell-database.full");
     await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
     await db.getByRole("button", { name: "Add property" }).click();

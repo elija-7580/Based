@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { seedRows } from "./editor-helpers.js";
 
@@ -12,7 +13,7 @@ async function ready(page: Page) {
 test("Zeilen wählen, Bereich mit ⇧, alle; Duplizieren, Löschen, in Tabs öffnen", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   await seedRows(page);

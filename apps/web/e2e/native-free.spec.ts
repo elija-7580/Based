@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -273,7 +274,7 @@ for (const theme of ["light", "dark"] as const) test(`Rechtsklick auf falsch ges
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("Ein Beispeil hier");

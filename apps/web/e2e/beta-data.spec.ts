@@ -94,7 +94,10 @@ async function importFile(page: Page, name: string, buffer: Buffer): Promise<str
   const text = (await summary.textContent()) ?? "";
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
+  // Import may already have opened the imported page. Only exit Settings if still there.
+  const settings = page.getByRole("navigation", { name: "Settings pages" });
+  if (await settings.isVisible()) await settings.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
   return text;
 }
 

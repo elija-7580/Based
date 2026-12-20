@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { seedRows } from "./editor-helpers.js";
 
@@ -78,7 +79,7 @@ test("Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile 
 test("Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   const grid = db.getByRole("grid");
   const title = (r: number) => db.locator(".dbui-vrow[data-row-id] .dbui-cell.title").nth(r);

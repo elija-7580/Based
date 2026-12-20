@@ -120,3 +120,21 @@ export function adjacentEvent(events: readonly CalendarEvent[], selected: string
   if (index < 0) return direction === 1 ? events[0] : events.at(-1);
   return events[Math.max(0, Math.min(events.length - 1, index + direction))];
 }
+
+/** Open on useful hours after midnight. Keep late calls and overnight shifts visible. */
+export function firstVisibleMinute(now: number, todayVisible: boolean, events: readonly CalendarEvent[], visibleMinutes: number) {
+  const minute = minutes(now);
+  const today = startOfDay(now);
+  const timed = events.filter(e => !e.allDay && e.endMs > e.startMs);
+  const todays = todayVisible ? timed.filter(e => e.startMs < nextDay(today) && e.endMs > today) : [];
+  if (todayVisible && ((minute >= 420 && minute < 1200) || todays.some(e => e.startMs <= now && now < e.endMs))) {
+    return Math.max(0, minute - visibleMinutes * 0.43);
+  }
+  const candidates = todays.length ? todays : timed;
+  if (!candidates.length) return 420;
+  const closest = candidates.reduce((best, e) => {
+    if (!todayVisible) return minutes(e.startMs) < minutes(best.startMs) ? e : best;
+    return Math.abs(e.startMs - now) < Math.abs(best.startMs - now) ? e : best;
+  });
+  return Math.max(0, minutes(closest.startMs) - Math.min(75, visibleMinutes / 4));
+}

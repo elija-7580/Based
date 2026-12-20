@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -13,7 +14,7 @@ test("Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich al
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await page.getByLabel("Page title").fill("Second Brain");
   await expectEditable(page);
   await focusEditorEnd(page);

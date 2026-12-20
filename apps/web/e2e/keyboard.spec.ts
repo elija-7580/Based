@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { editorFields, expectEditable, seedRows } from "./editor-helpers.js";
 
@@ -27,7 +28,7 @@ test("F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite", { tag: "@smoke" }, asyn
 test("Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen", async ({ page }) => {
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   await expect(page.locator(".shell-database.full")).toBeVisible();
   await seedRows(page);
   const grid = page.locator(".shell-database.full [role=grid]");

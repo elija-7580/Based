@@ -98,7 +98,7 @@ async function connect(page: Page, opts: { dark?: boolean } = {}) {
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
-  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
 }
 
 test("Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist", async ({ browser, baseURL }) => {

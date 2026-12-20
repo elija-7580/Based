@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -36,7 +37,7 @@ for (const theme of ["light", "dark"] as const) test(`Ein Menü: alle Menü-Fami
   const want = await tokens(page);
   const looks: Record<string, Look> = {};
 
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/");

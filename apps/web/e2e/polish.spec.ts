@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, focusEditorEnd } from "./editor-helpers.js";
 
@@ -41,7 +42,7 @@ test("Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus", async ({ page 
 test("Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await focusEditorEnd(page);
   await page.keyboard.type("/");
   const item = page.getByTestId("slash-menu").getByRole("option").nth(4);
@@ -139,7 +140,7 @@ test("Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Ico
 test("Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await focusEditorEnd(page);
   // Die Gliederung hängt sich ein, solange die Seite noch nicht scrollt – genau der Fall, in dem sie früher stehen blieb.
   for (const h of ["One", "Two", "Three", "Four"]) {
@@ -1009,7 +1010,7 @@ test("Neue Datenbank: leer, „0 pages“, Knopf „New“", async ({ page }) =>
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByLabel("Pages in view")).toHaveText("0");
   await expect(db.locator(".dbui-new-row").first()).toBeVisible();

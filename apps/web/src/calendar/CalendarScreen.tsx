@@ -250,7 +250,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid {...{day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>

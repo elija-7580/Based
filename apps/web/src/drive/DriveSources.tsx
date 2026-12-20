@@ -5,7 +5,7 @@ import { BasedButton, BasedDialog, BasedLinkRow, BasedMenu } from "@based/ui/ast
 import type { AgentSnapshot } from "@based/brain";
 import { computerRoots, type ComputerRoot } from "./computer.js";
 import { isTauri } from "../desktop.js";
-import { Icon } from "../icons.js";
+import { DriveSourceIcon, Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
@@ -15,16 +15,6 @@ import { driveReview } from "../team/routines.js";
 
 const Routine = lazy(() => import("../team/RoutineDialog.js").then(m => ({ default: m.RoutineDialog })));
 type Panel = "icloud" | "google" | "automate";
-
-function SourceIcon({ google }: { google: boolean }) {
-  return google ? <svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32">
-    <path fill="var(--drive-green)" d="M11 3h10L10 23H0z"/>
-    <path fill="var(--drive-yellow)" d="M11 3h10l11 20H22z"/>
-    <path fill="var(--drive-blue)" d="M5 29l5-9h20l2 3-4 6z"/>
-  </svg> : <svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32" fill="var(--drive-blue)">
-    <path d="M8 26a7 7 0 0 1-2-13.7 10 10 0 0 1 19.6-.4A7.1 7.1 0 0 1 25 26Z"/>
-  </svg>;
-}
 
 /** Show actual account state separately from the permissions for each agent. */
 export function DriveSources({ client, navigate, google }: {
@@ -83,10 +73,10 @@ export function DriveSources({ client, navigate, google }: {
       ]}/>
     </div>
     <div className="drive-source-grid">
-      <BasedLinkRow label="iCloud Drive" snippet={cloud.length ? count(cloud.length) : "Choose folders on your Mac"} icon={<SourceIcon google={false}/>}
+      <BasedLinkRow label="iCloud Drive" snippet={cloud.length ? count(cloud.length) : "Choose folders on your Mac"} icon={<DriveSourceIcon google={false}/>}
         meta={cloud.length ? "Manage" : "Set up"} onClick={()=>show("icloud")} testID="source-icloud"/>
       <BasedLinkRow label="Google Drive" snippet={desktopGoogle.length && !connected ? count(desktopGoogle.length) : status}
-        icon={<SourceIcon google/>} meta={account || desktopGoogle.length ? "Manage" : "Set up"} onClick={()=>show("google")} testID="source-google"/>
+        icon={<DriveSourceIcon google/>} meta={account || desktopGoogle.length ? "Manage" : "Set up"} onClick={()=>show("google")} testID="source-google"/>
     </div>
     {panel && <BasedDialog open title={panel==="automate" ? "Review changed files" : googleTab ? "Google Drive" : "iCloud Drive"}
       onClose={()=>show(undefined)} actions={<>

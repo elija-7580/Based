@@ -1,5 +1,7 @@
 # Based Next · Prüfung der Arbeitsoberfläche
 
+**Früherer Durchlauf.** Den aktuellen Einstieg, die Verbindungswege und die technischen Grenzen beschreibt [Based im Alltag](workspace-operations.md).
+
 **Stand der Umsetzung** · Die Änderungen liegen im Based-Projekt und im gebauten Webclient vor. Eine signierte Desktop-Version, ein Server-Rollout und ein Update bestehender Geräte stehen aus.
 
 **Einstieg** · Für die Ansicht mit Hauptagent unter Settings → Agents & AI die Option AI features einschalten und Home öffnen. Die Auswahl und Einrichtung eines Modells ist getrennt von der Freigabe von Konten. Die Aufnahmen zeigen Testdaten. Es wurden keine privaten Postfächer benutzt und keine Nachrichten verschickt.

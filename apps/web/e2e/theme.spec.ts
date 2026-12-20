@@ -171,7 +171,7 @@ for (const style of ["default", "bold"] as const) {
     await page.goto("/#prefs-kit");
     await expect(page.getByTestId("astryx-kit")).toBeVisible();
     // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
-    await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
     await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
     await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
     if (style === "bold") {

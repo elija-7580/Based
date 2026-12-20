@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -225,10 +226,10 @@ for (const theme of ["light", "dark"] as const) {
     await look("Seitenleiste: Nav-Eintrag", nav.getByRole("button", { name: "Search" }).first(), ["rest", "hover", "pressed", "focus"]);
     await look("Seitenleiste: Nav-Eintrag aktiv", nav.getByRole("button", { name: "Home" }).first(), ["rest", "hover"]);
     await look("Seitenleiste: Baumzeile", nav.locator(".tree-row[role=treeitem]").first(), ["rest", "hover", "focus"]);
-    await look("Home: Knopf", page.getByRole("button", { name: "New page" }).first(), ["rest", "hover", "pressed", "focus"]);
+    await look("Home: Knopf", page.getByTestId("rail-create"), ["rest", "hover", "pressed", "focus"]);
 
     // Slash-Menü: ausgewählte Zeile und überfahrene Zeile (11.11.: Überfahren war Bibliotheks-Blau)
-    await page.getByRole("button", { name: "New page" }).first().click();
+    await createFromMenu(page, "New page");
     await expectEditable(page);
     await focusEditorEnd(page);
     await page.keyboard.type("/");
@@ -602,7 +603,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
       for (const [k, c] of Object.entries(await colorsOf(loc))) if (!transparent(c) && !isToken(c, allowed)) found.push(`${name} ${k}: ${c}`);
     };
 
-    await page.getByRole("button", { name: "New page" }).first().click();
+    await createFromMenu(page, "New page");
     await expectEditable(page);
     await focusEditorEnd(page);
     await page.keyboard.type("/");

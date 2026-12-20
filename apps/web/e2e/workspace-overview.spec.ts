@@ -98,3 +98,28 @@ test("The overview header fits a small laptop without a separate menu row", asyn
   await page.getByRole("button", { name: "Briefing", exact: true }).click();
   await expect(page.getByTestId("paper-brief")).toBeVisible();
 });
+
+test("Memory matching is opt-in and an unavailable model keeps text search usable", async ({ page, context }) => {
+  const requests: string[] = [];
+  await context.route("https://huggingface.co/**", route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/#team");
+  await page.getByTestId("team-tab-memory").click();
+  const settings = page.getByRole("group", { name: "Local memory matching" });
+  const download = settings.getByRole("button", { name: /Download model/ });
+  await expect(settings).toContainText("Off.");
+  await expect(download).toBeHidden();
+  await settings.getByRole("button", { name: "Allow this session" }).click();
+  await expect(download).toBeVisible();
+  expect(requests).toEqual([]);
+  await download.click();
+  await expect(settings.getByRole("alert")).toContainText("Download failed");
+  expect(requests.length).toBeGreaterThan(0);
+  await settings.getByRole("button", { name: "Revoke" }).click();
+  await expect(settings.getByRole("alert")).toBeHidden();
+  await expect(settings).toContainText("Off.");
+  await expect(download).toBeHidden();
+  await expect(page.getByRole("searchbox", { name: "Search memories" })).toBeEnabled();
+});

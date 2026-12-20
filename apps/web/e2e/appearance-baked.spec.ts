@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor } from "./editor-helpers.js";
 
@@ -15,7 +16,7 @@ test("HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück"
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await page.getByLabel("Page title").fill("Fonts");
   await page.keyboard.press("Enter");
   await page.keyboard.type("```");

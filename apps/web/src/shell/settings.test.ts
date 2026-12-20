@@ -134,7 +134,7 @@ describe("Einstellungen: Suche", () => {
   const find = (q: string, opts = {}) => searchSettings(q, SETTINGS_PAGES, reg(), opts);
   it("findet einzelne Einstellungen über ihr Stichwort und nennt, wo sie liegen", () => {
     expect(find("dark")[0]).toEqual({ page: "appearance", section: "appearance", label: "Dark mode", where: "Appearance" });
-    expect(find("spell")[0]).toEqual({ page: "editor", section: "writing", label: "Spell-check", where: "Pages · New pages" });
+    expect(find("spell")[0]).toEqual({ page: "editor", section: "writing", label: "Spell-check", where: "Home & pages · New pages" });
     expect(find("token")[0]!.page).toBe("sync");
   });
   it("findet Seiten am Titel, auch ohne Abschnitte", () => {

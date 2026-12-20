@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -54,7 +55,7 @@ test("Anklickbares ist mindestens 14 px groß (Kernflächen)", async ({ page }) 
   const found: string[] = [];
   found.push(...await small(page, "Home"));
   // Seite mit Text und Inline-Datenbank
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("Hello");

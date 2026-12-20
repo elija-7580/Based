@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test } from "@playwright/test";
 import { expectEditable } from "./editor-helpers.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -26,7 +27,7 @@ test("Editor und Datenbank in der Shell, nach dem Neuladen noch da", { tag: "@sm
 
     // Datenbank anlegen (Home → New database): Tabelle mit Spalten Name und Tags.
     await page.getByRole("button", { name: "Home" }).click();
-    await page.getByRole("button", { name: "New database" }).click();
+    await createFromMenu(page, "New database");
     await expect(page.getByLabel("Page title")).toHaveValue("Untitled database");
     await expect(page.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
     await expect(page.getByRole("treeitem", { name: "Untitled database" })).toBeVisible();

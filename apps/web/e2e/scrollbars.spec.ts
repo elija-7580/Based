@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -24,7 +25,7 @@ const gutter = (page: Page, style = "") =>
 
 async function openLongPageWithInlineDatabase(page: Page) {
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   for (let i = 0; i < 40; i++) await page.keyboard.press("Enter");
@@ -93,7 +94,7 @@ test("Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfot
 // Balkenspalte macht den Inhalt nicht breiter als das Menü, es gibt keinen waagrechten Balken.
 test("Rollbalken: Menü „New property“ rollt nicht waagrecht", async ({ page }) => {
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   await page.getByRole("button", { name: /add property|new property/i }).first().click();

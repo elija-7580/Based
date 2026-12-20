@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Elija 17.11.: die ganze App per Tastatur – Pfeiltasten zwischen Bedienelementen, Seitenleiste als Liste, Übersicht
@@ -128,9 +129,9 @@ test("Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück",
   await ready(page, "#settings");
   await page.getByRole("button", { name: "Appearance", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
-  expect(await focused(page)).toBe("Pages");
+  expect(await focused(page)).toBe("Home & pages");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Pages" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home & pages" })).toBeVisible();
   const navRight = await page.evaluate(() => document.activeElement!.getBoundingClientRect().right);
   await page.keyboard.press("ArrowRight");
   const inContent = await page.evaluate(() => document.activeElement!.getBoundingClientRect().left);
@@ -188,7 +189,7 @@ test("⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blö
   await expect(page.getByTestId("shortcut-hud")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const grid = page.locator(".shell-database.full").getByRole("grid");
   await grid.focus();
   await page.keyboard.press("ArrowDown");

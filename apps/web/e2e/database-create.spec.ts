@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
@@ -11,7 +12,7 @@ async function ready(page: Page) {
 
 async function newDatabase(page: Page) {
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   await seedRows(page);
@@ -25,7 +26,7 @@ test("„/Linked view of database“ zeigt eine Datenbank einer anderen Seite un
   const dbTab = page.url();
 
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/linked");

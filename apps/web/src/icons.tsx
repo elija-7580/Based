@@ -120,3 +120,13 @@ export function iconElement(name: string, size = 18): SVGSVGElement | undefined 
   svg.appendChild(path);
   return svg;
 }
+
+export function DriveSourceIcon({ google }: { google: boolean }) {
+  return google ? <svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32">
+    <path fill="var(--drive-green)" d="M11 3h10L10 23H0z"/>
+    <path fill="var(--drive-yellow)" d="M11 3h10l11 20H22z"/>
+    <path fill="var(--drive-blue)" d="M5 29l5-9h20l2 3-4 6z"/>
+  </svg> : <svg aria-hidden="true" width="26" height="26" viewBox="0 0 32 32" fill="var(--drive-blue)">
+    <path d="M8 26a7 7 0 0 1-2-13.7 10 10 0 0 1 19.6-.4A7.1 7.1 0 0 1 25 26Z"/>
+  </svg>;
+}

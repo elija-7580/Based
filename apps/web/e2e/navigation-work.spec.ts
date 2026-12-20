@@ -10,7 +10,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
-  const labels = page.locator(".rail-label");
+  await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
+  await page.reload();
+  const labels = page.getByTestId("rail").locator('[data-nav-id]:not([data-nav-id="search"]) .rail-label');
   await expect(page.getByTestId("sync-card")).toHaveAttribute("aria-label", /Stored/);
   for (const toggle of [false, true]) {
     if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
@@ -196,7 +198,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
 
 test("Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
-  const trash = page.getByTestId("rail").getByRole("button", { name: /^Trash/ });
+  const trash = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: /^Trash/ });
   await trash.focus();
   await trash.press("Shift+F10");
   const menu = page.getByTestId("nav-menu");
@@ -208,7 +210,7 @@ test("Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den
   await trash.press("Shift+F10");
   await menu.getByRole("menuitem", { name: "Pin to top" }).click();
   await page.keyboard.press("ControlOrMeta+Backslash");
-  await expect(page.locator(".rail-label")).toHaveCount(8);
+  await expect(page.getByTestId("rail").locator(':scope > [data-nav-id="trash"]')).toBeVisible();
 });
 
 test("Lange Seitennamen behalten ihre Endung", async ({ page }) => {

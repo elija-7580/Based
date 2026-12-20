@@ -3,7 +3,7 @@
 //
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { toMs, type AgentSnapshot } from "@based/brain";
+import { localModels, toMs, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import { BrainClient } from "../brain/client.js";
@@ -14,10 +14,15 @@ import type { StoreClient } from "../worker/client.js";
 import { matchesMemory, memoryGroups, origins, type Entry } from "./memory.js";
 
 import { objectAttr, routeOfObject } from "../shell/objects.js";
+const memoryModel = localModels.catalogFor("embeddings");
+const modelSize = Math.ceil((memoryModel?.files.reduce((sum, f) => sum + f.size, 0) ?? 0) / 1_000_000);
+
 function MemoryEmbeddings({ client }: { client: StoreClient }) {
   const [status, setStatus] = useState<MemoryEmbeddingStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [transfer, setTransfer] = useState<number>();
+  const [problem, setProblem] = useState("");
   useEffect(() => {
     let live = true;
     const read = () => {
@@ -25,12 +30,17 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
         if (live) { setStatus(result); setError(false); }
       }, () => { if (live) setError(true); });
     };
-    const progress = (event: { done?: boolean | undefined }) => { if (event.done) read(); };
+    const progress = (event: { id: string; loaded: number; total: number; done?: boolean }) => {
+      if (event.id !== memoryModel?.id) return;
+      if (event.done) { setTransfer(undefined); read(); }
+      else if (event.total) setTransfer(Math.floor(event.loaded * 100 / event.total));
+    };
     client.modelProgress.add(progress);
     read();
     return () => { live = false; client.modelProgress.delete(progress); };
   }, [client]);
   const change = async (allow?: boolean) => {
+    if (allow !== undefined) setProblem("");
     setBusy(true);
     try {
       setStatus(await client.request<MemoryEmbeddingStatus>({ type: "memoryEmbeddings", ...(allow === undefined ? {} : { allow }) }));
@@ -38,8 +48,22 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
     } catch { setError(true); }
     finally { setBusy(false); }
   };
-  const details = status?.model === "installed" ? "Local model installed."
-    : status?.model === "downloading" ? "Model downloading. Using text for now."
+  const downloading = transfer !== undefined || status?.model === "downloading";
+  const manage = async (op: "download" | "cancel" | "remove") => {
+    if (!memoryModel) return;
+    setProblem("");
+    if (op === "download") setTransfer(0);
+    try {
+      await client.localModels({ op, id: memoryModel.id }, op === "download" ? ["embeddings"] : []);
+    } catch {
+      setProblem(op === "download" ? "Download failed. Check the network and free space, then retry." : "Couldn’t update the local model.");
+    } finally {
+      setTransfer(undefined);
+      await change();
+    }
+  };
+  const details = downloading ? `Downloading the local model (${transfer ?? 0}%). Using text for now.`
+    : status?.model === "installed" ? "Local model installed."
     : status?.model === "missing" ? "No local model installed. Using text."
     : "Local model unavailable. Using text.";
   return (
@@ -48,8 +72,17 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
         <strong>Match memories by meaning</strong>
         <div className="t-desc" role="status">{error ? "Couldn’t check the current setting." : !status ? "Checking local model…" :
           `${status.allowed ? "Allowed this session." : "Off."} ${details}`}</div>
-        <div className="t-desc">Agents can match active memories on this device. No automatic downloads.</div>
+        <div className="t-desc">Agents can match active memories on this device. Revoking access keeps the model available for page search.</div>
+        {memoryModel && status?.allowed && status.model === "missing" && !downloading &&
+          <div className="t-desc">Download E5 once from huggingface.co. Your memories stay on this device during matching.</div>}
+        {problem && <div role="alert" className="t-desc">{problem}</div>}
       </div>
+      {memoryModel && (downloading
+        ? <BasedButton label="Cancel download" onClick={() => void manage("cancel")} />
+        : status?.model === "installed"
+          ? <BasedButton variant="ghost" label="Remove model" disabled={busy} onClick={() => void manage("remove")} />
+          : status?.allowed && status.model === "missing" &&
+            <BasedButton label={`Download model · ${modelSize} MB`} disabled={busy} onClick={() => void manage("download")} />)}
       {error ? <BasedButton label="Retry" busy={busy} onClick={() => void change()} /> : status ?
         <BasedButton label={status.allowed ? "Revoke" : "Allow this session"} busy={busy} onClick={() => void change(!status.allowed)} /> : null}
     </div>

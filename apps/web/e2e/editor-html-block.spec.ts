@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test } from "@playwright/test";
 import { blockEditor } from "./editor-helpers.js";
 
@@ -12,7 +13,7 @@ test("Bildschirmfotos: HTML-Block", async ({ page, browserName }) => {
   test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium");
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await page.getByLabel("Page title").fill("Habits");
   await page.keyboard.press("Enter");
   await page.keyboard.type("A small widget, written as HTML and shown as part of the page.");

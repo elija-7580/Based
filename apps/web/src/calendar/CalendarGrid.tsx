@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import { type CalendarEvent, LOCAL_CALENDAR } from "@based/brain/calendar";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
-import { atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
+import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
 const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
 const longDate = new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
@@ -18,7 +18,7 @@ const keyForDay = (day:number) => longDate.format(day);
 const timeRange = (e:CalendarEvent) => e.allDay ? "All day" : clock(e.startMs)+" – "+clock(e.endMs);
 
 interface GridProps {
-  day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
+  loading:boolean; day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
   conflicts:Set<string>; writable:boolean; zone:string; selected:string | undefined;
   open:(item:CalendarEvent)=>void; edit:(value:Editor)=>void;
   move:(e:CalendarEvent,start:number,end:number)=>void; go:(day:number,view:View)=>void;
@@ -87,18 +87,24 @@ export function CalendarGrid(p:GridProps) {
     }
     return busy;
   },[events,from,view]);
+  const scrolled = useRef<string | undefined>(undefined);
   useEffect(()=>{
-    if(canvas.current && timeline.current) {
+    const windowKey = view + ":" + from + ":" + today;
+    if (!canvas.current || !timeline.current) { scrolled.current = undefined; return; }
+    // Wait for the initial range. Refreshes, filters and edits must not reset manual scrolling.
+    if (p.loading || scrolled.current === windowKey) return;
+    scrolled.current = windowKey;
+    if (!p.selected) {
       const hourHeight=timeline.current.offsetHeight/24;
       const visible=canvas.current.clientHeight-(canvas.current.querySelector(".cal-grid-head")?.clientHeight ?? 0);
-      const start=days.includes(today) ? Math.max(0,minutes(Date.now())/60*hourHeight-Math.max(100,visible)*0.43) : 7*hourHeight;
+      const start=firstVisibleMinute(now, days.includes(today), events, Math.max(100,visible) * 60 / Math.max(1,hourHeight)) / 60 * hourHeight;
       canvas.current.scrollTop=start;
       if(view==="week" && days.includes(today)) {
         const width=timeline.current.offsetWidth/days.length;
         canvas.current.scrollLeft=Math.max(0,(days.indexOf(today)-1)*width);
       }
     }
-  },[days,today,view]);
+  },[days,today,view,from,p.loading,p.selected,events,now]);
   useEffect(()=>{ if(p.selected) selected.current?.scrollIntoView({block:"nearest",inline:"nearest"}); },[p.selected]);
   if(view==="year") return <div className="cal-year">
     {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}

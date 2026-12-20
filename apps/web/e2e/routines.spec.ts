@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Team → Routines mit Auslösern (Elija 11.12.2026): Routine „When a page is created“ über den Dialog anlegen, Fehler
@@ -155,11 +156,11 @@ for (const theme of ["light", "dark"] as const) {
 
     // Eine neue Seite mit passendem Titel löst die Routine aus, eine ohne nicht (Ereignisse warten, bis die Seite ruhig ist)
     await page.goto("/#home");
-    await page.getByRole("button", { name: "New page" }).first().click();
+    await createFromMenu(page, "New page");
     await page.getByLabel("Page title").fill("Idea for the launch");
     await expect(page.getByLabel("Page title")).toHaveValue("Idea for the launch");
     await page.goto("/#home");
-    await page.getByRole("button", { name: "New page" }).first().click();
+    await createFromMenu(page, "New page");
     await page.getByLabel("Page title").fill("Shopping list");
     await expect(page.getByLabel("Page title")).toHaveValue("Shopping list");
     await page.waitForTimeout(400);
@@ -189,7 +190,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // „When a row changes“: Datenbank und Property wählen, „Becomes“ als Text; die Zeile nennt beide beim Namen
     await page.goto("/#home");
-    await page.getByRole("button", { name: "New database" }).click();
+    await createFromMenu(page, "New database");
     await expect(page.locator(".shell-database.full").getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
     await page.goto("/#team");
     await tab(page, "Routines").click();

@@ -14,7 +14,8 @@ import { settingsPageVisible } from "../shell/beta.js";
 import { devViewPref } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { NARROW_WINDOW } from "../components/Sidebar.js";
+import { isGuest } from "../shell/guest.js";
+import { NARROW_WINDOW, SYNC_LABEL } from "../components/Sidebar.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
@@ -86,7 +87,14 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     onNavigate({ name: "settings", page: pairing ? "pair" : hit.page });
   };
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    // A search result can focus an action immediately. Enter must never activate
+    // that action as a side effect (for example, issuing a pairing invitation).
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      const hit = hits[cur];
+      if (!e.repeat && hit) open(hit);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!hits.length) return;
       e.preventDefault();
       setActive((cur + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
@@ -168,12 +176,16 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     <Text type="supporting" color="secondary" display="block" className="settings-no-results" data-testid="settings-no-results">No settings match “{query.trim()}”.</Text>
   );
 
+  const phoneHints: Record<string, string> = narrow ? {
+    sync: isGuest() ? "Shared link" : SYNC_LABEL[state.status.state],
+    connections: "Mail & calendar",
+  } : {};
   const nav = (
     <VStack gap={3}>
       <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
       <span className="settings-search" data-testid="settings-search">
         <BasedField label="Search settings" labelHidden type="search" placeholder="Search settings" value={query}
-          onChange={(v) => { setQuery(v); setActive(0); }} onEnter={() => { if (hits[cur]) open(hits[cur]); }} onKeyDown={onSearchKey} />
+          onChange={(v) => { setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
       </span>
       {searching ? <div ref={resultList}>{results}</div> : groups.map((g) => (
         <List key={g.id} density={narrow ? "balanced" : "compact"} header={<Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text>}>
@@ -183,6 +195,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               data-testid={"settings-link-" + p.id}
               startContent={<span className="settings-nav-icon" aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
               label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
+              description={phoneHints[p.id]}
               isSelected={!kit && p.id === selected}
               onClick={() => onNavigate({ name: "settings", page: p.id })}
               {...(narrow ? { endContent: <span className="settings-nav-icon" aria-hidden><Icon name="right" size={16} /></span> } : {})}

@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -62,7 +63,7 @@ test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten n
   await page.setViewportSize({ width: 1400, height: 900 });
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
@@ -71,7 +72,7 @@ test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten n
   await expect(page.locator(".shell-database.inline").getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New database" }).click();
+  await createFromMenu(page, "New database");
   await expect(page.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   const panel = (await page.locator(".panel").boundingBox())!;
   const db = (await page.locator(".shell-database.full").boundingBox())!;
@@ -98,10 +99,10 @@ test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", as
   await ready(page);
   await page.keyboard.press("ControlOrMeta+Comma");
   // seit #34 öffnet ⌘, „Appearance“; Home liegt unter „Pages“
-  await page.getByRole("navigation", { name: "Settings pages" }).getByText("Pages", { exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByText("Home & pages", { exact: true }).click();
   await expect(page.getByTestId("settings-section-start-page")).toBeVisible();
   // Die Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
-  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   const pageID = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/?page-/, ""));
@@ -118,7 +119,7 @@ test("Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.)",
   await page.setViewportSize({ width: 1200, height: 900 });
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");

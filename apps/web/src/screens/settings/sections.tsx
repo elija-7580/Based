@@ -653,7 +653,7 @@ export function registerBuiltinSettings() {
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
   registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
-    keywords: ["Sidebar", "Show in sidebar", "Hide", ...NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced: true })).map((n) => n.name)] });
+    keywords: ["Sidebar", "Show in sidebar", "Hide", ...NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced: true, ai: AI_OPTION })).map((n) => n.name)] });
   if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "appearance", ai: true, title: "Overview", order: 40,
     component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });

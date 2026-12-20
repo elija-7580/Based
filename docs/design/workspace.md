@@ -1,5 +1,7 @@
 # Arbeitsoberfläche in Based
 
+[Technische Entscheidungen, Bedienwege und Prüfkriterien](workspace-operations.md)
+
 Home öffnet die persönlich gewählte Seite. Über „Set as Home“ im Seitenmenü wird diese Wahl lokal gespeichert. Bei aktiver KI bleibt die Übersicht unter „Overview“ erreichbar. Ohne eigene Startseite führt Home direkt dorthin. Ohne KI bleibt die bisherige Startseite erhalten. Über „Overview“ oder Workspace → Home & pages ist „Enable AI and open overview“ erreichbar. „Open overview“ lässt eine eigene Startseite bestehen. „Set as Home“ in der Zeile „Agent overview“ ersetzt sie.
 
 ## Gemeinsame Bedienelemente

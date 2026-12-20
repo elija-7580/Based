@@ -1,3 +1,4 @@
+import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Elija 20.11.: „Die Schriftarten sind immer noch nicht konsistent – sie wechseln hin und her, springen hin und her.“
@@ -12,7 +13,7 @@ const family = async (page: Page, sel: string) => norm(await page.locator(sel).f
 const rootVar = async (page: Page, name: string) => norm(await page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name));
 
 async function pageWithHeadings(page: Page) {
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await createFromMenu(page, "New page");
   await page.getByLabel("Page title").fill("Fonts");
   await page.keyboard.press("Enter");
   for (const l of ["Text mit **fett** und _kursiv_", "# Eins", "## Zwei", "### Drei"]) {
@@ -135,7 +136,7 @@ for (const font of ["system", "based"] as const) {
     expect(await strays(), "Meldung").toEqual([]);
     // Datenbank
     await page.goto("/#home");
-    await page.getByRole("button", { name: "New database" }).first().click();
+    await createFromMenu(page, "New database");
     await expect(page.locator(".dbui-root, [data-testid=database-view]").first()).toBeVisible();
     expect(await strays(), "Datenbank").toEqual([]);
     // Suche

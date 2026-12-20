@@ -1,0 +1,34 @@
+# Based im Alltag · Technik und Abnahme
+
+[Bedienung und Gestaltungsregeln](workspace.md) · [Frühere Sichtprüfung](workspace-audit.md)
+
+## Das Arbeitsmodell
+
+1. **Eine Seite hat eine stabile ID.** Eine Datenbank definiert ihre Properties und Ansichten an der Quelle. Favoriten und eingebettete Ansichten verweisen auf diese Quelle. Wer eine Zeile über eine verknüpfte Tabelle ändert, sieht die Änderung auch im Original. Ansichtsfilter bleiben getrennt. „Library → Manage types“ legt Bezeichnung und Farbe an der Datenbank ab. Ein Stern steuert den Schnellzugriff. Weder das Umbenennen noch das Entfernen einer Farbmarke löscht Felder.
+2. **Fachansichten greifen auf dieselben Daten zu.** People, Companies und Verkaufsstufen bieten passende Vorgaben. Über „Database → Open as database“ lassen sich Eigenschaften, Ansichten und Titel ändern. Für Pflanzen und Erde können zwei beliebige Datenbanken mit einer Relation und eigenen Typen verwendet werden. Ein Typname aktiviert keine Kontakt-Automatik. Der heutige Firmenabgleich kennt die IDs seiner Systemfelder. Vor einer freien Neuzuordnung braucht er eine explizite Zuordnung von Feldern und eine Vorschau auf betroffene Regeln.
+3. **Delegieren ist eine Datenbankoperation.** Agents und Squads zeigen das Eingabefeld direkt. Eingabe und Enter beauftragen den Hauptagenten oder das gewählte Team. Umschalt+Enter fügt eine Zeile ein. Eine bestehende Aufgabe behält ihre ID. Der Delegate-Befehl verbindet Aufgabe, Lauf und gegebenenfalls Seite, Datenbank oder Whiteboard in einer Transaktion. Der bereits vorhandene Ausführer übernimmt. Ein fehlendes Modell bleibt sichtbar. Ein gespeicherter Auftrag ist noch kein erledigter Auftrag. Der allgemeine Planer in Home unterscheidet Fragen und Arbeitsaufträge. Chatnachrichten erzeugen keine zusätzlichen Tracker-Zeilen.
+4. **Berechtigungen sind zweckgebunden.** Die Freigabe eines Mailkontos, die Freigabe eines Werkzeugs für einen Agenten und das Versenden einer Nachricht sind getrennte Entscheidungen. Ein automatischer Eingangslauf darf einen Entwurf vorbereiten. Die Abnahmesituation ist ein einziger Entwurf je Nachricht, der vor externem Versand zur Freigabe vorliegt. Die Tagesdemo mit erfundenen Terminen ist dafür kein Live-Nachweis.
+5. **Suche und Gedächtnis haben verschiedene Aufgaben.** Quick Find liefert lokale Treffer vor langsamen Quellen, verwirft überholte Antworten und bietet bei Teilfehlern einen neuen Versuch. Der Textfilter unter Memory bleibt verfügbar. Bei lokaler Freigabe kann recall_memories freie Plätze der zwölf Texttreffer mit semantischen Treffern aus bis zu vierzig weiteren aktiven Kandidaten ergänzen. Dafür braucht es das lokale E5-Modell. Download und Sitzungsfreigabe sind separat. Der Cache liegt im Arbeitsspeicher. Widerruf und geänderte Sichtbarkeit müssen vor der Ausgabe greifen. Der allgemeine Recall verfügt über einen eigenen Vektorindex.
+
+## Was gehört wohin?
+
+| Aufgabe | Bedienung und Abnahme |
+| --- | --- |
+| Andere Startseite | Workspace → Home & pages → Agent overview. Öffnen lässt die persönliche Startseite bestehen. „Set as Home“ ersetzt sie. Beim Einstieg ohne KI ist die Aktivierung ausdrücklich getrennt. Die Notes-Beta enthält die Agentenoberfläche nicht. |
+| Übersicht | Liste und Hauptagent nebeneinander. Wochenansicht, Briefing, Fortschritt und Schnellzugriffe sind konfigurierbar. Letzte Besprechung und doppelte Fußleisten entfallen in der Voreinstellung. Auch bei schmalem Fenster bleiben Eingabe und Modell erreichbar. |
+| Kalender, Calls, Meetings | Navigation per Tastatur, Tag und Woche, Termine der sichtbaren Kalender, laufende Nachtschichten und Einstieg außerhalb der Bürozeiten prüfen. Notizen am Termin öffnen. |
+| Navigation | Kein festes Logo. Workspace enthält die Identität und die Navigationseinstellungen. Settings übernimmt das Fenster und kehrt zum vorherigen Inhalt zurück. Sync & server enthält die Geräte. Übergeordnete Seiten sind im Pfad erreichbar. |
+| Erstellen und Suchen | Create → Customize. Ziehen oder Tastatur ändert Reihenfolge und Ziffern, der Stern bestimmt die direkte Aktion. Escape verwirft. ⌘K zeigt wenige letzte Ziele. Modifier halten blendet passende Hinweise ein. |
+| Editor | / öffnet in der Seitenansicht das Blockmenü am Cursor. Textauswahl bleibt nativ, Blockauswahl beginnt im Rand. Escape oder Fokusverlust verwirft die Vorschau. „…“ bündelt Seitenaktionen und die Suche nach verwandten Stellen. |
+| Graph und große Datenbanken | Fit, Suche, Gruppierung, Ziehen, Zoom und Auflösen einzeln prüfen. Die Gruppierung ändert keine Datensätze. Bei dichten Netzen haben ausgewählte Titel Vorrang. |
+| Google | Eine gemeinsame Anmeldung für bis zu sieben ausgewählte Workspace-Werkzeuge. Der Server-Posteingang und der Kontakteabgleich haben jeweils einen eigenen Anmeldeweg. Bei allen drei Wegen sind es bis zu drei Anmeldungen. Später hinzugefügte Rechte können eine erneute Zustimmung verlangen. |
+| Apple | Ein App-Passwort für iCloud Mail und Kalender. Kontakte lassen sich mit gesonderter Zustimmung über dieselbe Anmeldung aktivieren. Für Drive muss der Mac den gewählten Ordner freigeben. |
+| Server und Geräte | Lokaler Start und Sync in einem Schritt auf dem Desktop. Für weitere Geräte kurzlebige Einladung und Codevergleich. Externe KI-Apps bekommen einen eigenen widerrufbaren Zugang. Ein Suchtreffer darf keine Einladung ausstellen. |
+| Mobile Nutzung | Eingabe, Fokus, Überlauf, Tastatur, Reihung per Touch, farbige Typen und Kontoeinrichtung bei 390 Pixeln. Browserprüfungen separat von der Abnahme auf einem echten iPhone erfassen. |
+
+## Technische Weiterentwicklung
+
+- Die nächste Stufe für große Memory-Bestände ist ein lokaler, neu aufbaubarer Index pro Workspace, Modellversion und Inhaltshash. Nur freigegebene Einträge indizieren. Bei Änderung, Löschung oder Rechteverlust ungültig machen und vor einer Ausgabe erneut die Rechte prüfen. Vor Aktivierung gegen die heutige Suche an einem festen Fragensatz vergleichen. Trefferquote, Latenz, Speicher und Widerruf dokumentieren.
+- Für neue Hintergrundaktionen zuerst Quelle, eindeutige Ereignis-ID, Berechtigung und erforderliche Freigabe festlegen. Nach Offline-Zeit oder Wiederanlauf darf ein doppeltes Ereignis keine zweite externe Aktion auslösen. Den automatischen Test für Mail auf Kalenderbuchungen und mehrstufige Aktionen ausweiten.
+- Bei jeder Änderung erst Datenoperation und Rechte prüfen, dann den vollständigen Weg in der Oberfläche mit Tastatur, Maus und Touch. Zeitmessungen unter ruhiger Last wiederholen. Produktivkonten, ein signierter Mac-Build, ein zweites Gerät und ein installiertes Modell brauchen jeweils einen eigenen Nachweis. Ein grüner Webtest belegt diese Schritte nicht.
+- Die offene Frage zur Beschränkung der Lead-Ansicht auf das Web bleibt dokumentiert. Bis zur Entscheidung bleibt der Zugang in der App erhalten.
