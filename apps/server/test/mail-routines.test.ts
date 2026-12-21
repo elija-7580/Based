@@ -38,7 +38,7 @@ function setup(flags = "") {
     }
     await until(async () => (await app.mail.accounts())[0]?.state === "connected");
     const stop = async () => { apps.delete(app); await app.close(); now += 310000; };
-    const verify = async () => {
+    const verify = async (expectedDraft = result.draft) => {
       const run = await until(() => agents.runs().find(r => ["done", "failed", "needsYou"].includes(r.data.status)));
       expect(run.data.result).toContain(result.summary);
       expect(run.data.status).toBe("done");
@@ -47,7 +47,7 @@ function setup(flags = "") {
       expect(plainText(task.text)).toBe(result.task);
       expect(app.sync.store.children(task.parent!)).toHaveLength(1);
       expect((await new WorkspaceTools(app.sync.store).call("get_run", { run_id: run.id })).text).toContain(result.summary);
-      expect((await app.mail.reviewBatch(account.id)).rows.map(r => r.text)).toEqual([result.draft]);
+      expect((await app.mail.reviewBatch(account.id)).rows.map(r => r.text)).toEqual([expectedDraft]);
       expect(box.sent).toHaveLength(0);
       return run.id;
     };
@@ -192,7 +192,7 @@ it("links the mail, task and run, resumes approval after a restart and books onc
   runner.approve(pending.id, pending.data.approval!.callID, true);
   await until(() => ["failed", "done"].includes(after.agents.run(pending.id)!.data.status));
   expect(after.agents.run(pending.id)?.data.result).toContain("Based-Kalender gespeichert");
-  expect(await after.verify()).toBe(pending.id);
+  expect(await after.verify("Vielen Dank für den Terminvorschlag. Ich prüfe meine Verfügbarkeit und melde mich dazu.")).toBe(pending.id);
   expect(after.model.requests).toHaveLength(0);
   expect(workspaceEvents(after.app.sync.store)).toMatchObject([{ taskID, startMs, endMs, title: "Planning" }]);
 });
@@ -247,4 +247,33 @@ it("only uses an explicitly opted-in Ollama model without any tools or provider 
   await deliver("second");
   await until(() => after.agents.runs().find(r => r.data.status === "failed" && r.data.result?.includes("Ollama")));
   expect(after.model.requests).toHaveLength(0);
+});
+
+it("never stages a model commitment for an unconfirmed appointment", async () => {
+  const { start, deliver, box } = setup("[calendar:review]");
+  const day = appointment.start.slice(0, 10);
+  const slot = { title: "Planning", start: day + "T10:00+01:00", end: day + "T10:30+01:00" };
+  const { app, agents, account } = await start({ ...result, appointment: slot, language: "en", draft: "I will attend!" });
+  await deliver();
+  const pending = await until(() => agents.runs().find(r => r.data.status === "needsYou"));
+  expect(pending.data.approval?.arguments).toMatchObject(slot);
+  const drafts = (await app.mail.reviewBatch(account.id)).rows;
+  expect(drafts.map(d => d.text)).toEqual(["Thank you for suggesting a time. I’ll check my availability and get back to you."]);
+  expect(box.sent).toHaveLength(0);
+  expect(workspaceEvents(app.sync.store)).toEqual([]);
+});
+
+it("distinguishes a missing calendar decision from a deliberate null", async () => {
+  const { start, deliver, box } = setup("[calendar:review]");
+  const first = await start({ ...result, draft: "I will attend!" });
+  await deliver();
+  await until(() => first.agents.runs().find(r => r.data.status === "failed"));
+  expect((await first.app.mail.reviewBatch(first.account.id)).rows).toEqual([]);
+  await first.stop();
+  const second = await start({ ...result, appointment: null });
+  await deliver("two");
+  await until(() => second.agents.runs().some(r => r.data.status === "done"));
+  expect((await second.app.mail.reviewBatch(second.account.id)).rows.map(d => d.text)).toEqual([result.draft]);
+  expect(box.sent).toHaveLength(0);
+  expect(workspaceEvents(second.app.sync.store)).toEqual([]);
 });

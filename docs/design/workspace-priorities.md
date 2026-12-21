@@ -39,3 +39,9 @@ Die zugehörigen Aufnahmen tragen das Präfix `web-p0-` in [screens](screens/). 
 | Verbindungen | Die Darstellung im Einstellungsfenster lud die Mailstile zunächst erst nach Besuch des Postfachs. Styles und Feldränder bei 900 × 600 korrigiert. Der Test des gemeinsamen Google-Zugangs nutzt simulierte Antworten. |
 
 **Checkliste** · Geprüft in Chromium und WebKit, zusätzlich Aufnahmen in Hell und Dunkel bei 1280 × 820, 900 × 600, 1728 × 1000 und 390 × 844. Behoben wurden die oben aufgeführten Bedienfehler. Offen bleiben persönliche Anbieterfreigaben, Systemdialoge auf einem Mac, physisches Pairing und der Betrieb eines dauerhaft erreichbaren Servers. Die Freigabe für diese Runde umfasst den lokalen Server mit Testkonten.
+
+### Zusätzlicher Modelltest mit einer Testmail
+
+Ein lokaler Qwen-3-Server mit 1,7 Milliarden Parametern erhielt über den Ollama-kompatiblen Anschluss eine englische Anfrage für den 10. März 2027 von 10.00 bis 10.30 Uhr mit UTC+01. Die erste Modellantwort enthielt eine Zusage, aber keinen strukturierten Vorschlag. Es wurde nichts versendet. Die Routine fordert bei eingeschalteter Kalenderprüfung nun eine explizite Entscheidung. Bei fehlender Zeitangabe ist der Wert null zulässig. Ein ganz fehlendes Feld wird bei neuen Antworten als Fehler behandelt. Zeitangaben mit expliziter Zone dürfen ohne Sekunden vorliegen. Bei einem Vorschlag ersetzt der Server den freien Text durch einen neutralen Entwurf auf Deutsch oder Englisch.
+
+Die Wiederholung im isolierten Serverprofil ergab eine Aufgabe, einen neutralen Entwurf und eine Freigabe mit beiden korrekten Zeitstempeln. Vor Freigabe gab es keinen Termin, nach der Testfreigabe einen. Die Testmailbox registrierte keinen Versand. Das Ergebnis gilt für diesen Prüffall. Gerade bei kleinen Modellen weiterhin Zeit, Zeitzone und Entwurf prüfen. Die Tests für fehlende Entscheidungen, einen ausdrücklichen Nullwert und unerwünschte Zusagen liegen in `apps/server/test/mail-routines.test.ts`.

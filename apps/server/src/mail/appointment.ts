@@ -7,7 +7,8 @@ import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
 import type { Author, WorkspaceStore } from "@based/core";
 
 const write = "workspace_calendar_create_event";
-const timestamp = z.iso.datetime({ offset: true });
+// Calendar times often omit seconds. Both formats must carry an explicit zone.
+const timestamp = z.union([z.iso.datetime({ offset: true }), z.iso.datetime({ offset: true, precision: -1 })]);
 export const appointment = z.object({
   title: z.string().trim().min(1).max(120).regex(/^[^\r\n]+$/),
   start: timestamp,
