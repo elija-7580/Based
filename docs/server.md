@@ -330,6 +330,16 @@ Import and export → „Contacts on your phone…“. Tests: `test/contacts-syn
   Principal) und 1024 insgesamt (`maxWaitsPerClient`, `maxWaits`); darüber `429` mit `Retry-After: 5` (der
   Sync-Client wartet dann mit Backoff).
 - Logs: JSONL auf stderr, nur Methode, Pfad ohne Query, Status, Dauer, Zähler – keine Titel, Texte, Tokens, Bodies.
+- Falsche Tokens (`auth-guard.ts`, 21.12.2026): zehn *verschiedene* falsche Tokens in 10 Minuten sperren die Adresse
+  für 15 Minuten (`429` mit `Retry-After`, WebSocket-Terminal `4429`). Das gilt gemeinsam für Router, öffentliches
+  Tor, CardDAV, Terminal, Collab und Kopplung. Ein Gerät, das ein altes Token wiederholt, sperrt nichts; Tokens, die
+  seit dem Start schon galten, gehen auch von einer gesperrten Adresse weiter. IPv6 zählt je `/64`. Zähler liegen nur
+  im Speicher, ein Neustart hebt Sperren auf. Die Adresse kommt aus dem letzten Eintrag von `X-Forwarded-For`, aber
+  nur, wenn die Verbindung vom eigenen Rechner oder aus einem privaten Netz kommt (Caddy, `tailscale serve`).
+- Zugriffsprotokoll auf Stufe `info`: `access` (je Adresse, Art und Gerät einmal je Stunde), `access without token`
+  (einmal je Stunde und Adresse), `access denied` und `client locked` (Warnung). Mit Adresse, Routenmuster und
+  Geräte-Kennung, nie mit Token, auch nicht gekürzt. Unbekannte Pfade stehen als `(unmatched)` im Log.
+  Ansehen: `docker compose logs based | grep -E '"access|client locked'`; Docker behält höchstens 50 MB.
 - Docker: `deploy/Dockerfile` + `deploy/docker-compose.yml` – läuft als Nutzer `node`, Dateisystem
   schreibgeschützt bis auf `/data` und `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `HEALTHCHECK` auf `/health`,
   Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage; Dateien aus

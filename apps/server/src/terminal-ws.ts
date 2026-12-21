@@ -7,6 +7,7 @@ import type { Duplex } from "node:stream";
 import { createRequire } from "node:module";
 import { WebSocketServer, type WebSocket } from "ws";
 import { parseTerminalMessage, Terminals, type CodingSessions, type PtyFactory } from "@based/brain";
+import { AuthGuard, clientAddress } from "./auth-guard.js";
 import type { Logger } from "./log.js";
 import { tokenEquals } from "./router.js";
 
@@ -31,7 +32,7 @@ export class TerminalSockets {
   readonly terminals: Terminals | undefined;
 
   /** `spawn`: ohne Angabe node-pty, `null` = kein Terminal. */
-  constructor(private readonly coding: CodingSessions, private readonly accept: string | ((token: string) => boolean), private readonly log: Logger, spawn?: PtyFactory | null, env: Readonly<Record<string, string | undefined>> = process.env) {
+  constructor(private readonly coding: CodingSessions, private readonly accept: string | ((token: string) => boolean), private readonly log: Logger, spawn?: PtyFactory | null, env: Readonly<Record<string, string | undefined>> = process.env, private readonly guard = new AuthGuard(log)) {
     const pty = spawn === undefined ? loadPty() : spawn ?? undefined;
     this.terminals = pty ? new Terminals({ spawn: pty, baseEnv: env }) : undefined;
     coding.onClosed.add((id) => this.terminals?.close(id));
@@ -41,11 +42,11 @@ export class TerminalSockets {
   handle = (req: IncomingMessage, socket: Duplex, head: Buffer): boolean => {
     const m = TERMINAL_PATH.exec(new URL(req.url ?? "/", "http://localhost").pathname);
     if (!m) return false;
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, decodeURIComponent(m[1]!)));
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, decodeURIComponent(m[1]!), clientAddress(req)));
     return true;
   };
 
-  private connect(ws: WebSocket, sessionId: string) {
+  private connect(ws: WebSocket, sessionId: string, client: string) {
     const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
     const fail = (message: string, code = 4000) => { send({ type: "error", message }); ws.close(code, message.slice(0, 100)); };
     let link: ReturnType<Terminals["attach"]> | undefined;
@@ -56,7 +57,10 @@ export class TerminalSockets {
       if (!link) {
         let auth: { type?: unknown; token?: unknown; cols?: unknown; rows?: unknown } | undefined;
         try { auth = JSON.parse(text) as typeof auth; } catch { auth = undefined; }
-        if (auth?.type !== "auth" || typeof auth.token !== "string" || !(typeof this.accept === "string" ? tokenEquals(auth.token, this.accept) : this.accept(auth.token))) return fail("unauthorized", 4401);
+        const token = auth?.type === "auth" && typeof auth.token === "string" ? auth.token : undefined;
+        if (!auth || token === undefined) return fail("unauthorized", 4401);
+        const accepted = this.guard.check(client, token, "/coding/terminal/:id", () => (typeof this.accept === "string" ? tokenEquals(token, this.accept) : this.accept(token)) || undefined, () => ({ kind: "owner terminal" }));
+        if (!accepted.ok) return accepted.retryAfter === undefined ? fail("unauthorized", 4401) : fail("too many failed attempts; try again later", 4429);
         clearTimeout(timer);
         if (!this.terminals) return fail("The terminal is not available on this server (node-pty missing).", 4501);
         const view = this.coding.get(sessionId);
