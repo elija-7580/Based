@@ -39,7 +39,7 @@
 .mail-list { display: flex; flex-direction: column; }
 .mail-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding-left: var(--mail-gutter); }
 .mail-head-title { flex: 1; display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
-.mail-head-title h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-head-title :is(h1, h2) { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-head-title p { margin: 0; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mail-head-title .mail-head-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mail-search { flex: 0 1 16rem; min-width: 8rem; }

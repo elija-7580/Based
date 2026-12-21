@@ -10,19 +10,21 @@ import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { projectFlow } from "./branches.js";
 
-export function ProjectFlow({ showProjects = true, client, snap, list, onNavigate, onSelect, writable, projectID }: {
+export function ProjectFlow({ compact = false, showProjects = true, client, snap, list, onNavigate, onSelect, writable, projectID }: {
+  /** Rechte Spalte am Rechner: nur die Projekte; der Chat mit dem Hauptagenten steht am Eingabefeld. */
+  compact?: boolean;
   showProjects?: boolean; projectID?: string; client: StoreClient; snap: AgentSnapshot | undefined; list: HomeList; writable: boolean;
   onNavigate: (r: Route) => void; onSelect: (key: string) => void;
 }) {
   const branches = useMemo(() => snap ? projectFlow(snap, list) : [], [list, snap]);
   const [adding, setAdding] = useState(false);
+  if (compact && !showProjects) return null;
   return (
-    <section aria-label="Main agent and projects" className="home-flow" data-testid="home-flow">
+    <section aria-label={compact ? "Projects" : "Main agent and projects"} className="home-flow" data-testid="home-flow">
       <header className="home-flow-head">
-        <Icon name="agent" size={18} />
-        <h2 className="t-section">Main agent</h2>
-        <BasedButton variant="ghost" icon={<Icon name="chat" size={16} />} label="Chat" onClick={() => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} />
-        {showProjects && writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name="folder" size={16} />} onClick={() => setAdding(true)} /> : null}
+        {compact ? <h2 className="t-label">Projects</h2> : <><Icon name="agent" size={18} /><h2 className="t-section">Main agent</h2></>}
+        {compact ? null : <BasedButton variant="ghost" icon={<Icon name="chat" size={16} />} label="Chat" onClick={() => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} />}
+        {showProjects && writable ? <BasedIconButton label="New project" tooltip="New project" icon={<Icon name={compact ? "plus" : "folder"} size={16} />} onClick={() => setAdding(true)} /> : null}
       </header>
       {showProjects && branches.length > 0 ? <div className="project-map-heading">
         <BasedButton label="Projects" variant="ghost" icon={<Icon name="folder" size={16} />} onClick={() => onNavigate({ name: "team", tab: "projects" })} />

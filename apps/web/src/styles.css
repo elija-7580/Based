@@ -1021,6 +1021,12 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .area-actions { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 /* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
 @container topbar (max-width: 30rem) { .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; } }
+.area-count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@container topbar (max-width: 30rem) {
+  .area-actions > .area-count, .area-topbar .crumb:has(> .crumb-link) { display: none; }
+  /* Mit Umschalter im Kopf (Calendar) legt am Telefon das „+“ an. */
+  .time-navigation + .area-actions { display: none; }
+}
 .area-actions:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein

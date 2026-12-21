@@ -21,8 +21,8 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
   switch (route.name) {
     case "notifications": return { area: name("notifications"), root: { name: "notifications" }, place: "Notifications" };
     case "foryou": return { area: name("notifications"), root: { name: "notifications" }, place: "For you" };
-    case "home": return { area: "Overview", root: { name: "home" } };
-    case "library": return { area: name("library"), root: { name: "library" }, place: "Pages" };
+    case "home": return { area: name("home"), root: { name: "home" } };
+    case "library": return { area: name("library"), root: { name: "library" } };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: "Drive" };
     case "customers": {
@@ -54,7 +54,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
 }
 
 /** Bereiche ohne eigenen Titel im Inhalt: der Ort im Pfad ist ihre Überschrift (Agents, 21.12.2026). */
-const titled = (route: Route) => (route.name === "team" && route.tab !== "projects") || route.name === "tasks";
+const titled = (route: Route) => (route.name === "team" && route.tab !== "projects") || ["tasks", "library", "customers", "calendar", "mail"].includes(route.name);
 
 export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
@@ -114,7 +114,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   const here = <a href={"#" + routeToHash(route)} className="crumb-destination" onClick={e => go(e, route)}>{c.place ?? c.area}</a>;
   return (
     <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
-      current={titled(route) ? <h1 className="area-title">{here}</h1> : here}
+      current={titled(route) ? <h1 className="area-title" {...(route.name === "library" ? { "data-route-focus": "", tabIndex: -1 } : {})}>{here}</h1> : here}
       history={<HistoryButtons history={history} />} path={
         (c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">

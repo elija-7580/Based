@@ -103,8 +103,8 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
       <article className="page page-database">
         <div className="page-grid">
           <AreaActions>
-              {tab === "tasks" && (known || shownCount) ? <p className="t-meta tasks-count" data-head-count="" data-testid="tasks-count">{[chosen?.name, shownCount].filter(Boolean).join(" · ")}</p> : null}
-              {tab === "requests" ? <p className="t-meta tasks-count">Requests</p> : null}
+              {tab === "tasks" && (known || shownCount) ? <p className="t-meta area-count" data-head-count="" data-testid="tasks-count">{[chosen?.name, shownCount].filter(Boolean).join(" · ")}</p> : null}
+              {tab === "requests" ? <p className="t-meta area-count">Requests</p> : null}
               {tab === "tasks" && ai ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
               {/* Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie Taste n und ⌘N → New task. */}
               {tab === "tasks" && state.status.state !== "readonly" ? <BasedButton label="New task" variant="secondary" icon={<Icon name="plus" size={16} />} keys="N" onClick={() => requestCreate("task")} /> : null}

@@ -17,7 +17,7 @@ export interface LayoutOptions {
 }
 
 const defaults: LayoutOptions = {
-  actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: true,
+  actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: false,
   notes: false, lastMeeting: false, projects: true, view: "all",
 };
 
@@ -79,7 +79,7 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       {check("progress", "Work progress")}
       {check("projects", "Projects")}
       {prefs.calendar && check("lastMeeting", "Last meeting")}
-      {check("notes", "Recent pages and quick actions")}
+      {check("notes", "Quick actions for pages")}
       <div><BasedButton label="Restore overview" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels })} /></div>
     </>}
   </section>;

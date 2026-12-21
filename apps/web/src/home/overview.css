@@ -70,42 +70,9 @@ html:not([data-phone]) .home {
   .home-list .home-row[data-agent] .based-row-title { max-width: none; }
   .home-list .based-row-title { font-weight: var(--type-label-weight); }
   .home-list .based-row-dot { display: none; }
-  .home-list [data-kind="due"] .based-row-icon { color: var(--block-green-text); }
   .home-list [data-kind="event"] .based-row-icon { color: var(--block-blue-text); }
   .home-list [data-kind="approval"] .based-row-icon { color: var(--block-orange-text); }
 }
-@container home (min-width: 29rem) and (max-width: 46rem) {
-  html:not([data-phone]) .home {
-    .home-inner { display: grid; gap: var(--space-2); grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-    .home-side { max-height: none; padding-inline-start: var(--space-2); }
-    .home-main .home-list { min-height: var(--control-lg) !important; }
-    .home-idle { order: 0; flex: 1 1 auto; overflow: auto; }
-    .home-idle > .home-sentence { display: block; }
-    .home-idle > .home-brief { display: flex; }
-    .home-agenda-head h2, .work-views > .t-meta { display: none; }
-    .home-agenda-head nav .astryx-button { padding-inline: var(--space-1); }
-    .home-title h1 { width: 100%; }
-    .home-title { gap: var(--space-1); }
-    .home-greet { flex: none; }
-    .work-views { padding-inline: 0; }
-    .work-progress { padding-inline: var(--space-2); }
-    .home-notes { max-height: var(--control-lg); overflow: auto; }
-    .home-notes-row { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; }
-    .home-notes-row > * { flex-shrink: 0; }
-  }
-}
-@media (max-height: 43rem) {
-  html:not([data-phone]) .home {
-    .home-main .home-notes { max-height: calc(var(--control-lg) * 2); overflow: auto; }
-    .home-agenda { padding-block: var(--space-1); }
-    .home-agenda .agenda-strip li button { height: var(--control-md); }
-    .home-side, .home-idle { gap: var(--space-1); }
-    .work-progress { padding-block: var(--space-2); }
-    .home-idle .home-sentence { margin-block: var(--space-1); }
-    .home-title h1 { width: auto; font-size: 1.25rem; }
-  }
-}
-
 /* One reading edge per column. Secondary controls share the same baseline. */
 .home .home-title, .home .home-flow-head { justify-content: flex-start; gap: var(--space-1); min-height: var(--control-lg); }
 .home .home-title h1, .home .home-flow-head h2 { margin-inline-end: auto; }
@@ -140,3 +107,61 @@ html:not([data-phone]) .home {
   html:not([data-phone]) .home .home-title .t-greeting { font-size: var(--type-section-size); }
   .home .home-title { gap: 0; }
 }
+
+/* Home am Rechner (21.12.2026, Elija: „die homepage ist absolut scheiße“): eine Reihenfolge statt alles zugleich.
+   Oben Begrüßung mit einem Satz zur Lage und das Eingabefeld, darunter links die Arbeit, rechts Agenda, Projekte und
+   zuletzt geöffnete Seiten. Eine Auswahl ersetzt die rechte Spalte durch die Vorschau. */
+html:not([data-phone]) .home {
+  padding: var(--space-6) var(--space-6) 0;
+  .home-inner { display: grid; max-width: 68rem; grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-5) var(--space-6); }
+  .home-top { grid-column: 1 / -1; display: grid; gap: var(--space-4); min-width: 0; }
+  .home-greet { gap: var(--space-1); }
+  .home-title { min-height: var(--control-md); flex-wrap: nowrap; }
+  .home-title .t-greeting { font-size: var(--type-greeting-size); line-height: var(--type-greeting-leading); }
+  .home-date { order: -1; }
+  .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
+  .home-dock { margin: 0; gap: var(--space-1); }
+  .home-dock .composer { order: 1; }
+  .home-dock .home-planner { order: 2; }
+  .home-dock .home-cardslot { order: 3; }
+  .home-dock .composer .popover { bottom: auto; top: calc(100% + var(--space-2)); }
+  .home-open-chat { margin-inline-start: auto; }
+  .home-main { gap: var(--space-2); }
+  .home-side { max-height: none; border-left: 1px solid var(--line); padding: 0 0 var(--space-4) var(--space-5); overflow-x: hidden; }
+  .home-idle { gap: var(--space-5); padding: 0; }
+  .home-idle h2 { margin: 0; }
+  .home-agenda { border: 0; padding: 0; }
+  .home-agenda-head { min-height: var(--control-md); }
+  .agenda-strip { padding: 0; }
+  .home-flow-head { min-height: var(--control-md); }
+  .home-flow-head h2 { font-size: var(--type-label-size); }
+  .home-notes [data-testid="home-recent"] { display: grid; gap: 0; }
+  .home-notes [data-testid="home-recent"] .astryx-button { width: 100%; justify-content: flex-start; padding-inline: var(--space-1); }
+  .home-group[data-group="needs"] { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-1); margin-block-end: var(--space-2); }
+  .home-group:not([data-group="needs"]) > .home-group-label { border-bottom: 1px solid var(--line); }
+}
+html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); }
+@container home (max-width: 46rem) {
+  html:not([data-phone]) .home {
+    .home-inner { grid-template-columns: minmax(0, 1fr) 15rem; gap: var(--space-3) var(--space-4); }
+    .home-top { gap: var(--space-2); }
+    .home-side { padding-inline-start: var(--space-4); }
+    .home-idle > .home-brief { display: flex; }
+  }
+}
+@container home (max-width: 38rem) {
+  html:not([data-phone]) .home {
+    .home-inner { grid-template-columns: minmax(0, 1fr); }
+    .home-side { border: 0; padding-inline-start: 0; }
+  }
+  html:not([data-phone]) .home:not([data-selected]) .home-side, html:not([data-phone]) .home[data-selected] .home-dock { display: none; }
+  html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); }
+}
+@media (max-height: 43rem) {
+  html:not([data-phone]) .home {
+    padding-top: var(--space-3);
+    .home-top { gap: var(--space-2); }
+    .home-title .t-greeting { font-size: var(--type-heading-size); }
+  }
+}
+html:not([data-phone]) .home .home-flow-head h2 { flex: 1; }

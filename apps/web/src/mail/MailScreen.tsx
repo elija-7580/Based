@@ -392,12 +392,6 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
         </AreaSection>
       </AreaSidebar>
       <div className="column mail-setup">
-        <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading">Mail</h1>
-            <p className="t-meta" data-head-count="">{s.availability === "ready" && !s.error ? "No accounts" : "Not connected"}</p>
-          </div>
-        </header>
         <BasedEmpty icon={<Icon name="mail" />} title={title} description={text} action={action} testID="mail-empty" />
       </div>
     </>
@@ -582,7 +576,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
     <section className="mail-list" aria-label="Conversations" data-testid="mail-list" aria-hidden={s.openId ? true : undefined}>
       <header className="mail-head">
         <div className="mail-head-title">
-          <h1 className="t-heading" title={label}>{label}</h1>
+          <h2 className="t-label" title={label}>{label}</h2>
           {unread ? <p className="t-meta" data-testid="mail-unread-count">{unread} unread</p> : null}
           {s.offline ? <p className="t-meta mail-head-note" role="status" data-testid="mail-offline">Offline – showing the mail loaded last</p> : null}
         </div>
@@ -591,7 +585,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
         </div>
         <ScheduledMail store={store} />
         <ReplyReviewButton store={store} client={client} />
-        <BasedButton label="Compose" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} />
+        <BasedButton label="Compose" variant="secondary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} />
       </header>
       <div className="mail-bar" data-tabs={tabs ? undefined : "off"}>
         {tabs ? (

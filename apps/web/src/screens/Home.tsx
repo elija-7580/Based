@@ -76,6 +76,8 @@ interface Props {
 
 /** Wie viele zuletzt geöffnete Seiten Home zeigt. */
 const RECENT_SHOWN = 4;
+/** Am Rechner steht „Recent“ als Liste in der rechten Spalte. */
+const RECENT_DESKTOP = 6;
 const shortTitle = (t: string) => (t.length > 28 ? t.slice(0, 27).trimEnd() + "…" : t);
 /** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
 const DUE_LIMIT = 50;
@@ -112,9 +114,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     const o = state.outline;
     if (!o) return [];
     const trashed = new Set(o.trash.map((t) => t.id));
-    return recentList.filter((r) => o.nodes[r.id] && !trashed.has(r.id)).slice(0, RECENT_SHOWN)
+    return recentList.filter((r) => o.nodes[r.id] && !trashed.has(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP)
       .map((r) => ({ id: r.id, kind: o.nodes[r.id]!.kind, icon: o.nodes[r.id]!.icon, title: state.titles.get(r.id)?.trim() || "Untitled" }));
-  }, [recentList, state.outline, state.titles]);
+  }, [phone, recentList, state.outline, state.titles]);
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;
@@ -524,6 +526,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
   const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
+  const schedule = prefs.calendar && cal.loaded && <DaySchedule date={day ?? dayStart(now)} events={events} now={now} onEvent={editEvent}
+    barOnly={!phone && (view === "all" || view === "events")} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
@@ -531,10 +535,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     ...(selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
     ...(toast ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
   ];
-  return (
-    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
-     <div className="home-inner">
-      <div className="home-main">
+  const sentence = prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
+                {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
+                {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
+              </p>;
+  const greet = (
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
@@ -542,7 +547,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="bulb" size={18} />} onClick={() => setCapture(true)} />}
             <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={() => { showEvents(false); setFocusDay(undefined); customize(true); }} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></>}</span>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null
+            : <span className={!phone && prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
+          {!phone && sentence}
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
@@ -552,7 +559,48 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           {!phone && list.items.length === 1 && list.items[0]?.key === MAIL_REVIEW &&
             <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
-        {agenda}
+  );
+  const quickActions = (
+                <div className="home-notes-row">
+                  <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
+                  {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
+                  {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
+                  {onQuickFind ? (
+                    <span className="home-search">
+                      <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
+                    </span>
+                  ) : null}
+                </div>
+  );
+  const recentStrip = recent.length ? (
+                  <BasedActionStrip label="Recent" testID="home-recent">
+                    {recent.map((r) => (
+                      <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
+                        icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
+                    ))}
+                  </BasedActionStrip>
+                ) : null;
+  const dock = (
+    <div className="home-dock">
+              <div className="home-cardslot">
+                {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
+              </div>
+              <PlannerControls openChat={phone ? undefined : () => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
+                hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
+                  .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
+              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
+                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
+                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
+
+            </div>
+  );
+  return (
+    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
+     <div className="home-inner">
+      {!phone && <div className="home-top">{greet}{dock}</div>}
+      <div className="home-main">
+        {phone && greet}
+        {phone && agenda}
         <div className="work-heading work-views">
           <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
             value={view} onChange={v => {
@@ -587,60 +635,36 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         )}
-        {!selected && prefs.notes ? (
+        {phone && !selected && prefs.notes ? (
               <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-                <div className="home-notes-row">
-                  <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
-                  {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
-                  {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
-                  {onQuickFind ? (
-                    <span className="home-search">
-                      <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
-                    </span>
-                  ) : null}
-                </div>
-                {recent.length ? (
-                  <BasedActionStrip label="Recent" testID="home-recent">
-                    {recent.map((r) => (
-                      <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-                        icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
-                    ))}
-                  </BasedActionStrip>
-                ) : null}
+                {quickActions}
+                {recentStrip}
               </section>
         ) : null}
       </div>
 
-      <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
+      <aside className="home-side" aria-label={selected ? "Preview" : phone ? "Ask Based" : "Agenda, projects and recent pages"}>
         {selected ? (
           <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
-            <section className="home-idle" aria-label="What Based is doing">
-              <ProjectFlow showProjects={prefs.projects} client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
+            <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
+              {!phone && agenda}
+              {!phone && schedule}
+              <ProjectFlow compact={!phone} showProjects={prefs.projects} client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
                 onSelect={(key) => { showEvents(false); updateLayout({ view: "all" }); setFocusDay(undefined); setSelectedKey(key); }} writable={state.status.state !== "readonly"} />
               {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
-              {prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
-                {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
-                {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
-              </p>}
-              {prefs.briefing && <MorningBrief brief={brief} capped={briefDue.capped} chart={!prefs.calendar} />}
-              {prefs.calendar && cal.loaded && <DaySchedule date={day ?? dayStart(now)} events={events} now={now} onEvent={editEvent} />}
+              {phone && sentence}
+              {prefs.briefing && (phone || !prefs.calendar) && <MorningBrief brief={brief} capped={briefDue.capped} chart={!prefs.calendar} />}
+              {phone && schedule}
+              {!phone && (recent.length || prefs.notes) ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
+                {recentStrip}
+                {prefs.notes ? quickActions : null}
+              </section> : null}
 
             </section>
         )}
-        {(!selected || !phone) && <div className="home-dock">
-              <div className="home-cardslot">
-                {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
-              </div>
-              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
-                hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
-                  .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
-              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
-                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
-                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
-
-            </div>}
+        {phone && !selected && dock}
         {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
       </aside>
      </div>
