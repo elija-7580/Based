@@ -32,11 +32,15 @@ export function daySchedule(events: readonly CalendarEvent[], day: number) {
 
 export function workCounts(work: HomeList) {
   const bucket = (label: string, tone: string, ...groups: string[]) => {
-    const matches = work.items.filter(i => groups.includes(i.group));
+    // Ein gescheiterter Lauf steht in der Liste unter „Finished“, ist aber nicht fertig geworden.
+    const matches = work.items.filter(i => groups.includes(i.group) && i.card?.state !== "failed");
     return { label, tone, value: matches.length, first: matches[0]?.key };
   };
+  const overdue = bucket("Overdue", "attention", "overdue");
   return [
-    bucket("Needs you", "attention", "needs", "overdue"),
+    bucket("Needs you", "attention", "needs"),
+    // Überfälliges wartet auf keine Antwort. Eine eigene Zahl, und nur, wenn es etwas gibt.
+    ...(overdue.value ? [overdue] : []),
     bucket("In progress", "running", "running", "queued"),
     bucket("Finished", "finished", "finished"),
   ];

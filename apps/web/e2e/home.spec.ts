@@ -118,7 +118,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
   await send(page, "Research open-source sync engines for Publit project");
   const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
-  await expect(asking).toContainText("Wants to use create_page", { timeout: 10_000 });
+  await expect(asking).toContainText("Wants to create page", { timeout: 10_000 });
   await expect(asking).toHaveAttribute("data-kind", "approval");
   // was auf einen wartet, steht nicht zusätzlich unter „Running“
   await expect(group(page, "running")).toHaveCount(0);
@@ -205,7 +205,7 @@ test("Work progress opens the matching row and respects the current view", async
   await open(page);
   await seedDue(page);
   const progress = page.getByTestId("work-progress");
-  const first = progress.getByRole("button", { name: /Needs you/ });
+  const first = progress.getByRole("button", { name: /Overdue/ });
   await first.click();
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
@@ -228,7 +228,7 @@ test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öff
   await expect(row(page, "Call the dentist")).toHaveCount(0);
   await expect(page.getByTestId("home-row")).toHaveCount(4);
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
-  await expect(page.getByTestId("home-summary")).toHaveText("1 needs you · 4 in your list");
+  await expect(page.getByTestId("home-summary")).toHaveText("1 overdue · 4 in your list");
   await expect(page.getByTestId("home-sentence")).toContainText("Due today: Pay rent");
 
   // j/k wandern (auch ohne Fokus in der Liste), an den Enden bleibt die Auswahl stehen; Esc hebt sie auf

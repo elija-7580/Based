@@ -86,9 +86,18 @@ export function monthGrid(year: number, month: number, weekStart: number): { fir
   return { first, weeks: Math.ceil((monthEnd - first + 1) / 7), monthStart, monthEnd };
 }
 
+/**
+ * Der Browser meldet oft nur die Sprache der Oberfläche: Eine englische App auf einem Mac in Wien steht auf en-US und
+ * begänne die Woche am Sonntag. Ohne ausdrückliches Locale zählt deshalb bei en-US in Europa die Zeitzone.
+ */
+export function usEnglishInEurope(language: string, zone: string | undefined): boolean {
+  return /^en(-US)?$/i.test(language) && !!zone?.startsWith("Europe/");
+}
+
 /** Wochenbeginn 0–6 (0 = Sonntag) für ein Locale (Intl `weekInfo`); 1 (Montag), wenn der Browser es nicht kennt. */
 export function weekStartForLocale(tag?: string): number {
   try {
+    if (tag === undefined && typeof navigator !== "undefined" && usEnglishInEurope(navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone)) return 1;
     const loc = new Intl.Locale(tag ?? (typeof navigator !== "undefined" ? navigator.language : "en-US")) as Intl.Locale & {
       getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number };
     };

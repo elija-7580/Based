@@ -4,7 +4,7 @@
 .work-views { padding: 0 var(--space-2); flex: none; overflow-x: auto; scrollbar-width: thin; }
 .work-views > .t-meta { font-variant-numeric: tabular-nums; }
 .work-progress {
-  display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr);
   padding: var(--space-2); gap: var(--space-1);
   container: progress / inline-size;
   background: var(--surface-soft); border-radius: var(--radius-lg);
@@ -90,7 +90,8 @@ html:not([data-phone]) .home {
     .home-side { max-height: none; padding-inline-start: var(--space-2); }
     .home-main .home-list { min-height: var(--control-lg) !important; }
     .home-idle { order: 0; flex: 1 1 auto; overflow: auto; }
-    .home-idle > :is(.home-sentence,.home-brief) { display: flex; }
+    .home-idle > .home-sentence { display: block; }
+    .home-idle > .home-brief { display: flex; }
     .home-agenda-head h2, .work-views > .t-meta { display: none; }
     .home-agenda-head nav .astryx-button { padding-inline: var(--space-1); }
     .home-title h1 { width: 100%; }

@@ -6,6 +6,7 @@
 // ist, ohne jeden Lauf zu öffnen. Verhalten nach Orcas Agent Dashboard (stablyai/orca, MIT): Spalten nach Zustand,
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
+import { approvalText } from "@based/brain/home";
 import { runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
@@ -61,7 +62,6 @@ export function columnOf(s: RunStatus): BoardColumnID {
 const onBoard = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true;
 
 const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-const words = (name: string) => name.replace(/_/g, " ");
 
 function ago(ms: number): string {
   const t = elapsed(ms);
@@ -84,7 +84,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     : d.status === "cancelled" ? `Stopped · ${ago(nowMs - (ended ?? started))}`
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
-    d.status === "needsYou" && d.approval ? `Wants to ${words(d.approval.name)}`
+    d.status === "needsYou" && d.approval ? approvalText(d.approval.name)
     : (d.status === "done" || d.status === "failed" || d.status === "cancelled") && d.result ? firstLine(d.result)
     : firstLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";

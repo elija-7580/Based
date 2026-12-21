@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, us
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarViewPref, calendarExtraZone, calendarRolling, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
-import { derivedID } from "@based/core";
+import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
 import { BasedCheck, BasedDialog, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
@@ -81,7 +81,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const [day,setDay]=useState(today);
   const [view,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
   const rolling=useSyncExternalStore(calendarRolling.subscribe,calendarRolling.get);
-  const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??1;
+  const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??weekStartForLocale();
   const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
   const [reload,refresh]=useState(0);
   const {from,to}=range(day,view,first,rolling);
@@ -97,6 +97,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const [dialog,setDialog]=useState<Editor>();
   const [notice,showToast]=useState<string>();
   const [sel,setSel]=useState<string>();
+  // Der eben angelegte Termin: auswählen, sobald er geladen ist. Das Raster rollt dann zu ihm.
+  const [fresh,setFresh]=useState<{title:string;startMs:number}>();
   const [moving,setMoving]=useState(false);
   const [draft,setDraft]=useState<Draft>();
   const notesPending = useRef(false);
@@ -143,6 +145,10 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     return events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
       (!q || matchesEvent(e,q)));
   },[events,from,to,query,included,choices]);
+  useEffect(()=>{
+    const made=fresh && visible.find(e=>e.title===fresh.title && e.startMs===fresh.startMs);
+    if(made) {setSel(eventKey(made));setFresh(undefined);}
+  },[fresh,visible]);
   const current = sel ? visible.find(e => eventKey(e) === sel) : undefined;
   // A refresh changes the occurrence reference. Never apply a draft to a newer revision.
   const preview = draft && draft.event === current ? draft : undefined;
@@ -376,6 +382,10 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
       close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
     {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
-    {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={m=>{setDialog(undefined);if(m){showToast(m);refresh(n=>n+1);}}}/>:null}
+    {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+      setDialog(undefined);
+      if(created) { if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view); setFresh(created); }
+      if(m){showToast(m);refresh(n=>n+1);}
+    }}/>:null}
   </div>;
 }

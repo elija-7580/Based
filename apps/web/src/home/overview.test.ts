@@ -23,6 +23,9 @@ it("keeps approvals visible even with a different work type or date selected", (
   expect(workList(work, "agents").items.map(i => i.key)).toEqual(["ask", "runner"]);
   expect(workList(work, "events", day).items.map(i => i.key)).toEqual(["ask"]);
   expect(workCounts(work).map(i => i.value)).toEqual([1, 1, 0]);
+  // Overdue tasks have their own count, and a failed run did not finish.
+  const more: HomeItem[] = [{ ...task, key: "late", group: "overdue" }, { ...task, kind: "finished", key: "bad", group: "finished", card: { state: "failed" } as never }];
+  expect(workCounts({ ...work, items: [...items, ...more] }).map(i => i.label + " " + i.value)).toEqual(["Needs you 1", "Overdue 1", "In progress 1", "Finished 0"]);
 });
 it("only accepts supported settings and preserves deliberate hidden sections", () => {
   expect(readLayout({ actions: "big", calendar: false, progress: "false", view: "events" }))

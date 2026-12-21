@@ -59,7 +59,7 @@
 .tasks-workflow-step{border:0;margin:0;padding:0 0 var(--space-3);display:flex;flex-direction:column;gap:var(--space-2);min-width:0;border-bottom:1px solid var(--line)}
 .tasks-workflow-step:last-of-type{border-bottom:0}
 .tasks-workflow-step > legend{padding:0;margin-bottom:var(--space-2)}
-.tasks-head-actions{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
+.tasks-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-left:auto}
 
 @media (pointer: fine) {
   .task-activity-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }

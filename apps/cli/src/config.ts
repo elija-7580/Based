@@ -8,7 +8,12 @@ export interface CLIConfig {
   token: string;
   /** Woher der Token kam (für `based config`; nie der Token selbst). */
   tokenSource: string;
+  /** Nichts eingestellt, deshalb der lokale Server der Desktop-App: Das soll man sehen, nicht raten. */
+  fallback?: true;
 }
+
+/** Der lokale Server kann leer oder alt sein, wenn die App mit einem eigenen Server synchronisiert. */
+export const FALLBACK_NOTICE = "No server is set, so this uses the desktop app's local server on this computer. If your app syncs with another server, run `based login --url <https://your-server>` to work with that one.";
 
 export interface ConfigIO {
   env: Record<string, string | undefined>;
@@ -113,7 +118,7 @@ export function resolveConfig(options: CLIOptions, io: ConfigIO): CLIConfig {
   if (!url) {
     // Kein Server eingestellt: der lokale Server der Desktop-App, wenn sie läuft.
     const local = localConfig(io);
-    if (local) return local;
+    if (local) return { ...local, fallback: true };
     throw new CLIError("No server configured. Open the Based desktop app, run `based login --url <https://your-server>`, or set BASED_URL.");
   }
   const checked = checkURL(url);

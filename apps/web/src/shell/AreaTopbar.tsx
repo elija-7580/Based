@@ -31,7 +31,9 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
         mid: { label: "CRM", route: { name: "customers", view: "pipelines" } } };
     }
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
-    case "customer": return { area: name("library"), root: { name: "library" }, mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" };
+    case "customer": return { area: name("library"), root: { name: "library" }, ...(route.kind === "company"
+      ? { mid: { label: "Companies", route: { name: "customers", view: "companies" } }, place: "Company" }
+      : { mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" }) };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
     case "team": return route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };

@@ -11,7 +11,7 @@ export function WorkProgress({ list, onSelect }: { list: HomeList; onSelect: (ke
   const counts = workCounts(list);
   const max = Math.max(1, ...counts.map(c => c.value));
   return <section className="work-progress" data-empty={counts.some(c => c.value) ? undefined : ""} aria-label="Work progress" data-testid="work-progress">
-    {counts.map(c => <div key={c.tone} data-tone={c.tone}>
+    {counts.map(c => <div key={c.label} data-tone={c.tone}>
       {c.first ? <BasedButton variant="ghost" label={c.label} icon={<strong>{c.value}</strong>}
         ariaLabel={`Preview first of ${c.value} · ${c.label}`}
         onClick={() => { if (c.first) onSelect(c.first); }} />

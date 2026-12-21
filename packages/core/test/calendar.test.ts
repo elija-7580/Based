@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MemoryPersistence, QueryEngine, SpanIndex, WorkspaceStore, addMonths, addRowOnDay, calendarDateProperty, calendarEndProperty, canWriteSpan,
   dayFromYMD, dayOf, dayStart, daysInMonth, layoutLanes, monthGrid, moveRowSpan, pv, resizeRowSpan, resizeSpan, rowSpan, rowSpans,
-  setRowSpan, shiftSpan, spanLabel, startOfWeek, timelineRange, timelineTicks, unitStart, valueCase, weekStartForLocale, weekdayOf, ymdOf,
+  setRowSpan, shiftSpan, spanLabel, startOfWeek, timelineRange, timelineTicks, unitStart, usEnglishInEurope, valueCase, weekStartForLocale, weekdayOf, ymdOf,
   type Block, type DatabaseView, type RowSpan, type WireRecord,
 } from "../src/index.js";
 import { fromJSDate, toJSDate } from "../src/query/value.js";
@@ -82,6 +82,9 @@ describe("Tagesindex", () => {
   it("Wochenbeginn aus dem Locale", () => {
     expect(weekStartForLocale("en-US")).toBe(0);
     expect(weekStartForLocale("de-AT")).toBe(1);
+    expect(usEnglishInEurope("en-US", "Europe/Vienna")).toBe(true);
+    expect(usEnglishInEurope("en-US", "America/New_York")).toBe(false);
+    expect(usEnglishInEurope("ar-EG", "Europe/Vienna")).toBe(false);
     expect(weekStartForLocale("ar-EG")).toBe(6);
     expect(weekStartForLocale("not a locale!")).toBe(1);
   });
