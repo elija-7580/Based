@@ -1,0 +1,24 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private actions · Based</title>
+<link rel="stylesheet" href="/owner.css">
+<main>
+<header><strong>Based</strong><span id="site"></span></header>
+<h1>Private actions</h1>
+<p>Check the agent, operation and destination before approving. Use a trusted browser outside agent control.</p>
+<section id="login">
+<label>Approval key<input type="password" autocomplete="off" id="key" spellcheck="false" maxlength="43"></label>
+<button id="unlock">Unlock for 10 minutes</button>
+</section>
+<section id="desk" hidden>
+<nav><button id="refresh">Refresh</button><button id="lock">Lock</button></nav>
+<div id="queue"></div>
+</section>
+<p role="status" id="notice"></p>
+</main>
+<script type="module" src="/owner.mjs"></script>
+</html>

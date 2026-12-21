@@ -8,6 +8,7 @@
   "description": "BSD-159: KI-Fundament \u2013 ein ChatEvent-Strom f\u00fcr alle Engines (ADR 0005), Anbieter, Werkzeuge, Transkripte. Reines TS, kein DOM.",
   "exports": {
     ".": "./src/index.ts",
+    "./private-actions": "./src/private-actions.ts",
     "./stations": "./src/stations.ts",
     "./home": "./src/home/index.ts",
     "./calendar": "./src/calendar/index.ts",

@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+# Apply alongside deploy/docker-compose.yml. All host paths stay outside the checkout.
+services:
+  based:
+    environment:
+      BASED_PRIVATE_ACTIONS_FILE: /run/based-private-bridge
+    volumes:
+      - type: bind
+        source: /etc/based-actions/bridge.json
+        target: /run/based-private-bridge
+        read_only: true
+        bind:
+          create_host_path: false
+  private-actions:
+    build: ./private-actions
+    restart: unless-stopped
+    network_mode: service:based
+    depends_on:
+      based:
+        condition: service_started
+        restart: true
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    environment:
+      PRIVATE_ACTIONS_COMPOSE: "1"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      core: 0
+    volumes:
+      - /etc/based-actions/policy:/policy:ro
+      - /var/lib/based-actions:/vault
+      - /run/based-actions:/session:ro
+  caddy:
+    environment:
+      APPROVAL_DOMAIN: ${APPROVAL_DOMAIN:?set a dedicated approval hostname}
+    volumes:
+      - ./private-actions/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/based.caddy:ro

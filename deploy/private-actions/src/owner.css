@@ -1,0 +1,22 @@
+
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+main { width: min(92%, 38rem); margin: 6vh auto; overflow-wrap: anywhere; }
+header,nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+header { border-bottom: 1px solid color-mix(in srgb, CanvasText 16%, transparent); padding-bottom: 1rem; }
+h1 { font-size: 1.7rem; letter-spacing: -.03em; margin: 2rem 0 .35rem; }
+h2 { font-size: 1.12rem; margin: .4rem 0; }
+p { margin: .4rem 0 1rem; }
+section { margin-top: 1.6rem; }
+article { border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); border-radius: 1rem; padding: 1rem; margin: 1rem 0; }
+label { display: block; margin-bottom: .8rem; }
+input,textarea,button { font: inherit; color: inherit; background: Canvas; padding: .55rem .85rem; border-radius: .65rem; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); }
+input,textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .3rem; }
+textarea { -webkit-text-security: disc; }
+button { cursor: pointer; margin: .25rem .45rem .25rem 0; }
+button:first-of-type { background: CanvasText; color: Canvas; }
+button:disabled { cursor: default; opacity: .55; }
+code { white-space: pre-wrap; display: block; margin: .5rem 0; }
+#notice { font-weight: 500; }
+span,small { font-size: .9rem; opacity: .82; }

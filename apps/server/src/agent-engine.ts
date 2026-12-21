@@ -5,6 +5,7 @@ import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isCom
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
+import { serverPrivateTools } from "./private-actions.js";
 import { serverStationTools } from "./stations/transport.js";
 import { backgroundFolderTools } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
@@ -269,7 +270,8 @@ export class ServerAgents {
         return project?.status === "active" && (!project.connections || project.connections.includes(root)) &&
           (!req.project?.connections || req.project.connections.includes(root));
       }) : undefined;
-      const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, device => {
+      const permitted = (device: string) => {
+        if (!runID || !agentID) return false;
         const run = agents.run(runID)?.data;
         if (!run || run.status !== "running" || run.agentID !== agentID) return false;
         if (agentID !== MAIN_AGENT_ID && !agents.agents().some(a => a.id === agentID)) return false;
@@ -277,8 +279,10 @@ export class ServerAgents {
         const project = agents.projects().find(p => p.id === run.projectID)?.data;
         return project?.status === "active" && (!project.connections || project.connections.includes(device)) &&
           (!req.project?.connections || req.project.connections.includes(device));
-      }) : undefined;
-      const tools = combineToolHosts(workspace, ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
+      };
+      const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
+      const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action)) : undefined;
+      const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;

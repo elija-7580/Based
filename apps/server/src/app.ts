@@ -21,6 +21,7 @@ import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
+import { registerPrivateActions } from "./private-actions.js";
 import { registerStations } from "./stations/transport.js";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
@@ -452,6 +453,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
   // MARK: Websuche und Seiten lesen für Chat und Deep Research (nach Odysseus)
   if (web) registerWebRoutes(router, web);
+  registerPrivateActions(router, process.env.BASED_PRIVATE_ACTIONS_FILE);
   registerStations(router, process.env.BASED_STATIONS_FILE);
   // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
   registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
