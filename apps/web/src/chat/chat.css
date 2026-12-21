@@ -161,7 +161,6 @@
 .chat-contexts:not(:empty) { padding: var(--space-1) var(--space-1) var(--space-2); }
 .chat-contexts .home-planner, .chat-contexts .based-picker, .chat-contexts .based-picker button { max-width: 100%; min-width: 0; }
 .chat-contexts .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-view .composer-field:focus-within { box-shadow: var(--shadow-control), 0 0 0 var(--marker-width) var(--muted); }
 .chat-view .composer .pill-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-view .composer .pill-icon { flex: none; }
 /* Keep the model and permission lists above the docked input, including in narrow split panes. */
@@ -230,3 +229,29 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
   .chat-main .composer-bar .pill[data-option="permission"] > svg { display: none; }
   .chat-main .composer-bar .pill[data-option="compute"] { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Keep the reading column aligned with the input. A detached reader owns the scroll position. */
+.chat-main { position: relative; }
+.chat-main > [data-testid="chat-messages"] { overscroll-behavior: contain; overflow-anchor: none; }
+.chat-latest { align-self: center; height: 0; position: relative; z-index: 1; bottom: var(--control-lg); }
+.chat-latest button { box-shadow: var(--shadow-panel); }
+.chat-queue { max-height: 22vh; overflow-y: auto; }
+.chat-activity {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--muted);
+  font-variant-numeric: tabular-nums; margin-inline-start: calc(-1 * var(--space-3));
+}
+.chat-activity button { color: var(--muted); max-width: 100%; }
+.chat-phase { padding-inline-start: var(--space-3); }
+.chat-activity .dot { flex: none; }
+.chat-meta, .chat-thinking-text, .chat-runner { overflow-wrap: anywhere; }
+.chat-activity time { min-width: var(--space-6); }
+.chat-view .chat-text :where(p, li, td, th) { font-size: var(--size-body); line-height: var(--leading-body); }
+.chat-view .chat-user-text { font-size: var(--size-body); line-height: var(--leading-body); }
+.chat-view .composer-field:focus-within { box-shadow: var(--shadow-control); }
+.chat-view .composer-field:has(.composer-input:focus-visible) { outline: var(--space-1) solid var(--focus-ring); outline-width: calc(var(--space-1) / 2); }
+.chat-timing { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
+.chat-timing > * { min-width: 0; flex: 1 1 7rem; }
+.chat-timing > .based-picker { flex: 0 1 auto; }
+.chat-runner { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.chat-runner p { margin: var(--space-1) 0 0; }
+html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }
