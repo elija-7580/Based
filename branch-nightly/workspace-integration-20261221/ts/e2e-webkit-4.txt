@@ -1,61 +1,61 @@
-cancelled 08282b0952b3f4221401beb9eabad4508204517f
-  ✓   74 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (4.4s)
-  ✓   75 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (4.6s)
-  ✓   76 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (5.1s)
-  ✓   77 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (4.8s)
-  ✓   78 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (4.8s)
-  ✓   79 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (4.6s)
-  ✓   80 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 dark (4.6s)
-  ✓   81 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 dark (4.5s)
-  ✘   63 [webkit] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (1.5m)
-  ✓   82 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (6.1s)
-  ✓   84 [webkit] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (5.0s)
-  ✓   85 [webkit] › e2e/phone-lookup.spec.ts:153:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.1s)
-  ✓   86 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light (3.8s)
-  ✓   87 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · dark (4.0s)
-  ✓   88 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · light (3.9s)
-  ✓   89 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark (4.5s)
-  ✓   90 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · light (3.9s)
-  ✓   91 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · dark (4.8s)
-  ✓   92 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · light (3.8s)
-  ✓   93 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark (4.4s)
-  ✓   94 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · light (4.2s)
-  ✓   95 [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (4.2s)
-  ✓   96 [webkit] › e2e/phone-shortcut.spec.ts:7:1 › Phone shortcut survives reload, opens Settings and leaves all actions reachable (3.6s)
-  ✓   97 [webkit] › e2e/phone-shortcut.spec.ts:37:1 › Phone overview keeps all seven dates tappable, respects customization and makes room for typing (1.9s)
-  ✓   98 [webkit] › e2e/phone-shortcut.spec.ts:75:1 › A populated phone overview leaves the composer above navigation (1.1s)
-  ✓   99 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 320 × 640 light › touch editing keeps the selection above the keyboard on a long page (3.4s)
-  ✓  100 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 320 × 640 dark › touch editing keeps the selection above the keyboard on a long page (2.9s)
-  ✓  101 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 640 × 320 light › touch editing keeps the selection above the keyboard on a long page (2.9s)
-  ✓  102 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 640 × 320 dark › touch editing keeps the selection above the keyboard on a long page (2.7s)
-  ✓  103 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 390 × 844 light › touch editing keeps the selection above the keyboard on a long page (3.0s)
-  ✓  104 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 390 × 844 dark › touch editing keeps the selection above the keyboard on a long page (3.0s)
-  ✓  105 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 430 × 932 light › touch editing keeps the selection above the keyboard on a long page (3.1s)
-  ✓  106 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 430 × 932 dark › touch editing keeps the selection above the keyboard on a long page (3.0s)
-  ✓  107 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 844 × 390 light › touch editing keeps the selection above the keyboard on a long page (2.7s)
-  ✓  108 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 844 × 390 dark › touch editing keeps the selection above the keyboard on a long page (2.8s)
-  ✓  109 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 932 × 430 light › touch editing keeps the selection above the keyboard on a long page (3.1s)
-  ✘   83 [webkit] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (retry #1) (1.5m)
-  ✓  110 [webkit] › e2e/phone-writing.spec.ts:41:7 › Writing 932 × 430 dark › touch editing keeps the selection above the keyboard on a long page (3.6s)
-  ✓  112 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.7s)
-  ✓  113 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.1s)
-  ✓  114 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.5s)
-  ✓  115 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.4s)
-  ✓  116 [webkit] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.2s)
-  ✓  117 [webkit] › e2e/phone.spec.ts:128:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.3s)
-  ✓  118 [webkit] › e2e/phone.spec.ts:151:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - light (3.1s)
-  ✓  119 [webkit] › e2e/phone.spec.ts:151:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - dark (3.2s)
-  ✓  120 [webkit] › e2e/phone.spec.ts:151:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light (3.3s)
-  ✓  121 [webkit] › e2e/phone.spec.ts:151:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark (3.0s)
-  ✓  122 [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide (2.3s)
-  ✓  123 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (1.5s)
-  ✓  124 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (1.5s)
-  ✓  125 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (5.2s)
-  ✓  126 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (5.1s)
-  ✓  127 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (5.2s)
-  ✓  128 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (5.5s)
-  ✓  129 [webkit] › e2e/polish.spec.ts:15:1 › Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar (2.9s)
-  ✓  130 [webkit] › e2e/polish.spec.ts:30:1 › Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus (1.4s)
-  ✓  131 [webkit] › e2e/polish.spec.ts:42:1 › Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek (2.0s)
-  ✓  132 [webkit] › e2e/polish.spec.ts:63:1 › Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308) (1.5s)
-  ✓  133 [webkit] › e2e/polish.spec.ts:91:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (2.4s)
+success e627a719fe7da7565629017b55595ba52a597865
+  ✓  215 [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (retry #1) (7.4s)
+  ✓  216 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.9s)
+  ✓  218 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.5s)
+  ✓  217 [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (9.0s)
+  ✓  219 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (4.0s)
+  ✓  221 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (4.0s)
+  ✓  220 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (8.0s)
+  ✓  222 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.3s)
+(node:25522) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  223 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.6s)
+  ✓  225 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.3s)
+  ✓  226 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.4s)
+  ✓  224 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (10.3s)
+  ✓  227 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.7s)
+(node:25899) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  229 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (3.1s)
+  ✓  230 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (3.1s)
+  -  231 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  232 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  233 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  234 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  235 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  236 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  228 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (11.0s)
+  ✓  237 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (6.3s)
+  ✓  238 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.8s)
+  ✓  239 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (2.6s)
+
+
+  1) [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /#team$/
+    Received string:  "http://localhost:4173/#team-runs"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+           - unexpected value "http://localhost:4173/#team-runs"
+
+
+      175 |     await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
+      176 |     await page.keyboard.press("1");
+    > 177 |     await expect(page).toHaveURL(/#team$/);
+          |                        ^
+      178 |
+      179 |     // nichts läuft waagrecht über
+      180 |     await page.keyboard.press("7");
+        at /home/runner/work/Based/Based/apps/web/e2e/runs-board.spec.ts:177:24
+
+    Error Context: test-results/runs-board-Agents-→-Runs-B-e1711-asten-Retry-und-Stop-light--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
+  11 skipped
+  226 passed (12.9m)
