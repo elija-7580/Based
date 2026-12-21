@@ -145,7 +145,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             {readOnly ? null : <PrimaryAction><BasedButton label="Assign task" variant="primary" keys="N" onClick={() => assign("auto")} disabled={!snap} /></PrimaryAction>}
           </> : null}
           {tab === "squads" && !editingSquad ? <BasedButton label="New squad" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
-          {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
+          {tab === "routines" ? <BasedButton label="New routine" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
           {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
           {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
         </AreaActions>

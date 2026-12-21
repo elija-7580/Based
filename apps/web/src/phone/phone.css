@@ -559,3 +559,7 @@ html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, 
   .phone-pending .nav-row-label { white-space: normal; }
   .phone-dock:has(.phone-pending) .phone-tabs .nav-row { flex-direction: column; gap: var(--space-half); }
 }
+/* Mehrere Bereichsaktionen passen nicht neben den Titel: sie rutschen darunter und brechen um, statt ihn zu verdecken. */
+.shell[data-phone] .area-topbar { flex-wrap: wrap; }
+.shell[data-phone] .area-topbar .breadcrumb { flex: 1 0 auto; max-width: 100%; }
+.shell[data-phone] .area-topbar .area-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
