@@ -107,12 +107,13 @@ for (const theme of ["light", "dark"] as const) {
     if (new Date().getHours() >= 1) await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
     // The graphical schedule keeps elapsed events and recurrences. The work list drops elapsed appointments.
     const schedule = page.getByTestId("overview-schedule");
-    await expect(schedule).toContainText("Standup");
-    await expect(schedule).toContainText("Weekly sync");
-    await expect(schedule).toContainText("Design review");
+    const bar = (title: string) => schedule.locator(`.schedule-hours i[data-tip$="${title}"]`);
+    // die Titel stehen in der Liste daneben, hier nur der Tagesbalken
+    for (const title of ["Standup", "Weekly sync"]) await expect(bar(title)).toHaveCount(1);
+    await expect(schedule).toContainText("3 events");
     await page.locator(".agenda-strip button").nth(1).click();
-    await expect(schedule).toContainText("Offsite");
-    await expect(schedule).toContainText("Dinner");
+    await expect(schedule).toContainText("2 events");
+    await expect(bar("Dinner")).toHaveCount(1);
     await page.locator(".agenda-strip button").nth(1).click();
     // ganztägig steht vor der Uhrzeit
     const tomorrow = page.locator("[data-testid=home-group][data-group=tomorrow] [data-testid=home-row][data-kind=event]");
@@ -133,9 +134,8 @@ for (const theme of ["light", "dark"] as const) {
       const list = (await page.getByTestId("home-list").boundingBox())!;
       for (const box of await events.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { right: r.right, height: r.height }; }))) {
         expect(box.right).toBeLessThanOrEqual(list.x + list.width + 1);
-        // A separate second line carries location and calendar without cutting off the time.
-        expect(box.height).toBeGreaterThanOrEqual(40);
-        expect(box.height).toBeLessThanOrEqual(64);
+        // One dense line per entry, like every other list.
+        expect(box.height).toBe(32);
       }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);

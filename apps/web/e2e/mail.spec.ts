@@ -416,11 +416,11 @@ test("Mail ohne Leiste (Seitenleiste ausgeblendet): Reiter der Ansichten, Konto-
   await expect(rows(page).first()).toBeVisible();
   // die Leiste des Bereichs ist nicht zu sehen: die sechs Ansichten sind Reiter, davor die Konto-Pille
   await expect(side(page)).toBeHidden();
-  // Konto, Reiter und Filter stehen auf einer Linie; Reiter: Schrift 14 px, Klickfläche mindestens 24 px
+  // Konto und Reiter stehen auf einer Linie, der Filter darüber auf der Linie des Titels; Reiter: Schrift 14 px, Klickfläche mindestens 24 px
   const mid = async (l: ReturnType<Page["locator"]>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
   expect(Math.round((await accountMenu(page).boundingBox())!.height)).toBe(32);
-  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(accountMenu(page))))).toBeLessThanOrEqual(1);
-  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(page.getByTestId("mail-views"))))).toBeLessThanOrEqual(2);
+  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(page.locator(".mail-head-title h2"))))).toBeLessThanOrEqual(2);
+  expect(Math.abs((await mid(accountMenu(page))) - (await mid(page.getByTestId("mail-views"))))).toBeLessThanOrEqual(2);
   for (const r of await page.locator("[data-testid=mail-views] [role=tab]").evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) })))) { expect(r.h).toBeGreaterThanOrEqual(24); expect(r.size).toBeGreaterThanOrEqual(14); }
   expect(await tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash"]);
   await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
@@ -564,7 +564,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
-  await page.getByTestId("mail-list").getByRole("button", { name: "Compose" }).click();
+  await page.getByRole("button", { name: "Compose" }).click();
   const dialog = page.getByTestId("mail-compose-dialog");
   const to = dialog.getByLabel("To");
   await expect(to).toBeFocused();
@@ -987,20 +987,21 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-  // Kopf: Suchfeld und „Compose“ gleich hoch (md = 32) auf einer Linie
+  // „Compose“ steht im Kopf des Bereichs; darunter Titel, Filter und Suchfeld auf einer Linie, alles md = 32
   const field = await box(".mail-search .astryx-text-input"), compose = (await page.getByRole("button", { name: "Compose" }).boundingBox())!;
   expect(Math.round(field.height)).toBe(32);
   expect(Math.round(compose.height)).toBe(32);
-  expect(Math.abs(field.y - compose.y)).toBeLessThanOrEqual(1);
-  // Darunter nur der Filter, links auf der Kante des Titels; Ansichten und Konten stehen in der Leiste (Zeilen 32 px)
+  const topbar = (await page.getByTestId("area-topbar").boundingBox())!;
+  expect(compose.y + compose.height).toBeLessThanOrEqual(topbar.y + topbar.height);
+  // Ansichten und Konten stehen in der Leiste (Zeilen 32 px)
   const sw = await box("[data-testid=mail-filter]");
   expect(Math.round(sw.height)).toBe(32);
+  expect(Math.abs(field.y - sw.y)).toBeLessThanOrEqual(1);
   await expect(page.getByTestId("mail-views")).toHaveCount(0);
   await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
-  expect(Math.abs(sw.x - (await box(".mail-head-title h1")).x)).toBeLessThanOrEqual(4);
   for (const h of await side(page).getByRole("button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBe(32);
   // Eine Kante: Titel, Gruppenüberschrift, Absender und Tastenhinweise beginnen an derselben Stelle
-  const edge = (await box(".mail-head-title h1")).x;
+  const edge = (await box(".mail-head-title h2")).x;
   for (const sel of [".mail-group .t-meta", ".mail-row-names", ".mail-hints"]) expect(Math.abs((await box(sel)).x - edge)).toBeLessThanOrEqual(1);
   // Der Punkt „ungelesen“ steht mittig neben dem Absender, in seiner eigenen Spalte links davon
   const dot = await box(".mail-row[data-unread] .mail-row-dot"), from = await box(".mail-row[data-unread] .mail-row-names");
@@ -1040,7 +1041,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   // Die Einfügemarke steht am Anfang, über dem Zitat
   expect(await composer.getByLabel("Message").evaluate((e) => (e as HTMLTextAreaElement).selectionStart)).toBe(0);
   // eine primäre Aktion: Send
-  const primaries = () => page.locator("[data-testid=mail-screen] button").evaluateAll((els) => {
+  const primaries = () => page.locator(":is([data-testid=mail-screen], [data-testid=area-topbar]) button").evaluateAll((els) => {
     const probe = document.createElement("span");
     probe.style.color = "var(--button)";
     document.body.append(probe);

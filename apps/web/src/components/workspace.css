@@ -154,6 +154,8 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
   border: 1px solid var(--control-edge); border-radius: var(--radius-control); background: var(--bg); color: var(--ink);
   font: var(--type-label-weight) var(--type-ui-size)/1 var(--font-ui); cursor: pointer; user-select: none;
 }
+.sidebar-create[data-size="compact"] { min-height: var(--control-sm); }
+.sidebar-create[data-size="large"] { min-height: var(--control-lg); }
 .sidebar-create:hover { background: var(--surface-raised); }
 .sidebar-view .workspace-head :is(.sidebar-search, .sidebar-hide) { width: var(--control-sm); height: var(--control-sm); margin: 0; opacity: 1; }
 .sidebar-view .workspace-head { gap: 0; padding: 0; min-height: var(--control-md); margin-bottom: var(--space-1); }

@@ -21,10 +21,12 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
     const dock = (await page.locator(".home-dock").boundingBox())!;
     expect(dock.y + dock.height).toBeLessThanOrEqual(height);
   }
-  // Wird das Fenster größer, bleibt der Composer unten in der rechten Spalte.
+  // Auch im großen Fenster steht der Composer oben: unter der Begrüßung, über Liste und rechter Spalte.
   await page.setViewportSize({ width: 1280, height: 1100 });
-  const side = (await page.locator(".home-side").boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
-  expect(side.y + side.height - (dock.y + dock.height)).toBeLessThan(32);
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+  const greet = await box(".home-greet"), dock = await box(".home-dock"), main = await box(".home-main"), side = await box(".home-side");
+  expect(dock.y).toBeGreaterThanOrEqual(greet.y + greet.height);
+  expect(Math.min(main.y, side.y)).toBeGreaterThanOrEqual(dock.y + dock.height);
 });
 
 test("Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus", async ({ page }) => {
@@ -818,7 +820,8 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       if (await empty.isVisible()) {
         const e = (await empty.boundingBox())!;
         expect(e.y, `Leertext unter der Begrüßung (${w})`).toBeGreaterThanOrEqual(greet.y + greet.height - 0.5);
-        expect(e.x + e.width <= dock.x + 0.5 || e.y + e.height <= dock.y + 0.5, `Leertext neben oder über dem Composer (${w})`).toBe(true);
+        const inGreet = e.y + e.height <= dock.y + 0.5, below = e.y >= dock.y + dock.height - 0.5;
+        expect(inGreet || below, `Leertext überdeckt den Composer nicht (${w})`).toBe(true);
       }
     }
   }
@@ -832,7 +835,7 @@ test("Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort 
   const cal = page.getByTestId("calendar-screen");
   await expect(cal.getByTestId("calendar-empty")).toHaveText("No events");
   await expect(cal.getByLabel("Time grid")).toBeVisible();
-  await cal.getByRole("button", {name:"New event"}).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
   await expect(page.getByTestId("event-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("event-dialog")).toBeHidden();
@@ -868,7 +871,7 @@ test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agent
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const tops: Record<string, number> = {};
-  for (const [hash, name] of [["library", "Library"], ["notifications", "Inbox"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const h1 = page.getByRole("heading", { level: 1, name, exact: true });
     await expect(h1).toBeVisible();
@@ -891,7 +894,7 @@ test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K mo
     const bar = page.getByTestId(id);
     await expect(bar).toBeVisible();
     await expect(bar).toHaveClass(/based-hints/);
-    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", expect.stringMatching(/^(Enter|↩)open$/)]);
+    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", expect.stringMatching(/^(Enter|↩)open( run)?$/)]);
     const box = (await bar.boundingBox())!;
     expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
   }
@@ -1050,7 +1053,7 @@ test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Age
   await expect(failed).toContainText("Failed · No model is set up.");
   await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
   await page.evaluate(() => { location.hash = "#team"; });
-  const needs = page.locator(".team-rows .based-row[data-status='needsYou'] .dot");
+  const needs = page.getByTestId("team-work").locator(".based-row[data-status='needsYou'] .dot").first();
   await expect(needs).toHaveClass(/error-dot/);
 });
 
@@ -1273,25 +1276,25 @@ test("Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Tast
   await expect(page.getByTestId("database-keys")).toContainText("duplicate");
 });
 
-test("Listen: Home zweizeilig, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page }) => {
+test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await seedRuns(page);
   for (const hash of ["#home", "#notifications", "#team"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
-    if (hash !== "#home") await expect(page.getByRole("heading", { level: 1, name: hash === "#notifications" ? "Inbox" : "Agents", exact: true })).toBeVisible();
+    if (hash !== "#home") await expect(page.getByRole("heading", { level: 1, name: hash === "#notifications" ? "Notifications" : "Agents", exact: true })).toBeVisible();
     const row = hash === "#home" ? page.getByTestId("home-row").filter({ hasText: "Compare competitor pricing" }) : page.locator(".panel .based-row").first();
     await expect(row, hash).toBeVisible();
     const title = row.locator(".based-row-title");
     expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), hash).toBeGreaterThanOrEqual(14);
     if (hash === "#home") {
-      // Das Briefing zeigt die Zusammenfassung unter dem Titel. Für beide Zeilen muss Platz sein.
+      // Eine Zeile je Eintrag: Titel links, Zustand rechts daneben, nichts überdeckt sich.
       const detail = row.locator(".based-row-desc");
       await expect(detail).toContainText("Failed · No model is set up.");
       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
-      expect(d.y).toBeGreaterThanOrEqual(t.y + t.height);
-      expect(d.y + d.height).toBeLessThanOrEqual(r.y + r.height);
-      expect(r.height).toBeLessThanOrEqual(64);
+      expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
+      expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
+      expect(r.height).toBe(32);
     } else {
       expect((await row.boundingBox())!.height, hash).toBe(32);
     }
@@ -1305,6 +1308,11 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   const rail = page.getByTestId("rail");
+  // Die schmale Leiste zeigt im Standard nur Icons (Name als Hinweis); „Show area names“ stellt die Namen darunter.
+  await expect(rail.locator(".rail-label")).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
     await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
   }
@@ -1433,6 +1441,7 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
 // Audit 21.12.2026
 test("Sidebar labels keep their descenders, and route headings show no focus ring", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.goto("/#library");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const labels = page.locator(".rail-label:visible");
@@ -1447,9 +1456,9 @@ test("Tasks: the switcher stays on a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#tasks");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const box = await page.locator(".tasks-head-actions").boundingBox();
+  const box = await page.locator(".area-actions").boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  for (const child of await page.locator(".tasks-head-actions > *").all()) {
+  for (const child of await page.locator(".area-actions > *").all()) {
     const b = await child.boundingBox();
     if (b) expect(b.x + b.width).toBeLessThanOrEqual(390);
   }

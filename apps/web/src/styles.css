@@ -1031,9 +1031,7 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 /* Drei und mehr Aktionen: der Titel geht vor, die Anzahl weicht. */
 @container topbar (max-width: 42rem) { .area-actions:has(> :nth-child(4)) > .area-count { display: none; } }
 @container topbar (max-width: 30rem) {
-  .area-actions > .area-count, .area-topbar .crumb:has(> .crumb-link) { display: none; }
-  /* Mit Umschalter im Kopf (Calendar) legt am Telefon das „+“ an. */
-  .time-navigation + .area-actions { display: none; }
+  .area-actions > .area-count { display: none; }
 }
 .area-actions:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
@@ -1050,7 +1048,8 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 
 /* One leading edge, including the space the editor needs for its block handles. */
 .panel { --area-start: var(--space-8); }
-.panel > .page:not(.page-database),
+/* Seiten im Editor behalten den Platz für Griff und Plus links vom Text; Listen beginnen an der Kante des Kopfs. */
+.panel > .page:not(.page-database) { padding-inline-start: var(--area-start); }
 .panel .area-topbar ~ :is(.inbox, .lib, .content),
 .panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--space-6); }
 .panel > .home { padding-inline-start: var(--space-5); }

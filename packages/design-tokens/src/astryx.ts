@@ -241,7 +241,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     tokens,
     motion: { fast: parseFloat(plain(motion, "duration-fast")), medium: parseFloat(plain(motion, "duration")), ratio: 0.75, easing: plain(motion, "ease-out") },
     components: {
-      // Buttons: Radius 8; primär = Tinte (kommt über --color-accent), sekundär und zerstörend = Fläche mit feiner Kante
+      // Buttons: kleiner Radius (control); primär = Tinte (kommt über --color-accent), sekundär und zerstörend = Fläche mit feiner Kante
       button: {
         base: { borderRadius: control, fontWeight: String(meta.fontWeight) },
         "variant:secondary": { backgroundColor: "var(--color-background-surface)", boxShadow: edge },

@@ -93,6 +93,9 @@ export function AgentsView(p: Props) {
   const watch = agent?.now ?? agent?.last;
   const approving = !composing && !!item?.runID && ui.approvals.some((a) => a.runID === item.runID) && item.kind === "run";
 
+  // Verlässt man den Reiter, gehören die Tasten wieder den Zeilen und dem Runs-Board.
+  const ownKeys = p.keys;
+  useEffect(() => () => { ownKeys.current = undefined; }, [ownKeys]);
   p.keys.current = (e) => {
     const inside = (el: Element | null) => !!el && document.activeElement instanceof Element && el.contains(document.activeElement);
     const onButton = document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement;

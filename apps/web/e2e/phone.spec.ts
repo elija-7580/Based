@@ -113,7 +113,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   const timeGrid = calendar.locator('[aria-label="Time grid"]');
   await expect(timeGrid).toBeVisible();
   await expect(timeGrid).toHaveAttribute("data-count", "1");
-  await expect(calendar.getByRole("button", { name: "New event", exact: true })).toBeEnabled();
+  await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event", exact: true })).toBeEnabled();
   await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
   await page.getByTestId("phone-more").tap();
   await page.getByTestId("phone-projects").tap();
@@ -128,7 +128,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
 test("phone dialogs have thumb-sized controls and readable inputs before Safari focuses them", async ({ page }) => {
   await fresh(page);
   await page.goto("/#calendar");
-  await page.getByTestId("calendar-screen").getByRole("button", { name: "New event" }).tap();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).tap();
   const editor = page.getByTestId("event-dialog");
   await expect(editor).toBeVisible();
   const field = editor.getByRole("textbox", { name: "Location" });

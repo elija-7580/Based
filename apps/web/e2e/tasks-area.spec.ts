@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] as const) {
     await open(page);
     const screen = page.getByTestId("tasks-screen");
     const tracker = page.getByTestId("tasks-tracker");
-    await expect(screen.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
     for (const name of ["All tasks", "Board", "Gantt", "By project", "Calendar"]) await expect(tracker.getByRole("tab", { name, exact: true })).toBeVisible();
     for (const column of ["Name", "Status", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
     await expect(page.getByTestId("tasks-count")).toHaveCount(0);

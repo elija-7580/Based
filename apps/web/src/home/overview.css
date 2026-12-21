@@ -154,7 +154,13 @@ html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns:
     .home-inner { grid-template-columns: minmax(0, 1fr); }
     .home-side { border: 0; padding-inline-start: 0; }
   }
-  html:not([data-phone]) .home:not([data-selected]) .home-side, html:not([data-phone]) .home[data-selected] .home-dock { display: none; }
+  html:not([data-phone]) .home[data-selected] .home-dock { display: none; }
+  /* Eine Spalte: alles rollt zusammen, Agenda, Projekte und Seiten stehen unter der Liste statt zu verschwinden. */
+  html:not([data-phone]) .home:not([data-selected]) {
+    .home-inner { grid-template-rows: none; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+    .home-main, .home-list, .home-side, .home-idle { overflow: visible; flex: none; }
+    .home-side { border-top: 1px solid var(--line); padding-block-start: var(--space-3); }
+  }
   html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); }
 }
 @media (max-height: 43rem) {

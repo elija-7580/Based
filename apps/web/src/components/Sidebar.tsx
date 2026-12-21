@@ -700,7 +700,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         </button>
       </div>
       {!rail && navigation}
-      {rail && options.create ? <HeadAction id="create" className="sidebar-create" title="Create (C)" testID="rail-create" onClick={onCreate}>
+      {rail && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
       {rail && ai && homePage && !isGuest() && AI_OPTION ? <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
@@ -997,8 +997,8 @@ const PageRow = memo(function PageRow(p: RowProps) {
 
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
 /** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */
-function HeadAction({ id, className, title, testID, onClick, children }: { id: "create" | "search"; className: string; title: string; testID?: string; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={className} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
+function HeadAction({ id, className, size, title, testID, onClick, children }: { id: "create" | "search"; className: string; size?: string; title: string; testID?: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className={className} data-size={size} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
 }
 
 function BulkMenu({ menu, count, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {

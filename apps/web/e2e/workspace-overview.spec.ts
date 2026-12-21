@@ -21,7 +21,7 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await page.getByTestId("customize-overview").click();
   const options = page.getByRole("dialog", { name: "Customize overview" });
   await options.getByRole("radio", { name: "Agents" }).click();
-  for (const label of ["Calendar and events", "Daily briefing", "Projects"]) await options.getByText(label, { exact: true }).click();
+  for (const label of ["Calendar and events", "Daily briefing", "Projects", "Work progress"]) await options.getByText(label, { exact: true }).click();
   await options.getByRole("button", { name: "Done", exact: true }).click();
   await page.reload();
   await expect(page.getByTestId("work-progress")).toBeVisible();
@@ -65,7 +65,7 @@ test("Personal Home and agent overview remain separate", async ({ page, browserN
   }
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.startPage")!))).toBe(saved.split("#page-")[1]);
   await page.getByTestId("sidebar-dashboard").click();
-  await expect(page.getByTestId("work-progress")).toBeVisible();
+  await expect(page.getByTestId("home")).toBeVisible();
   await sidebar.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(saved);
 });

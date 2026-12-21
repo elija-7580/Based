@@ -143,7 +143,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(detail.getByTestId("timeline")).toBeVisible();
   await expect(detail.getByTestId("agent-started-from")).toContainText("Research open-source sync engines");
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
-  await detail.getByRole("button", { name: "Home" }).click(); // Breadcrumb
+  await page.goBack();
 
   await page.getByTestId("home-list").focus();
   await page.keyboard.press("Home");
@@ -202,6 +202,8 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
 });
 
 test("Work progress opens the matching row and respects the current view", async ({ page }) => {
+  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize overview“ wählbar
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ progress: true })));
   await open(page);
   await seedDue(page);
   const progress = page.getByTestId("work-progress");
@@ -340,7 +342,8 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
 // Fotos: docs/design/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
 for (const theme of ["light", "dark"] as const) {
   test(`Good morning: Liste, Woche und Vorschau in drei Größen (${theme})`, async ({ page, browserName }) => {
-    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+    // Mit Kalender zeigt die Agenda die Woche; ohne ihn steht hier der Überblick „fällig je Tag“
+    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false, calendar: false })));
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
@@ -379,7 +382,9 @@ for (const theme of ["light", "dark"] as const) {
       const vp = page.viewportSize()!;
       // Liste und rechte Spalte überdecken sich nicht (nebeneinander, schmal untereinander) und bleiben im Fenster
       expect(m.x + m.width <= s.x + 1 || m.y + m.height <= s.y + 1, `${what}: Spalten überdecken sich`).toBe(true);
-      expect(s.y + s.height, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.height + 1);
+      // eine Spalte (schmal, nichts gewählt): Agenda und Seiten folgen unter der Liste, alles rollt zusammen
+      if (s.x > m.x + 1 || what.startsWith("Vorschau")) expect(s.y + s.height, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.height + 1);
+      else expect(await page.locator(".home-inner").evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
       expect(s.x + s.width, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.width + 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       // die Fläche rollt nicht als Ganzes: nur die Liste und die rechte Spalte rollen
@@ -607,7 +612,7 @@ for (const theme of ["light", "dark"] as const) {
     const n = (await notes.boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
     await expect(notes).toBeInViewport();
     await expect(page.locator(".home-dock")).toBeInViewport();
-    expect(n.x + n.width).toBeLessThanOrEqual(dock.x + 1);
+    expect(dock.y + dock.height).toBeLessThanOrEqual(n.y + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     // Eine Seite aus „Recent“ öffnet sie

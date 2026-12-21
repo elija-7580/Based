@@ -190,3 +190,6 @@
   .based-quick-line [role="option"], .based-quick-line button, .based-quick-trigger { min-height: var(--touch-min); }
   .based-quick-line button { width: var(--touch-min); }
 }
+
+/* Regler im Player: beim Überfahren bleibt die Farbe ein Token, statt Tinte in den Akzent zu mischen. */
+.based-media-seek { --color-tint-hover: var(--button); }

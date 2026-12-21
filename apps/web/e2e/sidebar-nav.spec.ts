@@ -23,9 +23,10 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   await expect(nav(page).getByRole("button", { name: "Coding" })).toHaveCount(0);
   await expect(nav(page).getByRole("button", { name: "Graph" })).toHaveCount(0);
   const rail = (await nav(page).getByTestId("rail").boundingBox())!;
-  expect(rail.width).toBeGreaterThan(160);
+  // eigene schmale Leiste ganz links; der Bereich steht daneben
+  expect(Math.round(rail.width)).toBe(48);
   await expect(nav(page).getByRole("button", { name: "Search", exact: true })).toBeVisible();
-  expect((await nav(page).getByRole("tree", { name: "Pages" }).boundingBox())!.y).toBeGreaterThanOrEqual(rail.y + rail.height);
+  expect((await nav(page).getByRole("tree", { name: "Pages" }).boundingBox())!.x).toBeGreaterThanOrEqual(rail.x + rail.width);
 
   // Create öffnet die Liste „New…“
   await nav(page).getByRole("button", { name: "Create" }).click();
@@ -42,13 +43,13 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   await nav(page).getByRole("button", { name: "Calendar", exact: true }).click();
   // Ein frischer Workspace hat bereits den beschreibbaren Based-Kalender, auch ohne externes Konto.
   const calendar = page.getByTestId("calendar-screen");
-  const title = calendar.getByRole("heading", { name: "Calendar", exact: true });
+  const title = calendar.locator(".cal-period");
   await expect(title).toBeVisible();
   await expect(title).toHaveText(/\d/);
   const grid = calendar.locator('[aria-label="Time grid"]');
   await expect(grid).toBeVisible();
   await expect(grid).toHaveAttribute("data-count", "7");
-  const createEvent = calendar.getByRole("button", { name: "New event", exact: true });
+  const createEvent = page.getByTestId("area-topbar").getByRole("button", { name: "New event", exact: true });
   await expect(createEvent).toBeEnabled();
   await createEvent.click();
   const editor = page.getByTestId("event-dialog");
@@ -111,7 +112,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 // Checkliste (docs/quality/checklist.md): die neue Hülle (Icon-Leiste + Bereichsleiste) und der Bereich Calendar in
-// drei Größen, hell und dunkel. Nichts ragt aus dem Fenster, jeder Knopf der Leiste ist 40 × 40 und überlappt keinen anderen.
+// drei Größen, hell und dunkel. Nichts ragt aus dem Fenster, jeder Knopf der Leiste ist mindestens 32 × 32 und überlappt keinen anderen.
 for (const theme of ["light", "dark"] as const) {
   test(`Hülle: Icon-Leiste und Calendar in drei Größen (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -125,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(boxes.length).toBe(ALL.length + 2);
       expect(await topNames(page)).toEqual(ALL);
       for (const [i, b] of boxes.entries()) {
-        expect(b.w).toBeGreaterThanOrEqual(80);
+        expect(b.w).toBeGreaterThanOrEqual(32);
         expect(b.h).toBeGreaterThanOrEqual(32);
         for (const earlier of boxes.slice(0, i)) {
           expect(b.x >= earlier.x + earlier.w || b.y >= earlier.y + earlier.h).toBe(true);
@@ -169,12 +170,13 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
     await page.mouse.up();
   };
   expect(await top()).toEqual(ALL);
-  await drag(item("Calendar"), item("Home"), (b) => ({ x: 4, y: b.height / 2 }));
+  // die Leiste steht senkrecht: oberer Rand = davor, unterer Rand = danach
+  await drag(item("Calendar"), item("Home"), (b) => ({ x: b.width / 2, y: 4 }));
   await expect.poll(top).toEqual(["Calendar", ...ALL.filter(n => n !== "Calendar")]);
-  await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width - 4, y: b.height / 2 }));
+  await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
   await expect.poll(top).toEqual(["Calendar", "Home", "Trash", "Inbox", "Library", "Tasks", "Mail", "Agents"]);
   await expect.poll(footer).toEqual(["Settings"]);
-  await drag(item("Calendar"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: 4, y: b.height / 2 }));
+  await drag(item("Calendar"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: b.width / 2, y: 4 }));
   for (const reload of [false, true]) {
     if (reload) {
       await page.reload();
@@ -234,8 +236,8 @@ test("A personalized eight-area rail still compacts and can be unpinned across r
   }));
   expect(compact.length).toBeGreaterThanOrEqual(10);
   for (const [index, button] of compact.entries()) {
-    expect(Math.round(button.width)).toBe(40);
-    expect(Math.round(button.height)).toBe(40);
+    expect(Math.round(button.width)).toBe(36);
+    expect(Math.round(button.height)).toBeGreaterThanOrEqual(32);
     expect(button.top).toBeGreaterThanOrEqual(index ? compact[index - 1]!.bottom : 0);
     expect(button.bottom).toBeLessThanOrEqual(640);
   }

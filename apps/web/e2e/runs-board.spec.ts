@@ -180,7 +180,7 @@ for (const theme of ["light", "dark"] as const) {
     // Lauf-Seite (12.12.): Tasten sichtbar, Brotkrumen und Esc führen zurück auf Runs; der Reiter steht in der Adresse
     await expect(page.getByTestId("agent-keys")).toContainText("retry");
     await expect(page.getByTestId("agent-keys")).toContainText("back to Runs");
-    await expect(page.getByRole("navigation", { name: "Agent location" })).toContainText("Runs");
+    await expect(page.getByTestId("area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toContainText("Runs");
     await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/#team-runs$/);

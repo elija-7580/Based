@@ -68,7 +68,7 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       <BasedSwitcher label="Shortcut size" value={prefs.actions} items={sizes}
         onChange={v => updateLayout({ actions: v === "large" || v === "compact" ? v : "regular" })} />
       {check("create", "Show Create")}
-      {check("railLabels", "Show names when collapsed")}
+      {check("railLabels", "Show area names")}
     </> : <>
       <strong className="t-label">Work list</strong>
       <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
