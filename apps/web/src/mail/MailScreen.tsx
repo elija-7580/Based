@@ -3,7 +3,7 @@
 //
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, eine Unterhaltung öffnen, antworten, archivieren – schnell
 // und mit der Tastatur. Konten und Ansichten stehen in der Leiste des Bereichs (MailSidebar, in der Seitenleiste der
-// Hülle); die Fläche selbst ist ruhig: Kopf (Ansicht, Suche, Compose), der Filter, dann die Liste mit einer Zeile je
+// Hülle); die Fläche selbst ist ruhig: eine Zeile mit Ansicht, Filter und Suche (Compose steht in der Kopfzeile des Bereichs), dann die Liste mit einer Zeile je
 // Unterhaltung, nach Datum gruppiert. Ist die Leiste nicht zu sehen, stehen die Ansichten als Reiter unter dem Kopf. Eine geöffnete Unterhaltung ersetzt die Liste
 // (Lesespalte in der Mitte); die Liste bleibt dahinter stehen und behält Rollposition und Zeile. Aller Zustand liegt
 // im Speicher (store.ts); hier steht nur, wie er aussieht und welche Taste was tut. Die gemeinsamen Listen-Tasten
@@ -11,6 +11,7 @@
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { AssignSource } from "../components/AssignSource.js";
+import { AreaActions, PrimaryAction } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
@@ -580,26 +581,26 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
           {unread ? <p className="t-meta" data-testid="mail-unread-count">{unread} unread</p> : null}
           {s.offline ? <p className="t-meta mail-head-note" role="status" data-testid="mail-offline">Offline – showing the mail loaded last</p> : null}
         </div>
-        <div className="mail-search">
-          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="/  Search or from:…" autoComplete="off" />
-        </div>
-        <ScheduledMail store={store} />
-        <ReplyReviewButton store={store} client={client} />
-        <BasedButton label="Compose" variant="secondary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} />
-      </header>
-      <div className="mail-bar" data-tabs={tabs ? undefined : "off"}>
-        {tabs ? (
-          <>
-            {several ? <span className="mail-bar-account" data-testid="mail-account-menu"><BasedMenu label={current?.name ?? "All accounts"} items={pickAccounts} /></span> : null}
-            <span className="mail-bar-tabs" data-testid="mail-views"><BasedTabs label="Mailboxes" tabs={shownViews} value={sel.view} onChange={(view) => store.select({ view })} /></span>
-            {hasMore ? <span className="mail-bar-more" data-testid="mail-more" data-current={inTabs ? undefined : ""}><BasedMenu label={inTabs ? "More" : label} variant="ghost" items={moreItems} /></span> : null}
-          </>
-        ) : null}
         <span className="mail-bar-filter">
           <BasedSwitcher label="Show" value={sel.unreadOnly ? "unread" : "all"} onChange={(v) => store.select({ unreadOnly: v === "unread" })} items={[{ id: "all", label: "All" }, { id: "unread", label: "Unread" }]} testID="mail-filter" />
         </span>
+        <div className="mail-search">
+          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="/  Search or from:…" autoComplete="off" />
+        </div>
         {!tabs && <span className="mail-bar-actions"><BasedMenu label="Actions" align="end" variant="ghost" items={tools} /></span>}
-      </div>
+        <AreaActions>
+          <ScheduledMail store={store} />
+          <ReplyReviewButton store={store} client={client} />
+          <PrimaryAction><BasedButton label="Compose" variant="secondary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} /></PrimaryAction>
+        </AreaActions>
+      </header>
+      {tabs ? (
+        <div className="mail-bar">
+          {several ? <span className="mail-bar-account" data-testid="mail-account-menu"><BasedMenu label={current?.name ?? "All accounts"} items={pickAccounts} /></span> : null}
+          <span className="mail-bar-tabs" data-testid="mail-views"><BasedTabs label="Mailboxes" tabs={shownViews} value={sel.view} onChange={(view) => store.select({ view })} /></span>
+          {hasMore ? <span className="mail-bar-more" data-testid="mail-more" data-current={inTabs ? undefined : ""}><BasedMenu label={inTabs ? "More" : label} variant="ghost" items={moreItems} /></span> : null}
+        </div>
+      ) : null}
       {importing && <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} />}
       {sel.q && <div className="mail-search-help">
         <span className="t-meta">from: · to: · subject: · has:attachment · is:unread · is:flagged</span>
@@ -691,8 +692,10 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
       </header>
       <div className="mail-reader-scroll" ref={scroller}>
         <div className="mail-reader-col">
-          <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
-          {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} />}
+          <div className="mail-reader-head">
+            <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
+            {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" />}
+          </div>
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
               <p className="t-label">This conversation could not be loaded</p>

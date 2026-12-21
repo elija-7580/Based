@@ -103,7 +103,7 @@
 }
 .based-group-head > button:hover { background: var(--surface-raised); }
 .based-group-head[data-tone="danger"] > button { color: var(--danger); }
-.based-group-arrow { flex: none; color: var(--muted); }
+.based-group-arrow { display: inline-flex; flex: none; color: var(--muted); }
 .based-group-head > button[aria-expanded="true"] .based-group-arrow { rotate: 90deg; }
 
 /* J1: Auf engen Flächen bleibt die ganze Zeile für den Namen. */

@@ -75,7 +75,7 @@
 .dbui-tab:hover { background: var(--surface-raised); color: var(--ink); }
 /* 21. 12. 2026 (Elijá: „macro und notion“): die aktive Ansicht trägt eine Linie auf der Kante der Werkzeugzeile, keine Fläche. */
 .dbui-tab[aria-selected="true"] { color: var(--ink); }
-.dbui-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: var(--space-2); bottom: calc(-1 * var(--space-1) - 1px); border-bottom: 2px solid var(--ink); }
+.dbui-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: var(--space-2); bottom: calc(-1 * var(--space-1) - 1px); border-bottom: var(--space-half) solid var(--ink); }
 .dbui-tabs.single { padding: var(--space-1) 0; }
 /* 12. 12.: ganzseitig bleiben die Ansichten einzeilig; reicht die Breite nicht (900 px mit Seitenleiste), scrollen nur
    die Reiter seitlich, „+“ bleibt daneben stehen statt allein in eine zweite Zeile zu rutschen. Die Kante blendet aus. */
@@ -145,7 +145,7 @@
 .dbui-pill[class*="tone-"] { background: var(--dbui-tone); }
 /* Stand (21.12.2026, wie Notion und Macro): Ring in der Farbe des Stands plus Text, keine Fläche. */
 .dbui-pill.status[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
-.dbui-pill.status::before { content: ""; flex: none; box-sizing: border-box; width: calc(var(--space-2) + var(--space-half)); height: calc(var(--space-2) + var(--space-half)); border-radius: var(--radius-pill); border: 2px solid var(--dbui-strong); background: var(--dbui-tone); }
+.dbui-pill.status::before { content: ""; flex: none; box-sizing: border-box; width: calc(var(--space-2) + var(--space-half)); height: calc(var(--space-2) + var(--space-half)); border-radius: var(--radius-pill); border: var(--space-half) solid var(--dbui-strong); background: var(--dbui-tone); }
 .dbui-pill.status.tone-gray::before { background: none; border-color: var(--control-border); border-style: dotted; }
 .dbui-pill.status.tone-green::before { background: var(--dbui-strong); }
 .dbui-person { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }

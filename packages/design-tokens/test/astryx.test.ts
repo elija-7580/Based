@@ -12,7 +12,7 @@ describe("Based → Astryx theme", () => {
     const map: Record<string, string> = {
       "--color-background-body": "canvas",
       "--color-background-surface": "bg",
-      "--color-background-card": "surface-raised",
+      "--color-background-card": "bg",
       "--color-background-popover": "surface-card",
       "--color-text-primary": "ink",
       "--color-text-secondary": "muted",

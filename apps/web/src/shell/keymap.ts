@@ -244,7 +244,6 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
   { id: "team.new", label: "Assign a task, or new squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
-  { id: "team.agent", label: "Previous or next agent", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
@@ -254,7 +253,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   // Codex-Review F11: Reiter und Ziffern kommen aus team/tabs.ts, damit das Register nie hinter den Reitern zurückbleibt
   { id: "team.tabs", label: TEAM_TABS.map((t) => t.label).join(", "), keys: TEAM_TABS.map((_, i) => String(i + 1)).join(" / "), scope: "area", area: "Agents", group: "Agents", ai: true },
   // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
-  { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planWaves", label: "Previous or next agent; in Plans: move through the graph", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planCancel", label: "Plans: cancel the running plan", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },

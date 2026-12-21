@@ -26,7 +26,7 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";

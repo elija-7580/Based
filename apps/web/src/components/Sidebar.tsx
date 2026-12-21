@@ -652,9 +652,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
         ) : null}
-        {options.create && (railOnly || !rail) && <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
+        {options.create && (railOnly || !rail) && <HeadAction id="create" className="icon-btn ghost nav-icon rail-btn rail-create" title="Create (C)" testID="rail-create" onClick={onCreate}>
           <Icon name="plus" size={railOnly ? 20 : 18} />{!railOnly && <span className="rail-label">Create</span>}
-        </button>}
+        </HeadAction>}
         {!rail && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
         {!rail && hasShortcuts && <div className="workspace-nav-gap" />}
         {!rail && AI_OPTION && !isGuest() && (!ai || homePage) && <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={18} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" />}
@@ -688,7 +688,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="workspace-head">
         {isGuest() ? <span className="t-label">Shared pages</span> :
           <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
-        {rail && !navPrefs.hidden.includes("search") ? <button type="button" className="icon-btn ghost sidebar-search" aria-label="Search" title={`Search (${keyLabel("k")})`} data-nav-id="search" onClick={onQuickFind}><Icon name="search" size={16} /></button> : null}
+        {rail && !navPrefs.hidden.includes("search") ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -700,9 +700,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         </button>
       </div>
       {!rail && navigation}
-      {rail && options.create ? <button type="button" className="sidebar-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
+      {rail && options.create ? <HeadAction id="create" className="sidebar-create" title="Create (C)" testID="rail-create" onClick={onCreate}>
         <Icon name="plus" size={16} />Create
-      </button> : null}
+      </HeadAction> : null}
       {rail && ai && homePage && !isGuest() && AI_OPTION ? <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {ai && (!areaFilled || (route.name === "chat" && chatShortcut)) ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
@@ -996,6 +996,11 @@ const PageRow = memo(function PageRow(p: RowProps) {
 });
 
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
+/** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */
+function HeadAction({ id, className, title, testID, onClick, children }: { id: "create" | "search"; className: string; title: string; testID?: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className={className} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
+}
+
 function BulkMenu({ menu, count, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {
   menu: Menu; count: number; allFavorite: boolean; onClose: () => void;
   onFavorite: (on: boolean) => void; onDuplicate: () => void; onMove: () => void; onOpenTabs: () => void; onCopyLinks: () => void; onTrash: () => void;

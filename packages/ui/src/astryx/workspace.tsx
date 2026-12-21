@@ -5,6 +5,7 @@
 // links wählt man, wessen Arbeit man sieht (Auswahlzeile), in der Mitte stehen die Einträge in zuklappbaren Gruppen
 // (Gruppenkopf mit Anzahl), rechts die Vorschau. Aussehen in elements.css, nur Tokens.
 import type { ReactNode } from "react";
+import { Glyph, RIGHT } from "./mediaIcons.js";
 
 export interface BasedChoiceRowProps {
   title: string;
@@ -60,7 +61,7 @@ export function BasedGroupHead({ label, count, open, onToggle, tone = "muted", c
   return (
     <h3 className="based-group-head" data-tone={tone} data-testid={testID}>
       <button type="button" aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onToggle}>
-        <svg className="based-group-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <span className="based-group-arrow"><Glyph d={RIGHT} size={16} /></span>
         <span>{label}</span>
         <span className="t-meta">{count}</span>
       </button>
