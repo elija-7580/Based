@@ -4,6 +4,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { AuthGuard, clientAddress, type AuthResult } from "./auth-guard.js";
 import type { Logger } from "./log.js";
 
 export const DEFAULT_BODY_LIMIT = 1 << 20; // 1 MiB
@@ -60,6 +61,9 @@ export interface Route {
 export const json = (value: unknown, status = 200): RouteResult => ({ status, json: value });
 export const error = (message: string, status: number): RouteResult => ({ status, json: { error: message } });
 
+/** Gesperrt nach zu vielen falschen Tokens (auth-guard.ts). */
+export const tooMany = (seconds: number): RouteResult => ({ status: 429, json: { error: "too many failed attempts; try again later" }, headers: { "Retry-After": String(seconds) } });
+
 /** Konstante Laufzeit: beide Seiten erst hashen (gleich lang), dann vergleichen. */
 export function tokenEquals(a: string, b: string): boolean {
   const ha = createHash("sha256").update(a).digest();
@@ -106,6 +110,8 @@ export interface RouterConfig {
   /** Origins mit CORS-Headern (BASED_PUBLIC_URL, die Based-Apps, BASED_ALLOWED_ORIGINS); undefined = kein Cross-Origin-Zugriff. */
   allowedOrigin?: string | readonly string[] | undefined;
   log: Logger;
+  /** Sperre nach falschen Tokens und Zugriffsprotokoll (auth-guard.ts); ohne: eine eigene. */
+  guard?: AuthGuard | undefined;
   /** Geteilte Principals aus einem Token (Geräte-Token `bdu_…`, Link-Geheimnis `bdl_…`); ohne: nur der Owner. */
   sharedPrincipal?: ((token: string) => unknown) | undefined;
   /** BSD-315: Geräte-Token des Besitzers (`bdo_…`) → Geräte-ID; gilt wie der Besitzer. */
@@ -125,8 +131,10 @@ export function isPublicGateRoute(route: Pick<Route, "access" | "path">, path: s
 
 export class Router {
   readonly routes: Route[] = [];
+  readonly guard: AuthGuard;
   constructor(readonly config: RouterConfig) {
     if (!config.token) throw new Error("Router needs a token");
+    this.guard = config.guard ?? new AuthGuard(config.log);
   }
 
   add(method: string, path: string, handler: Route["handler"], opts: { access?: RouteAccess; bodyLimit?: number } = {}) {
@@ -149,7 +157,13 @@ export class Router {
       return;
     }
     const token = bearer(req);
-    if (token && tokenEquals(token, this.config.token)) {
+    // Auch hier zählt ein falsches Token: 403 statt 200 verriete sonst beliebig oft, ob es das Owner-Token ist.
+    const auth = token ? this.authenticate(req, token, route) : undefined;
+    if (auth && !auth.ok && auth.retryAfter !== undefined) {
+      send(res, tooMany(auth.retryAfter)!, method === "HEAD", false);
+      return;
+    }
+    if (auth?.ok && auth.value?.kind === "owner" && !auth.value.device) {
       send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
       return;
     }
@@ -174,7 +188,7 @@ export class Router {
     let result: RouteResult;
     // Ins Log kommt das Muster der Route, nie der konkrete Pfad mit Kennungen.
     const matched = this.routes.find((r) => matchPath(r.path, path));
-    const logPath = matched ? matched.path : path;
+    const logPath = matched ? matched.path : "(unmatched)";
     try {
       result = await this.dispatch(req, res, url, path, controller.signal);
     } catch (e) {
@@ -191,6 +205,30 @@ export class Router {
       ms: Math.round(performance.now() - started),
     });
   };
+
+  /**
+   * Token → Aufrufer, über die gemeinsame Sperre. An öffentlichen Routen zählt nur das Owner-Token; andere
+   * Based-Tokens (`bd?_`) sind dort erlaubt, aber ohne Wirkung und kein Rateversuch.
+   */
+  private authenticate(req: IncomingMessage, token: string, route: Route): AuthResult<Caller<unknown> | undefined> {
+    if (route.access === "public" && /^bd[a-z]_/.test(token) && !tokenEquals(token, this.config.token)) return { ok: true, value: undefined };
+    return this.guard.check(clientAddress(req), token, route.path, () => this.identify(token, route), (c) => ({ kind: c.kind === "shared" ? "guest" : c.kind, device: c.kind === "shared" ? undefined : c.device }));
+  }
+
+  private identify(token: string, route: Route): Caller<unknown> | undefined {
+    if (tokenEquals(token, this.config.token)) return { kind: "owner" };
+    if (route.access === "public") return undefined;
+    if (token.startsWith("bdm_")) {
+      const device = this.config.mcpClient?.(token);
+      return device ? { kind: "mcp", device } : undefined;
+    }
+    if (token.startsWith("bdo_") && this.config.ownerDevice) {
+      const device = this.config.ownerDevice(token);
+      return device ? { kind: "owner", device } : undefined;
+    }
+    const principal = this.config.sharedPrincipal?.(token);
+    return principal === undefined ? undefined : { kind: "shared", principal };
+  }
 
   private async dispatch(req: IncomingMessage, res: ServerResponse, url: URL, path: string, signal: AbortSignal): Promise<RouteResult> {
     const method = req.method ?? "GET";
@@ -211,19 +249,11 @@ export class Router {
       return { status: 405, json: { error: "method not allowed" }, headers: { Allow: [...new Set(candidates.map((r) => r.method))].sort().join(", ") } };
     }
     const token = bearer(req);
-    let caller: Caller<unknown> | undefined;
-    if (token && tokenEquals(token, this.config.token)) caller = { kind: "owner" };
-    else if (token?.startsWith("bdm_") && route.access !== "public") {
-      const device = this.config.mcpClient?.(token);
-      if (device) caller = { kind: "mcp", device };
-    } else if (token && route.access !== "public" && token.startsWith("bdo_") && this.config.ownerDevice) {
-      const device = this.config.ownerDevice(token);
-      if (device) caller = { kind: "owner", device };
-    } else if (token && route.access !== "public") {
-      const principal = this.config.sharedPrincipal?.(token);
-      if (principal !== undefined) caller = { kind: "shared", principal };
-    }
+    const auth = token ? this.authenticate(req, token, route) : undefined;
+    const caller = auth?.ok ? auth.value : undefined;
     if (route.access !== "public") {
+      if (auth && !auth.ok && auth.retryAfter !== undefined) return tooMany(auth.retryAfter);
+      if (!token) this.guard.missing(clientAddress(req), route.path);
       if (!caller) return error("unauthorized", 401);
       // Ein gültiger Gast-Token reicht nicht für Owner-Routen (MCP, Assets-GC, Sandbox …).
       if (caller.kind === "mcp") {

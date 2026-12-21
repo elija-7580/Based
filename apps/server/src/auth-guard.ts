@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Sperre nach vielen falschen Tokens und Zugriffsprotokoll (21.12.2026): Der Server kann öffentlich erreichbar sein.
+// Eine Stelle für alle Anmeldungen (Router, öffentliches Tor, CardDAV, Terminal, Collab, Kopplung).
+//
+// - Gezählt werden *verschiedene* falsche Tokens je Client. Ein Gerät, das ein altes Token wiederholt, rät nicht und
+//   sperrt niemanden aus.
+// - Während der Sperre wird kein unbekanntes Token mehr geprüft (429), auch kein richtiges: sonst verriete die Antwort
+//   einen Treffer. Tokens, die seit dem Start schon einmal galten, gehen weiter; so trifft die Sperre nicht die
+//   eigenen Geräte hinter derselben Adresse.
+// - Ins Log kommen Adresse, Ort und Art des Zugangs. Nie ein Token, auch nicht gekürzt oder als Hash.
+import { createHmac, randomBytes } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import { isIP } from "node:net";
+import type { Logger } from "./log.js";
+
+export const FAILURE_LIMIT = 10;
+export const FAILURE_WINDOW_MS = 10 * 60_000;
+export const LOCK_MS = 15 * 60_000;
+const ACCESS_LOG_EVERY_MS = 60 * 60_000;
+/** Obergrenzen, damit viele Adressen oder Tokens den Speicher nicht füllen. */
+const MAX_CLIENTS = 10_000;
+const MAX_KNOWN = 1_000;
+
+const plain = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "").replace(/%.*$/, "");
+
+/** Eigener Rechner oder privates Netz: nur dort steht ein Proxy, dessen `X-Forwarded-For` zählt. */
+function isLocalPeer(address: string): boolean {
+  return /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address) || address === "::1" || /^f[cd]/i.test(address);
+}
+
+/** IPv6-Anschlüsse bekommen ein ganzes /64: danach zählen, sonst wechselt ein Client beliebig oft die Adresse. */
+function network(address: string): string {
+  if (isIP(address) !== 6) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/**
+ * Adresse des Clients. Hinter Caddy oder `tailscale serve` steht sie im letzten Eintrag von `X-Forwarded-For` (den
+ * hängt der eigene Proxy an; alles davor kann der Client erfinden). Kommt die Anfrage direkt aus dem Netz, zählt der
+ * Header nicht.
+ */
+export function clientAddress(req: Pick<IncomingMessage, "headers" | "socket">): string {
+  const peer = plain(req.socket?.remoteAddress ?? "");
+  if (isLocalPeer(peer)) {
+    const last = plain(String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim());
+    if (isIP(last)) return network(last);
+  }
+  return peer ? network(peer) : "unknown";
+}
+
+/** Wer durchkam, fürs Log: Art und Geräte-Kennung, keine Namen. */
+export interface AccessInfo { kind: string; device?: string | undefined }
+
+export type AuthResult<T> = { ok: true; value: T } | { ok: false; retryAfter?: number };
+
+interface Failures { since: number; tokens: Set<string>; lockedUntil: number }
+
+export class AuthGuard {
+  private readonly key = randomBytes(32);
+  private readonly failures = new Map<string, Failures>();
+  private readonly known = new Set<string>();
+  private readonly logged = new Map<string, number>();
+
+  constructor(private readonly log: Logger, private readonly now: () => number = Date.now) {}
+
+  /**
+   * Ein Token prüfen. `verify` gibt den Aufrufer zurück oder `undefined`. `retryAfter` (Sekunden) heißt: gesperrt,
+   * `verify` lief nicht.
+   */
+  check<T>(client: string, token: string, where: string, verify: () => T | undefined, info: (value: T) => AccessInfo): AuthResult<T> {
+    const mark = this.mark(token);
+    const locked = this.known.has(mark) ? 0 : this.lockedFor(client);
+    if (locked > 0) return { ok: false, retryAfter: locked };
+    const value = verify();
+    if (value === undefined) {
+      this.known.delete(mark);
+      this.reject(client, mark, where);
+      return { ok: false };
+    }
+    this.known.delete(mark); // ans Ende: zuletzt benutzte Tokens bleiben
+    this.known.add(mark);
+    trim(this.known, MAX_KNOWN);
+    const { kind, device } = info(value);
+    if (this.first(`${client} ${kind} ${device ?? ""}`)) this.log.info("access", { client, kind, device, path: where });
+    return { ok: true, value };
+  }
+
+  /** Anfrage ganz ohne Token an einer geschützten Stelle: kein Rateversuch, aber einmal je Stunde im Log. */
+  missing(client: string, where: string) {
+    if (this.first(`${client} none`)) this.log.info("access without token", { client, path: where });
+  }
+
+  private lockedFor(client: string): number {
+    const f = this.failures.get(client);
+    return f ? Math.max(0, Math.ceil((f.lockedUntil - this.now()) / 1000)) : 0;
+  }
+
+  private reject(client: string, mark: string, where: string) {
+    const now = this.now();
+    let f = this.failures.get(client);
+    if (!f || (now >= f.lockedUntil && now - f.since >= FAILURE_WINDOW_MS)) f = { since: now, tokens: new Set(), lockedUntil: 0 };
+    if (f.tokens.has(mark)) return;
+    f.tokens.add(mark);
+    this.failures.delete(client);
+    this.failures.set(client, f);
+    trim(this.failures, MAX_CLIENTS);
+    this.log.warning("access denied", { client, path: where, attempts: f.tokens.size });
+    if (f.tokens.size < FAILURE_LIMIT) return;
+    f.lockedUntil = now + LOCK_MS;
+    f.since = now - FAILURE_WINDOW_MS; // nach der Sperre beginnt die Zählung neu
+    this.log.warning("client locked", { client, seconds: LOCK_MS / 1000 });
+  }
+
+  private first(key: string): boolean {
+    const now = this.now();
+    const last = this.logged.get(key);
+    if (last !== undefined && now - last < ACCESS_LOG_EVERY_MS) return false;
+    this.logged.delete(key);
+    this.logged.set(key, now);
+    trim(this.logged, MAX_CLIENTS);
+    return true;
+  }
+
+  private mark(token: string): string {
+    return createHmac("sha256", this.key).update(token).digest("base64");
+  }
+}
+
+/** Älteste Einträge verwerfen (Map und Set behalten die Reihenfolge des Einfügens). */
+function trim(entries: { size: number; keys(): Iterator<string>; delete(key: string): boolean }, max: number) {
+  while (entries.size > max) entries.delete(entries.keys().next().value!);
+}

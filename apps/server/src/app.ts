@@ -214,7 +214,7 @@ export function createApp(opts: AppOptions): App {
   const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
-  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;
@@ -424,7 +424,7 @@ export function createApp(opts: AppOptions): App {
   // MARK: Teilen (docs/sharing.md)
   registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL });
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
-  const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token });
+  const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token, guard: router.guard });
   registerContactRoutes(router, carddav);
   // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
   const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
@@ -682,7 +682,7 @@ export function createApp(opts: AppOptions): App {
   // Long-Polls dauern bis 55 s; alles andere bricht nach requestTimeout ab.
   server.timeout = 0;
   // BSD-314: Terminal je Coding-Sitzung (WebSocket /coding/terminal/<id>), nur mit Coding-Agenten.
-  const terminals = opts.coding ? new TerminalSockets(opts.coding, ownerToken, log, opts.ptySpawn) : undefined;
+  const terminals = opts.coding ? new TerminalSockets(opts.coding, ownerToken, log, opts.ptySpawn, undefined, router.guard) : undefined;
   collab.attach(server, terminals?.handle);
 
   let gc: NodeJS.Timeout | undefined;
