@@ -230,7 +230,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if (!el || e.defaultPrevented || e.isComposing || e.altKey) return;
       // Die Mail-Leiste der Hülle (Ordner, Konten) zählt mit: nach einem Klick auf „Archive“ gelten j, e und / weiter.
       if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
-      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu]")) return;
+      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();
