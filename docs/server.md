@@ -323,6 +323,50 @@ Arbeitsbereich. Läuft alle 5 Minuten und 20 s nach Änderungen im Store. Routen
 `PUT /contacts/v1/sync/:id {enabled}`, `POST /contacts/v1/sync/:id/run {allowDeletes?}`. In der App: Customers →
 Import and export → „Contacts on your phone…“. Tests: `test/contacts-sync.test.ts`,
 `packages/brain/test/contacts-sync.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
+## Based-Konto: Anmelden mit E-Mail und Passwort (21.12.2026)
+
+Statt das Haupt-Token (`BASED_TOKEN`) in jedes Gerät einzutragen, meldet sich der Besitzer mit einem Konto an. Das
+Konto liegt in der Datenbank dieses Servers (`owner_account`), nirgends sonst; der Server verschickt keine Mail.
+Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → „Based account“ und der Startbildschirm
+(„Open an existing workspace“).
+
+- **Anlegen:** einmal, von einem Gerät mit dem Haupt-Token (Settings → Sync & server → „Create account…“). E-Mail
+  ist nur der Anmeldename. Passwort mindestens 12 Zeichen, gespeichert als scrypt-Hash mit eigenem Salt.
+- **Anmelden:** `POST /account/v1/login` legt ein eigenes Gerät an und gibt dessen Geräte-Token (`bdo_…`) zurück;
+  das Passwort wird auf dem Gerät nie gespeichert. Angemeldete Geräte stehen in der Geräteliste (`signedIn`) und
+  lassen sich dort einzeln widerrufen. Sie dürfen Geräte koppeln, MCP-Zugänge anlegen und widerrufen – wie bisher
+  nur das Haupt-Token. Ein nur gekoppeltes Gerät (QR-Code) darf das weiterhin nicht.
+- **Haupt-Token von außen abschalten:** „Server token from other devices → Turn off…“ (nur von einem angemeldeten
+  Gerät, mit Passwort, und nur wenn Wiederherstellungs-Codes bestehen). Danach gilt das Haupt-Token nur noch für
+  Anfragen vom Server selbst (Loopback ohne Proxy-Header) – so laufen die Agenten des Servers und ihr MCP-Zugang
+  weiter. Mac-App, Web, iPhone und das `based`-Werkzeug müssen vorher angemeldet oder gekoppelt sein; MCP-Clients
+  mit eigenem `bdm_…`-Token und gekoppelte Geräte sind nicht betroffen. Das CardDAV-Passwort (aus dem Haupt-Token
+  abgeleitet) gilt weiter.
+- **Wiederherstellung:** acht Einmal-Codes (nur als Hash gespeichert), beim Anlegen einmal gezeigt, neu erzeugbar
+  unter „Manage → New recovery codes…“. Ein Code setzt auf dem Startbildschirm („Forgot password?“) ein neues
+  Passwort. Sind Passwort und Codes weg: an der Konsole des Servers
+  `docker compose run --rm based --account-reset` (ohne Docker: `based-server --account-reset --db <Datei>`), dann
+  den Server neu starten. Das entfernt Konto, Codes und angemeldete Geräte; Arbeitsbereich und gekoppelte Geräte
+  bleiben, das Haupt-Token gilt wieder von überall.
+- **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
+  Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
+  Anmeldung an (`429`). Angemeldete Geräte arbeiten weiter.
+
+| Methode | Pfad | Zugriff | Zweck |
+| --- | --- | --- | --- |
+| GET | `/account/v1/status` | öffentlich | `{configured}` – mehr sieht niemand ohne Anmeldung |
+| GET | `/account/v1` | Owner | `{configured, login, tokenRemote, recoveryCodes, session, manage}` |
+| POST | `/account/v1/setup` | Haupt-Token | `{login, password}` → 201 `{login, recoveryCodes}`; 409, wenn es ein Konto gibt |
+| POST | `/account/v1/login` | öffentlich | `{login, password, name?}` → 201 `{device, token}`; 401, 429 |
+| POST | `/account/v1/recover` | öffentlich | `{login, code, password, name?}` → 201 `{device, token}`; der Code gilt einmal |
+| POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
+| POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/account/v1/recovery-codes` | verwaltend | `{current}` → 201 `{recoveryCodes}`; alte Codes verfallen |
+| POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
+
+Noch nicht gebaut: Passkeys als zweiter Weg, OAuth 2.1 für MCP-Clients, Anmeldung im `based`-Werkzeug (es nimmt
+weiter ein Geräte-Token), mehrere Konten.
+
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,

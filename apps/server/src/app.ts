@@ -15,7 +15,7 @@ import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
-import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
+import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
@@ -38,6 +38,7 @@ import { TerminalSockets } from "./terminal-ws.js";
 import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
+import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
@@ -210,8 +211,10 @@ export function createApp(opts: AppOptions): App {
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
-  const ownerToken = (t: string) => tokenEquals(t, opts.token) || devices.check(t) !== undefined;
-  const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
+  // Based-Konto (account.ts): Anmeldung mit E-Mail und Passwort; das Haupt-Token lässt sich damit von außen abschalten.
+  const account = new OwnerAccount(db, opts.nowMillis);
+  const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
+  const router = new Router({ mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
   const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
@@ -543,14 +546,20 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
-  registerPairing(router, devices, opts.nowMillis);
+  // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
+  const mainOnly = canManage(account);
+  registerPairing(router, devices, opts.nowMillis, mainOnly);
+  registerAccount(router, account, devices, opts.nowMillis);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
-  // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
-  const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;
-  router.add("GET", "/devices", ({ caller }) => json({ devices: devices.list(), current: caller?.kind === "owner" ? caller.device : undefined }));
+  // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem
+  // nur gekoppelten Gerät.
+  router.add("GET", "/devices", ({ caller }) => {
+    const signedIn = new Set(account.sessions());
+    return json({ devices: devices.list().map((d) => (signedIn.has(d.id) ? { ...d, signedIn: true } : d)), current: caller?.kind === "owner" ? caller.device : undefined });
+  });
   const catalog = () => mcpInventory(pages, assets, mcpExtra);
   const availability = async () => new Set(mcpInventory(pages, assets, await mcpTools()).map(c => c.name));
   const commandList = (names: unknown): names is string[] => {
@@ -610,6 +619,7 @@ export function createApp(opts: AppOptions): App {
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
     if (!devices.remove(params.id!)) return error("device not found", 404);
+    account.forgetSession(params.id!);
     log.info("access revoked", { device: params.id });
     return json({ ok: true });
   });
