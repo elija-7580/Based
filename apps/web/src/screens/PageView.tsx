@@ -349,7 +349,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
           <>
-            {featureVisible("sharing") && page.type === "page" && !parentID && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} />}
+            {featureVisible("sharing") && page.type === "page" && !board && !parentID && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

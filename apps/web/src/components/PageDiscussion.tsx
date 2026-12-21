@@ -21,7 +21,7 @@ export function PageDiscussion(props: Props) {
     ? new ShareAPI({ url: config.url, token: config.token }) : undefined, [config]);
   useEffect(() => setOpen(false), [config, props.pageID]);
   return <>
-    <BasedIconButton label="Page comments" icon={<Icon name="chat" />} onClick={() => setOpen(true)} />
+    <BasedIconButton label="Page comments" testID="page-comments" icon={<Icon name="comments" size={18} />} onClick={() => setOpen(true)} />
     {open && <Discussion key={props.pageID} {...props} api={api} close={() => setOpen(false)} />}
   </>;
 }

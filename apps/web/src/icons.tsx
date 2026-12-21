@@ -43,6 +43,7 @@ const P = {
   history: "M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4M12 8v4.5l3 2",
   expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
   collapse: "M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7",
+  comments: "M3 4h14v10H9l-4 3v-3H3zM8 8h4M20.5 8v10H18v3l-4-3h-3",
   chat: "M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z",
   // BSD-264: Board (Whiteboard-Seite), aus dem Entwurf „Based – Whiteboard“
   board: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM8 15c1.5-3 3-1 4.5-3.5S15 8 16.5 9",
