@@ -172,3 +172,37 @@ docker compose exec -T based node -e 'fetch("http://127.0.0.1:8787/local/transcr
 Wiederhole den zweiten Befehl bis `ready: true`. Bei einem Downloadfehler prüfe die Meldung im Feld `model`. Die Server-App braucht Zugriff auf die Modellquelle bei Hugging Face. Für spätere Aufnahmen ist dafür kein Netzzugriff nötig.
 
 Auf dem Mac öffnet ⌘⌥⇧I das Ideenfenster. Unter „Ablage“ wählst du je eine vorhandene, synchronisierte Seite für Text und Sprache. „Regel aktivieren“ erlaubt die automatische Ausarbeitung neuer Eingänge. Der Text einschließlich Transkript geht an das angemeldete Abo. Ohne Sprachziel startet keine automatische Transkription. Bei einer Änderung der Ziele bleiben ältere, noch nicht abgelegte Eingänge zur Prüfung erhalten. Das Standardlimit beträgt zehn Ausarbeitungen je UTC-Tag. Die Sprachaufnahme endet nach fünf Minuten automatisch.
+
+## Personal setup check
+
+After an update, run `scripts/update.sh status` on the configured Mac. On the server you can also run
+`docker compose exec -T based node /app/apps/server/scripts/check-personal.mjs` from the Compose directory.
+The check reads the local owner endpoints. It prints counts and flags only. A null value means that a check
+did not complete. Exit code 1 means the server or owner configuration was unavailable. Code 2 means partial results.
+Exit code 0 means the checks ran, even if no account or model is configured.
+
+- Compare the deployed commit with the intended revision. Check the previous version and backup before updating.
+- For Google, pass the optional `BASED_GMAIL_CLIENT_ID` and `BASED_GMAIL_CLIENT_SECRET` through the protected
+  server environment or use the account form. Keep these out of source control. See [Google setup](../docs/mail-google.md).
+- For automatic memory ranking, set `BASED_AGENT_MEMORY_VECTORS=1` only if desired. Existing installations
+  with their own Compose file must pass this variable to the service. Restart the service and check both
+  `rankAgentFacts` and `vectors.ready`. The device's per-session setting is independent.
+- The device counts exclude MCP clients. Seeing a recent token is only a connectivity signal. Complete physical
+  acceptance by pairing the phone with the Mac, checking the displayed code on both devices, syncing a test page
+  both ways and checking that a revoked test device loses access. Keep the owner token on the server.
+- With the app closed, verify a test message produces one draft and no outgoing message. Check the contact sync
+  setting before enabling it. A configured calendar alone does not confirm availability at an external provider.
+
+### Automationsprüfung ohne persönliche Konten
+
+Im installierten Checkout startet `scripts/automation-day.sh --simulate` den isolierten
+Docker-Test mit vorgerückter Uhr. Ohne Docker im Verzeichnis `apps/server` läuft derselbe
+Test mit `node --import tsx test/automation-day.ts --simulate`. Der Test verwendet einen
+temporären Arbeitsbereich, einen lokalen Server und simulierte Anbieter. Er prüft je
+24 Auslösungen per Seite, Datenbankzeile, Schnellerfassung, Kalender, Mail, GitHub und
+Uhrzeit. Das erwartete Ergebnis ist `simulation-complete` mit 168 eindeutigen Läufen
+und null versendeten Nachrichten.
+
+Für den fünfminütigen Echtzeittest `--pilot` einsetzen. Ohne Option dauert der Test
+24 Stunden. Nur ein abschließendes `complete` ohne Pilotmodus und mit 168 Läufen
+bestätigt den Dauertest. Die Simulation misst weder Betriebsdauer noch Verfügbarkeit.

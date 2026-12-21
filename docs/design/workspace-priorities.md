@@ -59,3 +59,19 @@ Nach der Zusammenführung mit der Gerätewahl am lokalen Testserver geprüft. Di
 ### Seitenleiste mit 5.000 Seiten
 
 Beim schnellen Scrollen in WebKit lagen drei lokale Messungen des 95. Perzentils bei 35, 37 und 29 ms. Die Seitenleiste hält jetzt drei zusätzliche Zeilen je Richtung im DOM. Andere Listen bleiben unverändert. In derselben Ansicht sank die größte Zahl gleichzeitig gerenderter Zeilen von 25 auf 15, die Werte lagen im Vergleichslauf bei 28, 32 und 31 ms. Das Zeitbudget von 34 ms und der Test für die letzte Seite bleiben bestehen.
+
+### Nachprüfung des persönlichen Betriebs
+
+- **Agents → Memory → Allow this session** erlaubt die lokale Suche auch für Schreibkontext und automatische Agentenläufe. Die Auswahl kann an das gewählte KI-Modell gehen. Nach Sitzungsende ist die Freigabe wieder aus. Revoke entfernt den lokalen Index.
+- Der Server verwendet für automatische Läufe nur mit `BASED_AGENT_MEMORY_VECTORS=1` den bereits eingerichteten lokalen Suchindex. Er lädt dafür kein Modell herunter. Favoriten bleiben vorne. Ein Lauf sieht nur aktive, ihm zugeordnete und im Projekt erlaubte Fakten. Nach 1,5 Sekunden ohne Ergebnis gilt die bisherige Sortierung. Die Obergrenzen bleiben bei zwölf Fakten und 2.400 Zeichen.
+- [Google einrichten](../mail-google.md) beschreibt die gemeinsame Anmeldung. Im Test wurden die Google-Antworten simuliert. Ohne aktives Konto, bei fehlender Zustimmung oder nach Entzug erhält das Werkzeug keinen Zugang.
+- Der Wiedergabetest wartet auf die Registrierung der konkreten Zielseite. Die Prüfung von Text und Schreibmarke bleibt bestehen.
+- Checkliste: Freigabe und Google-Einrichtung in Hell und Dunkel bei 390, 900, 1280 und 1728 Pixeln geprüft. Lokale Testaufnahmen unter `web-google-joint-*` und `web-memory-context-*`. Die Tests mit Linux-Browsern bestätigen keine physischen Geräte oder Anbieteranmeldungen.
+
+### Agenten im Alltag prüfen
+
+- Unter **Agents → Edit agent → Write targets** begrenzt „Allow only selected targets“ die zulässigen Ziele. Eine leere Auswahl sperrt alle Ziele. Die Option auszuschalten stellt das Standardverhalten wieder her. Beim Hauptagenten gilt dieselbe Auswahl in den Einstellungen. Für eine Datenbank kann ein leeres Ergebnisfeld ausgewählt werden.
+- Vor einer Wiederholung prüfen die Oberfläche und der Worker den Lauf. Bei einem begonnenen Schreibversuch zeigt Based den Grund für die Sperre. Ein gestoppter Unteragent oder Zeitplan ohne solche Sperre kann manuell neu gestartet werden. Alte Ansichten können keinen zweiten Start derselben Version auslösen.
+- Eine verknüpfte GitHub-Aufgabe zeigt Repository, Nummer und Titel. Erst „Close issue on GitHub“ bestätigt den Abschluss. Der Browser-Test verwendet ein lokales Test-Repository mit simulierter GitHub-Antwort und prüft Abbrechen sowie einmaliges Bestätigen.
+- Die Liste der Routinen zeigt die konfigurierte Zeitzone, verpasste Ausführungen und den nächsten passenden Servertermin im bekannten Kalenderfenster.
+- Checkliste: Geprüft wurden Schreibziele und die GitHub-Vorschau in Hell und Dunkel bei 390, 900, 1280 und 1728 Pixeln. Behoben wurde der fehlende Neustart nach einem manuellen Stopp. Offen bleiben die Abnahme mit eigenen Konten und auf physischen Geräten.

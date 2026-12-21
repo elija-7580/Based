@@ -8,7 +8,7 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -57,10 +57,10 @@ export type AgentAction =
    */
   | { op: "answerRequest"; id: string; ok: boolean }
   | { op: "main" }
-  | { op: "saveMain"; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
+  | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
   /** Squads (11.12.2026): eigene Agenten, Squads und Aufgaben an sie. */
   | { op: "createAgent"; input: AgentInput }
-  | { op: "updateAgent"; id: string; patch: Partial<AgentInput> }
+  | { op: "updateAgent"; expectedScope?: AgentWriteScope | null; id: string; patch: Partial<AgentInput> }
   | { op: "deleteAgent"; id: string }
   | { op: "createSquad"; input: SquadInput }
   | { op: "updateSquad"; id: string; patch: Partial<SquadInput> }
@@ -289,14 +289,21 @@ export class AgentHost {
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();
       case "saveMain": return this.checked(() => s.saveMain((d) => {
+        if (a.expectedScope !== undefined && JSON.stringify(d.writeScope ?? null) !== JSON.stringify(a.expectedScope))
+          throw new Error("Write targets changed. Review the current targets first.");
         const { rules, mode, ...rest } = a.patch;
+        if (rest.writeScope !== undefined) rest.writeScope = cleanScope(rest.writeScope);
         Object.assign(d, rest);
         if (rules !== undefined) d.permissions = { ...d.permissions, rules };
         if (mode !== undefined) d.permissions = { ...d.permissions, mode };
         for (const k of a.clear ?? []) delete d[k];
       }));
       case "createAgent": return this.checked(() => s.createAgent(a.input));
-      case "updateAgent": return this.checked(() => s.updateAgent(a.id, a.patch));
+      case "updateAgent": return this.checked(() => {
+        if (a.expectedScope !== undefined && JSON.stringify(s.agents().find(x => x.id === a.id)?.data.writeScope ?? null) !== JSON.stringify(a.expectedScope))
+          throw new Error("Write targets changed. Reopen the agent and review them.");
+        return s.updateAgent(a.id, a.patch);
+      });
       case "deleteAgent": return this.checked(() => s.deleteAgent(a.id));
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
@@ -315,10 +322,10 @@ export class AgentHost {
       }
       case "retryRun": return this.checked(() => {
         const run = s.run(a.id);
-        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || run.data.status !== "failed")
+        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || !["failed", "cancelled"].includes(run.data.status))
           throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
-        const blocked = s.activity(run).blocked;
-        if (blocked) throw new Error(blocked);
+        const info = s.activity(run);
+        if (!info.retry) throw new Error(info.blocked ?? "This run cannot be restarted.");
         if (run.data.kind === "main" && run.data.taskID) {
           const task = s.task(run.data.taskID);
           if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("Auftrag hat sich geändert.");

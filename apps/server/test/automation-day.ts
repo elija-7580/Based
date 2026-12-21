@@ -4,7 +4,7 @@
 // The five-minute pilot and the accelerated vitest suite do not count towards the day.
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -17,10 +17,18 @@ import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { auth, post, startApp } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
 
-const pilot = process.argv.includes("--pilot");
+const mode = process.argv[2];
+if (process.argv.length > 3 || (mode !== undefined && mode !== "--pilot" && mode !== "--simulate")) throw Error("Choose --pilot, --simulate or no flag.");
+const pilot = mode === "--pilot";
+const simulated = mode === "--simulate";
+// Virtual clock only in this standalone process. Deadlines, elapsed time and evidence
+// continue to use monotonic real time. Never combine these results with a real day.
+const realNow = Date.now;
+let virtualNow = Date.UTC(2026, 11, 15, 9);
+if (simulated) Date.now = () => virtualNow;
 const rounds = pilot ? 1 : 24;
 const interval = pilot ? 300_000 : 3_600_000;
-const log = (data: object) => console.log(JSON.stringify({ at: new Date().toISOString(), pilot, ...data }));
+const log = (data: object) => console.log(JSON.stringify({ at: new Date().toISOString(), pilot, simulated, ...data }));
 const transport = new FakeMailTransport();
 const inbox = transport.mailbox(ME);
 const repo = "fixture/ideas";
@@ -55,8 +63,8 @@ async function mcp(name: string, args: Record<string, unknown>) {
 }
 const verified = new Set<string>();
 async function verify(all = false) {
-  const until = Date.now() + 90000;
-  while (agents.runs().filter(r => r.data.status === "done").length < expected.size && Date.now() < until) await sleep(1000);
+  const until = performance.now() + (simulated ? 12000 : 90000);
+  while (agents.runs().filter(r => r.data.status === "done").length < expected.size && performance.now() < until) await sleep(simulated ? 25 : 1000);
   const runs = agents.runs();
   assert.deepEqual(runs.map(r => r.id).sort(), [...expected.keys()].sort(), "Missing or unexpected runs");
   assert.deepEqual([...calls].sort(), [...expected.keys()].sort(), "Missing or repeated inference");
@@ -132,23 +140,36 @@ try {
     assert.equal(run.data.agentID, reviewer.id);
     expected.set(run.id, "github.issue");
     assert((await mcp("assign_task", args)).includes(run.id));
+    if (simulated) {
+      virtualNow += 90_000;
+      await app.scheduler.cycle();
+    }
     log({ phase: "events", number, ...await verify() });
 
     const due = agents.schedules().find(s => s.id === clock.id)!.data.nextAt!;
     assert(Math.abs(toMs(due) - (firstDue + interval * i)) < 5);
     expected.set(scheduleRunID(clock.id, due), "time");
-    await sleep(Math.max(1, toMs(due) - Date.now()));
+    if (simulated) {
+      assert(virtualNow < toMs(due));
+      virtualNow = toMs(due);
+      await app.scheduler.cycle();
+      await app.scheduler.cycle();
+    } else await sleep(Math.max(1, toMs(due) - Date.now()));
     log({ phase: "hour", number, ...await verify() });
   }
-  await sleep(Math.max(1, rounds * interval - (performance.now() - start)));
+  if (!simulated) {
+    while (performance.now() - start < rounds * interval) await sleep(Math.max(1, rounds * interval - (performance.now() - start)));
+  }
   const totals = await verify(true);
   assert.equal(totals.sent, 0);
   assert.equal(totals.done, rounds * 7);
   const counts = Object.fromEntries([...new Set(expected.values())].map(k => [k, [...expected.values()].filter(v => v === k).length]));
   assert.equal(Object.keys(counts).length, 7);
   assert(Object.values(counts).every(n => n === rounds));
-  log({ phase: "complete", counts, elapsedMs: Math.floor(performance.now() - start), ...totals });
+  log({ phase: simulated ? "simulation-complete" : "complete", counts, elapsedMs: Math.floor(performance.now() - start), ...totals });
 } finally {
   await client.close();
   await app.close();
+  if (simulated) Date.now = realNow;
+  rmSync(dir, { recursive: true, force: true });
 }

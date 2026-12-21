@@ -46,7 +46,8 @@ export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now
     id: run.id, attempt: d.retryCount ?? 0, status: d.status, model: d.modelRef || d.model, trigger, durationMs,
     result: d.result, reason: d.status === "failed" || d.status === "cancelled" ? d.result : undefined,
     target: pageID ? { type: "page" as const, id: pageID } : { type: "run" as const, id: run.id },
-    retry: d.status === "failed" && !blocked && (d.kind !== "main" || task?.state === "failed"),
+    retry: !blocked && (d.status === "failed" ? d.kind !== "main" || task?.state === "failed"
+      : d.status === "cancelled" && (d.kind === "subagent" || d.kind === "schedule")),
     blocked, missed: typeof cause?.missed === "number" ? cause.missed : cause?.missedMeeting ? 1 : 0,
   };
 }

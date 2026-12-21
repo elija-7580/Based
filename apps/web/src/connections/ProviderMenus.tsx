@@ -99,7 +99,7 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
         <span><BasedMenu label="Google services" title={<><ConnectionIcon offer="contacts:google" fallback="mail" />Google</>} items={google} /></span>
         <strong>{AI_OPTION && workspace ? "1–2 sign-ins" : "1 sign-in"}</strong>
       </div>
-      <span className="t-desc">1 for Gmail and optional Contacts together.{AI_OPTION && workspace ? " Add 1 on this device for Workspace chat tools." : ""}</span>
+      <span className="t-desc">Gmail and Contacts can share a sign-in.{AI_OPTION && workspace && ai ? " Add chat tools during Gmail setup on updated servers. Drive signs in separately." : ""}</span>
     </div>
   </section>;
 }

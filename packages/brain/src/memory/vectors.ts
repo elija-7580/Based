@@ -27,8 +27,7 @@ interface Entry {
 
 const BATCH = 8;
 
-/** Lazy index for the explicit recall_memories tool. This is not a grant for the
- * automatic per-agent prompt or for general semantic page search. */
+/** Local session index. Automatic callers supply their own eligible IDs before top-k selection. */
 export class MemoryVectors {
   private pending = Promise.resolve();
   private controller = new AbortController();
@@ -129,11 +128,11 @@ export class MemoryVectors {
     await this.sync(model, { width });
   }
 
-  search(model: TextEmbedder, query: string, skip: Set<string>, limit: number) {
-    return this.sync(model, { query, skip, limit });
+  search(model: TextEmbedder, query: string, skip: Set<string>, limit: number, eligible?: ReadonlySet<string>) {
+    return this.sync(model, { query, skip, limit, eligible });
   }
 
-  private sync(model: TextEmbedder, request: { width: number } | { query: string; skip: Set<string>; limit: number }) {
+  private sync(model: TextEmbedder, request: { width: number } | { query: string; skip: Set<string>; limit: number; eligible: ReadonlySet<string> | undefined }) {
     const { signal } = this.controller;
     return this.enqueue(async () => {
       const path = this.path();
@@ -198,7 +197,10 @@ export class MemoryVectors {
       await this.save();
       refresh();
       if (!q || !("query" in request)) return [];
-      return index.search(padded(q), request.limit, { filter: id => active.has(id) && !request.skip.has(id) });
+      return index.search(padded(q), request.limit, {
+        ...(request.eligible ? { pageIDs: request.eligible } : {}),
+        filter: id => active.has(id) && !request.skip.has(id),
+      });
     });
   }
 }

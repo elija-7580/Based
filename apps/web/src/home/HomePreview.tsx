@@ -4,6 +4,8 @@
 // Startseite: die Vorschau rechts neben der Liste (Elija 11.12.2026). Zeigt den gewählten Eintrag mit dem, was man
 // an Ort und Stelle tun kann: eine fällige Zeile lesen und abhaken, einem Agenten antworten oder etwas erlauben,
 // einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
+import { IssueReview } from "./IssueReview.js";
+import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
@@ -59,6 +61,8 @@ export interface PreviewHandlers {
   onDone: (item: HomeItem) => void;
   onRetry?: (() => void) | undefined;
   retrying?: boolean;
+  blocked?: string | undefined;
+  sourceTask?: AgentSnapshot["tasks"][number] | undefined;
   onSnooze?: ((item: HomeItem) => void) | undefined;
   reviewInInbox?: boolean;
   canRemember?: boolean;
@@ -99,6 +103,8 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         </span>
       </header>
       <h2 tabIndex={-1} className="t-section home-preview-title">{item.title}</h2>
+      {h.blocked && <p className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.blocked}</p>}
+      {h.sourceTask?.data.githubIssue && <IssueReview task={h.sourceTask} writable={!!h.writable} />}
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
 

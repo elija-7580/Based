@@ -8,6 +8,7 @@
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
 import { GoogleContactsBook } from "../google-contacts.js";
+import { googleWorkspace, type WorkspaceRequest } from "./workspace.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
 import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
 import { prepareImport } from "./archive.js";
@@ -654,7 +655,28 @@ export class MailService implements MailApi {
     });
   }
 
+  private workspaceGrant(accountID: string) {
+    const a = this.requireAccount(accountID);
+    const blob = this.store.sealedPassword(accountID);
+    return (blob && readGrant(this.vault, a, blob)?.workspace) || [];
+  }
+
+  workspaceServices(accountID?: string) {
+    return accountID ? this.workspaceGrant(accountID).map(g => g.service) : [];
+  }
+
+  async workspaceTool(input: WorkspaceRequest, signal: AbortSignal) {
+    const a = this.requireAccount(input.accountID);
+    const grants = this.workspaceGrant(a.id);
+    const credentials = grants.length && !a.paused && !this.closed ? this.credentials(a) : undefined;
+    if (!credentials?.accessToken) throw new MailError("Reconnect or resume Gmail.", 403);
+    return googleWorkspace(this.options.googleFetch ?? fetch, input, grants, credentials.accessToken,
+      () => !this.closed && this.googleCredentials.get(a.id) === credentials && this.store.getAccount(a.id)?.paused === false, signal);
+  }
+
   startGmail(input: GmailStart) {
+    if (input.accountID && !input.workspace && this.workspaceServices(input.accountID).length)
+      throw new MailError("Update Based to review Workspace tools before signing in again.", 409);
     const client = this.googleClient(input.accountID);
     if (input.accountID && input.includeContacts === undefined && this.contactsID(this.requireAccount(input.accountID)))
       throw new MailError("Update Based to choose whether to keep Google Contacts when signing in again.", 409);

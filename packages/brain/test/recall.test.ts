@@ -92,6 +92,23 @@ describe("VectorIndex", () => {
     return out;
   };
 
+  it("bewertet nur erlaubte Seiten, auch nach Platzwiederverwendung und Neuladen", () => {
+    const dim = 64, q = unit(dim, 1), idx = new VectorIndex(dim, "m");
+    idx.setPage("removed", [1], [q]);
+    idx.removePage("removed");
+    idx.setPage("hidden", [1], [q]);
+    idx.setPage("b", [1, 2], [q, unit(dim, 2)]);
+    idx.setPage("a", [1], [q]);
+    const pageIDs = new Set(["removed", "b", "a", "missing"]);
+    for (const index of [idx, VectorIndex.deserialize(idx.serialize(), { dim, model: "m" })!]) {
+      expect(index.search(q, 5, { pageIDs: new Set() })).toEqual([]);
+      const hits = index.search(q, 5, { pageIDs });
+      expect(hits).toEqual(index.search(q, 5, { preselect: index.size, filter: id => pageIDs.has(id) }));
+      expect(hits.map(h => h.pageID)).toEqual(["a", "b", "b"]);
+      expect(index.search(q, 1, { pageIDs, filter: id => id !== "a" })).toEqual([hits[1]]);
+    }
+  });
+
   it("findet die ähnlichsten Abschnitte (zwei Stufen) und stimmt mit dem genauen Kosinus überein", () => {
     const dim = 384, n = 4000;
     const idx = new VectorIndex(dim, "m");

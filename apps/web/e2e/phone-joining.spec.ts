@@ -17,7 +17,7 @@ test.beforeAll(async ({ baseURL, browserName }) => {
   const port = 22_000 + Number(new URL(baseURL!).port) + (browserName === "webkit" ? 1 : 0);
   url = "http://127.0.0.1:" + port;
   data = mkdtempSync(join(tmpdir(), "based-phone-join-"));
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(data, "test.sqlite"), "--host", "127.0.0.1", "--port", String(port)], {
+  server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(data, "test.sqlite"), "--host", "127.0.0.1", "--port", String(port)], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), detached: true, stdio: "ignore",
     env: { ...process.env, BASED_TOKEN: owner.Authorization.slice(7), BASED_ALLOWED_ORIGINS: baseURL! },
   });

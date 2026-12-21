@@ -6,6 +6,7 @@
 // gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
+import { InboxRun } from "../team/InboxRun.js";
 import { ideaProgress } from "../capture/filing.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
@@ -340,6 +341,7 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
+      <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}

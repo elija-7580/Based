@@ -156,11 +156,14 @@ const factText = (body: string) => body.split("\n").filter((l) => !/^(About|Sour
  * Zusatz zum System-Prompt eines Schreib-Aufrufs: wer der Nutzer ist („About me“), wie er schreibt („Writing
  * style“) und was zur Anfrage passt. Leer, wenn es nichts gibt. `memories` sind die aktiven (nie „To review“).
  */
-export function personalContext(input: { about: string; memories: readonly MemoryRecord[]; query: string }): string {
+export function personalContext(input: { about: string; memories: readonly MemoryRecord[]; query: string; ranked?: readonly string[] }): string {
   const style = input.memories.find((m) => normalizedWords(m.title) === normalizedWords(STYLE_TITLE));
   const others = input.memories.filter((m) => m !== style);
   const profile = others.filter((m) => m.kind === "Profile").slice(0, 3);
-  const picked = [...new Set([...relevantMemories(others, input.query), ...profile])].slice(0, 6);
+  // Resolve IDs against live memories only. Keep lexical matches and profile slots.
+  const byID = new Map(others.map(m => [m.id, m]));
+  const semantic = input.ranked?.flatMap(id => byID.get(id) ?? []) ?? [];
+  const picked = [...new Set([...relevantMemories(others, input.query), ...profile, ...semantic])].slice(0, 6);
   // „About me“ zählt nur, wenn unter den Überschriften der Vorlage etwas steht.
   const about = input.about.split("\n").some((l) => l.trim() && !l.trim().startsWith("#")) ? input.about.trim() : "";
   const parts: string[] = [];

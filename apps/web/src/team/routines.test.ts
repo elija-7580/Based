@@ -36,6 +36,19 @@ describe("Routinen: Liste", () => {
     expect(rows.every((r) => r.last === undefined)).toBe(true);
   });
 
+  it("zeigt die feste Zeitzone, verpasste Läufe und den nächsten Servertermin ohne Gerätekalender", () => {
+    const state = snap([run("r", { scheduleID: "s", trigger: { kind: "schedule", missed: 2 } })], [
+      schedule("s", "Clock", { timeZone: "Europe/Vienna" }),
+      event("e", "Meeting", { kind: "event", event: "calendar.event", serverCalendar: true, leadMinutes: 15 }),
+    ]);
+    const rows = routineRows({ ...state, workspaceEvents: [
+      { id: "ev", title: "Review", startMs: NOW + 3600000, endMs: NOW + 7200000, allDay: false },
+    ] }, NOW, { calendar: false });
+    expect(rows[0]?.detail).toContain("2 missed · Europe/Vienna");
+    expect(rows[1]?.detail).toMatch(/Based events on server · next .*12:45/);
+    expect(rows[1]?.detail).not.toContain("no calendar connected");
+  });
+
   it("Ereignis-Routinen: Satz mit aufgelösten Namen, Agent, pausiert, kein Kalender", () => {
     const names = (t: RoutineTrigger) => ({ database: t.databaseID === "d1" ? "Tasks" : undefined, property: t.propertyID === "p1" ? "Status" : undefined });
     const rows = routineRows(snap([], [

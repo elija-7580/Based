@@ -314,6 +314,10 @@ cmd_rollback() {
 
 cmd_status() {
   echo "Stand:     $(deployed_commit)"
+  if dc exec -T based test -f /app/apps/server/scripts/check-personal.mjs 2>/dev/null; then
+    echo "Konten, Modell und Geräte (nur Zähler und Zustände)"
+    dc exec -T based node /app/apps/server/scripts/check-personal.mjs || echo "Nicht alle Betriebsdaten verfügbar"
+  fi
   echo "Zustand:   $(container_state)"
   echo "Health:    $(curl -fsS --max-time 5 "$(health_url)/health" 2>/dev/null || echo 'keine Antwort')"
   local available

@@ -7,6 +7,7 @@
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { TaskAssignment } from "./TaskAssignment.js";
 import { ModelState } from "../components/ModelState.js";
+import { WriteTargets } from "./WriteTargets.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
@@ -286,6 +287,8 @@ function Spark({ a }: { a: AgentRow }) {
 function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
   const cur = id ? snap.agents?.find((a) => a.id === id) : undefined;
   const [name, setName] = useState(cur?.name ?? "");
+  const [originalScope] = useState(cur?.data.writeScope);
+  const [scope, setScope] = useState(originalScope);
   const [role, setRole] = useState(cur?.data.role ?? "");
   const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
   const [model, setModel] = useState(cur?.data.model ?? SAME);
@@ -309,8 +312,9 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
     if (busy || designing) return;
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
-    const input = { name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
-    client.agents(id ? { op: "updateAgent", id, patch: input } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+    const changed = JSON.stringify(scope) !== JSON.stringify(originalScope);
+    const input = { ...(changed ? { writeScope: scope ?? null } : {}), name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
+    client.agents(id ? { op: "updateAgent", id, patch: input, ...(changed ? { expectedScope: originalScope ?? null } : {}) } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <>
@@ -345,6 +349,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
             </>
           ) : <p className="t-meta">None shared</p>}
         </fieldset>
+        <WriteTargets client={client} value={scope} change={setScope} />
         </fieldset>
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}

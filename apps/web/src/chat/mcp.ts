@@ -8,6 +8,7 @@ import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, 
 import { oauthRefFor } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type McpStatus, type StaticClient } from "@based/brain/mcp";
 import type { SecretStore } from "../shell/secrets.js";
+import { workspaceFetch } from "../connections/googleServer.js";
 import { trustedGoogleService } from "../connections/googleWorkspace.js";
 import { allowGoogleMcp } from "../drive/googleAccess.js";
 import { askUser } from "../shell/prompts.js";
@@ -121,8 +122,9 @@ export class McpRuntime {
       const cur = this.live.get(c.id);
       if (cur && cur.key === key) continue;
       if (cur) void cur.conn.close();
-      const provider = c.data.auth === "oauth" ? await this.provider(c) : undefined;
-      const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
+      const relay = workspaceFetch(c, signIn);
+      const provider = !relay && c.data.auth === "oauth" ? await this.provider(c) : undefined;
+      const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
       const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
       // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
       // Anmeldung, heißt der Zustand „neu anmelden“.
@@ -334,6 +336,7 @@ function hash(s: string): string {
 }
 
 let shared: McpRuntime | undefined;
+export const activeMcpRuntime = () => shared;
 /** Die eine Laufzeit der App; folgt Änderungen an den Records (lokal, anderer Tab, Sync). */
 export function mcpRuntime(client: ConnectionsBackend & { subscribe(fn: () => void): () => void; getState(): { agents?: unknown } }): McpRuntime {
   if (!shared) {

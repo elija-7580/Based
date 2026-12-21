@@ -14,6 +14,7 @@ export interface TaskCardHandlers {
   onConfirm: () => void;
   onFile: () => void;
   onUndo: () => void;
+  retryBlocked?: string | undefined;
   onRetry: () => void;
   onClose: () => void;
   onOpenPage: (id: string) => void;
@@ -123,7 +124,8 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
         {p === "fallback" ? (
           <>
             <span className="t-desc" data-testid="home-task-result">{card.result ?? card.error ?? "Something went wrong."}</span>
-            <span className="task-actions"><Button variant="secondary" label="Try again" onClick={h.onRetry} /></span>
+            {h.retryBlocked ? <span className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.retryBlocked}</span>
+              : <span className="task-actions"><BasedButton label="Try again" onClick={h.onRetry} /></span>}
           </>
         ) : null}
       </section>

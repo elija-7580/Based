@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
@@ -15,6 +15,7 @@ import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
 
 export interface SchedulerOptions {
+  rankFacts?: RankAgentFacts | undefined;
   deviceID?: string | undefined;
   pinnedOnly?: boolean | undefined;
   replays?: AgentRunnerOptions["replays"];
@@ -46,7 +47,7 @@ function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["app
 }
 
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
-export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunBackend {
+export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   return {
     runs: () => a(() => agents.runs()), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
@@ -56,7 +57,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
-    contextPack: (id) => a(() => agents.contextPack(id)),
+    contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
   };
 }
@@ -89,7 +90,7 @@ export class Scheduler {
     this.runner = opts.engine
       ? new AgentRunner({
         replays: opts.replays ?? configuredReplays(opts.log),
-        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: this.owner, now: this.now,
+        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
         approvals: "defer", ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })

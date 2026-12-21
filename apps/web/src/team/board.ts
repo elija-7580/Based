@@ -6,7 +6,7 @@
 // ist, ohne jeden Lauf zu öffnen. Verhalten nach Orcas Agent Dashboard (stablyai/orca, MIT): Spalten nach Zustand,
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
-import { needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -21,6 +21,8 @@ export const BOARD_LIMIT = 30;
 
 export interface BoardCard {
   runID: string;
+  attempt?: number;
+  retryBlocked?: boolean;
   title: string;
   agentID: string;
   agent: string;
@@ -89,7 +91,10 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
   // Der Auftrag ist oft nur der Titel noch einmal: dann keine Vorschau
   const same = (a: string, b: string) => a.toLowerCase().replace(/[.…\s]+$/, "") === b.toLowerCase().replace(/[.…\s]+$/, "");
   return {
-    runID: r.id, title, agentID, agent: agentName(agentID, snap.agents ?? []), status: d.status, kind: d.kind,
+    runID: r.id, attempt: d.retryCount ?? 0,
+    retryBlocked: (d.status !== "failed" && d.status !== "cancelled") || !runActivity(r, d.taskID ? snap.tasks.find(t => t.id === d.taskID)?.data : undefined, nowMs,
+      undefined, !d.planID || snap.plans?.some(p => p.id === d.planID && p.data.status === "started") === true).retry,
+    title, agentID, agent: agentName(agentID, snap.agents ?? []), status: d.status, kind: d.kind,
     state, preview: same(preview, title) ? "" : preview, origin, costEUR: d.costEUR ?? 0, at: ended ?? started, unread: [...(unread.get(r.id) ?? []), ...(d.taskID ? unread.get(`task:${d.taskID}`) ?? [] : [])],
   };
 }
@@ -190,7 +195,7 @@ export function boardStart(sizes: readonly number[]): BoardCursor | undefined {
 
 /** Was eine Taste mit der gewählten Karte tun darf: R = noch einmal (gescheitert/gestoppt), ⇧⌫ = anhalten (offen). */
 /** Noch einmal geht nur bei Läufen, die der Runner selbst startet (Unteragent, Routine) – nicht bei Home-Aufträgen. */
-export const canRetry = (c: Pick<BoardCard, "status" | "kind">) => (c.status === "failed" || c.status === "cancelled") && (c.kind === "subagent" || c.kind === "schedule");
+export const canRetry = (c: Pick<BoardCard, "status" | "kind" | "retryBlocked">) => !c.retryBlocked && (c.status === "failed" || c.status === "cancelled") && (c.kind === "subagent" || c.kind === "schedule");
 export const canStop = (c: Pick<BoardCard, "status">) => c.status === "running" || c.status === "queued" || c.status === "needsYou";
 
 /** Sammelaktionen für mehrere gewählte Karten (Vorbild Orca: ⌘ halten, mehrere Zeilen wählen, eine Aktion für alle). */

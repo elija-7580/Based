@@ -72,7 +72,7 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
         <strong>Match memories by meaning</strong>
         <div className="t-desc" role="status">{error ? "Couldn’t check the current setting." : !status ? "Checking local model…" :
           `${status.allowed ? "Allowed this session." : "Off."} ${details}`}</div>
-        <div className="t-desc">Chat can search active memories using a vector index saved on this device. Revoke deletes the index and keeps the model.</div>
+        <div className="t-desc">Chat, writing tools and local agent runs can match memories on this device. Selected facts go to the chosen AI model. Revoke deletes the local index and keeps the model.</div>
         {memoryModel && status?.allowed && status.model === "missing" && !downloading &&
           <div className="t-desc">Download E5 once from huggingface.co. Your memories stay on this device during matching.</div>}
         {problem && <div role="alert" className="t-desc">{problem}</div>}

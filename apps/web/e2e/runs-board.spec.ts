@@ -109,6 +109,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Shift+Backspace");
     await expect(col("failed").locator(".runs-card")).toHaveAttribute("data-status", "cancelled");
     await expect(col("failed")).toContainText("Stopped");
+    // A second retry carries the new attempt number. Stale attempts must still fail.
+    await col("failed").locator(".runs-card").focus();
+    await page.keyboard.press("r");
+    await expect(col("working").getByRole("link", { name: /Reply to the open supplier mails/ })).toBeFocused();
+    await page.keyboard.press("Shift+Backspace");
+    await expect(col("failed").locator(".runs-card")).toHaveAttribute("data-status", "cancelled");
 
     // ⌘F sucht, Esc führt aufs Board zurück; Agent-Filter
     await page.keyboard.press("ControlOrMeta+f");

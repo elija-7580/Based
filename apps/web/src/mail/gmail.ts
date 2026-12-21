@@ -11,7 +11,7 @@ export function supportsGmailLabels(a: MailAccount): boolean {
 
 export type GoogleMailServer = NonNullable<Awaited<ReturnType<typeof serverAccess>>>;
 
-export async function gmailRequest<T>(server: GoogleMailServer, action: "config" | "start" | "finish" | "labels", body: object, signal?: AbortSignal): Promise<T> {
+export async function gmailRequest<T>(server: GoogleMailServer, action: "config" | "start" | "finish" | "labels" | "workspace", body: object, signal?: AbortSignal): Promise<T> {
   const active = await serverAccess();
   if (active?.url !== server.url || active.token !== server.token) throw new Error("Your Based server changed. Start again.");
   const res = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/gmail/" + action, {

@@ -6,7 +6,7 @@
 // vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
 // packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
 import {
-  agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
   type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
 } from "@based/brain";
 import { relative } from "../shell/format.js";
@@ -98,9 +98,15 @@ export function routineRows(snap: AgentSnapshot, nowMs: number, o: RoutineRowOpt
     const t = triggerOf(s.data);
     const next = s.data.enabled && s.data.nextAt !== undefined ? `next ${formatFire(toMs(s.data.nextAt), nowMs)}` : s.data.enabled ? "no further run" : "off";
     const parts = t
-      ? [describeTrigger(t, o.names?.(t) ?? {}), ...(s.data.enabled ? (t.event === "calendar.event" && o.calendar === false ? ["no calendar connected here"] : []) : ["off"])]
+      ? [describeTrigger(t, o.names?.(t) ?? {}), ...(s.data.enabled ? (t.event === "calendar.event" && !t.serverCalendar && o.calendar === false ? ["no calendar connected here"] : []) : ["off"])]
       : [s.data.when, next];
-    if (t?.event === "calendar.event" && t.serverCalendar === true) parts.push("Based events on server");
+    const info = scheduleActivity(s, snap.runs, t?.serverCalendar ? snap.workspaceEvents : [], nowMs);
+    if (t?.event === "calendar.event" && t.serverCalendar === true) {
+      parts.push("Based events on server");
+      if (s.data.enabled && snap.workspaceEvents) parts.push(info.nextMs !== undefined ? "next " + formatFire(info.nextMs, nowMs) : "no upcoming match in this calendar window");
+    }
+    if (info.missed) parts.push(info.missed + " missed");
+    if (s.data.timeZone && !t) parts.push(s.data.timeZone);
     if (s.data.agentID && s.data.agentID !== MAIN_AGENT_ID) parts.push(agentName(s.data.agentID, agents));
     const last = sortedRuns(snap, s.id)[0];
     return {

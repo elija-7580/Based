@@ -7,6 +7,7 @@
 // Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
+import { reviewRun } from "./runReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedConfirm, BasedEmpty } from "@based/ui/astryx";
@@ -96,7 +97,10 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const plan = row ? snap?.plans?.find((p) => p.id === row.id) : undefined;
   const cols = useMemo(() => (plan && snap ? planColumns(plan.data, snap.runs, snap.agents ?? []) : []), [plan, snap]);
   const layout = useMemo(() => layoutGraph(cols), [cols]);
-  const retry = useMemo(() => (plan ? retryable(plan.data, cols) : []), [plan, cols]);
+  const retry = useMemo(() => (plan ? retryable(plan.data, cols).flatMap(tile => {
+    const info = reviewRun(snap, tile.runID);
+    return info?.retry ? [info] : [];
+  }) : []), [plan, cols, snap]);
   const canStart = row?.status === "draft";
   const canCancel = plan?.data.status === "started" && row?.status !== "done";
   // ein gescheiterter Plan, der noch läuft, wird erst abgebrochen (eine Aktion mit Folgen zur Zeit)
@@ -140,7 +144,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     try { await client.agents({ op: "deletePlan", id: plan.id }); } catch (e) { chosen.current = plan.id; setError(message(e)); }
     focusListSoon();
   };
-  const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.runID! }); }); };
+  const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.id, attempt: t.attempt }); }); };
 
   // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
   const canEdit = plan?.data.status === "draft";
