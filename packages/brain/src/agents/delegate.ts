@@ -15,7 +15,7 @@ import { addOption, addRow, agentPerson, hasPageTitle, isTrashed, ensureWorkspac
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
-import { statusGroup, statusProperty, taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { linkProjectOption, trackerLinks } from "../domain/projects.js";
@@ -109,8 +109,13 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
     type: "assignTask", rowID, assignee: value, source: { kind: "field" },
     ...(!input.rowID ? { orderSource: { blocks: [rowID, ...store.children("b:" + rowID)] } }
       : extra ? { orderSource: { suffix: extra.length } } : {}),
-    // Pass the address, never the source contents. Reads still follow the agent’s permission rules.
-    brief: (t) => [taskRowBrief(store, t.row, t.db), input.source?.type === "page" ? "Source " + objectLink(input.source) : "", extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n"),
+    brief: (t) => {
+      // A fresh, standalone order already contains the complete request. Repeating it alongside
+      // a generated “Not started” status can make local models report the status as their answer.
+      if (!input.rowID && !project && !input.source && note.length <= TASK_ROW_TEXT_MAX) return note;
+      // Pass the address, never the source contents. Reads still follow the agent’s permission rules.
+      return [taskRowBrief(store, t.row, t.db), input.source?.type === "page" ? "Source " + objectLink(input.source) : "", extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n");
+    },
     ...(project ? { projectID: project.id } : {}),
   }, new AssignLookup(agents));
   if (r.status === "rejected") return { status: "rejected", reason: r.reason, message: r.message };

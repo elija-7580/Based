@@ -172,12 +172,16 @@ for (const theme of ["light", "dark"] as const) {
     await page.goBack();
     await expect(page).toHaveURL(/#team-runs$/);
     await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
+    // Der Reiter folgt sofort der URL. Erst nach dem Laden der Läufe setzt das Board den Tastaturfokus.
+    await expect(board.locator('.runs-card[aria-current="true"]')).toBeFocused();
     await page.keyboard.press("1");
     await expect(page).toHaveURL(/#team$/);
 
     // nichts läuft waagrecht über
     await page.keyboard.press("7");
+    await expect(board).toBeVisible();
     for (const size of [{ width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(150);

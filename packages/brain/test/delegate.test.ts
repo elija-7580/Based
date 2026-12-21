@@ -13,6 +13,20 @@ function open() {
 }
 
 describe("delegateTask", () => {
+  it("passes the original standalone instruction once and retains its row and source blocks", () => {
+    const { store, agents } = open();
+    const agentID = agents.createAgent({ name: "Editor" }).id;
+    const text = "Translate this sentence.\n\nKeep the paragraph breaks.\nReturn the translation only.";
+    const result = delegateTask(store, agents, { to: { agentID }, text });
+    if (result.status !== "assigned") throw new Error(result.status);
+    const { rowID, run } = result;
+    expect(run.data.instructions).toBe(text);
+    expect(run.data.taskRowID).toBe(rowID);
+    expect(run.data.orderSource).toEqual({ blocks: [rowID, ...store.children("b:" + rowID)] });
+    expect(plainText(store.blocks.get(rowID)!.text)).toBe("Translate this sentence.");
+    expect(store.children("b:" + rowID)).toHaveLength(2);
+  });
+
   it("neue Aufgabe im Tracker, Lauf mit Aufgabe und Projekt-Kennung, In progress", () => {
     const s = open();
     const a = s.agents.createAgent({ name: "Researcher" });

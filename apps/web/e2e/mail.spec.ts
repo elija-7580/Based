@@ -1083,10 +1083,21 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
-  const geometry = () => rows(page).evaluateAll((els) => els.map((e) => {
-    const r = (sel: string) => { const b = e.querySelector(sel)!.getBoundingClientRect(); return { left: Math.round(b.left * 2) / 2, right: Math.round(b.right * 2) / 2, top: Math.round(b.top * 2) / 2 }; };
+  // Die VirtualList tauscht beim Verkleinern Zeilen aus. Im selben DOM-Durchlauf
+  // die aktuellen Zeilen finden und samt Uhrzeit messen.
+  const geometry = () => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("[data-testid=mail-row]"), (e) => {
+    const edges = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      return { left: Math.round(b.left * 2) / 2, right: Math.round(b.right * 2) / 2, top: Math.round(b.top * 2) / 2 };
+    };
     const b = e.getBoundingClientRect();
-    return { id: (e as HTMLElement).dataset.thread!, height: b.height, top: b.top, names: r(".mail-row-names").left, subject: r(".mail-row-subject").left, subjectTop: r(".mail-row-subject").top, time: r(".mail-row-time").right, end: r(".mail-row-end") };
+    const subject = edges(e.querySelector(".mail-row-subject")!);
+    const time = e.querySelector(".mail-row-time")!;
+    return {
+      id: e.dataset.thread!, height: b.height, top: b.top,
+      names: edges(e.querySelector(".mail-row-names")!).left, subject: subject.left, subjectTop: subject.top,
+      time: edges(time).right, timeFits: time.scrollWidth <= time.clientWidth + 1, end: edges(e.querySelector(".mail-row-end")!),
+    };
   }));
   const before = await geometry();
   expect(before.length).toBeGreaterThan(10);
@@ -1139,15 +1150,20 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   await expect(page.getByTestId("mail-hints")).toBeVisible();
   // … dort bleibt die Zeile einzeilig, der Absender wird schmaler
   const narrow = await geometry();
-  expect(new Set(narrow.map((b) => b.height)).size).toBe(1);
+  expect(narrow.length).toBeGreaterThan(10);
+  for (const b of narrow) expect(b.height, b.id).toBe(40);
   expect(narrow[0]!.subject - narrow[0]!.names).toBeLessThan(before[0]!.subject - before[0]!.names);
   // (die Hülle hält 900 px ein; schmaler wird der Bereich erst mit einer breiteren Seitenleiste – hier nachgestellt)
   await screen(page).evaluate((e) => { e.style.maxWidth = "35rem"; });
   await expect(page.getByTestId("mail-hints")).toBeHidden();
   await screen(page).evaluate((e) => { e.style.maxWidth = "30rem"; });
   await expect(rows(page).first().locator(".mail-row-snippet")).toBeHidden();
-  expect(new Set((await geometry()).map((b) => b.height)).size).toBe(1);
-  for (const t of await rows(page).locator(".mail-row-time").evaluateAll((els) => els.map((e) => e.scrollWidth <= e.clientWidth + 1))) expect(t).toBe(true);
+  const compact = await geometry();
+  expect(compact.length).toBeGreaterThan(10);
+  for (const b of compact) {
+    expect(b.height, b.id).toBe(40);
+    expect(b.timeFits, b.id).toBe(true);
+  }
   expect(await noSideScroll(page)).toBe(true);
   await screen(page).evaluate((e) => { e.style.maxWidth = ""; });
   await page.setViewportSize({ width: 1280, height: 820 });
