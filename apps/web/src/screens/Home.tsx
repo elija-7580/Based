@@ -21,7 +21,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { inboxRows } from "@based/brain";
+import { inboxRows, toMs, type AgentSnapshot } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -29,8 +29,9 @@ import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
-import { ProjectMap, RequestFlow } from "../home/ProjectMap.js";
-import type { MapStep } from "../home/mapSteps.js";
+import { WorkStage, type StageView } from "../home/WorkStage.js";
+import { RequestView, StepView } from "../home/RequestView.js";
+import { projectMap, type MapStep } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -59,7 +60,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedTabs, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages } from "../shell/storage.js";
 
@@ -82,6 +83,8 @@ const RECENT_DESKTOP = 6;
 const shortTitle = (t: string) => (t.length > 28 ? t.slice(0, 27).trimEnd() + "…" : t);
 /** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
 const DUE_LIMIT = 50;
+
+const requestAsked = (snap: AgentSnapshot, id: string) => toMs(snap.tasks.find((t) => t.id === id)?.data.createdAt ?? 0);
 
 /** Tasten der Liste gelten nicht, während man schreibt oder ein Menü/Dialog offen ist. */
 function keysBlocked(e: KeyboardEvent): boolean {
@@ -225,6 +228,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     setError(undefined);
     if (!available || savingModel) return false;
     await rt.submit(text, projectID ? { projectID } : {});
+    if (!phone) { setSelectedKey(undefined); setStage("request"); }
     return true;
   };
 
@@ -293,7 +297,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   };
 
   // MARK: Auswahl, Öffnen, Erledigen
-  const [selectedKey, setSelectedKey] = useState<string>();
+  const [selectedKey, selectKey] = useState<string>();
+  // Ein Schritt aus dem Projektbaum, der nicht in der Liste steht (z. B. fertig seit Tagen), öffnet an Ort und Stelle
+  const [step, setStep] = useState<MapStep>();
+  const setSelectedKey: typeof selectKey = (next) => { setStep(undefined); selectKey(next); };
+  const [stage, setStage] = useState<StageView | "request">(prefs.stage);
   const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
   const selectedTask = selected?.kind === "finished" && selected.taskID ? snap?.tasks.find(t => t.id === selected.taskID) : undefined;
   const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
@@ -403,8 +411,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       finally { setRetrying(undefined); }
     });
   } : undefined;
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone };
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -504,7 +512,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         const field = homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
         field?.focus();
         field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
-      } else if (e.key === "Escape" && k.selectedKey !== undefined) {
+      } else if (e.key === "Escape" && (k.selectedKey !== undefined || k.step)) {
         e.preventDefault();
         closePreview();
       }
@@ -589,15 +597,23 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return card.phase === "handedOff" ? card : undefined;
   }, [snap, composer.id, dismissed]);
   const requested = composerView ?? handed;
-  const openStep = (step: MapStep) => {
-    const item = list.items.find((it) => (step.runID && it.runID === step.runID) || (step.taskID && it.taskID === step.taskID));
-    if (item) setSelectedKey(item.key);
-    else if (step.runID) onNavigate({ name: "agent", id: step.runID });
-    else setSelectedKey("task:" + step.taskID);
+  const openStep = (next: MapStep) => {
+    const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
+    // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
+    if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
+    else if (next.runID) flushSync(() => { selectKey(undefined); setStep(next); });
+    else onNavigate({ name: "notifications" });
   };
-  const projects = prefs.projects && snap ? <ProjectMap client={client} snap={snap} now={now} writable={state.status.state !== "readonly"} selected={available ? projectID : ""}
-    onNavigate={onNavigate} onStep={openStep} request={requested && { id: requested.id, projectID: requested.projectID, view: (work) =>
-      <RequestFlow card={requested} work={work} projectName={projectName} testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} /> }} /> : null;
+  const requestWork = useMemo(() => requested && snap
+    ? projectMap({ ...snap, tasks: [], runs: snap.runs.filter((r) => r.data.taskID === requested.id) }, now).flatMap((p) => p.steps) : [], [snap, minute, requested?.id]);
+  const shown: StageView | "request" = stage === "request" && !requested ? prefs.stage : stage;
+  const requestCard = requested && <RequestView card={requested} asked={requestAsked(snap!, requested.id)} work={requestWork} projectName={projectName}
+    testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
+  const projects = prefs.projects && snap ? shown === "request" ? requestCard : <>
+    {phone && requestCard}
+    <WorkStage client={client} snap={snap} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
+      onFocus={(id) => { setProject(id); if (!phone) homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} />
+  </> : null;
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
   const cardSlot = projects ? null : (
     <div className="home-cardslot">
@@ -614,8 +630,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
               {cardSlot}
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask the main agent…" : "Give the main agent a task…"}
+                {...(phone ? {} : { modelPicker: planner })}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
-              {planner}
+              {phone && planner}
             </div>
   );
   // Rechts am Rechner: Termine und die Arbeitsliste
@@ -623,7 +640,6 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     <div className="home-main">
       {phone && greet}
       {agenda}
-      {!phone && schedule}
       <div className="work-heading work-views">
         <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
           value={view} onChange={v => {
@@ -667,12 +683,12 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     </div>
   );
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
-  const stage = (
-    <aside className="home-side" aria-label={selected ? "Preview" : "Projects"}>
+  const stageArea = (
+    <aside className="home-side" aria-label={selected || step ? "Preview" : "Projects"}>
       {selected ? (
         <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
-      ) : (
+      ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
@@ -697,8 +713,14 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   return (
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
-      {!phone && <div className="home-top">{greet}</div>}
-      {phone ? <>{dayColumn}{stage}{bottom}</> : <>{stage}{bottom}{dayColumn}</>}
+      {!phone && <div className="home-top">{greet}
+        {prefs.projects && snap ? <BasedTabs label="Home view" value={shown} onChange={(id) => {
+          setSelectedKey(undefined);
+          setStage(id as typeof stage);
+          if (id !== "request") updateLayout({ stage: id as StageView });
+        }} tabs={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} /> : null}
+      </div>}
+      {phone ? <>{dayColumn}{stageArea}{bottom}</> : <>{stageArea}{bottom}{dayColumn}</>}
      </div>
 
       {customizing && <BasedDialog open title="Customize overview" onClose={() => customize(false)}

@@ -59,19 +59,23 @@ ersetzt sie die Liste.
 `BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in
 Agents (`packages/ui/src/astryx/workspace.tsx`). Aufgaben und Agenten stehen nie gemischt in einer Liste.
 
-### Arbeit als Bild (Home)
+### Arbeit im Überblick (Home)
 
-Vorgabe von Elija (21. 12. 2026): Projekte sind sichtbar, das Feld für den Main Agent steht unten, nichts läuft in einem
-Chat zum Scrollen auf.
+Entwurf vom 22. 12. 2026 nach Vorbildern, die Elija ausgewählt hat (Linear, Notion, Amie). Der Überblick mit dem Main
+Agent ist das Wichtigste: in den meisten Fällen verlässt man ihn nicht. Es gibt einen Agenten, nicht viele Chats, und
+nichts läuft in einem Chat zum Scrollen auf.
 
-- **Projektfläche** (`home/ProjectMap.tsx`): `BasedRing` (fertige von allen Schritten), Name, Ziel, Stand rechts, darunter
-  die Schrittlinie. Höchstens vier Schritte, der Rest steht hinter „N more“.
-- **Schrittlinie** `BasedStep` (`packages/ui/src/astryx/steps.tsx`): ein Kreis je Schritt auf einer Linie. Fertig ist grün
-  mit Haken, läuft blau mit Punkt, wartet auf dich orange, Nächstes leer, gescheitert rot. Der Zustand steht immer auch
-  im Namen. Breit läuft die Linie waagrecht, ab 34rem abwärts senkrecht. Klick öffnet den Schritt.
-- **Anfrage als Ablauf:** was man schreibt, steht im passenden Projekt mit vier Stationen (You asked, Plan, Work, Result).
-  Rückfrage und Ergebnis liegen an ihrer Station, dort stehen auch die Knöpfe. Danach ist die Anfrage ein Schritt der Linie.
-- **Eingabe** steht fest am Fuß der Projektspalte, am Telefon am Fuß des Bildschirms (Projekt und Modell erst bei Fokus).
+- **Bühne mit Reitern** (`home/WorkStage.tsx`): „Overview“, „Timeline“ und, solange eine Anfrage offen ist, ein Reiter mit
+  ihrem Text. Darunter schwebt am Fuß immer das Eingabefeld mit Projekt und Modell.
+- **Projektbaum** `BasedWorkRow`: Projekt, darunter eingerückt höchstens vier Schritte. Spalten Status, Progress, Agents,
+  Activity. Offen steht, wo etwas passiert. Klick auf ein Projekt wählt es für das Eingabefeld, der Pfeil am Zeilenende
+  öffnet seine Seite, Klick auf einen Schritt öffnet ihn auf der Bühne.
+- **Zeitachse** `BasedWorkBar`: Tage als Spalten, heute mit Linie. Geplantes ist gestrichelt und steht unter und hinter dem,
+  worauf es wartet; die Verbindung zeichnet eine Linie.
+- **Geöffnetes** (`home/RequestView.tsx`): großer Titel, Verlauf aus `BasedMoment` (Punkt, Satz, wer, Uhrzeit), darin die
+  Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
+- **Zeichen** `BasedStepMark`: fertig grün mit Haken, läuft blau halb gefüllt, wartet auf dich orange, Nächstes leer,
+  gescheitert rot. Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
 ## Warum es diese Datei gibt
 

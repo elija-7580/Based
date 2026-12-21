@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Home zeigt Arbeit als Bild (Elija, 21.12.2026): je Projekt eine Linie aus Schritten statt eines Chatverlaufs.
+// Home zeigt den Stand der Arbeit je Projekt statt eines Chatverlaufs (Elija, 21./22.12.2026).
 // Schritte sind Läufe der Agenten und Anfragen an den Main Agent, die ohne eigenen Lauf fertig wurden.
 
 import { agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 
 export type StepState = "done" | "running" | "needs" | "queued" | "failed";
-export interface MapStep { id: string; title: string; who: string; state: StepState; atMs: number; runID?: string; taskID?: string }
+export interface MapStep { id: string; title: string; who: string; state: StepState; atMs: number; runID?: string; taskID?: string; startMs?: number; projectID?: string;
+  /** Läufe, auf die dieser Schritt wartet. */
+  after?: string[] }
 export interface MapProject {
   /** Leer: Arbeit ohne Projekt. */
   id: string; name: string; goal: string; status: "needs" | "running" | "queued" | "ready" | "paused" | "done";
@@ -42,13 +44,15 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string): M
     if (omit && r.data.taskID === omit) continue;
     add(r.data.projectID, {
       id: "run:" + r.id, runID: r.id, title: r.data.title || r.name, state, atMs: toMs(r.data.endedAt ?? r.data.startedAt),
+      startMs: toMs(r.data.startedAt), ...(r.data.dependsOn?.length ? { after: r.data.dependsOn } : {}),
+      ...(r.data.projectID ? { projectID: r.data.projectID } : {}),
       who: r.data.agentID === MAIN_AGENT_ID ? "Main agent" : agentName(r.data.agentID, snap.agents ?? []),
     });
   }
   for (const t of snap.tasks) {
     if (t.id === omit || covered.has(t.id)) continue;
     const state = PHASE_STATE[taskCard(t, snap.runs).phase];
-    if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: t.data.input, who: "Main agent", state, atMs: toMs(t.data.updatedAt) });
+    if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: t.data.input, who: "Main agent", state, atMs: toMs(t.data.updatedAt), startMs: toMs(t.data.createdAt), ...(t.data.projectID ? { projectID: t.data.projectID } : {}) });
   }
   const shape = (id: string, name: string, goal: string, base: "ready" | "paused" | "done", updated: number): MapProject => {
     const steps = (byProject.get(id) ?? []).sort((a, b) => a.atMs - b.atMs);
@@ -67,11 +71,37 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string): M
 }
 
 const ORDER: Record<StepState, number> = { done: 0, failed: 0, running: 1, needs: 2, queued: 3 };
-/** Die Schritte, die auf die Linie passen: das Letzte, was fertig wurde, dann alles Offene in der Reihenfolge der Arbeit. */
+/** Die Schritte, die unter einem Projekt stehen: das Letzte, was fertig wurde, dann alles Offene in der Reihenfolge der Arbeit. */
 export function lineSteps(steps: readonly MapStep[], limit: number): MapStep[] {
   const line = [...steps].sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.atMs - b.atMs);
   const past = line.filter((s) => ORDER[s.state] === 0), open = line.slice(past.length);
   const kept = open.slice(0, limit);
   const room = limit - kept.length;
   return [...(room ? past.slice(-room) : []), ...kept];
+}
+
+export interface AxisStep { step: MapStep; from: number; to: number; /** Zeilen in derselben Gruppe, auf die er wartet. */ after: number[] }
+/** Legt Schritte auf eine Achse von `fromMs` bis `toMs` (Prozent). Wartendes steht hinter dem, worauf es wartet. */
+export function onAxis(steps: readonly MapStep[], fromMs: number, toMs: number, nowMs: number): AxisStep[] {
+  const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - fromMs) / (toMs - fromMs)) * 100));
+  const sorted = steps.filter((s) => s.state !== "done" && s.state !== "failed" || s.atMs >= fromMs)
+    .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.startMs ?? a.atMs) - (b.startMs ?? b.atMs));
+  // Jeder Schritt steht unter dem, worauf er wartet (bei einem Kreis bleibt die Reihenfolge der Zeit).
+  const seen: MapStep[] = [], visited = new Set<MapStep>();
+  const place = (s: MapStep) => {
+    if (visited.has(s)) return;
+    visited.add(s);
+    for (const id of s.after ?? []) { const d = sorted.find((x) => x.runID === id); if (d) place(d); }
+    seen.push(s);
+  };
+  sorted.forEach(place);
+  const row = new Map(seen.map((s, i) => [s.runID, i]));
+  const out: AxisStep[] = [];
+  for (const [i, step] of seen.entries()) {
+    const after = (step.after ?? []).flatMap((id) => { const n = row.get(id); return n !== undefined && n < i ? [n] : []; });
+    const start = pct(step.startMs ?? step.atMs);
+    const from = step.state === "queued" ? Math.max(pct(nowMs), ...after.map((n) => out[n]!.from)) + 3 : start;
+    out.push({ step, from: Math.min(from, 92), to: Math.max(from, step.state === "done" || step.state === "failed" ? pct(step.atMs) : pct(nowMs)), after });
+  }
+  return out;
 }

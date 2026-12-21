@@ -14,17 +14,20 @@ export interface LayoutOptions {
   lastMeeting: boolean;
   projects: boolean;
   view: "all" | "agents" | "tasks";
+  /** Ansicht der Bühne auf Home. */
+  stage: "overview" | "timeline";
 }
 
 const defaults: LayoutOptions = {
   actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: false,
-  notes: false, lastMeeting: false, projects: true, view: "all",
+  notes: false, lastMeeting: false, projects: true, view: "all", stage: "overview",
 };
 
 export function readLayout(raw: unknown): LayoutOptions {
   const o = raw as Partial<LayoutOptions> | null;
   const result = { ...defaults };
   if (o?.actions === "large" || o?.actions === "compact") result.actions = o.actions;
+  if (o?.stage === "timeline") result.stage = o.stage;
   if (o?.view === "agents" || o?.view === "tasks") result.view = o.view;
   for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "notes", "lastMeeting", "projects"] as const) {
     if (typeof o?.[key] === "boolean") result[key] = o[key];

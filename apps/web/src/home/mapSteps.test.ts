@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "@based/brain";
-import { lineSteps, projectMap, type MapStep } from "./mapSteps.js";
+import { lineSteps, onAxis, projectMap, type MapStep } from "./mapSteps.js";
 
 const sec = (ms: number) => ms / 1000 - 978_307_200;
 const NOW = Date.UTC(2026, 11, 21, 12);
@@ -30,4 +30,12 @@ it("lineSteps: Offenes zuerst sichern, davor das zuletzt Fertige", () => {
   const all = [s("d1", "done", 1), s("d2", "done", 2), s("q", "queued", 3), s("r", "running", 4)];
   expect(lineSteps(all, 3).map((x) => x.id)).toEqual(["d2", "r", "q"]);
   expect(lineSteps(all, 1).map((x) => x.id)).toEqual(["r"]);
+});
+
+it("onAxis: Wartendes steht hinter dem, worauf es wartet, und kennt dessen Zeile", () => {
+  const H = 3_600_000, s = (id: string, state: MapStep["state"], startMs: number, more = {}): MapStep => ({ id, runID: id, state, startMs, atMs: startMs, title: id, who: "", ...more });
+  const rows = onAxis([s("later", "queued", NOW, { after: ["next"] }), s("old", "done", NOW - 90 * H), s("next", "queued", NOW, { after: ["now"] }), s("now", "running", NOW - H)], NOW - 24 * H, NOW + 24 * H, NOW);
+  expect(rows.map((r) => [r.step.id, r.after])).toEqual([["now", []], ["next", [0]], ["later", [1]]]);
+  expect(rows[1]!.from).toBeGreaterThan(rows[0]!.from);
+  expect(rows[2]!.from).toBeGreaterThan(rows[1]!.from);
 });
