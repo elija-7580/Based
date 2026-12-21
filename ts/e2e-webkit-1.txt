@@ -1,61 +1,61 @@
-success ada8eb2a363ee276f2ed341f464e75488b86ece9
-  ✓  200 [webkit] › e2e/chat-artifacts.spec.ts:220:1 › a script error offers a repair draft, without sending or exposing error text (4.0s)
-  ✓  201 [webkit] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert (7.2s)
-  ✓  202 [webkit] › e2e/chat-artifacts.spec.ts:229:1 › selected edits travel with the revision request and named AI revisions have a diff (4.9s)
-  ✓  203 [webkit] › e2e/chat-conversation.spec.ts:143:1 › /research: Schritte als Karten, Bericht mit Quellen, als Seite speichern (6.2s)
-  ✓  204 [webkit] › e2e/chat-artifacts.spec.ts:241:1 › remember state is opt-in, isolated per source, survives reopening and can be erased (7.4s)
-  ✓  205 [webkit] › e2e/chat-conversation.spec.ts:162:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage (7.1s)
-  ✓  206 [webkit] › e2e/chat-artifacts.spec.ts:268:1 › app JSON save survives restart and does not enter the source (5.0s)
-  -  207 [webkit] › e2e/chat-conversation.spec.ts:191:1 › Screenshots web-chat-actions-*
-  -  209 [webkit] › e2e/chat-conversation.spec.ts:225:1 › Screenshots web-chat-research-*
-  ✓  208 [webkit] › e2e/chat-artifacts.spec.ts:283:1 › separate page threads follow a saved artifact and stay out of the document (7.1s)
-  ✓  210 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (390) (5.0s)
-  ✓  211 [webkit] › e2e/chat-artifacts.spec.ts:309:1 › MCP data needs two user choices, refresh uses fixed arguments, disconnect clears the app (6.6s)
-  ✓  212 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (1280) (4.4s)
-  ✓  213 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (4.6s)
-  ✓  214 [webkit] › e2e/chat-project.spec.ts:38:1 › project requests and drafts remain separate from general chat (5.9s)
-  ✓  215 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (4.1s)
-  ✓  216 [webkit] › e2e/chat-project.spec.ts:76:1 › an assignment from a page links its task and run back to that page (3.6s)
-  ✓  218 [webkit] › e2e/chat-project.spec.ts:99:1 › databases and boards delegate inline to a squad or main agent, once per submit (6.2s)
-  ✓  219 [webkit] › e2e/chat-project.spec.ts:133:1 › pages, databases and boards never offer assignments with AI disabled (3.3s)
-  ✓  217 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (12.8s)
-(node:21546) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  221 [webkit] › e2e/chat.spec.ts:119:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (4.4s)
-  ✓  220 [webkit] › e2e/chatgpt.spec.ts:54:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (7.4s)
-  ✓  222 [webkit] › e2e/chat.spec.ts:141:1 › Fehler mit Retry (4.6s)
-(node:21777) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  224 [webkit] › e2e/chat.spec.ts:153:1 › Vollseite und zurück ins Panel (4.5s)
-  ✓  225 [webkit] › e2e/chat.spec.ts:169:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.7s)
-  ✓  223 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (9.4s)
-  -  226 [webkit] › e2e/chat.spec.ts:187:1 › Screenshots web-chat-*
-  ✓  227 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (9.0s)
-  ✓  228 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (10.8s)
-  ✓  229 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (4.8s)
-(node:22390) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  231 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.6s)
-  ✓  230 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (10.3s)
-  ✓  233 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (4.4s)
-  ✓  232 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (9.9s)
-  ✓  235 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (5.2s)
-  ✓  234 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (6.4s)
-  ✓  237 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light (7.4s)
-  ✓  236 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (7.8s)
-  ✓  239 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (7.7s)
-  ✓  238 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark (8.1s)
-  ✓  240 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (4.8s)
-  ✓  241 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light (6.9s)
-  ✓  242 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark (5.1s)
-  ✓  243 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light (5.0s)
-  ✓  244 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark (5.1s)
-  ✓  245 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (4.6s)
-  ✓  246 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (5.0s)
-  ✓  247 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (5.1s)
-  ✓  248 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (5.0s)
-  ✓  249 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (2.5s)
-  ✓  250 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (2.0s)
+failure c815434de9824bad4dda6893473e76814202d3e5
+    Received: inactive
+    Timeout:  5000ms
 
+    Call log:
+      - Expect "toBeFocused" getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button>
+           - unexpected value "inactive"
+
+
+      392 |         else {
+      393 |           await page.keyboard.press("Shift+Tab");
+    > 394 |           await expect(setup).toBeFocused();
+          |                               ^
+      395 |           await page.keyboard.press("Enter");
+      396 |         }
+      397 |         await expect(chat.getByTestId("ai-settings")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:394:31
+
+    Error Context: test-results/chat-Draft-through-setup-·-1728-·-dark-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button>
+           - unexpected value "inactive"
+
+
+      392 |         else {
+      393 |           await page.keyboard.press("Shift+Tab");
+    > 394 |           await expect(setup).toBeFocused();
+          |                               ^
+      395 |           await page.keyboard.press("Enter");
+      396 |         }
+      397 |         await expect(chat.getByTestId("ai-settings")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:394:31
+
+    Error Context: test-results/chat-Draft-through-setup-·-1728-·-dark-webkit-retry1/error-context.md
+
+  6 failed
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light ──────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark ───────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light ─────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark ──────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light ─────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark ──────────────────────────
   21 skipped
-  229 passed (12.8m)
+  238 passed (10.7m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf
