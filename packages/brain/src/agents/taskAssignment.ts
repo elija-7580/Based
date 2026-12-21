@@ -41,6 +41,7 @@ export type TaskAssignmentSource =
   | { kind: "comment" };
 
 export interface AssignTaskCommand {
+  deviceID?: string;
   type: "assignTask";
   /** Die Aufgabe: Kennung der Zeile im Aufgaben-Tracker. */
   rowID: string;
@@ -66,6 +67,7 @@ export type AssignTaskRejection =
   /** Kein `agent:<id>` / `squad:<id>` (z. B. „me“, leer, Tippfehler). */
   | "invalid-assignee"
   /** Agent oder Squad gibt es (nicht mehr). Die Zeile behält den Wert. */
+  | "invalid-device"
   | "unknown-agent"
   | "scope"
   | "unknown-squad";
@@ -85,6 +87,7 @@ const MESSAGES: Record<AssignTaskRejection, string> = {
   untitled: "Give the task a title first.",
   "task-closed": "This task is already completed.",
   "invalid-assignee": "Only an agent or a squad can work on a task.",
+  "invalid-device": "This task already has an assignment. Choose a different task or check its run first.",
   "unknown-agent": "This agent no longer exists.",
   "unknown-squad": "This squad no longer exists.",
 };
@@ -152,12 +155,14 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   if (!agent || !taskGrant(store, agent, db)) return reject("scope");
   const value = runAssignee(cmd.source, cmd.assignee);
   const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
+  if (cmd.deviceID !== undefined && (dup ? dup.data.deviceID !== cmd.deviceID : rowAgents(row, db).includes(value))) return reject("invalid-device");
   if (dup) return { status: "duplicate", run: dup };
   // Field assignments have one identity on every replica. Comments and repeated workflow steps remain independent.
   const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value) : undefined;
   const brief = cmd.brief({ row, db }).trim();
   const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
   const run = agents.assign(who.to, brief, {
+    ...(cmd.deviceID !== undefined ? { deviceID: cmd.deviceID } : {}),
     ...(orderSource ? { orderSource } : {}),
     ...(id ? { id } : {}), taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}),
     ...(id && rowAgents(row, db).includes(value) ? { fromPersonField: true } : {}),

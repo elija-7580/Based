@@ -64,3 +64,13 @@ try {
 } catch (e) {
   console.log(`onnxruntime-web not bundled (${e instanceof Error ? e.message : String(e)}) – recall works without search by meaning`);
 }
+
+// The browser host loads Playwright only when the server owner enables it. Ship the
+// Apache-2.0 runtime and notices alongside the server, without fetching a browser.
+const playwrightSrc = dirname(createRequire(join(desktop, "..", "server", "package.json")).resolve("playwright-core/package.json"));
+const playwrightOut = join(out, "node_modules", "playwright-core");
+rmSync(playwrightOut, { recursive: true, force: true });
+for (const f of ["package.json", "index.js", "index.mjs", "browsers.json", "lib", "LICENSE", "NOTICE", "ThirdPartyNotices.txt"]) {
+  cpSync(join(playwrightSrc, f), join(playwrightOut, f), { recursive: true });
+}
+console.log(`copied playwright-core → ${playwrightOut}`);

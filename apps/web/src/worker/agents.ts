@@ -39,7 +39,7 @@ export type AgentAction =
   | { op: "clearExamples" }
   | { op: "runs" }
   /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
-  | { op: "delegate"; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
+  | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
@@ -84,8 +84,8 @@ export type AgentAction =
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
-  | { op: "createSchedule"; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number }
-  | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number } }
+  | { op: "createSchedule"; deviceID?: string; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number }
+  | { op: "updateSchedule"; id: string; patch: { deviceID?: string | null; enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number } }
   /** Routinen mit Auslösern (11.12.2026): „Run now“, ein Ereignis von außerhalb des Stores (Termin) und die Runde, die Wartendes feuert. */
   | { op: "runSchedule"; id: string }
   /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
@@ -249,7 +249,7 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "callTranscribed": return this.routines.transcribed(a.id);
       case "callTasks": return domain.openCallTasks(this.store, a.email);
       case "finishCallTask": return this.checked(() => domain.finishCallTask({
@@ -340,7 +340,7 @@ export class AgentHost {
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();
       case "schedules": return s.schedules();
-      case "createSchedule": return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}) })));
+      case "createSchedule": return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}) })));
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
       case "pageDiscussion": {
         const page = this.store.blocks.get(a.pageID);

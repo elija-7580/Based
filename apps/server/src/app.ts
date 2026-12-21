@@ -197,7 +197,7 @@ export function createApp(opts: AppOptions): App {
   const ledger = new EffectLedger(db, opts.nowMillis);
   const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
-  const scheduler = new Scheduler(sync.store, { log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const scheduler = new Scheduler(sync.store, { ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(triage ?? (engine ? { engine } : {})) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const models = opts.agentModels?.(sync.store);
@@ -309,7 +309,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Sync v2 (docs/sync-protocol.md). Gäste (Geräte-Token, Access-Link) sehen nur ihren Bereich (docs/sharing.md).
   // BSD-243: `agents.runsOnServer` – Zeitpläne laufen auch bei geschlossener App (Modell auf dem Server eingerichtet).
-  router.add("GET", "/sync/v2/info", () => json({ ...sync.info(), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes } }), { access: "shared" });
+  router.add("GET", "/sync/v2/info", () => json({ ...sync.info(), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
     handle(() => (sameProtocol(req), json(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined)))), { access: "shared" });
   router.add("POST", "/sync/v2/push", ({ body, caller, req }) =>
@@ -482,14 +482,14 @@ export function createApp(opts: AppOptions): App {
       }
       return model.ready ? {} : { fix: model.fix };
     },
-    db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
+    db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
-    now: opts.nowMillis ?? Date.now, interval: opts.scheduleEvery ?? 30_000,
+    now: opts.nowMillis ?? Date.now, interval: opts.agentPinnedOnly ? false : opts.scheduleEvery ?? 30_000,
   });
-  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now, ledger, opts.scheduleEvery !== false, db);
+  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
   router.add("DELETE", "/agents/v1/:agentID/memories/:id", ({ params }) => {
     const id = params.id!;
     const found = new AgentBrain(sync.store).memories().some(m => m.id === id && m.by === params.agentID);
@@ -503,7 +503,7 @@ export function createApp(opts: AppOptions): App {
   }));
   router.add("GET", "/agents/v1/providers", async () => {
     const providers = await providerStatus();
-    return json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
+    return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));

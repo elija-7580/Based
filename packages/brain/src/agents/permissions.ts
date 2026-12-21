@@ -155,9 +155,20 @@ export const TOOL_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
  */
 const MUST_ASK: ReadonlyMap<string, string> = new Map([["desktop_control", "controls a native application"], ["browser_control", "operates a browser session"], ["device_run", "runs a command on a computer"], ["device_files", "accesses a connected folder"], ["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"], ["update_project", "changes project settings"]]);
 
+const LOCAL_APPROVALS: ReadonlyMap<string, string> = new Map([
+  ["python", "uses the local Python sandbox or program library"],
+  ["local_app_control", "interacts with a local application"],
+  ["browser_open", "opens a site in the agent browser"],
+  ["browser_click", "clicks in the agent browser"],
+  ["browser_fill", "fills a field in the agent browser"],
+  ["browser_select", "changes a selection in the agent browser"],
+  ["browser_snapshot", "reads content from the agent browser"],
+]);
+
 /** Grund, warum dieses Werkzeug nie ohne Rückfrage läuft – sonst `undefined`. */
 export function mustAsk(tool: string): string | undefined {
-  return MUST_ASK.get(tool.toLowerCase().replace(/^(?:based\.|mcp__based__)/, ""));
+  const name = tool.toLowerCase().replace(/^(?:based\.|mcp__based__)/, "");
+  return MUST_ASK.get(name) ?? LOCAL_APPROVALS.get(name);
 }
 
 /** Art eines Aufrufs: angegeben, sonst aus dem Werkzeugnamen (Shell, Web, MCP = extern) und ob er etwas ändert. */

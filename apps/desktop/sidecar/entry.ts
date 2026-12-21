@@ -25,9 +25,16 @@ function loadAgentSettings(db: string) {
   if (!info.isFile() || info.size > 65536 || info.uid !== process.getuid?.() || (info.mode & 0o077)) {
     throw new Error("The local .based-server.env must be a private file owned by this user (mode 600).");
   }
+  // Optional device features use this same owner-only file. Keep the binary
+  // locator BASED_NODE separate from the logical device name.
+  const localKeys = new Set([
+    "BASED_AGENT_DEVICE_ID", "BASED_PEER_CONFIG", "BASED_STATIONS_FILE", "BASED_LOCAL_TOOL_AGENTS",
+    "BASED_BROWSER_ORIGINS", "BASED_BROWSER_EXECUTABLE", "BASED_DESKTOP_APPS",
+    "BASED_WASI_PYTHON", "BASED_PYTHON_DIR", "BASED_REPLAY_DIR",
+  ]);
   const values = parseEnv(readFileSync(file, "utf8"));
   for (const [key, value] of Object.entries(values)) {
-    if (/^BASED_(PROJECT_MODEL|AGENT_(MODEL|LOW_MODEL|PROVIDER)|GITHUB_(TOKEN|PROJECTS|WEBHOOK_SECRET)|OLLAMA_URL|COMPATIBLE_URL|ANTHROPIC_BASE_URL|[A-Z][A-Z0-9_]*_API_KEY)$/.test(key) && value !== undefined) {
+    if ((localKeys.has(key) || /^BASED_(PROJECT_MODEL|AGENT_(MODEL|LOW_MODEL|PROVIDER)|GITHUB_(TOKEN|PROJECTS|WEBHOOK_SECRET)|OLLAMA_URL|COMPATIBLE_URL|ANTHROPIC_BASE_URL|[A-Z][A-Z0-9_]*_API_KEY)$/.test(key)) && value !== undefined) {
       env[key] ??= value;
     }
   }
@@ -44,6 +51,10 @@ async function desktop(): Promise<void> {
     }
     // BASED_NODE is used by the shell to locate the binary. It is not a sync node identifier.
     delete env.BASED_NODE;
+    if (env.BASED_PEER_CONFIG) {
+      if (!env.BASED_AGENT_DEVICE_ID) throw new Error("Set BASED_AGENT_DEVICE_ID when using peer sync in the desktop app.");
+      env.BASED_NODE = env.BASED_AGENT_DEVICE_ID;
+    }
     const { main } = await import("../../server/src/main.js");
     await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", "--coding-root", env.BASED_CODING_ROOT ?? homedir()]);
     return;

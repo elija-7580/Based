@@ -4,10 +4,12 @@
 // Konfiguration auch über BASED_TOKEN, BASED_DB, BASED_PORT, BASED_HOST, BASED_NODE, BASED_PUBLIC_URL, BASED_SHARE_URL, BASED_SHARE_PORT,
 // BASED_LOG_LEVEL, BASED_CODING_ROOTS (Ordner mit „:“ getrennt), BASED_CODING_ENV, BASED_CHANNEL (beta: Discovery-Datei
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
+import { peerPinnedOnly, startPeerSync } from "./peer-sync.js";
+import { resolve } from "node:path";
 import { planUsage } from "./plan-usage.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
-import { CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition, type ToolHost } from "@based/brain";
+import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition, type ToolHost } from "@based/brain";
 import { spawnAgent, which } from "@based/brain/acp-node";
 import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -328,6 +330,13 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   }
   if (opts.token.length < 16) log.warning("token is shorter than 16 characters");
 
+  const peerFile = process.env.BASED_PEER_CONFIG;
+  if (peerFile && opts.folderSync) throw new Error("Choose either encrypted peer sync or folder sync.");
+  const agentDeviceID = process.env.BASED_AGENT_DEVICE_ID ?? (peerFile ? opts.node : undefined);
+  const agentPinnedOnly = peerFile ? peerPinnedOnly(peerFile, opts.node, agentDeviceID) : false;
+  if (agentDeviceID !== undefined && !isAgentDeviceID(agentDeviceID)) {
+    throw new Error("Invalid BASED_AGENT_DEVICE_ID. Use a unique device name with 1–64 letters, digits, dots, underscores or hyphens.");
+  }
   const bound: { port?: number } = {};
   const token = opts.token;
   const selfMcp = (): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp`, headers: { Authorization: `Bearer ${token}` } }] : []);
@@ -335,9 +344,13 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
-  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost) => new ServerAgents(store, { env: process.env, coding, codingHost, mail, calendar, web, cloudRoots });
+  const agentEnv = {
+    ...process.env, BASED_AGENT_DEVICE_ID: agentDeviceID,
+    BASED_PYTHON_DIR: process.env.BASED_PYTHON_DIR ?? (opts.db !== ":memory:" ? resolve(opts.db + ".python") : undefined),
+  };
+  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, cloudRoots });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
-  const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
+  const app = createApp({ agentPinnedOnly, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
@@ -376,6 +389,10 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   }
   const { port } = listening;
   bound.port = port;
+  const peer = peerFile ? await startPeerSync(app, peerFile, log).catch(async error => {
+    await app.close();
+    throw error;
+  }) : undefined;
   log.info("based-server listening", { host: opts.host, port, db: opts.db, routes: app.router.routes.length, impl: "ts" });
   if (opts.sharePort !== undefined && Number.isInteger(opts.sharePort) && opts.sharePort > 0) {
     // Etappe 6: nur Teilen; der Port hängt an Loopback, öffentlich wird er erst durch `tailscale funnel`
@@ -404,7 +421,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     stopping = true;
     log.info("stopping", { signal });
     if (opts.local) removeLocalDiscovery(homedir(), process.pid, channel);
-    app.close().then(
+    Promise.resolve(peer?.stop()).finally(() => app.close()).then(
       () => process.exit(0),
       () => process.exit(1),
     );

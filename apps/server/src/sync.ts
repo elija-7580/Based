@@ -1,7 +1,7 @@
 // Sync v2 (docs/sync-protocol.md) auf dem TS-Server. Gleicher Aufbau wie BasedBrain `SyncServer`: ein
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
-import { AgentStore, dataOf, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
+import { AgentStore, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
   keyOf,
   parseKey,
@@ -129,6 +129,8 @@ const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDelet
 
 export interface SyncServiceOptions {
   executesTasks?: boolean;
+  agentDeviceID?: string | undefined;
+  agentPinnedOnly?: boolean | undefined;
   /** HLC-Kennung der Server-Stempel (Swift `--node`, Standard „server“). */
   node?: string;
   /** Uhr für Tombstone-GC (ms seit 1970); für Tests austauschbar. */
@@ -163,6 +165,8 @@ export class SyncService {
   private readonly nowMillis: () => number;
   private closed = false;
   private readonly executesTasks: boolean;
+  private readonly agentDeviceID: string | undefined;
+  private readonly agentPinnedOnly: boolean;
 
   /** 3, wenn der Workspace Properties als eigene Records führt, sonst 2. */
   get protocol(): number {
@@ -184,6 +188,8 @@ export class SyncService {
   constructor(readonly db: SqlDatabase, opts: SyncServiceOptions = {}) {
     const ws = openWorkspace(db, { node: opts.node ?? "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
     this.executesTasks = !!opts.executesTasks;
+    this.agentDeviceID = opts.agentDeviceID;
+    this.agentPinnedOnly = !!opts.agentPinnedOnly;
     this.store = ws.store;
     this.persistence = ws.persistence;
     this.nowMillis = opts.nowMillis ?? Date.now;
@@ -267,7 +273,10 @@ export class SyncService {
     const protect = (id: string) => {
       if (!runIDs.has(id)) return false;
       const prev = agents.run(id)?.data;
-      if (!prev || (!prev.captureIdea && ((!prev.taskRowID && !prev.scheduleID) || prev.external))) return false;
+      // Only the designated runner is authoritative for a pinned run. Other replicas
+      // must accept its lease, approval and result instead of reverting to their queued copy.
+      if (!prev || !onAgentDevice(prev, this.agentDeviceID, this.agentPinnedOnly)) return false;
+      if (!prev.deviceID && !prev.captureIdea && ((!prev.taskRowID && !prev.scheduleID) || prev.external)) return false;
       protectedIDs.add(id);
       return true;
     };
@@ -275,7 +284,7 @@ export class SyncService {
       if (record.kind !== "block") return true;
       const next = dataOf<RunData>(record.data, RUN_TYPE);
       if (!protect(record.data.id)) {
-        if (next?.taskRowID && !next.parentID && next.assignee && personRef(next.assignee) && next.status === "queued") {
+        if (next?.taskRowID && !next.parentID && next.assignee && personRef(next.assignee) && next.status === "queued" && !runIDs.has(record.data.id)) {
           // A pre-upgrade device can still send a random run ID for the same field.
           assignments ??= new Set(agents.runs().filter((r) => r.data.taskRowID && !r.data.parentID).map((r) => JSON.stringify([r.data.taskRowID, r.data.assignee])));
           const pair = JSON.stringify([next.taskRowID, next.assignee]);
@@ -297,7 +306,7 @@ export class SyncService {
     return () => {
       for (const [id, next] of actions) {
         const prev = agents.run(id)?.data;
-        if (!prev || prev.captureIdea || prev.taskRowID !== next.taskRowID) continue;
+        if (!prev || prev.captureIdea || prev.taskRowID !== next.taskRowID || prev.deviceID !== next.deviceID) continue;
         if ((prev.status === "failed" || prev.status === "cancelled") && next.status === "queued" && next.retryCount === (prev.retryCount ?? 0) + 1) {
           agents.retryRun(id);
           continue;

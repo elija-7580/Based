@@ -32,7 +32,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
   return [
     {
       group: "team", write: false,
-      spec: { name: "list_team", description: "Based's agents (name, role) and squads (lead, members). Tasks can be given to any of them with assign_task.", inputSchema: obj({}) },
+      spec: { name: "list_team", description: "Based's agents, squads and last seen execution devices (device_id). Tasks can be given to any of them with assign_task.", inputSchema: obj({}) },
       run: () => {
         const s = new AgentStore(store);
         const agents = s.agents(), squads = s.squads();
@@ -42,6 +42,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID).map((m) => s.agentName(m));
           lines.push(`- ${q.name} (id: ${q.id}) · lead: ${s.agentName(q.data.leaderID)} · members: ${members.join(", ") || "none"}`);
         }
+        for (const { data } of s.devices()) lines.push(`- device_id: ${data.deviceID} · last seen ${new Date(data.seenAt).toISOString()}`);
         return lines.join("\n");
       },
     },
@@ -50,17 +51,18 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "assign_task",
         description: "Give a task to one of Based's agents or to a squad (see list_team). It becomes a queued run that Based works on in the background; follow it with get_run.",
-        inputSchema: obj({ agent: str("Agent name or id (or “main”)"), squad: str("Squad name or id, instead of agent"), task: TASK, issue_task_id: str("Open GitHub request id from get_project. Links this review to the issue."), project_id: str("Project id the work belongs to") }, ["task"]),
+        inputSchema: obj({ device_id: str("Optional exact execution device from list_team. Waits if unavailable."), agent: str("Agent name or id (or “main”)"), squad: str("Squad name or id, instead of agent"), task: TASK, issue_task_id: str("Open GitHub request id from get_project. Links this review to the issue."), project_id: str("Project id the work belongs to") }, ["task"]),
       },
       run: (a) => guard(() => {
         const s = new AgentStore(store);
         const agent = optStr(a, "agent"), squad = optStr(a, "squad"), projectID = optStr(a, "project_id");
         if ((agent === undefined) === (squad === undefined)) throw new ToolError("Pass either agent or squad.");
         const issueID = optStr(a, "issue_task_id");
+        const deviceID = a.device_id === undefined ? undefined : needStr(a, "device_id");
         if (issueID && projectID && s.task(issueID).data.projectID !== projectID) throw new ToolError("This issue belongs to a different project.");
         const assign = (to: Parameters<AgentStore["assign"]>[0]) => issueID
-          ? s.assignIssue(issueID, to, needStr(a, "task"))
-          : { run: s.assign(to, needStr(a, "task"), projectID ? { projectID } : {}), duplicate: false };
+          ? s.assignIssue(issueID, to, needStr(a, "task"), deviceID)
+          : { run: s.assign(to, needStr(a, "task"), { ...(projectID ? { projectID } : {}), ...(deviceID !== undefined ? { deviceID } : {}) }), duplicate: false };
         if (agent !== undefined) {
           const who = agentByRef(s, agent);
           const { run, duplicate } = assign({ agentID: who.id });
@@ -94,6 +96,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
         if (!parent) {
           const leads = s.runs().filter((r) => r.data.status === "running" && typeof r.data.squadID === "string" && !r.data.parentID);
           if (leads.length === 1) parent = leads[0];
+          else if (leads.some(r => r.data.deviceID !== undefined)) throw new ToolError("Specify parent_run so the assignment keeps its execution device.");
         }
         const run = s.assign({ agentID: who.id }, needStr(a, "task"), {
           ...(parent ? { parentID: parent.id } : {}),

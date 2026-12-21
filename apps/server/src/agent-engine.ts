@@ -8,6 +8,7 @@ import type { WorkspaceStore } from "@based/core";
 import { serverStationTools } from "./stations/transport.js";
 import { backgroundFolderTools } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
+import { LocalRunTools } from "./local-run-tools.js";
 import { planMemory } from "./plan-memory.js";
 import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
@@ -131,6 +132,7 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
+  private readonly localTools = new LocalRunTools();
   constructor(private readonly store: WorkspaceStore, private readonly c: ServerAgentConfig) {}
 
   private get plan() {
@@ -278,7 +280,9 @@ export class ServerAgents {
       }) : undefined;
       const tools = combineToolHosts(workspace, ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
-      return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
+      const local = this.localTools.forRun(agents, req, this.c.env);
+      const host = local.length ? combineToolHosts(tools, ...local) : tools;
+      return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(host, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }
 
