@@ -1,0 +1,61 @@
+cancelled c750612cc72600d5f8df580aaeb6e36433354af8
+(node:7750) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   21 [webkit] › e2e/settings.spec.ts:69:1 › phone settings show one level and retain device and sync links (2.9s)
+  ✓   22 [webkit] › e2e/settings.spec.ts:90:1 › Seiten mit echten Einstellungen zeigen keine Liste offener Punkte (Updates: kein „Update channel“) (2.6s)
+  ✓   19 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (5.2s)
+  ✓   23 [webkit] › e2e/settings.spec.ts:99:1 › Sync-Formular prüft die Adresse, bevor es verbindet (3.1s)
+  ✓   25 [webkit] › e2e/settings.spec.ts:125:1 › General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage (3.3s)
+  ✓   24 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.9s)
+(node:8290) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   26 [webkit] › e2e/settings.spec.ts:151:1 › Account und Diagnostics zeigen echten Gerätezustand (2.7s)
+  ✓   28 [webkit] › e2e/settings.spec.ts:162:1 › Diagnose (BSD-227): Hinweis nach unsauberem Ende, Log, Bericht ohne Inhalte und Token (2.7s)
+  ✓   29 [webkit] › e2e/settings.spec.ts:191:1 › Registry: ein anderer Bereich hängt einen Abschnitt ein, ohne Settings.tsx anzufassen (2.9s)
+  ✓   30 [webkit] › e2e/settings.spec.ts:211:1 › Registry: eine Seite erscheint in der Liste, sobald sie einen Abschnitt hat (2.2s)
+  -   31 [webkit] › e2e/settings.spec.ts:226:3 › Screenshot Einstellungen (light)
+  ✓   32 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 1280×820 light – kein „Not yet“, nichts gekürzt (2.6s)
+  ✓   27 [webkit] › e2e/sharing.spec.ts:79:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (12.0s)
+  ✓   33 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 900×600 light – kein „Not yet“, nichts gekürzt (2.7s)
+  ✓   35 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 1728×1000 light – kein „Not yet“, nichts gekürzt (3.5s)
+  -   36 [webkit] › e2e/settings.spec.ts:226:3 › Screenshot Einstellungen (dark)
+  ✓   37 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 1280×820 dark – kein „Not yet“, nichts gekürzt (3.3s)
+  ✓   38 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 900×600 dark – kein „Not yet“, nichts gekürzt (2.8s)
+  ✓   39 [webkit] › e2e/settings.spec.ts:239:5 › Liste der Einstellungen: 1728×1000 dark – kein „Not yet“, nichts gekürzt (2.2s)
+  -   40 [webkit] › e2e/settings.spec.ts:256:1 › Sync & server zeigt, ob der Browser-Speicher geschützt ist
+  ✓   34 [webkit] › e2e/sharing.spec.ts:138:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (14.0s)
+  -   41 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 1280×820 light – Zeile vollständig, nichts gekürzt
+  -   43 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 900×600 light – Zeile vollständig, nichts gekürzt
+  -   44 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 1728×1000 light – Zeile vollständig, nichts gekürzt
+  -   45 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 1280×820 dark – Zeile vollständig, nichts gekürzt
+  -   46 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 900×600 dark – Zeile vollständig, nichts gekürzt
+  -   47 [webkit] › e2e/settings.spec.ts:270:5 › Browser storage: 1728×1000 dark – Zeile vollständig, nichts gekürzt
+  -   48 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 1280×820 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  -   49 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 900×600 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  -   50 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 1728×1000 light – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  -   51 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 1280×820 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  ✓   42 [webkit] › e2e/shell-layout.spec.ts:13:1 › Dokument scrollt nie, die Kopfzeile bleibt beim Scrollen der Seite stehen (3.5s)
+  -   52 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 900×600 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  -   54 [webkit] › e2e/settings.spec.ts:301:5 › Fast start: 1728×1000 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  ✓   53 [webkit] › e2e/shell-layout.spec.ts:32:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (5.0s)
+  ✓   55 [webkit] › e2e/shell-parity.spec.ts:71:1 › Library: suchen, nach Typ und Favorit filtern, mehrere in den Papierkorb (5.9s)
+  ✓   56 [webkit] › e2e/shell-layout.spec.ts:62:1 › „/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite (6.5s)
+  ✓   58 [webkit] › e2e/shell-layout.spec.ts:82:1 › Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367) (2.8s)
+  ✓   57 [webkit] › e2e/shell-parity.spec.ts:110:1 › Teamspace anlegen, Seite hineinverschieben, nach Neuladen noch da; löschen schickt sie nach Private (12.5s)
+  ✓   59 [webkit] › e2e/shell-layout.spec.ts:98:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (4.7s)
+  ✓   61 [webkit] › e2e/shell-layout.spec.ts:118:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (5.4s)
+  ✓   60 [webkit] › e2e/shell-parity.spec.ts:173:1 › HTML-Export: Download enthält Titel und Text, Stylesheet aus den Tokens (6.0s)
+  ✓   63 [webkit] › e2e/shell-parity.spec.ts:191:1 › Import eines ZIPs mit Bild: der Bildblock zeigt das Bild aus dem Asset-Speicher (5.1s)
+  ✓   62 [webkit] › e2e/shell.spec.ts:34:1 › Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig löschen @smoke (7.0s)
+  ✓   65 [webkit] › e2e/shell.spec.ts:97:1 › Vor und zurück; Favoriten; Ziehen sortiert um @smoke (4.3s)
+  ✓   64 [webkit] › e2e/shell-parity.spec.ts:216:1 › Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet (7.3s)
+  ✓   66 [webkit] › e2e/shell.spec.ts:117:1 › Drop ohne vorheriges dragover auf dieselbe Zeile: Zone aus der Drop-Position (3.1s)
+  ✓   67 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (3.8s)
+  ✓   68 [webkit] › e2e/shell.spec.ts:131:1 › Klick mit leichtem Zittern öffnet die Seite und die Suche (4.5s)
+  ✓   69 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (4.1s)
+  ✓   71 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (4.1s)
+  ✓   70 [webkit] › e2e/shell.spec.ts:217:1 › Neuladen behält Daten (OPFS) @smoke (9.7s)
+  ✓   72 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (3.9s)
+  ✓   74 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (4.5s)
+  ✓   73 [webkit] › e2e/shell.spec.ts:245:1 › Sync-Server in den Einstellungen: Status in der Seitenleiste (6.1s)
+  ✓   75 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (3.2s)
