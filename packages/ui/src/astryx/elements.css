@@ -207,5 +207,5 @@
 .based-step[data-state="running"] .based-step-mark { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 calc(var(--space-1) + 1px) var(--bg); }
 .based-step[data-state="done"] .based-step-title { color: var(--ink-2); }
 .based-ring { position: relative; display: grid; place-items: center; flex: none; width: var(--control-lg); height: var(--control-lg); font-size: var(--type-meta-size); font-variant-numeric: tabular-nums; }
-.based-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--line); stroke-width: 3; }
-.based-ring circle + circle { stroke: var(--block-green-text); stroke-linecap: round; }
+.based-ring-arc { position: absolute; inset: 0; border-radius: var(--radius-pill); background: conic-gradient(var(--block-green-text) var(--part), var(--line) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - var(--space-1) + 1px), var(--ink) calc(100% - var(--space-half))); }

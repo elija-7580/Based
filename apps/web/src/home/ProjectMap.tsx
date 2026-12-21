@@ -12,7 +12,7 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { NewProject } from "./NewProject.js";
-import { lineSteps, projectMap, type MapProject, type MapStep } from "./projectMap.js";
+import { lineSteps, projectMap, type MapProject, type MapStep } from "./mapSteps.js";
 import { TaskPhase, type TaskCardHandlers } from "./TaskCard.js";
 import "./projectMap.css";
 

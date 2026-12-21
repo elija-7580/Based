@@ -40,7 +40,7 @@
 .flow-stage[data-state="now"]:not([data-phase="done"], [data-phase="answered"]) .flow-dot { border-color: var(--accent); }
 .flow-stage:is([data-phase="question"], [data-phase="proposal"]) .flow-dot { border-color: var(--block-orange-text); background: var(--block-orange-text); box-shadow: inset 0 0 0 var(--space-1) var(--bg); }
 .flow-stage[data-phase="fallback"] .flow-dot { border-color: var(--danger); }
-.flow-stage:is([data-phase="understanding"], [data-phase="executing"], [data-phase="handedOff"]) .flow-dot { background: var(--accent); box-shadow: inset 0 0 0 var(--space-1) var(--bg); animation: pulse 1.6s var(--ease-out) infinite; }
+.flow-stage:is([data-phase="understanding"], [data-phase="executing"], [data-phase="handedOff"]) .flow-dot { background: var(--accent); box-shadow: inset 0 0 0 var(--space-1) var(--bg); animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 .flow-name { line-height: var(--space-5); }
 .flow-stage[data-state="next"] .flow-name { color: var(--muted); }
 .flow-input { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "@based/brain";
-import { lineSteps, projectMap, type MapStep } from "./projectMap.js";
+import { lineSteps, projectMap, type MapStep } from "./mapSteps.js";
 
 const sec = (ms: number) => ms / 1000 - 978_307_200;
 const NOW = Date.UTC(2026, 11, 21, 12);

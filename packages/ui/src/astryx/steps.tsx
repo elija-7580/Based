@@ -3,7 +3,7 @@
 //
 // Arbeit als Bild (docs/design/elements.md, „Schrittlinie“): `BasedStep` ist ein Schritt auf einer Linie, `BasedRing`
 // der Fortschritt eines Projekts. Der Zustand steht in Form und Farbe des Zeichens und immer auch im Namen.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export type BasedStepState = "done" | "running" | "needs" | "queued" | "failed";
 const STATE: Record<BasedStepState, string> = { done: "Done", running: "Working", needs: "Needs you", queued: "Next", failed: "Stopped" };
@@ -29,10 +29,7 @@ export function BasedStep({ title, state, who, icon, onClick, testID }: BasedSte
 
 export function BasedRing({ done, total }: { done: number; total: number }) {
   return <span className="based-ring" role="img" aria-label={total ? `${done} of ${total} steps done` : "No steps yet"}>
-    <svg viewBox="0 0 36 36" aria-hidden="true">
-      <circle cx="18" cy="18" r="16" />
-      {done ? <circle cx="18" cy="18" r="16" pathLength={100} strokeDasharray={`${(done / total) * 100} 100`} /> : null}
-    </svg>
+    <span className="based-ring-arc" aria-hidden="true" style={{ "--part": `${total ? (done / total) * 100 : 0}%` } as CSSProperties} />
     <span aria-hidden="true">{total ? `${done}/${total}` : "0"}</span>
   </span>;
 }

@@ -30,7 +30,7 @@ import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { ProjectMap, RequestFlow } from "../home/ProjectMap.js";
-import type { MapStep } from "../home/projectMap.js";
+import type { MapStep } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
