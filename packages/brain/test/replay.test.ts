@@ -14,7 +14,7 @@ const reply = (content: string): AIResponse => ({
 
 function fixture(policy: ToolPolicy = { mode: "free" }) {
   const stream = vi.fn<AIProvider["stream"]>(async (messages, opts) => {
-    if (messages.at(-1)?.role === "tool") {
+    if (messages.some(m => m.role === "tool")) {
       opts.onEvent?.({ type: "textDelta", text: messages.at(-1)!.content });
       return reply(messages.at(-1)!.content);
     }
@@ -148,4 +148,15 @@ describe("private agent replay", () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(replays.list()).toEqual([]);
   });
+});
+
+it("discards an attempt containing a transient device frame", async () => {
+  const replays = new AgentReplays();
+  replays.setEnabled(true);
+  const { engine, call } = fixture();
+  const result = { text: "Visible controls", isError: false, jpeg: "private-screen" };
+  call.mockResolvedValue(result);
+  await capture(replays, engine);
+  expect(call).toHaveBeenCalledOnce();
+  expect(replays.list()).toEqual([]);
 });

@@ -4,7 +4,7 @@ import type { ToolHost } from "@based/brain";
 import { localDesktop, type DesktopAdapter } from "./desktop-control-native.js";
 
 type Environment = Readonly<Record<string, string | undefined>>;
-const tool = "desktop_control";
+const tool = "local_app_control";
 const fail = (text: string) => ({ isError: true, text });
 const ok = (result: object) => ({ isError: false, text: JSON.stringify(result) });
 

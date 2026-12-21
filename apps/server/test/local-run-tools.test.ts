@@ -12,7 +12,7 @@ import { startApp } from "./helpers.js";
 
 it("requires a decision for each sensitive action, even after a broad allow", () => {
   const permissions = Permissions.from("allow based.*", "free");
-  for (const tool of ["python", "desktop_control", "browser_open", "browser_click", "browser_fill", "browser_select", "browser_snapshot"]) {
+  for (const tool of ["python", "local_app_control", "browser_open", "browser_click", "browser_fill", "browser_select", "browser_snapshot"]) {
     expect(permissions.decide({ tool: "based." + tool }, true).effect).toBe("ask");
     expect(permissions.layered("deny based." + tool).decide({ tool: "based." + tool }, true).effect).toBe("deny");
   }

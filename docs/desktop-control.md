@@ -27,7 +27,7 @@ The default agent is the main agent. Additional agent IDs can be explicitly incl
 
 ## Try a run
 
-1. Put the configured calculator in front. Ask the agent to inspect available buttons with `desktop_control`.
+1. Put the configured calculator in front. Ask the agent to inspect available buttons with `local_app_control`.
 2. Review the request in Based. Keep the intended app in front when granting the local prompt. The prompt expires after about 45 seconds.
 3. Ask the agent to press exactly one returned label. Review both approvals again and verify the result in the app.
 

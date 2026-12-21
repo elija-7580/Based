@@ -9,6 +9,12 @@ This change extends the TypeScript server, web client, agent runner and existing
 3. Select **Agents → Assign task → Device**. Ask the agent to calculate a median from synthetic values using Python. Review the exact code and input before approving. Check the result on the task. With [local recording](../agent-replay.md) enabled, verify the finished turn offline on that host.
 4. Select **Agents → Routines → Device** to direct future runs. [Device assignment](../agent-devices.md) covers offline devices, remote approval and MCP calls. An explicitly pinned job waits for its host. Automatic work in a pair belongs to the primary even when disconnected.
 
+## Desktop setup
+
+The packaged desktop sidecar reads `.based-server.env` next to its local database. Use a regular file owned by the account running Based with mode 0600. Keep the directory private and outside agent-accessible folders. Treat executable paths as trusted local configuration. To enable peer sync in the desktop app, set both `BASED_PEER_CONFIG` and `BASED_AGENT_DEVICE_ID`. The sidecar derives the sync node from the device ID because the desktop launcher already uses `BASED_NODE` for its Node executable.
+
+Device assignment selects the server that owns the **whole run**. A connected station, when separately configured, is a tool destination for individual actions. The local browser starts empty and discards its state. The local app tool uses the explicit name `local_app_control`. Neither tool grants a remote station access, reuses its session or acts as a fallback for a denied station request. Temporary screenshot results are excluded from replay.
+
 ## Trust and operation
 
 The local configuration controls which tools reach the server's model. By default only the main agent is eligible. Setting `BASED_LOCAL_TOOL_AGENTS` **replaces** this default with a comma-separated list of agent IDs. Include the main agent ID if desired. For agents and projects with restricted connection lists, the corresponding identifiers are `local-browser`, `local-desktop` and `local-python`. Restrictive lists without a matching identifier prevent the tool from being offered.

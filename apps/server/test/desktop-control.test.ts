@@ -7,7 +7,7 @@ import type { DesktopAdapter } from "../src/desktop-control-native.js";
 
 const app = "com.apple.calculator";
 const config = { BASED_DESKTOP_APPS: JSON.stringify({ [app]: ["7", "+", "="] }) };
-const tool = "desktop_control";
+const tool = "local_app_control";
 const inspect = { app, action: "inspect" };
 const press = { app, action: "press", button: "+" };
 

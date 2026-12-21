@@ -183,6 +183,9 @@ export class AgentReplays {
         try { key = JSON.stringify(call); } catch { remaining = 0; }
         try {
           const result = await dispatch(host, call, policy, signal, e => { append(events, e); emit(e); });
+          // A live desktop frame belongs to the next inference only. Dropping the
+          // entire attempt also avoids a misleading replay with a missing input.
+          if ("jpeg" in result && result.jpeg !== undefined) remaining = 0;
           append(trace.effects, { kind: "tool", key, events, outcome: { result } });
           return result;
         } catch (e) {
