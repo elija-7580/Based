@@ -15,7 +15,7 @@ import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
-import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
+import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
@@ -551,7 +551,7 @@ export function createApp(opts: AppOptions): App {
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   const mainOnly = canManage(account);
   registerPairing(router, devices, opts.nowMillis, mainOnly);
-  registerAccount(router, account, devices);
+  registerAccount(router, account, devices, opts.nowMillis);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem

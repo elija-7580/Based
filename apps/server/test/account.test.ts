@@ -15,11 +15,11 @@ import { TOKEN } from "./helpers.js";
 const LOGIN = "owner@example.org";
 const PASSWORD = "correct horse battery";
 
-let closers: (() => Promise<void> | void)[] = [];
+const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const c of closers.splice(0)) await c(); });
 
-function server() {
-  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:", scheduleEvery: false });
+function server(nowMillis?: () => number) {
+  const app = createApp({ ...(nowMillis ? { nowMillis } : {}), token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:", scheduleEvery: false });
   closers.push(() => app.close());
   /** `from`: Adresse der Gegenstelle; `forwarded`: Anfrage kam über einen Proxy. */
   const call = async (method: string, url: string, token: string, data?: unknown, from = "203.0.113.7", forwarded = false) => {
@@ -148,6 +148,18 @@ it("locks a client after many wrong passwords", async () => {
   for (let i = 0; i < 10; i++) expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: `wrong password ${i}` })).status).toBe(401);
   expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).status).toBe(429);
   expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "203.0.113.99")).status).toBe(201);
+});
+
+it("slows guessing from many addresses down and recovers after the window", async () => {
+  let now = 1_000_000;
+  const { call } = server(() => now);
+  await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD });
+  const session = (await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).json.token as string;
+  for (let i = 0; i < 30; i++) expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: `wrong password ${i}` }, `198.51.100.${i + 1}`)).status).toBe(401);
+  expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "192.0.2.50")).status).toBe(429);
+  expect((await call("GET", "/sync/v2/info", session)).status).toBe(200); // angemeldete Geräte merken nichts
+  now += 10 * 60_000 + 1;
+  expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "192.0.2.50")).status).toBe(201);
 });
 
 it("recognises requests from the machine itself", () => {

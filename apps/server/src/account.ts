@@ -24,6 +24,12 @@ export const RECOVERY_CODES = 8;
 /** scrypt: N = 2^15, r = 8, p = 1 (rund 32 MiB und einige zehn Millisekunden je Prüfung). */
 const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
 const KEY_BYTES = 32;
+/**
+ * Grenze je Konto, zusätzlich zur Sperre je Adresse (auth-guard.ts): Wer von vielen Adressen aus rät, wird hier
+ * gebremst. Trifft nur neue Anmeldungen; angemeldete Geräte arbeiten mit ihrem Geräte-Token weiter.
+ */
+export const ACCOUNT_FAILURE_LIMIT = 30;
+export const ACCOUNT_FAILURE_WINDOW_MS = 10 * 60_000;
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
@@ -175,10 +181,18 @@ const deviceName = (value: unknown) => (typeof value === "string" && value.trim(
 export const canManage = (account: OwnerAccount) => (caller: Caller<unknown> | undefined): boolean =>
   caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device));
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices) {
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now) {
   const manage = canManage(account);
-  const attempt = (req: IncomingMessage, secret: string, path: string, verify: () => boolean) =>
-    router.guard.check(clientAddress(req), secret, path, () => verify() || undefined, () => ({ kind: "account" }));
+  // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
+  let failed: number[] = [];
+  const attempt = (req: IncomingMessage, secret: string, path: string, verify: () => boolean): { ok: true } | { ok: false; retryAfter?: number } => {
+    const t = now();
+    failed = failed.filter((at) => t - at < ACCOUNT_FAILURE_WINDOW_MS);
+    if (failed.length >= ACCOUNT_FAILURE_LIMIT) return { ok: false, retryAfter: Math.max(1, Math.ceil((failed[0]! + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000)) };
+    const found = router.guard.check(clientAddress(req), secret, path, () => verify() || undefined, () => ({ kind: "account" }));
+    if (!found.ok && found.retryAfter === undefined) failed.push(t);
+    return found;
+  };
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
   const signIn = (name: unknown) => {
     const r = devices.add(deviceName(name));
