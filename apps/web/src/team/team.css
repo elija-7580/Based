@@ -212,6 +212,10 @@ a.plan-tile:hover { background: var(--surface-raised); }
 [data-testid="team-agents"], [data-testid="team-squads"] { container: team-rows / inline-size; }
 @container team-rows (max-width: 36rem) {
   .team-spark, .team-open { display: none; }
+  [data-testid="team-squads"] .based-row-line { flex-wrap: wrap; row-gap: 0; }
+  [data-testid="team-squads"] .based-row-end { margin-inline-start: auto; }
+  [data-testid="team-squads"] .based-row-desc { order: 1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
+  .team-squad-dots { max-width: 4rem; flex-wrap: wrap; }
 }
 
 /* Abo-Verbrauch (12.12.2026, Vorbild Orca): Balken je Fenster in Agents → Runtimes, ab 80 % in danger; Hinweis oben im Bereich */
@@ -300,3 +304,5 @@ a.agent-live-run:hover { background: var(--selected); }
 .team-assignment .backlink { margin-inline: 0; min-width: 0; }
 .team-squad-form .team-assignment-options { justify-content: flex-end; }
 .team-work .based-row { cursor: pointer; }
+
+.team-assignment .backlink-action { opacity: 1; }

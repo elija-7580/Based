@@ -123,3 +123,25 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
   await expect(download).toBeHidden();
   await expect(page.getByRole("searchbox", { name: "Search memories" })).toBeEnabled();
 });
+
+test("A phone keeps the squad lead readable and the run accessible without hover", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#team-squads");
+  const form = page.getByTestId("team-assignment");
+  await expect(form).toBeVisible();
+  await page.evaluate(async () => {
+    type Client = { agents(q: unknown): Promise<{ id: string }> };
+    const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+    const lead = await client.agents({ op: "createAgent", input: { name: "Ada Lovelace", role: "Research" } });
+    await client.agents({ op: "createSquad", input: { name: "Editorial", leaderID: lead.id, memberIDs: [] } });
+  });
+  const detail = page.getByTestId("team-squads").locator(".based-row-desc").first();
+  await expect(detail).toContainText("Ada Lovelace");
+  expect(await detail.evaluate(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth)).toBe(true);
+  const task = form.getByRole("textbox", { name: /^Task/ });
+  await task.fill("Research spring planting");
+  await task.press("Enter");
+  await page.mouse.move(0, 0);
+  await expect(form.getByRole("button", { name: "Open run" })).toBeVisible();
+  await expect(form.locator(".backlink-action")).toHaveCSS("opacity", "1");
+});
