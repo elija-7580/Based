@@ -55,3 +55,7 @@ Der abschließende Lauf mit dem lokalen Server umfasst 74 Fälle in elf Dateien 
 ### Zuweisung mit Gerätewahl
 
 Nach der Zusammenführung mit der Gerätewahl am lokalen Testserver geprüft. Die Auswahl des Empfängers und die optionale Bindung an einen Rechner sind unabhängig. Der Test weist die Aufgabe dem Bürorechner und eine Routine dem MacBook zu. Die Routine bleibt auch bei ausbleibendem Gerätesignal gebunden, bis sie auf Automatic zurückgestellt wird. Bei 390 Pixeln war der Name des Hauptagenten abgeschnitten. Die Aktionen stehen nun auf einer separaten Zeile. Der Hinweis bei fehlendem Servermodell führt aus der Zuweisung direkt in die Modelleinstellungen. Aufnahmen unter `web-p0-assignment-*`.
+
+### Seitenleiste mit 5.000 Seiten
+
+Beim schnellen Scrollen in WebKit lagen drei lokale Messungen des 95. Perzentils bei 35, 37 und 29 ms. Die Seitenleiste hält jetzt drei zusätzliche Zeilen je Richtung im DOM. Andere Listen bleiben unverändert. In derselben Ansicht sank die größte Zahl gleichzeitig gerenderter Zeilen von 25 auf 15, die Werte lagen im Vergleichslauf bei 28, 32 und 31 ms. Das Zeitbudget von 34 ms und der Test für die letzte Seite bleiben bestehen.

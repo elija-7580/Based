@@ -718,6 +718,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         role="tree"
         aria-label="Pages"
         count={rows.length}
+        overscan={3}
         rowHeight={height}
         rowKey={(i) => rows[i]!.key}
         renderRow={renderRow}
