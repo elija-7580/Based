@@ -2,7 +2,7 @@
 // per AbortSignal. `ModelEngine` ist die Tool-Schleife für API-Modelle (Swift `AgentRuntime.run`): streamt, führt
 // Werkzeuge aus, setzt abgeschnittene Antworten fort und verdichtet den Kontext. `ScriptedEngine` spielt ein Skript
 // ab (Tests, E2E). `runTurn` macht aus jedem Lauf einen sauberen Turn mit genau einem Ende (`result` oder `failed`).
-import type { JSONValue } from "@based/core";
+import { canonicalStringify, type JSONValue } from "@based/core";
 import { compactionChanged, compactionNotice, ContextBudget } from "./context.js";
 import type { ChatEvent } from "./events.js";
 import { AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
@@ -299,6 +299,10 @@ export class ModelEngine implements ChatEngine {
       return out;
     };
 
+    // Some local models replay an identical call with a fresh id instead of answering.
+    // Track adjacent calls within this turn only, including calls inside a single batch.
+    const local = provider.id === "ollama";
+    let previous: { key: string; text: string; repeated: boolean } | undefined;
     for (let steps = 0; steps < this.maxSteps; steps++) {
       messages = await compacted(messages, false);
       let r: AIResponse;
@@ -327,17 +331,28 @@ export class ModelEngine implements ChatEngine {
       const calls = r.message.toolCalls ?? [];
       // Auch die Schlussantwort ist ein Ereignis (sonst ginge Text neben einem Tool-Call verloren).
       if (r.message.content) emit({ type: "text", text: r.message.content });
-      if (calls.length === 0) return;
+      if (calls.length === 0) {
+        if (local && !r.message.content.trim()) {
+          throw new Error("The local model returned no answer. Check the run for completed actions before retrying.");
+        }
+        return;
+      }
       for (const raw of calls) {
         const call = unwrapCall(raw); // run_tool zeigt und prüft das gemeinte Werkzeug
+        const key = local ? canonicalStringify([call.name, call.arguments]) : "";
+        if (previous?.key === key && (previous.repeated || host?.isWrite(call.name))) {
+          throw new Error("The local model repeated the same action. Stopped before running it again. Review the previous result before retrying.");
+        }
         emit({ type: "toolUse", id: call.id, name: call.name, input: call.arguments });
         const res = host
           ? await executeTool(host, call, policy, signal, emit)
           : { text: `Unknown tool ${call.name}`, isError: true };
+        if (local) previous = { key, text: res.text, repeated: previous?.key === key && previous.text === res.text };
         messages.push({ role: "tool", content: clip(res.text, TOOL_OUTPUT_MODEL_LIMIT), toolCallID: call.id });
         emit({ type: "toolResult", id: call.id, output: clip(res.text, TOOL_OUTPUT_EVENT_LIMIT), isError: res.isError, ...(res.undo ? { undo: res.undo } : {}) });
       }
     }
+    if (local) throw new Error("The local model reached its step limit without a final answer. Review completed actions before retrying.");
     // BSD-47: das Schrittlimit endet nicht mehr still.
     emit({ type: "notice", text: `Stopped after ${this.maxSteps} steps (step limit). Reply “continue” to keep going.` });
   }

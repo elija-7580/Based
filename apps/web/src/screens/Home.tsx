@@ -616,7 +616,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <section className="home-idle" aria-label="What Based is doing">
               <ProjectFlow showProjects={prefs.projects} client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
                 onSelect={(key) => { showEvents(false); updateLayout({ view: "all" }); setFocusDay(undefined); setSelectedKey(key); }} writable={state.status.state !== "readonly"} />
-              {prefs.progress && <WorkProgress list={today} />}
+              {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
               {prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
                 {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}

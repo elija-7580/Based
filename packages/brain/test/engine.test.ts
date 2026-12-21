@@ -132,6 +132,33 @@ describe("ModelEngine", () => {
     expect(fold(events).parts.find((x) => x.kind === "tool")?.status).toBe("failed");
   });
 
+  it("stops Ollama before a second identical write, including wrapped calls and reordered fields", async () => {
+    const calls: string[] = [];
+    const p = new ScriptedProvider([
+      { calls: [{ id: "1", name: "create_page", arguments: { title: "Test", text: "Hello" } }] },
+      { calls: [{ id: "2", name: "run_tool", arguments: { name: "create_page", args: { text: "Hello", title: "Test" } } }] },
+    ]);
+    const provider = { ...p, id: "ollama", stream: p.stream.bind(p) };
+    const engine = new ModelEngine({ provider, model: "m", tools: host(calls), policy: { mode: "free" } });
+    const events = await collect(runTurn(engine, { prompt: "create" }, never));
+    expect(events.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("repeated") });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("allows changing read results but never reports a silent or exhausted local turn as done", async () => {
+    const search = { calls: [{ id: "a", name: "search", arguments: {} }] };
+    for (const path of ["silent", "limit", "repeat", "changed"]) {
+      const p = new ScriptedProvider(path === "silent" ? [{ text: " " }] : [search, search, search, { text: "Found" }]);
+      const provider = { ...p, id: "ollama", stream: p.stream.bind(p) };
+      const calls: string[] = [];
+      const tools = host(calls, () => ({ text: path === "changed" ? String(calls.length) : "empty", isError: false }));
+      const engine = new ModelEngine({ provider, model: "m", tools, policy: { mode: "free" }, maxSteps: path === "limit" ? 1 : 5 });
+      const events = await collect(runTurn(engine, { prompt: "find" }, never));
+      expect(events.at(-1)?.type).toBe(path === "changed" ? "result" : "failed");
+      if (path === "repeat") expect(calls).toHaveLength(2);
+    }
+  });
+
   it("Schrittlimit endet mit einem Hinweis", async () => {
     const p = new ScriptedProvider(Array.from({ length: 3 }, (_, i) => ({ calls: [{ id: "c" + i, name: "search", arguments: {} }] })));
     const events = await collect(runTurn(new ModelEngine({ provider: p, model: "m", tools: host(), policy: { mode: "free" }, maxSteps: 2 }), { prompt: "x" }, never));
