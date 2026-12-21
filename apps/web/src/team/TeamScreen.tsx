@@ -11,6 +11,7 @@ import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
 import { AreaActions, PrimaryAction } from "../shell/AreaActions.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
@@ -103,6 +104,12 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     take();
     return onAssignRequest(take);
   }, [assign]);
+  // „Create“ öffnet den Dialog der Art selbst, nicht den Knopf im Kopf: der steht beim ersten Einhängen noch nicht.
+  const canCreate = useContext(ActivePane) && !!snap;
+  useCreateIntent("agent", () => setEditing({ kind: "agent" }), canCreate && tab === "agents");
+  useCreateIntent("squad", () => setEditing({ kind: "squad" }), canCreate && tab === "squads");
+  useCreateIntent("routine", () => setEditing({ kind: "routine" }), canCreate && tab === "routines");
+  useCreateIntent("plan", () => setEditing({ kind: "plan" }), canCreate && tab === "plans");
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const now = useNow(60_000);
