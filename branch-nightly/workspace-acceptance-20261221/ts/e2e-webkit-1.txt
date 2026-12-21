@@ -1,61 +1,61 @@
-cancelled c750612cc72600d5f8df580aaeb6e36433354af8
+cancelled f6c5227d049c42e7d1d199f5639bf5043969b36f
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
 [WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
 [WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
 
 Running 260 tests using 2 workers, shard 1 of 5
 
-  ✓    2 [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) (24.1s)
-  ✓    3 [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (dark) (17.0s)
+  ✓    2 [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) (21.6s)
+  ✓    3 [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (dark) (17.2s)
   ✓    4 [webkit] › e2e/accounts.spec.ts:50:3 › iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (light) (4.7s)
-  ✓    5 [webkit] › e2e/accounts.spec.ts:50:3 › iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (dark) (4.1s)
-  ✓    6 [webkit] › e2e/accounts.spec.ts:103:1 › Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit einer Anmeldung (2.5s)
-(node:7156) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓    5 [webkit] › e2e/accounts.spec.ts:50:3 › iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (dark) (4.3s)
+  ✓    6 [webkit] › e2e/accounts.spec.ts:103:1 › Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit einer Anmeldung (2.6s)
+(node:7213) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
-  ✓    1 [webkit] › e2e/a11y.spec.ts:137:1 › Tab-Durchlauf: Namen, Fokusrahmen, Klickflächen auf allen Hauptscreens (59.8s)
+  ✓    1 [webkit] › e2e/a11y.spec.ts:137:1 › Tab-Durchlauf: Namen, Fokusrahmen, Klickflächen auf allen Hauptscreens (57.2s)
   -    8 [webkit] › e2e/a11y.spec.ts:179:1 › Fotos: Gliederung, Quick Find, Tabelle mit Fokus
-  ✓    7 [webkit] › e2e/agent-activity.spec.ts:10:1 › Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server wiederholen (9.7s)
+  ✓    7 [webkit] › e2e/agent-activity.spec.ts:10:1 › Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server wiederholen (9.2s)
   ✓    9 [webkit] › e2e/a11y.spec.ts:221:1 › Quick Find: Esc gibt den Fokus zurück (3.2s)
-  ✓   10 [webkit] › e2e/agent-memory.spec.ts:20:3 › Agents → Memory: was jeder Agent sich gemerkt hat (light) (3.7s)
-  ✓   11 [webkit] › e2e/a11y.spec.ts:237:1 › Dialoge geben den Fokus zurück: Export, Move to, Icon-Auswahl (6.6s)
-  ✓   12 [webkit] › e2e/agent-memory.spec.ts:20:3 › Agents → Memory: was jeder Agent sich gemerkt hat (dark) (3.8s)
-(node:7736) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓   10 [webkit] › e2e/agent-memory.spec.ts:20:3 › Agents → Memory: was jeder Agent sich gemerkt hat (light) (4.0s)
+  ✓   11 [webkit] › e2e/a11y.spec.ts:237:1 › Dialoge geben den Fokus zurück: Export, Move to, Icon-Auswahl (6.7s)
+  ✓   12 [webkit] › e2e/agent-memory.spec.ts:20:3 › Agents → Memory: was jeder Agent sich gemerkt hat (dark) (3.6s)
+(node:7799) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
   ✓   14 [webkit] › e2e/agent-memory.spec.ts:64:40 › Memory edit, favorite and restore (light) (3.1s)
-  ✓   15 [webkit] › e2e/agent-memory.spec.ts:64:40 › Memory edit, favorite and restore (dark) (4.0s)
-  ✓   13 [webkit] › e2e/ai-apps.spec.ts:54:1 › BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnipsel ohne Token (6.1s)
-  ✓   16 [webkit] › e2e/ai-switch.spec.ts:22:1 › ohne AI: kein Chat, keine Agenten, Home ist eine Seite @smoke (5.0s)
-  ✓   18 [webkit] › e2e/ai-switch.spec.ts:58:1 › Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories, Connections nur mit Kalendern (5.4s)
+  ✓   15 [webkit] › e2e/agent-memory.spec.ts:64:40 › Memory edit, favorite and restore (dark) (3.9s)
+  ✓   13 [webkit] › e2e/ai-apps.spec.ts:54:1 › BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnipsel ohne Token (5.7s)
+  ✓   16 [webkit] › e2e/ai-switch.spec.ts:22:1 › ohne AI: kein Chat, keine Agenten, Home ist eine Seite @smoke (4.8s)
+  ✓   18 [webkit] › e2e/ai-switch.spec.ts:58:1 › Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories, Connections nur mit Kalendern (5.3s)
   -   19 [webkit] › e2e/ai-switch.spec.ts:96:3 › Screenshots ohne AI (light)
   -   20 [webkit] › e2e/ai-switch.spec.ts:96:3 › Screenshots ohne AI (dark)
-  ✓   17 [webkit] › e2e/ai-apps.spec.ts:92:1 › BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar (9.1s)
-  ✓   21 [webkit] › e2e/ai-switch.spec.ts:116:1 › ohne AI: kein Ask AI im Block-Editor (3.4s)
-  ✓   23 [webkit] › e2e/ai-switch.spec.ts:137:1 › ohne AI: Rechtsklick auf die Home-Seite ohne „Use dashboard as Home“, andere Seite „Set as Home“ (2.8s)
-  ✓   22 [webkit] › e2e/ai-apps.spec.ts:184:1 › BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Server im Dialog (8.1s)
-  ✓   25 [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (light) (1.1s)
-  ✓   26 [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (dark) (1.6s)
-  ✓   24 [webkit] › e2e/ai-switch.spec.ts:177:1 › ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der Home-Seite (5.9s)
+  ✓   17 [webkit] › e2e/ai-apps.spec.ts:92:1 › BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar (9.6s)
+  ✓   21 [webkit] › e2e/ai-switch.spec.ts:116:1 › ohne AI: kein Ask AI im Block-Editor (3.1s)
+  ✓   23 [webkit] › e2e/ai-switch.spec.ts:137:1 › ohne AI: Rechtsklick auf die Home-Seite ohne „Use dashboard as Home“, andere Seite „Set as Home“ (2.9s)
+  ✓   22 [webkit] › e2e/ai-apps.spec.ts:184:1 › BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Server im Dialog (7.7s)
+  ✓   25 [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (light) (1.3s)
+  ✓   26 [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (dark) (1.4s)
+  ✓   24 [webkit] › e2e/ai-switch.spec.ts:177:1 › ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der Home-Seite (5.4s)
   ✓   27 [webkit] › e2e/anywhere.spec.ts:67:1 › write anywhere: errors are said, Stop cancels, Esc hides, a password field is never read (1.1s)
-  ✓   29 [webkit] › e2e/anywhere.spec.ts:86:1 › write anywhere: a selection offers Improve and Shorter (1.2s)
+  ✓   29 [webkit] › e2e/anywhere.spec.ts:86:1 › write anywhere: a selection offers Improve and Shorter (1.4s)
   ✓   28 [webkit] › e2e/ai-switch.spec.ts:225:1 › Overview is discoverable from plain Home and respects a local AI opt-in (4.8s)
   ✓   30 [webkit] › e2e/app-heads.spec.ts:24:3 › Köpfe der App-Screens: Titel 20/600, Anzahl in meta daneben (light) (4.3s)
-  ✓   32 [webkit] › e2e/app-heads.spec.ts:24:3 › Köpfe der App-Screens: Titel 20/600, Anzahl in meta daneben (dark) (4.2s)
-  ✓   31 [webkit] › e2e/appearance-baked.spec.ts:13:1 › HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück (6.7s)
-  ✓   33 [webkit] › e2e/app-heads.spec.ts:50:1 › Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie der Titel (2.4s)
-  ✓   35 [webkit] › e2e/area-sidebar.spec.ts:16:1 › Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum (4.0s)
-  ✓   34 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · light · desktop (6.1s)
+  ✓   32 [webkit] › e2e/app-heads.spec.ts:24:3 › Köpfe der App-Screens: Titel 20/600, Anzahl in meta daneben (dark) (4.5s)
+  ✓   31 [webkit] › e2e/appearance-baked.spec.ts:13:1 › HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück (7.1s)
+  ✓   33 [webkit] › e2e/app-heads.spec.ts:50:1 › Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie der Titel (2.5s)
+  ✓   35 [webkit] › e2e/area-sidebar.spec.ts:16:1 › Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum (3.9s)
+  ✓   34 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · light · desktop (6.0s)
   ✓   36 [webkit] › e2e/area-sidebar.spec.ts:72:1 › Geteilte Ansicht: es gilt die Leiste der aktiven Hälfte (3.9s)
   ✓   37 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · light · touch (3.7s)
-  ✓   38 [webkit] › e2e/area-sidebar.spec.ts:91:1 › Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppelt (3.5s)
-  ✓   39 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · dark · desktop (6.2s)
-  ✓   41 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · dark · touch (3.0s)
-  ✓   40 [webkit] › e2e/area-sidebar.spec.ts:119:1 › Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seitenkopf für alle (7.8s)
-  ✓   43 [webkit] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht (4.3s)
-  ✓   44 [webkit] › e2e/area-work.spec.ts:42:1 › Zuständigkeit unmittelbar nach Status, ohne Schieben (5.3s)
-  ✓   42 [webkit] › e2e/area-keys.spec.ts:80:1 › Virtual rows, native text, context menu and focus after closing the sheet (10.7s)
-  ✓   45 [webkit] › e2e/area-work.spec.ts:84:1 › Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original (3.1s)
-  ✓   47 [webkit] › e2e/area-work.spec.ts:97:1 › Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprüfung über den Lauf (3.8s)
-  ✓   46 [webkit] › e2e/area-keys.spec.ts:142:1 › Whiteboard tool keys match the shortcut sheet and the tool badges (7.4s)
-  ✓   48 [webkit] › e2e/area-work.spec.ts:134:1 › Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser (3.6s)
-  ✓   49 [webkit] › e2e/area-keys.spec.ts:175:1 › Main areas, People, assignment, Back and reload without a pointer (6.9s)
-  ✓   50 [webkit] › e2e/area-work.spec.ts:166:1 › Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurück (6.0s)
