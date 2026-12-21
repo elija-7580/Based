@@ -6,8 +6,9 @@
 // und öffnet nur dieses Profil; er ist nur im Tailnet erreichbar (kein Pfad des öffentlichen Tors).
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import { clientAddress } from "./auth-guard.js";
 import { CARDDAV_USER, mobileconfig, type CardDav } from "./carddav.js";
-import { error, json, type Router } from "./router.js";
+import { error, json, tooMany, type Router } from "./router.js";
 
 /** Host, Port und HTTPS aus der Anfrage (hinter `tailscale serve` kommt HTTPS als X-Forwarded-Proto oder am .ts.net-Namen). */
 export function hostOf(req: IncomingMessage): { host: string; port: number; ssl: boolean } {
@@ -30,7 +31,9 @@ export function registerContactRoutes(router: Router, carddav: CardDav) {
   });
   router.add("GET", "/contacts/v1/profile/:file", ({ req, params }) => {
     const file = params.file ?? "";
-    if (!same(file, `${carddav.password}.mobileconfig`)) return error("not found", 404);
+    // Der Dateiname ist das Adressbuch-Passwort: falsche zählen wie falsche Tokens.
+    const auth = router.guard.check(clientAddress(req), file, "/contacts/v1/profile/:file", () => same(file, `${carddav.password}.mobileconfig`) || undefined, () => ({ kind: "contacts" }));
+    if (!auth.ok) return auth.retryAfter === undefined ? error("not found", 404) : tooMany(auth.retryAfter);
     const h = hostOf(req);
     return { status: 200, body: Buffer.from(mobileconfig({ ...h, password: carddav.password, id: carddav.password.slice(0, 8) })), headers: { "Content-Type": "application/x-apple-aspen-config", "Content-Disposition": 'attachment; filename="Based-contacts.mobileconfig"', "Cache-Control": "no-store" } };
   }, { access: "public" });

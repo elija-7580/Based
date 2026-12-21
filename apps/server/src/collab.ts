@@ -19,10 +19,13 @@ import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
+import { AuthGuard, clientAddress } from "./auth-guard.js";
 import type { Logger } from "./log.js";
 import { tokenEquals } from "./router.js";
 
 export const COLLAB_PATH = "/collab";
+/** Interner Header: Adresse des Clients für `onAuthenticate` (setzt nur `connect`). */
+const CLIENT_HEADER = "x-based-client";
 /** Alte Seiten-Dokumente (BlockNote) – abgewiesen seit BSD-407 Teil 4c. */
 export const DOC_PREFIX = "page:";
 export const RETIRED_DOC_MESSAGE = "This page document format is no longer supported. Update Based.";
@@ -59,6 +62,8 @@ export interface CollabOptions {
   materializeDelay?: number;
   /** BSD-315: weitere gültige Tokens (Geräte des Besitzers); ohne: nur `token`. */
   acceptToken?: (token: string) => boolean;
+  /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
+  guard?: AuthGuard;
 }
 
 export class Collab {
@@ -71,13 +76,15 @@ export class Collab {
   constructor(readonly opts: CollabOptions) {
     const { store, states, token, log } = opts;
     const sessions = this.sessions;
+    const guard = opts.guard ?? new AuthGuard(log);
     this.hocuspocus = new Hocuspocus({
       name: "based-collab",
       quiet: true,
       debounce: opts.debounce ?? 2000,
       maxDebounce: 10_000,
-      async onAuthenticate({ token: given, documentName }) {
-        if (!(opts.acceptToken ? opts.acceptToken(given) : tokenEquals(given, token))) throw new Error("unauthorized");
+      async onAuthenticate({ token: given, documentName, requestHeaders }) {
+        const accepted = guard.check(requestHeaders.get(CLIENT_HEADER) ?? "unknown", given, COLLAB_PATH, () => (opts.acceptToken ? opts.acceptToken(given) : tokenEquals(given, token)) || undefined, () => ({ kind: "owner collab" }));
+        if (!accepted.ok) throw new Error(accepted.retryAfter === undefined ? "unauthorized" : "too many failed attempts");
         if (documentName.startsWith(DOC_PREFIX)) throw new Error(RETIRED_DOC_MESSAGE);
         const id = documentName.startsWith(TEXT_DOC_PREFIX) ? documentName.slice(TEXT_DOC_PREFIX.length) : "";
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
@@ -143,6 +150,7 @@ export class Collab {
   private connect(ws: WebSocket, req: IncomingMessage) {
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    headers.set(CLIENT_HEADER, clientAddress(req)); // überschreibt, was der Client selbst geschickt hat
     const request = new Request(`http://localhost${req.url ?? "/"}`, { headers });
     const conn = this.hocuspocus.handleConnection(ws, request);
     ws.on("message", (data: Buffer, isBinary: boolean) => {

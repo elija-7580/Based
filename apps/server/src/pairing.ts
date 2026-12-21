@@ -3,7 +3,9 @@
 
 import { randomBytes, randomInt } from "node:crypto";
 import type { OwnerDevices } from "./devices.js";
-import { error, tokenEquals, type Router } from "./router.js";
+import type { IncomingMessage } from "node:http";
+import { clientAddress } from "./auth-guard.js";
+import { error, tokenEquals, tooMany, type Router } from "./router.js";
 
 const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -28,6 +30,8 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
   const parse = (body: Buffer): Record<string, unknown> => {
     try { return JSON.parse(body.toString("utf8")) ?? {}; } catch { return {}; }
   };
+  // Ticket und Beleg sind Geheimnisse ohne Anmeldung davor: falsche zählen wie falsche Tokens.
+  const attempt = <T>(req: IncomingMessage, given: string, path: string, verify: () => T | undefined) => router.guard.check(clientAddress(req), given, path, verify, () => ({ kind: "pairing" }));
   const options = { access: "public" as const, bodyLimit: 1024 };
   router.add("POST", "/pairing/start", ({ caller, body }) => {
     if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
@@ -50,10 +54,15 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     if (!p || !tokenEquals(ticket, p.ticket)) return invalid();
     return json({ state: !p.claim ? "waiting" : p.claim.approved ? "approved" : "claimed" });
   }, { bodyLimit: 1024 });
-  router.add("POST", "/pairing/claim", ({ body }) => {
+  router.add("POST", "/pairing/claim", ({ req, body }) => {
     const { ticket } = parse(body);
-    const p = current();
-    if (!p || p.claim || typeof ticket !== "string" || !tokenEquals(ticket, p.ticket)) return invalid();
+    if (typeof ticket !== "string") return invalid();
+    const found = attempt(req, ticket, "/pairing/claim", () => {
+      const open = current();
+      return open && !open.claim && tokenEquals(ticket, open.ticket) ? open : undefined;
+    });
+    if (!found.ok) return found.retryAfter === undefined ? invalid() : tooMany(found.retryAfter);
+    const p = found.value;
     const receipt = secret("bdr_");
     const code = String(randomInt(100000, 1000000));
     p.claim = { receipt, code, approved: false };
@@ -74,11 +83,16 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     if (pending && ticket === pending.ticket) pending = undefined;
     return json({ ok: true });
   }, { bodyLimit: 1024 });
-  router.add("POST", "/pairing/redeem", ({ body }) => {
+  router.add("POST", "/pairing/redeem", ({ req, body }) => {
     const { receipt } = parse(body);
-    const p = current();
-    if (!p?.claim || typeof receipt !== "string" || !tokenEquals(receipt, p.claim.receipt)) return invalid();
-    if (!p.claim.approved) return json({ pending: true }, 202);
+    if (typeof receipt !== "string") return invalid();
+    const found = attempt(req, receipt, "/pairing/redeem", () => {
+      const open = current();
+      return open?.claim && tokenEquals(receipt, open.claim.receipt) ? { name: open.name, ticket: open.ticket, approved: open.claim.approved } : undefined;
+    });
+    if (!found.ok) return found.retryAfter === undefined ? invalid() : tooMany(found.retryAfter);
+    const p = found.value;
+    if (!p.approved) return json({ pending: true }, 202);
     pending = undefined;
     const result = devices.add(p.name);
     issued = { ticket: p.ticket, deadline: now() + 120000, id: result.device.id };

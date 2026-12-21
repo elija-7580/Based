@@ -18,6 +18,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { WorkspaceStore } from "@based/core";
+import { clientAddress, type AuthGuard, type AuthResult } from "./auth-guard.js";
 import { allPeople, type PersonItem } from "@based/brain/crm";
 
 export const CARDDAV_USER = "based";
@@ -56,6 +57,8 @@ interface Card { id: string; href: string; vcard: string; etag: string }
 export interface CardDavOptions {
   store: () => WorkspaceStore;
   ownerToken: string;
+  /** Sperre nach falschen Passwörtern (auth-guard.ts). */
+  guard: AuthGuard;
 }
 
 export class CardDav {
@@ -76,9 +79,13 @@ export class CardDav {
     });
   }
 
-  private authorized(req: IncomingMessage): boolean {
+  private authorized(req: IncomingMessage): AuthResult<true> {
     const h = String(req.headers.authorization ?? "");
-    if (!h.toLowerCase().startsWith("basic ")) return false;
+    if (!h.toLowerCase().startsWith("basic ")) return { ok: false };
+    return this.o.guard.check(clientAddress(req), h, "/carddav", () => this.matches(h) || undefined, () => ({ kind: "contacts" }));
+  }
+
+  private matches(h: string): boolean {
     const [user, ...rest] = Buffer.from(h.slice(6).trim(), "base64").toString("utf8").split(":");
     const pass = Buffer.from(rest.join(":"));
     const want = Buffer.from(this.password);
@@ -95,7 +102,9 @@ export class CardDav {
     };
     if (method === "OPTIONS") return send(200, "", { Allow: "OPTIONS, GET, HEAD, PROPFIND, REPORT" });
     if (path === "/.well-known/carddav") return send(301, "", { Location: ROOT });
-    if (!this.authorized(req)) return send(401, "", { "WWW-Authenticate": 'Basic realm="Based contacts", charset="UTF-8"' });
+    const auth = this.authorized(req);
+    if (!auth.ok && auth.retryAfter !== undefined) return send(429, "", { "Retry-After": String(auth.retryAfter) });
+    if (!auth.ok) return send(401, "", { "WWW-Authenticate": 'Basic realm="Based contacts", charset="UTF-8"' });
     const body = method === "PROPFIND" || method === "REPORT" ? await readText(req) : "";
     const depth = String(req.headers.depth ?? "0");
     const dir = path.endsWith("/") ? path : path + "/";
