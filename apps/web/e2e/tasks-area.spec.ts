@@ -306,14 +306,15 @@ for (const theme of ["light", "dark"] as const) {
     const projects = side.getByRole("region", { name: "Projects" });
     await expect(projects.getByRole("button")).toHaveText(["Launch1", "App1"]);
     await projects.getByRole("button", { name: /^Launch/ }).click();
-    await expect(page.getByRole("heading", { name: "Launch", level: 1 })).toBeVisible();
+    // Titel bleibt der Bereich, das Projekt steht im Kopf neben der Anzahl
+    await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
     await expect(tracker.getByRole("row").filter({ hasText: "Write the press release" })).toBeVisible();
     await expect(tracker.getByRole("row").filter({ hasText: "Fix the login bug" })).toHaveCount(0);
     // Neue Aufgabe gehört zum gewählten Projekt
     await addTask(page, "Book the photographer");
     await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
     await expect(projects.getByRole("button", { name: /^Launch/ })).toHaveText("Launch2");
-    await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+    await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 2 open");
     // Auch Board und Gantt sind gefiltert
     await tracker.getByRole("tab", { name: "Board", exact: true }).click();
     await expect(tracker.getByText("Fix the login bug")).toHaveCount(0);
@@ -323,6 +324,7 @@ for (const theme of ["light", "dark"] as const) {
     // Nochmal klicken: alles wieder da
     await projects.getByRole("button", { name: /^Launch/ }).click();
     await expect(tracker.getByText("Fix the login bug")).toBeVisible();
+    await expect(page.getByTestId("tasks-count")).not.toContainText("Launch");
     await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
   });
 }
