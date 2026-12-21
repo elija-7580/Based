@@ -14,9 +14,31 @@ Der Auftrag durchläuft Modellwahl, Kostenfreigabe und Datenschutzprüfung des C
 2. **Edit source** öffnet den Editor. **Save version** legt eine Fassung im Tab an und startet die Vorschau. **Changes** vergleicht mit der vorigen Fassung oder der letzten gleichnamigen Antwort desselben Formats. Gleiche Titel sind nur eine Hilfe zum Vergleich, keine Identitätsprüfung. **Version history** öffnet ältere Quellen. **Restore as new version** übernimmt eine ältere lokale Fassung, ohne neuere zu löschen.
 3. **Ask for changes** übernimmt die aktuelle Quelle samt eventueller Textmarkierung aus dem Editor in eine sichtbare Nachricht. Bei vorhandenem Chatentwurf bleibt dieser unverändert. Der Nutzer prüft und sendet selbst. Je nach Format gibt es zusätzlich Korrektur, Kürzen, Barrierefreiheit und Codeprüfung. Bei einem gemeldeten Skriptfehler bereitet **Ask to fix** eine Reparaturanfrage vor.
 4. **Save as page** speichert die gewählte Fassung als eigenständige Kopie in **Private**. Markdown wird normal importiert, HTML und SVG als Codeblock gespeichert. Vom Agenten gelieferte Quellen bleiben im Chat. Lokale Bearbeitungen und Zwischenstände nutzen den Sitzungsspeicher des Tabs. Bei vollem Speicher bleibt die Änderung nur im offenen Fenster. Für dauerhafte Ablage die Seite speichern oder die Datei herunterladen.
-5. **Open page** öffnet die Kopie. **Add feedback to page** hängt einen sichtbaren Hinweis an diese Seite an. Wer Zugriff auf die Seite hat, kann den Hinweis lesen. Personen mit Bearbeitungsrechten können auf der Seite ergänzen. Das ist kein separater Kommentar-Thread. **Share** öffnet die reguläre Based-Freigabe für die Kopie. Freigabelinks und Veröffentlichung benötigen einen verbundenen Based-Sync-Server und die entsprechende Funktion im Build. Der Chat wird nicht mitgeteilt.
+5. **Open page** öffnet die Kopie. **Add feedback to page** hängt einen sichtbaren Hinweis an diese Seite an. Wer Zugriff auf die Seite hat, kann den Hinweis lesen. Personen mit Bearbeitungsrechten können auf der Seite ergänzen. **Share** öffnet die reguläre Based-Freigabe für die Kopie. Freigabelinks und Veröffentlichung benötigen einen verbundenen Based-Sync-Server und die entsprechende Funktion im Build. Der Chat wird nicht mitgeteilt.
 
-## Live-Daten
+## Kommentare und Antworten
+
+**Page comments** im Artefakt oder oben auf der gespeicherten Seite öffnet dieselbe Diskussion. Jeder neue Kommentar beginnt einen Thread. **Reply** antwortet in diesem Thread. Der Seiteninhalt bleibt unverändert. Für eine Notiz im Dokument steht weiterhin **Add feedback to page** zur Verfügung.
+
+Ohne Server werden Kommentare im lokalen Workspace gespeichert. Mit Server gelten die Freigaberechte der jeweiligen Seite. Warte nach dem Speichern auf die Synchronisation. Wer den Link in Based mit **Can comment** öffnet, darf antworten und eigene Threads beginnen. **Can view** erlaubt nur das Lesen. Die Liste aktualisiert sich im offenen Dialog alle 15 Sekunden und über **Refresh**. Erwähnungen führen keine Aktionen aus. Für Antworten in Threads brauchen Client und Server die neue Version.
+
+## App-Zustand auf diesem Gerät
+
+**Remember app state** startet die HTML-Vorschau neu und aktiviert den verschlüsselten Gerätespeicher für genau diesen Chat oder dieses Projekt und diesen Quelltext. Ausschalten löscht den Zustand. Die Zuordnung zur gespeicherten Seite liegt ebenfalls im Gerätespeicher. Ein Export oder eine Freigabe der Seite enthält weder den lokalen App-Zustand noch die MCP-Verbindung. Der Verlauf manueller Codefassungen bleibt im Tab.
+
+Einfache Formulare können mit stabilen IDs oder Namen arbeiten. Beim Öffnen stellt Based geeignete Eingaben wieder her und löst die Ereignisse `input` und `change` aus. Komplexere Apps lesen `window.basedState` beim Start und speichern bei Änderungen mit `window.saveBasedState?.({ selected: 3 })`. Der gesamte JSON-Zustand ist auf 65.536 Zeichen begrenzt. Die App entscheidet selbst, was sie übergibt. Nur bei vertrauenswürdigem Code einschalten und keine vertraulichen Daten eingeben.
+
+## MCP-Live-Daten
+
+Beispiel für einen Auftrag ist `/artifact Erstelle ein Diagramm aus window.basedData mit den Feldern Monat und Umsatz. Zeige vor dem Verbinden einen Leerzustand.`
+
+1. **Artifact actions → Connect live data** öffnen. Die Liste zeigt die als lesend gekennzeichneten Werkzeuge verbundener HTTP-MCP-Server. Im Projekt müssen auch Hauptagent und Projekt zugelassen sein. Eine Kennzeichnung durch den Server ist keine Garantie für sein Verhalten.
+2. Werkzeug wählen und Argumente als JSON-Objekt eingeben. **Read data** ruft es auf und zeigt die Antwort zur Prüfung. **Use in preview** übergibt das Ergebnis an den HTML-Code als `window.basedData`. JSON wird geparst, sonst erhält die App Text. Ergebnisse über 256.000 Zeichen werden abgewiesen.
+3. **Refresh data** ruft dieselbe Abfrage erneut auf. Optional aktualisiert **Refresh every minute while visible** sie bei sichtbarem Tab einmal pro Minute. Geänderte Daten starten die Vorschau neu. Ein Fehler pausiert automatische Aktualisierungen. **Disconnect** trennt die Verbindung.
+
+Pro Vorschau kann eine MCP-Abfrage aktiv sein. Bei Live-Daten pausiert der App-Speicher. Das Artefakt selbst kann weder ein Werkzeug wählen noch Argumente ändern oder einen Aufruf auslösen. Die Verbindung wird beim Schließen oder Wechseln der Ansicht beendet.
+
+## Auftragszahlen
 
 Beispiel für einen Auftrag ist `/artifact Zeige mir den Live-Stand der Agentenaufträge als Diagramm mit window.basedCounts. Zeige ohne Verbindung einen leeren Zustand.`
 
@@ -26,9 +48,9 @@ Bei HTML mit `basedCounts` im Quelltext lässt sich die Übergabe von drei Anzah
 
 Die Erkennung akzeptiert vollständige Markdown-Blöcke mit `html`, `htm`, `svg` mit SVG-Element sowie `md` oder `markdown` mit führender Hauptüberschrift bis zur HTML-Größengrenze des Editors. Die Liste entsteht aus abgeschlossenen Antworten und deren Varianten. Es gibt keine Änderung am Workspace-Format.
 
-HTML und SVG nutzen die Vorschau des Editors in einem iframe mit `sandbox="allow-scripts"` und `referrerpolicy="no-referrer"`. Die Content Security Policy sperrt externe Skripte und Fetch-Aufrufe. Das Fenster akzeptiert aus dieser Vorschau ausschließlich ein festes Fehlersignal für die Anzeige. Kein Werkzeugaufruf und kein automatisches Senden. Markdown nutzt die bestehende Antwortdarstellung.
+HTML und SVG nutzen die Vorschau des Editors in einem iframe mit `sandbox="allow-scripts"` und `referrerpolicy="no-referrer"`. Die Content Security Policy sperrt externe Skripte und Fetch-Aufrufe. Das Fenster akzeptiert aus der aktiven Vorschau ein festes Fehlersignal und bei aktiviertem Gerätespeicher eine begrenzte JSON-Nachricht für diese Fassung. Kein Werkzeugaufruf und kein automatisches Senden. Markdown nutzt die bestehende Antwortdarstellung.
 
-Fremden Code vor dem Start prüfen und keine Zugangsdaten eingeben. Der Rahmen begrenzt weder Rechenzeit noch Speicher und ist keine allgemeine Netzisolation. Externe Programme öffnen heruntergeladene Quellen ohne die Based-Sandbox. Eingaben und Reglerstände gehen bei einem Neustart der Vorschau verloren.
+Fremden Code vor dem Start prüfen und keine Zugangsdaten eingeben. Der Rahmen begrenzt weder Rechenzeit noch Speicher und ist keine allgemeine Netzisolation. Externe Programme öffnen heruntergeladene Quellen ohne die Based-Sandbox. Ohne aktivierten App-Speicher gehen Eingaben und Reglerstände bei einem Neustart der Vorschau verloren.
 
 ## Prüfen
 

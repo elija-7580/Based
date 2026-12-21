@@ -34,6 +34,7 @@ export interface SharePerson {
 }
 
 export interface PageComment {
+  threadID?: string;
   id: string;
   atMs: number;
   author: "owner" | "user" | "link";
@@ -98,8 +99,8 @@ export class ShareAPI {
     return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`);
   }
 
-  addPageComment(pageID: string, body: string): Promise<PageComment> {
-    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body });
+  addPageComment(pageID: string, body: string, threadID?: string): Promise<PageComment> {
+    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body, threadID });
   }
 
   access(pageID: string): Promise<PageAccess> {

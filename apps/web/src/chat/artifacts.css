@@ -56,3 +56,14 @@ html[data-phone] :is(.artifact-link, .artifact-panel) button {
 .artifact-edit :has(textarea) { flex: 1; min-height: 0; }
 .artifact-panel[data-expanded] { flex: 1; margin-inline: var(--space-2); }
 .chat-main:has(+ .artifact-panel[data-expanded]), .chat-side:has(~ .artifact-panel[data-expanded]) { display: none; }
+.artifact-data {
+  display: grid; gap: var(--space-3); max-height: 54dvh; overflow: auto; overflow-wrap: anywhere;
+}
+.artifact-data > * { min-width: 0; margin: 0; }
+.artifact-data pre {
+  padding: var(--space-3); max-height: 24dvh; overflow: auto; white-space: pre-wrap; user-select: text;
+  border-radius: var(--radius-md); background: var(--surface-soft); font-family: var(--font-mono);
+}
+.artifact-connection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.artifact-connection span { margin-right: auto; overflow-wrap: anywhere; }
+.artifact-preview > :not(iframe, article) { margin-top: var(--space-2); flex: none; }

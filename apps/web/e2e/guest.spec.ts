@@ -182,3 +182,34 @@ test("BSD-282: Gast mit „Can edit“ bekommt kein endgültiges Löschen angebo
   await expect(page.getByText("until the owner deletes them")).toBeVisible();
   await expect(page.getByRole("button", { name: /Delete .*forever|Empty Trash/ })).toHaveCount(0);
 });
+
+test("comment grants allow replies without editing the document, view grants only read threads", async ({ page }) => {
+  const pageID = "11111111-1111-4111-8111-111111111111";
+  const comments = serverURL + "/share/v1/pages/" + pageID + "/comments";
+  const seed = await fetch(comments, { method: "POST", headers: owner, body: JSON.stringify({ body: "Check the figures" }) });
+  expect(seed.ok).toBe(true);
+  for (const role of ["comment", "view"]) {
+    const res = await fetch(serverURL + "/share/v1/links", {
+      method: "POST", headers: owner, body: JSON.stringify({ pageID, kind: "access", role }),
+    });
+    const { secret } = await res.json() as { secret: string };
+    await page.goto("about:blank");
+    await page.goto("/#/share/" + encodeURIComponent(serverURL + "/s/" + secret));
+    await expect(page.getByTestId("page-content")).toContainText("Welcome to the shared wiki", { timeout: 20000 });
+    await expect(page.getByTestId("page-content").locator("[contenteditable='true']")).toHaveCount(0);
+    await page.getByRole("button", { name: "Page comments" }).click();
+    const dialog = page.getByTestId("page-discussion");
+    const thread = dialog.locator(".discussion-thread").filter({ hasText: "Check the figures" }).last();
+    await expect(thread).toBeVisible();
+    if (role === "comment") {
+      await thread.getByText("Reply", { exact: true }).click();
+      await dialog.locator("textarea").fill("Checked by guest");
+      await dialog.getByText("Post reply").click();
+    } else {
+      await expect(dialog.locator("textarea")).toHaveCount(0);
+      await expect(dialog.getByText("Reply", { exact: true })).toHaveCount(0);
+    }
+    await expect(thread).toContainText("Checked by guest");
+    await expect(page.getByTestId("page-content")).not.toContainText("Checked by guest");
+  }
+});

@@ -4,7 +4,10 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { unifiedDiff } from "@based/brain";
 import { blockCommands, escapeMarkdown } from "@based/core";
-import { htmlPreviewDoc, htmlThemeAt } from "@based/editor";
+import { ArtifactPreview } from "./ArtifactPreview.js";
+import { ArtifactData } from "./ArtifactData.js";
+import { artifactKey, readArtifact, writeArtifact } from "./artifactStorage.js";
+import { PageDiscussion } from "../components/PageDiscussion.js";
 import { BasedButton, BasedCheck, BasedIconButton, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { download } from "../components/ImportExport.js";
@@ -26,33 +29,6 @@ type Props = {
   choose: (item: Artifact, mode?: Mode) => void; close: () => void; revise: ((item: Artifact, selection: string, instruction: string) => void) | undefined;
 };
 
-// The only host input is a fixed set of integers. Never post to a frame that may have navigated.
-function Preview({ source, counts, fix }: { source: string; counts: string; fix: (() => void) | undefined }) {
-  const [failed, setFailed] = useState(false);
-  const frame = useRef<HTMLIFrameElement>(null);
-  useLayoutEffect(() => {
-    const el = frame.current!;
-    const init = counts ? "<script>window.basedCounts=Object.freeze(" + counts + ")</script>" : "";
-    // One bit of telemetry from this instance. Never render messages as markup,
-    // forward error details to a model, or dispatch commands from a preview.
-    const receive = (e: MessageEvent) => {
-      if (e.source === el.contentWindow && e.data === "based:artifact-error") setFailed(true);
-    };
-    setFailed(false);
-    window.addEventListener("message", receive);
-    const report = '<script>{const report=()=>parent.postMessage("based:artifact-error","*");' +
-      'addEventListener("error",report,{once:true});addEventListener("unhandledrejection",report,{once:true})}</script>';
-    el.srcdoc = htmlPreviewDoc(report + init + source, htmlThemeAt(el));
-    return () => window.removeEventListener("message", receive);
-  }, [source, counts]);
-  return <>
-    <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" referrerPolicy="no-referrer" />
-    {failed && <div role="status" className="t-desc">The preview reported a script error.
-      {fix && <BasedButton variant="ghost" label="Ask to fix" onClick={fix} />}
-    </div>}
-  </>;
-}
-
 function Changes({ before, after }: { before: string; after: string }) {
   const diff = useMemo(() => unifiedDiff(before, after), [before, after]);
   return <pre tabIndex={0} aria-label="Changes"><code>{diff || "No changes."}</code></pre>;
@@ -68,6 +44,8 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const [phone, setPhone] = useState(false);
   const [generation, restart] = useState(0);
   const [live, setLive] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [identity, setIdentity] = useState<{ source: string; key?: string }>();
   const [menu, setMenu] = useState("");
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState(new Map<string, string>());
@@ -82,6 +60,25 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const source = mode === "edit" ? work.draft ?? current : current;
   const item = { ...original, source };
   const label = formatLabel[item.format];
+  const key = identity?.source === current ? identity.key : undefined;
+  useLayoutEffect(() => {
+    let active = true;
+    const load = async () => {
+      const id = scope && await artifactKey((project ? "project:" : "chat:") + scope, { ...original, source: current });
+      if (!active) return;
+      setIdentity({ source: current, key: id || undefined });
+      if (!id) return;
+      const savedID = await readArtifact(id + ":page");
+      if (savedID && active && createdPageID("(id: " + savedID + ")") === savedID) {
+        const info = await client.pageInfo([savedID]);
+        if (active && info[savedID]?.kind === "page" && !info[savedID]?.trashed) setPages(old => new Map(old).set(current, savedID));
+      }
+    };
+    void load().catch(() => {
+      if (active) { setIdentity({ source: current }); setStatus("Device storage unavailable."); }
+    });
+    return () => { active = false; };
+  }, [original, current, scope, project, client]);
   const saved = pages.has(source);
   const pageID = pages.get(source);
   const related = items.slice(0, index).filter(a => a.format === item.format && a.title === item.title);
@@ -95,6 +92,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const change = (next: Mode) => {
     setStatus("");
     setFeedback(undefined);
+    setConnected(false);
     setLive(false);
     setMode(next);
   };
@@ -119,6 +117,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         const id = createdPageID(result.text);
         setPages(old => new Map(old).set(source, id ?? ""));
         setStatus("Saved as a page in Private.");
+        if (id && key) await writeArtifact(key + ":page", id).catch(() => setStatus("Saved in Private. The shortcut is available until you close this panel."));
       } else {
         setFeedback(undefined);
         setStatus("Feedback added to the saved page.");
@@ -144,9 +143,15 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     download({ name, mime: fileType[item.format], data: new TextEncoder().encode(source), summary: "" });
     setStatus("Downloaded source. Files opened outside Based run without its sandbox.");
   };
+  const renderPreview = (data?: string) => <div className="artifact-preview" data-phone-width={phone || undefined}>
+    {item.format === "markdown" ? <article className="chat-text">{markdown(source)}</article> :
+      identity?.source === current && <ArtifactPreview key={generation + ":" + position + ":" + Boolean(counts || data !== undefined)}
+        source={source} counts={counts} data={data} storageKey={item.format === "html" ? key : undefined}
+        fix={revise ? () => ask("Fix the script error in this preview. Keep the existing functionality.") : undefined} />}
+  </div>;
   const view = mode === "edit" ? "source" : mode;
   return <aside className="artifact-panel" data-expanded={expanded || undefined} ref={panel} aria-label="Chat artifacts" onKeyDown={e => {
-    if (e.key !== "Escape" || e.defaultPrevented || sharing || menu) return;
+    if (e.key !== "Escape" || e.defaultPrevented || sharing || menu || (e.target as HTMLElement).closest('[role="dialog"]')) return;
     e.preventDefault(); e.stopPropagation();
     if (feedback !== undefined) setFeedback(undefined);
     else if (mode === "edit") change("source");
@@ -179,6 +184,9 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       <BasedIconButton label="Artifact actions" icon={<Icon name="more" />} menu={{ expanded: menu === "actions" }} onClick={at => {
         setMenu("actions");
         showMenu([
+          ...(mode === "preview" && item.format === "html" && !isGuest() && featureVisible("connections") && !connected ? [{
+            label: "Connect live data", icon: "database", run: () => { setLive(false); setConnected(true); },
+          }] : []),
           { label: "Download " + label, icon: "download", run: exportSource },
           { label: phone ? "Fit to panel" : "Phone width", icon: "width", run: () => setPhone(!phone) },
           { label: "Restart preview", icon: "sync", run: () => { restart(g => g + 1); change("preview"); } },
@@ -194,16 +202,14 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         ], at, { label: "Artifact actions", onClose: () => setMenu("") });
       }} />
     </section>
-    {mode === "preview" ? <div className="artifact-preview" data-phone-width={phone || undefined}>
-      {item.format === "markdown" ? <article className="chat-text">{markdown(source)}</article> :
-        <Preview key={generation} source={source} counts={counts}
-          fix={revise ? () => ask("Fix the script error in this preview. Keep the existing functionality.") : undefined} />}
-    </div> : mode === "edit" ? <section className="artifact-edit">
+    {mode === "preview" ? connected && !isGuest() ?
+      <ArtifactData client={client} projectID={project ? scope : undefined} render={renderPreview} close={() => setConnected(false)} />
+      : renderPreview() : mode === "edit" ? <section className="artifact-edit">
       <BasedTextArea label={"Edit " + label} value={source} rows={14} autoFocus maxLength={blockCommands.HTML_FILE_MAX_CHARS}
         onChange={draft => update({ versions: work.versions, draft })} />
     </section> : mode === "changes" ? <Changes before={before ?? ""} after={source} /> :
       <pre tabIndex={0}><code>{source}</code></pre>}
-    {mode === "preview" && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
+    {mode === "preview" && !connected && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
       checked={live} description="Share total, completed and awaiting review with this preview. Changes restart it." onChange={setLive} />}
     {work.draft !== undefined && mode !== "edit" && <BasedButton variant="ghost" label="Resume unsaved edit" onClick={() => change("edit")} />}
     {feedback !== undefined && pageID && <section>
@@ -219,6 +225,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         <BasedButton variant="ghost" label="Discard edit" onClick={() => { update({ versions: work.versions }); change("source"); }} />
         <BasedButton label="Save version" disabled={!source.trim() || source === current} onClick={() => commit(source)} />
       </> : pageID ? <>
+        {featureVisible("sharing") && <PageDiscussion key={pageID} client={client} title={item.title} pageID={pageID} />}
         <BasedButton variant="secondary" label="Open page" onClick={() => navigate({ name: "page", id: pageID })} />
         {featureVisible("sharing") && <BasedButton label="Share" onClick={() => setSharing(pageID)} />}
       </> : <BasedButton label={saved ? "Saved" : "Save as page"} disabled={saved} busy={saving} onClick={() => void save()} />}
