@@ -1,61 +1,61 @@
-failure 58efd3fef31ec4d145ae7f911b49f0148c0f7e40
-          |                                                            ^
-      106 |   await panel(page).getByRole("button", { name: "Actions for Groceries" }).click();
-      107 |   await page.getByRole("menuitem", { name: "Pin to top" }).click();
-      108 |   await expect(panel(page).getByText("Pinned", { exact: true })).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-conversation.spec.ts:105:60
-
-    Error Context: test-results/chat-conversation-Anheften-f8da9-ü-einer-Zeile-Suche-filtert-chromium-retry1/error-context.md
-
-  2) [chromium] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke 
-
-    Error: locator.click: Error: strict mode violation: getByTestId('chat-panel').getByRole('button', { name: 'Chats' }) resolved to 2 elements:
-        1) <button type="button" data-size="md" aria-label="Chats" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29ks xli5ek3 xem8lmn xogcwkh x1t1d…>…</button> aka getByRole('button', { name: 'Chats', exact: true })
-        2) <button type="button" aria-expanded="false" aria-haspopup="dialog" class="based-quick-trigger" aria-label="Model: No model, Next reply · All chats on this device" data-tip="No model · Next reply · All chats on this device · ⌘ ⇧ M" aria-description="No model · Next reply · All chats on this device · ⌘ ⇧ M">…</button> aka getByRole('button', { name: 'Model: No model, Next reply' })
-
-    Call log:
-      - waiting for getByTestId('chat-panel').getByRole('button', { name: 'Chats' })
-
-
-      110 |
-      111 |   // Verlaufsliste
-    > 112 |   await panel(page).getByRole("button", { name: "Chats" }).click();
-          |                                                            ^
-      113 |   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
-      114 |
-      115 |   await page.keyboard.press(`${mod}+j`);
-        at lisbonFlow (/home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:112:60)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:47:5
-
-    Error Context: test-results/chat-⌘J-→-Frage-→-gestream-0e7d8-egt-→-nach-Neuladen-noch-da-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('chat-panel').getByRole('button', { name: 'Chats' }) resolved to 2 elements:
-        1) <button type="button" data-size="md" aria-label="Chats" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29ks xli5ek3 xem8lmn xogcwkh x1t1d…>…</button> aka getByRole('button', { name: 'Chats', exact: true })
-        2) <button type="button" aria-expanded="false" aria-haspopup="dialog" class="based-quick-trigger" aria-label="Model: No model, Next reply · All chats on this device" data-tip="No model · Next reply · All chats on this device · ⌘ ⇧ M" aria-description="No model · Next reply · All chats on this device · ⌘ ⇧ M">…</button> aka getByRole('button', { name: 'Model: No model, Next reply' })
-
-    Call log:
-      - waiting for getByTestId('chat-panel').getByRole('button', { name: 'Chats' })
+success 00eb1247de7fb069ed17695b92d42f71bf8a974b
+  ✓  368 [chromium] › e2e/editor-ai.spec.ts:25:1 › Leertaste auf leerer Zeile: AI schreibt, Insert fügt ein, ⌘Z nimmt es in einem Schritt zurück (1.5s)
+  ✓  369 [chromium] › e2e/editor-ai.spec.ts:43:1 › Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt alles stehen (2.2s)
+  ✓  370 [chromium] › e2e/editor-ai.spec.ts:70:1 › /Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung (1.7s)
+  ✓  364 [chromium] › e2e/drive.spec.ts:80:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (dark) (14.9s)
+  ✓  371 [chromium] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (1.7s)
+  ✓  373 [chromium] › e2e/editor-ai.spec.ts:105:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (2.0s)
+  ✓  372 [chromium] › e2e/drive.spec.ts:284:1 › Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei (3.0s)
+  ✓  374 [chromium] › e2e/editor-bookmark.spec.ts:67:1 › Bookmark: „Fetch preview“ holt Titel und Beschreibung nur auf Klick; bleibt nach dem Neuladen (3.4s)
+  ✓  375 [chromium] › e2e/drive.spec.ts:324:1 › Drive: Tastatur in der Liste und ⌘K (3.6s)
+  ✓  376 [chromium] › e2e/editor-bookmark.spec.ts:96:1 › Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur aus der Desktop-App) (2.0s)
+  -  378 [chromium] › e2e/editor-bookmark.spec.ts:104:1 › Bildschirmfotos: Bookmark mit Vorschau
+  ✓  377 [chromium] › e2e/drive.spec.ts:355:1 › Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist (2.0s)
+  ✓  379 [chromium] › e2e/editor-corpus.spec.ts:67:1 › Swift-Korpus: jeder Blocktyp erscheint im Block-Editor, Öffnen und Neuladen ändern keinen Record (4.5s)
+  ✓  380 [chromium] › e2e/drive.spec.ts:367:1 › Drive: sehr lange Namen in Liste, Pfad und Dateiansicht (5.2s)
+  ✓  381 [chromium] › e2e/editor-default.spec.ts:39:1 › frisches Gerät: Block-Editor (1.1s)
+  ✓  383 [chromium] › e2e/editor-default.spec.ts:44:1 › früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg (2.2s)
+  ✓  382 [chromium] › e2e/drive.spec.ts:396:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht (3.9s)
+  ✓  384 [chromium] › e2e/editor-default.spec.ts:61:1 › früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein Schalter mehr in Diagnostics (2.1s)
+  ✓  386 [chromium] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (1.7s)
+  -  387 [chromium] › e2e/editor-html-block.spec.ts:11:1 › Bildschirmfotos: HTML-Block
+  ✓  385 [chromium] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben (2.5s)
+  ✓  389 [chromium] › e2e/drive.spec.ts:526:1 › Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums (2.6s)
+  ✓  390 [chromium] › e2e/drive.spec.ts:568:1 › Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort (3.3s)
+  ✓  388 [chromium] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher (7.8s)
+  ✓  391 [chromium] › e2e/drive.spec.ts:594:1 › Drive retries an initial read failure with the keyboard (2.3s)
+  ✓  392 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (2.0s)
+  ✓  393 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (1.7s)
+  ✓  394 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (1.9s)
+  ✓  395 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (1.9s)
+  ✓  396 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (1.9s)
+  ✓  397 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (1.7s)
+  ✓  398 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (2.4s)
+  ✓  399 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (2.4s)
+  ✓  400 [chromium] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (1.2s)
+  ✓  401 [chromium] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (1.2s)
+  ✓  402 [chromium] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (1.6s)
 
 
-      110 |
-      111 |   // Verlaufsliste
-    > 112 |   await panel(page).getByRole("button", { name: "Chats" }).click();
-          |                                                            ^
-      113 |   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
-      114 |
-      115 |   await page.keyboard.press(`${mod}+j`);
-        at lisbonFlow (/home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:112:60)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:47:5
+  1) [chromium] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
 
-    Error Context: test-results/chat-⌘J-→-Frage-→-gestream-0e7d8-egt-→-nach-Neuladen-noch-da-chromium-retry1/error-context.md
+    Error: expect(received).toBeLessThan(expected)
 
-  2 failed
-    [chromium] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert 
-    [chromium] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke 
-  22 skipped
-  381 passed (15.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf
+    Expected: < 552
+    Received:   552
+
+      30 |   await expect(feedback).toBeVisible();
+      31 |   const toast = (await feedback.boundingBox())!;
+    > 32 |   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
+         |                                  ^
+      33 |   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
+      34 |   const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
+      35 |   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
+        at /home/runner/work/Based/Based/apps/web/e2e/area-work.spec.ts:32:34
+
+    Error Context: test-results/area-work-Mail-zeigt-nur-d-1d53e-ach-E-die-nächste-Nachricht-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/area-work.spec.ts:12:1 › Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht 
+  18 skipped
+  382 passed (12.7m)

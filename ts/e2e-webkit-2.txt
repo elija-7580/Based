@@ -1,61 +1,61 @@
-failure 58efd3fef31ec4d145ae7f911b49f0148c0f7e40
+success 00eb1247de7fb069ed17695b92d42f71bf8a974b
+  ✓  170 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (5.9s)
+  ✓  169 [webkit] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (13.9s)
+  ✓  171 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (9.7s)
+  -  173 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  174 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  175 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓  172 [webkit] › e2e/editor-parity.spec.ts:498:1 › Blockmenü: Turn into Heading 2 und Block equation, Duplicate, ⌘D (10.5s)
+  ✓  176 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (9.5s)
+  ✓  177 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (6.7s)
+  ✓  178 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (10.9s)
+  ✓  179 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (8.1s)
+  ✓  181 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (9.6s)
+  ✓  182 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (7.4s)
+  ✓  183 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (6.9s)
+  ✓  180 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (31.5s)
+  ✓  184 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (8.6s)
+  ✓  185 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (4.4s)
+  ✓  187 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (4.5s)
+  ✓  188 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (3.4s)
+  ✓  186 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (11.1s)
+  -  190 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  -  191 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  192 [webkit] › e2e/elements-size.spec.ts:50:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (6.6s)
+  -  193 [webkit] › e2e/elements-size.spec.ts:88:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  194 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.7s)
+  ✓  195 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (3.7s)
+  ✓  196 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.6s)
+  ✓  189 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (22.0s)
+  ✓  197 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (3.1s)
+  ✓  198 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.4s)
+  ✓  199 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (3.1s)
+  ✓  201 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.8s)
+  ✓  200 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (7.1s)
+  ✓  202 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (4.5s)
+  ✓  203 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (5.0s)
+  ✓  205 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (3.0s)
+  ✓  206 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (4.0s)
+  ✓  204 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (12.0s)
+  ✓  207 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (5.2s)
+  ✓  209 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (4.6s)
+  ✓  208 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (9.1s)
+  ✓  211 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (5.0s)
+  ✓  210 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (5.4s)
+  ✓  213 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.0s)
+  ✓  212 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (5.9s)
+  ✓  214 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (2.9s)
+  ✓  215 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (2.2s)
+  ✓  216 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (1.9s)
+  ✓  217 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (2.7s)
+  ✓  218 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (2.3s)
+  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (2.1s)
+  ✓  220 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (2.6s)
+  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.2s)
+  ✓  222 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (1.7s)
+  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.2s)
+  ✓  224 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.8s)
+  ✓  225 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.0s)
 
-  1) [webkit] › e2e/crawl.spec.ts:377:1 › keyboard and hostile text crawl in an isolated workspace ─
-
-    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#connections
-
-    Expected keyboard focus to remain in the app at http://localhost:4173/#connections
-
-    expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      344 |   await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), {
-      345 |     message: `Expected keyboard focus to remain in the app at ${page.url()}`,
-    > 346 |   }).toBe(true);
-          |      ^
-      347 |   expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
-      348 | }
-      349 |
-        at checkFocus (/home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:346:6)
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:401:15
-
-    Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#calls
-
-    Expected keyboard focus to remain in the app at http://localhost:4173/#calls
-
-    expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      344 |   await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), {
-      345 |     message: `Expected keyboard focus to remain in the app at ${page.url()}`,
-    > 346 |   }).toBe(true);
-          |      ^
-      347 |   expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
-      348 | }
-      349 |
-        at checkFocus (/home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:346:6)
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:401:15
-
-    Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/crawl.spec.ts:377:1 › keyboard and hostile text crawl in an isolated workspace ──
   12 skipped
-  217 passed (15.0m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  213 passed (13.9m)

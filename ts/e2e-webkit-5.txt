@@ -1,61 +1,61 @@
-failure 58efd3fef31ec4d145ae7f911b49f0148c0f7e40
+success 00eb1247de7fb069ed17695b92d42f71bf8a974b
+  ✓  207 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (5.1s)
+  ✓  209 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.2s)
+  ✓  210 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.4s)
+  -  211 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
+  ✓  208 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 dark (11.8s)
+  ✓  212 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (8.9s)
+  ✓  213 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 light (11.5s)
+  ✓  214 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (10.0s)
+  ✓  216 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (3.4s)
+  ✓  215 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (11.1s)
+  ✓  217 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (7.6s)
+  ✓  218 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (11.5s)
+  ✓  219 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (11.0s)
+  ✓  220 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.5s)
+  ✓  221 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (8.7s)
+  ✓  223 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.2s)
+  ✓  224 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (5.1s)
+  -  225 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  222 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (13.3s)
+  ✓  226 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.3s)
+  ✓  228 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.6s)
+  ✓  227 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.2s)
+  ✓  229 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (5.7s)
+  ✓  230 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.4s)
+  ✓  231 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.3s)
+  ✓  232 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.1s)
+  ✓  233 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.1s)
+
+
+  1) [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken ─────────────
 
     Error: expect(locator).toBeFocused() failed
 
-    Locator:  getByRole('button', { name: 'Split view', exact: true })
+    Locator:  getByTestId('backlinks').getByRole('button', { name: 'Weekly notes' })
     Expected: focused
     Received: inactive
     Timeout:  5000ms
 
     Call log:
-      - Expect "toBeFocused" getByRole('button', { name: 'Split view', exact: true }) with timeout 5000ms
-      - waiting for getByRole('button', { name: 'Split view', exact: true })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_16_" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3…>…</button>
+      - Expect "toBeFocused" getByTestId('backlinks').getByRole('button', { name: 'Weekly notes' }) with timeout 5000ms
+      - waiting for getByTestId('backlinks').getByRole('button', { name: 'Weekly notes' })
+        14 × locator resolved to <button type="button" class="backlink">…</button>
            - unexpected value "inactive"
 
 
-      206 |     await page.keyboard.press("Escape");
-      207 |     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    > 208 |     await expect(trigger).toBeFocused();
-          |                           ^
-      209 |   }
-      210 | });
-      211 |
-        at /home/runner/work/Based/Based/apps/web/e2e/split.spec.ts:208:27
+      47 |   await expect(page.getByTestId("backlinks").locator(".backlinks-head").first()).toContainText("1 backlink");
+      48 |   await expect(toggle).toHaveCount(0);
+    > 49 |   await expect(page.getByTestId("backlinks").getByRole("button", { name: "Weekly notes" })).toBeFocused();
+         |                                                                                             ^
+      50 |
+      51 |   // in der anderen Seite ist der Text jetzt eine Erwähnung
+      52 |   await page.getByRole("treeitem", { name: "Weekly notes" }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/unlinked.spec.ts:49:93
 
-    Error Context: test-results/split-Escape-returns-to-Sp-51ed2--on-Home-Library-and-People-webkit/error-context.md
+    Error Context: test-results/unlinked-unverlinkte-Erwähnung-finden-und-verlinken-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByRole('button', { name: 'Split view', exact: true })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByRole('button', { name: 'Split view', exact: true }) with timeout 5000ms
-      - waiting for getByRole('button', { name: 'Split view', exact: true })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_m_" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 …>…</button>
-           - unexpected value "inactive"
-
-
-      206 |     await page.keyboard.press("Escape");
-      207 |     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    > 208 |     await expect(trigger).toBeFocused();
-          |                           ^
-      209 |   }
-      210 | });
-      211 |
-        at /home/runner/work/Based/Based/apps/web/e2e/split.spec.ts:208:27
-
-    Error Context: test-results/split-Escape-returns-to-Sp-51ed2--on-Home-Library-and-People-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/split.spec.ts:193:1 › Escape returns to Split view after keyboard navigation on Home, Library and People 
+  1 flaky
+    [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken ──────────────
   27 skipped
-  201 passed (12.6m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf
+  204 passed (11.5m)

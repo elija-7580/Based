@@ -1,61 +1,61 @@
-failure 58efd3fef31ec4d145ae7f911b49f0148c0f7e40
-          |                                                            ^
-      106 |   await panel(page).getByRole("button", { name: "Actions for Groceries" }).click();
-      107 |   await page.getByRole("menuitem", { name: "Pin to top" }).click();
-      108 |   await expect(panel(page).getByText("Pinned", { exact: true })).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-conversation.spec.ts:105:60
+success 00eb1247de7fb069ed17695b92d42f71bf8a974b
+  ✓  253 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.9s)
+  ✓  254 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (7.3s)
+  ✓  255 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.4s)
+  ✓  256 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (4.2s)
+  ✓  257 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (7.3s)
+  ✓  258 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (4.4s)
 
-    Error Context: test-results/chat-conversation-Anheften-f8da9-ü-einer-Zeile-Suche-filtert-webkit-retry1/error-context.md
 
-  2) [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke 
+  1) [webkit] › e2e/area-work.spec.ts:190:1 › Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beide Seiten 
 
-    Error: locator.click: Error: strict mode violation: getByTestId('chat-panel').getByRole('button', { name: 'Chats' }) resolved to 2 elements:
-        1) <button type="button" data-size="md" aria-label="Chats" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29ks xli5ek3 xem8lmn xogcwkh x1t1d…>…</button> aka getByRole('button', { name: 'Chats', exact: true })
-        2) <button type="button" aria-expanded="false" aria-haspopup="dialog" class="based-quick-trigger" aria-label="Model: No model, Next reply · All chats on this device" data-tip="No model · Next reply · All chats on this device · ⌘ ⇧ M" aria-description="No model · Next reply · All chats on this device · ⌘ ⇧ M">…</button> aka getByRole('button', { name: 'Model: No model, Next reply' })
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('notifications-detail').getByRole('button', { name: 'Retry filing' })
+
+
+      227 |   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      228 |   const retry = detail.getByRole("button", { name: "Retry filing" });
+    > 229 |   await retry.click();
+          |               ^
+      230 |   await page.keyboard.press("Escape");
+      231 |   await expect(detail).toBeVisible();
+      232 |   expect(requests).toEqual([]);
+        at /home/runner/work/Based/Based/apps/web/e2e/area-work.spec.ts:229:15
+
+    Error Context: test-results/area-work-Ablage-zeigt-For-aef77-rag-und-öffnet-beide-Seiten-webkit/error-context.md
+
+  2) [webkit] › e2e/chat-conversation.spec.ts:158:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' })
+    Expected substring: "Skill"
+    Timeout: 5000ms
+    Error: element(s) not found
 
     Call log:
-      - waiting for getByTestId('chat-panel').getByRole('button', { name: 'Chats' })
+      - Expect "toContainText" getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' }) with timeout 5000ms
+      - waiting for getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' })
 
 
-      110 |
-      111 |   // Verlaufsliste
-    > 112 |   await panel(page).getByRole("button", { name: "Chats" }).click();
-          |                                                            ^
-      113 |   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
-      114 |
-      115 |   await page.keyboard.press(`${mod}+j`);
-        at lisbonFlow (/home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:112:60)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:47:5
+      178 |   await input(page).fill("/pack");
+      179 |   const option = panel(page).getByTestId("chat-commands").getByRole("option").filter({ hasText: "/packing-list" });
+    > 180 |   await expect(option).toContainText("Skill");
+          |                        ^
+      181 |   await input(page).press("Enter");
+      182 |   await expect(input(page)).toHaveValue("");
+      183 |   await expect(panel(page).getByTestId("skill-chip")).toHaveAttribute("data-skill", "Packing list");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-conversation.spec.ts:180:24
 
-    Error Context: test-results/chat-⌘J-→-Frage-→-gestream-0e7d8-egt-→-nach-Neuladen-noch-da-webkit/error-context.md
+    Error Context: test-results/chat-conversation--researc-6146a-ntwort-dann-per-als-Vorlage-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('chat-panel').getByRole('button', { name: 'Chats' }) resolved to 2 elements:
-        1) <button type="button" data-size="md" aria-label="Chats" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29ks xli5ek3 xem8lmn xogcwkh x1t1d…>…</button> aka getByRole('button', { name: 'Chats', exact: true })
-        2) <button type="button" aria-expanded="false" aria-haspopup="dialog" class="based-quick-trigger" aria-label="Model: No model, Next reply · All chats on this device" data-tip="No model · Next reply · All chats on this device · ⌘ ⇧ M" aria-description="No model · Next reply · All chats on this device · ⌘ ⇧ M">…</button> aka getByRole('button', { name: 'Model: No model, Next reply' })
-
-    Call log:
-      - waiting for getByTestId('chat-panel').getByRole('button', { name: 'Chats' })
-
-
-      110 |
-      111 |   // Verlaufsliste
-    > 112 |   await panel(page).getByRole("button", { name: "Chats" }).click();
-          |                                                            ^
-      113 |   await expect(panel(page).getByText("Make a page for my Lisbon trip")).toBeVisible();
-      114 |
-      115 |   await page.keyboard.press(`${mod}+j`);
-        at lisbonFlow (/home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:112:60)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:47:5
-
-    Error Context: test-results/chat-⌘J-→-Frage-→-gestream-0e7d8-egt-→-nach-Neuladen-noch-da-webkit-retry1/error-context.md
-
-  2 failed
-    [webkit] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert 
-    [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke 
+  Slow test file: [webkit] › e2e/board.spec.ts (5.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  2 flaky
+    [webkit] › e2e/area-work.spec.ts:190:1 › Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beide Seiten 
+    [webkit] › e2e/chat-conversation.spec.ts:158:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage 
   21 skipped
-  217 passed (13.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf
+  233 passed (20.4m)
