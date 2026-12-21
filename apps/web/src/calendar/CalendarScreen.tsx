@@ -110,7 +110,11 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title,
       });
       if (!notes) throw new Error("Restore the meeting notes from Trash to open them.");
-      if (body.current) onNavigate({ name: "call", id: notes.id });
+      if (body.current) {
+        // Calendar can remain mounted while viewing a call. Close its modal before leaving.
+        setDialog(undefined);
+        onNavigate({ name: "call", id: notes.id });
+      }
     } finally { notesPending.current = false; }
   };
   const count = s.calendars.length + s.writable.length;
