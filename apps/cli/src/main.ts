@@ -9,7 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { loadArchive, propertyRecords } from "@based/core";
 import { CLIError, parseArgs, VERSION } from "./args.js";
 import { BasedCLI, type MCPSession } from "./cli.js";
-import { checkURL, configFileContents, configPath, resolveConfig } from "./config.js";
+import { checkURL, configFileContents, configPath, FALLBACK_NOTICE, resolveConfig } from "./config.js";
 import { bridge } from "./mcp-proxy.js";
 import { formatReports, listReports } from "./reports.js";
 
@@ -154,6 +154,8 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       return report.ok ? 0 : 1;
     }
     const config = resolveConfig(options, { env, home, readFile, fileMode, alive });
+    // Auf stderr: stdout bleibt für Skripte und das MCP-Protokoll, wie es ist.
+    if (config.fallback && (command.name === "config" || command.name === "mcp")) err(FALLBACK_NOTICE);
     if (command.name === "config") {
       out(`Server: ${config.url}\nToken:  from ${config.tokenSource}`);
       return 0;

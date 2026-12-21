@@ -11,6 +11,7 @@ import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFa
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
+import { adoptHomeTasks } from "./home-tasks.js";
 import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
 
@@ -30,6 +31,8 @@ export interface SchedulerOptions {
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
   recover?: AgentRunnerOptions["recover"];
   engine?: AgentRunnerOptions["engine"] | undefined;
+  /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
+  modelReady?: (() => Promise<boolean>) | undefined;
 }
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
@@ -239,6 +242,10 @@ export class Scheduler {
     const fired = this.tick();
     const projects = this.projects?.cycle().catch((e: unknown) => this.opts.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
     if (this.runner && !this.store.isReadOnly) {
+      if (!this.opts.pinnedOnly && this.opts.modelReady) {
+        await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
+          .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
+      }
       await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
     await projects;

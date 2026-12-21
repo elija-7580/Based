@@ -91,7 +91,7 @@ function stopCapture(s: Session | undefined = session): void {
 }
 
 /** Bearbeitbares Feld (Titel, Textfeld, Editor)? Dort dürfen aufgefangene Zeichen nicht mehr ankommen. */
-function editable(el: Element | null): el is HTMLElement {
+export function editable(el: Element | null): el is HTMLElement {
   if (!el || typeof HTMLElement === "undefined" || !(el instanceof HTMLElement)) return false;
   return el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit"].includes(el.type));
 }

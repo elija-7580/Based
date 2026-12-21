@@ -10,6 +10,7 @@ import { dayStart } from "./brief.js";
 import type { DueItem } from "./due.js";
 import type { InboxRow } from "../inbox/notifications.js";
 import type { AgentStore } from "../agents/store.js";
+import { approvalText } from "../agents/approvalText.js";
 import { completedCards, type ArcCard, type HomeModel, type NeedsYou, type RingCard } from "./model.js";
 
 export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
@@ -106,7 +107,7 @@ function dayGroup(atMs: number, nowMs: number): HomeGroupID | undefined {
 function needsItem(n: NeedsYou, nowMs: number): HomeItem {
   const base = { key: n.id, group: "needs" as const, atMs: nowMs, agent: true, canDone: false, needs: n };
   if (n.kind === "approval") {
-    const it: HomeItem = { ...base, kind: "approval", title: n.title, context: `Wants to use ${n.tool}`, runID: n.runID };
+    const it: HomeItem = { ...base, kind: "approval", title: n.title, context: approvalText(n.tool), runID: n.runID };
     if (n.projectID) it.projectID = n.projectID;
     if (n.taskID) it.taskID = n.taskID;
     return it;
@@ -283,11 +284,12 @@ export function selectionAfterDone(items: readonly Pick<HomeItem, "key">[], done
   return (items[at + 1] ?? items[at - 1])?.key;
 }
 
-/** „3 need you · 12 in your list“ – die Zeile unter der Begrüßung. */
+/** „3 need you · 1 overdue · 12 in your list“ – die Zeile unter der Begrüßung. „Needs you“ zählt überall nur, was auf eine Antwort wartet. */
 export function homeListSummary(l: HomeList): string {
   if (!l.items.length) return "You are all caught up";
-  const total = `${l.items.length} in your list`;
-  return l.waiting ? `${l.waiting} ${l.waiting === 1 ? "needs" : "need"} you · ${total}` : total;
+  const count = (id: HomeGroupID) => l.items.filter((it) => it.group === id).length;
+  const needs = count("needs"), overdue = count("overdue");
+  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", overdue ? `${overdue} overdue` : "", `${l.items.length} in your list`].filter(Boolean).join(" · ");
 }
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */

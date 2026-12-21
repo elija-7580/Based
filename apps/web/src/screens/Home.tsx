@@ -511,9 +511,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   }, [paneActive]);
 
   const needs = today.groups.find(group => group.id === "needs")?.items.length ?? 0;
-  const overdue = today.groups.find(group => group.id === "overdue")?.items.length ?? 0;
-  const summary = phone || !needs || !overdue ? homeListSummary(today)
-    : `${needs} ${needs === 1 ? "needs" : "need"} you · ${overdue} overdue · ${today.items.length} in your list`;
+  const summary = homeListSummary(today);
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.
   const agentOnly = model && !phone && needs !== model.needsYou.length;
   const segments = model && (!agentOnly || model.done.length || model.running.length || model.queued?.length || model.planned.length)
@@ -654,7 +652,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       {event && <EventDialog client={client} event={event} calendars={cal.writable}
         readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
         onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} />}
-      {capture && <CaptureDialog quick client={client} onClose={id => {
+      {capture && <CaptureDialog client={client} onClose={id => {
         setCapture(false);
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }
       }} />}

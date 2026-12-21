@@ -125,7 +125,7 @@ it("creates an actual series from the picker, then removes one occurrence withou
   click("Repeat: Never");
   click("Daily");
   save();
-  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith("Event created."));
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith("Event created.", expect.objectContaining({ title: "Study" })));
   const events = workspaceEvents(store, range);
   expect(events).toHaveLength(3);
   flushSync(() => root.render(<EventDialog {...props} client={localClient} event={events[1]} />));

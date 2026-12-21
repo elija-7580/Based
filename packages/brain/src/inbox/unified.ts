@@ -19,6 +19,7 @@
 // Zustände: gelesen / erledigt / archiviert stehen in den Records, die es schon gibt (Benachrichtigung: unseen, seen,
 // done; Vorschlag: done, dismissed). Eine Freigabe hat davon getrennt `decision`: sie bleibt offen, bis ein Mensch an
 // der dafür vorgesehenen Stelle erlaubt oder ablehnt. „Erledigt“ an einer Freigabe räumt nur die Erinnerung weg.
+import { approvalText } from "../agents/approvalText.js";
 import { isTaskTracker, plainText, rowsOf, valueCase, type WorkspaceStore } from "@based/core";
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, type AgentData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { needsUser, TASK_TYPE, type TaskData } from "../agents/task.js";
@@ -163,7 +164,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     items.push({
       id: `approval:${run.id}:${a.callID}`, kind: "approval", group: "decide", category: "approvals", priority: PRIORITY.approval!,
       atMs: toMs(run.updatedAt), title: run.data.kind === "request" ? "A tool asks for your approval" : `${agentName(run.data.agentID)} needs your approval`,
-      subject: clip(run.data.title || run.name, 120), body: clip(`Wants to use ${a.name}`), actor: { kind: "agent", id: run.data.agentID, name: run.data.kind === "request" ? (by ?? run.data.agentID) : agentName(run.data.agentID) },
+      subject: clip(run.data.title || run.name, 120), body: clip(approvalText(a.name)), actor: { kind: "agent", id: run.data.agentID, name: run.data.kind === "request" ? (by ?? run.data.agentID) : agentName(run.data.agentID) },
       target: run.data.taskID ? { type: "task", id: run.data.taskID } : { type: "run", id: run.id },
       sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(run.data.taskID ? { taskID: run.data.taskID } : {}), ...(sug ? { suggestionID: sug } : {}) },
       ...st, archived: false, decision: { pending: true, runID: run.id, callID: a.callID, tool: a.name, ...(by ? { requestedBy: by } : {}) },

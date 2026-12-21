@@ -249,7 +249,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
         </div>
       </header>
-      {capture ? <CaptureDialog quick client={client} initial={capture} onClose={(page) => {
+      {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
         setCapture(undefined);
         if (page) { setType(ALL); setStatus("all"); setSelected("page:" + page); }
       }} /> : null}

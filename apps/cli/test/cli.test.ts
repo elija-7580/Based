@@ -60,9 +60,12 @@ describe("BSD-138: lokaler Server der Desktop-App", () => {
   const local = { "/h/.config/based/local.json": disc({ url: "http://127.0.0.1:5123" }), "/h/.config/based/local-token": "tok\n" };
 
   it("Fallback ohne eingestellten Server, --local erzwingt, eingestellter Server gewinnt sonst", () => {
-    expect(resolveConfig({ json: false }, io(local))).toEqual({ url: "http://127.0.0.1:5123", token: "tok", tokenSource: "desktop app (/h/.config/based/local-token)" });
+    expect(resolveConfig({ json: false }, io(local))).toEqual({ url: "http://127.0.0.1:5123", token: "tok", tokenSource: "desktop app (/h/.config/based/local-token)", fallback: true });
     const cfg = { ...local, "/h/.config/based/config.json": JSON.stringify({ url: "https://based.example.com", token: "file-token" }) };
     expect(resolveConfig({ json: false }, io(cfg)).url).toBe("https://based.example.com");
+    // Ausdrücklich gewählt oder eingestellt: kein Hinweis
+    expect(resolveConfig({ json: false, local: true }, io(cfg)).fallback).toBeUndefined();
+    expect(resolveConfig({ json: false }, io(cfg)).fallback).toBeUndefined();
     expect(resolveConfig({ json: false, local: true }, io(cfg)).url).toBe("http://127.0.0.1:5123");
     expect(resolveConfig({ json: false }, io(local, { env: { BASED_URL: "https://x.example" , BASED_TOKEN: "t" } })).url).toBe("https://x.example");
   });
@@ -121,6 +124,8 @@ describe("BSD-138: lokaler Server der Desktop-App", () => {
       expect(d.url).toBe(`http://127.0.0.1:${port}`);
       const cfg = await run(["config"], {}, home);
       expect(cfg.out).toBe(`Server: ${d.url}\nToken:  from desktop app (${p.token})`);
+      expect(cfg.err).toContain("based login --url");
+      expect((await run(["--local", "config"], {}, home)).err).not.toContain("based login --url");
       expect((await run(["tools"], {}, home)).code).toBe(0);
       expect((await run(["--local", "tools"], { BASED_URL: "https://elsewhere.example" }, home)).code).toBe(0);
       expect(removeLocalDiscovery(home, d.pid + 1)).toBe(false);

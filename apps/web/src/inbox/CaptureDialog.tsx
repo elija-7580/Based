@@ -8,8 +8,8 @@ import { Icon } from "../icons.js";
 import { saveCapture } from "./capture.js";
 import "./capture.css";
 
-export function CaptureDialog({ client, initial, onClose, quick = false }: {
-  client: StoreClient; quick?: boolean; initial?: { text?: string; file?: File }; onClose: (page?: string) => void;
+export function CaptureDialog({ client, initial, onClose }: {
+  client: StoreClient; initial?: { text?: string; file?: File }; onClose: (page?: string) => void;
 }) {
   const [file, setFile] = useState<File | undefined>(initial?.file);
   const [text, setText] = useState(initial?.text ?? "");
@@ -45,13 +45,13 @@ export function CaptureDialog({ client, initial, onClose, quick = false }: {
   };
   return <BasedDialog open form busy={busy} onSubmit={submit} title="Save to Inbox" onClose={() => onClose()} actions={<>
     <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => onClose()} />
-    <BasedButton label="Save to Inbox" variant="primary" {...(quick ? { keys: "Mod+Enter" } : {})} disabled={!file && !text.trim()} busy={busy} onClick={submit} />
+    <BasedButton label="Save to Inbox" variant="primary" keys="Mod+Enter" disabled={!file && !text.trim()} busy={busy} onClick={submit} />
   </>}>
     <div className="capture-fields" onPaste={(e) => {
       const image = e.clipboardData.files[0];
       if (image && !busy) { e.preventDefault(); setFile(image); setError(""); }
     }}>
-      <BasedTextArea autoFocus={quick} label="Note or link" placeholder="Paste a screenshot or write a note…" rows={4} value={text} onChange={setText} />
+      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={4} value={text} onChange={setText} />
       {preview && <img src={preview} alt="Attachment preview" />}
       {file ? <div className="capture-tools"><span>{file.name}</span><BasedButton label="Remove" variant="ghost" onClick={() => setFile(undefined)} /></div> : null}
       <div className="capture-tools">

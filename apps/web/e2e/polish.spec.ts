@@ -1426,3 +1426,28 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
   const row = page.getByTestId("tasks-tracker").getByRole("row").filter({ hasText: "Offene Aufgaben" });
   await expect(row.getByTestId("task-agent-badge")).toContainText("Failed");
 });
+
+// Audit 21.12.2026
+test("Sidebar labels keep their descenders, and route headings show no focus ring", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const labels = page.locator(".rail-label:visible");
+  await expect(labels.first()).toBeVisible();
+  expect(await labels.evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight).map((e) => e.textContent))).toEqual([]);
+  const heading = page.locator("[data-route-focus]").first();
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveCSS("outline-style", "none");
+});
+
+test("Tasks: the switcher stays on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const box = await page.locator(".tasks-head-actions").boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  for (const child of await page.locator(".tasks-head-actions > *").all()) {
+    const b = await child.boundingBox();
+    if (b) expect(b.x + b.width).toBeLessThanOrEqual(390);
+  }
+});

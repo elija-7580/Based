@@ -14,6 +14,7 @@ import { CaptureDialog } from "./inbox/CaptureDialog.js";
 import { readBindings } from "./shell/createPrefs.js";
 import { createCommands, NewPalette, type PaletteCommand } from "./components/NewPalette.js";
 import { requestCreate } from "./shell/createIntent.js";
+import { holdTyping } from "./shell/holdTyping.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
@@ -495,8 +496,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
-    ...(inboxOn ? [{ id: "capture", title: "Save to Inbox", icon: "inbox", keywords: "file photo idea record clipboard capture screenshot link", run: () => setCaptureOpen(true) } satisfies PaletteCommand] : []),
-    ...createCommands(ai, (r, kind) => { navigate(r); requestCreate(kind); }),
+    ...(inboxOn ? [{ id: "capture", title: "Save to Inbox", icon: "inbox", keywords: "file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
+    ...createCommands(ai, (r, kind) => { if (kind !== "file") holdTyping(); navigate(r); requestCreate(kind); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),

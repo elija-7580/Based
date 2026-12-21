@@ -19,7 +19,8 @@ export { localISO } from "./eventTime.js";
 interface Props {
   client: StoreClient;
   calendars: Array<{ id: string; name: string; readOnly: boolean }>;
-  onClose: (message?: string) => void;
+  /** `created`: der eben angelegte Termin, damit der Kalender ihn zeigt. */
+  onClose: (message?: string, created?: { title: string; startMs: number }) => void;
   preferred?: string;
   event?: CalendarEvent;
   scheduleTask?: boolean;
@@ -158,12 +159,12 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     set(value);
   }
 
-  async function run(action: () => Promise<unknown>, message: string) {
+  async function run(action: () => Promise<unknown>, message: string, created?: { title: string; startMs: number }) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError("");
-    try { await action(); onClose(message); }
+    try { await action(); if (created) onClose(message, created); else onClose(message); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { sending.current = false; setBusy(false); }
   }
@@ -188,7 +189,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       : event?.ref
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
-      series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.");
+      series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.",
+      event ? undefined : { title: common.title, startMs: range.startMs });
   }
 
   function remove() {
@@ -233,7 +235,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         <span className="t-desc">{instance ? event?.recurrence && repeatLabel(event.recurrence)
           : "Dates apply to the first event. Edited occurrences keep their details."}</span>
       </> : null}
-      <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} autoFocus required />
+      <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} onEnter={() => save()} autoFocus required />
       <div className="event-strip">
         {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={writable.map((c) => ({ id: c.id, label: c.name }))}
           onChange={(id) => {

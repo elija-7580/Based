@@ -135,3 +135,52 @@ test("New task returns from Requests and creates just one editable row", async (
   await expect(tracker.getByRole("row").filter({ hasText: "Call the venue" })).toHaveCount(1);
   await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
 });
+
+// Audit 21.12.2026: Wer nach „New…“ gleich weitertippt, verlor die ersten Buchstaben oder alles (shell/holdTyping.ts).
+for (const [kind, text, field] of [
+  ["Save to Inbox", "Idea for the garden", (p: Page) => p.getByLabel("Note or link")],
+  ["New company", "Example Ltd", (p: Page) => p.getByRole("dialog").getByLabel("Company name")],
+  ["New agent", "Researcher", (p: Page) => p.getByRole("dialog").getByRole("textbox", { name: /^Name/ })],
+  ["New event", "Dentist", (p: Page) => p.getByTestId("event-dialog").getByLabel("Title")],
+] as const) {
+  test(`Typing right after ${kind} loses nothing`, async ({ page }) => {
+    await ready(page);
+    await create(page, kind);
+    await page.keyboard.type(text);
+    await expect(field(page)).toHaveValue(text);
+  });
+}
+
+test("Typing right after New task names the task", async ({ page }) => {
+  await ready(page);
+  await create(page, "New task");
+  await page.keyboard.type("Taxes");
+  const tracker = page.getByTestId("tasks-tracker");
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.value === "Taxes");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Taxes" })).toHaveCount(1);
+});
+
+test("Enter saves a new event, and the calendar scrolls to it", async ({ page }) => {
+  await ready(page, "#calendar");
+  await create(page, "New event");
+  const editor = page.getByTestId("event-dialog");
+  await editor.getByLabel("Start", { exact: true }).fill("22:00");
+  await editor.getByLabel("End", { exact: true }).fill("23:00");
+  await editor.getByLabel("Title").fill("Late call");
+  await editor.getByLabel("Title").press("Enter");
+  await expect(editor).toBeHidden();
+  await expect(page.getByTestId("agenda-editable").filter({ hasText: "Late call" })).toBeInViewport();
+  await expect(page.getByRole("region", { name: "Selected event" })).toContainText("Late call");
+});
+
+test("A company page names its place, not a contact", async ({ page }) => {
+  await ready(page);
+  await create(page, "New company");
+  await page.getByRole("dialog").getByLabel("Company name").fill("Example Ltd");
+  await page.getByRole("dialog").getByRole("button", { name: "Create company" }).click();
+  await expect(page).toHaveURL(/#company-/);
+  const bar = page.getByTestId("area-topbar");
+  await expect(bar.getByRole("link", { name: "Companies" })).toBeVisible();
+  await expect(bar).not.toContainText("Contact");
+});
