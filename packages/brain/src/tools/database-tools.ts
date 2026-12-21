@@ -7,7 +7,7 @@ const E = (k: keyof typeof ENUMS) => (ENUMS[k] as readonly string[]).join(", ");
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, pageID, S, str, stringMap, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { callFollowUp } from "../domain/callFollowUp.js";
-import type { ViewArgs } from "./databases.js";
+import type { MatchArgs, ViewArgs } from "./databases.js";
 
 const VALUES = stringMap("Property name → plain text value (empty string clears; options by name; multi-select comma-separated; dates YYYY-MM-DD; checkboxes Yes/No)");
 const dbID = str("Database id (list_databases shows the ids)");
@@ -24,6 +24,10 @@ const VIEW_ARGS: Record<string, JSONValue> = {
   group_by: str("Property name to group by (empty string clears)"),
 };
 
+const MATCH = obj({
+  relation: str("Name of the one-way relation to create or configure"), source: str("Source field name"),
+  target_database_id: dbID, target: str("Target field name"), mode: { type: "string", enum: ["exact", "domain"] },
+}, ["relation", "source", "target_database_id", "target"]);
 const NAMES = { type: "array", items: S } as const;
 /** Anzeige einer Ansicht (nur create_view/update_view, nicht query_database). */
 const VIEW_LOOK: Record<string, JSONValue> = {
@@ -101,11 +105,13 @@ export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
         name: "query_database",
         description: "Rows of a database as text. view: use a view's filters, sorts and visible properties (its footer calculations are appended). filters add conditions; search matches any cell; properties picks columns.",
         inputSchema: obj({
+          preview_match: { allOf: [MATCH], description: "Return counts for a proposed match_rows rule instead of rows, without changing anything." },
           id: dbID, view: str("View name or id"), filters: VIEW_ARGS.filters!, filter_mode: VIEW_ARGS.filter_mode!, properties: { ...NAMES, description: "Only these properties" },
           search: S, sort: str("Property name"), descending: bool("Sort descending"), limit: limitSchema, offset: offsetSchema,
         }, ["id"]),
       },
       run: (a) => {
+        if (a.preview_match !== undefined) return dbs.previewMatch(needStr(a, "id"), a.preview_match as unknown as MatchArgs);
         const r = dbs.queryWithFooter(needStr(a, "id"), {
           search: optStr(a, "search"), sort: optStr(a, "sort"), descending: a.descending === true, view: optStr(a, "view"),
           filters: a.filters as ViewArgs["filters"], filter_mode: optStr(a, "filter_mode"), properties: a.properties as string[] | undefined,
@@ -178,6 +184,10 @@ export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
         description: "Change a database's schema: properties, options, formulas, relations, rollups, formats, templates, lock. Deleting a property or option, or changing a type or relation target, can discard values.",
         inputSchema: obj({
           database_id: dbID, title: S,
+          match_rows: {
+            description: "Live lookup by equal values (case-insensitive) or work domain. Only unique matches, manual links win. Preview via query_database.preview_match. Remove keeps manual values and the relation.",
+            anyOf: [MATCH, obj({ relation: S, remove: { type: "boolean", const: true } }, ["relation", "remove"])],
+          },
           library_type: {
             description: "Library label and color for this database and its rows. Does not alter CRM or tasks. Use auto to reset, none to hide.",
             anyOf: [obj({ name: S, color: { type: "string", enum: [...LIBRARY_COLORS] } }, ["name", "color"]), { type: "string", enum: ["auto", "none"] }],

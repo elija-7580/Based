@@ -2,6 +2,7 @@
 // über den Kern-Funktionen (QueryEngine, addRow, setValue, addOption). Werte als einfacher Text, Properties per Name.
 // Jede Methode kann mehrere Kern-Transaktionen auslösen; das Werkzeug drumherum fasst sie zu einer (`store.atomic`).
 import {
+  clearRowMatch, previewRowMatch, rowMatch, setRowMatch, type MatchDraft,
   libraryTypeFor, setLibraryType, parseLibraryType, addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, createLinkedView, deleteOption, deleteProperty,
   deleteTemplate, deleteView, ENUMS, Formula, isTrashed, makeRelationTwoWay, parseCSVValue, values, plainText, QueryEngine, renameProperty, rowsOf, setDatabaseLocked, setDatabaseTitle,
   setDefaultTemplate, setRelation, setRelationTarget, setRollup, setRowTitle, setValue, templatesOf, titleProperty, updateChart, updateOption, updateProperty, updateView, viewsForBlock,
@@ -132,6 +133,12 @@ export class Databases {
       let vals = p.options?.length ? p.options.map((o) => o.name).join(", ") : TYPE_HINT[p.type] ?? "text";
       const target = p.relation ? this.store.databases.get(p.relation.databaseID) : undefined;
       if (p.type === "relation" && target) vals = `rows of “${plainText(target.title) || "Untitled"}” (id: ${target.id}), ids or titles${p.relation?.limitOne ? ", one only" : ""}`;
+      const rule = rowMatch(p);
+      if (rule && target) {
+        const from = db.properties.find(x => x.id === rule.sourceID)?.name ?? "(missing)";
+        const to = target.properties.find(x => x.id === rule.targetID)?.name ?? "(missing)";
+        vals += `; auto-match ${from} → ${to} (${rule.mode}), manual links override`;
+      }
       if (p.type === "formula" && p.formula) vals = `= ${p.formula}`;
       if (p.type === "rollup" && p.rollup) {
         const rel = db.properties.find((x) => x.id === p.rollup!.relationPropertyID);
@@ -307,6 +314,22 @@ export class Databases {
     return `Created database ${made.databaseID} (block ${made.blockID}, view ${made.viewID})` + (added.length ? ` with properties: ${added.join(", ")}` : "");
   }
 
+  private matchDraft(db: Database, opts: MatchArgs): MatchDraft {
+    if (!opts || !opts.relation?.trim() || !opts.source || !opts.target || !opts.target_database_id) throw new ToolError("Supply relation, source, target and target_database_id.");
+    const target = this.db(opts.target_database_id);
+    const name = opts.relation.trim();
+    const existing = db.properties.find(p => p.name.toLowerCase() === name.toLowerCase());
+    return {
+      databaseID: db.id, targetDatabaseID: target.id, sourceID: this.prop(db, opts.source).id, targetID: this.prop(target, opts.target).id,
+      mode: opts.mode ?? "exact", ...(existing ? { relationID: existing.id } : { name }),
+    };
+  }
+
+  previewMatch(id: string, opts: MatchArgs): string {
+    const result = previewRowMatch(this.store, this.matchDraft(this.db(id), opts));
+    return `${result.matched} matched, ${result.ambiguous} ambiguous, ${result.unmatched} unmatched, ${result.manual} manual links preserved.`;
+  }
+
   updateDatabase(a: DatabaseChanges): string {
     const id = this.db(a.database_id).id;
     const cur = () => this.db(id);
@@ -396,6 +419,16 @@ export class Databases {
       const p = ensure(name, "relation");
       setRelationTarget(this.store, id, p.id, this.db(target).id);
       log.push(`relation ${name}`);
+    }
+    if (a.match_rows !== undefined) {
+      if ("remove" in a.match_rows && a.match_rows.remove === true) {
+        clearRowMatch(this.store, id, this.prop(cur(), a.match_rows.relation).id);
+        log.push("stopped row matching");
+      } else if ("source" in a.match_rows) {
+        const draft = this.matchDraft(cur(), a.match_rows);
+        setRowMatch(this.store, draft);
+        log.push(`matching rows via ${a.match_rows.relation}`);
+      } else throw new ToolError("Invalid match_rows configuration.");
     }
     for (const [name, mirror] of entries(a.two_way)) {
       const p = this.prop(cur(), name);
@@ -674,7 +707,16 @@ export interface ViewArgs {
   form?: { title?: string; description?: string; questions?: Record<string, { required?: boolean; description?: string }> } | undefined;
 }
 
+export interface MatchArgs {
+  relation: string;
+  source: string;
+  target_database_id: string;
+  target: string;
+  mode?: "exact" | "domain";
+}
+
 export interface DatabaseChanges {
+  match_rows?: MatchArgs | { relation: string; remove: true };
   library_type?: { name: string; color: string } | "none" | "auto";
   database_id: string;
   title?: string | undefined;

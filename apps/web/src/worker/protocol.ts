@@ -88,6 +88,8 @@ export type Command =
   | { op: "createDatabase"; libraryType?: import("@based/core").LibraryType; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks"; /** Leere Zeilen zum Start (Standard 0, Tests). */ rows?: number }
   /** Bereich „Tasks“ (11.12.2026): den Aufgaben-Tracker des Workspaces anlegen, falls es ihn noch nicht gibt; Antwort `{ blockID, trashed }`. */
   | { op: "ensureTasks" }
+  | { op: "previewRowMatch" | "setRowMatch"; draft: import("@based/core").MatchDraft }
+  | { op: "clearRowMatch"; databaseID: string; relationID: string }
   | { op: "setLibraryType"; databaseID: string; value?: import("@based/core").LibraryType | false }
   /** BSD-256: neue Seite „Meeting …“ mit einem Meeting-Block darin (⌘N → Meeting notes). */
   | { op: "createMeetingPage" }

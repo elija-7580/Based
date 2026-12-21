@@ -1,6 +1,7 @@
 // Abfragen auf Datenbanken: Werte (inkl. Formeln, Relationen, Rollups), Filter, Sortierung, Gruppen,
 // Spalten-Berechnungen. Portiert aus BasedCore Query/QueryEngine.swift. Verifiziert über
 // fixtures/queries/queries.utc.json und values.utc.json (BSD-173).
+import { buildRowMatcher, rowMatch, type RowMatcher } from "./row-match.js";
 import { personLabel } from "../model/people.js";
 import { resolveDate } from "../model/calendar-day.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../model/records.js";
@@ -177,6 +178,8 @@ export class QueryEngine {
   now: number;
   weekStart: number;
   maxDepth = 32;
+  private readonly matchers = new Map<PropertySchema, RowMatcher>();
+  private matchRevision = -1;
   private formulas = new Map<string, Formula | FormulaError>();
   private memo = new Map<string, Map<string, Value>>();
   private stack: string[] = [];
@@ -201,6 +204,7 @@ export class QueryEngine {
 
   reset(now = fromJSDate(new Date())) {
     this.memo.clear();
+    this.matchers.clear();
     this.results.clear();
     this.cellErrors.clear();
     this.now = now;
@@ -234,7 +238,31 @@ export class QueryEngine {
     return undefined;
   }
 
+  private refreshMatches() {
+    if (this.matchers.size && this.matchRevision !== this.store.revision) {
+      this.matchers.clear();
+      this.memo.clear();
+    }
+  }
+
+  private matchedPages(row: Block, p: PropertySchema, db: Database): string[] {
+    this.refreshMatches();
+    let lookup = this.matchers.get(p);
+    if (!lookup) {
+      const rule = rowMatch(p);
+      const target = p.relation && this.store.databases.get(p.relation.databaseID);
+      if (!rule || !target || !this.store.blocks.has(target.blockID) || isTrashed(this.store, target.blockID)
+        || !this.readable(target.blockID)) return [];
+      lookup = buildRowMatcher(this.store, db, target, rule, this.canRead);
+      this.matchers.set(p, lookup);
+      this.matchRevision = this.store.revision;
+    }
+    const ids = lookup(row);
+    return ids.length === 1 ? [ids[0]!] : [];
+  }
+
   value(row: Block, p: PropertySchema, db: Database): Value {
+    this.refreshMatches();
     let memo = this.memo.get(p.id);
     const cached = memo?.get(row.id);
     if (cached) return cached;
@@ -271,6 +299,7 @@ export class QueryEngine {
       case "relation": {
         const c = enumCase(row.values?.[p.id]);
         if (c && c[0] === "relation" && Array.isArray(c[1])) v = list(liveRelationTargets(this.store, c[1] as string[]).filter((id) => this.readable(id)).map((id) => ({ t: "page", v: id })));
+        else if (!c && p.relation?.rowMatch) v = list(this.matchedPages(row, p, db).map(id => ({ t: "page", v: id })));
         else v = QueryEngine.valueOf(row.values?.[p.id], p);
         break;
       }
@@ -372,9 +401,10 @@ export class QueryEngine {
     const target = rel?.relation ? this.store.databases.get(rel.relation.databaseID) : undefined;
     if (!cfg || !rel || !target) return EMPTY;
     const c = enumCase(row.values?.[rel.id]);
-    if (!c || c[0] !== "relation") return QueryEngine.aggregate([], cfg.function, undefined);
+    const ids = c?.[0] === "relation" ? c[1] as string[] : rel.relation?.rowMatch ? this.matchedPages(row, rel, db) : [];
+    if (!ids.length) return QueryEngine.aggregate([], cfg.function, undefined);
     const tp = propertyById(target, cfg.targetPropertyID) ?? titleProperty(target);
-    const values = (c[1] as string[]).map((id) => this.store.blocks.get(id)).filter((b): b is Block => !!b && !isTrashed(this.store, b.id) && this.readable(b.id))
+    const values = ids.map((id) => this.store.blocks.get(id)).filter((b): b is Block => !!b && !isTrashed(this.store, b.id) && this.readable(b.id))
       .map((b) => this.value(b, tp, target));
     return QueryEngine.aggregate(values, cfg.function, tp);
   }
@@ -519,6 +549,7 @@ export class QueryEngine {
           let have: string[] = [];
           if (stored?.[0] === "multiSelect" || stored?.[0] === "person") have = stored[1] as string[];
           else if (stored?.[0] === "relation") have = liveRelationTargets(this.store, stored[1] as string[]);
+          else if (p.type === "relation" && p.relation?.rowMatch) have = this.matchedPages(row, p, db);
           else if (stored?.[0] === "files") have = (stored[1] as { name: string }[]).map((f) => f.name);
           else if (p.type === "createdBy") have = row.createdBy !== undefined ? [row.createdBy] : [];
           else if (p.type === "lastEditedBy") have = row.updatedBy !== undefined ? [row.updatedBy] : [];
@@ -662,6 +693,7 @@ export class QueryEngine {
       const idx = (c[1] as string[]).map((id) => p.options?.findIndex((o) => o.id === id) ?? -1).filter((i) => i >= 0).sort((a, b) => a - b);
       return list(idx.map(num));
     }
+    if (p.type === "relation" && !c && p.relation?.rowMatch) return list(this.matchedPages(row, p, db).map(id => str(titleOf(this.store, id))));
     if (p.type === "relation" && c?.[0] === "relation") return list((c[1] as string[]).filter((id) => this.readable(id)).map((id) => str(titleOf(this.store, id))));
     return this.value(row, p, db);
   }

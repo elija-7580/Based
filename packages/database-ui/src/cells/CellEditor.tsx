@@ -324,10 +324,12 @@ function FilesEditor({ row, prop, anchor, onClose }: CellEditorProps) {
 const RELATION_LIMIT = 50;
 
 function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
-  const { store, db } = useDB();
+  const { store, db, engine } = useDB();
   const live = db.properties.find((p) => p.id === prop.id) ?? prop;
   const target = live.relation ? store.databases.get(live.relation.databaseID) : undefined;
   const ids = storedIDs(row, live, "relation");
+  const automatic = live.relation?.rowMatch && !ids.length ? engine.value(row, live, db) : undefined;
+  const match = automatic?.t === "list" ? automatic.v[0] : undefined;
   const [query, setQuery] = useState("");
   // BSD-666: Der Store der Seite führt von der Ziel-Datenbank nur die verknüpften Zeilen; die Shell sucht die übrigen
   // (im Worker) und holt die Treffer vorher in den Store. Ohne Shell: der Store selbst.
@@ -365,6 +367,9 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       <input className="dbui-input" placeholder={`Link a page in ${titleOf(store, target.blockID)}`} aria-label="Search pages" value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && candidates[0]) setRelation(store, row.id, live.id, [...ids, candidates[0].id]); }} />
+      {live.relation?.rowMatch ? <p className="dbui-hint">{ids.length
+        ? "Manual links take priority. Remove them to resume matching."
+        : match?.t === "page" ? "Matched automatically to " + titleOf(store, match.v) + ". Pick a page to override." : "No unique match. Pick a page to link manually."}</p> : null}
       {ids.length > 0 && <div className="dbui-menu-heading">Linked</div>}
       {ids.map((id) => (
         <div key={id} className="dbui-menu-item static">

@@ -255,6 +255,24 @@ describe("WorkspaceTools – Datenbanken", () => {
     expect(ok("list_databases")).not.toContain("type: Pflanze");
   });
 
+  it("previews and configures a live relation through the same schema tools for non-CRM data", () => {
+    const { ok, call } = setup();
+    const database_id = dbIn(ok("create_database", { title: "Plants", properties: { Soil: "text" } }));
+    const target_database_id = dbIn(ok("create_database", { title: "Soils" }));
+    ok("add_row", { database_id: target_database_id, title: "Clay" });
+    ok("add_row", { database_id, title: "Basil", values: { Soil: " clay " } });
+    const match_rows = { relation: "Substrate", source: "Soil", target_database_id, target: "Name" };
+    expect(ok("query_database", { id: database_id, preview_match: match_rows })).toContain("1 matched");
+    expect(ok("database_schema", { id: database_id })).not.toContain("Substrate");
+    ok("update_database", { database_id, match_rows });
+    expect(ok("database_schema", { id: database_id })).toContain("auto-match Soil → Name");
+    expect(ok("query_database", { id: database_id })).toContain("Substrate: Clay");
+    expect(call("update_database", { database_id, match_rows: { ...match_rows, target: "Missing" } }).isError).toBe(true);
+    ok("update_database", { database_id, match_rows: { relation: "Substrate", remove: true } });
+    expect(ok("query_database", { id: database_id })).not.toContain("Substrate: Clay");
+    expect(ok("database_schema", { id: database_id })).toContain("Substrate");
+  });
+
   it("list_databases zeigt Schema und Optionen", () => {
     const { ok, db } = withDatabase();
     const text = ok("list_databases");

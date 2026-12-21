@@ -85,3 +85,6 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 @container (max-width: 30rem) {
   .lib-manage > [data-library-color] { display: none; }
 }
+.lib-types .based-picker, .lib-types .based-picker .astryx-button { min-width: 0; max-width: 100%; }
+.lib-types .based-picker .astryx-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-types strong { overflow-wrap: anywhere; }

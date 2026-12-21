@@ -56,7 +56,11 @@ plain text by property name; relations take row ids or titles. Schema: update_da
 rollups, options, templates). Looks: create_view / update_view (filters, sorts, grouping, visible properties,
 calculations, chart). Give create_view a parent_id to embed a linked view of the same rows on another page.
 Use set_favorite with the database id to pin its source in the sidebar. To label an existing database and all its rows,
-call update_database with library_type {name, color}. This does not assign CRM roles. Use "auto" to restore defaults.`,
+call update_database with library_type {name, color}. This does not assign CRM roles. Use "auto" to restore defaults.
+For an automatic one-way relation, first call query_database with preview_match {relation, source, target_database_id,
+target, mode}. Use field names and mode "exact" or "domain" (work domains only). Check the counts before applying
+the same object as update_database.match_rows. Only unique matches appear. Manual links always win. Disable with
+match_rows {relation, remove: true} to keep the column and its manual links.`,
   safety: `# Safety
 Prefer appending over replacing. Never empty pages or move many pages without the user asking. trash_page is
 reversible and undo_last takes back your last change. delete_forever and empty_trash never run on their own: they put

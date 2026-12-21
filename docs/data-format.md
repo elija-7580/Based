@@ -223,3 +223,7 @@ Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID
 ### Hybridimport · ursprüngliche Formelwerte
 
 Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
+
+### Feldabgleich in der Library · 21.12.2026
+
+Optionales Zusatzfeld `relation.rowMatch` an einer einseitigen Relation. `{v: 1, sourceID, targetID, mode: "exact" | "domain"}` verbindet zwei stabile Eigenschaftskennungen. Die Zieldatenbank bleibt `relation.databaseID`. Treffer und Index werden beim Lesen berechnet. Es gibt keinen neuen Zellwert, keinen zusätzlichen Dateityp und keine Änderung bestehender Zeilen. Eine gespeicherte manuelle Verknüpfung hat Vorrang. Clients ohne die Funktion zeigen nur die manuellen Verknüpfungen. Bei fehlenden Feldern oder unbekannter Regelversion entfällt der berechnete Treffer.
