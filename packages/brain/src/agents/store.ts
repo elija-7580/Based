@@ -2,6 +2,7 @@
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
+import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
@@ -180,6 +181,8 @@ export interface RunPatch {
   requireExpired?: boolean;
   abandonedLease?: RunData["lease"];
   retry?: boolean;
+  /** Nach einem vorübergehenden Fehler wieder einreihen (recovery.ts). */
+  autoRetry?: AutoRetry;
   writeAttempt?: string;
   writeTracking?: boolean;
   durationMs?: number;
@@ -791,6 +794,12 @@ export class AgentStore {
       if (patch.retry) {
         d.retryCount = (d.retryCount ?? 0) + 1;
         delete d.durationMs;
+        delete d.autoRetries;
+      }
+      if (patch.status) delete d.retryAt;
+      if (patch.autoRetry) {
+        d.retryAt = patch.autoRetry.retryAt;
+        d.autoRetries = patch.autoRetry.autoRetries;
       }
       if (patch.subscriptionShare !== undefined) d.subscriptionShare = patch.subscriptionShare;
       if (patch.lease === null) delete d.lease;

@@ -1,6 +1,6 @@
 # Routinen und Automatisierung: Zuverlässigkeit
 
-Stand 12.12.2026, Branch `fable/domain-and-automation`. Code: `packages/brain/src/agents/{store,schedule,routines,agentRunner}.ts`,
+Stand 22.12.2026. Code: `packages/brain/src/agents/{store,schedule,routines,agentRunner}.ts`,
 Test `packages/brain/test/routines-reliability.test.ts`.
 
 ## Prüfung der bestehenden Architektur
@@ -14,10 +14,34 @@ Test `packages/brain/test/routines-reliability.test.ts`.
 | Sommerzeit | `Date.setHours` des Geräts | Mit Zone: Uhrzeit in der Lücke (02:30 im März) eine Stunde später, doppelte Stunde (Oktober) einmal, beim ersten Auftreten. 07:00 bleibt über die Umstellung 07:00 |
 | Wiederholte Ereignisse | `row.changed` mit `updatedAt` im Schlüssel, Mail mit Message-ID, Termin mit Beginn | unverändert; dazu feste Lauf-ID |
 | Gelöschte Agenten | `deleteAgent` hängt Routinen an den Hauptagenten. Kam ein Lauf vor dem Abgleich zustande, lief er mit unbekanntem Agenten | Fehlt der Agent: abgebrochener Lauf mit Grund „the agent of this routine no longer exists“, nie still als Hauptagent (der mehr Rechte haben kann). „Run now“ meldet einen Fehler |
-| Fehlerhafte Ausführung | Lauf `failed`, Benachrichtigung, Vorschlag „Try again“ | unverändert |
+| Fehlerhafte Ausführung | Lauf `failed`, Benachrichtigung, Vorschlag „Try again“ | Vorübergehende Fehler wiederholen sich selbst (nächster Abschnitt), der Rest wie bisher |
 | Abbruch und Wiederaufnahme | Lease je Lauf (5 min), Freigaben überstehen Neustart (`resume`) | unverändert |
 | Endlosschleifen | 20 Läufe je Routine und Stunde. Zwei Routinen mit `by: "anyone"`, die einander auslösen, kamen zusammen auf 40 und mehr | Zusätzlich höchstens 60 Ereignis-Läufe aller Routinen zusammen je Stunde (`ROUTINE_MAX_EVENT_RUNS_PER_HOUR`), danach ein Vermerk je Routine |
 | Rechte | Routinen laufen mit den Regeln ihres Agenten; Außenwirkungen gehen über Freigaben | unverändert. Siehe offene Risiken |
+
+## Läufe erholen sich selbst (22.12.2026)
+
+Code: `packages/brain/src/agents/recovery.ts`, Test `packages/brain/test/recovery.test.ts`. Anlass waren Läufe auf dem
+echten Server, die an einem Neustart, einem Abo-Limit („resets 9pm“) und einer kurz abgelehnten Anmeldung scheiterten
+und danach auf jemanden warteten, der „Try again“ drückt.
+
+| Ursache | Verhalten |
+|---|---|
+| Netz, Überlast, HTTP 408/425/429/5xx, Sitzung abgebrochen, zu viele offene Sitzungen | neuer Versuch nach 1, 5 und 30 Minuten |
+| Limit des Abos | zur genannten Uhrzeit plus 2 Minuten; ohne Uhrzeit nach 30 Min, 1 h, 1 h, 2 h, 2 h |
+| Anmeldung abgelehnt | nur Routinen: ein zweiter Versuch nach 5 Minuten. Wer selbst einen Auftrag gibt, liest den Grund sofort |
+| Server oder App beendet, Update, Absturz | beim nächsten Start sofort weiter, danach wie bei Netzfehlern |
+| Guthaben, falscher Schlüssel, eigene Budgets, Zeitlimit des Laufs, Unbekanntes | kein neuer Versuch, der Lauf scheitert und meldet sich |
+
+- **Grenze:** Automatisch wiederholt wird nur, was nachweislich noch nichts geschrieben hat (`retryBlock`, dieselbe
+  Regel wie bei „Try again“), keine erteilte Freigabe verbraucht und jünger als 24 Stunden ist. Sonst meldet sich der
+  Lauf wie bisher als gescheitert. Nur Routinen (`schedule`) und Aufträge (`subagent`).
+- **Sichtbar:** Der wartende Lauf zeigt „Tries again 07:05“ und den Grund. Eine Meldung gibt es erst, wenn kein Versuch
+  mehr folgt.
+- **Beenden:** `AgentRunner.shutdown()` übergibt laufende Läufe, bevor Datenbank und Agenten-Sitzungen schließen
+  (`Scheduler.stop()` steht deshalb am Anfang von `App.close()`).
+- **Anfragen an den Hauptagenten** (`TaskRunner`) warten bei Überlast und Limits mit denselben Pausen, statt nach zwei
+  Fehlern als Notiz abgelegt zu werden. Die Pause steht nur im Speicher.
 
 ## Neue Schnittstellen
 
@@ -29,16 +53,8 @@ nextFire(parseSchedule(when, tz), after, tz); zonedTime(y, m, d, h, mi, tz); dev
 AgentRunBackend.fireDueSchedule?(id, nowMs)   // optional; AgentRunner nimmt es, wenn vorhanden
 ```
 
-## Für Codex / Server (außerhalb dieses Branches)
-
-1. `apps/server/src/scheduler.ts` `tick()`: `claimSchedule` + `createRun(scheduledRun(…))` durch
-   `agents.fireDueSchedule(s.id, now)` ersetzen.
-2. `apps/web/src/worker/agents.ts`: im Backend des AgentRunner `fireDueSchedule` anbieten
-   (`(id, n) => agents.fireDueSchedule(id, n)`).
-3. Routinen-Dialog: die Zone anzeigen („07:00 Europe/Berlin“) und beim Anlegen über MCP auf dem Server die Zone des
-   Menschen mitgeben (sonst gilt UTC des Servers). Das Werkzeug `create_schedule` (`tools/agent-tools.ts`) kennt noch
-   kein `timeZone`.
-4. `docs/data-format.md`: Feld `ScheduleData.timeZone` (optional) eintragen.
+Alle Anschlüsse sind erledigt (geprüft 22.12.2026): Server und App rufen `fireDueSchedule`, `create_schedule` verlangt
+eine Zeitzone für Uhrzeiten und fragt vor dem Anlegen, das Feld steht in `docs/data-format.md`.
 
 ## Offene Risiken
 

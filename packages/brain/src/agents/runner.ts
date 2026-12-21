@@ -12,6 +12,7 @@ import { meteredEngine } from "./meteredEngine.js";
 import type { PlannedAction } from "./plan.js";
 import type { Rec, RunData } from "./records.js";
 import { planOnce, type PlannerExample } from "./planner.js";
+import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
 import type { PlanningContext, TaskView, RunPatch } from "./store.js";
@@ -63,6 +64,8 @@ export interface TaskRunnerOptions {
   serverProjects?: boolean;
   today?: () => string;
   minConfidence?: number;
+  /** Uhr für die Pausen (ms), in Tests austauschbar. */
+  now?: () => number;
   /** Fehler außerhalb eines Auftrags (Speichern gescheitert …). */
   onError?: (e: unknown) => void;
 }
@@ -97,6 +100,8 @@ export class TaskRunner {
   private readonly owner: string;
   private inFlight = new Map<string, Promise<void>>();
   private abort = new AbortController();
+  /** Pause nach Überlast oder Limit, nur im Speicher: ein Neustart darf sofort wieder fragen. */
+  private pauses = new Map<string, { tries: number; until: number }>();
 
   constructor(private readonly o: TaskRunnerOptions) {
     this.owner = o.owner ?? "runner-" + Math.random().toString(36).slice(2, 10);
@@ -189,11 +194,16 @@ export class TaskRunner {
   }
 
   async retry(id: string): Promise<void> {
+    this.pauses.delete(id);
     await this.o.backend.apply(id, { type: "retry" });
     await this.kick(id);
   }
 
   // MARK: Ablauf
+
+  private now(): number {
+    return this.o.now?.() ?? Date.now();
+  }
 
   private today(): string {
     if (this.o.today) return this.o.today();
@@ -246,6 +256,7 @@ export class TaskRunner {
         if (!!t.data.serverRequest !== !!this.o.serverProjects) return;
         switch (t.data.state) {
           case "received": {
+            if ((this.pauses.get(id)?.until ?? 0) > this.now()) return;
             if (this.o.online && !this.o.online()) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
             const engine = await this.o.engine();
             if (!engine) { await b.apply(id, { type: "wait", reason: "no model set up" }); return; }
@@ -281,7 +292,16 @@ export class TaskRunner {
                 return;
               }
               if (isOffline(e) || (this.o.online && !this.o.online())) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
-              // Engine-Fehler zählt wie eine ungültige Ausgabe: noch ein Versuch, dann als Notiz
+              // Überlast und Limits vergehen: der Auftrag wartet und fragt später wieder, statt als Notiz zu enden.
+              const kind = failureKind(e instanceof Error ? e.message : String(e));
+              if (kind === "temporary" || kind === "limit") {
+                const tries = this.pauses.get(id)?.tries ?? 0;
+                const list = kind === "limit" ? LIMIT_PAUSES : TEMPORARY_PAUSES;
+                this.pauses.set(id, { tries: tries + 1, until: this.now() + list[Math.min(tries, list.length - 1)]! * 1000 });
+                await b.apply(id, { type: "wait", reason: kind === "limit" ? "plan limit reached" : "the model is busy" });
+                return;
+              }
+              // Jeder andere Engine-Fehler zählt wie eine ungültige Ausgabe: noch ein Versuch, dann als Notiz
               await b.apply(id, { type: "planInvalid", error: e instanceof Error ? e.message : String(e) });
               break;
             }
@@ -293,6 +313,7 @@ export class TaskRunner {
               await b.apply(id, { type: "planInvalid", error: attempt.parse.error });
               break;
             }
+            this.pauses.delete(id);
             const r = assess(attempt.parse.plan, taskSafety(await b.planningContext(), t.data.projectID, this.o.minConfidence));
             await b.apply(id, { type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
             break;

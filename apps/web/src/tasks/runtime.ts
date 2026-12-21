@@ -106,7 +106,7 @@ export class TasksRuntime {
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
-      backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", onChange: () => this.refresh(),
+      backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
     });
     this.state = { ...this.state, ready: this.isReady() };

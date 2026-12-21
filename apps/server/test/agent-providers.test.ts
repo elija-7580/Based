@@ -206,7 +206,12 @@ describe("Agenten auf dem Server mit Abo", () => {
     });
     schedule(app, now, "44444444-4444-4444-8444-444444444443", "hello");
     await app.scheduler.cycle();
-    await waitFor(() => runsOf(app).some((x) => x.data.status === "failed"));
+    // Ein zweiter Blick nach fünf Minuten (recovery.ts), der Grund steht schon am wartenden Lauf.
+    await waitFor(() => runsOf(app)[0]?.data.retryAt !== undefined, 4000);
+    expect(runsOf(app)[0]!.data).toMatchObject({ status: "queued", autoRetries: 1, result: expect.stringContaining("log in with your Claude account") });
+    new AgentStore(app.sync.store, () => now).updateRun(runsOf(app)[0]!.id, { status: "queued" });
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).some((x) => x.data.status === "failed"), 4000);
     expect(runsOf(app)[0]!.data.result).toContain("log in with your Claude account");
   });
 

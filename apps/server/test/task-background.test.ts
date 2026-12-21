@@ -52,7 +52,7 @@ it("runs a squad on assignment, attaches the complete answer and exposes it over
   } finally { await client.close(); }
 });
 
-it("recovers an expired lease from SQLite without repeating work, manual retry delivers once after a rate limit", async () => {
+it("recovers an expired lease from SQLite on its own, waits out a rate limit and delivers once", async () => {
   const db = join(mkdtempSync(join(tmpdir(), "based-task-")), "data.sqlite");
   const before = await startApp({ db, nowMillis: () => now, scheduleEvery: false });
   const previous = new AgentStore(before.sync.store, () => now);
@@ -61,15 +61,17 @@ it("recovers an expired lease from SQLite without repeating work, manual retry d
   expect(previous.claimRun(run.id, "server:before")).toBe(true);
   await before.close();
   const engine = new ScriptedEngine({ script: (_, n) => n === 0 ? [{ fail: "Rate limit (429)" }] : [{ text: "Recovered." }] });
-  const after = await startApp({ db, nowMillis: () => now + 310_000, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
+  let clock = now + 310_000;
+  const after = await startApp({ db, nowMillis: () => clock, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
   apps.push(after);
-  const agents = new AgentStore(after.sync.store, () => now + 310_000);
-  await vi.waitFor(() => expect(agents.run(run.id)?.data.result).toContain("Interrupted"));
-  expect(engine.requests).toHaveLength(0);
-  agents.retryRun(run.id);
-  await vi.waitFor(() => expect(agents.run(run.id)?.data.result).toContain("429"));
-  expect(attached(after.sync.store, row).join(" ")).toContain("429");
-  agents.retryRun(run.id);
+  const agents = new AgentStore(after.sync.store, () => clock);
+  // Nothing had been written, so the restart does not need a person. The rate limit then waits its turn quietly.
+  await vi.waitFor(() => expect(agents.run(run.id)?.data).toMatchObject({ status: "queued", result: expect.stringContaining("429"), autoRetries: 2 }));
+  expect(attached(after.sync.store, row)).toEqual([]);
+  await after.scheduler.cycle();
+  expect(engine.requests).toHaveLength(1);
+  clock += 301_000;
+  await after.scheduler.cycle();
   await vi.waitFor(() => expect(attached(after.sync.store, row).filter((s) => s === "Recovered.")).toHaveLength(1));
   expect(agents.runs()).toHaveLength(1);
   expect(engine.requests).toHaveLength(2);
