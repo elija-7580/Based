@@ -217,6 +217,13 @@ a.plan-tile:hover { background: var(--surface-raised); }
   [data-testid="team-squads"] .based-row-desc { order: 1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
   .team-squad-dots { max-width: 4rem; flex-wrap: wrap; }
 }
+@container team-rows (max-width: 28rem) {
+  [data-testid="team-agents"] .based-row-line { flex-wrap: wrap; row-gap: var(--space-1); padding-block: var(--space-2); }
+  [data-testid="team-agents"] .based-row-title { flex: 1; white-space: normal; overflow-wrap: anywhere; }
+  [data-testid="team-agents"] .based-row-desc { flex-basis: 100%; }
+  [data-testid="team-agents"] .based-row-end { order: 2; flex-basis: 100%; }
+  [data-testid="team-agents"] .based-row-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
 
 /* Abo-Verbrauch (12.12.2026, Vorbild Orca): Balken je Fenster in Agents → Runtimes, ab 80 % in danger; Hinweis oben im Bereich */
 .team-usage { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); max-width: 28rem; }

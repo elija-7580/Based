@@ -50,6 +50,10 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
     return <BasedInlineStatus message={offline ? "Server unavailable. Your draft is saved." : "Model unavailable. Check your connection or sign-in."}
       action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
   }
+  if (notice.context === "assignment" && !model.ready && config.serverModel() !== undefined) {
+    return <BasedInlineStatus testID={notice.testID} message="Server model unavailable. You can still save tasks."
+      action={<BasedButton label="Check model settings" variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
+  }
   if (config.serverModel() !== undefined) {
     return model.ready ? null : <BasedInlineStatus testID={notice.testID} message={model.fix} action={null} />;
   }
