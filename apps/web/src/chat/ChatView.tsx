@@ -46,6 +46,7 @@ import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type Answe
 import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
+import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
@@ -560,7 +561,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
                 {!showSettings && <div className="chat-contexts">{scope}
                   {writable && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} />}
-                  {client.getState().status.state !== "readonly" && <ConnectedDevices />}</div>}
+                  {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}

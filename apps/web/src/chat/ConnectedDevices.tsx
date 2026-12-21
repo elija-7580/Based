@@ -112,7 +112,7 @@ function Controls({ device, agent, connection }: { device: string; agent: string
           }} />}
         {selected.manual && <>
           <BasedField label="Private input" type="password" autoComplete="off" value={entry} onChange={type}
-            hint="Sent to the browser outside the chat. The preview may show what you type." />
+            hint="The website and preview may show what you type. Use Private actions for secrets." />
           <section className="chat-contexts">
             <BasedButton label="Insert" disabled={busy || !entry} onClick={() => void act({ op: "manualText", text: entry })} />
             {["Tab","Enter","Backspace"].map(key => <BasedButton key={key} label={key} disabled={busy} onClick={() => void act({ op: "manualKey", key })} />)}
