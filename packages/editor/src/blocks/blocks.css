@@ -268,7 +268,8 @@
 .bx2-col-tail { flex: 1 0 0; cursor: text; }
 
 /* Eine durchgehende Markierung am Textrand. Sie erfasst auch leere Absätze,
-   ohne Zeilenbreite, Einrückung oder die Farbe des Inhalts zu verändern. */
+   ohne Zeilenbreite, Einrückung oder die Farbe des Inhalts zu verändern.
+   Gerade Enden vermeiden die Neuberechnung aller Geschwister beim Aufziehen. */
 .bx2-block[data-selected]::before {
   content: "";
   position: absolute;
@@ -277,14 +278,6 @@
   inset-inline-start: calc(-1 * var(--space-1));
   inline-size: var(--space-half);
   background: var(--ink-2);
-}
-.bx2-block[data-selected]:not([data-selected] + *)::before {
-  border-start-start-radius: var(--radius-xs);
-  border-start-end-radius: var(--radius-xs);
-}
-.bx2-block[data-selected]:not(:has(+ [data-selected]))::before {
-  border-end-start-radius: var(--radius-xs);
-  border-end-end-radius: var(--radius-xs);
 }
 .bx2-block[data-selected]::after {
   content: "";

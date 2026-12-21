@@ -105,8 +105,19 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
     requests.push(route.request().url());
     return route.abort();
   });
+  // The empty view intentionally has no filter. Exercise the real fallback on agent memories.
+  await page.evaluate(async () => {
+    type Client = { request: (request: unknown) => Promise<unknown> };
+    const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+    const body = "Saved by: [Main agent](based://agent/00000000-0000-4000-8000-0000000a6e17)";
+    for (const title of ["Water the basil", "Check train times"]) {
+      await client.request({ type: "brain", action: { op: "saveMemory", title, kind: "Notes", body } });
+    }
+  });
   await page.goto("/#team");
   await page.getByTestId("team-tab-memory").click();
+  const rows = page.getByTestId("team-memory-row");
+  await expect(rows).toHaveCount(2);
   const settings = page.getByRole("group", { name: "Local memory matching" });
   const download = settings.getByRole("button", { name: /Download model/ });
   await expect(settings).toContainText("Off.");
@@ -121,7 +132,11 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
   await expect(settings.getByRole("alert")).toBeHidden();
   await expect(settings).toContainText("Off.");
   await expect(download).toBeHidden();
-  await expect(page.getByRole("searchbox", { name: "Search memories" })).toBeEnabled();
+  const search = page.getByRole("searchbox", { name: "Search memories" });
+  await expect(search).toBeEnabled();
+  await search.fill("basil");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Water the basil");
 });
 
 test("A phone keeps the squad lead readable and the run accessible without hover", async ({ page }) => {

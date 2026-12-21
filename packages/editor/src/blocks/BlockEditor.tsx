@@ -1381,7 +1381,9 @@ export function BlockEditor(props: PageEditorProps) {
       const previousScroll = scroller.scrollTop;
       if (last.y < sb.top + edge) scroller.scrollTop -= Math.ceil((sb.top + edge - last.y) / 3);
       else if (last.y > sb.bottom - edge) scroller.scrollTop += Math.ceil((last.y - (sb.bottom - edge)) / 3);
-      const y = last.y - sb.top + scroller.scrollTop;
+      // Finish scroll reads before paint changes data-selected and invalidates styles.
+      const scrollTop = scroller.scrollTop;
+      const y = last.y - sb.top + scrollTop;
       const top = Math.min(startY, y), bottom = Math.max(startY, y);
       const left = Math.min(startX, last.x), right = Math.max(startX, last.x);
       const all = [...base];
@@ -1390,7 +1392,7 @@ export function BlockEditor(props: PageEditorProps) {
       }
       paint(all);
       // Am Anfang oder Ende der Seite keine weiteren Bilder im Leerlauf anfordern.
-      if (previousScroll !== scroller.scrollTop) frame = requestAnimationFrame(update);
+      if (previousScroll !== scrollTop) frame = requestAnimationFrame(update);
     };
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
