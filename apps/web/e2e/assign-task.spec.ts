@@ -26,15 +26,16 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   await page.keyboard.insertText("Short, friendly, one link");
   await expect(form.getByTestId("team-assigned")).toHaveCount(0);
   await task.press("Enter");
-  const receipt = form.getByTestId("team-assigned-row");
-  await expect(receipt).toContainText("Draft the launch post");
+  const preview = page.getByTestId("agents-preview");
+  await expect(form).toBeHidden();
+  await expect(preview).toContainText("Draft the launch post");
   await expect(task).toHaveValue("");
   type Run = { data: { taskRowID?: string; projectID?: string; agentID?: string } };
   const runs = async () => (await agents<Run[]>(page, { op: "runs" })).filter(r => r.data.taskRowID);
   const created = await runs();
   expect(created).toHaveLength(1);
   expect(created[0]!.data.projectID).toBe(project.id);
-  await receipt.click();
+  await preview.getByRole("button", { name: "Open task" }).click();
   await expect(page).toHaveURL(new RegExp("#page-" + created[0]!.data.taskRowID));
 
   await page.goto("/#tasks");
@@ -43,7 +44,8 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
 
   // Bestehende Aufgabe an Writer, keine zweite Zeile in Tasks.
   await page.goto("/#team");
-  await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Writer" }).click();
+  await page.getByTestId("team-agents").getByRole("button", { name: /^Writer/ }).click();
+  await page.getByRole("button", { name: /^Assign a task to Writer/ }).click();
   await expect(form.getByTestId("team-assign-to")).toContainText("Writer");
   await form.getByRole("radio", { name: "Existing task" }).click();
   const search = form.getByRole("searchbox");
@@ -52,7 +54,7 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   await expect(list.getByRole("option", { name: /Draft the launch post/ })).toHaveAttribute("aria-selected", "true");
   await shots(page, "team-assign-existing");
   await search.press("ControlOrMeta+Enter");
-  await expect(receipt).toBeVisible();
+  await expect(form).toBeHidden();
   const onTask = await runs();
   expect(onTask).toHaveLength(2);
   expect(onTask.some(r => r.data.agentID === writer.id)).toBe(true);
@@ -66,7 +68,7 @@ test("Long task titles leave both link actions inside the run panel", async ({ p
   const title = "Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions";
   await input.fill(title);
   await input.press("Enter");
-  await form.getByRole("button", { name: "Open run" }).click();
+  await page.getByTestId("agents-preview").getByRole("button", { name: /^Open run/ }).click();
   const connected = page.getByTestId("connected");
   await expect(connected.getByText(title, { exact: true })).toBeVisible();
   await expect(connected.getByRole("button", { name: /^Create linked task/ })).toBeVisible();

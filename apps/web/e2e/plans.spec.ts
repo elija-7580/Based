@@ -212,7 +212,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.locator("body").press("5");
     await expect(page.getByTestId("team-plans-empty")).toBeVisible();
     // eine Taste, eine Kappe: N steht am Knopf im Kopf, nicht noch einmal im Leerzustand
-    await expect(page.getByTestId("team-screen").locator(".based-button-keys", { hasText: /^N$/ })).toHaveCount(1);
+    await expect(page.locator("main .panel .based-button-keys", { hasText: /^N$/ })).toHaveCount(1);
     await expect(page.getByTestId("team-keys")).toContainText("new plan");
 
     // N öffnet „New plan“; das Ziel hat den Fokus, ⇧Tab führt zur Vorlage, → wählt die nächste

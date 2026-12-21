@@ -8,7 +8,6 @@ import { RunReplies } from "./HomeMailReview.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -25,13 +24,12 @@ import { TeamSidebar } from "../team/TeamSidebar.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
-import { clock, useNow } from "./hooks.js";
+import { clock, useNow, useRunEvents } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
 import { ResultReview } from "./ResultReview.js";
 import { composeFollowUp, type ResultNote } from "./resultNotes.js";
-import { ApprovalDetails } from "./ApprovalDetails.js";
-import { canAlwaysAllow } from "./projectPolicy.js";
+import { RunApproval } from "./RunApproval.js";
 import "./home.css";
 
 interface Props {
@@ -48,7 +46,6 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;
   const now = useNow(1000);
-  const [events, setEvents] = useState<readonly StoredChatEvent[]>([]);
   const [error, setError] = useState<string>();
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
   const [ask, setAsk] = useState("");
@@ -65,15 +62,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const d = snap ? agentDetail(runID, snap, now, (id) => state.titles.get(id)) : undefined;
   const chatID = d?.run.data.chatID;
   const finished = d ? isRunFinished(d.run.data.status) : false;
-  // Schritte aus dem Transkript: der Runner sichert es nach Werkzeug-Ergebnissen, also auch während des Laufs (alle 2 s nachladen)
-  useEffect(() => {
-    if (!chatID) return;
-    let live = true;
-    const load = () => client.chatLoad(chatID).then((c) => { if (live) setEvents(c.events as StoredChatEvent[]); }).catch(() => undefined);
-    void load();
-    const timer = finished ? undefined : setInterval(load, 2000);
-    return () => { live = false; if (timer) clearInterval(timer); };
-  }, [client, chatID, finished]);
+  const events = useRunEvents(client, chatID, finished);
 
   // Tasten der Lauf-Seite (12.12.2026, sichtbar in der Leiste unter den Knöpfen): R noch einmal, ⇧⌫ anhalten,
   // F schreibt die Nachfrage, Esc führt dorthin zurück, wo der Lauf herkommt. A/D an der Freigabe macht BasedApproval.
@@ -119,8 +108,6 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const here = ui.active.includes(runID);
   const waiting = r.kind === "main" && r.status === "running" && d.task?.data.state === "delegated";
   const approvals = ui.approvals.filter((a) => a.runID === runID);
-  const canRemember = (a: typeof approvals[number]) =>
-    r.approval?.callID === a.callID && canAlwaysAllow(d.run, a.name, snap.main.permissions.rules);
   const openChat = (id: string) => act(async () => { await chatController(client).open(id); openChatPanel(); });
   const continueInChat = () => act(async () => {
     if (!d.task) return;
@@ -224,25 +211,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
-                <ApprovalDetails input={a.input} />
-                {r.kind === "request"
-                  ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: runID })} />
-                  : <BasedApproval testID="run-approval" denyLabel="No"
-                    always={canRemember(a)}
-                    text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
-                    onAnswer={async (choice) => {
-                      if (choice === "always") {
-                        const rules = snap.main.permissions.rules;
-                        if (!canRemember(a)) throw new Error("Only a one-time approval is available.");
-                        try {
-                          await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
-                        } catch (e) {
-                          setError(e instanceof Error ? e.message : String(e));
-                          throw e;
-                        }
-                      }
-                      await rt.agents.approve(runID, a.callID, choice !== "deny");
-                    }} />}
+                <RunApproval client={client} snap={snap} run={d.run} title={d.title} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
               </section>
             ))}
             <section className="panel-box" aria-label="Who works here">

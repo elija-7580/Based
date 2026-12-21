@@ -35,7 +35,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
       ? { mid: { label: "Companies", route: { name: "customers", view: "companies" } }, place: "Company" }
       : { mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" }) };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
-    case "team": return route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
+    case "team": return route.plan ? { area: name("team"), root: { name: "team" }, place: "Plans" } : route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
     case "project": return { area: "Projects", root: { name: "team", tab: "projects" }, place: "Overview" };
     // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.
@@ -52,6 +52,9 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     default: return undefined;
   }
 }
+
+/** Bereiche ohne eigenen Titel im Inhalt: der Ort im Pfad ist ihre Überschrift (Agents, 21.12.2026). */
+const titled = (route: Route) => route.name === "team" && route.tab !== "projects";
 
 export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
@@ -108,9 +111,10 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
     content?.scrollTo({ top: 0 });
     panel?.scrollTo({ top: 0 });
   };
+  const here = <a href={"#" + routeToHash(route)} className="crumb-destination" onClick={e => go(e, route)}>{c.place ?? c.area}</a>;
   return (
     <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
-      current={<a href={"#" + routeToHash(route)} className="crumb-destination" onClick={e => go(e, route)}>{c.place ?? c.area}</a>}
+      current={titled(route) ? <h1 className="area-title">{here}</h1> : here}
       history={<HistoryButtons history={history} />} path={
         (c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
@@ -125,6 +129,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
         <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name}
           items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }, { id: "calls", label: "Calls" }]}
           onChange={v => onNavigate({ name: v === "meetings" || v === "calls" ? v : "calendar" })} /></span>}
+      <span className="area-actions" data-area-actions="" />
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
     </BasedPageHeader>
   );

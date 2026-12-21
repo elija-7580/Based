@@ -13,6 +13,7 @@
   --focus-ring: #7A7974;
   --selection-bg: #DCDCD6;
   --control-border: #8E8D88;
+  --control-edge: #CFCEC7;
   --ink: #1F1F1D;
   --ink-2: #37362F;
   --muted: #6B6A65;
@@ -109,6 +110,7 @@
   --focus-ring: #E9E9E6;
   --selection-bg: #454545;
   --control-border: #6E6E6A;
+  --control-edge: #4A4A47;
   --ink: #E9E9E6;
   --ink-2: #D0D0CB;
   --muted: #A3A29D;
@@ -214,6 +216,7 @@
   --margin-column: 120px;
   --radius-xs: 3px;
   --radius-sm: 6px;
+  --radius-control: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-xl: 18px;

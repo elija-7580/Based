@@ -7,6 +7,7 @@
 // r = Run now, p = Pause/Resume, a = Assign task, w = Watch (der laufende Lauf), 1–7 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
 // Knöpfen): eine Taste drückt den Knopf der Zeile, der so heißt – nichts geht nur per Tastatur oder nur per Maus.
 import { useContext, useEffect, type RefObject } from "react";
+import { areaAction } from "../shell/AreaActions.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 
@@ -35,8 +36,12 @@ export function nextRow(count: number, current: number, delta: 1 | -1): number {
 const ROWS = ".group:not([data-list-keys]) > .row, .team-rows > .based-row";
 
 /** Tasten des Bereichs, solange er sichtbar ist und niemand tippt oder ein Dialog/Menü offen ist. */
-export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: readonly string[]; onTab: (id: string) => void }) {
-  const { tabs, onTab } = o;
+export function useTeamKeys(root: RefObject<HTMLElement | null>, o: {
+  tabs: readonly string[]; onTab: (id: string) => void;
+  /** Der Reiter „Agents“ hat eine eigene Aufgabenliste mit Vorschau: ihre Tasten kommen vor denen der Zeilen (true = erledigt). */
+  own?: RefObject<((e: KeyboardEvent) => boolean) | undefined>;
+}) {
+  const { tabs, onTab, own } = o;
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const active = useContext(ActivePane);
   useEffect(() => {
@@ -44,13 +49,17 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
     let chordAt = 0; // „g“ und „s“ beginnen eine Tastenfolge der Hülle (g h, s s …): die Taste danach gehört ihr
     const onKey = (e: KeyboardEvent) => {
       const el = root.current;
-      if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const doc = el.ownerDocument;
       // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Prüfung wie die Hülle)
       if (ownsPlainKeys(e.target)) return;
       const now = Date.now();
       if (e.key === "g" || e.key === "s") { chordAt = now; return; }
       if (now - chordAt < 1000) { chordAt = 0; return; }
+      if (own?.current && !/^[n1-9]$/.test(e.key)) {
+        if (own.current(e)) e.preventDefault();
+        return;
+      }
       const rows = [...el.querySelectorAll<HTMLElement>(ROWS)];
       const row = (doc.activeElement as HTMLElement | null)?.closest<HTMLElement>(ROWS) ?? undefined;
       const down = e.key === "j", up = e.key === "k";
@@ -65,8 +74,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
         return;
       }
       if (e.key === "n") {
-        // nur der Kopf des Bereichs („New agent“, „New plan“ …), nie die Knöpfe im Kopf eines Plans (Start, Cancel)
-        const create = el.querySelector<HTMLButtonElement>(":scope > .column > header button:not(:disabled)");
+        // nur die Kopfzeile des Bereichs („Assign task“, „New plan“ …), nie die Knöpfe im Kopf eines Plans (Start, Cancel)
+        const create = areaAction(el, true);
         if (create) { e.preventDefault(); create.click(); }
         return;
       }
@@ -92,5 +101,5 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [root, tabs, onTab, active]);
+  }, [root, tabs, onTab, active, own]);
 }

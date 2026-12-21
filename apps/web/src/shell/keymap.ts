@@ -243,7 +243,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "squad.approve", label: "Allow focused squad request", keys: "A", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
   { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
-  { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.new", label: "Assign a task, or new squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.agent", label: "Previous or next agent", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },

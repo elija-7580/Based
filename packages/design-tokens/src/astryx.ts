@@ -232,18 +232,22 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
   }
 
   const pill = r("pill");
+  const control = r("control");
+  // Feine Kante (Elijá 21.12.2026, Stil 1): weiße Fläche mit dünnem Rand statt grauer Pille. Als Schatten, damit die Maße bleiben.
+  const edge = `inset 0 0 0 1px ${ld("control-edge")}`;
   const group = r("xl");
   return {
     name: ASTRYX_THEME_NAMES[density],
     tokens,
     motion: { fast: parseFloat(plain(motion, "duration-fast")), medium: parseFloat(plain(motion, "duration")), ratio: 0.75, easing: plain(motion, "ease-out") },
     components: {
-      // Buttons sind Pillen; primär = Tinte (kommt über --color-accent), zerstörend = danger als Text auf ruhiger Fläche
+      // Buttons: Radius 8; primär = Tinte (kommt über --color-accent), sekundär und zerstörend = Fläche mit feiner Kante
       button: {
-        base: { borderRadius: pill, fontWeight: String(meta.fontWeight) },
-        "variant:destructive": { backgroundColor: "var(--color-background-muted)", color: "var(--color-text-error)" },
+        base: { borderRadius: control, fontWeight: String(meta.fontWeight) },
+        "variant:secondary": { backgroundColor: "var(--color-background-surface)", boxShadow: edge },
+        "variant:destructive": { backgroundColor: "var(--color-background-surface)", boxShadow: edge, color: "var(--color-text-error)" },
       },
-      "icon-button": { base: { borderRadius: pill } },
+      "icon-button": { base: { borderRadius: control } },
       badge: { base: { borderRadius: pill } },
       // Gruppen sind Flächen (Radius 18), ohne Rand
       card: { base: { borderRadius: group, padding: space(4) } },
@@ -252,9 +256,9 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
       "alert-dialog": { base: { borderRadius: group } },
       "dropdown-menu": { base: { borderRadius: group } },
       popover: { base: { borderRadius: group } },
-      "segmented-control": { base: { borderRadius: pill, padding: space(1) } },
+      "segmented-control": { base: { borderRadius: control, padding: space(1), backgroundColor: "var(--color-background-surface)", boxShadow: edge } },
       "segmented-control-item": {
-        base: { borderRadius: pill },
+        base: { borderRadius: r("sm") },
         "size:sm": { height: `${sm - px(space(2))}px` },
         "size:md": { height: `${md - px(space(2))}px` },
         "size:lg": { height: `${lg - px(space(2))}px` },

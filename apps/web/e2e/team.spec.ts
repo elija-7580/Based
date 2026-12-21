@@ -53,7 +53,6 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#home");
     await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Agents", exact: true }).click();
     await expect(page.getByTestId("team-screen")).toBeVisible();
-    await expect(page.getByTestId("team-count")).toHaveText("1 agent · 0 squads");
     await expect(page.getByTestId("team-agents").getByRole("listitem")).toHaveCount(1);
     await expect(page.getByTestId("team-no-model")).toBeVisible();
     await expect(page.getByTestId("team-assignment")).toBeVisible();
@@ -82,11 +81,12 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
 
     // Ändern: Name kürzen
-    await agents.getByRole("button", { name: /^Edit Writer/ }).click();
+    await agents.getByRole("button", { name: /^Writer/ }).click();
+    await page.getByRole("button", { name: /^Edit Writer/ }).click();
     await page.getByRole("dialog").getByLabel("Name").fill("Writer");
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     await expect(agents.getByRole("listitem", { name: "Writer", exact: true })).toBeVisible();
-    await expect(page.getByTestId("team-count")).toHaveText("3 agents · 0 squads");
+    await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents3");
     await shots(page, "agents", theme, browserName);
 
     // Squad: Leitung Researcher, Mitglied Writer
@@ -103,7 +103,7 @@ for (const theme of ["light", "dark"] as const) {
     if (theme === "light") await shots(page, "squad-dialog", theme, browserName);
     await squadDialog.getByRole("button", { name: "Create squad" }).click();
     await expect(page.getByTestId("team-squads").getByRole("listitem", { name: "Launch" })).toContainText("Lead: Researcher · Writer");
-    await expect(page.getByTestId("team-count")).toHaveText("3 agents · 1 squad");
+    await expect(page.getByTestId("team-tab-squads")).toHaveText("Squads1");
 
     // Aufgabe an den Squad: die Leitung gibt an Writer weiter, beide Läufe werden fertig
     await hook(page, "useSquadScript", [{ tool: "delegate_task", input: { agent: "Writer", task: "Draft the launch post from the notes." } }, { text: "Writer drafts the post." }], [{ text: "Draft is on the page." }]);
@@ -143,16 +143,17 @@ for (const theme of ["light", "dark"] as const) {
     // Agent entfernen: fällt aus dem Squad, seine Aufgaben bleiben
     await agents.or(page.getByTestId("team-squads")).first().waitFor();
     await page.getByTestId("team-tab-agents").click();
-    await agents.getByRole("button", { name: "Edit Writer" }).click();
+    await agents.getByRole("button", { name: /^Writer/ }).click();
+    await page.getByRole("button", { name: "Edit Writer" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove agent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove agent" }).click();
     await expect(agents.getByRole("listitem")).toHaveCount(2);
-    await expect(page.getByTestId("team-work").getByRole("listitem", { name: "Draft the launch post from the notes." })).toContainText("Removed agent");
+    await expect(page.getByTestId("team-work").getByRole("option", { name: "Draft the launch post from the notes." })).toContainText("Removed agent");
 
     // Neuladen: alles ist noch da (WebKit behält den Workspace nur in einem dauerhaften Profil, siehe home.spec.ts)
     if (browserName !== "webkit") {
       await page.reload();
-      await expect(page.getByTestId("team-count")).toHaveText("2 agents · 1 squad", { timeout: 10_000 });
+      await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents2", { timeout: 10_000 });
     }
   });
 }
@@ -224,10 +225,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 100);
     await tab(page, "Agents").click();
-    await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Main agent" }).click();
+    await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
+    await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
     await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
-    await page.getByTestId("team-assignment").getByRole("button", { name: "Assign task" }).click();
-    await expect(page.getByTestId("team-work").getByRole("listitem").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
+    await page.getByTestId("team-assignment").getByRole("button", { name: /^Assign task/ }).click();
+    await expect(page.getByTestId("team-work").getByRole("option").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await tab(page, "Analytics").click();
     await expect(page.getByTestId("team-analytics-empty")).toHaveCount(0);
     await expect(stats.locator(".team-tile").first()).toContainText("1");
@@ -275,33 +277,31 @@ for (const theme of ["light", "dark"] as const) {
     const main = agents.getByRole("listitem", { name: "Main agent" });
     await expect(main).toHaveAttribute("data-presence", "idle");
     await expect(page.getByTestId("team-working")).toHaveCount(0);
-    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
+    await main.getByRole("button").click();
+    const bar = page.getByTestId("team-agent-bar");
+    await expect(bar.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
 
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
-    await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
+    await bar.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
     await page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
-    await page.getByTestId("team-assignment").getByRole("button", { name: "Assign task" }).click();
+    await page.getByTestId("team-assignment").getByRole("button", { name: /^Assign task/ }).click();
     await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
     await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
     await expect(page.getByTestId("team-working")).toHaveText("1 working");
-    const overview = page.getByTestId("agent-overview");
-    await expect(overview.getByRole("region", { name: "Working", exact: true }).getByRole("link")).toContainText("Find sources");
-    await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("No decisions pending");
+    await expect(page.getByTestId("team-work").getByRole("region", { name: "Working", exact: true }).getByRole("option")).toContainText("Find sources");
     await fits(page);
     await shots(page, "working", theme, browserName);
 
-    // W auf der Zeile öffnet den laufenden Lauf
-    await page.keyboard.press("j");
-    await expect(main).toBeFocused();
+    // W öffnet den laufenden Lauf des gewählten Agenten
     await page.keyboard.press("w");
     await expect(page).toHaveURL(/#agent-/);
     await page.goBack();
 
     // fertig: ruht wieder, der Lauf steht im Balken von heute
     await expect(main).toHaveAttribute("data-presence", "idle", { timeout: 40_000 });
-    await expect(main.getByRole("button", { name: /^Open what/ })).toHaveCount(0);
-    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 1 run");
-    await expect(main.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
+    await expect(bar.getByRole("button", { name: /^Open what/ })).toHaveCount(0);
+    await expect(bar.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 1 run");
+    await expect(bar.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
   });
 }
 

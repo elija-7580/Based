@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { agentRows, elapsed, squadMap, squadRows, teamCount, workingCount, workRows } from "./model.js";
+import { agentRows, elapsed, squadMap, squadRows, workingCount, workRows } from "./model.js";
 
 const run = (id: string, patch: Partial<RunData>): Rec<RunData> => ({ id, name: id, createdAt: 0, updatedAt: 0, data: { v: 1, kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: id, startedAt: 0, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0, ...patch } });
 const snap = (p: Partial<AgentSnapshot> = {}): AgentSnapshot => ({ tasks: [], runs: [], projects: [], schedules: [], main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } }, spentEUR: 0, ...p });
@@ -52,8 +52,6 @@ describe("Team: Listen", () => {
   });
 
   it("Kopf und ältere Stände ohne agents/squads", () => {
-    expect(teamCount(s)).toBe("3 agents · 1 squad");
-    expect(teamCount(snap())).toBe("1 agent · 0 squads");
     expect(agentRows(snap())).toHaveLength(1);
     expect(squadRows(snap())).toEqual([]);
   });

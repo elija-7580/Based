@@ -143,7 +143,7 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
 test("A phone keeps the squad lead readable and the run accessible without hover", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#team");
-  const name = page.getByTestId("team-agents").locator(".based-row-title").first();
+  const name = page.getByTestId("team-agents").locator(".based-choice-title").first();
   await expect(name).toHaveText("Main agent");
   expect(await name.evaluate(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   await page.goto("/#team-squads");

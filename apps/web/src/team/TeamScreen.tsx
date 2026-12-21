@@ -6,17 +6,17 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { TaskAssignment } from "./TaskAssignment.js";
-import { ModelState } from "../components/ModelState.js";
 import { WriteTargets } from "./WriteTargets.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
+import { AreaActions, PrimaryAction } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedTextArea, BasedIconButton, BasedListRow } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -27,12 +27,12 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
-import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
+import { agentRows, PRESENCE_LABEL, squadRows, workRows, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
-import { AgentOverview } from "./AgentOverview.js";
+import { AgentsView } from "./AgentsView.js";
 import { RunsBoard } from "./RunsBoard.js";
 import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
@@ -84,16 +84,18 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     find();
     return () => cancelAnimationFrame(frame);
   }, [target, tab, snap]);
-  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
+  const agentKeys = useRef<((e: KeyboardEvent) => boolean) | undefined>(undefined);
+  useTeamKeys(root, { own: agentKeys, tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
   const [memoryOf, setMemoryOf] = useState<string>();
-  const [recipient, setRecipient] = useState<Assignee | "auto">();
-  const composing = tab === "agents" || tab === "squads";
+  // Als Objekt: derselbe Empfänger zweimal hintereinander öffnet das Formular wieder
+  const [recipient, setRecipient] = useState<{ to: Assignee | "auto" }>();
+  const readOnly = state.status.state === "readonly";
   const editingSquad = tab === "squads" && editing?.kind === "squad";
   const assign = useCallback((to: Assignee | "auto") => {
     setTarget(undefined);
-    setRecipient(to);
+    setRecipient({ to });
   }, []);
   // ⌘K, Tastatur und Zeilenaktionen fokussieren dasselbe Feld.
   useEffect(() => {
@@ -107,7 +109,6 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
-  const working = workingCount(agents);
   // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
@@ -134,26 +135,26 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
-    <div className="content" data-testid="team-screen" ref={root}>
+    <div className="content" data-testid="team-screen" data-fill={tab === "agents" ? "" : undefined} ref={root}>
       <TeamSidebar snap={snap} now={now} current={tab} onTab={setTab} />
       <div className="column">
-        <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading">{tab === "squads" ? "Squads" : "Agents"}</h1>
-            <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}{working ? <span className="team-working" data-testid="team-working"><PresenceDot presence="working" />{working} working</span> : null}</p>
-          </div>
-          {tab === "agents" ? <BasedButton label="New agent" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
+        {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
+        <AreaActions>
+          {tab === "agents" ? <>
+            <BasedButton label="New agent" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} />
+            {readOnly ? null : <PrimaryAction><BasedButton label="Assign task" variant="primary" keys="N" onClick={() => assign("auto")} disabled={!snap} /></PrimaryAction>}
+          </> : null}
           {tab === "squads" && !editingSquad ? <BasedButton label="New squad" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
           {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
           {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
           {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
-        </header>
+        </AreaActions>
         {editingSquad && snap ? <SquadEditor key={editing.id ?? "new"} client={client} snap={snap} id={editing.id}
           onClose={() => setEditing(undefined)} onCreated={id => assign({ squadID: id })} /> : null}
-        {composing && snap ? <div hidden={editingSquad}>
+        {tab === "squads" && snap ? <div hidden={editingSquad}>
           <TaskAssignment client={client} snap={snap} requested={recipient} onAssigned={() => setRecipient(undefined)}
-            ready={ui.ready} readOnly={state.status.state === "readonly"} onNavigate={onNavigate} />
-        </div> : !composing ? <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} /> : null}
+            ready={ui.ready} readOnly={readOnly} onNavigate={onNavigate} />
+        </div> : null}
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
             <span className="dot error-dot" aria-hidden="true" />
@@ -163,38 +164,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : null}
 
         {tab === "agents" ? (
-          <>
-          {snap ? <AgentOverview snap={snap} now={now} onNavigate={onNavigate} runner={rt.runner} readOnly={state.status.state === "readonly"} />
-            : loadError ?? <p className="t-desc" role="status">Loading agents…</p>}
-          <ul className="team-rows" aria-label="Agents" data-testid="team-agents">
-            {/* Dichtes Zeilenmuster (BasedListRow, 14.12.2026): eine Zeile je Agent, Aktionen stehen rechts. */}
-            {agents.map((a) => {
-              const last = a.last ? <span className="agent-last">
-                  <BasedButton label="Last run" variant="ghost" ariaLabel={`Last run of ${a.name}`} onClick={() => onNavigate({ name: "agent", id: a.last!.runID })} />
-                  <span className="t-desc" title={[a.detail, a.model, a.last.summary].filter(Boolean).join(" · ")}>{a.last.summary}</span>
-                </span> : null;
-              const showLast = a.presence === "idle" && !!last;
-              return (
-              <BasedListRow key={a.id} as="li" ariaLabel={a.name} title={a.name} {...(target === a.id ? { tabIndex: -1 } : {})}
-                data={{ last: a.last ? "" : undefined, presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
-                icon={<span className="team-avatar"><Icon name="agent" size={16} /><PresenceDot presence={a.presence} /></span>}
-                description={<>
-                  {!showLast && <span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
-                  {last}
-                </>}
-                extra={<><Spark a={a} />{open(a.open)}</>} actionsShown="always" actions={<>
-                  {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
-                  {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}
-                  <BasedIconButton label={`What ${a.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => { setMemoryOf(a.id); setTab("memory"); }} />
-                  <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${a.name}`} onClick={() => assign({ agentID: a.id })} />
-                  {a.main
-                    ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
-                    : <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${a.name}`} onClick={() => setEditing({ kind: "agent", id: a.id })} />}
-                </>} />
-              );
-            })}
-          </ul>
-          </>
+          snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
+            keys={agentKeys} onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
+            : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
@@ -229,7 +201,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         )}
         {tab === "squads" && !editingSquad && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {editingSquad || !work.length || !(composing || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
+        {editingSquad || !work.length || !(tab === "squads" || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
             <ul className="team-rows" data-testid="team-work">
               {work.map((w) => (
@@ -250,7 +222,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           : tab === "routines"
           // Codex-Review F12: Routinen-Zeilen haben Run now und Pause/Resume, kein Assign task
           ? <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "R", label: "run now" }, { keys: "P", label: "pause or resume" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />
-          : <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && agents.some(a => a.now || a.last) ? [{ keys: "W", label: "watch or last run" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
+          : tab === "agents"
+          ? <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open run" }, { keys: "N", label: "assign task" }, { keys: TAB_KEYS, label: "switch tab" }]} />
+          : <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
@@ -263,25 +237,6 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 const DOT: Record<Presence, string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" };
 function PresenceDot({ presence }: { presence: Presence }) {
   return <span className={DOT[presence]} data-presence-dot={presence} aria-hidden="true" />;
-}
-
-/** Sieben Tage als Balken: Höhe = Läufe des Tages (am eigenen Höchstwert gemessen), oben der fehlgeschlagene Anteil. */
-function Spark({ a }: { a: AgentRow }) {
-  return (
-    <span className="team-spark" role="img" aria-label={a.sparkLabel} title={a.sparkLabel} data-testid="team-spark">
-      {a.spark.map((d) => {
-        const total = d.done + d.failed + d.other;
-        return (
-          <span key={d.startMs} className="team-spark-day">
-            <span className="team-spark-bar" style={{ height: `${Math.round((total / a.sparkPeak) * 100)}%` }} data-empty={total ? undefined : ""}>
-              {d.failed ? <span className="team-spark-failed" style={{ flexGrow: d.failed }} /> : null}
-              {total - d.failed ? <span className="team-spark-ok" style={{ flexGrow: total - d.failed }} /> : null}
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
 }
 
 function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {

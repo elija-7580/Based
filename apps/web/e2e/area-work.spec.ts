@@ -111,10 +111,13 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
     return { task, run: run.id };
   });
   const row = page.getByTestId("team-agents").getByRole("listitem", { name: "Main agent" });
-  await expect(row).toContainText("claude/auto · Antwort vorbereitet.");
   await expect(row).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press("j");
-  await expect(row).toBeFocused();
+  await page.keyboard.press("l");
+  await expect(row.getByRole("button")).toHaveAttribute("aria-current", "true");
+  const preview = page.getByTestId("agents-preview");
+  await page.getByTestId("team-work").getByRole("option", { name: "Angebot" }).click();
+  await expect(preview).toContainText("claude/auto");
+  await expect(preview.getByTestId("agents-result")).toHaveText("Antwort vorbereitet.");
   await page.keyboard.press("w");
   await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
   const detail = page.getByTestId("agent-detail");
@@ -276,7 +279,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await expect(page).toHaveURL(new RegExp(ids.destination));
 });
 
-test("Aktualisierung der Agentenzeile erhält den Fokus auf dem letzten Ergebnis", async ({ page }) => {
+test("Aktualisierung des gewählten Agenten erhält den Fokus auf dem letzten Ergebnis", async ({ page }) => {
   await open(page, "team");
   const row = page.getByTestId("team-agents").getByRole("listitem", { name: "Main agent" });
   await expect(row).toBeVisible();
@@ -288,7 +291,8 @@ test("Aktualisierung der Agentenzeile erhält den Fokus auf dem letzten Ergebnis
     } });
   }, active);
   await add(false);
-  const last = row.getByRole("button", { name: "Last run of Main agent" });
+  await row.getByRole("button").click();
+  const last = page.getByTestId("team-agent-bar").getByRole("button", { name: /^Last run of Main agent/ });
   await last.focus();
   await add(true);
   await expect(row).toHaveAttribute("data-presence", "working");

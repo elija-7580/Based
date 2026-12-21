@@ -79,6 +79,32 @@
 }
 @media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }
 
+/* Arbeitsfläche in Spalten (workspace.tsx, 21.12.2026): Auswahlzeile links, Gruppenkopf über den Einträgen. */
+.based-choice { list-style: none; border-radius: var(--radius-md); scroll-margin: var(--space-2); }
+.based-choice-button {
+  display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
+}
+.based-choice-button:hover { background: var(--surface-raised); }
+.based-choice-button[aria-current] { background: var(--selected); }
+.based-choice-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc((var(--type-ui-size) * var(--type-ui-leading) - var(--space-2)) / 2); border-radius: var(--radius-pill); background: var(--line); }
+.based-choice[data-tone="active"] .based-choice-dot { background: var(--marker-strong); }
+.based-choice[data-tone="danger"] .based-choice-dot { background: var(--danger); }
+.based-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.based-choice-title, .based-choice-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-choice-title { font-size: var(--type-ui-size); line-height: var(--type-ui-leading); font-weight: var(--type-label-weight); }
+.based-choice[data-tone="danger"] .based-choice-detail { color: var(--danger); }
+.based-choice-count { flex: none; line-height: var(--type-ui-leading); }
+.based-group-head { margin: 0; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
+.based-group-head > button {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); padding: 0 var(--space-2); border: 0;
+  border-radius: var(--radius-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
+}
+.based-group-head > button:hover { background: var(--surface-raised); }
+.based-group-head[data-tone="danger"] > button { color: var(--danger); }
+.based-group-arrow { flex: none; color: var(--muted); }
+.based-group-head > button[aria-expanded="true"] .based-group-arrow { rotate: 90deg; }
+
 /* J1: Auf engen Flächen bleibt die ganze Zeile für den Namen. */
 .based-row-entry { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-width: 0; container-type: inline-size; }
 .based-row-entry > :first-child { flex: 1; min-width: 0; }
@@ -128,7 +154,7 @@
   min-height: var(--control-md); border-radius: var(--radius-md);
 }
 .based-quick-trigger {
-  max-width: 100%; cursor: pointer; padding-inline: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-pill);
+  max-width: 100%; cursor: pointer; padding-inline: var(--space-3); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); border-radius: var(--radius-control);
 }
 .based-quick-trigger[aria-expanded="true"] { background: var(--button); color: var(--button-ink); }
 .based-quick-trigger span, .based-quick-line [role="option"] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

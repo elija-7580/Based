@@ -6,6 +6,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { BasedNavRow } from "@based/ui/astryx";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { areaAction } from "../shell/AreaActions.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useContext, useMemo } from "react";
 import { Icon } from "../icons.js";
@@ -26,7 +27,7 @@ export function TeamSidebar({ snap, now, current, onTab }: { snap: AgentSnapshot
   const active = useContext(ActivePane) && !!snap;
   const create = () => {
     const panel = document.querySelector("main .panel[data-active], main .panel:not([data-pane])");
-    panel?.querySelector<HTMLButtonElement>('[data-testid="team-screen"] > .column > header button:not(:disabled)')?.click();
+    areaAction(panel)?.click();
   };
   useCreateIntent("agent", create, active && current === "agents");
   useCreateIntent("squad", create, active && current === "squads");

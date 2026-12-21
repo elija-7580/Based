@@ -165,12 +165,6 @@ export function workRows(snap: AgentSnapshot, limit = 12): WorkRow[] {
   });
 }
 
-/** „2 agents · 1 squad“ für den Kopf. */
-export function teamCount(snap: AgentSnapshot | undefined): string {
-  const a = (snap?.agents?.length ?? 0) + 1, s = snap?.squads?.length ?? 0;
-  return `${a} ${a === 1 ? "agent" : "agents"} · ${s} ${s === 1 ? "squad" : "squads"}`;
-}
-
 /** Ein Agent im Squad-Bild: was er tut, und wie oft die Leitung ihm in sieben Tagen etwas gegeben hat. */
 export interface SquadNode {
   id: string;

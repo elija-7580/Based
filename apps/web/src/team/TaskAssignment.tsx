@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import type { AgentSnapshot, Assignee, DelegateResult } from "@based/brain";
+import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type DelegateResult } from "@based/brain";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { AiSettingsSection } from "../chat/AiSettingsSection.js";
@@ -16,13 +16,17 @@ type TaskHit = { id: string; title: string; status?: string };
 type Props = {
   client: StoreClient;
   snap: AgentSnapshot;
-  requested: Assignee | "auto" | undefined;
-  onAssigned: () => void;
+  /** Ein neuer Wunsch (auch derselbe Empfänger noch einmal) wählt den Empfänger und holt den Fokus ins Feld. */
+  requested: { to: Assignee | "auto" } | undefined;
+  /** Zugewiesen: der neue Lauf (bei einem Duplikat nicht, dann bleibt das Formular mit dem Hinweis stehen). */
+  onAssigned: (runID: string, agentID: string) => void;
+  /** Gesetzt, wenn das Formular geöffnet wurde und wieder schließt (Agents → Vorschau): „Cancel“ und Esc. Der Text bleibt. */
+  onCancel?: () => void;
   ready: boolean;
   readOnly: boolean;
   onNavigate: (route: Route) => void;
 };
-export function TaskAssignment({ client, snap, requested, onAssigned, ready, readOnly, onNavigate }: Props) {
+export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate }: Props) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -51,7 +55,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, ready, rea
   };
   useEffect(() => {
     if (!requested) return;
-    setRecipient(requested === "auto" ? requested : recipientKey(requested));
+    setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
     const frame = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(frame);
@@ -94,7 +98,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, ready, rea
         return;
       }
       setRecipient("auto");
-      onAssigned();
+      onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
       if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
@@ -106,7 +110,9 @@ export function TaskAssignment({ client, snap, requested, onAssigned, ready, rea
   };
   return <section ref={root} className="team-assignment" data-testid="team-assignment" aria-label="Assign a task" tabIndex={-1}
     onKeyDown={e => {
-      if (e.defaultPrevented || e.nativeEvent.isComposing || settings || !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return;
+      if (e.defaultPrevented || e.nativeEvent.isComposing || settings) return;
+      if (onCancel && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); return; }
+      if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return;
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); root.current?.focus(); }
       if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -145,7 +151,10 @@ export function TaskAssignment({ client, snap, requested, onAssigned, ready, rea
     <div className="team-assignment-actions">
       {readOnly ? <span className="t-desc">Read-only workspace</span> :
         <BasedButton label="Open Tasks" icon={<Icon name="tasks" size={16} />} variant="ghost" onClick={() => onNavigate({ name: "tasks" })} />}
-      <BasedButton label="Assign task" variant="primary" onClick={() => void send()} busy={busy} disabled={readOnly || !target || (existing && !picked)} />
+      <span className="team-assignment-send">
+      {onCancel ? <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={onCancel} disabled={busy} /> : null}
+      <BasedButton label="Assign task" variant="primary" {...(onCancel ? { keys: "Enter" } : {})} onClick={() => void send()} busy={busy} disabled={readOnly || !target || (existing && !picked)} />
+      </span>
     </div>
     <ModelState context="assignment" ready={ready} testID="team-no-model" onSetup={() => setSettings(true)} />
     {saved && <div role="status" data-testid="team-assigned">

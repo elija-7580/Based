@@ -852,11 +852,11 @@ test("Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort 
 
 // Tastenkürzel sichtbar an der Hauptaktion (docs/design/elements.md „Button“, `keys`): die Kappe steht im Knopf,
 // der Name des Knopfs bleibt das Label, und die Taste tut dasselbe wie der Klick.
-test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog", async ({ page }) => {
+test("Hauptaktion zeigt ihr Tastenkürzel: „Assign task“ mit Kappe N, N öffnet dasselbe Formular", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const button = page.getByRole("button", { name: "New agent N", exact: true });
+  const button = page.getByRole("button", { name: "Assign task N", exact: true });
   await expect(button).toBeVisible();
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);
@@ -954,7 +954,9 @@ test("Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeil
   await task.press("Shift+Enter");
   await expect(form.getByTestId("team-assigned")).toHaveCount(0);
   await task.press("Enter");
-  await expect(form.getByTestId("team-assigned")).toContainText("Fasse die Woche zusammen");
+  // Zugewiesen: das Formular schließt, der neue Lauf ist gewählt und steht in der Vorschau
+  await expect(form).toBeHidden();
+  await expect(page.getByTestId("agents-preview")).toContainText("Fasse die Woche zusammen");
 });
 
 // 11.12.2026: Der Composer auf Home bekam seine Regeln erst mit dem Chat (chat.css lädt nach): schmales Feld mit Ziehgriff.
@@ -1109,7 +1111,7 @@ test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e h
   await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
 });
 
-test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu", async ({ page }) => {
+test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await page.keyboard.press("?");
@@ -1130,7 +1132,7 @@ test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }
   await fresh(page);
   await seedRuns(page);
   await page.evaluate(() => { location.hash = "#team"; });
-  const name = page.getByTestId("team-agents").locator(".based-row-title").first();
+  const name = page.getByTestId("team-agents").locator(".based-choice-title").first();
   await expect(name).toHaveText("Main agent");
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
@@ -1416,12 +1418,13 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await page.goto("/#team");
-  await page.getByRole("button", { name: "Assign a task to Main agent" }).click();
+  await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
+  await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
   const dialog = page.getByTestId("team-assignment");
   await expect(dialog.getByTestId("team-no-model")).toContainText("No model is set up yet");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Offene Aufgaben zusammenfassen");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog.getByTestId("team-assigned")).toBeVisible();
+  await expect(dialog).toBeHidden();
   await page.goto("/#tasks");
   const row = page.getByTestId("tasks-tracker").getByRole("row").filter({ hasText: "Offene Aufgaben" });
   await expect(row.getByTestId("task-agent-badge")).toContainText("Failed");

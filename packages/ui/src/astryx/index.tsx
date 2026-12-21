@@ -22,6 +22,7 @@ export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
+export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
 export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
