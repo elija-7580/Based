@@ -88,6 +88,7 @@ install_deps() {
 # Nächste Versionsnummer: eine über der installierten App (der Updater der App erkennt so den neueren Stand).
 next_version() {
   local cur; cur=$(app_version)
+  cur=${cur%%[+-]*}   # eigene Bauten heißen z. B. 0.1.466+login.2; gezählt wird nur 0.1.466
   case "$cur" in fehlt) echo 0.1.1 ;; *) echo "0.1.$(( ${cur##*.} + 1 ))" ;; esac
 }
 
@@ -111,6 +112,14 @@ build_web() {
     || { tail -n 30 "$CACHE/build-web.log" >&2; die "Build der Web-App fehlgeschlagen"; }
 }
 
+# Antwortet die Web-App, und liefert sie den gerade gebauten Stand (gleiches Einstiegsskript) statt eines alten?
+check_web() {
+  local entry served
+  entry=$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' "$1" | head -n1) || die "kein Einstiegsskript in $1"
+  served=$(curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "$WEB_URL") || die "Web-App unter $WEB_URL antwortet nicht"
+  case "$served" in *"$entry"*) ;; *) die "Web-App unter $WEB_URL liefert noch einen alten Stand" ;; esac
+}
+
 update_server() {
   local commit=$1 tmp inc rc=0
   need_host
@@ -129,8 +138,8 @@ update_server() {
   remote "rm -rf '$inc'" || true
   [ $rc = 0 ] || die "Server-Update fehlgeschlagen (Details oben, Protokoll $RDIR/update.log)"
   if [ -n "$WEB_URL" ]; then
-    curl -fsS --max-time 15 "$WEB_URL" | grep -q '<script' || die "Web-App unter $WEB_URL antwortet nicht"
-    say "Web-App antwortet ($WEB_URL)"
+    check_web "$SRC/apps/web/dist/index.html"
+    say "Web-App liefert den neuen Stand ($WEB_URL)"
   fi
 }
 

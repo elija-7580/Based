@@ -69,7 +69,8 @@ What happens:
   the new source next to the old one and builds. If the build fails, the old server keeps running. After the restart it
   checks `/health`, the MCP endpoint, Claude Code in the container and that every backed-up file still exists. If a check
   fails it switches back to the previous image and source by itself. Data is never restored automatically: the backup
-  folder is printed. The web app in `$BASED_UPDATE_DIR/web` is replaced afterwards (old copy in `web.old`).
+  folder is printed. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
+  The folder itself stays, so a web server container that mounts it serves the new version without a restart.
 - **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
   (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for
   `rollback-mac`, installs and starts the new one. If it does not start, the old one is put back.

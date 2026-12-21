@@ -174,23 +174,44 @@ prepare_web() {
   chmod -R a+rX "$DIR/web.new"
 }
 
+# Gleicht den Inhalt des Web-Ordners $2 an $1 an, ohne den Ordner selbst zu ersetzen: Hängt er per Bind-Mount in einem
+# Webserver (Caddy im Container), zeigte der nach einem `mv` weiter auf den alten Ordner und lieferte die alte App aus.
+# Reihenfolge: erst die neuen Dateien, dann index.html in einem Schritt, zuletzt weg, was es nicht mehr gibt.
+mirror_web() {
+  local from=$1 to=$2 entry
+  [ -f "$from/index.html" ] && [ -d "$to" ] || return 1
+  while IFS= read -r -d '' entry; do
+    cp -Rp "$entry" "$to/" || return 1
+  done < <(find "$from" -mindepth 1 -maxdepth 1 ! -name index.html -print0)
+  cp -p "$from/index.html" "$to/.index.html.new" && mv -f "$to/.index.html.new" "$to/index.html" || return 1
+  while IFS= read -r -d '' entry; do
+    [ -e "$from/${entry#"$to"/}" ] || rm -rf -- "$entry" || return 1
+  done < <(find "$to" -mindepth 1 -depth -print0)
+}
+
 install_web() {
   [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
-  local swap
-  swap=$(mktemp -d "$DIR/.web-swap.XXXXXXXXXX") || return 1
-  if [ -d "$DIR/web.old" ]; then mv "$DIR/web.old" "$swap/prior" || return 1; fi
-  if ! mv "$DIR/web" "$DIR/web.old" || ! mv "$DIR/web.new" "$DIR/web"; then
-    if [ ! -d "$DIR/web" ]; then
-      mv "$DIR/web.old" "$DIR/web" || log "Web-App in $DIR/web.old von Hand zurücklegen"
-    fi
-    if [ -d "$swap/prior" ] && [ ! -e "$DIR/web.old" ]; then
-      mv "$swap/prior" "$DIR/web.old" || log "vorige Web-App in $swap/prior prüfen"
-    fi
-    rmdir "$swap" 2>/dev/null || log "Rückweg in $swap prüfen"
+  # Erst die laufende Web-App vollständig sichern, dann den bisherigen Rückweg ersetzen.
+  rm -rf "$DIR/web.keep" && cp -Rp "$DIR/web" "$DIR/web.keep" || return 1
+  rm -rf "$DIR/web.old" && mv "$DIR/web.keep" "$DIR/web.old" || return 1
+  if ! mirror_web "$DIR/web.new" "$DIR/web"; then
+    mirror_web "$DIR/web.old" "$DIR/web" || log "Web-App aus $DIR/web.old von Hand zurücklegen"
     return 1
   fi
-  rm -rf -- "$swap" || log "alten Web-Stand in $swap prüfen"
+  chmod a+rx "$DIR/web" || return 1
+  rm -rf "$DIR/web.new"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
+}
+
+# Tauscht die laufende Web-App mit der vorherigen (web.old), damit der nächste „rollback“ wieder vorwärts geht.
+swap_web() {
+  [ -d "$DIR/web.old" ] || return 0
+  rm -rf "$DIR/web.keep" && cp -Rp "$DIR/web" "$DIR/web.keep" || return 1
+  if ! mirror_web "$DIR/web.old" "$DIR/web"; then
+    mirror_web "$DIR/web.keep" "$DIR/web" || log "Web-App aus $DIR/web.keep von Hand zurücklegen"
+    return 1
+  fi
+  rm -rf "$DIR/web.old" && mv "$DIR/web.keep" "$DIR/web.old"
 }
 
 write_state() {
@@ -307,7 +328,7 @@ cmd_rollback() {
     docker rmi "$repo:prev" >/dev/null 2>&1 || true
     log "kein vorwärts-Image mehr (Platz), nächster Wechsel baut aus der Quelle"
   fi
-  if [ -d "$DIR/web.old" ]; then mv "$DIR/web" "$DIR/web.tmp" && mv "$DIR/web.old" "$DIR/web" && mv "$DIR/web.tmp" "$DIR/web.old"; fi
+  swap_web || log "Web-App nicht zurückgesetzt, der Server schon – $DIR/web prüfen"
   write_state "$cur"
   log "Daten bleiben, wie sie sind. Letzte Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
 }
