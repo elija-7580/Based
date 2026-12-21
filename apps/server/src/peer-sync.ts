@@ -20,20 +20,28 @@ const MAX_PAYLOAD = 32 * 1024 * 1024;
 const path = z.string().refine(isAbsolute);
 const name = z.string().regex(/^[a-z0-9_-]{1,48}$/).refine(n => n !== "asset" && !(n in Object.prototype));
 const base = {
-  ownerOnly: z.literal(true), space: z.string().regex(/^[a-f0-9]{32}$/), device: name, peer: name, primary: name.optional(), keyFile: path,
+  ownerOnly: z.literal(true), space: z.string().regex(/^[a-f0-9]{32}$/), device: name, peer: name.optional(), devices: z.array(name).min(3).max(8).optional(), primary: name.optional(), keyFile: path,
   intervalMs: z.number().int().min(1_000).max(3_600_000).default(5_000),
 };
-const network = { host: z.string().refine(h => !!isIP(h)), port: z.number().int().min(1).max(65535), cert: path, privateKey: path, peerCert: path };
+const host = z.string().refine(h => !!isIP(h));
+const network = { port: z.number().int().min(1).max(65535), cert: path, privateKey: path, discover: z.boolean().optional() };
 const schema = z.discriminatedUnion("mode", [
-  z.strictObject({ ...base, ...network, mode: z.literal("listen"), dir: path, initialize: z.boolean().default(false) }),
-  z.strictObject({ ...base, ...network, mode: z.literal("connect") }),
+  z.strictObject({ ...base, ...network, mode: z.literal("listen"), host, peerCert: path.optional(), peerCerts: z.record(name, path).optional(), dir: path, initialize: z.boolean().default(false) }),
+  z.strictObject({ ...base, ...network, mode: z.literal("connect"), host: host.optional(), peerCert: path }),
   z.strictObject({ ...base, mode: z.literal("folder"), dir: path, initialize: z.boolean().default(false) }),
 ]);
 
 type PeerApp = Pick<App, "sync" | "assets" | "folderSync">;
 type Config = z.infer<typeof schema>;
 
-const primary = (cfg: Config) => cfg.primary ?? (cfg.device < cfg.peer ? cfg.device : cfg.peer);
+const roster = (cfg: Config) => [...(cfg.devices ?? [cfg.device, cfg.peer!])].sort();
+const primary = (cfg: Config) => cfg.primary ?? roster(cfg)[0]!;
+const pins = (cfg: Extract<Config, {mode: "listen"}>) => cfg.peerCerts ?? { [cfg.peer!]: cfg.peerCert! };
+
+function privateIPv4(ip: string) {
+  const [a, b] = ip.split(".").map(Number);
+  return isIP(ip) === 4 && (a === 127 || a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168));
+}
 
 function config(configFile: string, node: string, agentDeviceID?: string): Config {
   const parsed = schema.safeParse(JSON.parse(readFileSync(configFile, "utf8")));
@@ -42,7 +50,17 @@ function config(configFile: string, node: string, agentDeviceID?: string): Confi
   if (cfg.device === cfg.peer || node !== cfg.device || (agentDeviceID !== undefined && agentDeviceID !== cfg.device)) {
     throw new Error("Use distinct peer names and set BASED_NODE and BASED_AGENT_DEVICE_ID to device.");
   }
-  if (primary(cfg) !== cfg.device && primary(cfg) !== cfg.peer) throw new Error("Primary must belong to this pair.");
+  if (!!cfg.devices === !!cfg.peer) throw new Error("Specify either peer or devices.");
+  const devices = roster(cfg);
+  if (new Set(devices).size !== devices.length || !devices.includes(node)) throw new Error("Invalid owner roster.");
+  if ((cfg.devices && !cfg.primary) || !devices.includes(primary(cfg))) throw new Error("Choose one primary from the roster.");
+  if (cfg.mode === "listen") {
+    const others = devices.filter(d => d !== cfg.device);
+    if (cfg.devices ? cfg.peerCert || !cfg.peerCerts : cfg.peerCerts || !cfg.peerCert) throw new Error("Invalid peer certificates.");
+    if (Object.keys(pins(cfg)).sort().join(".") !== others.join(".")) throw new Error("Pin every remote device exactly once.");
+    if (cfg.discover && !privateIPv4(cfg.host)) throw new Error("Discovery needs a private IPv4 listener.");
+  }
+  if (cfg.mode === "connect" && !cfg.discover && !cfg.host) throw new Error("Specify host or enable discovery.");
   requirePrivateFile(cfg.keyFile);
   if (statSync(cfg.keyFile).size !== 32) throw new Error("Peer workspace key must be 32 bytes.");
   return cfg;
@@ -55,13 +73,13 @@ export function peerPinnedOnly(configFile: string, node: string, agentDeviceID?:
 }
 
 // Reuse the existing authenticated encryption implementation with a separate, required
-// workspace key. Bind every ciphertext to the pair, protocol and exact logical object name.
+// workspace key. Bind every ciphertext to the roster, protocol and exact logical object name.
 function sealed(target: FolderTarget, cfg: Config, protocol: number): FolderTarget {
   const vault = new MailVault(cfg.keyFile);
-  const ids = [cfg.device, cfg.peer].sort().join(".");
+  const ids = roster(cfg).join(".");
   const aad = (p: string) => `based.peer.v1/${cfg.space}/${protocol}/${ids}/${primary(cfg)}/${p}`;
   return {
-    list: dir => dir === "devices" ? Promise.resolve([cfg.device, cfg.peer]) : target.list(dir),
+    list: dir => dir === "devices" ? Promise.resolve(roster(cfg)) : target.list(dir),
     async write(p, data) {
       if (data.length > MAX_PAYLOAD) throw new Error("Peer payload exceeds 32 MiB");
       await target.write(p, vault.seal(aad(p), Buffer.from(data).toString("base64")));
@@ -77,7 +95,7 @@ function sealed(target: FolderTarget, cfg: Config, protocol: number): FolderTarg
 function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logger) {
   const { sync, assets } = app;
   const { store, persistence } = sync;
-  const key = `peer.v1.${cfg.space}.${cfg.device}.${cfg.peer}`;
+  const key = `peer.v1.${cfg.space}.${cfg.device}.${cfg.peer ?? roster(cfg).join(".")}`;
   let saved = persistence.meta(key);
   const state = saved === undefined ? undefined : JSON.parse(saved) as FolderSyncState;
   const runner = new FolderSync({
@@ -121,13 +139,16 @@ function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logge
     if ((current.pushedSeq ?? 0) < sync.oldestSeq || (current.pushedSeq ?? 0) > sync.seq) {
       throw new Error("Peer checkpoint outside retained local history");
     }
-    const remote = await target.list("devices/" + cfg.peer);
     const mine = await target.list("devices/" + cfg.device);
     if (current.nextSeq > 1 && !mine.includes(String(current.nextSeq - 1).padStart(12, "0") + ".jsonl")) {
       throw new Error("Incomplete local peer history");
     }
-    const last = current.seen[cfg.peer] ?? 0;
-    if (last && !remote.includes(String(last).padStart(12, "0") + ".jsonl")) throw new Error("Incomplete peer history");
+    for (const device of roster(cfg)) {
+      const last = current.seen[device] ?? 0;
+      if (last && !(await target.list("devices/" + device)).includes(String(last).padStart(12, "0") + ".jsonl")) {
+        throw new Error("Incomplete peer history");
+      }
+    }
     const result = await runner.round();
     if (result.waiting) log.warning("peer sync waiting for complete authenticated segments");
     if (result.pushed || result.received) log.info("peer sync", { pushed: result.pushed, received: result.received });
@@ -170,7 +191,8 @@ export async function startPeerSync(app: PeerApp, configFile: string, log: Logge
     const privateFiles = [cfg.keyFile, configFile, ...(cfg.mode === "listen" ? [cfg.privateKey] : [])];
     if (privateFiles.some(f => realpathSync(f).startsWith(dir))) throw new Error("Peer keys and configuration must stay outside the log.");
   }
-  const raw = cfg.mode === "connect" ? connectPeer(cfg, abort.signal) : encryptedLog(cfg.dir, [cfg.device, cfg.peer]);
+  const remote = cfg.mode === "connect" ? { ...cfg, host: cfg.host ?? "" } : undefined;
+  const raw = cfg.mode === "connect" ? connectPeer(remote!, abort.signal) : encryptedLog(cfg.dir, roster(cfg));
   const target = sealed(raw, cfg, app.sync.protocol);
   if (cfg.mode !== "connect") {
     if (cfg.initialize && (await readdir(cfg.dir)).length === 0) {
@@ -179,12 +201,34 @@ export async function startPeerSync(app: PeerApp, configFile: string, log: Logge
     await target.read("manifest");
   }
   const service = replication(app, cfg, target, log);
-  const server = cfg.mode === "listen" ? await listenPeer(cfg, raw, cfg.peer).catch(error => { service.stop(); throw error; }) : undefined;
+  const server = cfg.mode === "listen" ? await listenPeer(cfg, raw, pins(cfg)).catch(error => { service.stop(); throw error; }) : undefined;
+  let discovery: { resolve(): Promise<string>; stop(): void } | undefined;
+  try {
+    if (cfg.mode !== "folder" && cfg.discover) {
+      const { startPeerDiscovery } = await import("./peer-discovery.js");
+      discovery = await startPeerDiscovery({
+        mode: cfg.mode, space: cfg.space, keyFile: cfg.keyFile, port: cfg.port,
+        ...(cfg.host ? { host: cfg.host } : {}),
+      });
+    }
+  } catch (error) {
+    service.stop();
+    server?.stop();
+    throw error;
+  }
+  async function run() {
+    if (remote && discovery) {
+      const ip = await discovery.resolve();
+      if (!privateIPv4(ip) || abort.signal.aborted) throw new Error("Invalid discovery response.");
+      remote.host = ip;
+    }
+    return service.round();
+  }
   let active: ReturnType<typeof service.round> | undefined;
   async function round() {
     if (abort.signal.aborted) throw new Error("Peer sync stopped");
     if (active) return active;
-    active = service.round().finally(() => { active = undefined; });
+    active = run().finally(() => { active = undefined; });
     return active;
   }
   const tick = () => void round().catch(() => {
@@ -198,6 +242,7 @@ export async function startPeerSync(app: PeerApp, configFile: string, log: Logge
     async stop() {
       clearInterval(timer);
       abort.abort();
+      discovery?.stop();
       server?.stop();
       await active?.catch(() => undefined);
       service.stop();

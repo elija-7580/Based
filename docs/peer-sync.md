@@ -1,10 +1,12 @@
-# Encrypted peer sync for two owner devices
+# Encrypted peer sync for two to eight owner devices
 
-This opt-in mode replicates workspace records, stamped deletions and referenced attachments between **two trusted Based servers belonging to the same owner**. Each device runs its own server and retains its local database. Keep both normal app connections on loopback. The peer port exposes only an encrypted change log. No central Based account, discovery service or external relay is required.
+This opt-in mode replicates workspace records, stamped deletions and referenced attachments between **two to eight trusted Based servers belonging to the same owner**. Each device runs its own server and retains its local database. Keep normal app connections on loopback. The peer port exposes only an encrypted change log. No central Based account, discovery service or external relay is required.
 
-Use a test workspace first. Both peers get the entire workspace, including agent history and any secrets someone has pasted into a page. Treat both as owners with write access. Based's HTTP token, process environment, device settings, connector credential stores, mail caches, local replay files and private keys are outside this log. Local databases remain readable by their owner. Existing client/server connections, backups, sharing and external model calls have their own trust boundaries.
+Use a test workspace first. All peers get the entire workspace, including agent history and any secrets someone has pasted into a page. Treat all devices as owners with write access. Based's HTTP token, process environment, device settings, connector credential stores, mail caches, local replay files and private keys are outside this log. Local databases remain readable by their owner. Existing client/server connections, backups, sharing and external model calls have their own trust boundaries.
 
-## Direct setup
+Use the [peer setup helper](peer-setup.md) to write the configuration. The steps below also work by hand. For automatic lookup of an already paired listener on a private IPv4 network, see [LAN discovery](peer-discovery.md).
+
+## Direct setup for two devices
 
 Install the repository dependencies and use Node 22+ and OpenSSL. Back up your data. Use a fresh empty second database and the same Based version and record protocol on both devices. Each database must have a single Based server process. The commands below run from the repository root.
 
@@ -46,20 +48,46 @@ pnpm --filter @based/server start
 
 6. Confirm the `peer sync` counters in server logs. Test a page, an edit in the other direction and an attachment using a normal app connected to each local server. Set `initialize` to false on the Mac after initial setup. Stopping the server and unsetting `BASED_PEER_CONFIG` disables replication. Each device keeps the local state already received.
 
+## Groups of three to eight
+
+Use a single listener and a separate client certificate per connecting device. The listener may be a private server. All participating devices retain full copies and each writes its own stream. The listener only accepts writes to a stream from the pinned certificate registered for that device. All devices can contribute encrypted attachments. The listener and the primary can be different devices.
+
+Repeat the identity setup on each additional device using `join`. Securely transfer the same workspace key and space ID to each. Keep the individual private TLS keys local. Use the following changes to the two-device configuration.
+
+- Replace `peer` with the full `devices` array, including the local name. Choose one `primary` from that list. Both fields are mandatory on every group member. Names are unique, one to 48 lowercase letters, digits, underscores or hyphens. The name `asset` is reserved.
+- In `listen` mode replace the single `peerCert` with `peerCerts`. Map every remote device exactly once to its verified public certificate file. The listener's own name is excluded from this map.
+- In `connect` mode keep the single `peerCert`, pointing to the verified public certificate of the listener. Each connector has its own `device`, `cert` and `privateKey`. The optional `discover` flag allows a connector to omit `host` when the listener enables discovery too.
+
+For example, these listener fields configure three devices. The rest of the listener configuration stays as above.
+
+```json
+{
+  "device": "mac",
+  "devices": ["mac", "pc", "nas"],
+  "primary": "nas",
+  "peerCerts": {
+    "pc": "/Users/me/based-peer/pin-pc.pem",
+    "nas": "/Users/me/based-peer/pin-nas.pem"
+  }
+}
+```
+
+The sorted roster and primary are bound to every encrypted object. Array order is immaterial. Existing two-device configurations and logs retain their format. Changing membership, including growing an existing pair, requires a fresh log and space ID with a fresh key. First finish outstanding sync, stop all servers and back up the canonical workspace. Seed the new log from that copy. Only after confirming the new log should you join additional empty databases. No automatic conversion or key distribution occurs.
+
 ## Encrypted shared folder
 
-For asynchronous exchange via a file-sync provider, use `"mode": "folder"` on both devices. Remove `host`, `port`, `cert`, `privateKey` and `peerCert`. Set `dir` to a dedicated, empty, locally mirrored directory on both peers. This directory must support hard links and atomic rename. Only the first device initializes it. Wait for the encrypted `manifest` to arrive before starting the second. Use the same private transfer of `space` and `workspace.key` as above. Only the encrypted log belongs in the mirrored directory. Never use the ordinary `--folder-sync` on this workspace at the same time.
+For asynchronous exchange via a file-sync provider, use `"mode": "folder"` on all devices. Remove `host`, `port`, `cert`, `privateKey`, `peerCert`, `peerCerts` and `discover`. Keep the roster and primary unchanged. Set `dir` to a dedicated, empty, locally mirrored directory on all peers. This directory must support hard links and atomic rename. Only the first device initializes it. Wait for the encrypted `manifest` to arrive before starting the second. Use the same private transfer of `space` and `workspace.key` as above. Only the encrypted log belongs in the mirrored directory. Never use the ordinary `--folder-sync` on this workspace at the same time.
 
 ## Operation and limits
 
-- The primary alone handles unpinned server work. Jobs pinned to a device wait for it. Both configs must agree on the primary. The default is the lexicographically smaller device name. There is no automatic promotion if a peer goes offline. An explicit device name must match the configured server node and agent device.
-- The regular Based change log, merge policy and protected agent-run handling remain in use. The optional `peer.v1.*` cursor lives in local SQLite metadata. No change to workspace records or HTTP sync versions. Peers verify the encrypted manifest before every round and retry offline connections every five seconds by default (`intervalMs` from 1000 to 3600000). Key, pair, protocol and primary mismatches prevent exchange. Unreadable or unauthenticated segments wait for recovery.
-- The existing Based vault uses AES-256-GCM with a dedicated random workspace key. Authenticated data includes the workspace, protocol, device pair, primary and logical object path. Direct transfer additionally uses TLS 1.3 with both leaf certificates pinned. An offline folder host sees device labels, sequence numbers, asset hashes, sizes and timing. It can withhold objects. Keep backups. Symmetric owner keys provide no attribution between owners.
-- Each log entry or attachment is limited to 32 MiB. Records are emitted in batches targeting 4 MiB. Oversized data needs separate handling. The encrypted log is append-only apart from device cursors, so plan for disk growth. Neither automatic discovery nor NAT traversal is included. A connection needs a reachable IP.
-- If local tombstone collection has passed a peer checkpoint, a log is missing, or a database has rolled back, stop both servers. Reconcile local changes using backups and seed a fresh pair with a new space and fresh key. Do not delete individual encrypted segments. Before certificate expiry (365 days), replace both leaf pins after independent verification. To revoke an owner, stop exchange and create a new pair with a new workspace key. Already received data cannot be revoked.
+- The primary alone handles unpinned server work. Jobs pinned to a device wait for it. All configs must agree on the primary. Two-device configurations default to the lexicographically smaller device name. There is no automatic promotion if a peer goes offline. An explicit device name must match the configured server node and agent device.
+- The regular Based change log, merge policy and protected agent-run handling remain in use. The optional `peer.v1.*` cursor lives in local SQLite metadata. No change to workspace records or HTTP sync versions. Peers verify the encrypted manifest before every round and retry offline connections every five seconds by default (`intervalMs` from 1000 to 3600000). Key, roster, protocol and primary mismatches prevent exchange. Unreadable or unauthenticated segments wait for recovery.
+- The existing Based vault uses AES-256-GCM with a dedicated random workspace key. Authenticated data includes the workspace, protocol, device roster, primary and logical object path. Direct transfer additionally uses TLS 1.3 with both leaf certificates pinned. An offline folder host sees device labels, sequence numbers, asset hashes, sizes and timing. It can withhold objects. Keep backups. Symmetric owner keys provide no attribution between owners.
+- Each log entry or attachment is limited to 32 MiB. Records are emitted in batches targeting 4 MiB. Oversized data needs separate handling. The encrypted log is append-only apart from device cursors, so plan for disk growth. Direct sync needs a reachable IP. There is no automatic NAT traversal.
+- If local tombstone collection has passed a peer checkpoint, a log is missing, or a database has rolled back, stop all servers. Reconcile local changes using backups and seed a fresh log with a new space and fresh key. Do not delete individual encrypted segments. Before certificate expiry (365 days), replace the affected leaf pins after independent verification. To revoke an owner, stop exchange and create a new log with a new workspace key. Already received data cannot be revoked.
 
 ## Architecture choice
 
 [Any's architecture](https://docs.any.org/understanding/architecture.html) separates encrypted changes from transport. Its [any-sync](https://github.com/anyproto/any-sync) protocol models signed object trees with distinct account, access-control and change identities. Replacing Based's change log with those trees would require a separate canonical store and a migration for existing records and tombstones. This implementation reuses Based's SQLite change log, FolderSync and attachment validation, with an encrypted storage adapter and one optional mTLS endpoint. No Any code or external production network is used.
 
-Run `pnpm --filter @based/server exec vitest run test/peer-sync.test.ts test/folder-sync.test.ts` and `pnpm --filter @based/sync exec vitest run test/folder.test.ts test/folder-durable.test.ts`.
+Run `pnpm --filter @based/server exec vitest run test/peer-sync.test.ts test/peer-group.test.ts test/folder-sync.test.ts` and `pnpm --filter @based/sync exec vitest run test/folder.test.ts test/folder-durable.test.ts`.

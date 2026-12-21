@@ -54,3 +54,13 @@ pnpm --filter @based/server exec vitest run test/desktop-control.test.ts test/de
 ```
 
 These tests exercise the Based permission engine, revocation, concurrent requests, cancellation, and the helper programs with simulated accessibility trees. They do not operate a physical desktop. On each target OS, repeat the calculator check above, deny one prompt, switch to a different foreground app and confirm no other app receives input.
+
+### Linux integration test
+
+On a Linux host with Unix-domain sockets, run the optional test below to exercise the native Python helpers against a disposable GTK counter. On Debian, install `dbus-x11`, `xvfb`, `xauth`, `openbox`, `at-spi2-core`, `python3-gi`, `gir1.2-gtk-3.0` and `gir1.2-atspi-2.0`. Run this as an ordinary user.
+
+```sh
+BASED_DESKTOP_SESSION_TEST=1 pnpm --filter @based/server exec vitest run test/desktop-control-session.test.ts
+```
+
+The test creates a fresh home directory, private D-Bus session and authenticated Xvfb display with TCP disabled. The GTK test callback operates only on its own confirmation dialog. The test checks denial, inspection of a single approved label and one AT-SPI press recorded by the counter. If the host cannot create the private session, the test fails before attempting any desktop interaction. It does not connect to an existing desktop or exercise macOS.

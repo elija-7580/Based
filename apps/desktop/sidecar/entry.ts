@@ -28,7 +28,7 @@ function loadAgentSettings(db: string) {
   // Optional device features use this same owner-only file. Keep the binary
   // locator BASED_NODE separate from the logical device name.
   const localKeys = new Set([
-    "BASED_AGENT_DEVICE_ID", "BASED_PEER_CONFIG", "BASED_LOCAL_TOOL_AGENTS",
+    "BASED_AGENT_DEVICE_ID", "BASED_PEER_CONFIG", "BASED_STATIONS_FILE", "BASED_LOCAL_TOOL_AGENTS",
     "BASED_BROWSER_ORIGINS", "BASED_BROWSER_EXECUTABLE", "BASED_DESKTOP_APPS",
     "BASED_WASI_PYTHON", "BASED_PYTHON_DIR", "BASED_REPLAY_DIR",
   ]);
