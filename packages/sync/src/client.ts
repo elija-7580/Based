@@ -472,6 +472,9 @@ export class SyncClient {
       } else if (e instanceof SyncServerChangeError) {
         this.lastError = SERVER_CHANGE_PAUSED;
         this.opts.onStatus?.(SERVER_CHANGE_PAUSED);
+      } else if (e instanceof SyncHTTPError && e.status === 507) {
+        // Die Änderungen bleiben hier und gehen später raus.
+        this.opts.onStatus?.("Sync error: The server can't save changes. Check its free disk space.");
       } else this.opts.onStatus?.(e instanceof StoreReadOnlyError ? "Sync paused: Based can't save changes on this device" : `Sync error: ${this.lastError}`);
     }
   }

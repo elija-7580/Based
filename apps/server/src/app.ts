@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
+import { parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -188,7 +188,10 @@ export function createApp(opts: AppOptions): App {
   if (!opts.token) throw new Error("A token is required (BASED_TOKEN or --token)");
   const log = opts.log ?? createLogger();
   const db = typeof opts.db === "string" || opts.db === undefined ? openNodeDatabase(opts.db ?? ":memory:") : opts.db;
-  const sync = new SyncService(db, { ...opts, executesTasks: !!opts.agentEngine });
+  const sync = new SyncService(db, { ...opts, executesTasks: !!opts.agentEngine,
+    onReadOnly: (readOnly) => readOnly
+      ? log.error("workspace is read-only: saving failed", { error: sync.store.writeFailure?.message.slice(0, 200) })
+      : log.warning("workspace is writable again") });
   const pages = new Pages(sync.store);
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
@@ -304,13 +307,15 @@ export function createApp(opts: AppOptions): App {
       if (e instanceof BadRequest) return error(e.message, 400);
       // BSD-30: Client und Server sprechen nicht dasselbe Format (426 = App aktualisieren, 409 = Server noch alt)
       if (e instanceof ProtocolMismatch) return error(e.message, e.status);
+      // Nichts ist verloren: das Gerät behält seine Änderungen und schickt sie wieder.
+      if (e instanceof StoreReadOnlyError) return error("The server can't save changes right now. Check its free disk space.", 507);
       throw e;
     }
   };
   const sameProtocol = (req: { headers: Record<string, string | string[] | undefined> }) => sync.checkProtocol(req.headers[PROTOCOL_HEADER]);
 
   // MARK: öffentlich
-  const health = () => json({ ok: true, name: "based-server", impl: "ts", protocol: sync.protocol, time: new Date().toISOString() });
+  const health = () => json({ ok: true, name: "based-server", impl: "ts", protocol: sync.protocol, time: new Date().toISOString(), ...(sync.store.isReadOnly ? { readOnly: true } : {}) });
   router.add("GET", "/health", health, { access: "public" });
   router.add("GET", "/", health, { access: "public" });
 
@@ -322,6 +327,7 @@ export function createApp(opts: AppOptions): App {
   router.add("POST", "/sync/v2/push", ({ body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
+      if (!sync.writes.check()) throw new StoreReadOnlyError("push");
       const p = principalOf(caller);
       const { rejected, ...reply } = share.push(p, sync, decodePush(parseJSON(body)));
       if (rejected.length > 0) log.info("share: rejected records from a shared principal", { count: rejected.length });

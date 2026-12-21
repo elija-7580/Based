@@ -3,7 +3,7 @@
 import { buildOutline, sectionKey, type WireRecord } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
 import { WorkerYDocStore } from "./ydocStore.js";
@@ -55,6 +55,29 @@ function setup(dbFile = ":memory:") {
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
 describe("Store-Worker-Schnittstelle", () => {
+  it("volle Platte: Getipptes bleibt als ungespeichert stehen und wird danach in Reihenfolge gespeichert", async () => {
+    const { client, db, host, sent } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const block = page.store.children("b:" + homePageID!)[0]!;
+    const real = db.run.bind(db);
+    let full = true;
+    db.run = (sql, params) => { if (full) throw new Error("database or disk is full"); real(sql, params); };
+    page.store.setText(block, "eins");
+    await settle();
+    page.store.setText(block, "zwei");
+    await settle();
+    expect(client.getState().status.state).toBe("readonly");
+    expect(client.unsavedWrites).toBe(2);
+    expect(client.getState().notice?.message).toContain("disk is full");
+    full = false;
+    await vi.waitFor(() => expect(client.unsavedWrites).toBe(0), 4000);
+    expect((host as unknown as { store: { blocks: Map<string, { text?: unknown }> } }).store.blocks.get(block)?.text).toBe("zwei");
+    expect(client.getState().status.state).toBe("local");
+    expect(page.lastError).toBeUndefined();
+    expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
+  });
+
   it("Erststart: Willkommensseite, Struktur, Titel, Status, Gerätekennung", async () => {
     const { client, devices } = setup();
     const r = await client.init({});

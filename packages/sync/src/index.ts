@@ -6,6 +6,8 @@ export const SYNC_PROTOCOL_VERSION = 2;
 export const coreVersion = CORE_VERSION;
 
 export * from "./sql.js";
+export { recoverWrites } from "./writes.js";
+export type { WriteRecovery } from "./writes.js";
 export { CURRENT_SCHEMA_VERSION, MIGRATIONS, openBlockedMessage, PROPERTY_RECORDS_SCHEMA_VERSION, PersistenceError, enablePropertyRecords, hasPropertyRecords, migrate, schemaVersion } from "./migrations.js";
 export type { Migration } from "./migrations.js";
 export { LAZY_INDEXES, LOCAL_DERIVED, PARENT_SQL, SKELETON_SQL, SqlitePersistence, decodeStamp, deviceNodeID, encodeStamp, openWorkspace, resolveNode, revertPropertyRecords } from "./persistence.js";

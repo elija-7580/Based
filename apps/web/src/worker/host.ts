@@ -89,7 +89,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
@@ -293,15 +293,10 @@ export class StoreHost {
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
-        case "applyLocal": {
-          // Validate the entire edit before committing any of its records.
-          if (msg.expected?.some(before => !WorkspaceStore.sameContent(this.store.record(recordKey(before)), before))) {
-            const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
-            this.opts.post({ type: "notice", message });
-            throw new Error(message);
-          }
-          this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true); reply(true); break;
-        }
+        case "applyLocal":
+          if (this.held.length || !this.edit(msg)) this.held.push(msg);
+          else reply(true);
+          break;
         case "setSync":
           if (msg.decline && this.sync?.serverChange?.to !== msg.decline) { reply(false); break; }
           if (msg.sync && this.ws?.store.isReadOnly) throw new Error("Cannot change sync settings while storage is read-only.");
@@ -463,7 +458,16 @@ export class StoreHost {
       onStatus: () => this.postStatus(),
     });
     this.startHistory();
-    store.onWriteFailureChanged = () => this.postStatus();
+    this.writes = recoverWrites(store, (readOnly) => {
+      if (!readOnly) this.saveHeld();
+      this.postStatus();
+      if (readOnly) this.opts.post({ type: "notice", message: /full|quota/i.test(store.writeFailure?.message ?? "")
+        ? "Based can't save: the disk is full. Free up some space and keep this window open; your text is saved as soon as there is room."
+        : "Based can't save right now. Keep this window open; it keeps trying and then saves your text." });
+      else if (!store.isReadOnly) this.opts.post({ type: "notice", message: "Saving works again. Your text is saved." });
+      // Was währenddessen auf anderen Geräten geschah, jetzt holen.
+      if (!store.isReadOnly) void this.sync?.syncNow();
+    });
     this.rebuildTracking();
     this.opts.post({ type: "outline", outline: buildOutline(store) });
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
@@ -1413,6 +1417,41 @@ export class StoreHost {
     return out;
   }
 
+  /**
+   * Bearbeitungen, die gerade nicht gespeichert werden können (Platte voll, Datei gesperrt). Sie bleiben ohne Antwort:
+   * Der getippte Text zählt damit weiter als ungespeichert (Nachfrage beim Schließen, Sicherung im Journal) und wird
+   * nachgeholt, sobald Schreiben wieder geht. Reihenfolge bleibt erhalten.
+   */
+  private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
+
+  /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
+  private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
+    if (this.store.isReadOnly) return false;
+    // Validate the entire edit before committing any of its records.
+    if (msg.expected?.some(before => !WorkspaceStore.sameContent(this.store.record(recordKey(before)), before))) {
+      const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
+      this.opts.post({ type: "notice", message });
+      throw new Error(message);
+    }
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true);
+    return !this.store.isReadOnly;
+  }
+
+  private saveHeld() {
+    while (this.held.length) {
+      const msg = this.held[0]!;
+      let answer: Event;
+      try {
+        if (!this.edit(msg)) return;
+        answer = { type: "reply", id: msg.id, ok: true, result: true };
+      } catch (e) {
+        answer = { type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+      this.held.shift();
+      this.opts.post(answer);
+    }
+  }
+
   /** Änderungen aus einer Replik: als lokale Transaktion speichern (neu gestempelt, wird gepusht). */
   /** `derived` (BSD-220): Text aus einem /collab-Y.Doc – speichern, aber nicht pushen (der Server materialisiert ihn). */
   /**
@@ -1438,7 +1477,6 @@ export class StoreHost {
       for (const r of upserts) tx.put(r);
       for (const k of deletions) tx.remove(k);
     }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
-    if (store.isReadOnly) throw new Error("read-only: " + (store.writeFailure?.message ?? ""));
     // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
     if (!derived) this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])));
   }
@@ -1868,9 +1906,11 @@ export class StoreHost {
   }
 
   private stopped = false;
+  private writes: WriteRecovery | undefined;
 
   stop() {
     this.stopped = true;
+    this.writes?.stop();
     this.agentHost?.dispose();
     this.assets?.stop();
     this.sync?.stop();
