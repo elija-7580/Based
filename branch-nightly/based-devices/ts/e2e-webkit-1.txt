@@ -1,0 +1,61 @@
+failure 453cc6eae7fac40e77b05fc2467426dc7d53b4e9
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button>
+           - unexpected value "inactive"
+
+
+      392 |         else {
+      393 |           await page.keyboard.press("Shift+Tab");
+    > 394 |           await expect(setup).toBeFocused();
+          |                               ^
+      395 |           await page.keyboard.press("Enter");
+      396 |         }
+      397 |         await expect(chat.getByTestId("ai-settings")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:394:31
+
+    Error Context: test-results/chat-Draft-through-setup-·-1728-·-dark-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByTestId('chat-page').getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button>
+           - unexpected value "inactive"
+
+
+      392 |         else {
+      393 |           await page.keyboard.press("Shift+Tab");
+    > 394 |           await expect(setup).toBeFocused();
+          |                               ^
+      395 |           await page.keyboard.press("Enter");
+      396 |         }
+      397 |         await expect(chat.getByTestId("ai-settings")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:394:31
+
+    Error Context: test-results/chat-Draft-through-setup-·-1728-·-dark-webkit-retry1/error-context.md
+
+  6 failed
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light ──────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark ───────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light ─────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark ──────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light ─────────────────────────
+    [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark ──────────────────────────
+  21 skipped
+  238 passed (10.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf
