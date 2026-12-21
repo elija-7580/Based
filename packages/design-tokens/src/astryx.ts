@@ -72,10 +72,10 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
   const data = typeStyle("data");
 
   const tokens: Record<string, AstryxTokenValue> = {
-    // Flächen: canvas = Grund, bg = Seite, surface-raised = Gruppen/Karten, surface-card = Menüs
+    // Flächen: canvas = Grund, bg = Seite, Karten = Seite mit Haarlinie, surface-card = Menüs
     "--color-background-body": pair("canvas"),
     "--color-background-surface": pair("bg"),
-    "--color-background-card": pair("surface-raised"),
+    "--color-background-card": pair("bg"),
     "--color-background-popover": pair("surface-card"),
     "--color-background-muted": pair("surface-raised"),
     "--color-background-inverted": pair("ink"),
@@ -249,7 +249,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
       },
       "icon-button": { base: { borderRadius: control } },
       badge: { base: { borderRadius: pill } },
-      // Gruppen sind Flächen (Radius 18), ohne Rand
+      // Gruppen: weiße Fläche mit Haarlinie, keine graue Füllung
       card: { base: { borderRadius: group, padding: space(4) } },
       section: { base: { borderRadius: group, padding: space(4) } },
       dialog: { base: { borderRadius: group } },

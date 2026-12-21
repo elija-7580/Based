@@ -51,8 +51,8 @@
 .home .home-dock { flex-shrink: 0; }
 .desk-shortcuts { min-width: 0; flex: none; }
 .content.portfolio { display: block; overflow: auto; padding: 0; container: portfolio / inline-size; }
-.portfolio-inner { max-width: 56rem; margin: auto; padding: var(--space-6) min(6%, var(--space-7)) var(--space-7); }
-.portfolio-summary { margin: var(--space-2) 0 var(--space-5); color: var(--muted); }
+.portfolio-inner { padding: var(--space-4) var(--space-6) var(--space-7); }
+.portfolio-summary { margin: 0 0 var(--space-4); color: var(--muted); }
 .portfolio-tools { flex-wrap: wrap; margin-bottom: var(--space-3); }
 .portfolio-tools > * { min-width: 0; max-width: 100%; }
 .portfolio-tools > :first-child { overflow-x: auto; }

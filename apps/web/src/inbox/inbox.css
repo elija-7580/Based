@@ -21,7 +21,7 @@
 .inbox-earlier { display: flex; flex-direction: column; padding-left: var(--space-3); border-left: 1px solid var(--line); }
 
 /* Vorschau */
-.inbox-preview { flex: 1; min-width: 0; overflow-y: auto; background: var(--surface-soft); border-radius: var(--radius-xl); padding: var(--space-6); display: flex; flex-direction: column; }
+.inbox-preview { flex: 1; min-width: 0; overflow-y: auto; border-left: 1px solid var(--line); padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; }
 .inbox-detail { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--page-measure); }
 .inbox-back { display: none; margin-left: calc(-1 * var(--space-3)); }
 .inbox-detail-head { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -54,9 +54,10 @@
 /* Codex-Review F21: Vorschläge im Eingang – dieselben Zeilen wie in For you, die Liste scrollt */
 .inbox-suggestions { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .inbox-suggestions > .foryou-list { min-height: 0; overflow-y: auto; }
-.foryou-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
-.foryou-head h1, .foryou-head p, .foryou-section h2 { margin: 0; }
-.foryou-head > div { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.foryou-title, .foryou-section h2 { margin: 0; }
+.foryou-list .inbox-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
+.foryou-list .inbox-text strong { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-label-weight); }
+.foryou-list .inbox-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foryou-section { display: flex; flex-direction: column; gap: var(--space-2); }
 .foryou-section h2 { padding: 0 var(--space-3); }
 .foryou-list { margin: 0; list-style: none; }

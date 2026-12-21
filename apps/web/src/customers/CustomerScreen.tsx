@@ -237,6 +237,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
         </header>
         <div className="cust-actions" aria-label="Actions" role="group">
           {person && <JobMenu key={recordID} type="person" id={recordID} client={client} />}
+          {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" />}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
           {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
@@ -307,7 +308,6 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
                 ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
               </section>
             ) : null}
-            {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} />}
             <Connected client={client} id={recordID} title={title} />
             {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
             {fromDB ? null : <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">

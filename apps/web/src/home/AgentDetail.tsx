@@ -1,6 +1,6 @@
-// BSD-133 (Mockup v10, AgentV10): Agent-Detail – Klick auf eine laufende Karte. Breadcrumb, Status, Titel mit Tags,
-// Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
-// Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
+// BSD-133 (Mockup v10, AgentV10): Agent-Detail – Klick auf eine laufende Karte. Status, Titel mit Tags, Kennzahlen;
+// links Needs you, Ergebnis, Nachfrage, Live-Protokoll, Timeline je Beteiligtem und Schritte (Werkzeug-Aufrufe aus dem
+// Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { IssueReview } from "./IssueReview.js";
 import { reviewRun } from "../team/runReview.js";
@@ -8,7 +8,6 @@ import { RunReplies } from "./HomeMailReview.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { causeOf, isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
@@ -141,11 +140,6 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     <div className="detail" data-object={"run:" + runID} data-testid="agent-detail" ref={root}>
       {fromHome ? null : <TeamSidebar snap={snap} now={now} current="runs" onTab={(t) => onNavigate(t === "agents" ? { name: "team" } : { name: "team", tab: t })} />}
       <div className="detail-inner">
-        <Breadcrumbs label="Agent location">
-          <BreadcrumbItem onClick={back}>{fromHome ? "Home" : "Runs"}</BreadcrumbItem>
-          {d.project ? <BreadcrumbItem onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</BreadcrumbItem> : null}
-          <BreadcrumbItem isCurrent>{d.title}</BreadcrumbItem>
-        </Breadcrumbs>
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
             <span className={r.status === "running" && !waiting ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
@@ -188,32 +182,46 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
 
         <div className="detail-grid">
           <div className="detail-col">
-            <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-              <h2 className="t-section">Who did what, when</h2>
-              <Timeline data={d.timeline} />
-            </section>
-            <RunLanesView lanes={runLanes(events, { startMs: toMs(r.startedAt), endMs: r.endedAt !== undefined ? toMs(r.endedAt) : undefined, nowMs: now })} />
-            <section aria-label="Live" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              <h2 className="t-section">Live</h2>
-              <ol className="plain-list" data-testid="agent-live">
-                {d.live.map((l, i) => (
-                  <li key={i}><span className="home-mono">{clock(l.atMs)}</span><span className="grow"><span className="live-verb">{l.verb}</span>{l.text ? ` ${l.text}` : ""}</span></li>
-                ))}
-              </ol>
-              {r.result && finished
-                ? canFollowUp ? <ResultReview result={r.result} notes={notes} onChange={setNotes} /> : <p className="t-desc" style={{ margin: 0 }} data-testid="agent-result">{r.result}</p>
-                : null}
-            </section>
-          </div>
-
-          <aside className="detail-col" aria-label="About this run">
-            {d.task?.data.githubIssue && <IssueReview task={d.task} writable={state.status.state !== "readonly"} />}
+            {/* Reihenfolge folgt der Arbeit: entscheiden, Ergebnis lesen, nächster Schritt, dann der Ablauf. */}
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
                 <RunApproval client={client} snap={snap} run={d.run} title={d.title} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
               </section>
             ))}
+            {r.result && finished ? (
+              <section className="detail-part" aria-label="Result">
+                <h2 className="t-section">Result</h2>
+                {canFollowUp ? <ResultReview result={r.result} notes={notes} onChange={setNotes} /> : <p className="detail-result" data-testid="agent-result">{r.result}</p>}
+              </section>
+            ) : null}
+            {canFollowUp ? (
+              <form className="agent-follow-up" aria-label="Follow up" data-testid="agent-follow-up" onSubmit={(e) => { e.preventDefault(); followUp(); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
+                <h2 className="t-section">Follow up</h2>
+                <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
+                {notes.length ? <span className="t-meta" data-testid="agent-follow-up-notes">{notes.length === 1 ? "1 note on the result goes along" : `${notes.length} notes on the result go along`}</span> : null}
+                <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
+                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim() && !notes.length} onClick={followUp} /></span>
+              </form>
+            ) : null}
+            <section aria-label="Live" className="detail-part">
+              <h2 className="t-section">Live</h2>
+              <ol className="plain-list" data-testid="agent-live">
+                {d.live.map((l, i) => (
+                  <li key={i}><span className="home-mono">{clock(l.atMs)}</span><span className="grow"><span className="live-verb">{l.verb}</span>{l.text ? ` ${l.text}` : ""}</span></li>
+                ))}
+              </ol>
+            </section>
+            {d.timeline.lanes.length > 1 ? <section className="detail-part">
+              <h2 className="t-section">Who did what, when</h2>
+              <Timeline data={d.timeline} />
+            </section> : null}
+            <RunLanesView lanes={runLanes(events, { startMs: toMs(r.startedAt), endMs: r.endedAt !== undefined ? toMs(r.endedAt) : undefined, nowMs: now })} />
+          </div>
+
+          <aside className="detail-col" aria-label="About this run">
+            {d.task?.data.githubIssue && <IssueReview task={d.task} writable={state.status.state !== "readonly"} />}
             <section className="panel-box" aria-label="Who works here">
               <strong>Who works here</strong>
               <ul className="plain-list who-tree">
@@ -239,16 +247,6 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
               </ul>
             </section>
             <section className="panel-box" aria-label="Connected to the run"><Connected client={client} id={runID} title={r.title || d.run.name} /></section>
-            {canFollowUp ? (
-              <form className="panel-box agent-follow-up" aria-label="Follow up" data-testid="agent-follow-up" onSubmit={(e) => { e.preventDefault(); followUp(); }}
-                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
-                <strong>Follow up</strong>
-                <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
-                {notes.length ? <span className="t-meta" data-testid="agent-follow-up-notes">{notes.length === 1 ? "1 note on the result goes along" : `${notes.length} notes on the result go along`}</span> : null}
-                <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
-                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim() && !notes.length} onClick={followUp} /></span>
-              </form>
-            ) : null}
             {d.task ? (
               <section className="panel-box agent" aria-label="Started from" data-testid="agent-started-from">
                 <strong>Started from</strong>

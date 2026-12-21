@@ -457,7 +457,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               {at.list === "people" ? <span className="t-meta cust-col-side">Company</span> : null}
               <span className="cust-col-time"><SortHead label={at.list === "people" ? "Last contacted" : "Last interaction"} column="last" sort={sort} onSort={setSort} /></span>
             </div>
-            <ul className="group" data-testid={at.list === "people" ? "customers-people" : "customers-companies"}>
+            <ul className="group lines" data-testid={at.list === "people" ? "customers-people" : "customers-companies"}>
               {at.list === "people" ? people.slice(0, shown).map(personRow) : companies.slice(0, shown).map(companyRow)}
             </ul>
             {rows.length > shown ? (

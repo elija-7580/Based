@@ -6,6 +6,7 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
+import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
@@ -351,20 +352,17 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "N", label: "new folder" }, { keys: "U", label: "upload" }, { keys: "R", label: "rename" }, { keys: ".", label: "actions" }]} />
       <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
-        <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading" data-testid="drive-title">{DRIVE_TABS.find((t) => t.id === tab)?.label ?? "Drive"}</h1>
-            <p className="t-meta" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>
-          </div>
+        <AreaActions>
+          <p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>
           {inTrash ? (
             trashCount > 0 ? <BasedButton label="Empty Trash" onClick={() => setConfirm({ ids: [], all: true })} /> : null
           ) : (
-            <BasedMenu label="New" variant="primary" align="end" items={[
+            <BasedMenu label="New" variant="secondary" align="end" items={[
               { label: "Upload files", description: "PDFs, documents, images and more", onSelect: () => picker.current?.click() },
               { label: "New folder", onSelect: () => setEditing({ kind: "folder" }) },
             ]} />
           )}
-        </header>
+        </AreaActions>
         {tab === "drive" && !route.folder && !isGuest() && <DriveSources client={client} navigate={onNavigate} google={google} />}
         <div className="drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />

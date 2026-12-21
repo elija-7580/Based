@@ -14,6 +14,8 @@ import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
 import "./breadcrumbs.css";
 import { TABS } from "../team/tabs.js";
+import { DRIVE_TABS } from "../drive/model.js";
+import { driveSources } from "../drive/cloudTypes.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */
 export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { label: string; route: Route }; place?: string } | undefined {
@@ -24,7 +26,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "home": return { area: name("home"), root: { name: "home" } };
     case "library": return { area: name("library"), root: { name: "library" } };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
-    case "drive": return { area: name("library"), root: { name: "library" }, place: "Drive" };
+    case "drive": return { area: name("library"), root: { name: "library" }, place: DRIVE_TABS.find(t => t.id === route.view)?.label ?? (route.source ? driveSources[route.source] : "Drive") };
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
       return { area: name("library"), root: { name: "library" }, place: list,
@@ -36,7 +38,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
       : { mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" }) };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
     case "team": return route.plan ? { area: name("team"), root: { name: "team" }, place: "Plans" } : route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
-    case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
+    case "agent": return { area: name("team"), root: { name: "team" }, mid: { label: "Runs", route: { name: "team", tab: "runs" } }, place: "Run" };
     case "project": return { area: "Projects", root: { name: "team", tab: "projects" }, place: "Overview" };
     // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.
     case "coding": case "chat": return undefined;
@@ -54,7 +56,8 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
 }
 
 /** Bereiche ohne eigenen Titel im Inhalt: der Ort im Pfad ist ihre Überschrift (Agents, 21.12.2026). */
-const titled = (route: Route) => (route.name === "team" && route.tab !== "projects") || ["tasks", "library", "customers", "calendar", "mail"].includes(route.name);
+const ownTitle = new Set(["home", "project", "agent", "customer", "call"]);
+const titled = (route: Route) => !ownTitle.has(route.name) && !(route.name === "team" && !!route.plan) && !(route.name === "drive" && !!route.file);
 
 export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;

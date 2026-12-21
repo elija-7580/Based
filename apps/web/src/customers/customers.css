@@ -8,14 +8,9 @@
 }
 .cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cust-list ul { list-style: none; margin: 0; }
-/* Listen wie in Library und Tasks (21.12.2026): eine Zeile je Person oder Firma, Haarlinien statt Kasten. */
-.cust-list > ul.group { border: 0; border-radius: 0; padding: 0; }
-.cust-list > ul.group > li { border-bottom: 1px solid var(--line); }
-.cust-list > ul.group a.row { min-height: var(--control-md); padding-block: 0; border-radius: 0; }
-.cust-list > ul.group .tile { width: var(--icon-lg); height: var(--icon-lg); border-radius: var(--radius-sm); font-size: var(--type-meta-size); }
-.cust-list > ul.group .cust-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
-.cust-list > ul.group .cust-name { flex: none; max-width: 60%; }
-.cust-list > ul.group .cust-name strong { display: block; white-space: nowrap; font-weight: var(--type-label-weight); }
+.cust-list > .group.lines .cust-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
+.cust-list > .group.lines .cust-name { flex: none; max-width: 60%; }
+.cust-list > .group.lines .cust-name strong { display: block; white-space: nowrap; font-weight: var(--type-label-weight); }
 .cust-list li { display: block; min-width: 0; }
 /* Spaltenköpfe: sortieren per Klick; dieselben Spalten wie die Zeilen darunter. */
 .cust-head { border-bottom: 1px solid var(--line); min-height: var(--control-md); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); user-select: none; }
@@ -53,6 +48,8 @@
 .cust-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .cust-section h2 { margin: 0; }
 .cust-section > p { margin: 0; }
+.cust-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cust-actions > .page-assignment { flex: 1 1 100%; }
 .cust-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cust-notes { min-width: 0; }
 /* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */

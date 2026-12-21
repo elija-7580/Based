@@ -4,7 +4,6 @@
 // Hauptagenten mit Projekt-Bezug (die Eingabe wird mit „For <Projekt>:“ eingeleitet – der Kern kennt noch keinen
 // Projekt-Kontext beim Senden).
 import { guarded } from "../shell/ViewBoundary.js";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { toMs } from "@based/brain";
@@ -80,11 +79,6 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   return (
     <div className="detail project-overview" data-testid="project-detail">
       <div className="detail-inner">
-        <Breadcrumbs label="Project location">
-          <BreadcrumbItem onClick={() => onNavigate({ name: "home" })}>Home</BreadcrumbItem>
-          <BreadcrumbItem onClick={() => onNavigate({ name: "team", tab: "projects" })}>Projects</BreadcrumbItem>
-          <BreadcrumbItem isCurrent>{p.name}</BreadcrumbItem>
-        </Breadcrumbs>
         <section style={{ display: "flex", gap: "var(--space-4)", alignItems: "center", flexWrap: "wrap" }}>
           <span className="project-tile" aria-hidden="true"><Icon name="teamspace" /></span>
           <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", flex: 1, minWidth: 0 }}>
