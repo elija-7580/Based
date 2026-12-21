@@ -1,4 +1,4 @@
-# Element-System (v11)
+# Element-System (v12)
 
 Stand 17. 11. 2026. Diese Datei legt fest, **wie jedes Bedienelement in Based aussieht und sich verhält** – Größe,
 Schrift, Fläche, Zustand, Einblendung. Sie ergänzt `README.md` (Designsprache, Farben, Marker) und `astryx.md`
@@ -9,6 +9,55 @@ Wer eine sichtbare Stelle baut oder ändert, nimmt ein Element aus Abschnitt 4. 
 `#prefs-kit`), dann gebaut. Einzelfälle in einer View gibt es nicht.
 
 Entwurf mit Vorher/Nachher: Canvas „Based – Design“, Reihe v11.
+
+## Gestaltung seit 21. 12. 2026 (v12): Vorbild Macro und Notion
+
+Entschieden mit Elija am 21. 12. 2026. **Dieser Abschnitt gilt vor allem, was weiter unten älter ist.** Nennt eine
+ältere Zeile noch „Fläche `surface-raised`“ für Gruppen, Karten, Felder oder Knöpfe, gilt stattdessen Weiß (`bg`) mit
+feiner Kante. Wer einen neuen Screen baut, geht diese Liste von oben nach unten durch.
+
+**0 · Funktion zuerst.** Vor dem Aussehen steht ein Satz: Was tut man hier als Erstes, was als Zweites? Das Erste steht
+oben links und ist ohne Klick zu sehen (Lauf-Seite: Freigabe, Ergebnis, nächster Schritt, erst dann der Ablauf).
+
+**1 · Farbe.** Flächen sind neutral grau oder weiß, ohne Farbstich. Blau (`accent`, `accent-soft`) heißt nur dreierlei:
+ausgewählt, neu oder ungelesen, und die eine Entscheidung. Der Marker bleibt der Arbeit von Agenten vorbehalten, `danger`
+dem, was auf den Nutzer wartet oder fehlt.
+
+**2 · Trennen mit Linien.** Abschnitte und Zeilen trennt `1px solid var(--line)`, keine graue Kachel. Einen Rahmen
+(`line`, `radius-lg`) bekommt nur, was als Ganzes gemeint ist: eine geöffnete Nachricht, ein Eingabeblatt, eine Gruppe
+Einstellungen. Rahmen im Rahmen gibt es nicht. Listen nutzen `.group.lines` oder `BasedListRow`.
+
+**3 · Drei Spalten der Hülle.** Icon-Leiste (immer sichtbar), Bereichsleiste mit breitem „Create“ darüber, Fläche. Die
+gewählte Zeile trägt `accent-soft`.
+
+**4 · Eine Kopfzeile.** Jeder Bereich hat genau eine: Pfad und Titel links (`AreaTopbar`, der Titel ist das `h1`), rechts
+Anzahl (`.area-count`) und Aktionen über `<AreaActions>` (`shell/AreaActions.tsx`). Der Screen selbst wiederholt weder
+Titel noch Pfad. Detailseiten (Person, Lauf, Projekt) tragen ihren Namen als `h1` in `heading` im Inhalt. Darunter folgt
+höchstens **eine** Zeile mit Umschalter, Filter und Suche.
+
+**5 · Knöpfe.** Weiß mit feiner Kante (`control-edge`), Radius `radius-control`, keine graue Pille. Anlegen („New …“,
+„Compose“) ist `secondary`. `primary` (Blau) trägt nur die eine Entscheidung der Ansicht: „Assign task“, „Allow“, „Send“,
+der Abschluss eines Dialogs. Selten Gebrauchtes ist `ghost` oder steht im Menü. Eine Taste steht am Knopf, nie als Zeile
+am Ende einer Liste. Kein Knopf schwebt allein im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts.
+
+**6 · Felder.** Weiß mit feiner Kante; Fokus zeichnet `focus-ring`. Mehrere Zeilen eines Blatts (Mail schreiben) trennt
+eine Linie, die Felder darin haben keinen eigenen Rahmen.
+
+**7 · Zeilen.** Einzeilig, `md` (32): Punkt oder Icon, Titel in `ink`, Kontext in `description`, Zeit rechts. Zwei Zeilen
+nur, wo der zweite Satz zur Wahl nötig ist (Connections, Einstellungen).
+
+**8 · Datenbank.** Gitter aus Linien, aktive Ansicht mit Unterlinie, Status als Ring mit Text. Priorität und Auswahl
+bleiben Tönungen.
+
+**9 · Liste und Vorschau.** Auswahl links öffnet rechts die Vorschau hinter einer Linie, ohne eigene Fläche. Unter 38rem
+ersetzt sie die Liste.
+
+**10 · Telefon.** Dieselbe Kopfzeile; passen die Aktionen nicht neben den Titel, brechen sie darunter um.
+
+### Arbeitsfläche in Spalten
+
+`BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in
+Agents (`packages/ui/src/astryx/workspace.tsx`). Aufgaben und Agenten stehen nie gemischt in einer Liste.
 
 ## Warum es diese Datei gibt
 
@@ -61,14 +110,14 @@ Desktop nichts (`tab-label` 10,5 px gibt es nur unter den Icons der mobilen Tab-
 
 ## 3 · Flächen, Zustände, Fokus
 
-Ein Element in Ruhe ist eine Fläche oder nichts – kein Rahmen.
+Ein Element in Ruhe ist weiß mit feiner Kante oder nichts (v12, siehe oben).
 
 | Zustand | Darstellung |
 |---|---|
-| Ruhe | Fläche `surface-raised` (Feld, sekundärer Button, Filter) oder keine (Ghost, Zeile) |
+| Ruhe | `bg` mit feiner Kante `control-edge` (Feld, sekundärer Button, Filter) oder keine (Ghost, Zeile) |
 | Überfahren | `surface-raised`; liegt das Element schon auf `surface-raised`: `selected` |
 | Gedrückt | wie Überfahren, keine Verkleinerung |
-| Ausgewählt, aktiv | `selected`; in der Navigation zusätzlich gefülltes Icon. Im Umschalter: `bg` + `shadow-control` |
+| Ausgewählt, aktiv | `accent-soft`; in der Navigation zusätzlich gefülltes Icon. Im Umschalter: `bg` + `shadow-control` |
 | Tastatur-Fokus | 2 px `focus-ring`, 2 px Abstand; in Zellen und Zeilen innen. Nur bei `:focus-visible` |
 | In Bearbeitung | derselbe Fokusrahmen bleibt stehen, das Eingabefeld darin hat keinen eigenen Rahmen |
 | Deaktiviert | 40 % Deckkraft, kein Überfahren |
@@ -92,10 +141,10 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 
 | Element | Baustein | Festlegung |
 |---|---|---|
-| **Button** | `BasedButton` | Pille, `md`, `label`. `primary` = Tinte, einmal pro Ansicht. `secondary` = `surface-raised`. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, steht es als Tastenkappe hinter dem Label (`keys`, seit 11. 12. 2026; auf Tinte 20 % `button-ink`) – nicht in jeder Zeile einer Liste |
-| **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene `surface-raised`, Pille, Höhe `md`. Aktives Segment `bg` + `shadow-control`. `label`. 2–5 Einträge, sonst Menü. Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
-| **Feld** | `BasedField` | Fläche `surface-raised`, kein Rahmen, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Rahmenfarbe. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite |
-| **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: Fläche `surface-raised`, kein Rahmen, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
+| **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, steht es als Tastenkappe hinter dem Label (`keys`, seit 11. 12. 2026; auf Tinte 20 % `button-ink`) – nicht in jeder Zeile einer Liste |
+| **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü. Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
+| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite |
+| **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads). „An/aus“ einer Einstellung bleibt der Schalter |
 | **Bereich in der Icon-Leiste** | `.rail-btn.rail-named` (`apps/web/src/components/Sidebar.tsx`, seit 15. 12. 2026) | Die Bereiche oben in der Icon-Leiste (Inbox, Home, Library, People, Tasks, Agents, Mail, Calendar) zeigen ihren Namen unter dem Icon, wie in Slack, Teams und Macro: Kachel 56 × 52, Radius `radius-md`, Icon 20, Name in `meta` (Ausnahme zur 14-px-Regel wie `tab-label` mobil: der Name beschriftet die Kachel, angeklickt wird die Kachel). Gewählt wie bisher `bg` + `shadow-panel`, Icon gefüllt. Die Werkzeuge unten (Suche, Papierkorb, Einstellungen) und „Create“ bleiben Icon-Knöpfe 40 mit Tooltip. Leiste 64 breit. Grund: Elija 15. 12. „passt nicht vom allgemeinen Aufbau“ – acht Symbole ohne Namen (zwei Personen) musste man erraten |
@@ -114,7 +163,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Freigabe** | `BasedApproval` (`packages/ui/src/astryx/approval.tsx`; Chat, Lauf-Seite, Aufträge) | Fläche `surface-raised`, Radius `radius-lg`, Marker-Punkt (Agent wartet), ein Satz „X wants to …“, dann Allow (`primary`, A), Always allow (`secondary`, Shift+A, wo es eine Regel gibt) und Deny/No (`ghost`, D). Nur die älteste offene Freigabe auf dem Bildschirm zeigt Tastenkappen und nimmt die Tasten an; in Eingabefeldern, Menüs und Dialogen gelten sie nicht. Nach der Antwort steht ein Beleg („Allowed“, `muted`), solange der Aufrufer die Freigabe zeigt. In einer Tool-Karte liegt sie flach (ohne eigene Fläche). Home behält seine Vorschau-Knöpfe mit denselben Tasten |
 | **Abo-Verbrauch** | `.team-usage` (Agents → Runtimes, Zeilen „Claude plan“ und „ChatGPT“), `.team-usage-warning` (oben im Bereich Agents; seit 12. 12. 2026, Vorbild Orca) | Je Fenster eine Zeile: Name in `meta` („5 hours“, „Week“, „Week (Fable)“), Balken wie **Rangbalken** (Spur `surface-soft`, Balken `ink`), Wert und Rücksetzung in `meta` („84 % · resets 14:00“); ab 80 % Balken und Wert in `danger`. Als Bild beschriftet („5 hours: 84 % used, resets 14:00“). Ohne Werte der Satz des Servers in `meta`. Ab 80 % steht oben im Bereich eine `team-note` mit Punkt in `danger`, dem Satz („Claude plan: 84 % of the 5-hour limit used · resets 14:00“) und „See usage“ (`ghost`, öffnet Runtimes) |
 | **Lauf-Board** | `RunsBoard` (`apps/web/src/team/RunsBoard.tsx`, Agents → Runs, Taste 7, seit 11. 12. 2026; Verhalten nach Orcas Agent Dashboard) | Alle Läufe der Agenten in vier Spalten Needs you · Working · Done · Failed (Done/Failed die neuesten 30, Kopf „30 of 112“). Spalten auf `surface-soft`, Radius `radius-xl`, Kopf `label` + Anzahl `meta`; vier nebeneinander, schmal zwei mal zwei, nie seitliches Rollen. Karten wie Plan-Kacheln (`bg`, `shadow-control`, Radius `radius-lg`): Punkt + Agent `description`, Titel `ui`/500 höchstens zwei Zeilen, letzter Stand (Freigabe „Wants to …“, Auftrag, Ergebnis, Fehler) `description` zwei Zeilen, Fuß Zustand und Herkunft `meta`, Kosten rechts. Farbe nur für „schau hier hin“: Needs you und Failed 8 % `danger`, Zustand in `danger`; arbeitet = Marker-Strich links und pulsierender Punkt; eingereiht = `surface-raised` ohne Schatten; gestoppt = Titel `muted`. Darüber Suchfeld (⌘F, Esc/↓ zurück aufs Board) und Picker „Agent“. Das Board ist ein Tab-Stopp: H/L Spalte (leere übersprungen), J/K Karte, Enter öffnet. Unter dem Board für die gewählte Karte „Retry“ (R) oder „Stop“ (`danger`, ⇧⌫). Ungelesen (Benachrichtigung zum Lauf noch „unseen“): Punkt 8 in `ink` rechts in der Agent-Zeile, Titel 600, im Spaltenkopf „· N new“ in `ink`; Öffnen liest. Ist ein Agent gefiltert, steht neben dem Picker „Mute/Unmute <Agent>“ (Ghost, M): dessen „fertig“/„gescheitert“ melden sich nicht mehr, „braucht dich“ schon. Mehrfachauswahl: X oder ⌘-Klick nimmt eine Karte dazu (Fläche `selected`, `aria-selected`); die Leiste unter dem Board zeigt dann „N selected“, „Mark read“ (Ghost, nur bei Ungelesenem), „Retry N“ (R), „Stop N“ (`danger`, ⇧⌫) und „Clear“ (Esc). Ohne Läufe `BasedEmpty` mit „Assign task“ |
-| **Nachfrage am Lauf** | `.agent-follow-up` (Lauf-Seite `apps/web/src/home/AgentDetail.tsx`, rechte Spalte, seit 11. 12. 2026; Vorbild Orca) | Nur bei beendeten Läufen von Agenten und Routinen: `panel-box` mit Überschrift „Follow up“, ein Satz in `description` (fertig: „Give the agent a next step …“, gescheitert: „Tell the agent what to do differently …“), `BasedTextArea` „Next step“ (3 Zeilen) und „Send follow-up“ (`primary`, ⌘↵). Legt einen neuen Lauf desselben Agenten bzw. Squads an (`parentID` = dieser Lauf, Auftrag mit früherer Aufgabe und Ergebnis) und öffnet ihn. „Retry“ im Kopf gilt für jeden gescheiterten oder gestoppten Lauf, den der Runner startet. Seit 12. 12.: Tastenleiste `agent-keys` unter den Knöpfen (A / D Freigabe, R Retry, ⇧⌫ Stop, F Nachfrage, Esc zurück); Brotkrumen und Esc führen auf Agents → Runs (`#team-runs`), bei Läufen aus Home nach Home. Der Reiter im Bereich Agents steht in der Adresse (`#team-<reiter>`) und ist ein Halt im Verlauf |
+| **Nachfrage am Lauf** | `.agent-follow-up` (Lauf-Seite `apps/web/src/home/AgentDetail.tsx`, unter dem Ergebnis, seit 11. 12. 2026; Vorbild Orca) | Nur bei beendeten Läufen von Agenten und Routinen: Abschnitt mit Überschrift „Follow up“, ein Satz in `description` (fertig: „Give the agent a next step …“, gescheitert: „Tell the agent what to do differently …“), `BasedTextArea` „Next step“ (3 Zeilen) und „Send follow-up“ (`primary`, ⌘↵). Legt einen neuen Lauf desselben Agenten bzw. Squads an (`parentID` = dieser Lauf, Auftrag mit früherer Aufgabe und Ergebnis) und öffnet ihn. „Retry“ im Kopf gilt für jeden gescheiterten oder gestoppten Lauf, den der Runner startet. Seit 12. 12.: Tastenleiste `agent-keys` unter den Knöpfen (A / D Freigabe, R Retry, ⇧⌫ Stop, F Nachfrage, Esc zurück); Brotkrumen und Esc führen auf Agents → Runs (`#team-runs`), bei Läufen aus Home nach Home. Der Reiter im Bereich Agents steht in der Adresse (`#team-<reiter>`) und ist ein Halt im Verlauf |
 | **Notiz am Ergebnis** | `ResultReview` (`apps/web/src/home/ResultReview.tsx`, Lauf-Seite unter „Live“, seit 11. 12. 2026; Vorbild Orcas „Review AI output“) | Ergebnis eines beendeten Laufs als Zeilen (`md` hoch, Radius `radius-md`, Text `ink-2`); überfahren oder mit Fokus `surface-raised` und rechts „Note“ (Ghost, blendet in 120 ms ein, nimmt seinen Platz vorher ein; auf Touch immer sichtbar). Notiz: eingerückt auf `surface-raised`, Text `description`, „Remove“ (Ghost); die Zeile bleibt `surface-raised`, ihr Knopf heißt „Edit note“. Eingabe: `BasedTextArea` (2 Zeilen), „Cancel“ (Ghost) und „Add note“ (⌘↵), Esc verwirft. Die Nachfrage-Box zählt „N notes on the result go along“; „Send follow-up“ schickt Text und Notizen (mit Zitat der Zeile) in einem neuen Lauf |
 | **Squad-Bild** | `SquadMap` (`apps/web/src/team/SquadMap.tsx`, Agents → Squads) | Fläche `surface-soft`, Radius `radius-xl`. Leitung oben, Mitglieder in einer Reihe darunter, verbunden wie ein Organigramm mit 1-px-Linien `line`; eine gerade laufende Übergabe als Marker-Strich (`marker-strong`, `marker-width`). Über jedem Mitglied die Zahl der Übergaben der letzten sieben Tage in `meta`. Kacheln wie Listenzeilen (`surface-raised`, Präsenzpunkt, Zustand mit Titel); anklickbar nur, wenn es einen Lauf zu öffnen gibt. Zeigt Agenten, keine Läufe |
 | **Agent an der Aufgabe** | `AgentBadges` (`apps/web/src/tasks/AgentBadges.tsx`, Board-Karten und Listenzeilen im Tracker) | Pille `radius-pill` auf `surface-soft`, Schrift `meta`: Präsenzpunkt, Name des Agenten oder Squads (fett, kürzt bis 60 %), Zustand in `muted` („Working · 3 min“, „Queued“; „Needs you“/„Failed“ in `danger`). Nur solange der neueste Lauf der Aufgabe offen oder fehlgeschlagen ist. Ein Link: öffnet den Lauf |
@@ -142,7 +191,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Listenzeile der Datenbank** | `ListLayout` (`packages/database-ui/src/layouts/List.tsx`, Werkzeuge seit 15. 12. 2026) | Zeile `md` (32), keine Linien. Am Ende der Zeile vor dem Menü dieselben Werkzeuge wie in der Tabelle: „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted 1 page“ mit „Undo“) als Icon-Knöpfe `sm`; blenden beim Überfahren und mit Fokus in der Zeile ein (120 ms), auf Touch und gesperrt nie. Die Tasten gelten, solange der Fokus auf dem Namen steht; nach dem Löschen steht er auf der Nachbarzeile. Die Tastenleiste nennt Pfeile, Enter, ⌘D, ⌘⌫, ⇧F10 |
 | **Ziehen in Liste und Galerie** | `useRowDrag` (`packages/database-ui/src/layouts/rowDrag.ts`, seit 13. 12. 2026) | Zeilen und Karten ziehen wie im Board: Ziel als 1-px-Linie `ink-2` vor oder hinter der Zeile (Galerie links oder rechts), am Gruppenkopf Fläche `selected`. Gruppe wechseln setzt den Wert, ohne Sortierung auch die Stelle; ein Undo-Schritt. Felder einer Listenzeile öffnen per Klick oder Enter den Zelleneditor der Tabelle, ohne die Seite zu öffnen |
 | **Nachrichtenaktionen im Chat** | `UserActions`, `AnswerActions`, `VariantNav` (`apps/web/src/chat/ChatMessages.tsx`, seit 14. 12. 2026; Vorbild Odysseus) | Unter jeder Nachricht eine Zeile Icon-Buttons (`ghost`, `md`, Icon 16, Tooltip mit Name): Nutzer „Copy“, „Edit“; Antwort „Copy“, „Regenerate“, „Read aloud“ (nur mit Sprachausgabe), „More“ (Menü: Shorter, Simpler · Save as page, Save as skill… · Fork from here). Blendet beim Überfahren und mit Fokus in 120 ms ein und hält ihren Platz; an der letzten Antwort und auf Touch immer sichtbar. Hat eine Antwort frühere Fassungen, steht über dem Text „‹ 2 / 3 ›“ (Zahl in `data`) und wie sie entstand in `meta`. Über dem Feld: „Editing a message …“ als Fläche `surface-raised`, Radius `radius-lg`, mit „Cancel“ (Kappe Esc); ↑ im leeren Feld bearbeitet die letzte Nachricht. Slash-Befehle („/“) als Auswahlliste im Aussehen des Menüs direkt über dem Feld, Fokus bleibt im Feld (↑↓, Tab, Esc; Fuß mit Kappen). /compact setzt eine Marke `surface-soft` „Earlier messages summarized · N turns“, aufklappbar. Skills stehen im Slash-Menü nach den Befehlen mit der Marke „Skill“ (`meta`) und werden als Chip auf die nächste Nachricht gelegt. Deep Research (/research): über der Frage „Deep research“ in `meta` mit Icon 12; die Schritte sind die gewohnten Werkzeug-Karten (Plan research, Search the web, Read web page, Take notes), der Bericht endet mit „Sources“. „Save as skill“ ist ein `BasedDialog` mit Name, „When to use it“ und Instructions (seit 14. 12. 2026, Etappe 2) |
-| **Filter, Auswahl** | `BasedPicker` (neu) | Pille `surface-raised`, `md`, Text „Type: All types“ + Pfeil. Öffnet ein Menü. Gesetzter Filter: `selected` |
+| **Filter, Auswahl** | `BasedPicker` (neu) | wie `secondary`, `md`, Text „Type: All types“ + Pfeil. Öffnet ein Menü. Gesetzter Filter: `selected` |
 | **Menü** | `BasedMenu` | Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`. Zeile: Höhe `md`, Radius `radius-md`, optional Icon-Kachel 24 (Icon 16), Text `ui`, rechts Häkchen, Tastenkappe oder Pfeil. Mit Beschreibung: zweizeilig, 44 px. Gruppenüberschrift `meta`. Aktive Zeile `surface-raised`, gewählter Eintrag mit Häkchen. Breiten 240 oder 320 px, höchstens 10 Zeilen hoch, dann rollen. Suchfeld ab 9 Einträgen, oben, als Feld (siehe oben). Jede Liste, aus der man wählt, ist dieses Menü: Slash, @, Blockmenü, „Turn into“, Sprache im Code-Block, Filter, Sortierung, Spaltenmenü, Kontextmenü, `<select>` |
 | **Seiten-Kachel** | `PageTile` / `.page-tile` (Seitenleiste, Pfad über der Seite samt Menü, „Recent“ auf Home) | Seite oder Datenbank ohne eigenes Icon: Kachel 20 × 20, Radius `radius-sm`, Icon 14 in `ink-2`. Fläche automatisch aus der ID der Seite (`shell/pageTint.ts`), eine von fünf: `status-neutral`, `board-highlight-sky`, `-rose`, `-mint`, `-lilac`. Nie Gelb (Marker = Agentenarbeit). Nichts wird gespeichert. Ein eigenes Icon (Emoji, Phosphor) ersetzt die Kachel |
 | **Popover** | `BasedPopover` | Fläche und Schatten wie das Menü, Innenabstand `space-3`. Für kleine Formulare am Auslöser (Link, Farbe, Datum) |
@@ -155,7 +204,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Tastenleiste** | `BasedHints`, im Bereich über `AreaKeys` (`apps/web/src/shell/AreaFootKeys.tsx`, seit 15. 12. 2026) | Optionale Tastenleiste über „Keyboard shortcuts“ einblendbar, in jedem Bereich an derselben Stelle. fest am Fuß der Fläche (`.panel > .area-keys`, Linie `line` darüber, auf der Titelkante `space-6`), der Inhalt rollt darunter weg. Bereiche schreiben `<AreaKeys>` statt `<BasedHints>`; nur eingebettet (ohne Fläche) und in Dialogen steht `BasedHints` an Ort und Stelle. In Tasks sind Buchstaben Befehle und schreiben nie in die Zelle (`typeToEdit={false}` an der Datenbank-Ansicht): Enter öffnet, F2 benennt um. Je Taste eine Tastenkappe und dahinter ein bis zwei Wörter in `meta`/`muted` („J / K move“, „Enter open“, „E done“). Reihenfolge überall gleich: bewegen, öffnen, erledigen, rückgängig, dann die Tasten des Bereichs. Höchstens sechs Einträge, eine Zeile, bricht um; auf Touch ausgeblendet. Jede Liste mit Tasten hat diese Leiste, keine eigene Form |
 | **Leerzustand** | `BasedEmpty` (seit 11. 12. 2026) | Mittig unter dem Kopf, Abstand `space-7`. Icon-Kachel `control-lg` (40) auf `surface-raised`, Radius `radius-md`, Icon 20 in `ink-2` – das Icon des Bereichs. Titel `label`, darunter ein Satz in `description`: was hierher kommt. Höchstens zwei nächste Schritte (`secondary`, daneben `ghost`); `primary` nur, wenn die Ansicht sonst keine primäre Aktion hat. Hat der erste Schritt ein Tastenkürzel, steht es als Tastenkappe daneben. Jeder Screen ohne Inhalt nutzt diesen Baustein, kein loser Satz |
 | **Gekürzte Liste** | `useBasedShowMore` (`packages/ui/src/astryx/more.tsx`, seit 14. 12. 2026, Audit A-R5) | Ein Abschnitt zeigt höchstens seine übliche Zahl (8 oder 12), darunter ein `ghost`-Knopf „Show all N items“; aufgeklappt „Show fewer“ (`aria-expanded`). Der Rest erscheint an derselben Stelle, nicht auf einer anderen Seite. Die Gesamtzahl steht im Knopf. Kein Abschnitt schneidet ohne diesen Knopf ab |
-| **Kopf eines App-Screens** | Muster | Zeile 1: Titel `heading` (20 / 600) + Anzahl in `meta`, rechts die Hauptaktion. Zeile 2: links Umschalter, dann Filter, rechts Suchfeld – alle `md`, Abstand `space-2`. Der große Titel (`title`, 32) gehört nur eigenen Seiten und Datenbanken |
+| **Kopf eines App-Screens** | `AreaTopbar` + `AreaActions` | Eine Zeile: Pfad und Titel (`label`, `h1`), rechts Anzahl in `meta` und die Aktionen. Darunter höchstens eine Zeile: links Umschalter, dann Filter, rechts Suchfeld – alle `md`, Abstand `space-2`. Der große Titel (`title`, 32) gehört nur eigenen Seiten und Datenbanken |
 
 Langes Halten von ⌘ oder Strg zeigt `BasedKeys` direkt an den verfügbaren Bedienelementen.
 In der geöffneten Seitenleiste ersetzt die Kappe das Icon. Bei Tabellen und Text gilt die aktive Zeile.

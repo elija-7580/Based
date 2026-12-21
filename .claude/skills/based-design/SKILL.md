@@ -25,7 +25,9 @@ Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 | Dialog, Rückfrage | `BasedDialog`, `BasedConfirm` |
 | Eingabefeld, Suchfeld | `BasedField` – Fläche, kein Rahmen |
 | Ansicht umschalten (2–5 Einträge) | Umschalter (`BasedSwitcher`; bis es ihn gibt `BasedTabs`), Höhe `md` |
-| Filter, Auswahl mit Menü | Pille `surface-raised` + `BasedMenu` |
+| Filter, Auswahl mit Menü | `BasedPicker` (weiß mit feiner Kante) + `BasedMenu` |
+| Titel, Anzahl und Aktionen eines Bereichs | `AreaTopbar` + `<AreaActions>`, nie ein eigener Kopf im Screen |
+| Dreispaltige Arbeitsfläche | `BasedChoiceRow`, `BasedGroupHead`, Vorschau hinter einer Linie |
 | Tastenkürzel | `BasedKeys` – eine flache Kappe je Kombination |
 | fehlt | neuen Wrapper in `packages/ui/src/astryx` anlegen, ins Design-Kit aufnehmen, testen – nicht in der View basteln |
 
@@ -45,7 +47,8 @@ Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 - Kein BlockNote-/Ariakit-Standardaussehen: Editor-Menüs und -Toolbars sehen aus wie das Seitenmenü.
 - Keine rohen `<button>`, keine neuen eigenen `.menu`/`.dialog`/`.popover`-Klassen.
 - Keine festen Hex-, px- oder ms-Werte: `var(--…)` aus `tokens.css` (Ausnahmen: 1-px-Linie, 3-px-Marker-Strich).
-- Gruppieren mit Flächen (`surface-raised`, Radius 18, Pillen), nicht mit Haarlinien.
+- **Zuerst „Gestaltung seit 21. 12. 2026 (v12)“ am Anfang von `docs/design/elements.md` lesen und Punkt für Punkt anwenden.**
+- Trennen mit Haarlinien (`line`), nicht mit grauen Kacheln oder Pillen. Blau nur für Auswahl, Neues und die eine Entscheidung.
 - Marker nur für Agentenarbeit – nie Button, Fokus, Status oder Deko.
 - Kleine Schrift (< 20 px) nie negativ gesperrt, Sekundärtext `muted`, kein „SF Pro Display“ erzwingen.
 - Icons: 2-px-Strich, 24-px-Raster, aktiv gefüllt. Kein Emoji, kein Sparkle für KI.
