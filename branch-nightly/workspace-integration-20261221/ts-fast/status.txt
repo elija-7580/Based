@@ -1,1 +1,1 @@
-cancelled 08282b0952b3f4221401beb9eabad4508204517f nightly/workspace-integration-20261221
+success e627a719fe7da7565629017b55595ba52a597865 nightly/workspace-integration-20261221
