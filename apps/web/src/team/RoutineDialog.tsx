@@ -57,6 +57,13 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
 
   const set = (patch: Partial<RoutineForm>) => { setForm((f) => ({ ...f, ...patch })); setError(undefined); };
   const err = (field: string) => (error?.field === field ? { error: error.message } : {});
+  const triage = form.start === MAIL_EVENT && form.prompt.trim().startsWith("[mail:triage]");
+  const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(form.prompt.trimStart());
+  const calendar = flags?.[1]?.includes("[calendar:review]") ?? false;
+  const local = flags?.[1]?.includes("[model:ollama]") ?? false;
+  const instructions = triage ? form.prompt.trimStart().slice(flags?.[0].length).replace(/^ /, "") : form.prompt;
+  const triagePrompt = (text: string, events: boolean, ollama: boolean) =>
+    "[mail:triage]" + (events ? " [calendar:review]" : "") + (ollama ? " [model:ollama]" : "") + " " + text;
   const rowEvent = form.start === "row.created" || form.start === "row.changed";
   const agents = snap.agents ?? [];
   const withAgent = agents.length > 0;
@@ -118,7 +125,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
   const becomesValue = becomes.kind === "options" ? becomes.options.find((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ?? form.equals : form.equals;
 
   const save = () => {
-    const problem = routineProblem(form);
+    const problem = routineProblem({ ...form, prompt: instructions });
     if (problem) {
       setView("setup");
       return setError(problem);
@@ -194,9 +201,17 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             ) : null}
             {form.start === MAIL_EVENT ? (
               <>
-                {form.prompt.trim().startsWith("[mail:triage]") ? <p className="t-desc routine-text">Requires a server subscription and an agent with mail_read, mail_draft and add_row. Review drafts in Mail → Review replies. Nothing is sent automatically.</p> : null}
-                <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Optional. Name or address of the sender" onEnter={save} />
-                <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the subject has this text" hint="Mail arrives on your server, so this routine runs there." onEnter={save} />
+                {triage ? <>
+                  <p className="t-desc routine-text">The agent needs permission to read mail, draft replies and add task rows. Review drafts in Mail → Review replies. Nothing is sent automatically.</p>
+                  <BasedCheck label="Suggest calendar events" checked={calendar}
+                    onChange={on => set({ prompt: triagePrompt(instructions, on, local) })}
+                    description="Check the Based calendar and ask before adding a meeting. No guests are invited." />
+                  <BasedCheck label="Use Ollama on the server" checked={local}
+                    onChange={on => set({ prompt: triagePrompt(instructions, calendar, on) })}
+                    description={local ? "Requires Ollama as the server model. No fallback to a subscription." : "Otherwise, sign in to ChatGPT or Claude on the server."} />
+                </> : null}
+                <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Optional sender name or address" onEnter={save} />
+                <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional word or phrase" hint="Mail arrives on your server, so this routine runs there." onEnter={save} />
                 {mailAccounts === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-mail">
                     No mail account is connected, so this routine does not start yet.{" "}
@@ -216,9 +231,9 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
                 <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
               </div>
             ) : null}
-            <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p>
+            {!triage ? <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p> : null}
             <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
-            <BasedTextArea label="What to do" value={form.prompt} onChange={(v) => set({ prompt: v })} rows={5} required {...err("prompt")} />
+            <BasedTextArea label="What to do" value={instructions} onChange={(v) => set({ prompt: triage ? triagePrompt(v, calendar, local) : v })} rows={5} required {...err("prompt")} />
             {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}
           </>
         )}

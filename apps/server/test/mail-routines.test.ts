@@ -4,33 +4,34 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { AgentStore, fromMs, ScriptedEngine, WorkspaceTools } from "@based/brain";
+import { AgentStore, fromMs, ScriptedEngine, ModelEngine, WorkspaceTools } from "@based/brain";
+import { workspaceEvents, changeWorkspaceEvent } from "@based/brain/calendar";
 import { plainText } from "@based/core";
 import { FakeMailTransport, MAIL_EVENTS_PER_SYNC } from "../src/mail/index.js";
-import { startApp } from "./helpers.js";
+import { get, startApp } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
 
 const apps = new Set<Awaited<ReturnType<typeof startApp>>>();
 afterEach(async () => { for (const app of apps) await app.close(); apps.clear(); });
 const result = { draft: "Bis morgen!", summary: "Anna fragt nach einem Termin.", task: "Termin abstimmen" };
 
-function setup() {
+function setup(flags = "") {
   const db = join(mkdtempSync(join(tmpdir(), "mail-routines-")), "workspace.sqlite");
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);
   let now = Date.now();
-  const start = async (answer: object | null = result) => {
+  const start = async (answer: object | null = result, local?: ModelEngine) => {
     const model = Object.assign(new ScriptedEngine({ script: [{ text: JSON.stringify(answer) }] }), { modelRef: "chatgpt/auto" });
     const app = await startApp({
       db, nowMillis: () => now, mail: { transport, now: () => now, pollMs: 25, retryMs: 10, inboxLimit: 10 }, scheduleEvery: 75,
-      ...(answer ? { agentEngine: () => () => model } : {}),
+      ...(answer ? { agentEngine: () => () => local ?? model } : {}),
     });
     apps.add(app);
     const agents = new AgentStore(app.sync.store, () => now);
     let [account] = await app.mail.accounts();
     if (!account) {
       agents.saveMain(d => { d.permissions.mode = "free"; });
-      agents.createSchedule("Reply", "", "[mail:triage] Summarise, create one task and prepare a reply.", {
+      agents.createSchedule("Reply", "", "[mail:triage] " + flags + " Summarise, create one task and prepare a reply.", {
         trigger: { kind: "event", event: "mail.received", titleContains: "Plan" },
       });
       account = await app.mail.addAccount(accountInput());
@@ -166,4 +167,84 @@ it("recognizes a new arrival during a UIDVALIDITY reset without processing old m
   await deliver("new");
   const after = await start();
   await after.verify();
+});
+
+const startMs = Date.now() + 86400000;
+const endMs = startMs + 3600000;
+const appointment = { title: "Planning", start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() };
+const proposal = { ...result, appointment };
+
+it("links the mail, task and run, resumes approval after a restart and books once without sending anything", async () => {
+  const { start, deliver } = setup("[calendar:review]");
+  const before = await start(proposal);
+  await deliver();
+  const pending = await until(() => before.agents.runs().find(r => r.data.status === "needsYou"));
+  const taskID = pending.data.mailTaskID;
+  expect(pending.data.approval).toMatchObject({ name: "workspace_calendar_create_event", arguments: { ...appointment, taskID } });
+  const links = await get(before.app.url + "/mail/v1/task-links?runID=" + pending.id);
+  expect(links.body?.links).toEqual([expect.objectContaining({ rowID: taskID, runID: pending.id, accountID: before.account.id })]);
+  expect(workspaceEvents(before.app.sync.store)).toHaveLength(0);
+  await before.stop();
+  const after = await start();
+  const runner = after.app.scheduler.runner!;
+  await until(() => runner.pendingApprovals.length);
+  runner.approve(pending.id, pending.data.approval!.callID, true);
+  runner.approve(pending.id, pending.data.approval!.callID, true);
+  await until(() => ["failed", "done"].includes(after.agents.run(pending.id)!.data.status));
+  expect(after.agents.run(pending.id)?.data.result).toContain("Based-Kalender gespeichert");
+  expect(await after.verify()).toBe(pending.id);
+  expect(after.model.requests).toHaveLength(0);
+  expect(workspaceEvents(after.app.sync.store)).toMatchObject([{ taskID, startMs, endMs, title: "Planning" }]);
+});
+
+it.each(["conflict", "refusal", "modified"] as const)("doesn't book after a %s decision", async reason => {
+  const { start, deliver, box } = setup("[calendar:review]");
+  const { app, agents } = await start(proposal);
+  await deliver();
+  const runner = app.scheduler.runner!;
+  const pending = await until(() => runner.pendingApprovals[0]);
+  if (reason === "conflict") changeWorkspaceEvent(app.sync.store, {
+    kind: "create", fields: { title: "Busy", startMs, endMs, allDay: false },
+  });
+  if (reason === "modified") {
+    const approval = agents.run(pending.runID)!.data.approval!;
+    agents.updateRun(pending.runID, { approval: { ...approval, arguments: { ...appointment, title: "Changed" } } });
+    runner.syncStored(agents.runs());
+  }
+  runner.approve(pending.runID, pending.call.id, reason !== "refusal");
+  await until(() => agents.run(pending.runID)?.data.status === "failed");
+  expect(workspaceEvents(app.sync.store).map(e => e.title)).toEqual(reason === "conflict" ? ["Busy"] : []);
+  expect(box.sent).toHaveLength(0);
+});
+
+it("rejects an offset-free suggestion and unrequested appointments", async () => {
+  for (const [flags, slot] of [["[calendar:review]", { ...appointment, start: appointment.start.slice(0, -1) }], ["", appointment]] as const) {
+    const { start, deliver } = setup(flags);
+    const { app, agents, stop } = await start({ ...result, appointment: slot });
+    await deliver();
+    await until(() => agents.runs().some(r => r.data.status === "failed"));
+    expect(workspaceEvents(app.sync.store)).toEqual([]);
+    await stop();
+  }
+});
+
+it("only uses an explicitly opted-in Ollama model without any tools or provider fallback", async () => {
+  const { start, deliver } = setup("[model:ollama]");
+  const stream = vi.fn(async () => ({
+    message: { role: "assistant" as const, content: JSON.stringify(result) },
+    usage: { inputTokens: 20, outputTokens: 12 }, thinking: "",
+  }));
+  const local = Object.assign(new ModelEngine({
+    provider: { id: "ollama", displayName: "Ollama", models: ["model"], stream }, model: "model",
+  }), { modelRef: "ollama/model" });
+  const before = await start(result, local);
+  await deliver();
+  await before.verify();
+  expect(stream).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tools: [] }));
+  expect(stream).toHaveBeenCalledTimes(1);
+  await before.stop();
+  const after = await start();
+  await deliver("second");
+  await until(() => after.agents.runs().find(r => r.data.status === "failed" && r.data.result?.includes("Ollama")));
+  expect(after.model.requests).toHaveLength(0);
 });

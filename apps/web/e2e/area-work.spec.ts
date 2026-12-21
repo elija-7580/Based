@@ -139,9 +139,26 @@ test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ pag
   await dialog.getByRole("button", { name: "Prepare mail triage" }).click();
   await expect(dialog.getByLabel("From contains")).toBeVisible();
   await expect(dialog.getByLabel("Subject contains")).toBeVisible();
-  await expect(dialog.getByLabel("What to do")).toHaveValue(/^\[mail:triage\] Fasse die Mail/);
-  await expect(dialog).toContainText("mail_read, mail_draft and add_row");
+  await expect(dialog.getByLabel("What to do")).toHaveValue(/^Fasse die Mail/);
+  await expect(dialog).toContainText("read mail, draft replies and add task rows");
   await expect(dialog.getByRole("button", { name: "Prepare mail triage" })).toHaveCount(0);
+  const events = dialog.getByRole("checkbox", { name: /Suggest calendar events/ });
+  const local = dialog.getByRole("checkbox", { name: /Use Ollama/ });
+  await expect(events).not.toBeChecked();
+  await expect(local).not.toBeChecked();
+  await events.click();
+  await local.click();
+  const instructions = dialog.getByRole("textbox", { name: /^What to do/ });
+  await instructions.fill("Summarise in English.");
+  await dialog.getByRole("button", { name: /^Create routine/ }).click();
+  const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Mail triage" });
+  await row.getByRole("button", { name: /^Edit/ }).click();
+  await expect(events).toBeChecked();
+  await expect(local).toBeChecked();
+  await expect(instructions).toHaveValue("Summarise in English.");
+  await events.click();
+  await expect(local).toBeChecked();
+  await expect(instructions).toHaveValue("Summarise in English.");
 });
 
 async function connect(page: Page) {
