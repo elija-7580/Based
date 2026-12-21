@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
+
+// WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
+const test = base.extend({
+  page: async ({ playwright, browserName, baseURL }, use) => {
+    const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
+    try {
+      await context.addInitScript(() => localStorage.setItem("based.ai", "true"));
+      await use(context.pages()[0] ?? await context.newPage());
+    } finally {
+      await context.close();
+    }
+  },
+});
 
 // Agents → Runs (11.12.2026, Vorbild Orcas Agent Dashboard): alle Läufe als Board in vier Spalten, Suche und
 // Agent-Filter, Tasten H/L/J/K, Enter öffnet, R startet einen gescheiterten Lauf neu, ⇧⌫ hält einen offenen an.
