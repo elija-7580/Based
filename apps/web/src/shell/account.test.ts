@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, it, vi } from "vitest";
+import { accountConfigured, passwordHint, recoverAccount, signIn, thisDeviceName } from "./account.js";
+
+it("names this device for the device list", () => {
+  expect(thisDeviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", false)).toBe("Safari on Mac");
+  expect(thisDeviceName("Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15", true)).toBe("Based on Mac");
+  expect(thisDeviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1", false)).toBe("Safari on iPhone");
+  expect(thisDeviceName("Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0 Safari/537.36", false)).toBe("Chrome on Linux");
+  expect(thisDeviceName("", false)).toBe("Browser");
+});
+
+it("asks the server whether it has an account without sending a token", async () => {
+  const request = vi.fn(async () => Response.json({ configured: true }));
+  expect(await accountConfigured("https://sync.example/", request as unknown as typeof fetch)).toBe(true);
+  const [url, init] = request.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("https://sync.example/account/v1/status");
+  expect(init.headers).toEqual({});
+  expect(await accountConfigured("https://old.example", (async () => new Response("", { status: 404 })) as typeof fetch)).toBeUndefined();
+  expect(await accountConfigured("https://down.example", (async () => { throw new Error("offline"); }) as typeof fetch)).toBeUndefined();
+});
+
+it("signs in to a device token and explains refusals", async () => {
+  const ok = vi.fn(async () => Response.json({ device: { id: "d" }, token: "bdo_abc" }, { status: 201 }));
+  expect(await signIn("https://sync.example/", "me@example.org", "long enough password", ok as unknown as typeof fetch)).toEqual({ url: "https://sync.example", token: "bdo_abc" });
+  const sent = JSON.parse(String((ok.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+  expect(sent).toMatchObject({ login: "me@example.org", password: "long enough password" });
+  expect(typeof sent.name).toBe("string");
+
+  const refuse = (status: number, body: unknown = {}) => (async () => Response.json(body, { status })) as typeof fetch;
+  await expect(signIn("https://sync.example", "a@b.c", "x", refuse(401, { error: "Wrong email or password" }))).rejects.toThrow("Wrong email or password");
+  await expect(signIn("https://sync.example", "a@b.c", "x", refuse(429))).rejects.toThrow(/Too many attempts/);
+  await expect(signIn("https://sync.example", "a@b.c", "x", refuse(404))).rejects.toThrow(/Update the server/);
+  // Nur ein Geräte-Token gilt als Anmeldung, nie ein anderes Geheimnis aus der Antwort.
+  await expect(signIn("https://sync.example", "a@b.c", "x", refuse(201, { token: "bdm_app" }))).rejects.toThrow(/Invalid response/);
+  await expect(recoverAccount("https://sync.example", "a@b.c", "aaaa-bbbb-cccc", "long enough password", refuse(401, { error: "Wrong email or recovery code" }))).rejects.toThrow("Wrong email or recovery code");
+});
+
+it("checks a new password before it is sent", () => {
+  expect(passwordHint("short")).toMatch(/12/);
+  expect(passwordHint("long enough password", "long enough passwort")).toMatch(/match/);
+  expect(passwordHint("long enough password", "long enough password")).toBeUndefined();
+});

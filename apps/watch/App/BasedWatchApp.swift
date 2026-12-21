@@ -6,7 +6,7 @@ import AVFoundation
 import WatchConnectivity
 import WatchKit
 
-// BSD-66: the Apple Watch app does one thing — hold a thought. One big button records a voice note (AAC, mono,
+// BSD-66: capture stays on the first screen, above the inbox. One big button records a voice note (AAC, mono,
 // 32 kHz); "Dictate or type" takes a short text note. Either goes to the iPhone with `WCSession.transferFile`
 // (metadata: `WatchCaptureMeta`) and waits in an outbox on the watch until the iPhone has it. On the iPhone the
 // Based app (apps/mobile) turns it into a page.
@@ -29,6 +29,7 @@ struct BasedWatchApp: App {
 
 struct WatchRecordView: View {
     @EnvironmentObject private var model: WatchCaptureModel
+    @State private var showInbox = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -56,12 +57,18 @@ struct WatchRecordView: View {
             .accessibilityLabel(model.isRecording ? "Stop and send" : "Record a thought")
 
             if !model.isRecording {
-                TextFieldLink(prompt: Text("Note")) {
-                    Label("Dictate or type", systemImage: "keyboard").font(.footnote)
-                } onSubmit: { text in
-                    model.keep(text: text)
+                HStack {
+                    TextFieldLink(prompt: Text("Note")) {
+                        Label("Dictate or type", systemImage: "keyboard")
+                    } onSubmit: { text in
+                        model.keep(text: text)
+                    }
+                    Button { showInbox = true } label: {
+                        Label("Inbox", systemImage: "tray.fill")
+                    }
                 }
-                .buttonStyle(.borderless)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
             }
 
             Text(model.error ?? model.statusLine)
@@ -73,6 +80,10 @@ struct WatchRecordView: View {
         }
         .padding(.horizontal, 6)
         .onAppear { model.link.activate() }
+        .sheet(isPresented: $showInbox) { WatchInboxView().environmentObject(model) }
+        .onChange(of: model.isRecording) { _, recording in
+            if recording { showInbox = false }
+        }
     }
 }
 

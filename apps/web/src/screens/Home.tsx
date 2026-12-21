@@ -53,6 +53,8 @@ import "../home/home.css";
 import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
+import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
+import { PhoneToday } from "../phone/PhoneToday.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
 import { PageTile } from "../components/PageTile.js";
@@ -61,9 +63,12 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { homeVisit, recentPages } from "../shell/storage.js";
+import { homeVisit, recentPages, WELCOME_TITLE } from "../shell/storage.js";
 
+// Back should return to the same section. A new Home history entry starts on Pages.
+const sections = new WeakMap<Route, string>();
 interface Props {
+  entry?: Route;
   client: StoreClient;
   state: ShellState;
   showDetails: boolean;
@@ -92,7 +97,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
 }
 
 export const Home = guarded("Home", HomeContent);
-function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
+function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   const media = useMemo(() => window.matchMedia(PHONE_LAYOUT_QUERY), []);
   const phone = useSyncExternalStore(useCallback((notify) => {
     media.addEventListener("change", notify);
@@ -111,13 +116,22 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const [since, setSince] = useState<number>();
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
-  const recent = useMemo(() => {
+  const [section, setSection] = useState(() => entry ? sections.get(entry) ?? "pages" : "pages");
+  useEffect(() => { if (entry && phone) sections.set(entry, section); }, [entry, phone, section]);
+  const { recent, favorites } = useMemo(() => {
     const o = state.outline;
-    if (!o) return [];
+    if (!o) return { recent: [], favorites: [] };
     const trashed = new Set(o.trash.map((t) => t.id));
-    return recentList.filter((r) => o.nodes[r.id] && !trashed.has(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP)
-      .map((r) => ({ id: r.id, kind: o.nodes[r.id]!.kind, icon: o.nodes[r.id]!.icon, title: state.titles.get(r.id)?.trim() || "Untitled" }));
+    const show = (id: string) => !!o.nodes[id] && !trashed.has(id);
+    const page = (id: string) => ({ id, kind: o.nodes[id]!.kind, icon: o.nodes[id]!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
+    return {
+      recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
+      favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
+    };
   }, [phone, recentList, state.outline, state.titles]);
+  const resume = recent.find(page => page.title !== WELCOME_TITLE);
+  const otherPages = phone ? recent.filter(r => !favorites.some(f => f.id === r.id)) : recent;
+  const showAgenda = !phone || section === "agenda";
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;
@@ -178,9 +192,21 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
   // `due` nur für den Satz der Begrüßung („Due today: …“); in der Liste stehen die Zeilen aus `briefDue` selbst
   const dueToday = useMemo(() => briefDue.items.filter((d) => d.dueMs >= dayStart(Date.now()) && d.dueMs < dayStart(Date.now(), 1)), [briefDue, hour]);
+  // Requests arrive through the workspace before the agent runner refreshes its in-memory
+  // list. Use their actual status immediately. The Inbox still checks the revision on review.
+  const approvals = useMemo(() => {
+    if (!phone || !snap) return ui.approvals;
+    const requests = snap.runs.filter(r => r.data.kind === "request");
+    const ids = new Set(requests.map(r => r.id));
+    return [
+      ...ui.approvals.filter(a => !ids.has(a.runID)),
+      ...requests.flatMap(({ id, data }) => data.status === "needsYou" && data.approval
+        ? [{ runID: id, callID: data.approval.callID, name: data.approval.name }] : []),
+    ];
+  }, [phone, snap, ui.approvals]);
   const model = useMemo(
-    () => (snap ? homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
-    [snap, ui, now, composer.id, dueToday],
+    () => (snap ? homeModel({ snapshot: snap, approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
+    [snap, approvals, ui.active, now, composer.id, dueToday],
   );
   // Offene Benachrichtigungen (Eingang): hängen an den Einträgen mit demselben Ziel, der Rest steht als eigene Zeile
   const inbox = useMemo(() => inboxRows(snap?.notifications ?? []), [snap?.notifications]);
@@ -199,7 +225,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
-  const day = prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
+  const day = showAgenda && prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
   const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
     [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
   const list = useMemo(() => workList(today, view, day), [today, view, day]);
@@ -432,7 +458,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   }, [canVisit]);
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
-    homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus();
+    const home = homeRef.current;
+    const origin = home?.querySelector<HTMLElement>(".home-list, .phone-today button") ?? home?.querySelector<HTMLElement>(".based-switcher button");
+    origin?.focus();
   };
   useEffect(() => {
     if (!paneActive) return;
@@ -500,7 +528,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (e.key === "i") {
         // zum Composer: mit Auswahl erst die Vorschau schließen, dann steht er rechts
         e.preventDefault();
-        flushSync(() => setSelectedKey(undefined));
+        flushSync(() => { setSelectedKey(undefined); if (k.phone) setSection("ask"); });
         const field = homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
         field?.focus();
         field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
@@ -525,6 +553,10 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
+  const pageButton = (r: typeof recent[number]) => (
+    <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
+      icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
+  );
   const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
   const schedule = prefs.calendar && cal.loaded && <DaySchedule date={day ?? dayStart(now)} events={events} now={now} onEvent={editEvent}
@@ -548,7 +580,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="bulb" size={18} />} onClick={() => setCapture(true)} />}
             <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={() => { showEvents(false); setFocusDay(undefined); customize(true); }} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{phone || (replies.count || limited) && !allItems.items.length && !composerView ? null
             : <span className={!phone && prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {!phone && sentence}
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
@@ -575,10 +607,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   );
   const recentStrip = recent.length ? (
                   <BasedActionStrip label="Recent" testID="home-recent">
-                    {recent.map((r) => (
-                      <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-                        icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
-                    ))}
+                    {recent.map(pageButton)}
                   </BasedActionStrip>
                 ) : null;
   // Eine Anfrage steht als Ablauf in ihrem Projekt, solange sie offen ist oder ihre Agenten daran arbeiten.
@@ -613,7 +642,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     <div className="home-dock">
               {cardSlot}
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
-                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask the main agent…" : "Give the main agent a task…"}
+                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
               {planner}
             </div>
@@ -622,6 +651,27 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const dayColumn = (
     <div className="home-main">
       {phone && greet}
+        {phone && !selected && (
+          <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
+            items={[
+              { id: "pages", label: "Pages" },
+              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
+              { id: "ask", label: "Ask" },
+            ]}
+            onChange={value => { setSection(value); setFocusDay(undefined); }} />
+        )}
+        {phone && state.ready && section === "pages" && !selected && <PhoneToday now={now} items={list.items}
+          writable={!isGuest() && state.status.state !== "readonly"} recent={resume?.title}
+          onResume={() => { if (resume) onOpenPage(resume.id); }} onStart={onNewPage}
+          onReview={item => {
+            if (item.kind === "approval" && isRequest(item.runID)) open(item);
+            else {
+              flushSync(() => setSelectedKey(item.key));
+              homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+            }
+          }} />}
+          {phone && !selected && section === "pages" && state.ready && commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
+      {showAgenda && <>
       {agenda}
       {!phone && schedule}
       <div className="work-heading work-views">
@@ -658,10 +708,19 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
         </>
       )}
-      {phone && !selected && prefs.notes ? (
+      </>}
+      {phone && !selected && section === "pages" && prefs.notes ? (
             <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-              {quickActions}
-              {recentStrip}
+                {!!favorites.length && <BasedActionStrip label="Favorites" testID="home-favorites">
+                  {favorites.map(pageButton)}
+                </BasedActionStrip>}
+                {!!otherPages.length && <BasedActionStrip label="Recent" testID="home-recent">
+                  {otherPages.map(pageButton)}
+                </BasedActionStrip>}
+                {phone && <div className="home-notes-row">
+                  <BasedButton label="All pages" variant="ghost" icon={<Icon name="library" size={18} />} onClick={() => onNavigate({ name: "library" })} />
+                  {resume && !isGuest() && state.status.state !== "readonly" && <BasedButton label="New page" variant="ghost" icon={<Icon name="plus" size={18} />} onClick={onNewPage} />}
+                </div>}
             </section>
       ) : null}
     </div>
@@ -698,7 +757,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
       {!phone && <div className="home-top">{greet}</div>}
-      {phone ? <>{dayColumn}{stage}{bottom}</> : <>{stage}{bottom}{dayColumn}</>}
+      {phone ? <>{dayColumn}{(selected || section === "ask" || error) && <>{stage}{bottom}</>}</> : <>{stage}{bottom}{dayColumn}</>}
      </div>
 
       {customizing && <BasedDialog open title="Customize overview" onClose={() => customize(false)}

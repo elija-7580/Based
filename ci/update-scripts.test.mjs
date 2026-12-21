@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Update-Skripte: Web-App tauschen, ohne den Ordner zu ersetzen (Bind-Mount im Webserver), und die nächste
+// Versionsnummer der Mac-App. Läuft in ci/typecheck/run-ts.sh (node --test).
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const root = new URL("..", import.meta.url).pathname;
+
+/** Eine Funktion aus einem Skript holen, das sich beim Laden sonst selbst ausführt. */
+function fn(file, name) {
+  const found = readFileSync(join(root, file), "utf8").match(new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?^\\}`, "m"));
+  assert.ok(found, `${name} fehlt in ${file}`);
+  return found[0];
+}
+
+const bash = (script, env = {}) => execFileSync("bash", ["-c", `set -euo pipefail\n${script}`], { env: { ...process.env, ...env }, encoding: "utf8" });
+const webFns = ["mirror_web", "install_web", "swap_web"].map((name) => fn("deploy/update-server.sh", name)).join("\n");
+const web = (dir, call) => bash(`log() { echo "$*" >&2; }\nWEB=web.tar.gz\n${webFns}\n${call}`, { DIR: dir });
+
+function app(dir, version, extra = {}) {
+  mkdirSync(join(dir, "assets"), { recursive: true });
+  writeFileSync(join(dir, "index.html"), version);
+  writeFileSync(join(dir, "assets", `index-${version}.js`), version);
+  for (const [name, text] of Object.entries(extra)) writeFileSync(join(dir, name), text);
+}
+
+function serverDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), "based-update-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("Web-App: neuer Inhalt im selben Ordner, der alte liegt vollständig in web.old", (t) => {
+  const dir = serverDir(t);
+  app(join(dir, "web"), "alt", { "nur alt.txt": "x" });
+  app(join(dir, "web.old"), "uralt");
+  app(join(dir, "web.new"), "neu", { "sw.js": "neu" });
+  const inode = statSync(join(dir, "web")).ino;
+
+  web(dir, "install_web");
+
+  assert.equal(statSync(join(dir, "web")).ino, inode);
+  assert.deepEqual(readdirSync(join(dir, "web")).sort(), ["assets", "index.html", "sw.js"]);
+  assert.deepEqual(readdirSync(join(dir, "web", "assets")), ["index-neu.js"]);
+  assert.equal(readFileSync(join(dir, "web", "index.html"), "utf8"), "neu");
+  assert.deepEqual(readdirSync(join(dir, "web.old")).sort(), ["assets", "index.html", "nur alt.txt"]);
+  assert.deepEqual(readdirSync(dir).sort(), ["web", "web.old"]);
+});
+
+test("Web-App: ein unbrauchbares Paket lässt die laufende App stehen", (t) => {
+  const dir = serverDir(t);
+  app(join(dir, "web"), "alt");
+  mkdirSync(join(dir, "web.new"));
+
+  assert.throws(() => web(dir, "install_web || exit 7"), { status: 7 });
+
+  assert.equal(readFileSync(join(dir, "web", "index.html"), "utf8"), "alt");
+  assert.ok(existsSync(join(dir, "web", "assets", "index-alt.js")));
+});
+
+test("Web-App: rollback tauscht hin und zurück, der Ordner bleibt", (t) => {
+  const dir = serverDir(t);
+  app(join(dir, "web"), "neu");
+  app(join(dir, "web.old"), "alt");
+  const inode = statSync(join(dir, "web")).ino;
+  const versions = () => ["web", "web.old"].map((name) => readFileSync(join(dir, name, "index.html"), "utf8"));
+
+  web(dir, "swap_web");
+  assert.deepEqual(versions(), ["alt", "neu"]);
+  web(dir, "swap_web");
+  assert.deepEqual(versions(), ["neu", "alt"]);
+  assert.equal(statSync(join(dir, "web")).ino, inode);
+});
+
+test("Mac-Version: eine über der installierten, auch nach einem eigenen Bau mit Zusatz", () => {
+  const next = (version) => bash(`app_version() { echo "${version}"; }\n${fn("scripts/update.sh", "next_version")}\nnext_version`).trim();
+  assert.equal(next("0.1.466"), "0.1.467");
+  assert.equal(next("0.1.466+login.2"), "0.1.467");
+  assert.equal(next("fehlt"), "0.1.1");
+});
+
+test("Web-Prüfung: ein alter Stand unter der Adresse fällt auf", (t) => {
+  const dir = serverDir(t);
+  const page = (name) => `<script type="module" src="/assets/index-${name}.js"></script>`;
+  writeFileSync(join(dir, "built.html"), page("neu_1-a"));
+  const check = (served) => bash(
+    `die() { echo "$*"; exit 7; }\ncurl() { printf '%s' "$SERVED"; }\n${fn("scripts/update.sh", "check_web")}\ncheck_web "$DIR/built.html"`,
+    { DIR: dir, WEB_URL: "https://based.example.com", SERVED: served },
+  );
+  check(page("neu_1-a"));
+  assert.throws(() => check(page("alt")), { status: 7 });
+});

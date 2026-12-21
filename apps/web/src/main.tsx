@@ -325,6 +325,7 @@ function start(guest: GuestBoot | undefined) {
       // Native transfers remain queued if this device cannot persist the workspace.
       if (!guest && r.persistent && !isPageWindow()) {
         void Promise.all([import("./mobile/nativeInbox.js"), import("./inbox/capture.js")]).then(([native, inbox]) => {
+          if (native.nativePort()) void import("./mobile/watchReview.js").then(m => m.installWatchReview(client));
           native.startNativeInbox(async (entry) => { await inbox.saveCapture(client, entry); });
         }).catch(() => undefined);
       }

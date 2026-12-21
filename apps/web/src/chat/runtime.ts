@@ -68,6 +68,10 @@ export function restoreLastChat(c: ChatController) {
   if (id && !c.getState().chatID) void c.open(id);
 }
 
+export function needsModelSetup(config = aiConfig()) {
+  return config.getState().loaded && !config.serverModel()?.checking && !config.activeModel();
+}
+
 export function chatController(client: StoreClient): ChatController {
   if (!shared) {
     shared = new ChatController({

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import "./writing.css";
@@ -129,17 +129,43 @@ function followEditing() {
   };
 }
 
+function turnInto(type: "heading2" | "bulletedList", digit: string) {
+  const value = activeField()?.classList.contains("bx2-t-" + type) ? "0" : digit;
+  key(value, { code: "Digit" + value, metaKey: true, altKey: true });
+}
+
 export function PhoneWriting() {
+  const [formatting, setFormatting] = useState(false);
+  useEffect(() => {
+    const reset = () => {
+      if (!document.documentElement.hasAttribute("data-phone-writing")) setFormatting(false);
+    };
+    const observer = new MutationObserver(reset);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-phone-writing"] });
+    return () => observer.disconnect();
+  }, []);
   useEffect(followEditing, []);
   return (
     <div className="phone-writing" role="group" aria-label="Block actions" data-testid="phone-writing"
       onPointerDown={e => e.preventDefault()}>
-      <BasedIconButton label="Blocks" icon={<span aria-hidden="true">/</span>} onClick={() => input("/")} />
-      <BasedIconButton label="Indent" icon={<Icon name="forward" />} onClick={() => key("Tab")} />
-      <BasedIconButton label="Outdent" icon={<Icon name="back" />} onClick={() => key("Tab", { shiftKey: true })} />
-      <BasedIconButton label="To-do" icon={<Icon name="tasks" />} onClick={todo} />
-      <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} onClick={() => input("@")} />
-      <BasedIconButton label="Undo" icon={<Icon name="restore" />} onClick={() => input(null)} />
+      <BasedIconButton label="Formatting" pressed={formatting} icon={<strong aria-hidden="true">Aa</strong>}
+        onClick={() => setFormatting(value => !value)} />
+      {formatting ? <>
+        <BasedIconButton label="Bold" icon={<b aria-hidden="true">B</b>} onClick={() => key("b", { metaKey: true })} />
+        <BasedIconButton label="Italic" icon={<i aria-hidden="true">I</i>} onClick={() => key("i", { metaKey: true })} />
+        <BasedIconButton label="Underline" icon={<u aria-hidden="true">U</u>} onClick={() => key("u", { metaKey: true })} />
+        <BasedIconButton label="Heading 2" icon={<strong aria-hidden="true">H₂</strong>} onClick={() => turnInto("heading2", "2")} />
+        <BasedIconButton label="Bulleted list" icon={<Icon name="bullets" size={24} />}
+          onClick={() => turnInto("bulletedList", "5")} />
+        <BasedIconButton label="Finish writing" icon={<Icon name="check" />} onClick={() => activeField()?.blur()} />
+      </> : <>
+        <BasedIconButton label="Blocks" icon={<Icon name="plus" size={22} />} onClick={() => input("/")} />
+        <BasedIconButton label="Indent" icon={<Icon name="forward" />} onClick={() => key("Tab")} />
+        <BasedIconButton label="Outdent" icon={<Icon name="back" />} onClick={() => key("Tab", { shiftKey: true })} />
+        <BasedIconButton label="To-do" icon={<Icon name="tasks" />} onClick={todo} />
+        <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} onClick={() => input("@")} />
+        <BasedIconButton label="Undo" icon={<Icon name="restore" />} onClick={() => input(null)} />
+      </>}
     </div>
   );
 }

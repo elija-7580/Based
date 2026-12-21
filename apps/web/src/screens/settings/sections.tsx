@@ -15,7 +15,7 @@ import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
 import { SYNC_LABEL } from "../../components/Sidebar.js";
-import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
@@ -33,6 +33,8 @@ import { isGuest, mayDeleteForever } from "../../shell/guest.js";
 import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
+import { AccountGroup } from "./AccountGroup.js";
+import { accountConfigured, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
 import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
@@ -59,6 +61,9 @@ const CHOICES: Choice[] = [
   },
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
 ];
+
+const nativeStorage = () => isTauri() || isMobileShell();
+const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -111,6 +116,20 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [review, setReview] = useState(false);
   const [saving, setSaving] = useState(false);
   const ticket = !connected && token.startsWith("bdp_");
+  // Based-Konto (21.12.2026): hat der Server eines, steht statt des Tokens die Anmeldung mit E-Mail und Passwort da.
+  const [account, setAccount] = useState<AccountInfo>();
+  const [byAccount, setByAccount] = useState(false);
+  const [chosen, setChosen] = useState(false);
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  useEffect(() => {
+    if (connected || ticket || chosen || saving || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    let live = true;
+    const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [connected, ticket, chosen, saving, url]);
+  useEffect(() => { if (!connected) setAccount(undefined); }, [connected]);
+  const signingIn = byAccount && !ticket && !connected;
   useInvitation((invitation) => {
     if (saving || isGuest()) return;
     setReview(false);
@@ -183,6 +202,21 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const connect = (confirmed = false) => {
     if (connected || saving) return;
     if (ticket && !confirmed) return setReview(true);
+    if (signingIn) {
+      const form = validateSyncForm({ url, token: "account" });
+      if (!form.ok) return setError(form.error);
+      setSaving(true);
+      setError(undefined);
+      // Erst die Adresse prüfen (HTTPS oder Tailnet), dann das Passwort schicken; verbunden wird mit dem Geräte-Token.
+      void (async () => signIn(joinTarget(form.config).url, login, password))().then((device) => {
+        setPassword("");
+        setToken(device.token);
+        setURL(device.url);
+        setSaving(false);
+        void apply(collab ? { ...device, collab: true } : device);
+      }, (e: unknown) => { setSaving(false); setError(e instanceof Error ? e.message : "Could not sign in."); });
+      return;
+    }
     const r = validateSyncForm({ url, token });
     if (!r.ok) return setError(r.error);
     setError(undefined);
@@ -211,7 +245,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   }
   return (
     <Group>
-      <Row label="Status" hint={status.persistent ? "Saved in this browser." : "Closing this tab will erase your changes."}>
+      <Row label="Status" hint={status.persistent ? localStorageLabel() + "." : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
         <Value testID="sync-settings-status">{SYNC_LABEL[status.state]}{status.detail && status.state !== "synced" ? ` · ${status.detail}` : ""}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
@@ -231,7 +265,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             onChange={changeAddress} {...(error ? { error } : {})}
             hint={connected ? "Sync resumes when the server is online." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
-          {!ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} /> : null}
+          {signingIn && url.trim() ? <>
+            <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
+            <BasedField label="Password" type="password" autoComplete="current-password" value={password} disabled={saving} onChange={setPassword} />
+          </> : null}
+          {!signingIn && !ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -240,7 +278,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               !pairing.code ? <>
-                <BasedButton label="Connect" variant="primary" type="submit" busy={saving} disabled={!url.trim() || !token.trim()} />
+                <BasedButton label={signingIn ? "Sign in" : "Connect"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password : !token.trim())} />
+                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setError(undefined); }} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
@@ -251,7 +290,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
-      {saved && !/^bd[omulr]_/.test(saved.token) ? <>
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} onInfo={setAccount}
+        onSession={async (token) => { await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
+      {saved && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {saved.url.startsWith("https://") ? <WebDevices key={saved.url} server={saved} /> : null}
       </> : null}
@@ -423,9 +464,9 @@ function MeetingsSection(_: SettingsSectionProps) {
 function DeviceSection({ state }: SettingsSectionProps) {
   return (
     <Group>
-      <Row label="Device ID" hint="Identifies this browser when it syncs"><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
+      <Row label="Device ID" hint={nativeStorage() ? "Identifies this device when it syncs" : "Identifies this browser when it syncs"}><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
       <Row label="Storage">
-        <Value>{state.status.persistent ? "Saved in this browser" : "Memory only — not saved"}</Value>
+        <Value>{state.status.persistent ? localStorageLabel() : "Memory only — not saved"}</Value>
       </Row>
     </Group>
   );
