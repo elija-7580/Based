@@ -1,61 +1,61 @@
-cancelled cb4c8dd09be391a9514a8dcc57e6160ce09482fe
-  ✓   18 [webkit] › e2e/connections.spec.ts:134:1 › Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar (3.1s)
-  ✓   19 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (6.2s)
-  ✓   20 [webkit] › e2e/connections.spec.ts:158:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (light) (9.3s)
-  ✓   21 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (7.3s)
-  ✓   22 [webkit] › e2e/connections.spec.ts:158:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (dark) (8.5s)
-  ✓   23 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (7.5s)
-  ✓   25 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (4.5s)
-  ✓   24 [webkit] › e2e/connections.spec.ts:197:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen (5.8s)
-  ✓   26 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (7.0s)
-  ✓   27 [webkit] › e2e/connections.spec.ts:314:1 › Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anmeldung bei Notion (7.0s)
-  ✓   29 [webkit] › e2e/connections.spec.ts:368:1 › Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung (3.5s)
-  ✓   28 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (5.0s)
-  ✓   31 [webkit] › e2e/crash-report.spec.ts:27:1 › Ohne Einwilligung kein Hinweis; Settings bietet den Bericht trotzdem von Hand an (4.3s)
-  ✓   30 [webkit] › e2e/contacts-sales.spec.ts:54:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (light) (10.5s)
-  ✓   32 [webkit] › e2e/crash-report.spec.ts:50:1 › Mit Einwilligung: Hinweis beim Start, Vorschau ohne Inhalte, Abbrechen, danach nicht noch einmal (6.6s)
-  ✓   33 [webkit] › e2e/contacts-sales.spec.ts:142:3 › Adressbuch: vCard aus iCloud oder Google importieren (light) (2.8s)
-  ✓   35 [webkit] › e2e/contacts-sales.spec.ts:159:3 › Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (light) (5.6s)
-  ✓   34 [webkit] › e2e/crash-report.spec.ts:86:1 › Checkliste: Hinweis und Settings-Abschnitt in drei Größen, hell und dunkel – im Fenster, ohne waagrechtes Rollen (11.0s)
-  ✓   36 [webkit] › e2e/contacts-sales.spec.ts:206:3 › Netz einer Person: Mitte, Ring, außen; Personen sind Links (light) (4.5s)
-  ✓   38 [webkit] › e2e/contacts-sales.spec.ts:254:3 › Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (light) (4.4s)
-  ✓   39 [webkit] › e2e/contacts-sales.spec.ts:54:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (dark) (7.6s)
-  ✓   40 [webkit] › e2e/contacts-sales.spec.ts:142:3 › Adressbuch: vCard aus iCloud oder Google importieren (dark) (2.5s)
-  ✓   41 [webkit] › e2e/contacts-sales.spec.ts:159:3 › Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (dark) (4.5s)
-  ✓   42 [webkit] › e2e/contacts-sales.spec.ts:206:3 › Netz einer Person: Mitte, Ring, außen; Personen sind Links (dark) (3.7s)
-  ✓   43 [webkit] › e2e/contacts-sales.spec.ts:254:3 › Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (dark) (3.5s)
-  ✓   44 [webkit] › e2e/contacts-sales.spec.ts:311:1 › Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf der Seite einer Person (3.6s)
-  ✓   45 [webkit] › e2e/create-anything.spec.ts:23:1 › ⌘N zeigt jede Objektart nach den festen Ziffern 1–4 (2.9s)
-  ✓   46 [webkit] › e2e/create-anything.spec.ts:50:1 › ⌘N → New task: Tasks öffnet mit einer neuen Zeile zum Tippen (3.3s)
-  ✓   47 [webkit] › e2e/create-anything.spec.ts:62:1 › ⌘N → New person / New company: People öffnet mit dem Dialog, auch wenn People schon offen ist (4.2s)
-  ✓   48 [webkit] › e2e/create-anything.spec.ts:73:1 › ⌘N → Upload a file: Drive öffnet die Dateiauswahl; New event öffnet den Kalender (4.8s)
-  ✓   49 [webkit] › e2e/create-anything.spec.ts:85:1 › ⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen (5.3s)
-  ✓   50 [webkit] › e2e/create-anything.spec.ts:118:1 › ⌘K: Seiten-Treffer tragen „Page“ (2.5s)
-  ✓   51 [webkit] › e2e/create-anything.spec.ts:125:1 › New task returns from Requests and creates just one editable row (3.6s)
-  ✓   52 [webkit] › e2e/crm-native.spec.ts:17:3 › Companies: create, star, edit as database and embed (light) (5.4s)
-  ✓   53 [webkit] › e2e/crm-native.spec.ts:17:3 › Companies: create, star, edit as database and embed (dark) (5.2s)
-  ✓   54 [webkit] › e2e/customers.spec.ts:54:3 › Customers: leer, Firma, Person, Pipeline, archivieren, löschen (light) (17.6s)
-  ✓   55 [webkit] › e2e/customers.spec.ts:214:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (light) (13.0s)
-  ✓   56 [webkit] › e2e/customers.spec.ts:54:3 › Customers: leer, Firma, Person, Pipeline, archivieren, löschen (dark) (16.8s)
-  ✓   57 [webkit] › e2e/customers.spec.ts:214:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (dark) (13.0s)
-  ✓   58 [webkit] › e2e/customers.spec.ts:311:1 › failed record reads offer retry before showing a genuinely missing customer (3.0s)
-  ✓   59 [webkit] › e2e/database-click.spec.ts:34:1 › Vollseite mit 300 Zeilen: nach dem Scrollen trifft der Klick die Zeile unter der Maus (6.8s)
-  ✓   60 [webkit] › e2e/database-click.spec.ts:71:1 › BSD-547: Rollt die Tabelle zwischen Drücken und Loslassen noch (WebKit-Nachrollen), gilt der Klick der Zeile beim Drücken (3.7s)
-  ✓   61 [webkit] › e2e/database-click.spec.ts:90:1 › Inline in einer Seite: Klick nach Escape bleibt auf der Zeile unter der Maus, auch nach dem Scrollen der Seite (5.6s)
-  ✓   62 [webkit] › e2e/database-click.spec.ts:125:1 › Kästchen der ausgewählten Zeile ist gesetzt (3.3s)
-[webkit] Klick-Durchlauf: 132 Klicks, 2 ausgelassen
-  ✓   37 [webkit] › e2e/crawl.spec.ts:215:1 › Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler (2.5m)
-  ✓   63 [webkit] › e2e/database-columns.spec.ts:47:1 › Inline-Datenbanken in Spalten: nichts ragt in die Nachbarspalte, lange Titel brechen um (5.1s)
-  ✓   64 [webkit] › e2e/crawl.spec.ts:259:1 › Start in einem frischen Profil ohne Konsolenfehler (OPFS-Pool nur einmal je Worker) (6.7s)
-  ✓   65 [webkit] › e2e/database-columns.spec.ts:92:1 › Inline-Datenbank als ganze Seite: Knopf und Blockmenü, Titel der Datenbank überall (5.2s)
-  ✓   66 [webkit] › e2e/crawl.spec.ts:274:1 › Ein eingeschleuster toter Knopf fällt auf (3.0s)
-  -   68 [webkit] › e2e/crawl.spec.ts:319:1 › Fotos: Home, Chat, Diagnose
-  ✓   67 [webkit] › e2e/database-create.spec.ts:22:1 › „/Linked view of database“ zeigt eine Datenbank einer anderen Seite und bleibt aktuell @smoke (6.3s)
-  ✓   70 [webkit] › e2e/database-create.spec.ts:51:1 › Vorlagen: anlegen, als Standard setzen, „New“ nutzt sie, löschen (5.9s)
-  ✓   71 [webkit] › e2e/database-edges.spec.ts:45:1 › Ganzseitige Datenbank: Titel, Tab und erste Spalte auf einer Kante (4.5s)
-  ✓   72 [webkit] › e2e/database-edges.spec.ts:66:1 › Inline-Datenbank: Tab und erste Spalte am Seitentext (4.7s)
-  ✓   73 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1280 - light (9.9s)
-  ✓   69 [webkit] › e2e/crawl.spec.ts:377:1 › keyboard and hostile text crawl in an isolated workspace (34.6s)
-  ✓   75 [webkit] › e2e/crawl.spec.ts:411:1 › Trash selects a range and restores and undoes the batch (4.8s)
-  ✓   74 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1280 - dark (10.2s)
-  ✓   76 [webkit] › e2e/crawl.spec.ts:431:1 › linked task opens from Quick Find and has its source (5.5s)
+failure 7aed5cca7f69d68975df36149f2cd7fa5f15553f
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator: getByTestId('based-root')
+    Expected: ""
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
+      - waiting for getByTestId('based-root')
+
+
+      345 | test("Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles im Fenster", async ({ page, browserName }) => {
+      346 |   await page.goto("/");
+    > 347 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+          |                                                ^
+      348 |   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "addStarterTemplate", template: "tasks" }));
+      349 |   await page.goto(`/#page-${id}`);
+      350 |   const db = page.locator(".shell-database.full");
+        at /home/runner/work/Based/Based/apps/web/e2e/database-look.spec.ts:347:48
+
+    Error Context: test-results/database-look-Ansichts-Ein-8d72d-mit-Zurück-alles-im-Fenster-webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/database-look.spec.ts:214:1 › Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statusfarben, nichts Leeres 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('based-root')
+    Expected: ""
+    Received: serializes to the same string
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
+      - waiting for getByTestId('based-root')
+        3 × locator resolved to <div class="shell" data-testid="based-root">…</div>
+          - unexpected value "null"
+
+
+      215 |   await page.setViewportSize({ width: 1280, height: 820 });
+      216 |   await page.goto("/");
+    > 217 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+          |                                                ^
+      218 |   const id = await page.evaluate(async () => {
+      219 |     interface Tx { put(r: unknown): void; remove(k: string): void }
+      220 |     interface Store {
+        at /home/runner/work/Based/Based/apps/web/e2e/database-look.spec.ts:217:48
+
+    Error Context: test-results/database-look-Board-Timeli-825f4--Statusfarben-nichts-Leeres-webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/database-look.spec.ts:345:1 › Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles im Fenster 
+  1 flaky
+    [webkit] › e2e/database-look.spec.ts:214:1 › Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statusfarben, nichts Leeres 
+  12 skipped
+  230 passed (12.4m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf

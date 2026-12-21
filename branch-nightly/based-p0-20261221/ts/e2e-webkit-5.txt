@@ -1,61 +1,61 @@
-cancelled cb4c8dd09be391a9514a8dcc57e6160ce09482fe
-  ✓  143 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (3.2s)
-  ✓  144 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.0s)
-  ✓  146 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.4s)
-  ✓  145 [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 390 (8.1s)
-  ✓  147 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.3s)
-  ✓  148 [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 (7.8s)
-  ✓  149 [webkit] › e2e/tasks-area.spec.ts:60:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (6.7s)
-  ✓  150 [webkit] › e2e/tailnet.spec.ts:220:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (2.6s)
-  ✓  152 [webkit] › e2e/tailnet.spec.ts:239:1 › Pasting a pairing link accepts only invitations and still requires review (1.9s)
-  ✓  151 [webkit] › e2e/tasks-area.spec.ts:60:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (6.1s)
-  ✓  154 [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (2.2s)
-  ✓  155 [webkit] › e2e/tasks-area.spec.ts:186:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (2.2s)
-  ✓  156 [webkit] › e2e/tasks-area.spec.ts:186:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (2.1s)
-  ✓  153 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.6s)
-  ✓  157 [webkit] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (4.0s)
-  ✓  158 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.8s)
-  ✓  159 [webkit] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.8s)
-  ✓  160 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.4s)
-  -  162 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  163 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  164 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.2s)
-  ✓  161 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.6s)
-  ✓  166 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (3.5s)
-  ✓  167 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.0s)
-  ✓  165 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (8.3s)
-  ✓  168 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.2s)
-  ✓  170 [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (1.9s)
-  ✓  169 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.2s)
-  ✓  171 [webkit] › e2e/tasks-area.spec.ts:394:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (6.9s)
-  ✓  173 [webkit] › e2e/tasks-area.spec.ts:419:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (2.2s)
-  ✓  172 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (6.9s)
-  ✓  174 [webkit] › e2e/tasks-area.spec.ts:446:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.8s)
-  ✓  176 [webkit] › e2e/tasks-area.spec.ts:466:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.9s)
-  ✓  175 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (8.5s)
-  ✓  177 [webkit] › e2e/tasks-area.spec.ts:491:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.8s)
-  ✓  179 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (2.9s)
-  ✓  180 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (2.4s)
-  ✓  178 [webkit] › e2e/team.spec.ts:270:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.2s)
-  ✓  181 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.0s)
-  ✓  183 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (2.0s)
-  ✓  184 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (1.2s)
-  ✓  185 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (1.9s)
-  ✓  182 [webkit] › e2e/team.spec.ts:270:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.2s)
-  ✓  187 [webkit] › e2e/team.spec.ts:308:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.2s)
-  ✓  186 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (2.9s)
-  ✓  188 [webkit] › e2e/team.spec.ts:322:1 › Team: Agent mit festen Skills und Verbindungen (2.5s)
-  ✓  189 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.0s)
-  ✓  190 [webkit] › e2e/team.spec.ts:335:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.9s)
-  ✓  192 [webkit] › e2e/team.spec.ts:347:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.0s)
-  ✓  191 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.4s)
-  ✓  193 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.0s)
-  ✓  194 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.1s)
-  ✓  195 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (3.2s)
-  ✓  196 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (2.9s)
-  ✓  197 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (2.7s)
-  ✓  199 [webkit] › e2e/today.spec.ts:111:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.1s)
-  ✓  200 [webkit] › e2e/today.spec.ts:143:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (2.0s)
-  ✓  201 [webkit] › e2e/today.spec.ts:170:1 › Gedrücktes E erledigt nur die bewusst gewählte Zeile (1.5s)
-  ✓  202 [webkit] › e2e/today.spec.ts:181:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.8s)
-  ✓  198 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 light (10.3s)
+failure 7aed5cca7f69d68975df36149f2cd7fa5f15553f
+  ✓  241 [webkit] › e2e/workspace-overview.spec.ts:127:1 › A phone keeps the squad lead readable and the run accessible without hover (2.7s)
+
+
+  1) [webkit] › e2e/workspace-overview.spec.ts:102:1 › Memory matching is opt-in and an unavailable model keeps text search usable 
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('searchbox', { name: 'Search memories' })
+    Expected: enabled
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('searchbox', { name: 'Search memories' }) with timeout 5000ms
+      - waiting for getByRole('searchbox', { name: 'Search memories' })
+
+
+      122 |   await expect(settings).toContainText("Off.");
+      123 |   await expect(download).toBeHidden();
+    > 124 |   await expect(page.getByRole("searchbox", { name: "Search memories" })).toBeEnabled();
+          |                                                                          ^
+      125 | });
+      126 |
+      127 | test("A phone keeps the squad lead readable and the run accessible without hover", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/workspace-overview.spec.ts:124:74
+
+    Error Context: test-results/workspace-overview-Memory--18a59-el-keeps-text-search-usable-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('searchbox', { name: 'Search memories' })
+    Expected: enabled
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('searchbox', { name: 'Search memories' }) with timeout 5000ms
+      - waiting for getByRole('searchbox', { name: 'Search memories' })
+
+
+      122 |   await expect(settings).toContainText("Off.");
+      123 |   await expect(download).toBeHidden();
+    > 124 |   await expect(page.getByRole("searchbox", { name: "Search memories" })).toBeEnabled();
+          |                                                                          ^
+      125 | });
+      126 |
+      127 | test("A phone keeps the squad lead readable and the run accessible without hover", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/workspace-overview.spec.ts:124:74
+
+    Error Context: test-results/workspace-overview-Memory--18a59-el-keeps-text-search-usable-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/workspace-overview.spec.ts:102:1 › Memory matching is opt-in and an unavailable model keeps text search usable 
+  27 skipped
+  212 passed (11.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf
