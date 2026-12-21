@@ -59,6 +59,33 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   expect(new Set(onTask.map(r => r.data.taskRowID)).size).toBe(1);
 });
 
+test("Long task titles leave both link actions inside the run panel", async ({ page }) => {
+  await page.goto("/#team");
+  const form = page.getByTestId("team-assignment");
+  const input = form.getByRole("textbox", { name: /^Task/ });
+  const title = "Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions";
+  await input.fill(title);
+  await input.press("Enter");
+  await form.getByRole("button", { name: "Open run" }).click();
+  const connected = page.getByTestId("connected");
+  await expect(connected.getByText(title, { exact: true })).toBeVisible();
+  await expect(connected.getByRole("button", { name: /^Create linked task/ })).toBeVisible();
+  await expect(connected.getByRole("button", { name: /^Link…/ })).toBeVisible();
+  await connected.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await shots(page, "run-connected");
+  for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => connected.evaluate(el => {
+      const panel = el.parentElement!;
+      const bounds = panel.getBoundingClientRect();
+      return panel.scrollWidth <= panel.clientWidth + 1 && Array.from(el.querySelectorAll("button")).every(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= Math.min(bounds.right, innerWidth) + 1;
+      });
+    }), { message: `Connected actions at ${width}` }).toBe(true);
+  }
+});
+
 // Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (Taste E)
 test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
   await page.goto("/#home");

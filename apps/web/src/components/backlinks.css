@@ -21,6 +21,8 @@
 .unlinked-snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Etappe 4: „Connected“ – eine Gruppe je Art, die Kante rechts gedämpft */
 .connected-group { display: grid; gap: var(--space-1); }
+/* Keep long, single-line titles inside the run sidebar. Each nested grid must allow the title to shrink. */
+.backlinks-mentioned, .connected-group, .backlinks-list { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .connected-label { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
 /* Codex-Review F20: Kopf mit „Link…“, Zeile mit Aktion daneben (Unlink erscheint beim Überfahren und mit Fokus) */
 .connected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
