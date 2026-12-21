@@ -1,61 +1,61 @@
-cancelled 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] 
-[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
-[WebServer] - Using dynamic import() to code-split the application
-[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
-[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+success 9fa229f7931fb2de38b7f9edef9fdb79a04f254a
+  ✓  355 [chromium] › e2e/page-work.spec.ts:22:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (1.9s)
+  ✓  356 [chromium] › e2e/page-work.spec.ts:50:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (2.3s)
+  ✓  357 [chromium] › e2e/page-work.spec.ts:96:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (1.6s)
+  ✓  358 [chromium] › e2e/page-work.spec.ts:114:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (1.7s)
+  ✓  359 [chromium] › e2e/page-work.spec.ts:151:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (2.2s)
+  ✓  360 [chromium] › e2e/page-work.spec.ts:161:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (1.7s)
+  ✓  361 [chromium] › e2e/page-work.spec.ts:181:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (1.6s)
+  ✓  353 [chromium] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (17.2s)
+  ✓  363 [chromium] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (2.2s)
+  ✓  362 [chromium] › e2e/page-work.spec.ts:196:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (3.7s)
+  ✓  365 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (3.2s)
+  ✓  366 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (3.1s)
+  ✓  364 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.6s)
+  ✓  367 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (3.7s)
+  ✓  368 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.0s)
+  ✓  370 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.6s)
+  ✓  369 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (5.3s)
+  ✓  372 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.4s)
+  ✓  373 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.3s)
+  ✓  371 [chromium] › e2e/overflow.spec.ts:232:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.2s)
+  ✓  374 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (1.5s)
+  ✓  376 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.6s)
+  ✓  375 [chromium] › e2e/overflow.spec.ts:264:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.6s)
+  ✓  377 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.5s)
+  ✓  378 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.6s)
+  ✓  379 [chromium] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (2.5s)
+  ✓  381 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.3s)
+  ✓  380 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.7s)
+  ✓  382 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.9s)
+  ✓  383 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.7s)
+  -  385 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  384 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.6s)
+  ✓  387 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.5s)
+  ✓  386 [chromium] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.7s)
+(node:17072) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  389 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.0s)
+  ✓  388 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (6.0s)
+  ✓  390 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.2s)
+  ✓  392 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.9s)
+  ✓  391 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (5.6s)
+  ✓  393 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.4s)
+  ✓  395 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.1s)
+  ✓  394 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.4s)
+  ✓  396 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.4s)
+  ✓  398 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (2.4s)
+  ✓  397 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.4s)
+  ✓  399 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (4.5s)
+  ✓  400 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.1s)
+  ✓  401 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (5.3s)
+  ✓  402 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (5.0s)
+  ✓  403 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.1s)
+  ✓  404 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (4.9s)
+  ✓  405 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (4.6s)
+  ✓  406 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.0s)
+  ✓  407 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (4.5s)
+  ✓  408 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.0s)
 
-Running 408 tests using 2 workers, shard 2 of 3
-
-  ✓    2 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (3.0s)
-  ✓    3 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (2.4s)
-  ✓    4 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (2.5s)
-  ✓    1 [chromium] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher (10.2s)
-  ✓    5 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.5s)
-  ✓    7 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.9s)
-  ✓    6 [chromium] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (5.2s)
-  ✓    8 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.3s)
-  ✓    9 [chromium] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (2.8s)
-  ✓   10 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (3.7s)
-  ✓   11 [chromium] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (2.6s)
-  -   13 [chromium] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓   12 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (3.6s)
-  ✓   14 [chromium] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (2.5s)
-  ✓   15 [chromium] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (2.9s)
-  ✓   16 [chromium] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (2.5s)
-  ✓   17 [chromium] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (2.9s)
-  ✓   18 [chromium] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (2.9s)
-  ✓   19 [chromium] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (3.0s)
-  ✓   20 [chromium] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (2.4s)
-  ✓   22 [chromium] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (2.5s)
-  ✓   21 [chromium] › e2e/editor-parity.spec.ts:113:1 › Markdown einfügen erzeugt Blöcke, ist ein Undo-Schritt und bleibt nach dem Neuladen (4.8s)
-  ✓   23 [chromium] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht (2.7s)
-  ✓   24 [chromium] › e2e/editor-parity.spec.ts:169:1 › Einfügen: HTML hat Vorrang, ⇧⌘V bleibt Klartext, eine Zeile mit Inline-Markdown landet im Absatz (2.1s)
-  ✓   25 [chromium] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (2.0s)
-  ✓   27 [chromium] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (2.3s)
-  ✓   26 [chromium] › e2e/editor-parity.spec.ts:212:1 › Notion-/Google-Docs-HTML einfügen über den Kern-Importer (BSD-211) (3.7s)
-  ✓   28 [chromium] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (2.8s)
-  ✓   30 [chromium] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (1.5s)
-  ✓   29 [chromium] › e2e/editor-parity.spec.ts:236:1 › Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, öffnen (BSD-210) (6.3s)
-  ✓   31 [chromium] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (3.6s)
-  ✓   32 [chromium] › e2e/editor-parity.spec.ts:312:1 › @ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert (3.2s)
-  ✓   33 [chromium] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (3.5s)
-  ✓   35 [chromium] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (1.5s)
-  ✓   36 [chromium] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (2.1s)
-  ✓   34 [chromium] › e2e/editor-parity.spec.ts:349:1 › Gliederung: Balken am rechten Rand, Klick scrollt, aktuelle Position, Inhaltsverzeichnis, pro Seite abschaltbar (5.7s)
-  ✓   37 [chromium] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (2.8s)
-  -   39 [chromium] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -   40 [chromium] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  -   41 [chromium] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
-  ✓   38 [chromium] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (6.5s)
-  ✓   42 [chromium] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (4.0s)
+  9 skipped
+  399 passed (13.9m)
