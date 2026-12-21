@@ -82,7 +82,7 @@ input::placeholder { color: var(--muted); }
 
 /* Shell: Seitenleiste auf canvas, Seite als Panel */
 /* Höhe der Zeile über der Seite (Tab-Leiste bzw. Knopf zum Einblenden) samt Abstand zum Panel */
-:root { --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
+:root { --topbar-height: calc(var(--control-lg) + var(--space-1)); --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
 .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 .sidebar {
   flex: none; width: var(--sidebar-current, var(--shell-sidebar)); display: flex; flex-direction: row;
@@ -91,19 +91,21 @@ input::placeholder { color: var(--muted); }
 /* Elija 11.12.2026 (Aufbau wie Macro): ganz links die Icon-Leiste mit einem Knopf je Bereich, daneben die Leiste des
    Bereichs (Seitenbaum). Die Leiste ist ein Icon-Knopf breit plus Rand; Namen stehen im Tooltip. */
 :root { --rail-width: calc(var(--space-8) + var(--space-2)); --shell-sidebar: calc(var(--sidebar-width) + var(--space-5)); }
-.rail { flex: none; width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rail { flex: none; box-sizing: border-box; border-inline-end: 1px solid var(--line); width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .rail-gap { flex: 1 1 0; }
 /* „More“: was oben nicht passt (kleines Fenster, viele Bereiche), steht im Menü neben diesem Knopf. */
 .rail-more { display: contents; }
 .rail .rail-more button { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
-.rail .icon-btn.rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
+.rail .icon-btn.rail-btn { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); color: var(--muted); }
+.rail .icon-btn.rail-btn:hover { background: var(--selected); }
+.rail .icon-btn.rail-btn[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
 /* Das Icon nimmt den Zeiger nicht: WebKit zieht sonst das Bild statt des Knopfs, und der Klick mit Zittern geht verloren. */
 .rail .rail-btn > * { pointer-events: none; }
 /* Zahl an einem Knopf der Leiste (ungelesene Notifications, Papierkorb): auf der Fläche der Leiste wäre surface-raised
    unsichtbar und die Zahl schwebte neben dem Symbol. Dunkle Pille an der Ecke des Symbols. */
-.rail .rail-btn .nav-icon-badge { top: var(--space-1); right: var(--space-1); transform: translate(25%, -25%); background: var(--ink); color: var(--bg); }
+.rail .rail-btn .nav-icon-badge { top: var(--space-1); right: var(--space-1); transform: translate(25%, -25%); background: var(--button); color: var(--button-ink); }
 /* Elija 15.12.2026 („passt nicht vom allgemeinen Aufbau“): Die Bereiche oben tragen ihren Namen unter dem Icon wie in
    Slack, Teams und Macro – sieben gleich aussehende Symbole (zwei davon Personen) musste man vorher erraten. Die
    Werkzeuge unten (Suche, Papierkorb, Einstellungen) bleiben reine Icons. elements.md → „Bereich in der Icon-Leiste“. */
@@ -143,11 +145,12 @@ input::placeholder { color: var(--muted); }
 .area-slot[hidden] { display: none; }
 .area-sidebar { display: flex; flex-direction: column; gap: var(--space-4); }
 .area-section { display: flex; flex-direction: column; gap: 1px; }
-.area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-3); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
+.area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
 .area-section-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3); user-select: none; -webkit-user-select: none; }
+.nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2); user-select: none; -webkit-user-select: none; }
 .nav-row > * { pointer-events: none; }
-.nav-row[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
+.nav-row[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: var(--type-meta-weight); }
+.nav-row[aria-current="page"] .nav-row-icon { color: var(--ink); }
 .nav-row:focus-visible { outline-offset: calc(-1 * var(--space-half, var(--marker-width))); }
 .nav-row-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
 .nav-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -293,17 +296,17 @@ input::placeholder { color: var(--muted); }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
-.group { background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); display: flex; flex-direction: column; }
+.group { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-1); display: flex; flex-direction: column; }
 .group-title { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .row {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--row-pad) var(--space-3); border: 0; border-radius: var(--radius-lg);
   background: transparent; text-align: left; width: 100%; min-height: var(--touch-min);
 }
-button.row:hover, a.row:hover { background: var(--bg); }
+button.row:hover, a.row:hover { background: var(--surface-raised); }
 .row .grow { flex: 1; min-width: 0; }
 .row strong { font-weight: var(--weight-heading); }
 .tile {
-  width: var(--space-7); height: var(--space-7); flex: none; border-radius: var(--radius-md); background: var(--bg); color: var(--ink);
+  width: var(--space-7); height: var(--space-7); flex: none; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .split { display: flex; flex-wrap: wrap; gap: var(--space-5); }
@@ -311,11 +314,11 @@ button.row:hover, a.row:hover { background: var(--bg); }
 
 /* Buttons */
 .btn {
-  min-height: var(--space-6); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  min-height: var(--space-6); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge);
   font-weight: var(--type-meta-weight); display: inline-flex; align-items: center; gap: var(--space-2);
 }
-.btn.primary { background: var(--button); color: var(--button-ink); }
-.btn.ghost { background: transparent; color: var(--muted); }
+.btn.primary { background: var(--button); color: var(--button-ink); box-shadow: none; }
+.btn.ghost { background: transparent; color: var(--muted); box-shadow: none; }
 .btn:hover { filter: brightness(0.97); }
 .btn:disabled, .icon-btn:disabled { opacity: 0.4; cursor: default; filter: none; }
 .icon-btn.ghost { background: transparent; color: var(--muted); width: var(--space-6); height: var(--space-6); }
@@ -323,7 +326,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .icon-btn.ghost[aria-pressed="true"] { color: var(--ink); }
 .link-button { border: 0; background: transparent; text-align: left; padding: 0; }
 .icon-btn {
-  width: var(--space-7); height: var(--space-7); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  width: var(--space-7); height: var(--space-7); border: 0; border-radius: var(--radius-control); background: var(--surface-raised);
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 .icon-btn.primary { background: var(--button); color: var(--button-ink); }
@@ -395,7 +398,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
   font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
 }
 .tree-row:hover { background: var(--selected); }
-.tree-row.active { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
+.tree-row.active { background: var(--accent-soft); color: var(--ink); }
 .tree-row.drop-inside { background: var(--selected); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .tree-row.drop-before { box-shadow: inset 0 2px 0 var(--ink-2); }
 .tree-row.drop-after { box-shadow: inset 0 -2px 0 var(--ink-2); }
@@ -523,7 +526,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* BSD-345: Kopfzeile bleibt einzeilig, auch in 900 × 600 und auf tiefen Seiten. Platz gibt zuerst „Edited …“ ab
    (kürzt mit „…“, behält aber etwas Breite: WebKit gab bei langem Titel sonst alles dem Breadcrumb), dann der
    Breadcrumb (kürzt pro Teil); Knöpfe behalten ihre Größe. */
-.topbar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-8); padding: 0 var(--space-5); flex-wrap: nowrap; position: sticky; top: 0; z-index: 5; background: var(--bg); flex: none; }
+.topbar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--topbar-height); box-sizing: border-box; padding: 0 var(--space-4); flex-wrap: nowrap; position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); flex: none; }
 .topbar > * { flex: none; }
 .topbar > .breadcrumb { flex: 0 1 auto; }
 .topbar .spacer { flex: 1 1 0; min-width: min(6rem, 12%); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1035,10 +1038,9 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .panel { --area-start: var(--space-8); }
 .panel > .page:not(.page-database),
 .panel .area-topbar ~ :is(.inbox, .lib, .content),
-.panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--area-start); }
-.panel > .home { padding-inline-start: calc(var(--area-start) - var(--space-2)); }
+.panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--space-6); }
+.panel > .home { padding-inline-start: var(--space-5); }
 .panel > .home .home-inner { margin-inline: 0; }
-.panel .area-topbar ~ .tasks-screen .dbui-root:not(.inline) .dbui-body[data-view-type="table"] .dbui-scroll { margin-left: 0; }
 .area-split { margin-inline-start: auto; }
 @container topbar (max-width: 46rem) { .page-split { display: none; } }
 @container topbar (max-width: 62rem) {

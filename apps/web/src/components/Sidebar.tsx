@@ -166,6 +166,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
   // Im schmalen Fenster ebenso; erst bei Handybreite klappt alles ein.
   const railOnly = folded && !tiny;
+  // 21.12.2026 (Elijá: „macro und notion“): Die Icon-Leiste steht immer links, auch neben der offenen Leiste des Bereichs.
+  const rail = !tiny;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -536,7 +538,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     const navSide = (e: DragEvent<HTMLElement>): "before" | "after" => {
       const r = e.currentTarget.getBoundingClientRect();
       // The expanded grid reads across. The collapsed rail reads down.
-      return (!railOnly ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2) ? "before" : "after";
+      return (!rail ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2) ? "before" : "after";
     };
     return {
       draggable: true,
@@ -591,8 +593,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
       onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
-      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(!railOnly || named ? { size: 18 } : {})} />
-      {named ? n.name : !railOnly || (list === "top" && labelled) ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
+      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} size={18} />
+      {named ? n.name : !rail || (list === "top" && labelled) ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
     </button>
   );
@@ -633,7 +635,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const labelled = options.railLabels && (compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED);
   const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
   const activeNav = layout.top.find((id) => entries[id].active);
-  const fold = foldRail(layout.top, railOnly ? railFit : Infinity, activeNav);
+  const fold = foldRail(layout.top, rail ? railFit : Infinity, activeNav);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -646,16 +648,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     </button>
   );
   const navigation = (
-      <div className={railOnly ? "rail" : "workspace-nav"} data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef} data-size={options.actions} data-actions={Number(options.create) + Number(!navPrefs.hidden.includes("search"))}>
+      <div className={rail ? "rail" : "workspace-nav"} data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef} data-size={options.actions} data-actions={Number(options.create) + Number(!navPrefs.hidden.includes("search"))}>
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
         ) : null}
-        {options.create && <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
+        {options.create && (railOnly || !rail) && <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
           <Icon name="plus" size={railOnly ? 20 : 18} />{!railOnly && <span className="rail-label">Create</span>}
         </button>}
-        {!railOnly && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
-        {!railOnly && hasShortcuts && <div className="workspace-nav-gap" />}
-        {!railOnly && AI_OPTION && !isGuest() && (!ai || homePage) && <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={18} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" />}
+        {!rail && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
+        {!rail && hasShortcuts && <div className="workspace-nav-gap" />}
+        {!rail && AI_OPTION && !isGuest() && (!ai || homePage) && <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={18} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" />}
         {fold.shown.map((id) => railButton(entries[id], "top"))}
         {fold.more.length ? (
           <span className="rail-more">
@@ -663,7 +665,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
               onClick={(el) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); }} />
           </span>
         ) : null}
-        {railOnly && <><span className="rail-gap" aria-hidden="true" />
+        {rail && <><span className="rail-gap" aria-hidden="true" />
         <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div></>}
       </div>
   );
@@ -681,9 +683,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     ) : null}
     <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={route.name === "settings" || (tiny && !floating)} data-picked={picked.size || undefined}
       onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
-      {railOnly && navigation}
+      {rail && navigation}
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
+        {isGuest() ? <span className="t-label">Shared pages</span> :
+          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
+        {rail && !navPrefs.hidden.includes("search") ? <button type="button" className="icon-btn ghost sidebar-search" aria-label="Search" title={`Search (${keyLabel("k")})`} data-nav-id="search" onClick={onQuickFind}><Icon name="search" size={16} /></button> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -693,10 +698,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           }}>
           <Icon name="sidebar" size={18} />
         </button>
-        {isGuest() ? <span className="t-label">Shared pages</span> :
-          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
       </div>
-      {!railOnly && navigation}
+      {!rail && navigation}
+      {rail && options.create ? <button type="button" className="sidebar-create" aria-label="Create" title="Create (C)" data-testid="rail-create" data-nav-id="create" onClick={onCreate}>
+        <Icon name="plus" size={16} />Create
+      </button> : null}
+      {rail && ai && homePage && !isGuest() && AI_OPTION ? <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {ai && (!areaFilled || (route.name === "chat" && chatShortcut)) ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
         <BasedNavRow label="Projects" current={route.name === "project" || (route.name === "team" && route.tab === "projects")} icon={<Icon name="folder" size={16} />}
@@ -734,7 +741,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         </div>
       )}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
-      {!railOnly && <div className="workspace-tools" role="group" aria-label="Workspace tools">
+      {!rail && <div className="workspace-tools" role="group" aria-label="Workspace tools">
         {layout.footer.map(id => railButton(entries[id], "footer"))}
       </div>}
       <div className="synced-row">{syncStatus}{syncCard}</div>

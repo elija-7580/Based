@@ -166,14 +166,16 @@ export interface BasedMenuProps {
   items: readonly BasedMenuItem[];
   /** Optionaler sichtbarer Titel mit Pfeil. Das Label enthält den vollständigen Namen. */
   title?: ReactNode;
+  /** Nur ein Icon statt der Beschriftung (Kopfzeile); das Label bleibt Name und Tooltip. */
+  icon?: ReactNode;
   variant?: BasedButtonVariant;
   size?: "sm" | "md" | "lg";
   align?: "start" | "end";
 }
 
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
-export function BasedMenu({ label, items, title, variant = "secondary", size = "md", align = "start" }: BasedMenuProps) {
-  const content = title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
+export function BasedMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start" }: BasedMenuProps) {
+  const content = icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
   return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items)} alignment={align} />;
 }
 

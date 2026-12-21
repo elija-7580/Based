@@ -624,7 +624,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
                 {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
               </p>}
-              {prefs.briefing && <MorningBrief brief={brief} capped={briefDue.capped} />}
+              {prefs.briefing && <MorningBrief brief={brief} capped={briefDue.capped} chart={!prefs.calendar} />}
               {prefs.calendar && cal.loaded && <DaySchedule date={day ?? dayStart(now)} events={events} now={now} onEvent={editEvent} />}
 
             </section>

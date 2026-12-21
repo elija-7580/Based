@@ -7,7 +7,7 @@
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr);
   padding: var(--space-2); gap: var(--space-1);
   container: progress / inline-size;
-  background: var(--surface-soft); border-radius: var(--radius-lg);
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
 }
 .work-progress > div { display: grid; align-content: space-between; gap: var(--space-1); }
 .work-progress strong { font-variant-numeric: tabular-nums; }
@@ -39,13 +39,13 @@
 .schedule-hours b { position: absolute; background: var(--ink); width: var(--space-half); inset-block: calc(-1 * var(--space-1)); }
 .home .agenda-strip .agenda-dots { width: 58%; background: var(--line); border-radius: var(--radius-sm); }
 .home .agenda-strip .agenda-dots i { display: block; background: var(--muted); border-radius: inherit; }
-.home .agenda-strip li:is([data-today],[data-active]) .agenda-dots i { background: var(--ink); }
+.home .agenda-strip li:is([data-today],[data-active]) .agenda-dots i { background: var(--accent); }
 .home .home-planner { flex-wrap: wrap; min-width: 0; }
 .home .home-planner .based-quick-trigger { min-width: 0; max-width: 100%; }
 html:not([data-phone]) .home {
   .home-title .t-greeting { line-height: 1.3; font-size: clamp(1.25rem,2.6cqi,1.65rem); }
   .home-inner { max-width: 94rem; margin-inline: auto; gap: var(--space-5); }
-  .home-agenda { background: var(--surface-soft); padding: var(--space-2) var(--space-3) var(--space-3); border-radius: var(--radius-lg); }
+  .home-agenda { background: none; padding: var(--space-2) 0 var(--space-3); border-radius: 0; border-block: 1px solid var(--line); }
   .home-agenda-head { align-items: center; flex-wrap: nowrap; }
   .home-agenda-head nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   .home-agenda .agenda-strip:not(:has([data-active])) { display: grid; }
@@ -62,27 +62,17 @@ html:not([data-phone]) .home {
   .home-preview { min-height: 8rem; overflow-y: auto; }
   .home-preview > * { flex-shrink: 0; }
   .home-side .home-dock { margin-top: auto; }
-  .home-dock .composer { border-radius: var(--radius-lg); }
-  .home-dock .composer-field { background: var(--surface-raised); box-shadow: none; }
+  .home-dock .composer { border-radius: var(--radius-lg); background: none; padding: 0; }
+  .home-dock .composer-field { background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); }
   .home-dock .composer-field:has(:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
   .home-list .home-group { flex: none; }
   .home-list .home-row { cursor: pointer; }
-  .home-list .based-row-line {
-    display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--space-half) var(--space-2);
-    min-height: var(--control-lg); padding-block: var(--space-2);
-  }
-  .home-list .based-row-title, .home-list .home-row[data-agent] .based-row-title { max-width: none; grid-column: 2; }
-  .home-list .based-row-desc, .home-list .based-row-fill { grid-column: 2; }
-  .home-list .based-row-end { grid-column: 3; grid-row: 1/3; }
+  .home-list .home-row[data-agent] .based-row-title { max-width: none; }
+  .home-list .based-row-title { font-weight: var(--type-label-weight); }
   .home-list .based-row-dot { display: none; }
-  .home-list .based-row-icon {
-    grid-row: 1/3; display: inline-flex; justify-content: center; align-items: center;
-    height: var(--control-md); width: var(--control-md); border-radius: var(--radius-md);
-    background: var(--surface-soft);
-  }
-  .home-list [data-kind="due"] .based-row-icon { color: var(--block-green-text); background: var(--block-green); }
-  .home-list [data-kind="event"] .based-row-icon { color: var(--block-blue-text); background: var(--block-blue); }
-  .home-list [data-kind="approval"] .based-row-icon { color: var(--block-orange-text); background: var(--block-orange); }
+  .home-list [data-kind="due"] .based-row-icon { color: var(--block-green-text); }
+  .home-list [data-kind="event"] .based-row-icon { color: var(--block-blue-text); }
+  .home-list [data-kind="approval"] .based-row-icon { color: var(--block-orange-text); }
 }
 @container home (min-width: 29rem) and (max-width: 46rem) {
   html:not([data-phone]) .home {

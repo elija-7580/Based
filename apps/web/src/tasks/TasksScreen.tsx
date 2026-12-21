@@ -25,6 +25,7 @@ import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher, BasedApproval }
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
@@ -101,18 +102,14 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
       </AreaSidebar>
       <article className="page page-database">
         <div className="page-grid">
-          <header className="trash-head tasks-head">
-            <div className="trash-title">
-              <h1 className="t-heading">{tab === "tasks" && known ? nav?.projects.find((p) => p.id === known)?.name ?? "Tasks" : "Tasks"}</h1>
-              {tab === "tasks" && shownCount ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{shownCount}</p> : null}
-            </div>
-            <span className="tasks-head-actions">
+          <AreaActions>
+              {tab === "tasks" && (known || shownCount) ? <p className="t-meta tasks-count" data-head-count="" data-testid="tasks-count">{[chosen?.name, shownCount].filter(Boolean).join(" · ")}</p> : null}
+              {tab === "requests" ? <p className="t-meta tasks-count">Requests</p> : null}
               {tab === "tasks" && ai ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
               {/* Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie Taste n und ⌘N → New task. */}
-              {tab === "tasks" && state.status.state !== "readonly" ? <BasedButton label="New task" variant="primary" icon={<Icon name="plus" size={16} />} keys="N" onClick={() => requestCreate("task")} /> : null}
+              {tab === "tasks" && state.status.state !== "readonly" ? <BasedButton label="New task" variant="secondary" icon={<Icon name="plus" size={16} />} keys="N" onClick={() => requestCreate("task")} /> : null}
               {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
-            </span>
-          </header>
+          </AreaActions>
           {tab === "tasks"
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : <div className="tasks-requests"><Requests onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}

@@ -21,7 +21,7 @@ export function WorkspaceMenu({ name, route, navigate, customize }: {
     if (back) host.current?.querySelector("button")?.focus({ preventScroll: true });
   }, [route]);
   return <span ref={host} className="based-menu-host">
-    <BasedMenu label={"Workspace menu, " + name} title={<span className="t-label">Workspace</span>} variant="ghost"
+    <BasedMenu label={"Workspace menu, " + name} title={<span className="t-label">{name}</span>} variant="ghost"
       items={[
         { label: "Home & pages", onSelect: () => open("editor") },
         { label: "Customize sidebar", onSelect: customize },

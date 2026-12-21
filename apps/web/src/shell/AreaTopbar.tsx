@@ -54,7 +54,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
 }
 
 /** Bereiche ohne eigenen Titel im Inhalt: der Ort im Pfad ist ihre Überschrift (Agents, 21.12.2026). */
-const titled = (route: Route) => route.name === "team" && route.tab !== "projects";
+const titled = (route: Route) => (route.name === "team" && route.tab !== "projects") || route.name === "tasks";
 
 export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
@@ -67,7 +67,7 @@ export function SplitMenu({ route, ai, homePage, onSplit }: {
   });
   if (ai && !(route.name === "team" && route.tab === "projects")) items.unshift({ label: "Projects", onSelect: () => onSplit({ name: "team", tab: "projects" }) });
   if (ai && route.name !== "chat") items.push({ label: "Chat", onSelect: () => onSplit({ name: "chat" }) });
-  return items.length ? <BasedMenu label="Split view" items={items} variant="ghost" align="end" /> : null;
+  return items.length ? <BasedMenu label="Split view" icon={<Icon name="split" size={16} />} items={items} variant="ghost" align="end" /> : null;
 }
 
 export function HistoryButtons({ history }: { history: PaneHistory }) {
@@ -121,7 +121,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
             <a className="crumb-link" aria-label={l.label} href={"#" + routeToHash(l.route)} onClick={e => go(e, l.route)}>
               <span className="crumb-label">{l.label}</span>
             </a>
-            <span aria-hidden="true">/</span>
+            <span className="crumb-sep" aria-hidden="true">/</span>
           </span>
         ))
       }>

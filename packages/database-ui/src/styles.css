@@ -15,9 +15,9 @@
   --dbui-tone-green: color-mix(in srgb, var(--synced) 22%, var(--bg));
   --dbui-tone-red: color-mix(in srgb, var(--danger) 18%, var(--bg));
   --dbui-strong-gray: var(--muted);
-  --dbui-strong-blue: color-mix(in srgb, var(--status-ready), var(--ink) 40%);
-  --dbui-strong-pink: color-mix(in srgb, var(--status-review), var(--ink) 35%);
-  --dbui-strong-orange: color-mix(in srgb, var(--status-blocked), var(--ink) 35%);
+  --dbui-strong-blue: var(--accent);
+  --dbui-strong-pink: var(--block-purple-text);
+  --dbui-strong-orange: var(--block-orange-text);
   --dbui-strong-green: var(--synced);
   --dbui-strong-red: var(--danger);
   --dbui-strong-ink: color-mix(in srgb, var(--ink) 78%, var(--bg));
@@ -40,8 +40,8 @@
 [data-typeface="based"] .dbui-punct { font-variant-numeric: normal; }
 .dbui-popover, .dbui-rowprops { --dbui-tone-gray: var(--status-neutral); --dbui-tone-blue: var(--status-ready); --dbui-tone-pink: var(--status-review); --dbui-tone-orange: var(--status-blocked);
   --dbui-tone-green: color-mix(in srgb, var(--synced) 22%, var(--bg)); --dbui-tone-red: color-mix(in srgb, var(--danger) 18%, var(--bg));
-  --dbui-strong-gray: var(--muted); --dbui-strong-blue: color-mix(in srgb, var(--status-ready), var(--ink) 40%); --dbui-strong-pink: color-mix(in srgb, var(--status-review), var(--ink) 35%);
-  --dbui-strong-orange: color-mix(in srgb, var(--status-blocked), var(--ink) 35%); --dbui-strong-green: var(--synced); --dbui-strong-red: var(--danger); }
+  --dbui-strong-gray: var(--muted); --dbui-strong-blue: var(--accent); --dbui-strong-pink: var(--block-purple-text);
+  --dbui-strong-orange: var(--block-orange-text); --dbui-strong-green: var(--synced); --dbui-strong-red: var(--danger); }
 .dbui-root *, .dbui-popover *, .dbui-rowprops * { box-sizing: border-box; }
 :is(.dbui-root, .dbui-popover, .dbui-rowprops) button:not(:where(.astryx-button)) { font: inherit; color: inherit; cursor: pointer; }
 .dbui-root button:disabled, .dbui-popover button:disabled, .dbui-rowprops button:disabled { cursor: default; opacity: 0.5; }
@@ -62,26 +62,27 @@
 /* BSD-375: Inline-Datenbank ohne Titel – kein graues „Untitled“ (wie Notion); beim Überfahren oder im Fokus erscheint
    der Platzhalter, damit man ihr einen Namen geben kann. Platz bleibt, damit nichts springt. */
 .dbui-root.inline:not(:hover) .dbui-title:placeholder-shown:not(:focus)::placeholder { color: transparent; }
-.dbui-toolbar { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.dbui-toolbar { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .dbui-tabs { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 /* Ansichten als Pillen (Notion-Struktur, Based-Fläche): aktiv = `selected`-Fläche, keine Unterstreichung. */
 .dbui-tabs { padding: var(--space-1) 0; }
 .dbui-tab {
-  min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-3) 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: transparent;
+  min-height: calc(var(--space-6) - var(--space-1)); position: relative; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); display: inline-flex; align-items: center; gap: calc(var(--space-1) + var(--space-half)); white-space: nowrap;
   font-size: var(--type-description-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-description-tracking); user-select: none; -webkit-user-select: none;
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 .dbui-tab:hover { background: var(--surface-raised); color: var(--ink); }
-/* 22. 11. 2026 (wie basednotes.app): die aktive Ansicht ist die eine Pille in Tinte, „New“ daneben ist neutral. */
-.dbui-tab[aria-selected="true"] { background: var(--button); color: var(--button-ink); }
+/* 21. 12. 2026 (Elijá: „macro und notion“): die aktive Ansicht trägt eine Linie auf der Kante der Werkzeugzeile, keine Fläche. */
+.dbui-tab[aria-selected="true"] { color: var(--ink); }
+.dbui-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: var(--space-2); bottom: calc(-1 * var(--space-1) - 1px); border-bottom: 2px solid var(--ink); }
 .dbui-tabs.single { padding: var(--space-1) 0; }
 /* 12. 12.: ganzseitig bleiben die Ansichten einzeilig; reicht die Breite nicht (900 px mit Seitenleiste), scrollen nur
    die Reiter seitlich, „+“ bleibt daneben stehen statt allein in eine zweite Zeile zu rutschen. Die Kante blendet aus. */
 .dbui-root:not(.inline) .dbui-tabs { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 .dbui-root:not(.inline) .dbui-tabs > [role="tablist"] {
   display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none;
-  padding: var(--space-half); margin: calc(-1 * var(--space-half));
+  padding: var(--space-half) var(--space-half) calc(var(--space-1) + 1px); margin: calc(-1 * var(--space-half)) calc(-1 * var(--space-half)) calc(-1 * var(--space-1) - 1px);
 }
 .dbui-root:not(.inline) .dbui-tabs > [role="tablist"]::-webkit-scrollbar { display: none; }
 .dbui-root:not(.inline) .dbui-tabs > .dbui-icon-btn { flex: none; }
@@ -92,22 +93,22 @@
 .dbui-root:hover .dbui-tabs.single .dbui-icon-btn, .dbui-tabs.single .dbui-icon-btn:focus-visible { opacity: 1; }
 .dbui-actions { margin-left: auto; display: flex; gap: var(--space-1); padding: var(--space-1) 0; flex-wrap: wrap; align-items: center; }
 .dbui-chip {
-  min-height: var(--space-6); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink);
   font-size: var(--type-description-size); font-weight: var(--type-description-weight); letter-spacing: var(--type-description-tracking);
   display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; max-width: calc(var(--page-measure) / 2);
   overflow: hidden; text-overflow: ellipsis;
 }
 .dbui-chip.ghost { background: transparent; color: var(--muted); }
 .dbui-chip.ghost:hover { background: var(--surface-raised); color: var(--ink); }
-.dbui-chip.primary { background: var(--surface-raised); color: var(--ink); font-weight: var(--type-meta-weight); }
-.dbui-chip.primary:hover { background: var(--selected); }
+.dbui-chip.primary { background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink); font-weight: var(--type-meta-weight); }
+.dbui-chip.primary:hover { background: var(--surface-raised); }
 .dbui-rowcount { padding: 0 var(--space-2); }
 /* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
    immer voll sichtbar – vorher traten sie auf 45 % zurück und waren erst beim Überfahren zu erkennen. */
 .dbui-rowcount { color: var(--muted); white-space: nowrap; }
 .dbui-search { width: calc(var(--space-8) * 3); min-height: var(--space-6); }
 .dbui-icon-btn {
-  width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
+  width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0;
 }
 .dbui-icon-btn:hover, .dbui-icon-btn[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); }
@@ -142,6 +143,11 @@
 .tone-green { --dbui-tone: var(--dbui-tone-green); --dbui-strong: var(--dbui-strong-green); }
 .tone-red { --dbui-tone: var(--dbui-tone-red); --dbui-strong: var(--dbui-strong-red); }
 .dbui-pill[class*="tone-"] { background: var(--dbui-tone); }
+/* Stand (21.12.2026, wie Notion und Macro): Ring in der Farbe des Stands plus Text, keine Fläche. */
+.dbui-pill.status[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
+.dbui-pill.status::before { content: ""; flex: none; box-sizing: border-box; width: calc(var(--space-2) + var(--space-half)); height: calc(var(--space-2) + var(--space-half)); border-radius: var(--radius-pill); border: 2px solid var(--dbui-strong); background: var(--dbui-tone); }
+.dbui-pill.status.tone-gray::before { background: none; border-color: var(--control-border); border-style: dotted; }
+.dbui-pill.status.tone-green::before { background: var(--dbui-strong); }
 .dbui-person { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .dbui-avatar {
   width: var(--icon-md); height: var(--icon-md); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-2);
@@ -168,7 +174,8 @@
 .dbui-thead {
   position: sticky; top: 0; z-index: 2; display: flex; height: var(--dbui-row); background: var(--bg); border-bottom: 1px solid var(--line);
 }
-/* Tabelle wie auf basednotes.app (22. 11. 2026): nur waagrechte Haarlinien, kein Typ-Icon im Kopf – Spalten trennt der Abstand. */
+/* 21. 12. 2026 (Elijá: „macro und notion“): feines Gitter – waagrechte und senkrechte Haarlinien, kein Typ-Icon im Kopf. */
+.dbui-th + .dbui-th::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .dbui-th { position: relative; flex: none; display: flex; align-items: stretch; }
 .dbui-th-btn {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--muted);
@@ -201,6 +208,7 @@
 }
 .dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 .dbui-table .dbui-new-row:hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
+.dbui-cell + .dbui-cell::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .dbui-cell {
   flex: none; position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); min-width: 0; overflow: hidden;
   cursor: default;
@@ -461,7 +469,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-toggle input { accent-color: var(--ink); }
 .dbui-row-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .dbui-btn {
-  min-height: var(--space-6); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink);
   font-weight: var(--type-meta-weight); display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap;
 }
 .dbui-btn.primary { background: var(--button); color: var(--button-ink); }
