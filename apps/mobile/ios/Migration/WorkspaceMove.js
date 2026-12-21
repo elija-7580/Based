@@ -68,11 +68,18 @@
       const end = io.getSize();
       if (part.at > end || end > part.bytes) return false;
       const same = Math.min(data.length, end - part.at);
-      if (same < data.length && io.write(data.subarray(same), {at: end}) !== data.length - same) return false;
+      // A previous write may have stopped inside this block. Compare the
+      // existing prefix before appending anything, then read back the suffix.
+      const matches = (expected, at) => {
+        const check = new Uint8Array(expected.length);
+        return io.read(check, {at}) === expected.length && expected.every((byte, i) => byte === check[i]);
+      };
+      if (same && !matches(data.subarray(0, same), part.at)) return false;
+      if (same === data.length) return true;
+      const suffix = data.subarray(same);
+      if (io.write(suffix, {at: end}) !== suffix.length) return false;
       io.flush();
-      const check = new Uint8Array(data.length);
-      if (data.length && io.read(check, {at: part.at}) !== data.length) return false;
-      return data.every((byte, i) => byte === check[i]);
+      return matches(suffix, end);
     } finally { io.close(); }
   }
 
