@@ -11,11 +11,16 @@
 <h1>Private actions</h1>
 <p>Check the agent, operation and destination before approving. Use a trusted browser outside agent control.</p>
 <section id="login">
-<label>Approval key<input type="password" autocomplete="off" id="key" spellcheck="false" maxlength="43"></label>
-<button id="unlock">Unlock for 10 minutes</button>
+<button id="unlock">Unlock with passkey</button>
+<details id="enroll">
+<summary>Set up this account</summary>
+<p>Use the one-time code from the server. It expires after ten minutes.</p>
+<label>Pairing code<input type="password" autocomplete="off" id="key" spellcheck="false" maxlength="43"></label>
+<button id="pair">Create passkey</button>
+</details>
 </section>
 <section id="desk" hidden>
-<nav><button id="refresh">Refresh</button><button id="lock">Lock</button></nav>
+<nav><button id="refresh">Refresh</button><button id="stop">Stop all</button><button id="lock">Lock</button></nav>
 <div id="queue"></div>
 </section>
 <p role="status" id="notice"></p>

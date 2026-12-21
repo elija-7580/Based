@@ -109,7 +109,7 @@ export interface AgentRunnerOptions {
   };
 }
 
-export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Do the task below with the workspace tools, then reply with a short result (what you did, which pages). Stay within the task.";
+export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task.";
 
 export class AgentRunner {
   private readonly owner: string;

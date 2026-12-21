@@ -24,6 +24,7 @@ services:
     tmpfs: ["/tmp:mode=1777,size=64m"]
     environment:
       PRIVATE_ACTIONS_COMPOSE: "1"
+      PRIVATE_ACTIONS_STATE: /state
       BASED_PUBLIC_URL: https://${BASED_DOMAIN:?set the Based hostname}
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -33,6 +34,7 @@ services:
       - /etc/based-actions/policy:/policy:ro
       - /var/lib/based-actions:/vault
       - /run/based-actions:/session:ro
+      - /var/lib/based-actions-state:/state
   caddy:
     environment:
       APPROVAL_DOMAIN: ${APPROVAL_DOMAIN:?set a dedicated approval hostname}

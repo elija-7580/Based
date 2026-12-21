@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { nudgeEvent, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -59,4 +59,17 @@ it("opens on the day's appointments at night and retains an ongoing night call",
   expect(firstVisibleMinute(midnight, true, [...meetings, event(-15, 15)], 480)).toBe(0);
   expect(firstVisibleMinute(midnight, true, [{ ...event(0, 1440), allDay: true }], 480)).toBe(420);
   expect(firstVisibleMinute(atMinutes(d, 1380), true, meetings, 180)).toBe(735);
+});
+
+it("previews repeated quarter-hour moves and local date moves without changing the source", () => {
+  const original = event(1430, 1490);
+  const after = nudgeEvent(original, original.startMs, "ArrowDown")!;
+  expect(after).toEqual({ startMs: atMinutes(d, 1445), endMs: atMinutes(d, 1505) });
+  expect(nudgeEvent(original, after.startMs, "ArrowUp")).toMatchObject({ startMs: original.startMs });
+  expect(nudgeEvent(original, original.startMs, "ArrowLeft")?.startMs).toBe(atMinutes(d, -10));
+  expect(original.startMs).toBe(atMinutes(d, 1430));
+  const day = new Date(2026, 2, 28).getTime();
+  const holiday = { ...original, allDay: true, startMs: day, endMs: nextDay(day, 2) };
+  expect(nudgeEvent(holiday, day, "ArrowDown")).toBeUndefined();
+  expect(nudgeEvent(holiday, day, "ArrowRight")).toEqual({ startMs: nextDay(day), endMs: nextDay(day, 3) });
 });

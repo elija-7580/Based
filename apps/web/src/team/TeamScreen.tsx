@@ -87,10 +87,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const [editing, setEditing] = useState<Editing>();
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
   const [memoryOf, setMemoryOf] = useState<string>();
-  const [recipient, setRecipient] = useState<Assignee>();
+  const [recipient, setRecipient] = useState<Assignee | "auto">();
   const composing = tab === "agents" || tab === "squads";
   const editingSquad = tab === "squads" && editing?.kind === "squad";
-  const assign = useCallback((to: Assignee) => {
+  const assign = useCallback((to: Assignee | "auto") => {
     setTarget(undefined);
     setRecipient(to);
   }, []);
@@ -150,7 +150,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         {editingSquad && snap ? <SquadEditor key={editing.id ?? "new"} client={client} snap={snap} id={editing.id}
           onClose={() => setEditing(undefined)} onCreated={id => assign({ squadID: id })} /> : null}
         {composing && snap ? <div hidden={editingSquad}>
-          <TaskAssignment client={client} snap={snap} agents={agents} squads={squads} requested={recipient}
+          <TaskAssignment client={client} snap={snap} requested={recipient} onAssigned={() => setRecipient(undefined)}
             ready={ui.ready} readOnly={state.status.state === "readonly"} onNavigate={onNavigate} />
         </div> : !composing ? <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} /> : null}
         {usageWarn.length ? (
@@ -201,7 +201,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
-          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => { setTab("agents"); assign({ agentID: MAIN_AGENT_ID }); }} tabKeys={TAB_KEYS} />
+          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => { setTab("agents"); assign("auto"); }} tabKeys={TAB_KEYS} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (

@@ -201,6 +201,21 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
   await expect(d.getByText("Done this week")).toBeVisible();
 });
 
+test("Work progress opens the matching row and respects the current view", async ({ page }) => {
+  await open(page);
+  await seedDue(page);
+  const progress = page.getByTestId("work-progress");
+  const first = progress.getByRole("button", { name: /Needs you/ });
+  await first.click();
+  await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "Agents", exact: true }).click();
+  await expect(progress).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(first).toBeVisible();
+});
+
 test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öffnet, „e“ hakt ab, Undo", async ({ page, browserName }) => {
   await open(page);
   await seedDue(page);

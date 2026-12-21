@@ -16,6 +16,30 @@ const lookup = z.union([thread, z.object({ sourceID: id.startsWith("mail:") }).s
   z.object({ rowID: id }).strict(), z.object({ runID: id }).strict()]);
 const key = (account: string, thread: string) => "mail:" + derivedID("mail-thread", account, thread);
 
+function linked(store: WorkspaceStore, source: string, type: "run" | "task", target: string) {
+  const id = domain.objectLinkID(source, target);
+  const edge = getRecord<domain.ObjectLinkData>(store, domain.OBJECT_LINK_TYPE, id)?.data;
+  return edge?.a?.type === "mail" && edge.a.id === source && edge.b?.type === type && edge.b.id === target
+    && !isTrashed(store, id);
+}
+
+/** The caller has verified the local thread. Create both ends inside the same workspace transaction as the task. */
+export function linkMailTask(mail: MailService, store: WorkspaceStore, accountID: string, threadID: string,
+  rowID: string, runID: string, rejected = new Error("Cannot link this task.")) {
+  const sourceID = key(accountID, threadID);
+  store.transact("Link mail thread", tx => {
+    for (const b of [{ type: "task", id: rowID }, { type: "run", id: runID }] as const) {
+      const linkID = domain.objectLinkID(sourceID, b.id);
+      if (linked(store, sourceID, b.type, b.id)) continue;
+      if (store.blocks.has(linkID)) throw rejected;
+      putRecord(store, tx, domain.OBJECT_LINK_TYPE, linkID, "", { v: 1, a: { type: "mail", id: sourceID }, b });
+    }
+  });
+  mail.store.db.run("INSERT OR IGNORE INTO server_mail_sources VALUES (?, ?, ?, ?, ?)",
+    [sourceID, accountID, threadID, rowID, runID]);
+  return sourceID;
+}
+
 /** Only a paired owner can create or resolve the opaque workspace reference. Never read a message body here. */
 export function registerMailTasks(router: Router, mail: MailService, store: WorkspaceStore) {
   const db = mail.store.db;
@@ -29,13 +53,6 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
   const exists = (account: string, thread: string) => !!db.all(
     "SELECT 1 FROM mail_messages m JOIN mail_accounts a ON a.id = m.account_id WHERE m.thread_id=? AND a.id=? LIMIT 1",
     [thread, account]).length;
-  const linked = (source: string, type: "run" | "task", target: string) => {
-    const id = domain.objectLinkID(source, target);
-    const edge = getRecord<domain.ObjectLinkData>(store, domain.OBJECT_LINK_TYPE, id)?.data;
-    return edge?.a?.type === "mail" && edge.a.id === source && edge.b?.type === type && edge.b.id === target
-      && !isTrashed(store, id);
-  };
-
   router.add("POST", "/mail/v1/delegate", ({ body }) => {
     let raw: unknown;
     try { raw = JSON.parse(body.toString()); } catch { return error("Invalid JSON.", 400); }
@@ -43,8 +60,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
     if (!parsed.success) return error("Choose an account, thread, assignee and task.", 400);
     const { accountID, threadID, text, to, rowID, projectID } = parsed.data;
     if (!exists(accountID, threadID)) return error("Thread not found.", 404);
-    const sourceID = key(accountID, threadID);
-    const rejected = new Error("Rejected");
+    const rejected = new Error("Cannot link this task.");
     let reason = "Cannot link this task.";
     try {
       return store.atomic("Delegate from mail", () => {
@@ -53,16 +69,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
           reason = result.message;
           throw rejected;
         }
-        store.transact("Link mail thread", tx => {
-          for (const b of [{ type: "task", id: result.rowID }, { type: "run", id: result.run.id }] as const) {
-            const linkID = domain.objectLinkID(sourceID, b.id);
-            if (linked(sourceID, b.type, b.id)) continue;
-            if (store.blocks.has(linkID)) throw rejected;
-            putRecord(store, tx, domain.OBJECT_LINK_TYPE, linkID, "", { v: 1, a: { type: "mail", id: sourceID }, b });
-          }
-        });
-        db.run("INSERT OR IGNORE INTO server_mail_sources VALUES (?, ?, ?, ?, ?)",
-          [sourceID, accountID, threadID, result.rowID, result.run.id]);
+        const sourceID = linkMailTask(mail, store, accountID, threadID, result.rowID, result.run.id, rejected);
         return json({ sourceID, rowID: result.rowID, runID: result.run.id });
       });
     } catch (e) {
@@ -82,9 +89,10 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
     for (const r of db.all(`SELECT * FROM server_mail_sources WHERE ${column}=?`, [value])) {
       const accountID = String(r.account), threadID = String(r.thread), sourceID = String(r.id);
       const rowID = String(r.task), runID = String(r.run);
+      const run = agents.run(runID)?.data;
       if (key(accountID, threadID) !== sourceID || !exists(accountID, threadID)
-        || !store.blocks.has(rowID) || isTrashed(store, rowID) || agents.run(runID)?.data.taskRowID !== rowID
-        || !linked(sourceID, "run", runID) || !linked(sourceID, "task", rowID)) continue;
+        || !store.blocks.has(rowID) || isTrashed(store, rowID) || (run?.taskRowID !== rowID && run?.mailTaskID !== rowID)
+        || !linked(store, sourceID, "run", runID) || !linked(store, sourceID, "task", rowID)) continue;
       links.push({ accountID, threadID, sourceID, rowID, runID });
     }
     return json({ links });

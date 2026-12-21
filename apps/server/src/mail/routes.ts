@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { MAIL_FILE_COUNT, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
+import type { ContactsSync } from "../contacts-sync.js";
 import type { MailService } from "./service.js";
 import { MAIL_ARCHIVE_COUNT } from "@based/brain/mail";
 import { exportMailbox } from "./archive.js";
@@ -84,7 +85,7 @@ export function contentDisposition(filename: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
 }
 
-export function registerMailRoutes(router: Router, mail: MailService) {
+export function registerMailRoutes(router: Router, mail: MailService, contacts?: ContactsSync) {
   const flag = (url: URL, name: string) => { const v = url.searchParams.get(name); return v === "1" || v === "true" ? true : undefined; };
   /** Ganzzahl aus der Query; `null` = ungültig. */
   const int = (url: URL, name: string, min: number, max: number): number | undefined | null => {
@@ -99,20 +100,29 @@ export function registerMailRoutes(router: Router, mail: MailService) {
   router.add("POST", "/mail/v1/gmail/config", async ({ body }) => {
     const input = read(z.object({ accountID: id.optional() }).strict(), body);
     if (!input.ok) return input.reply;
-    try { return json({ configured: mail.gmailConfigured(input.value.accountID) }); } catch (e) { return failed(e); }
+    try {
+      const { accountID } = input.value;
+      return json({ configured: mail.gmailConfigured(accountID), ...(contacts ? {
+        contactsAvailable: true, includeContacts: !!accountID && mail.gmailContacts().some(a => a.mailbox === accountID),
+      } : {}) });
+    } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/start", async ({ body }) => {
     const input = read(z.object({
       clientID: text(300).min(1).optional(), clientSecret: text(1024).min(1).optional(),
-      redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
+      includeContacts: z.boolean().optional(), redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
     }).strict(), body);
     if (!input.ok) return input.reply;
+    if (input.value.includeContacts && !contacts) return bad("Contact sync is unavailable on this server.");
     try { return json(mail.startGmail(input.value)); } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/finish", async ({ body }) => {
     const input = read(z.object({ state: id, code: text(4096).min(1) }).strict(), body);
     if (!input.ok) return input.reply;
-    try { return json({ account: await mail.finishGmail(input.value.state, input.value.code) }); } catch (e) { return failed(e); }
+    try {
+      return json({ account: await mail.finishGmail(input.value.state, input.value.code,
+        email => contacts?.hasGoogleSource(email) === true) });
+    } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/labels", async ({ body }) => {
     const input = read(z.object({

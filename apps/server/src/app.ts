@@ -425,6 +425,7 @@ export function createApp(opts: AppOptions): App {
   registerContactRoutes(router, carddav);
   // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
   const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
+    ...(opts.mail === false ? {} : { gmail: mail }),
     store: () => sync.store, caldav, log, file: contactsFile(typeof opts.db === "string" ? opts.db : undefined),
     ...(opts.caldav && opts.caldav.fetch ? { fetch: opts.caldav.fetch } : {}),
   });
@@ -460,7 +461,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
-    registerMailRoutes(router, mail);
+    registerMailRoutes(router, mail, contactsSync);
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));

@@ -7,6 +7,7 @@ import { BasedButton, BasedField, BasedIconButton, BasedPicker, BasedSheet } fro
 import { useState } from "react";
 import { LibraryTypeBadge } from "../components/LibraryTypeBadge.js";
 import { Icon } from "../icons.js";
+import { LibraryMatching } from "./LibraryMatching.js";
 import type { StoreClient } from "../worker/client.js";
 
 interface Props {
@@ -24,6 +25,7 @@ const presets = Object.values(LIBRARY_PRESETS);
 
 export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFilter, onChange }: Props) {
   const [query, setQuery] = useState("");
+  const [matching, setMatching] = useState<LibraryItem>();
   const [editing, setEditing] = useState<LibraryItem | "new">();
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
@@ -63,11 +65,13 @@ export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFil
   const hasCRM = sources.some(item => item.source?.databaseID === PEOPLE_DB_ID || item.source?.databaseID === COMPANIES_DB_ID);
   const close = () => { if (!busy) onClose(); };
   return (
-    <BasedSheet open onClose={close} title={editing === "new" ? "New database" : current ? "Edit type" : "Library types"}
-      subtitle={editing ? "A label for this database and its rows. Matching and automations stay unchanged." : "Choose a type to filter its rows. Star a database to pin it in the sidebar."}
+    <BasedSheet open onClose={close} title={matching ? "Match rows" : editing === "new" ? "New database" : current ? "Edit type" : "Library types"}
+      subtitle={matching ? "Link rows when two fields match. Manual links always take priority." : editing ? "A label for this database and its rows. Matching and automations stay unchanged." : "Choose a type to filter its rows. Star a database to pin it in the sidebar."}
       testID="library-types">
       <div className="lib-types">
-        {editing ? (
+        {matching ? <LibraryMatching client={client} sources={sources} item={matching} busy={busy}
+          onBack={() => { setMatching(undefined); setError(""); }}
+          onSave={fn => void run(async () => { await fn(); setMatching(undefined); })} /> : editing ? (
           <>
             {current ? (
               <div className="lib-source-info">
@@ -120,6 +124,9 @@ export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFil
                   {!readOnly ? <BasedIconButton label={`${item.favorite ? "Unpin" : "Pin"} ${item.title}`} tooltip={item.favorite ? "Remove from Favorites" : "Add to Favorites"}
                     icon={<Icon name="star" size={16} filled={item.favorite} />} pressed={item.favorite} disabled={busy}
                     onClick={() => void run(async () => { await client.command({ op: "favorite", ids: [item.id], on: !item.favorite }); })} /> : null}
+                  {!readOnly ? <BasedIconButton label={`Match rows for ${item.title}`} tooltip="Match rows"
+                    icon={<Icon name="link" size={16} />} pressed={item.source!.relations.some(r => !!r.rule)}
+                    disabled={busy || item.source!.locked} onClick={() => { setError(""); setMatching(item); }} /> : null}
                   {!readOnly ? <BasedButton label={item.source!.locked ? "Locked" : item.libraryType ? "Edit" : "Set type"} variant="ghost"
                     ariaLabel={`Edit type for ${item.title}`} disabled={busy || item.source!.locked} onClick={() => begin(item)} /> : null}
                   <BasedButton label="Open" ariaLabel={`Open ${item.title}`} onClick={() => onOpen(item.id)} />

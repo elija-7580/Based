@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ssh from "ssh2";
@@ -64,6 +64,9 @@ test("CLI uses private session file, exact origin, synced item and property", as
   const signal = AbortSignal.timeout(5000);
   await assert.rejects(readVault({ ...config, origin: "https://wrong.test" }, sources, signal));
   assert.equal((await readVault(config,sources,signal)).get("authorization"), sample);
+  await utimes(config.sessionFile,1,1);
+  await assert.rejects(readVault(config,sources,signal), /expired/);
+  await utimes(config.sessionFile,new Date(),new Date());
   await chmod(config.sessionFile,0o644);
   await assert.rejects(readVault(config,sources,signal));
 });

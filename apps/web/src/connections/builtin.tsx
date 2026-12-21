@@ -220,7 +220,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
               onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />;
           })}
         </div>
-        <p className="t-desc">This sign-in stays encrypted on this device. Full mailbox sync in Based Mail and contact sync in People each require a separate server sign-in.</p>
+        <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>
       </> : <p className="t-desc">
         {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
         {" "}Only chat has access until you choose “Let agents use it”. Your sign-in stays encrypted on this device.
@@ -382,5 +382,5 @@ export function registerBuiltinConnections(client: StoreClient): void {
   registerConnectionSource(toolSource(client));
   registerConnectionSource(modelSource());
   // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts
-  registerConnectionSource(mailConnectionSource);
+  registerConnectionSource({ ...mailConnectionSource, items: () => mailConnectionSource.items().map(contacts.withSharedContacts) });
 }

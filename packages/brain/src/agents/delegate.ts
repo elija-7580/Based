@@ -33,7 +33,7 @@ export interface DelegateInput {
 
 export type DelegateResult =
   | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData> }
-  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "invalid-source"; message: string };
+  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "project-conflict" | "invalid-source"; message: string };
 
 const TITLE_MAX = 120;
 
@@ -124,6 +124,11 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
     ...(project ? { projectID: project.id } : {}),
   }, new AssignLookup(agents));
   if (r.status === "rejected") return { status: "rejected", reason: r.reason, message: r.message };
+  // A repeated assignment must never move the tracker row to a different project
+  // while its existing run still uses the original project's rules and budget.
+  if (r.status === "duplicate" && project && project.id !== r.run.data.projectID) {
+    return { status: "rejected", reason: "project-conflict", message: "Already assigned under a different project. Choose a different recipient or create a new task." };
+  }
   // Wie beim Feld: eine neue Ausführung setzt eine offene Aufgabe auf „In progress“
   const status = statusProperty(db);
   if (r.status === "assigned" && status) {

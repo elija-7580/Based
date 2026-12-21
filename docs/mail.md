@@ -50,7 +50,7 @@ dazugehört). Gelingt nur ein Dienst, bleibt er, und die Antwort nennt den Grund
 legt Mail- und Kalenderkonten mit demselben Login zu einer Zeile zusammen, `DELETE /accounts/v1/:login` entfernt
 beide. Die Einzelrouten `/mail/v1/accounts` und `/calendar/v1/accounts` bleiben für alle anderen Anbieter.
 
-Bei Gmail verwaltet der Based-Server die Berechtigung für IMAP und SMTP. Die Anmeldung für Google-Kalender und Kontakte erfolgt separat.
+Bei Gmail verwaltet der Based-Server die Berechtigung für IMAP und SMTP. Mit **Include Google Contacts** lässt sich das Adressbuch mit derselben Anmeldung verbinden. Der Abgleich mit People braucht eine eigene Bestätigung. Google-Kalender und andere Workspace-Werkzeuge teilen sich eine weitere Anmeldung auf dem Gerät.
 
 Verschlüsselt wird immer: „TLS“ heißt TLS von Anfang an, sonst ist STARTTLS Pflicht – bietet der Server es nicht an,
 kommt keine Verbindung zustande, statt dass das Passwort im Klartext über die Leitung geht. Zertifikate werden

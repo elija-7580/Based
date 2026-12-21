@@ -1174,7 +1174,7 @@ export function makeRelationTwoWay(store: WorkspaceStore, databaseID: string, pr
   const p = db?.properties.find((x) => x.id === propertyID);
   const rel = p?.relation;
   const target = rel ? store.databases.get(rel.databaseID) : undefined;
-  if (!db || !rel || rel.syncedPropertyID !== undefined || !target) return undefined;
+  if (!db || !rel || rel.rowMatch || rel.syncedPropertyID !== undefined || !target) return undefined;
   const dbTitle = richPlain(db.title) || "Untitled";
   const mirror: PropertySchema = { id: newID(), name: name ?? uniquePropertyName(`Related to ${dbTitle}`, target), type: "relation", relation: { databaseID, syncedPropertyID: propertyID } };
   const source = allRows(store, databaseID);

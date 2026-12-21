@@ -13,7 +13,7 @@ function ensure(ok) { if (!ok) throw new Error("Private action unavailable."); }
 export async function readVault(vault, sources, signal) {
   const data = await lstat(vault.dataDir);
   ensure(data.isDirectory() && !(data.mode & 0o077) && data.uid === process.getuid?.());
-  const session = (await privateText(vault.sessionFile)).trim();
+  const session = (await privateText(vault.sessionFile, vault.maxSessionMinutes ?? 480)).trim();
   ensure(session.length > 20 && !/\s/.test(session));
   const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: vault.dataDir, BITWARDENCLI_APPDATA_DIR: vault.dataDir,
     BW_SESSION: session, BW_NOINTERACTION: "true" };
@@ -107,11 +107,14 @@ export async function callSSH(a, values, signal) {
   } finally { key.fill(0); }
 }
 
-export async function execute(config, action, manual, deps = {}) {
-  const signal = AbortSignal.timeout(45000);
+export async function execute(config, action, manual, deps = {}, cancellation) {
+  const timeout = AbortSignal.timeout(45000);
+  const signal = cancellation ? AbortSignal.any([timeout,cancellation]) : timeout;
   const vaultSlots = slots(action).filter(s => s.source.from === "vault" && !manual.has(s.key));
-  const values = vaultSlots.length ? await (deps.readVault ?? readVault)(config.vault, vaultSlots, signal) : new Map();
+  let values = new Map();
   try {
+    signal.throwIfAborted();
+    if (vaultSlots.length) values = await (deps.readVault ?? readVault)(config.vault, vaultSlots, signal);
     for (const s of slots(action)) {
       if (manual.has(s.key)) values.set(s.key, manual.get(s.key));
       ensure(typeof values.get(s.key) === "string" && values.get(s.key).length > 0);

@@ -40,6 +40,9 @@ export { orphanCandidates, orphanedBlocks, RECOVERED_BLOCKS_PAGE_ID, rescueOrpha
 export { linkUnlinkedMention, unlinkedMentions, type UnlinkedMention } from "./store/unlinked.js";
 export type { CreatePageOptions, DropZone, InsertPosition, PageDestination, SectionID } from "./store/pages.js";
 // Library, Seitengraph (Shell-Parität)
+export * from "./model/domains.js";
+export { matchable, rowMatch, buildRowMatcher, type RowMatch } from "./query/row-match.js";
+export { previewRowMatch, setRowMatch, clearRowMatch, type MatchDraft, type MatchPreview } from "./store/row-match-ops.js";
 export { LIBRARY_COLORS, LIBRARY_PRESETS, libraryTypeFor, setLibraryType, parseLibraryType, type LibraryType } from "./store/library-type.js";
 export { LIBRARY_KINDS, duplicateTitleKeys, filterLibrary, libraryItems, titleKey } from "./store/library.js";
 export type { LibraryItem, LibraryKind, LibraryQuery, LibrarySort } from "./store/library.js";

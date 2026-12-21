@@ -113,7 +113,7 @@ function RelationConfig({ p }: { p: PropertySchema }) {
         <>
           <label className="dbui-toggle"><input type="checkbox" checked={rel.limitOne === true} onChange={(e) => setRelationLimitOne(store, db.id, p.id, e.target.checked)} />Limit to 1 page</label>
           {violations > 0 && <p className="dbui-hint">{violations} pages link more than one</p>}
-          {rel.syncedPropertyID
+          {rel.rowMatch ? <p className="dbui-hint">One-way matching is on. Manage it in Library → Manage types.</p> : rel.syncedPropertyID
             ? <p className="dbui-hint">Shown on {target ? plainText(target.title) || "Untitled" : "?"} as “{target?.properties.find((x) => x.id === rel.syncedPropertyID)?.name}”</p>
             : <button type="button" className="dbui-btn" onClick={() => makeRelationTwoWay(store, db.id, p.id)}>Show on {target ? plainText(target.title) || "Untitled" : "other database"}</button>}
         </>

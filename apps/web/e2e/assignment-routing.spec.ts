@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+import { installMailFake } from "./mail-fake.js";
+
+type Run = { data: { taskRowID?: string; agentID?: string; squadID?: string; assignee?: string } };
+const agents = <T,>(page: Page, q: unknown) =>
+  page.evaluate(query => (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<unknown> } } }).__based.client.agents(query), q) as Promise<T>;
+const runs = async (page: Page) => (await agents<Run[]>(page, { op: "runs" })).filter(r => r.data.taskRowID);
+
+test("automatic routing previews the actual assignee and respects an explicit override for one task", async ({ page }) => {
+  await page.goto("/#team-squads");
+  const form = page.getByTestId("team-assignment");
+  const task = form.getByRole("textbox", { name: /^Task/ });
+  const picker = form.getByTestId("team-assign-to");
+  await expect(task).toBeVisible();
+  const ada = await agents<{ id: string }>(page, { op: "createAgent", input: { name: "Ada", role: "Research" } });
+  const squad = await agents<{ id: string }>(page, { op: "createSquad", input: { name: "Editorial", leaderID: ada.id, memberIDs: [] } });
+  await task.fill("Research new partners");
+  await expect(picker).toContainText("Auto · Ada");
+  await task.press("Enter");
+  await expect(form.getByTestId("team-assigned")).toContainText("Research new partners");
+  expect((await runs(page))[0]?.data).toMatchObject({ agentID: ada.id, assignee: "agent:" + ada.id });
+  await task.fill("Prepare an editorial plan");
+  await expect(picker).toContainText("Auto · Editorial");
+  await picker.getByRole("button").click();
+  await page.getByRole("menuitem", { name: /^Main agent/ }).click();
+  await task.press("Enter");
+  await expect(task).toHaveValue("");
+  await expect(picker).toContainText("Auto · Main agent");
+  await task.fill("Check editorial schedule");
+  await expect(picker).toContainText("Auto · Editorial");
+  await task.press("Enter");
+  await expect(task).toHaveValue("");
+  const assigned = await runs(page);
+  expect(assigned).toHaveLength(3);
+  expect(assigned.filter(r => r.data.squadID === squad.id)).toHaveLength(1);
+  expect(assigned.filter(r => r.data.agentID !== ada.id)).toHaveLength(1);
+  expect(new Set(assigned.map(r => r.data.taskRowID)).size).toBe(3);
+  await expect(form.getByTestId("team-assigned")).toContainText("Failed");
+  await expect(form.getByTestId("team-assigned")).toContainText("Retry");
+  await form.getByRole("button", { name: "Open run" }).click();
+  await expect(page.getByRole("button", { name: /^Retry/ }).first()).toBeVisible();
+});
+
+test("Quick Find handoff creates a task and opens the linked run", async ({ page }) => {
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-assignment")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages").fill("plan quarterly zeppelin flights");
+  await page.getByTestId("qf-command").filter({ hasText: "Hand to the main agent" }).click();
+  await expect(page).toHaveURL(/#agent-/);
+  expect(await runs(page)).toHaveLength(1);
+  await expect(page.getByTestId("connected")).toContainText("plan quarterly zeppelin flights");
+});
+
+test("automatic routing in Mail stays inline and keeps instructions on a disconnected server", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 2 } as const);
+  await page.route(/weeklybrief\.example/, route => route.abort());
+  await page.goto("/#mail");
+  await page.getByTestId("mail-row").first().click();
+  const reader = page.getByTestId("mail-reader");
+  await expect(reader).toBeVisible();
+  await agents(page, { op: "createAgent", input: { name: "Ada", role: "Research" } });
+  await reader.getByRole("button", { name: "Assign to agent…" }).click();
+  const form = reader.getByTestId("source-assignment");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const task = form.getByRole("textbox", { name: "Instructions" });
+  const text = "Research launch partners\nUse public sources only.";
+  await task.fill(text);
+  await expect(form.getByTestId("source-recipient")).toContainText("Auto · Ada");
+  await task.press("Enter");
+  await expect(form.getByRole("alert")).toContainText("Connect to the mail server");
+  await expect(task).toHaveValue(text);
+  expect(await runs(page)).toHaveLength(0);
+  await task.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(reader).toBeVisible();
+});

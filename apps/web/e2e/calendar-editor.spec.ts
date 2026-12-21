@@ -131,3 +131,45 @@ test("Calendar navigates the full agenda, including overflow items and links in 
   await page.keyboard.press("PageUp");
   await expect(screen.getByTestId("calendar-count")).toContainText("5 events");
 });
+
+test("Keyboard preview, cancel and save rescheduling, then open the same meeting notes from the phone editor and keyboard", async ({ page }) => {
+  const screen = await openAgenda(page);
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as { __based: { client: { agents(action: unknown): Promise<unknown> } } }).__based;
+    const startMs = new Date().setHours(10, 0, 0, 0);
+    const fields = { title: "Review call", startMs, endMs: startMs + 1800000, allDay: false,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone, location: "https://meet.google.com/abc-defg-uvw" };
+    await client.agents({ op: "calendarChange", change: { kind: "create", fields } });
+  });
+  const row = screen.locator(".cal-list-item");
+  const selected = screen.getByRole("region", { name: "Selected event" });
+  await expect(row).toContainText("10:00");
+  await page.keyboard.press("j");
+  await expect(selected.getByRole("button", { name: "Join Google Meet" })).toBeVisible();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(selected).toContainText("10:15");
+  await expect(row).toContainText("10:00");
+  await page.keyboard.press("Escape");
+  await expect(selected).toContainText("10:00");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(selected).toContainText("10:30");
+  await page.keyboard.press("Enter");
+  await expect(row).toContainText("10:30");
+  await page.setViewportSize({ width: 360, height: 720 });
+  await expect.poll(() => screen.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await row.click();
+  const editor = page.getByTestId("event-dialog");
+  await expect(editor.getByRole("button", { name: "Join Google Meet" })).toBeVisible();
+  const notes = editor.getByRole("button", { name: "Meeting notes" });
+  await notes.click();
+  await expect(page).toHaveURL(/#call-/);
+  const first = page.url();
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openAgenda(page);
+  await expect(row).toContainText("10:30");
+  await page.keyboard.press("j");
+  await page.keyboard.press("Shift+Enter");
+  await expect(page).toHaveURL(first);
+});

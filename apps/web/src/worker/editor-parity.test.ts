@@ -145,6 +145,32 @@ describe("Worker: Relationen zu einer anderen Datenbank", () => {
     return v.t === "list" ? v.v.flatMap((x) => (x.t === "page" ? [titleOf(r, x.v)] : [])) : [];
   };
 
+  it("replicates only matching rows and pulls new candidates when either key changes", async () => {
+    const { host, store, sent } = await setup();
+    const a = dbops.createDatabase(store, { parent: "w", title: "Plants" });
+    const b = dbops.createDatabase(store, { parent: "w", title: "Soils" });
+    const row = dbops.addRow(store, a.databaseID, { title: "Clay" })!;
+    const clay = dbops.addRow(store, b.databaseID, { title: "Clay" })!;
+    const sand = dbops.addRow(store, b.databaseID, { title: "Sand" })!;
+    const draft = { databaseID: a.databaseID, sourceID: "title", targetDatabaseID: b.databaseID, targetID: "title", mode: "exact" as const };
+    expect(host.command({ op: "previewRowMatch", draft })).toMatchObject({ matched: 1 });
+    const rel = host.command({ op: "setRowMatch", draft }) as string;
+    const r = replica(host.openPage(a.blockID));
+    expect(r.blocks.has(clay)).toBe(true);
+    expect(r.blocks.has(sand)).toBe(false);
+    expect(linkedTitles(r, a.databaseID, row, rel)).toEqual(["Clay"]);
+    host.flush();
+    sent.length = 0;
+    dbops.setRowTitle(store, row, "Sand");
+    host.flush();
+    const sentIDs = () => sent.flatMap(e => e.type === "pageChanges" && e.pageID === a.blockID ? e.upserts : []).map(x => x.kind === "block" ? x.data.id : "");
+    expect(sentIDs()).toContain(sand);
+    const duplicate = dbops.addRow(store, b.databaseID, { title: "Sand" })!;
+    host.flush();
+    expect(sentIDs()).toContain(duplicate);
+    expect(linkedTitles(replica(host.openPage(a.blockID)), a.databaseID, row, rel)).toEqual([]);
+  });
+
   it("openPage bringt Ziel-Datenbank, Zeilen und Besitzer-Kette mit: die Relation ist in der Replik sichtbar", async () => {
     const { host, store, page, sent } = await setup();
     const home = page("Home");

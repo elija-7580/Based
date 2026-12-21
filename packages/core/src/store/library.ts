@@ -3,6 +3,7 @@
 // Worker gebaut und im Hauptthread gefiltert werden kann. Memories/Skills/Dateien der Swift-Fassung fehlen hier
 // (kein Agent Brain, Dateien haben in der Web-Shell keine eigene Zeile).
 import { libraryTypeFor, type LibraryType } from "./library-type.js";
+import { matchable, rowMatch, type RowMatch } from "../query/row-match.js";
 import { titleOf } from "../query/engine.js";
 import type { Block } from "../model/records.js";
 import { PRIVATE_SECTION } from "./outline.js";
@@ -14,7 +15,13 @@ export const LIBRARY_KINDS: readonly LibraryKind[] = ["page", "database", "row"]
 export interface LibraryItem {
   libraryType?: LibraryType;
   /** Nur auf dem Quellblock, keine Feldwerte oder Kopien auf jeder Zeile. */
-  source?: { databaseID: string; properties: string[]; locked: boolean };
+  source?: {
+    databaseID: string;
+    properties: string[];
+    locked: boolean;
+    fields: { id: string; label: string; domain: boolean }[];
+    relations: { id: string; label: string; target: string; rule: RowMatch | undefined }[];
+  };
   crm?: true;
   id: string;
   title: string;
@@ -127,7 +134,12 @@ export function libraryItems(store: WorkspaceStore, includeCRM = false): Library
     if (db) {
       const type = libraryTypeFor(store, b);
       if (type) item.libraryType = type;
-      if (kind === "database") item.source = { databaseID: db.id, properties: db.properties.map(p => p.name), locked: !!(db.locked || b.props?.format?.locked) };
+      if (kind === "database") item.source = {
+        databaseID: db.id, properties: db.properties.map(p => p.name), locked: !!(db.locked || b.props?.format?.locked),
+        fields: db.properties.filter(p => matchable(p)).map(p => ({ id: p.id, label: p.name, domain: matchable(p, "domain") })),
+        relations: db.properties.flatMap(p => p.type === "relation" && p.relation && p.relation.databaseID !== db.id && p.relation.syncedPropertyID === undefined
+          ? [{ id: p.id, label: p.name, target: p.relation.databaseID, rule: rowMatch(p) }] : []),
+      };
     }
     const icon = b.props?.icon;
     const emoji = typeof icon === "string" ? icon : icon?.emoji;

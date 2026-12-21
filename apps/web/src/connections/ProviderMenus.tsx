@@ -57,11 +57,13 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
     const action: ConnectionOffer = id === "mail" ? { ...offer, name: "Gmail", Form: p => <AddMailConnection google {...p} /> } : offer;
     return [{ label, description, onSelect: () => onAdd(action) }];
   };
-  const shared = connections.flatMap(c => {
-    const action = c.actions.find(a => a.id === "contacts-enable" || a.id === "contacts-pause");
-    return action ? [{ label: action.id === "contacts-enable" ? "Enable contact sync" : "Pause contact sync",
+  const contactActions = (prefix: string) => connections.flatMap(c => {
+    const action = c.actions.find(a => a.id === prefix + "enable" || a.id === prefix + "pause");
+    return action ? [{ label: action.id === prefix + "enable" ? "Enable contact sync" : "Pause contact sync",
       description: c.account + " · No sign-in", onSelect: () => onAction(c, action) }] : [];
   });
+  const shared = contactActions("contacts-");
+  const googleContacts = contactActions("contacts-google-");
   const apple = [
     ...item("account:icloud", shared.length ? "Add another iCloud account" : "iCloud account", "1 app password · Mail and calendars"),
     ...shared,
@@ -79,8 +81,9 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
       : [{ label: "Google Workspace", description: "Enable AI to connect chat tools", onSelect: () => navigate({ name: "settings", page: "agents" }) }]),
     { label: "Drive folder access", description: "No new sign-in · Set agent permissions", onSelect: () => navigate({ name: "drive" }) },
     {},
-    ...item("mail", "Gmail in Based Mail", "1 separate sign-in · Full mailbox sync"),
-    ...item("contacts:google", "Google Contacts", "1 separate sign-in · Sync with People"),
+    ...item("mail", "Gmail in Based Mail", "1 sign-in · Mail and optional Contacts"),
+    ...googleContacts,
+    ...item("contacts:google", "Contacts only", "Alternative · 1 sign-in without Gmail"),
     ...item("calendar:google", "Calendar subscription", "No sign-in · Read-only link"),
   ];
   return <section className="conn-provider-menus" aria-label="Sign-ins per account">
@@ -94,9 +97,9 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
     <div className="conn-provider">
       <div className="conn-provider-head">
         <span><BasedMenu label="Google services" title={<><ConnectionIcon offer="contacts:google" fallback="mail" />Google</>} items={google} /></span>
-        <strong>{AI_OPTION && workspace ? "1–3 sign-ins" : "1–2 sign-ins"}</strong>
+        <strong>{AI_OPTION && workspace ? "1–2 sign-ins" : "1 sign-in"}</strong>
       </div>
-      <span className="t-desc">{AI_OPTION && workspace ? "1 for all selected chat tools. " : ""}Full mailbox sync and contact sync each need 1 separate sign-in.</span>
+      <span className="t-desc">1 for Gmail and optional Contacts together.{AI_OPTION && workspace ? " Add 1 on this device for Workspace chat tools." : ""}</span>
     </div>
   </section>;
 }

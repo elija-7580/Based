@@ -75,18 +75,19 @@ it("server binds chat, enforces device permissions, validates replies and rechec
     const endpoint = "http://127.0.0.1:" + addr.port + "/private-actions/v1";
     expect((await get(endpoint,{ Authorization: "Bearer bdo_unapproved" })).status).toBe(403);
     expect((await get(endpoint,{ Authorization: "Bearer bdo_approved" })).status).toBe(200);
+    expect(calls.at(-1)).toEqual({ agent: "chat", op: "list", scope: "device:mac" });
     unexpected = true;
     const bad = await post(url, ask);
     expect(bad.status).toBe(403);
     expect(JSON.stringify(bad)).not.toContain(token);
     const agent = "00000000-0000-4000-8000-0000000a6e17";
-    expect(await serverPrivateTools(file, "chat", () => true)).toBeUndefined();
-    expect(await serverPrivateTools(file, agent, () => false)).toBeUndefined();
+    expect(await serverPrivateTools(file, "chat", () => true, "run1")).toBeUndefined();
+    expect(await serverPrivateTools(file, agent, () => false, "run1")).toBeUndefined();
     let permitted = true;
-    const tools = await serverPrivateTools(file, agent, id => permitted && id === "verify");
+    const tools = await serverPrivateTools(file, agent, id => permitted && id === "verify", "run1");
     permitted = false;
     expect((await tools!.call("private_request", { action: "verify" })).isError).toBe(true);
-    expect(calls.at(-1)).toEqual({ op: "list", agent });
+    expect(calls.at(-1)).toEqual({ op: "list", agent, scope: "run:run1" });
   } finally {
     await app.close();
     mock.close();

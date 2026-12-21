@@ -93,7 +93,7 @@ const DriveScreen = lazy(() => import("./drive/DriveScreen.js").then((m) => ({ d
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
 const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
 const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
-import { MAIN_AGENT_ID } from "@based/brain";
+import { MAIN_AGENT_ID, type DelegateResult } from "@based/brain";
 import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
 import { setDynamicCommands } from "./shell/sidebarNav.js";
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
@@ -132,6 +132,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const phone = usePhoneLayout();
   const route = useSyncExternalStore(history.subscribe, () => history.route);
+  const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
+  const dismissAssignmentError = useCallback(() => setAssignmentError(undefined), []);
   const [quickFind, setQuickFind] = useState(false);
   // Seite wählen wie mit ⌘K (Board: Seite aufs Board legen) – dieselbe Suche, die gewählte Seite geht an den Fragenden.
   const pick = useSyncExternalStore(pagePick.subscribe, pagePick.get);
@@ -654,7 +656,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       ) : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
-      <Notice notice={state.notice} onDismiss={client.dismissNotice} />
+      <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
@@ -673,7 +675,12 @@ export function App({ client, history }: { client: StoreClient; history: History
           if (team) {
             if (team.kind === "watch") navigate({ name: "agent", id: team.runID });
             else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
-            else if (team.kind === "hand") void client.agents({ op: "assign", to: { agentID: MAIN_AGENT_ID }, task: team.task }).then(() => navigate({ name: "team" }), () => undefined);
+            else if (team.kind === "hand" && ai && !isGuest() && state.status.state !== "readonly") {
+              void client.agents<DelegateResult>({ op: "delegate", to: { agentID: MAIN_AGENT_ID }, text: team.task }).then(result => {
+                if (result.status === "rejected") setAssignmentError({ id: Date.now(), message: result.message });
+                else navigate({ name: "agent", id: result.run.id });
+              }, () => setAssignmentError({ id: Date.now(), message: "Couldn’t assign the task. Check your workspace." }));
+            } else if (team.kind === "hand") setAssignmentError({ id: Date.now(), message: "Assignment is unavailable in this workspace." });
             else { requestAssign(team); navigate({ name: "team" }); }
             return;
           }

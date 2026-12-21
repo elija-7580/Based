@@ -281,7 +281,7 @@ export class ServerAgents {
           (!req.project?.connections || req.project.connections.includes(device));
       };
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
-      const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action)) : undefined;
+      const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
       const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);

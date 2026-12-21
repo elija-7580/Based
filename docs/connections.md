@@ -30,10 +30,19 @@ Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks use Google's official rem
 (`https://<product>mcp.googleapis.com/mcp/v1`, see developers.google.com/workspace/guides/configure-mcp-servers).
 Google offers no dynamic client registration, so the user creates one OAuth client once in Google Cloud (an "AI agent"
 client, personal mode is enough) and pastes its ID and secret into the first Google connection. Based keeps them under
-`google:oauth-client` on the device and uses them for every Google connection.
+`google:oauth-client` on the device and uses them for the selected Workspace tools.
 
 Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
 `gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
+
+## Gmail and Google Contacts
+
+Choose **Google → Gmail in Based Mail → Include Google Contacts** for one server sign-in. The optional People API
+scope shares the encrypted mailbox grant. Enable two-way sync in **Google → Enable contact sync** after reviewing
+the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
+
+The on-device Workspace tools above use a separate OAuth client. The server keeps the full mailbox grant in its
+own vault, away from chat tools and workspace records. See [Gmail setup](mail-google.md).
 
 ## Writing
 

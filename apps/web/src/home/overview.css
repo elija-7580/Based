@@ -5,11 +5,24 @@
 .work-views > .t-meta { font-variant-numeric: tabular-nums; }
 .work-progress {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
-  padding: var(--space-3) var(--space-4); gap: var(--space-3);
+  padding: var(--space-2); gap: var(--space-1);
+  container: progress / inline-size;
   background: var(--surface-soft); border-radius: var(--radius-lg);
 }
 .work-progress > div { display: grid; align-content: space-between; gap: var(--space-1); }
-.work-progress strong { font-size: var(--type-heading-size); font-variant-numeric: tabular-nums; }
+.work-progress strong { font-variant-numeric: tabular-nums; }
+.work-progress .work-zero, .work-progress .astryx-button {
+  display: flex; gap: var(--space-1); align-items: center; justify-content: center;
+  padding-inline: 0; min-width: 0; min-height: var(--control-md); width: 100%;
+  font-size: var(--type-ui-size);
+}
+.work-progress .work-zero { color: var(--muted); }
+.work-progress > div > .work-track { margin-inline: var(--space-2); }
+@container progress (max-width: 22rem) {
+  .work-progress .work-zero, .work-progress .astryx-button {
+    height: auto; flex-direction: column; padding-block: var(--space-1); white-space: normal; text-align: center;
+  }
+}
 .work-track { display: block; background: var(--line); height: var(--space-1); border-radius: var(--radius-sm); position: relative; }
 .work-track i { display: block; background: var(--block-blue-text); border-radius: inherit; height: 100%; }
 .work-progress [data-tone="attention"] i { background: var(--block-orange-text); }
@@ -108,7 +121,6 @@ html:not([data-phone]) .home {
 .home .home-flow-head > svg { margin-inline-end: var(--space-1); }
 .home .home-flow-head { flex-wrap: nowrap; }
 .home .work-progress[data-empty] { background: none; padding: 0; }
-.home .work-progress[data-empty] > div { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--space-1); }
 .home .work-progress[data-empty] strong { font-size: var(--type-ui-size); }
 .home .work-progress[data-empty] .work-track { display: none; }
 .home .home-greet { padding-inline: 0; }
@@ -125,7 +137,6 @@ html:not([data-phone]) .home {
   html:not([data-phone]) .home .home-title h1 { width: auto; }
   .home .home-flow-head h2 { font-size: var(--type-section-size); }
   .home .home-flow-head { flex-wrap: wrap; }
-  .home .work-progress[data-empty] > div { flex-direction: column; }
 }
 
 .home .brief-full { display: inline-flex; }

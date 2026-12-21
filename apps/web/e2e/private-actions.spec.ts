@@ -46,8 +46,12 @@ for (const [width, height] of [[900,600],[1280,820],[1728,1000],[390,844]] as co
 test("Private actions approval uses a separate origin and clears input", async ({ page }) => {
   const origin = "https://approval.test";
   const secret = "test-manual-value";
-  const key = "a".repeat(43);
-  const job = { id: "request", title: "Submit form", action: "submit", agent: "chat", destination: "POST https://api.test/send",
+  // Browser UI contract. Real WebAuthn verification runs in private-actions-flow.mjs.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "PublicKeyCredential", { value: { parseRequestOptionsFromJSON: (options: unknown) => options } });
+    Object.defineProperty(navigator, "credentials", { value: { get: async () => ({ toJSON: () => ({ id: "browser-fixture" }) }) } });
+  });
+  const job = { id: "request", title: "Submit form", action: "submit", agent: "chat", scope: "owner", destination: "POST https://api.test/send",
     slots: [{ label: "Insurance number", key: "number", from: "prompt" }], status: "pending", expires: Date.now()+300000 };
   await page.route(origin + "/**", async route => {
     const req = route.request();
@@ -59,25 +63,29 @@ test("Private actions approval uses a separate origin and clears input", async (
         contentType: file.endsWith("mjs") ? "text/javascript" : file.endsWith("css") ? "text/css" : "text/html" });
     }
     expect(req.headers().origin).toBe(origin);
-    expect(req.headers().authorization).toBe("Bearer " + (path === "/login" ? key : "temporary"));
-    if (path === "/login") return route.fulfill({ json: { session: "temporary" } });
     const body = req.postDataJSON();
+    if (path === "/options") {
+      if (body.purpose === "approve") expect(body.binding).toMatch(/^[a-f0-9]{64}$/);
+      return route.fulfill({ json: { ticket: "fixture", options: {} } });
+    }
+    if (path === "/verify") return route.fulfill({ json: { session: "temporary" } });
+    expect(req.headers().authorization).toBe("Bearer temporary");
     if (body.op === "approve") {
-      expect(body).toEqual({ op: "approve", id: job.id, manual: [{ key: "number", value: secret }], standing: false });
+      expect(body).toEqual({ op: "approve", id: job.id, manual: [{ key: "number", value: secret }], standing: false,
+        proof: { ticket: "fixture", response: { id: "browser-fixture" } } });
       job.status = "running";
     }
     return route.fulfill({ json: { jobs: [job], grants: [] } });
   });
   await page.goto(origin);
-  await page.getByLabel("Approval key").fill(key);
-  await page.getByText("Unlock for 10 minutes").click();
+  await page.getByText("Unlock with passkey").click();
   await page.getByLabel(/Insurance number/).fill(secret);
-  await expect(page.getByText("Always allow")).toHaveCount(0);
+  await expect(page.getByText(/Allow repeats/)).toHaveCount(0);
   await page.getByText("Approve once").click();
   await expect(page.getByText("chat · running")).toBeVisible();
   await expect(page.locator("input")).toHaveValue("");
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toEqual(0);
   expect(await page.content()).not.toContain(secret);
   await page.getByText("Lock", { exact: true }).click();
-  await expect(page.getByLabel("Approval key")).toBeVisible();
+  await expect(page.getByText("Unlock with passkey")).toBeVisible();
 });

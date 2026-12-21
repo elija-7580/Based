@@ -16,6 +16,7 @@ import type { WorkspaceStore } from "@based/core";
 import { CalDavError, type CalDavFetch } from "@based/brain/calendar";
 import { CardDavClient, carddavServerFor, syncContacts, type ContactsSyncReport, type ContactsSyncState } from "@based/brain/crm";
 import { ContactSources, type StoredContactSource } from "./contact-sources.js";
+import type { MailService } from "./mail/service.js";
 import type { CalDavAccounts } from "./caldav.js";
 import type { Logger } from "./log.js";
 import { error, json, type Router } from "./router.js";
@@ -32,6 +33,8 @@ interface AccountSync {
 }
 
 export interface ContactsSyncStatus {
+  /** Reference only. The mail vault owns the shared credentials. */
+  gmailAccountID?: string;
   provider?: StoredContactSource["provider"];
   id: string;
   name: string;
@@ -46,6 +49,7 @@ export interface ContactsSyncStatus {
 }
 
 export interface ContactsSyncOptions {
+  gmail?: Pick<MailService, "gmailContacts">;
   store: () => WorkspaceStore;
   caldav: CalDavAccounts;
   log: Logger;
@@ -111,13 +115,22 @@ export class ContactsSync {
     this.unobserve?.();
   }
 
+  hasGoogleSource(email: string) {
+    return Object.values(this.accounts).some(({ source }) =>
+      source?.provider === "google" && source.user.toLowerCase() === email.toLowerCase());
+  }
+
   status(): ContactsSyncStatus[] {
     const separate = Object.entries(this.accounts).flatMap(([id, s]) => s.source ?
       [{ id, name: this.sources.label(s.source), user: s.source.user }] : []);
-    return [...this.o.caldav.accounts(), ...separate].map((a) => {
+    const shared = this.o.gmail?.gmailContacts() ?? [];
+    const mailboxes = new Map(shared.map(a => [a.id, a.mailbox]));
+    const gmail = shared.map(a => ({ id: a.id, user: a.user, name: "Google Contacts" }));
+    return [...this.o.caldav.accounts(), ...separate, ...gmail].map((a) => {
       const s = this.accounts[a.id];
+      const gmailAccountID = mailboxes.get(a.id);
       return {
-        ...(s?.source ? { provider: s.source.provider } : {}),
+        ...(gmailAccountID ? { provider: "google" as const, gmailAccountID } : s?.source ? { provider: s.source.provider } : {}),
         id: a.id, name: a.name, user: a.user, enabled: s?.enabled === true, linked: Object.keys(s?.state.cards ?? {}).length,
         ...(s?.bookName ? { book: s.bookName } : {}), ...(s?.lastRunMs ? { lastRunMs: s.lastRunMs } : {}),
         ...(s?.error ? { error: s.error } : {}), ...(s?.report ? { report: s.report } : {}),
@@ -126,6 +139,8 @@ export class ContactsSync {
   }
 
   register({ id, source, book, bookName }: Awaited<ReturnType<ContactSources["finish"]>>) {
+    if (source.provider === "google" && this.o.gmail?.gmailContacts().some(a => a.user.toLowerCase() === source.user.toLowerCase()))
+      throw new CalDavError("Google Contacts is already available through Gmail. Use Enable contact sync.", 409);
     const prior = this.accounts[id];
     const state = prior?.state.book === book ? prior.state : { cards: {}, book };
     this.accounts[id] = { enabled: false, source, state, bookName };
@@ -142,8 +157,9 @@ export class ContactsSync {
 
   /** Ein- oder ausschalten; beim Einschalten gleich abgleichen. Ausschalten behält die Zuordnung (kein Doppeltes beim Wiedereinschalten). */
   async setEnabled(id: string, enabled: boolean): Promise<ContactsSyncStatus | undefined> {
-    if (!this.status().some((a) => a.id === id)) return undefined;
-    const s = this.accounts[id] ?? { enabled: false, state: { cards: {} } };
+    const account = this.status().find(a => a.id === id);
+    if (!account) return undefined;
+    const s = this.accounts[id] ?? { enabled: false, state: { cards: {}, ...(account.gmailAccountID ? { book: "google:people/me" } : {}) } };
     s.enabled = enabled;
     this.accounts[id] = s;
     this.save();
@@ -164,9 +180,13 @@ export class ContactsSync {
 
   private async runOnce(id: string, o: { allowDeletes?: boolean; approvedDeletions?: string }) {
     const s = this.accounts[id];
-    const creds = this.o.caldav.credentials(id);
     if (!s?.enabled) return;
-    if (!creds && !s.source) { s.error = "This account is no longer connected."; this.save(); return; }
+    const shared = id.startsWith("gmail-");
+    const gmail = shared ? this.o.gmail?.gmailContacts().find(a => a.id === id) : undefined;
+    // A revoked mailbox must never fall back to a CalDAV account. Reconnecting starts paused.
+    if (shared && !gmail) { s.enabled = false; this.save(); return; }
+    const creds = shared ? undefined : this.o.caldav.credentials(id);
+    if (!gmail && !creds && !s.source) { s.error = "This account is no longer connected."; this.save(); return; }
     const now = this.o.now ?? Date.now;
     try {
       const client = creds && new CardDavClient({ server: carddavServerFor(creds.server), user: creds.user, password: creds.password }, this.fetchFn);
@@ -178,10 +198,10 @@ export class ContactsSync {
         s.state = { cards: {}, book: book.url };
         s.bookName = book.name;
       }
-      const active = () => this.accounts[id] === s && s.enabled;
-      const book = s.source ? await this.sources.book(id, s.source, s.state.book!) : client!.book(s.state.book!);
+      const active = () => this.accounts[id] === s && s.enabled && (!gmail || gmail.active());
+      const book = gmail ? await gmail.book() : s.source ? await this.sources.book(id, s.source, s.state.book!) : client!.book(s.state.book!);
       if (!active()) return;
-      const r = await syncContacts(this.o.store(), book, s.state, { ...o, holdAllDeletes: !!s.source, active });
+      const r = await syncContacts(this.o.store(), book, s.state, { ...o, holdAllDeletes: !!s.source || !!gmail, active });
       s.state = r.state;
       s.report = r.report.unchanged ? s.report : r.report;
       s.error = r.report.held ? `Review deletions before applying them. Based: ${r.report.held.inBased} · Address book: ${r.report.held.onPhone}.` : undefined;

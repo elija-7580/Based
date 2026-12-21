@@ -72,7 +72,7 @@ function MemoryEmbeddings({ client }: { client: StoreClient }) {
         <strong>Match memories by meaning</strong>
         <div className="t-desc" role="status">{error ? "Couldn’t check the current setting." : !status ? "Checking local model…" :
           `${status.allowed ? "Allowed this session." : "Off."} ${details}`}</div>
-        <div className="t-desc">Agents can match active memories on this device. Revoking access keeps the model available for page search.</div>
+        <div className="t-desc">Chat can search active memories using a vector index saved on this device. Revoke deletes the index and keeps the model.</div>
         {memoryModel && status?.allowed && status.model === "missing" && !downloading &&
           <div className="t-desc">Download E5 once from huggingface.co. Your memories stay on this device during matching.</div>}
         {problem && <div role="alert" className="t-desc">{problem}</div>}
@@ -141,8 +141,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       <MemoryEmbeddings client={client} />
       {undo && <div role="status">{undo.message} <BasedButton label="Undo" disabled={busy} onClick={() => void change(undo.command)} /></div>}
       {error && <p role="alert">{error}</p>}
-      <div className="memory-controls">
-        <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />
+      {(all.length > 0 || only) && <div className="memory-controls">
         {batch.controls}
         {batch.ids.length > 0 && <BasedButton label="Pin selected" disabled={busy} onClick={() => {
           const pinned = new Set(memories.filter(m => m.pinned).map(m => m.id));
@@ -156,12 +155,13 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
           batch.clear();
         }} />}
         <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories by text" value={query} onChange={setQuery} />
+        <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />
         {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> :
           <BasedPicker label="Agent" options={[any, ...all.map(g => ({ id: g.agentID, label: g.name }))]} value={agent} defaultValue="" onChange={setAgent} />}
         <BasedPicker label="Squad" options={[any, ...(snap?.squads ?? []).map(q => ({ id: q.id, label: q.name }))]} value={squad} defaultValue="" onChange={setSquad} />
         <BasedPicker label="Kind" options={[any, ...Array.from(new Set(memories.map(m => m.kind)), id => ({ id, label: id }))]} value={kind} defaultValue="" onChange={setKind} />
         <BasedPicker label="Source" options={[any, ...["Page", "Run", "Chat", "Unknown"].map(label => ({ id: label.toLowerCase(), label }))]} value={source} defaultValue="" onChange={setSource} />
-      </div>
+      </div>}
       {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
       {!all.length ? <BasedEmpty icon={<Icon name="bulb" />} title="Nothing remembered yet" testID="team-memory-empty"
         description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." /> :

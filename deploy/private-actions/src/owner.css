@@ -20,3 +20,8 @@ button:disabled { cursor: default; opacity: .55; }
 code { white-space: pre-wrap; display: block; margin: .5rem 0; }
 #notice { font-weight: 500; }
 span,small { font-size: .9rem; opacity: .82; }
+details { margin: 1rem 0; }
+summary { cursor: pointer; padding: .45rem 0; font-weight: 500; }
+#stop { color: light-dark(#a62115, #ffaca4); }
+#notice { position: sticky; bottom: 0; background: Canvas; }
+#notice:not(:empty) { padding: 1rem 0; }

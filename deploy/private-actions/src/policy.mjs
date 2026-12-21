@@ -21,7 +21,8 @@ const source = z.discriminatedUnion("from", [
 ]);
 const slot = z.object({ label: name, source });
 const field = slot.extend({ key: id }).strict();
-const common = { id, title: name, agents: z.array(id).min(1).max(64), allowStanding: z.boolean().default(false) };
+const common = { id, title: name, agents: z.array(id).min(1).max(64), allowStanding: z.boolean().default(false),
+  grantMinutes: z.number().int().min(1).max(1440).default(60), repeatLimit: z.number().int().min(1).max(100).default(10) };
 const http = z.object({ ...common, kind: z.literal("https"), origin,
   path: z.string().max(320).regex(/^\/[A-Za-z0-9_/-]*(?:\.[A-Za-z0-9]+)?$/).refine(p => !p.includes("//")),
   method: z.enum(["GET","POST"]), bearer: slot.strict().optional(),
@@ -44,10 +45,10 @@ export function publicAction(a) {
   };
 }
 export const policy = z.object({
-  ownerOrigin: origin, ownerToken: token, requestToken: token,
+  ownerOrigin: origin, ownerToken: token.optional(), requestToken: token,
   agentPort: z.number().int().min(1024).max(65535).default(9671),
   approvalPort: z.number().int().min(1024).max(65535).default(9672),
-  vault: z.object({ executable: path, dataDir: path, sessionFile: path, origin }).strict().optional(),
+  vault: z.object({ executable: path, dataDir: path, sessionFile: path, maxSessionMinutes: z.number().int().min(1).max(1440).default(480), origin }).strict().optional(),
   actions: z.array(z.discriminatedUnion("kind", [http, ssh])).max(120),
 }).strict().refine(c => {
   if (c.ownerOrigin === c.vault?.origin || c.requestToken === c.ownerToken || c.agentPort === c.approvalPort || new Set(c.actions.map(a => a.id)).size !== c.actions.length) return false;
@@ -59,8 +60,9 @@ export const policy = z.object({
       entries.every(s => s.source.from === "prompt" || (c.vault && (s.key === "identity" || s.source.property !== "sshKey") && (s.source.property !== "field" || !!s.source.field)));
   });
 });
-export async function privateText(file) {
+export async function privateText(file, maxAgeMinutes) {
   const meta = await lstat(file);
   if (!meta.isFile() || meta.size > 262144 || meta.nlink !== 1 || (meta.mode & 0o077) || meta.uid !== process.getuid?.()) throw new Error("Private file required.");
+  if (maxAgeMinutes && (Date.now() < meta.mtimeMs - 1000 || Date.now() - meta.mtimeMs > maxAgeMinutes * 60000)) throw new Error("Session expired.");
   return readFile(file, "utf8");
 }

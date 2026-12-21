@@ -31,10 +31,13 @@ export function daySchedule(events: readonly CalendarEvent[], day: number) {
 }
 
 export function workCounts(work: HomeList) {
-  const count = (...ids: string[]) => work.items.filter(i => ids.includes(i.group)).length;
+  const bucket = (label: string, tone: string, ...groups: string[]) => {
+    const matches = work.items.filter(i => groups.includes(i.group));
+    return { label, tone, value: matches.length, first: matches[0]?.key };
+  };
   return [
-    { label: "Needs you", value: count("needs", "overdue"), tone: "attention" },
-    { label: "In progress", value: count("running", "queued"), tone: "running" },
-    { label: "Finished", value: count("finished"), tone: "finished" },
+    bucket("Needs you", "attention", "needs", "overdue"),
+    bucket("In progress", "running", "running", "queued"),
+    bucket("Finished", "finished", "finished"),
   ];
 }

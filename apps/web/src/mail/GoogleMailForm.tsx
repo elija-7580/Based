@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import type { MailAccount } from "@based/brain/mail";
-import { BasedButton, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
+import { connectionSources } from "../connections/sources.js";
 import { serverLabel } from "../connections/model.js";
 import { googleClientProblem, waitAtServer } from "../connections/oauth.js";
 import { isTauri } from "../desktop.js";
@@ -22,6 +23,8 @@ interface Props {
 export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Props) {
   const [server, setServer] = useState<GoogleMailServer>();
   const [configured, setConfigured] = useState(false);
+  const [contacts, setContacts] = useState<boolean>();
+  const [linked, setLinked] = useState(false);
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   const [clientID, setClientID] = useState("");
@@ -41,9 +44,11 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
       const url = new URL(current.url);
       if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)))
         throw new Error("For Google sign-in, use HTTPS or the local Based server on this device.");
-      const config = await gmailRequest<{ configured: boolean }>(current, "config", { accountID }, check.signal);
+      const config = await gmailRequest<{ configured: boolean; contactsAvailable?: boolean; includeContacts?: boolean }>(current, "config", { accountID }, check.signal);
       if (check.signal.aborted) return;
       setConfigured(config.configured);
+      setLinked(config.includeContacts === true);
+      setContacts(config.contactsAvailable ? config.includeContacts === true : undefined);
       setServer(current);
     })().catch(e => { if (!check.signal.aborted) setFailure(e instanceof Error ? e.message : "Could not reach your Based server."); });
     return () => { check.abort(); active.current?.abort(); };
@@ -65,7 +70,7 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
         popup.opener = null;
       }
       const grant = await gmailRequest<{ url: string; state: string }>(server, "start", {
-        redirect, email, accountID, ...(ask ? { clientID: clientID.trim(), clientSecret: secret.trim() } : {}),
+        redirect, email, accountID, includeContacts: contacts, ...(ask ? { clientID: clientID.trim(), clientSecret: secret.trim() } : {}),
       }, stop.signal);
       if (stop.signal.aborted) return;
       if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
@@ -77,7 +82,8 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
       if (stop.signal.aborted) return;
       setSecret("");
       void mailStore().refresh();
-      onDone("Connected " + result.account.email + ".");
+      if (contacts || linked) connectionSources.list().find(s => s.id === "contacts")?.refresh?.();
+      onDone("Connected " + result.account.email + "." + (contacts && !linked ? " Turn on contact sync in Connections → Google." : ""));
     } catch (e) {
       if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Google sign-in failed. Try again.");
     } finally {
@@ -89,15 +95,20 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
   return <div className="mail-form" data-testid="mail-google-form">
     <div className="mail-form-fields">
       {server ? <>
-        <p className="t-desc">1 separate server sign-in for Based Mail. Google will ask for full mail access{email ? " for " + email : ""}. Based uses it to sync and send mail. Your sign-in is encrypted on {serverLabel(server.url)}.</p>
+        <p className="t-desc">Google requires full mail access{email ? " for " + email : ""} to sync and send mail. {serverLabel(server.url)} stores your sign-in encrypted.</p>
+        {contacts === undefined ? <p className="t-desc">This server supports Gmail sign-in only. Connect Contacts separately.</p> : <>
+          <BasedCheck label="Include Google Contacts" checked={contacts} disabled={busy} onChange={setContacts}
+            description={linked ? "Clear to stop contact sync when you sign in again."
+              : "One sign-in. Enable two-way sync later in Connections."} />
+        </>}
         {configured ? <div className="mail-form-toggle">
           <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => setManual(!manual)} />
         </div> : null}
         {ask ? <>
-          <p className="t-desc">Create a web OAuth client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a> and register this redirect address.</p>
-          <div>
+          <p className="t-desc mail-form-note">Create a web client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a>{contacts ? <> and enable <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a></> : null}.</p>
+          <div className="mail-form-redirect">
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
-            <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
+            <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />
           </div>
           <BasedField label="Web client ID" value={clientID} onChange={setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
           <BasedField label="Client secret" type="password" value={secret} onChange={setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
