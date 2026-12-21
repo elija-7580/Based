@@ -255,11 +255,13 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
               return <li key={c.id} role="presentation">
                 {heading && <div className="qf-head t-meta" aria-hidden="true">{heading}</div>}
                 <div id={`${listID}-${i}`} role="option" aria-selected={i === selected} className="qf-item"
+                  aria-label={c.title} aria-keyshortcuts={digit ? String(digit) : undefined}
+                  aria-description={digit ? `Press ${digit} to create` : undefined}
                   onMouseMove={() => setSelected(i)} onClick={() => run(i)}>
                   <Icon name={c.icon} size={18} />
                   <span className="grow"><strong>{c.title}</strong></span>
                   {c.id === prefs.direct ? <BasedKeys keys="Mod+N" /> : c.hint && <BasedKeys keys={c.hint} />}
-                  {digit > 0 && <span className="qf-digit" aria-label={`Press ${digit}`}><BasedKeys keys={String(digit)} /></span>}
+                  {digit > 0 && <span className="qf-digit" aria-hidden="true"><BasedKeys keys={String(digit)} /></span>}
                 </div>
               </li>;
             })}
