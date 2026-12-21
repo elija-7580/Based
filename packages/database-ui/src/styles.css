@@ -62,7 +62,7 @@
 /* BSD-375: Inline-Datenbank ohne Titel – kein graues „Untitled“ (wie Notion); beim Überfahren oder im Fokus erscheint
    der Platzhalter, damit man ihr einen Namen geben kann. Platz bleibt, damit nichts springt. */
 .dbui-root.inline:not(:hover) .dbui-title:placeholder-shown:not(:focus)::placeholder { color: transparent; }
-.dbui-toolbar { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.dbui-toolbar { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; box-shadow: inset 0 -1px 0 var(--line); }
 .dbui-tabs { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 /* Ansichten als Pillen (Notion-Struktur, Based-Fläche): aktiv = `selected`-Fläche, keine Unterstreichung. */
 .dbui-tabs { padding: var(--space-1) 0; }
@@ -819,12 +819,12 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 
 /* Inline-Liste: keine Linie unter der Werkzeugleiste, Zeilen hängen ihren Innenabstand links heraus (Namen bündig mit
    dem Seitentext); „+ New“ steht auf derselben Kante wie die Namen. */
-.dbui-root.inline:has(> .dbui-body[data-view-type="list"]) .dbui-toolbar { border-bottom: 0; }
+.dbui-root.inline:has(> .dbui-body[data-view-type="list"]) .dbui-toolbar { box-shadow: none; }
 .dbui-root.inline .dbui-body[data-view-type="list"] .dbui-vlist { margin-left: calc(-1 * var(--space-3)); }
 .dbui-body[data-view-type="list"] .dbui-new-row { height: var(--space-6); gap: var(--space-3); padding-left: calc(var(--space-3) + var(--space-1)); border-radius: var(--radius-sm); }
 /* Titel ausgeblendet („Show database title“ aus): auch die Werkzeugleiste tritt zurück – ohne Linie, unsichtbar bis zum
    Überfahren oder Fokus. Ihr Platz bleibt, damit beim Überfahren nichts springt. */
-.dbui-root.inline .dbui-head.untitled .dbui-toolbar { border-bottom: 0; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.dbui-root.inline .dbui-head.untitled .dbui-toolbar { box-shadow: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-root.inline:is(:hover, :focus-within) .dbui-head.untitled .dbui-toolbar { opacity: 1; }
 /* BSD-621: Datumsauswahl – Datum und Uhrzeit nebeneinander als Based-Felder; solange ein Feld darin den Fokus zeigt,
    nimmt die aktive Zelle darunter ihren Rahmen zurück (ein Rahmen zur Zeit, elements.md Abschnitt 3). */

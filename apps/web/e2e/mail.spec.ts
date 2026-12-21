@@ -1064,9 +1064,10 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   }
   await expect(composer.locator(".mail-composer-send .keycap")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  // In der Liste ist „Compose“ die eine primäre Aktion
+  // In der Liste gibt es keine gefüllte Fläche: „Compose“ steht umrandet in der Kopfzeile
   await back(page);
-  expect(await primaries()).toEqual(["Compose"]);
+  expect(await primaries()).toEqual([]);
+  await expect(page.getByTestId("area-topbar").getByRole("button", { name: "Compose" })).toBeVisible();
   await row(page, "Offsite planning").focus();
 
   // Übersicht der Tastenkürzel nennt den Abschnitt „Mail“

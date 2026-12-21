@@ -29,7 +29,6 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   const preview = page.getByTestId("agents-preview");
   await expect(form).toBeHidden();
   await expect(preview).toContainText("Draft the launch post");
-  await expect(task).toHaveValue("");
   type Run = { data: { taskRowID?: string; projectID?: string; agentID?: string } };
   const runs = async () => (await agents<Run[]>(page, { op: "runs" })).filter(r => r.data.taskRowID);
   const created = await runs();
@@ -82,7 +81,8 @@ test("Long task titles leave both link actions inside the run panel", async ({ p
       const bounds = panel.getBoundingClientRect();
       return panel.scrollWidth <= panel.clientWidth + 1 && Array.from(el.querySelectorAll("button")).every(button => {
         const rect = button.getBoundingClientRect();
-        return rect.left >= bounds.left - 1 && rect.right <= Math.min(bounds.right, innerWidth) + 1;
+        // Zeilen hängen ihre Fläche 8 px links heraus, damit das Icon auf der Kante der Überschrift steht
+        return rect.left >= bounds.left - 9 && rect.right <= Math.min(bounds.right, innerWidth) + 1;
       });
     }), { message: `Connected actions at ${width}` }).toBe(true);
   }

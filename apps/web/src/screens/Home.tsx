@@ -580,18 +580,26 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
                     ))}
                   </BasedActionStrip>
                 ) : null;
+  // Am Rechner folgt die Tabfolge dem Bild: Eingabe, Modell, laufende Anfrage. Am Handy steht die Anfrage oben.
+  const cardSlot = (
+    <div className="home-cardslot">
+      {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
+    </div>
+  );
+  const planner = (
+    <PlannerControls openChat={phone ? undefined : () => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
+      hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
+        .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
+  );
   const dock = (
     <div className="home-dock">
-              <div className="home-cardslot">
-                {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
-              </div>
-              <PlannerControls openChat={phone ? undefined : () => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
-                hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
-                  .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
+              {phone ? cardSlot : null}
+              {phone ? planner : null}
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
-
+              {phone ? null : planner}
+              {phone ? null : cardSlot}
             </div>
   );
   return (

@@ -1050,8 +1050,9 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .panel { --area-start: var(--space-8); }
 /* Seiten im Editor behalten den Platz für Griff und Plus links vom Text; Listen beginnen an der Kante des Kopfs. */
 .panel > .page:not(.page-database) { padding-inline-start: var(--area-start); }
-.panel .area-topbar ~ :is(.inbox, .lib, .content),
-.panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--space-6); }
+.panel .area-topbar ~ :is(.inbox, .lib, .content) { padding-inline-start: var(--space-6); }
+/* Die Tabelle in Tasks hängt Griff und Kästchen links heraus, wie eine Seite: sonst lägen sie unter der Seitenleiste. */
+.panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--area-start); }
 .panel > .home { padding-inline-start: var(--space-5); }
 .panel > .home .home-inner { margin-inline: 0; }
 .area-split { margin-inline-start: auto; }

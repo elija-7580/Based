@@ -703,7 +703,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {rail && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {rail && ai && homePage && !isGuest() && AI_OPTION ? <BasedNavRow label="Overview" current={route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
+      {rail && AI_OPTION && !isGuest() && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {ai && (!areaFilled || (route.name === "chat" && chatShortcut)) ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
         <BasedNavRow label="Projects" current={route.name === "project" || (route.name === "team" && route.tab === "projects")} icon={<Icon name="folder" size={16} />}

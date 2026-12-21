@@ -248,7 +248,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
 
   const total = filtered ? items?.length ?? 0 : rows.length;
   return (
-    <div className="lib" onKeyDown={keys.onKeyDown} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
       <AreaActions>
         <p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
           {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}

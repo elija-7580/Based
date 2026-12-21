@@ -121,9 +121,6 @@ html:not([data-phone]) .home {
   .home-date { order: -1; }
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
   .home-dock { margin: 0; gap: var(--space-1); }
-  .home-dock .composer { order: 1; }
-  .home-dock .home-planner { order: 2; }
-  .home-dock .home-cardslot { order: 3; }
   .home-dock .composer .popover { bottom: auto; top: calc(100% + var(--space-2)); }
   .home-open-chat { margin-inline-start: auto; }
   .home-main { gap: var(--space-2); }

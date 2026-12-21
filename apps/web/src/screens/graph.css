@@ -6,9 +6,8 @@
 .gx-canvas canvas:active { cursor: grabbing; }
 .gx-canvas canvas.pointing { cursor: pointer; }
 .gx-title { padding: var(--space-3) var(--space-4) var(--space-2); display: flex; flex-wrap: wrap; column-gap: var(--space-3); row-gap: var(--space-2); align-items: baseline; flex: none; min-width: 0; }
-.gx-title h1, .gx-side h2, .gx-grouped { margin: 0; }
-.gx-title .gx-switch { margin-left: auto; display: flex; max-width: 100%; overflow: auto; }
-.gx-title .t-meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+.gx-side h2, .gx-grouped { margin: 0; }
+.gx-title .gx-switch { display: flex; max-width: 100%; overflow: auto; }
 .gx-zoom {
   order: 1; align-self: flex-end; flex: none; max-width: 100%; overflow: auto; margin: var(--space-2) var(--space-3) var(--space-3) 0; display: flex; gap: var(--space-1); align-items: center;
   padding: var(--space-1);
@@ -52,9 +51,9 @@
   .gx-zoom { margin-block: 0 var(--space-1); }
 }
 @container graph-pane (max-width: 32rem) {
-  .gx-title .gx-switch { flex-basis: 100%; margin-left: 0; }
+  .gx-title .gx-switch { flex-basis: 100%; }
 }
-.gx-side, .gx-side h2, .gx-title h1 { color: var(--ink); }
+.gx-side, .gx-side h2 { color: var(--ink); }
 .gx-result { color: var(--ink); }
 /* BSD-238 Teil 3: Fläche per Tastatur bedienbar – sichtbarer Fokusrahmen */
 .gx-canvas canvas:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

@@ -42,6 +42,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // neu laden holt den Stand (der Reiter lädt bei Änderungen an den Agenten und beim Öffnen)
     await page.getByTestId("team-tab-agents").click();
+    await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
     await page.getByRole("button", { name: "What Main agent remembers" }).click();
     const rows = page.getByTestId("team-memory-row");
     await expect(rows).toHaveCount(2);

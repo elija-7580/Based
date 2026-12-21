@@ -83,7 +83,8 @@ export function AgentsView(p: Props) {
   const back = () => {
     closeForm();
     setFront(false);
-    list.current?.focus({ preventScroll: true });
+    // Ohne Aufgaben gibt es keine Liste: dann hält die Fläche den Fokus, und die Tasten des Bereichs wirken weiter.
+    (list.current ?? aside.current?.closest<HTMLElement>(".panel"))?.focus({ preventScroll: true });
   };
   const open = (x: WorkItem) => {
     if (x.kind === "request") onNavigate({ name: "notifications", request: x.runID! });

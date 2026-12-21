@@ -165,16 +165,17 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("o");
     await expect(page).toHaveURL(/#connections$/);
     const screen = page.getByTestId("connections-screen");
-    await expect(screen.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
-    await expect(screen.getByTestId("connections-count")).toHaveText("No connections yet");
+    await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+    await expect(page.getByTestId("connections-count")).toHaveText("No connections yet");
     await open(page, "#connections");
     await addCalendar(page, "Google Calendar", "https://calendar.test/work.ics");
     await addCalendar(page, "Other calendar", "https://calendar.test/long.ics");
-    await expect(screen.getByTestId("connections-count")).toHaveText("2 connections");
+    await expect(page.getByTestId("connections-count")).toHaveText("2 connections");
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await screen.getByRole("heading", { level: 1, name: "Connections" }).scrollIntoViewIfNeeded();
+      await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeInViewport({ ratio: 1 });
+      await screen.evaluate((el) => el.scrollTo({ top: 0 }));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       // Kopf, Suche und die erste Verbindung stehen ohne Rollen im Fenster; nichts ragt aus der Liste
       await expect(screen.getByRole("searchbox", { name: "Search connections" })).toBeInViewport({ ratio: 1 });

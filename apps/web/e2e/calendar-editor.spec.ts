@@ -10,7 +10,7 @@ async function openAgenda(page: Page, reload = false) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
   const screen = page.getByTestId("calendar-screen");
-  await expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
+  await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event" })).toBeEnabled();
   await screen.getByText("List", { exact: true }).click();
   await expect(screen.getByTestId("calendar-agenda")).toBeVisible();
   return screen;
@@ -29,7 +29,7 @@ test("Agenda creates a repeating event, isolates an exception and can edit the w
   const agenda = screen.getByTestId("calendar-agenda");
   const title = editor.getByLabel("Title");
   const today = await dateInBrowser(page);
-  await screen.getByRole("button", { name: "New event" }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
   await title.fill("Design review");
   await editor.getByLabel("Date", { exact: true }).fill(today);
   await editor.getByLabel("Start", { exact: true }).fill("09:30");
@@ -68,7 +68,7 @@ test("Agenda creates a repeating event, isolates an exception and can edit the w
 
 test("Calendar editor validates links and fits a phone viewport", async ({ page }) => {
   const screen = await openAgenda(page);
-  await screen.getByRole("button", { name: "New event" }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
   const editor = page.getByTestId("event-dialog");
   await editor.getByLabel("Title").fill("Travel");
   await editor.getByLabel("Link").fill("file:///tmp/meeting");

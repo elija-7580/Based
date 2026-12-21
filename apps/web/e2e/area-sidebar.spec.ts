@@ -25,15 +25,13 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
   const rail = (await page.getByTestId("rail").boundingBox())!;
   const box = (await area.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(rail.y + rail.height);
+  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
   expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
   // Zeilen sind 32 px hoch (Standardgröße md)
   expect((await area.getByRole("button", { name: "All calendars" }).boundingBox())!.height).toBe(32);
 
   // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, mit den Pfeilen durch die Zeilen, Enter wählt
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("rail").getByRole("button", { name: "Mail" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
   // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
@@ -125,7 +123,7 @@ test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seite
   await ready(page, "#library");
   const rail = page.getByTestId("rail");
   const head = page.getByTestId("area-topbar");
-  await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Library\s*\/\s*Pages/);
+  await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Library\s*$/);
   await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
   // Drive aus der Library-Leiste, zurück über „Pages“; Library bleibt markiert
   await page.getByTestId("sidebar-drive").click();
@@ -143,18 +141,18 @@ test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seite
   // Zurück im Kopf führt zur Library
   await head.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL(/#library$/);
-  // Titel steht in jedem Bereich an derselben Kante
+  // Der Pfad im Kopf beginnt in jedem Bereich und auf jeder Seite an derselben Kante
+  const edge = async () => Math.round((await page.locator(".panel .topbar").getByRole("navigation", { name: "Breadcrumb" }).boundingBox())!.x);
   const xs: number[] = [];
   for (const h of ["#notifications", "#library", "#tasks", "#team", "#customers", "#calendar", "#calls", "#trash"]) {
     await page.goto("/" + h);
-    const title = page.locator(".panel h1").first();
-    await expect(title).toBeVisible();
-    xs.push(Math.round((await title.boundingBox())!.x));
+    await expect(page.locator(".panel h1").first()).toBeVisible();
+    xs.push(await edge());
   }
   await page.goto("/#library");
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   const pageTitle = page.getByLabel("Page title");
   await expect(pageTitle).toBeVisible();
-  xs.push(Math.round((await pageTitle.boundingBox())!.x));
+  xs.push(await edge());
   expect(new Set(xs).size, xs.join(", ")).toBe(1);
 });

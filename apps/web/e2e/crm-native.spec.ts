@@ -18,6 +18,7 @@ for (const theme of ["light", "dark"]) {
     await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
     await page.goto("/#customers-companies");
     const screen = page.getByTestId("customers-screen");
+    const head = page.getByTestId("area-topbar");
     await expect(screen).toHaveAttribute("data-loaded", "");
     await screen.getByRole("button", { name: "Add company" }).click();
     const dialog = page.getByRole("dialog");
@@ -27,9 +28,9 @@ for (const theme of ["light", "dark"]) {
     await dialog.getByRole("button", { name: "Create company" }).click();
     await expect(page.getByTestId("customer-name")).toHaveText("Acme");
     await page.goto("/#customers-companies");
-    await screen.getByRole("button", { name: "Add database to Favorites" }).click();
-    await expect(screen.getByRole("button", { name: "Remove database from Favorites" })).toBeVisible();
-    await screen.getByRole("button", { name: "Database", exact: true }).click();
+    await head.getByRole("button", { name: "Add database to Favorites" }).click();
+    await expect(head.getByRole("button", { name: "Remove database from Favorites" })).toBeVisible();
+    await head.getByRole("button", { name: "Database", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Open as database/ }).click();
     await expect(page).toHaveURL(/#page-/);
     await expect(page.getByText("Acme", { exact: true }).first()).toBeVisible();
@@ -41,9 +42,9 @@ for (const theme of ["light", "dark"]) {
       return (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createPage", title: "Daily notes" });
     });
     await page.goto("/#customers-companies");
-    await expect(screen.getByRole("heading", { name: "Partners", exact: true })).toBeVisible();
-    await screen.getByRole("button", { name: "Remove database from Favorites" }).click();
-    await screen.getByRole("button", { name: "Database", exact: true }).click();
+    await expect(head.getByText("Partners", { exact: true })).toBeVisible();
+    await head.getByRole("button", { name: "Remove database from Favorites" }).click();
+    await head.getByRole("button", { name: "Database", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Embed in page/ }).click();
     await page.getByTestId("page-picker").getByText("Daily notes").click();
     await expect(page).toHaveURL(/#page-/);

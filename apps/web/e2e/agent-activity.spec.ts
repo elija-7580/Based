@@ -91,6 +91,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await expect(confirm).toHaveCount(0);
     expect(closed).toBe(1);
     await page.goto("/#team");
+    await page.getByTestId("team-agents").getByRole("button", { name: /^Scout/ }).click();
     await page.getByRole("button", { name: "Edit Scout", exact: true }).click();
     const targets = page.getByTestId("write-targets");
     await expect(targets).toContainText("Clients");
@@ -104,6 +105,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await page.getByRole("button", { name: "Edit Scout", exact: true }).click();
     await expect(targets).toContainText("No targets allowed");
     await page.getByTestId("team-agent-dialog").getByRole("button", { name: "Cancel" }).click();
+    await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
     await page.getByRole("button", { name: "Main agent settings" }).click();
     await targets.getByText("Allow only selected targets").click();
     await targets.getByText("Clients", { exact: true }).click();

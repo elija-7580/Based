@@ -13,6 +13,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { forgetPositions, rememberPositions, startLayout, type GraphLayout } from "../worker/layoutClient.js";
@@ -453,11 +454,11 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     <div className="gx" data-testid="graph">
       <section className="gx-stage" aria-label="Page graph">
         <div className="gx-title">
-          {/* BSD-530: Zeile 1 Titel + Anzahl (meta), Zeile 2 Umschalter */}
-          <h1 className="t-heading">Graph</h1>
-          <span className="t-meta" role="status" data-testid="graph-stats" data-head-count="">
-            {failed ? `Couldn't build the graph: ${failed}` : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
-          </span>
+          <AreaActions>
+            <span className="t-meta area-count" role="status" data-testid="graph-stats" data-head-count="">
+              {failed ? `Couldn't build the graph: ${failed}` : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
+            </span>
+          </AreaActions>
           {onSwitch ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
         </div>
         <div className="gx-zoom" role="group" aria-label="Zoom">

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// BSD-530 (Element-System 6, docs/design/elements.md Abschnitt 4 „Kopf eines App-Screens“): Zeile 1 Titel `heading`
-// (20 / 600) und daneben die Anzahl in `meta`, rechts die Hauptaktion; Zeile 2 Umschalter, Filter, Suchfeld (md).
+// Element-System v12 (docs/design/elements.md): Titel (14 / 500), Anzahl in `meta` und Hauptaktion stehen in der einen
+// Kopfzeile der Fläche; darunter Umschalter, Filter, Suchfeld (md).
 // Der große Titel (32) gehört nur eigenen Seiten und Datenbanken.
 
 async function head(page: Page) {
@@ -10,7 +10,7 @@ async function head(page: Page) {
   return h1.evaluate((el) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    const count = el.parentElement?.querySelector<HTMLElement>("[data-head-count]");
+    const count = (el.closest("[data-testid=area-topbar]") ?? el.parentElement)?.querySelector<HTMLElement>("[data-head-count]");
     const c = count ? getComputedStyle(count) : undefined;
     const cr = count?.getBoundingClientRect();
     return {
@@ -21,17 +21,17 @@ async function head(page: Page) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Köpfe der App-Screens: Titel 20/600, Anzahl in meta daneben (${theme})`, async ({ page, browserName }) => {
+  test(`Köpfe der App-Screens: Titel 14/500 im Kopf der Fläche, Anzahl daneben (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     const wrong: string[] = [];
-    for (const [hash, name, withCount] of [["#library", "Library", true], ["#trash", "Trash", true], ["#graph", "Graph", true], ["#prefs-appearance", "Settings", false]] as const) {
+    for (const [hash, name, withCount] of [["#library", "Library", true], ["#trash", "Trash", true], ["#graph", "Graph", true]] as const) {
       await page.evaluate((h) => { location.hash = h; }, hash);
       await page.waitForTimeout(400);
       const h = await head(page);
-      if (h.size !== "20px" || h.weight !== "600") wrong.push(`${name}: Titel ${h.size}/${h.weight}`);
+      if (h.size !== "14px" || h.weight !== "500") wrong.push(`${name}: Titel ${h.size}/${h.weight}`);
       if (withCount) {
         if (!h.count) wrong.push(`${name}: keine Anzahl`);
         else {
@@ -42,12 +42,15 @@ for (const theme of ["light", "dark"] as const) {
       if (browserName === "chromium" && name !== "Library") await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-head-${name.toLowerCase()}-${theme}.png` });
     }
     expect(wrong).toEqual([]);
+    // Settings behält den eigenen Titel über seinen Feldern (20 / 600)
+    await page.evaluate(() => { location.hash = "#prefs-appearance"; });
+    await expect.poll(async () => { const h = await head(page); return `${h.size}/${h.weight}`; }).toBe("20px/600");
   });
 }
 
 // BSD-618: Meetings hat denselben Kopf wie die Library – Zeile 1 Titel und Anzahl, Zeile 2 der Umschalter
 // Pages · Meetings an der linken Kante (vorher stand er vor dem Titel, der Kopf sprang beim Wechsel).
-test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie der Titel", async ({ page }) => {
+test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie die Filter darunter", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -55,12 +58,13 @@ test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie der Titel
   for (const hash of ["#library"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const root = page.getByTestId(hash === "#meetings" ? "meetings" : "library");
-    const title = root.locator("h1");
+    const title = page.getByTestId("area-topbar").locator("h1");
     const switcher = root.getByRole("radiogroup", { name: "Library view" });
     await expect(title).toBeVisible();
     await expect(switcher).toBeVisible();
     const t = (await title.boundingBox())!, s = (await switcher.boundingBox())!;
     expect(s.y, hash).toBeGreaterThanOrEqual(t.y + t.height - 1);
-    expect(Math.abs(s.x - t.x), hash).toBeLessThanOrEqual(12);
+    const f = (await root.getByRole("toolbar", { name: "Library filters" }).boundingBox())!;
+    expect(Math.abs(s.x - f.x), hash).toBeLessThanOrEqual(12);
   }
 });
