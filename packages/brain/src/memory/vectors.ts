@@ -123,7 +123,17 @@ export class MemoryVectors {
     }
   }
 
+  /** Start after explicit consent, outside the worker request queue. No dummy
+   * query is needed when the local model's output width is already known. */
+  async prepare(model: TextEmbedder, width: number) {
+    await this.sync(model, { width });
+  }
+
   search(model: TextEmbedder, query: string, skip: Set<string>, limit: number) {
+    return this.sync(model, { query, skip, limit });
+  }
+
+  private sync(model: TextEmbedder, request: { width: number } | { query: string; skip: Set<string>; limit: number }) {
     const { signal } = this.controller;
     return this.enqueue(async () => {
       const path = this.path();
@@ -133,20 +143,21 @@ export class MemoryVectors {
         signal.throwIfAborted();
         if (!this.allowed() || user !== this.store.userID || path !== this.path()) throw new Error("Memory scope changed");
       };
-      const [q] = await model.embed([query], signal, "query");
+      const q = "query" in request ? (await model.embed([request.query], signal, "query"))[0] : undefined;
       check();
-      if (!q?.length) return [];
+      const width = "width" in request ? request.width : q?.length;
+      if (!width) return [];
       // VectorIndex packs signs into 32-bit words. Zero padding keeps cosine
       // invariant for alternative models with non-aligned widths.
-      const dim = Math.ceil(q.length / 32) * 32;
+      const dim = Math.ceil(width / 32) * 32;
       const padded = (v: Float32Array) => {
-        if (v.length !== q.length || !v.every(Number.isFinite)) throw new Error("Invalid memory vector");
+        if (v.length !== width || !v.every(Number.isFinite)) throw new Error("Invalid memory vector");
         if (v.length === dim) return v;
         const out = new Float32Array(dim);
         out.set(v);
         return out;
       };
-      const key = JSON.stringify(["memory-v1", path, user, model.id, q.length]);
+      const key = JSON.stringify(["memory-v1", path, user, model.id, width]);
       if (this.loaded?.index.model !== key) {
         const disk = await this.open?.().catch(() => undefined);
         check();
@@ -186,7 +197,8 @@ export class MemoryVectors {
       }
       await this.save();
       refresh();
-      return index.search(padded(q), limit, { filter: id => active.has(id) && !skip.has(id) });
+      if (!q || !("query" in request)) return [];
+      return index.search(padded(q), request.limit, { filter: id => active.has(id) && !request.skip.has(id) });
     });
   }
 }

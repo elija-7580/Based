@@ -353,7 +353,9 @@ export class StoreHost {
         case "memoryEmbeddings": {
           if (typeof msg.allow === "boolean") this.memoryEmbeddingsAllowed = msg.allow;
           if (msg.allow === false) await this.brain.tools.memoryVectors.clear();
-          reply(await this.memoryEmbeddingStatus());
+          const status = await this.memoryEmbeddingStatus();
+          reply(status);
+          if (msg.allow && status.model === "installed") this.prepareMemoryIndex();
           break;
         }
         // BSD-231: Laden dauert – nicht abwarten, die Nachrichten-Schlange des Workers läuft weiter.
@@ -1441,6 +1443,19 @@ export class StoreHost {
   private syncURL: string | undefined;
   // Per-worker permission, independent of consent to download model files.
   private memoryEmbeddingsAllowed = false;
+  private prepareMemoryIndex() {
+    if (!this.memoryEmbeddingsAllowed || this.stopped) return;
+    const db = this.brain.brain.find()?.memoriesDB;
+    if (!db || !this.store.children("d:" + db).length) return;
+    void this.embedder().then(async model => {
+      // The pinned E5-small model emits 384 components. For other models the
+      // first real query establishes the width, including after a model update.
+      if (model?.id.startsWith("multilingual-e5-small@") && this.memoryEmbeddingsAllowed && !this.stopped) {
+        await this.brain.tools.memoryVectors.prepare(model, 384);
+      }
+    }).catch(() => {}); // Retry on demand with the regular text fallback.
+  }
+
   private async memoryEmbeddingStatus(): Promise<import("./protocol.js").MemoryEmbeddingStatus> {
     const allowed = this.memoryEmbeddingsAllowed;
     const spec = this.modelCatalog().find(s => s.purpose === "embeddings");
@@ -1547,6 +1562,7 @@ export class StoreHost {
         if (!ctl.signal.aborted) throw e;
       } finally {
         this.modelDownloads.delete(spec!.id);
+        if (spec!.purpose === "embeddings" && this.modelInstalled.get(spec!.id)) this.prepareMemoryIndex();
       }
     }
     return this.modelInfo();

@@ -75,6 +75,20 @@ describe("local memory vector file", () => {
     expect(f.passages).toHaveLength(10);
   });
 
+  it("builds ahead of the first request without embedding a synthetic query", async () => {
+    const f = fixture(), tools = f.start();
+    f.save("Water the garden");
+    const run = vi.spyOn(f.model, "embed");
+    await tools.memoryVectors.prepare(f.model, 2);
+    expect(run.mock.calls.map(call => call[2])).toEqual(["passage"]);
+    expect(await f.recall(tools)).toContain("Water");
+    expect(run.mock.calls.map(call => call[2])).toEqual(["passage", "query"]);
+    f.allow(false);
+    await tools.memoryVectors.clear();
+    await tools.memoryVectors.prepare(f.model, 2);
+    expect(f.disk.files.size).toBe(0);
+  });
+
   it("prunes on a store change without a second query", async () => {
     const f = fixture(), tools = f.start();
     const id = f.save("Water the garden");
