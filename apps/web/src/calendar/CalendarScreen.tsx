@@ -16,16 +16,24 @@ import type { Route } from "../shell/router.js";
 import { useNow } from "../home/hooks.js";
 import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
-import { EventDialog } from "./EventDialog.js";
+import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { nudgeEvent, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
+const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
+function when(event: CalendarEvent) {
+  const {startMs, endMs, allDay} = event;
+  if (allDay) return shortDate.formatRange(startMs, endMs - 1) + " · All day";
+  const endDate = startOfDay(startMs) === startOfDay(endMs) ? "" : shortDate.format(endMs) + " ";
+  return shortDate.format(startMs) + " · " + clock(startMs) + " – " + endDate + clock(endMs);
+}
+type Draft = { event: CalendarEvent; startMs: number; endMs: number };
 const modes=views.map(id=>({id,label:id.charAt(0).toUpperCase()+id.slice(1)}));
 const zoneChoices = ["UTC","Europe/Vienna","Europe/London","Europe/Zurich","America/New_York","America/Chicago","America/Los_Angeles","Asia/Dubai","Asia/Kolkata","Asia/Singapore","Asia/Tokyo","Australia/Sydney"];
 export function weekStart(nowMs:number, offset:number) { return nextDay(nowMs,offset*7); }
@@ -90,6 +98,21 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const [notice,showToast]=useState<string>();
   const [sel,setSel]=useState<string>();
   const [moving,setMoving]=useState(false);
+  const [draft,setDraft]=useState<Draft>();
+  const notesPending = useRef(false);
+  const readOnly = useSyncExternalStore(client.subscribe, () => client.getState().status.state === "readonly");
+  const notesEnabled = !readOnly && commandVisible("calls");
+  const openNotes = async (event: CalendarEvent) => {
+    if (notesPending.current || !notesEnabled) return;
+    notesPending.current = true;
+    try {
+      const notes = await client.calls<{ id: string } | undefined>({
+        op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title,
+      });
+      if (!notes) throw new Error("Restore the meeting notes from Trash to open them.");
+      if (body.current) onNavigate({ name: "call", id: notes.id });
+    } finally { notesPending.current = false; }
+  };
   const count = s.calendars.length + s.writable.length;
   const hasLocal=s.writable.some(c=>c.id===LOCAL_CALENDAR.id&&!c.readOnly);
   const external=count-Number(hasLocal);
@@ -116,19 +139,27 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     return events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
       (!q || matchesEvent(e,q)));
   },[events,from,to,query,included,choices]);
+  const current = sel ? visible.find(e => eventKey(e) === sel) : undefined;
+  // A refresh changes the occurrence reference. Never apply a draft to a newer revision.
+  const preview = draft && draft.event === current ? draft : undefined;
+  const canNudge = !!current?.ref && current.calendarID === LOCAL_CALENDAR.id && !current.locked && !readOnly && hasLocal;
   const go=(d:number,v:View)=>{
+    setDraft(undefined);
     setDay(d);setSel(undefined);
     if(v!==view){setView(v);calendarViewPref.set(v);}
   };
   const pick=(event:CalendarEvent)=>{
+    setDraft(undefined);
     setSel(eventKey(event));
     setDialog({event,readOnly:!event.ref || !!event.locked || !s.writable.some(c=>c.id===event.calendarID&&!c.readOnly)});
   };
   const move=async(item:CalendarEvent,a:number,b:number)=>{
     if(moving || !hasLocal) return;
     setMoving(true);
+    setDraft(undefined);
     try {
       await client.agents({op:"calendarChange",change:changeTime(item,a,b)});
+      if (a < from || a >= to) go(startOfDay(a), view);
       refresh(n=>n+1);
       showToast(item.seriesID?"Occurrence moved":"Event updated");
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
@@ -144,6 +175,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const body = useRef<HTMLDivElement>(null);
   const stepEvent = (direction: 1 | -1) => {
     if (!visible.length) return;
+    setDraft(undefined);
     // A held key may advance several times before React commits the next frame.
     setSel(previous => {
       const event = adjacentEvent(visible, previous, direction);
@@ -151,6 +183,9 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     });
     // A focused button must not intercept Enter after the selection has moved.
     body.current?.focus({ preventScroll: true });
+  };
+  const apply = () => {
+    if (preview && canNudge) void move(preview.event, preview.startMs, preview.endMs);
   };
   // Bind the new range before it is painted so the first key sees the displayed events.
   useLayoutEffect(()=>{
@@ -165,15 +200,52 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       }
       if(ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
       const k=e.key.toLowerCase();
+      const target = e.target as HTMLElement;
+      // Keep arrow navigation in the sidebar, view selector and form controls native.
+      const onGrid = target === document.body || target === body.current ||
+        (!!body.current?.contains(target) && !!target.closest(".cal-scroll,.cal-month,.cal-list,.cal-year") &&
+          !target.closest("button,input,select,a,[role=button]"));
+      if (onGrid && e.shiftKey && k.startsWith("arrow") && current && canNudge && !moving) {
+        e.preventDefault();
+        setDraft(previous => {
+          const start = previous?.event === current ? previous.startMs : current.startMs;
+          const change = nudgeEvent(current, start, e.key);
+          if (!change) return previous;
+          return change.startMs === current.startMs ? undefined : { event: current, ...change };
+        });
+        return;
+      }
+      if (preview && k === "escape") { e.preventDefault(); setDraft(undefined); return; }
+      if (onGrid && !e.shiftKey && (k === "home" || k === "end") && visible.length && view !== "year") {
+        e.preventDefault();
+        setSel(eventKey(k === "home" ? visible[0]! : visible.at(-1)!));
+        setDraft(undefined);
+        body.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (onGrid && !e.shiftKey && (k === "arrowleft" || k === "arrowright")) {
+        e.preventDefault();go(shift(day,view,k === "arrowright" ? 1 : -1),view);return;
+      }
+      if (onGrid && !e.shiftKey && (k === "arrowdown" || k === "arrowup") && visible.length && view !== "year") {
+        e.preventDefault();stepEvent(k === "arrowdown" ? 1 : -1);return;
+      }
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);
       else if(k==="n" && canWrite) create();
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
-      } else if(k==="enter" && sel) {const ev=visible.find(x=>eventKey(x)===sel);if(ev)pick(ev);}
+      } else if (k === "enter" && current && onGrid) {
+        if (e.repeat || moving) { e.preventDefault();return; }
+        if (preview && e.shiftKey) { e.preventDefault();return; }
+        if (preview) apply();
+        else if (e.shiftKey && notesEnabled) void openNotes(current).catch(error =>
+          showToast(error instanceof Error ? error.message : "Could not open meeting notes."));
+        else if (!e.shiftKey) pick(current);
+        else return;
+      }
       else if(k==="escape" && search) {setSearch(false);setQuery("");}
-      else if(k==="escape") setSel(undefined);
+      else if(k==="escape") {setDraft(undefined);setSel(undefined);}
       else if(k==="[" || k==="]" || k==="pageup" || k==="pagedown") go(shift(day,view,k==="]"||k==="pagedown"?1:-1),view);
       else if(k==="t") go(today,view);
       else return;
@@ -185,17 +257,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const settings=()=>onNavigate({name:"settings",page:"my-connections"});
   const unit=view==="list"?"week":view;
   const title=titleFor(view,day,from,to);
-  return <div className="content cal-planner" data-testid="calendar-screen" onKeyDown={e=>{
-    if(!paneActive || dialog || panel || e.defaultPrevented || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    const target=e.target as HTMLElement;
-    if(target.closest("input,textarea,select,[contenteditable=true],[role=tab],button,[role=dialog]")) return;
-    if(e.key==="ArrowLeft" || e.key==="ArrowRight") {
-      e.preventDefault();go(shift(day,view,e.key==="ArrowRight"?1:-1),view);
-    } else if((e.key==="ArrowUp" || e.key==="ArrowDown") && visible.length && view!=="year") {
-      e.preventDefault();stepEvent(e.key==="ArrowDown"?1:-1);
-    }
-  }}>
-    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:"open"},{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+  return <div className="content cal-planner" data-testid="calendar-screen">
+    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -236,10 +299,11 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <BasedIconButton label="Search events" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");}} />
           <BasedIconButton label="Calendars" icon={<Icon name="calendar" size={16}/>} onClick={()=>setPanel("filters")} />
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
-          <BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} />
+          <span className="cal-share-label"><BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} /></span>
+          <span className="cal-share-icon"><BasedIconButton label="Share availability" icon={<Icon name="export" size={16}/>} onClick={()=>setPanel("booking")} disabled={loading} /></span>
         </div>
       </div>
-      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
+      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
         <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
       <div className="cal-body" ref={body} tabIndex={-1} onTouchStart={e=>{
@@ -267,6 +331,20 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <BasedButton label="Schedule a task" variant="ghost" onClick={()=>create({scheduleTask:true})} />
         </aside>:null}
       </div>
+      {current && !dialog && !panel && <section className="cal-selected" aria-label="Selected event">
+        <div className="cal-selected-info" aria-live="polite" aria-atomic>
+          <strong>{current.title}</strong>
+          <span className="t-desc">{preview ? "Move to " + when({...current, ...preview}) : when(current)}</span>
+        </div>
+        {preview ? <div className="event-strip">
+          <BasedButton label="Cancel" variant="ghost" onClick={()=>{setDraft(undefined);body.current?.focus();}} />
+          <BasedButton label={current.seriesID ? "Move occurrence" : "Move event"} disabled={moving} onClick={apply} />
+        </div> : <>
+          <EventActions value={current.url ?? ""} location={current.location} notes={current.notes}
+            onMeetingNotes={notesEnabled ? () => openNotes(current) : undefined} />
+          <BasedButton label="Open" onClick={() => pick(current)} />
+        </>}
+      </section>}
     </div>
     <BasedToast open={notice!==undefined} onClose={()=>showToast(undefined)} testID="calendar-toast">{notice??""}</BasedToast>
     {panel==="filters"?<BasedDialog open title="Calendars" onClose={()=>setPanel(undefined)}
@@ -284,6 +362,6 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
       close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
     {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
-    {dialog?<EventDialog client={client} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={m=>{setDialog(undefined);if(m){showToast(m);refresh(n=>n+1);}}}/>:null}
+    {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={m=>{setDialog(undefined);if(m){showToast(m);refresh(n=>n+1);}}}/>:null}
   </div>;
 }

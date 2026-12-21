@@ -137,3 +137,55 @@
   .cal-date > button:not(:first-child) { grid-area: 1 / 2; padding-inline: var(--space-1); }
   .cal-date > .cal-event[data-compact] { grid-column: 1 / -1; padding-block: 0; line-height: var(--keycap); }
 }
+
+.cal-selected {
+  display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); min-width:0;
+  padding-block:var(--space-1);
+}
+.cal-selected-info { display:grid; flex:1 1 12rem; gap:var(--space-1); min-width:0; }
+.cal-selected-info strong { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font-size:var(--type-ui-size); }
+.cal-selected .event-strip { display:contents; }
+@container planner (max-width:40rem) {
+  .cal-selected { column-gap:var(--space-1); }
+  .cal-selected-info { flex-basis:100%; }
+  .cal-selected button { min-height:var(--control-lg); }
+  .cal-month .cal-date:has([data-selected]) { outline:1px solid var(--ink); outline-offset:-1px; }
+  .cal-list-item { gap:var(--space-1) var(--space-3); }
+}
+
+/* Keycaps replace a compact control while held. Avoid obscuring part of its label. */
+.cal-planner :is(.cal-toolbar,.cal-selected) .command-hint {
+  inset:0; justify-content:center; align-items:center;
+  background:var(--surface-raised); border-radius:var(--radius-pill);
+}
+.cal-share-icon { display:none; }
+@container planner (max-width:40rem) {
+  .cal-workbench { gap:var(--space-2); }
+  .cal-workbench .cal-controls { flex-direction:row; align-items:center; }
+  .cal-share-label { display:none; }
+  .cal-share-icon { display:inline-flex; }
+  .cal-share-icon button { min-width:2.75rem; min-height:2.75rem; }
+  .cal-selected-info { display:flex; align-items:baseline; gap:var(--space-2); }
+  .cal-selected-info .t-desc { flex:none; max-width:70%; }
+  .cal-list-item { padding-block:var(--space-2); }
+}
+@container planner (max-width:34rem) {
+  /* Leave three compact rows above the agenda, including all four tools. */
+  .cal-workbench { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto auto repeat(2,auto) minmax(0,1fr) auto; }
+  .cal-workbench .cal-toolbar:is(.trash-head,.cal-controls) { display:contents; }
+  [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { grid-area:1 / 1; min-width:0; }
+  .cal-heading h1 { font-size:var(--type-ui-size); }
+  .cal-summary button { display:none; }
+  .cal-workbench > .trash-head > button { grid-area:1 / 2; justify-self:end; align-self:center; }
+  .cal-step { grid-area:2 / 1; justify-content:flex-start; }
+  .cal-actions { grid-area:2 / 2; }
+  .cal-controls .based-switcher { grid-area:3 / 1 / 4 / -1; justify-self:center; max-width:100%; }
+  .cal-controls-search { grid-area:4 / 1 / 5 / -1; }
+  .cal-warning { grid-area:5 / 1 / 6 / -1; }
+  .cal-body { grid-area:6 / 1 / 7 / -1; }
+  .cal-selected { grid-area:7 / 1 / 8 / -1; }
+  .cal-workbench { row-gap:var(--space-1); column-gap:0; }
+  .cal-workbench .cal-step, .cal-workbench .cal-actions { gap:0; }
+  .cal-step button { padding-inline:var(--space-1); }
+  .cal-controls [role=radio] { padding-inline:var(--space-2); }
+}

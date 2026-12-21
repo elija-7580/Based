@@ -67,6 +67,13 @@ function InlineHints({ ai, commands }: Props) {
         add(calendar.querySelector('button[aria-label^="Previous "]'), "calendar.week", 0);
         add(calendar.querySelector('button[aria-label^="Next "]'), "calendar.week", 1);
         add(calendar.querySelector('button[aria-label="Search events"]'), "calendar.find");
+        for (const [index, item] of [...calendar.querySelectorAll(".cal-controls .based-switcher [role=radio]")].entries()) {
+          add(item, "calendar.views", index);
+        }
+        for (const button of calendar.querySelectorAll(".cal-selected button")) {
+          if (button.textContent === "Meeting notes") add(button, "calendar.notes");
+          if (button.textContent === "Open" || button.textContent?.startsWith("Move ")) add(button, "calendar.edit");
+        }
         for (const button of calendar.querySelectorAll(".cal-toolbar button")) {
           if (button.textContent?.startsWith("Today")) add(button, "calendar.today");
           if (button.textContent?.startsWith("New event")) add(button, "calendar.new");

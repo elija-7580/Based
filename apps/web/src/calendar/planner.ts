@@ -89,6 +89,18 @@ export function shiftedEnd(e:CalendarEvent, start:number) {
   const n=Math.round((e.endMs-e.startMs)/86400000);
   return nextDay(start,Math.max(1,n));
 }
+/** Shift by elapsed quarters, or by local dates while preserving the wall clock and duration.
+ * The result is a preview only. changeTime still checks the original occurrence before saving. */
+export function nudgeEvent(event: CalendarEvent, start: number, key: string) {
+  const date = new Date(start);
+  if (key === "ArrowRight" || key === "ArrowLeft") {
+    start = date.setDate(date.getDate() + (key === "ArrowRight" ? 1 : -1));
+  } else if (!event.allDay && (key === "ArrowUp" || key === "ArrowDown")) {
+    start += key === "ArrowDown" ? 900_000 : -900_000;
+  } else return;
+  return { startMs: start, endMs: shiftedEnd(event, start) };
+}
+
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
 
 /** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */

@@ -29,14 +29,28 @@ interface Props {
   defaultAllDay?: boolean;
   defaultTask?: Choice;
   defaultTitle?: string;
+  onMeetingNotes?: (() => Promise<void>) | undefined;
 }
 type Scope = "occurrence" | "series";
 
-function LinkAction({ value, location, notes }: { value: string; location?: string | undefined; notes?: string | undefined }) {
+export function EventActions({ value, location, notes, onMeetingNotes, disabled }: {
+  value: string; location?: string | undefined; notes?: string | undefined;
+  onMeetingNotes?: Props["onMeetingNotes"]; disabled?: boolean;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+  const openNotes = async () => {
+    if (!onMeetingNotes || opening || disabled) return;
+    setOpening(true);
+    setError("");
+    try { await onMeetingNotes(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not open meeting notes."); }
+    finally { setOpening(false); }
+  };
   const [failed, setFailed] = useState(false);
   const url = eventURL(value.trim());
   const meeting = meetingLink(value, location, notes);
-  if (!url && !meeting) return null;
+  if (!url && !meeting && !onMeetingNotes) return null;
   const open = (link: URL) => {
     setFailed(false);
     void openExternal(link.href).catch(() => setFailed(true));
@@ -44,11 +58,13 @@ function LinkAction({ value, location, notes }: { value: string; location?: stri
   return <div className="event-strip">
     {meeting && <BasedButton label={"Join " + meeting.name} onClick={() => open(meeting.url)} />}
     {url && url.href !== meeting?.url.href && <BasedButton variant="ghost" label={"Open " + url.hostname} onClick={() => open(url)} />}
+    {onMeetingNotes && <BasedButton variant="ghost" label="Meeting notes" busy={opening} disabled={disabled} onClick={openNotes} />}
+    {error && <span className="t-desc" role="alert">{error}</span>}
     {failed ? <span className="t-desc" role="alert">Could not open this link.</span> : null}
   </div>;
 }
 
-function EventDetails({ event, close }: { event: CalendarEvent; close: () => void }) {
+function EventDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; close: () => void; onMeetingNotes?: Props["onMeetingNotes"] }) {
   const time = readTime(event);
   const different = time.day !== time.endDay;
   const repeat = event.recurrence;
@@ -65,7 +81,7 @@ function EventDetails({ event, close }: { event: CalendarEvent; close: () => voi
         {event.people.map((p, i) => <p key={i}>{p.name ? p.name + " · " : ""}{p.email}{p.organizer ? " · Organizer" : ""}</p>)}</div> : null}
       {event.notes ? <div><span className="t-meta">Notes</span><p>{event.notes}</p></div> : null}
       {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p></div> : null}
-      <LinkAction value={event.url ?? ""} location={event.location} notes={event.notes} />
+      <EventActions onMeetingNotes={onMeetingNotes} value={event.url ?? ""} location={event.location} notes={event.notes} />
       <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
         ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
     </div>
@@ -86,7 +102,7 @@ export function EventDialog(props: Props) {
   const { event, calendars, readOnly, onClose } = props;
   const [scope, setScope] = useState<Scope>("occurrence");
   if (event && (readOnly || event.locked || !event.ref || !calendars.some((c) => c.id === event.calendarID && !c.readOnly))) {
-    return <EventDetails event={event} close={() => onClose()} />;
+    return <EventDetails event={event} onMeetingNotes={props.onMeetingNotes} close={() => onClose()} />;
   }
   return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} />;
 }
@@ -243,7 +259,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         <BasedField label="Location" value={location} onChange={(v) => modify(setLocation, v)} />
         <BasedField label="Link" value={url} type="url" placeholder="https://" onChange={(v) => modify(setURL, v)} />
       </div>
-      <LinkAction value={url} location={location} notes={notes} />
+      <EventActions value={url} location={location} notes={notes}
+        onMeetingNotes={scope === "occurrence" ? props.onMeetingNotes : undefined} disabled={changed || busy} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
       {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
       {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target
