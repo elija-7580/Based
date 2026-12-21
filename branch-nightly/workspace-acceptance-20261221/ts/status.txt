@@ -1,1 +1,1 @@
-grün a9fe8109e4cad3106142f9183ff2a9a2ba4c6c80 nightly/workspace-acceptance-20261221 · ts-fast=success e2e=success perf=success (nicht blockierend) · run 50704603055
+grün 5c04d5e27f247aea9ec2d81c2c1df652a65a51cc nightly/workspace-acceptance-20261221 · ts-fast=success e2e=success perf=success (nicht blockierend) · run 50708033212
