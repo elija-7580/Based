@@ -7,13 +7,19 @@ import type { AccountRow, MailVault } from "./store.js";
 import { MailTransportError, type MailCredentials } from "./transport.js";
 
 const scope = "https://mail.google.com/";
+const contactsScope = "https://www.googleapis.com/auth/contacts";
 const random = () => randomBytes(32).toString("base64url");
 const clientPattern = /^[a-z0-9_-]+\.apps\.googleusercontent\.com$/i;
 const invalid = (message: string) => new MailError(message, 400);
 
 export interface GoogleClient { client_id: string; client_secret: string }
-export interface GmailGrant extends GoogleClient { refresh_token: string }
+export interface GmailGrant extends GoogleClient {
+  refresh_token: string;
+  /** Only for explicit, verified joint consent. A fresh grant starts with sync off. */
+  contactsID?: string;
+}
 export interface GmailStart {
+  includeContacts?: boolean | undefined;
   redirect: string;
   clientID?: string | undefined;
   clientSecret?: string | undefined;
@@ -21,6 +27,7 @@ export interface GmailStart {
   email?: string | undefined;
 }
 interface Pending {
+  includeContacts: boolean;
   client: GoogleClient;
   email?: string | undefined;
   accountID?: string | undefined;
@@ -93,16 +100,17 @@ export class GmailOAuth {
     // Clear abandoned sign-ins even if the user never starts another sign-in.
     const cleanup = setTimeout(() => this.forget(state), 600_000);
     cleanup.unref();
-    this.pending.set(state, { cleanup, client: { client_id, client_secret }, email: input.email,
+    const includeContacts = input.includeContacts === true;
+    this.pending.set(state, { cleanup, includeContacts, client: { client_id, client_secret }, email: input.email,
       accountID: input.accountID, redirect_uri: input.redirect, code_verifier, expiry: this.now() + 600_000 });
     const params = new URLSearchParams({ client_id, redirect_uri: input.redirect, state, response_type: "code",
-      scope: "openid email " + scope, access_type: "offline", prompt: "consent select_account",
+      scope: "openid email " + scope + (includeContacts ? " " + contactsScope : ""), access_type: "offline", prompt: "consent select_account",
       ...(input.email ? { login_hint: input.email } : {}),
       code_challenge_method: "S256", code_challenge: createHash("sha256").update(code_verifier).digest("base64url") });
     return { state, url: "https://accounts.google.com/o/oauth2/v2/auth?" + params };
   }
 
-  private async token(params: Record<string, string>): Promise<GmailAccess> {
+  private async token(params: Record<string, string>, contacts = false): Promise<GmailAccess> {
     try {
       const res = await this.request("https://oauth2.googleapis.com/token", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(25_000),
@@ -111,7 +119,10 @@ export class GmailOAuth {
       if (res.status === 429 || res.status >= 500) throw new MailTransportError("network", "imap");
       if (!res.ok) throw new MailTransportError("auth", "imap");
       const data = await res.json() as { access_token?: string; refresh_token?: string; scope?: string; expires_in?: number };
-      if (!data.access_token || (data.scope !== undefined && !data.scope.split(" ").includes(scope)))
+      const granted = data.scope?.split(/\s+/);
+      // The initial exchange must confirm both scopes. Refresh responses can omit unchanged scopes.
+      if (!data.access_token || (granted && !granted.includes(scope))
+        || (contacts && (granted || params.grant_type === "authorization_code") && !granted?.includes(contactsScope)))
         throw new MailTransportError("auth", "imap");
       const seconds = Number.isFinite(data.expires_in) ? Math.min(3600, data.expires_in!) : 300;
       return { token: data.access_token, refresh: data.refresh_token, expiry: this.now() + seconds * 1000 };
@@ -126,8 +137,10 @@ export class GmailOAuth {
     this.forget(state);
     if (!p || p.expiry <= this.now() || !code) throw invalid("The Google sign-in expired. Start again.");
     const access = await this.token({ ...p.client, code, code_verifier: p.code_verifier, redirect_uri: p.redirect_uri,
-      grant_type: "authorization_code" }).catch((e: MailTransportError) => {
-      throw e.kind === "auth" ? invalid("Grant Gmail access and verify the web client and redirect address.")
+      grant_type: "authorization_code" }, p.includeContacts).catch((e: MailTransportError) => {
+      throw e.kind === "auth" ? invalid(p.includeContacts
+        ? "Grant both Gmail and Contacts access, or turn off Contacts and try again."
+        : "Grant Gmail access and verify the web client and redirect address.")
         : new MailError("Google is unavailable. Try again.", 502);
     });
     if (!access.refresh) throw invalid("Google did not grant offline access. Sign in again.");
@@ -138,7 +151,7 @@ export class GmailOAuth {
     if (!user?.email || user.email_verified !== true || user.email.length > 254 || !/^[^\s@<>,;:\p{Cc}]+@[^\s@<>,;:\p{Cc}]+$/u.test(user.email))
       throw invalid("Google could not verify this email address.");
     if (p.email && p.email.toLowerCase() !== user.email.toLowerCase()) throw invalid("Sign in with the selected email address.");
-    return { email: user.email, accountID: p.accountID, access, grant: { ...p.client, refresh_token: access.refresh } };
+    return { email: user.email, accountID: p.accountID, access, includeContacts: p.includeContacts, grant: { ...p.client, refresh_token: access.refresh } };
   }
 
   /** One in-flight refresh per mailbox for SMTP, IMAP and the separate IDLE connection. */
@@ -148,7 +161,8 @@ export class GmailOAuth {
     const accessToken = async () => {
       if (!active()) throw new MailTransportError("auth", "imap");
       if (cached && cached.expiry > this.now() + 60_000) return cached.token;
-      next ??= this.token({ ...grant, grant_type: "refresh_token" }).then((token) => {
+      const { client_id, client_secret, refresh_token } = grant;
+      next ??= this.token({ client_id, client_secret, refresh_token, grant_type: "refresh_token" }, !!grant.contactsID).then((token) => {
         if (!active()) throw new MailTransportError("auth", "imap");
         if (token.refresh && token.refresh !== grant.refresh_token) {
           const replacement = { ...grant, refresh_token: token.refresh };

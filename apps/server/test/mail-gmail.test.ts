@@ -10,13 +10,14 @@ import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { MailVault, type AccountRow } from "../src/mail/store.js";
 import { GmailOAuth, gmailSettings, readGrant, sealGrant } from "../src/mail/gmail.js";
 import type { MailCredentials, MailSession } from "../src/mail/transport.js";
-import { get, post, startApp } from "./helpers.js";
+import { auth, get, post, startApp } from "./helpers.js";
 import { accountInput, makeService, ME, until } from "./mail-helpers.js";
 
 const client = { clientID: "mock.apps.googleusercontent.com", clientSecret: "client-secret-fixture" };
 const redirect = "http://127.0.0.1:4999/oauth/callback";
 const fullMail = "https://mail.google.com/";
-function provider() {
+const contactsScope = "https://www.googleapis.com/auth/contacts";
+function provider(scope = fullMail) {
   const requests: URLSearchParams[] = [];
   let refreshes = 0;
   const fetch: typeof globalThis.fetch = async (url, init) => {
@@ -32,7 +33,7 @@ function provider() {
       refreshes++;
       return Response.json({ access_token: "renewed-" + refreshes, refresh_token: "rotated-" + refreshes, expires_in: 3600 });
     }
-    return Response.json({ access_token: "initial-access", refresh_token: "offline-secret", expires_in: 3600, scope: fullMail });
+    return Response.json({ access_token: "initial-access", refresh_token: "offline-secret", expires_in: 3600, scope });
   };
   return { fetch, requests };
 }
@@ -87,6 +88,7 @@ describe("Gmail OAuth", () => {
       const url = new URL(String(start.body?.url));
       expect(url.origin).toBe("https://accounts.google.com");
       expect(url.searchParams.get("scope")?.split(" ")).toContain(fullMail);
+      expect(url.searchParams.get("scope")?.split(" ")).not.toContain(contactsScope);
       expect(url.searchParams.get("state")).toBe(state);
       expect(url.searchParams.get("access_type")).toBe("offline");
       expect(JSON.stringify(start.body)).not.toContain(client.clientSecret);
@@ -106,7 +108,7 @@ describe("Gmail OAuth", () => {
       expect(exchange.get("code")).toBe("mock-code");
       expect(createHash("sha256").update(exchange.get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
       expect((await post(base + "finish", finish)).status).toBe(400);
-      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true });
+      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true, contactsAvailable: true, includeContacts: false });
       await until(async () => (await app.mail.accounts())[0]?.state === "connected");
       expect(transport.seen).toEqual(["initial-access", "initial-access", "initial-access"]);
       await expect(app.mail.updateAccount(account.id, { smtp: { ...account.smtp, host: "elsewhere.example.org" } })).rejects.toMatchObject({ status: 409 });
@@ -124,6 +126,92 @@ describe("Gmail OAuth", () => {
       await app.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("shares an opt-in server grant with People and keeps two-way sync off until separately approved", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-gmail-contacts-"));
+    const transport = new GoogleTransport();
+    transport.mailbox(ME, "");
+    const google = provider(fullMail + " " + contactsScope);
+    const calls: string[] = [];
+    const googleFetch: typeof fetch = async (url, init) => {
+      if (!String(url).startsWith("https://people.googleapis.com/v1/people/me/connections?")) return google.fetch(url, init);
+      expect(init?.redirect).toBe("error");
+      calls.push(new Headers(init?.headers).get("authorization")!);
+      return Response.json({ totalItems: 0 });
+    };
+    const options = { db: join(dir, "workspace.sqlite"), mail: { transport, googleFetch } };
+    let app = await startApp(options);
+    const sync = () => app.url + "/contacts/v1/sync";
+    const accounts = async () => (await get(sync())).body?.accounts as { id: string; enabled: boolean }[];
+    const signIn = async (fields: object) => {
+      const base = app.url + "/mail/v1/gmail/";
+      const start = await post(base + "start", { redirect: app.url + "/oauth/callback", ...fields });
+      expect(start.status).toBe(200);
+      return { scopes: new URL(String(start.body?.url)).searchParams.get("scope")!.split(" "),
+        finish: await post(base + "finish", { state: start.body?.state, code: "code" }) };
+    };
+    try {
+      const joint = await signIn({ ...client, includeContacts: true });
+      expect(joint.scopes).toEqual(["openid", "email", fullMail, contactsScope]);
+      expect(joint.finish.status).toBe(200);
+      const accountID = (await app.mail.accounts())[0]!.id;
+      expect((await post(app.url + "/mail/v1/gmail/config", { accountID })).body).toMatchObject({ includeContacts: true });
+      const listed = await accounts();
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject({ provider: "google", gmailAccountID: accountID, user: ME, enabled: false });
+      expect(JSON.stringify([joint.finish.body, listed])).not.toMatch(/client-secret|offline-secret|initial-access/);
+      expect(calls).toEqual([]);
+      const id = listed[0]!.id;
+      const result = await fetch(sync() + "/" + id, { method: "PUT", headers: auth, body: JSON.stringify({ enabled: true }) });
+      expect(await result.json()).toMatchObject({ enabled: true, linked: 0 });
+      expect(calls).toEqual(["Bearer initial-access"]);
+      expect(google.requests).toHaveLength(1);
+      await app.close();
+      app = await startApp(options);
+      expect((await accounts())[0]).toMatchObject({ id, enabled: true });
+      expect((await post(sync() + "/" + id + "/run", {})).status).toBe(200);
+      expect(calls.at(-1)).toBe("Bearer renewed-1");
+      expect(google.requests).toHaveLength(2);
+      expect(google.requests[1]!.has("contactsID")).toBe(false);
+      const previous = app.mail.gmailContacts()[0]!;
+      const staleBook = await previous.book();
+      const conflict = app.mail.startGmail({ accountID, redirect, includeContacts: true });
+      await expect(app.mail.finishGmail(conflict.state, "code", () => true)).rejects.toMatchObject({ status: 409 });
+      expect(previous.active()).toBe(true);
+      expect((await signIn({ accountID, includeContacts: true })).finish.status).toBe(200);
+      expect((await accounts())[0]).toMatchObject({ id, enabled: true });
+      expect(previous.active()).toBe(false);
+      await expect(staleBook.list()).rejects.toMatchObject({ status: 409 });
+      const mailOnly = await signIn({ accountID, includeContacts: false });
+      expect(mailOnly.finish.status).toBe(200);
+      expect(mailOnly.scopes).not.toContain(contactsScope);
+      expect(await accounts()).toEqual([]);
+      expect((await post(sync() + "/" + id + "/run", {})).status).toBe(404);
+      expect((await signIn({ accountID, includeContacts: true })).finish.status).toBe(200);
+      expect((await accounts())[0]?.enabled).toBe(false);
+      await app.mail.removeAccount(accountID);
+      expect(await accounts()).toEqual([]);
+    } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("rejects partial consent without saving credentials, and only offers joint access where sync exists", async () => {
+    const app = await startApp({ mail: { googleFetch: provider().fetch } });
+    try {
+      const base = app.url + "/mail/v1/gmail/";
+      const start = await post(base + "start", { ...client, redirect, includeContacts: true });
+      const finish = await post(base + "finish", { state: start.body?.state, code: "code" });
+      expect(finish.status).toBe(400);
+      expect(finish.body?.error).toMatch(/both Gmail and Contacts/);
+      expect(await app.mail.accounts()).toHaveLength(0);
+      expect(app.mail.gmailContacts()).toHaveLength(0);
+    } finally { await app.close(); }
+    const disabled = await startApp({ caldav: false });
+    try {
+      const base = disabled.url + "/mail/v1/gmail/";
+      expect((await post(base + "config", {})).body).not.toHaveProperty("contactsAvailable");
+      expect((await post(base + "start", { ...client, redirect, includeContacts: true })).status).toBe(400);
+    } finally { await disabled.close(); }
   });
 
   it("rejects insecure callbacks, wrong accounts, expired requests and missing Gmail consent", async () => {

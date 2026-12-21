@@ -7,6 +7,7 @@
 // öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
+import { GoogleContactsBook } from "../google-contacts.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
 import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
 import { prepareImport } from "./archive.js";
@@ -629,14 +630,43 @@ export class MailService implements MailApi {
     return !!this.googleClient(accountID);
   }
 
+  private contactsID(a: AccountRow) {
+    const blob = this.store.sealedPassword(a.id);
+    return blob && readGrant(this.vault, a, blob)?.contactsID;
+  }
+
+  /** Give the contact synchronizer a People API book. Never put mail credentials into contact storage. */
+  gmailContacts() {
+    if (this.closed) return [];
+    return this.store.accounts().flatMap(a => {
+      const id = this.contactsID(a);
+      if (!id) return [];
+      const credentials = this.credentials(a);
+      const active = () => !this.closed && !!credentials && this.googleCredentials.get(a.id) === credentials;
+      return [{ id, mailbox: a.id, user: a.email, active, book: async () => {
+        if (!active() || !credentials?.accessToken) throw new MailError("Reconnect Gmail.", 409);
+        const request = this.options.googleFetch ?? fetch;
+        return new GoogleContactsBook(await credentials.accessToken(), (url, init) => {
+          if (!active()) throw new MailError("Reconnect Gmail.", 409);
+          return request(url, init);
+        });
+      } }];
+    });
+  }
+
   startGmail(input: GmailStart) {
     const client = this.googleClient(input.accountID);
+    if (input.accountID && input.includeContacts === undefined && this.contactsID(this.requireAccount(input.accountID)))
+      throw new MailError("Update Based to choose whether to keep Google Contacts when signing in again.", 409);
     const email = input.accountID ? this.requireAccount(input.accountID).email : input.email;
     return this.gmail.begin({ ...input, email }, client);
   }
 
-  async finishGmail(state: string, code: string): Promise<MailAccount> {
-    const { email, accountID, grant, access } = await this.gmail.finish(state, code);
+  async finishGmail(state: string, code: string, hasStandaloneContacts?: (email: string) => boolean): Promise<MailAccount> {
+    const { email, accountID, grant, access, includeContacts } = await this.gmail.finish(state, code);
+    const duplicate = () => includeContacts && hasStandaloneContacts?.(email);
+    const conflict = () => new MailError("Google Contacts is already connected. Sign in with Gmail only or disconnect the separate contact account first.", 409);
+    if (duplicate()) throw conflict();
     await this.verify(this.gmail.credentials(email, grant, () => true, () => undefined, access), email);
     if (this.closed) throw new MailError("The server is shutting down.", 503);
     if (accountID) {
@@ -653,8 +683,16 @@ export class MailService implements MailApi {
       ...old, ...gmailSettings(), id, email, user: email, name: old?.name ?? email, paused: old?.paused ?? false,
       state: old?.paused ? "paused" : "connecting", stateText: undefined, firstSyncDone: old?.firstSyncDone ?? false,
     };
-    this.store.saveAccount(row, sealGrant(this.vault, row, grant));
-    this.googleLogin(row, grant, access);
+    // A standalone account may have been enrolled while verifying IMAP and stopping IDLE.
+    if (duplicate()) {
+      if (old && !old.paused && this.started && !this.closed) this.worker(id).start();
+      throw conflict();
+    }
+    const saved: GmailGrant = includeContacts ? { ...grant,
+      contactsID: (old && this.contactsID(old)) || "gmail-" + randomBytes(12).toString("hex"),
+    } : grant;
+    this.store.saveAccount(row, sealGrant(this.vault, row, saved));
+    this.googleLogin(row, saved, access);
     this.bump();
     if (!row.paused && this.started && !this.closed) this.worker(id).start();
     return this.toAccount(row);
