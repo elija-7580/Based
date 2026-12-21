@@ -5,6 +5,7 @@ import type { DateValue } from "../query/value.js";
 import { formatICU } from "../query/value.js";
 import type { ImportedBlock } from "./clipboard.js";
 import { graphemes, trimSpaces } from "./html.js";
+import { notionCalloutPrefix } from "./notion-callout.js";
 import { removingPercentEncoding } from "./importids.js";
 import { normalize, PLAIN, runsOf, toRichText, type Marks, type Run } from "./runs.js";
 import type { AssetRef } from "./builder.js";
@@ -188,14 +189,20 @@ export class MarkdownImporter {
         if (!isBlank(rest)) body.push(rest);
         if (!trimmed.includes("</aside>")) {
           while (j < n && !lines[j]!.includes("</aside>")) { body.push(lines[j]!); j++; }
+          const last = lines[j]?.split("</aside>")[0];
+          if (last && !isBlank(last)) body.push(last);
           j++;
         }
         const p: BlockProps = {};
         const fi = body.findIndex((l) => !isBlank(l));
         let first = fi >= 0 ? trimSpaces(body[fi]!) : "";
+        const imported = notionCalloutPrefix(first);
         const c = graphemes(first)[0];
         const scalar = c?.codePointAt(0);
-        if (c !== undefined && scalar !== undefined && /\p{Emoji}/u.test(String.fromCodePoint(scalar)) && scalar > 0x2000) {
+        if (imported) {
+          p.icon = imported.icon;
+          first = imported.text;
+        } else if (c !== undefined && scalar !== undefined && /\p{Emoji}/u.test(String.fromCodePoint(scalar)) && scalar > 0x2000) {
           p.icon = c;
           first = trimSpaces(dropChars(first, 1));
         } else {

@@ -155,6 +155,58 @@ test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seite
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   const pageTitle = page.getByLabel("Page title");
   await expect(pageTitle).toBeVisible();
-  xs.push(Math.round((await pageTitle.boundingBox())!.x));
   expect(new Set(xs).size, xs.join(", ")).toBe(1);
+  // Document titles follow their reading column instead of the management screens.
+  const grid = page.locator("article.page > .page-grid");
+  const box = (await grid.boundingBox())!;
+  const panel = (await page.locator(".panel").boundingBox())!;
+  expect(Math.abs((await pageTitle.boundingBox())!.x - box.x)).toBeLessThan(3);
+  expect(Math.abs(box.x + box.width / 2 - panel.x - panel.width / 2)).toBeLessThan(7);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test("Desktop chrome keeps native controls clear and centers documents · " + theme, async ({ page }) => {
+    await page.addInitScript((mode) => {
+      localStorage.setItem("based.sidebarHidden", "1");
+      localStorage.setItem("based.appearance", JSON.stringify({ theme: mode }));
+    }, theme);
+    await page.setViewportSize(SIZES[0]!);
+    await ready(page, "#library");
+    const id = await page.evaluate(() => {
+      const host = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } };
+      return host.__based.client.command({ op: "createPage", title: "EcoCoat" });
+    });
+    await page.goto("/#page-" + id);
+    await expect(page.getByLabel("Page title")).toHaveValue("EcoCoat");
+    await page.evaluate(() => {
+      document.documentElement.dataset.shell = "desktop";
+      for (const part of ["sidebar", "top"]) {
+        const drag = document.createElement("div");
+        drag.className = "titlebar-drag titlebar-drag-" + part;
+        document.body.appendChild(drag);
+      }
+    });
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const panel = (await page.locator(".panel").boundingBox())!;
+      const grid = (await page.locator("article.page > .page-grid").boundingBox())!;
+      expect(Math.abs(grid.x + grid.width / 2 - panel.x - panel.width / 2)).toBeLessThan(7);
+      expect((await page.locator(".page-topbar").boundingBox())!.y).toBeLessThan(2);
+      expect((await page.locator(".history-buttons").boundingBox())!.x).toBeGreaterThan(78);
+      await page.getByTestId("sidebar-show").hover();
+      const peek = page.locator(".view-peek .sidebar-view");
+      await expect(peek).toBeVisible();
+      expect((await peek.boundingBox())!.y).toBeGreaterThanOrEqual(44);
+      await page.mouse.move(size.width - 50, 200);
+      await expect(peek).toBeHidden();
+    }
+    await page.goto("/#prefs-sync");
+    const settings = page.locator(".settings-screen");
+    await expect(settings).toBeVisible();
+    expect((await settings.boundingBox())!.y).toBeLessThan(2);
+    const back = page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" });
+    expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(page.getByLabel("Page title")).toHaveValue("EcoCoat");
+  });
+}

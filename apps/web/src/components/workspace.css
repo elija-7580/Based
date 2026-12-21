@@ -168,3 +168,46 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .shell[data-settings] .panes.split { display: flex; }
 .shell[data-settings] .panes.split > .panel[data-active] { flex: 1 1 100%; }
 .shell[data-settings] .main { margin: 0; border-radius: 0; }
+
+/* Center the reading measure in each pane. Keep wide pages and full databases independent. */
+.shell:not([data-phone]) .panel > article.page:not(.page-database, [data-full-width]) {
+  --reading-end: clamp(var(--space-6), calc(100% - var(--page-measure) - var(--area-start)), var(--area-start));
+  padding-inline-end: var(--reading-end);
+}
+.shell:not([data-phone]) .panel > article.page:not(.page-database, [data-full-width]) > .page-grid {
+  margin-inline: auto;
+}
+.shell:not([data-phone]) .panel > article.page:not(.page-database, [data-full-width]) > .page-cover {
+  margin-inline-end: calc(-1 * var(--reading-end));
+}
+
+/* Native controls occupy the top left corner even when the rail collapses. */
+[data-shell="desktop"] .sidebar.view-peek .sidebar-view { top: var(--titlebar-row); }
+html[data-shell="desktop"] .shell[data-settings]:not([data-phone]) > .main { padding-top: 0; }
+[data-shell="desktop"] .shell[data-settings] .settings-screen {
+  background: var(--bg);
+}
+[data-shell="desktop"] .shell[data-settings] .settings-nav {
+  margin-block-start: var(--titlebar-row);
+  height: calc(100% - var(--titlebar-row));
+  box-shadow: 0 calc(-1 * var(--titlebar-row)) var(--sidebar);
+}
+[data-shell="desktop"] .shell[data-settings] .settings-screen.narrow-page {
+  padding-block-start: var(--titlebar-row);
+}
+[data-shell="desktop"]:has(.shell[data-settings]) .titlebar-drag-sidebar {
+  width: calc(2 * var(--space-7));
+}
+html[data-shell="desktop"]:has(.shell[data-settings] > .main) .titlebar-drag-top { height: var(--space-3); }
+
+/* With a single pane, the breadcrumb row can share the macOS title bar. */
+[data-shell="desktop"][data-sidebar="rail"] .shell:not([data-settings]) > .main:not(:has(> .tabbar)):has(> .panes:not(.split) > .panel > .topbar:first-child) {
+  padding-top: 0;
+  & > .panes > .panel > .topbar {
+    padding-inline-start: calc(2 * var(--space-7) - var(--rail-width) + var(--space-3));
+    min-height: var(--titlebar-row);
+  }
+}
+[data-shell="desktop"][data-sidebar="rail"]:has(.shell:not([data-settings]) .panes:not(.split) > .panel > .topbar:first-child) .titlebar-drag-top {
+  height: var(--space-2);
+}
