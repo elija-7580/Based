@@ -1,61 +1,61 @@
-success 743794d80d5a112970f42bf1e0316e11f4f80972
-(node:24681) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success e48dbb5b679933a48e1524a9d6cf2d215580a7c5
+  ✓  220 [webkit] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (24.3s)
+  ✓  224 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.7s)
+  ✓  226 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (4.2s)
+  ✓  225 [webkit] › e2e/routines.spec.ts:233:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (4.7s)
+  ✓  228 [webkit] › e2e/routines.spec.ts:289:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (4.8s)
+  ✓  229 [webkit] › e2e/routines.spec.ts:316:1 › Create a routine for completed call transcripts (3.5s)
+  ✓  227 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (9.5s)
+(node:25317) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  221 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.0s)
-  ✓  222 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (9.3s)
-  ✓  223 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.5s)
-  ✓  224 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.7s)
-  ✓  226 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.5s)
-  ✓  227 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.7s)
-  ✓  225 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.2s)
-  ✓  228 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.2s)
-  ✓  229 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.9s)
-(node:25374) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  230 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.0s)
+  ✓  231 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (9.7s)
+  ✓  233 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.6s)
+  ✓  232 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.7s)
+  ✓  234 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.0s)
+  ✓  236 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.7s)
+  ✓  235 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.5s)
+  ✓  237 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.6s)
+  ✓  238 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.7s)
+  ✓  239 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.2s)
+(node:26024) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  230 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.7s)
-  ✓  232 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.6s)
-  ✓  233 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.3s)
-  ✓  231 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.2s)
-(node:25728) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  241 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.0s)
+  ✓  242 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.1s)
+  ✓  243 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.9s)
+  ✓  240 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (10.8s)
+  ✓  244 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (2.7s)
+(node:26426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  234 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.4s)
-  ✓  236 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (3.2s)
-  ✓  237 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.7s)
-  -  238 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
-  -  239 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
-  -  240 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
-  -  241 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
-  -  242 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
-  -  243 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
-  ✓  235 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.6s)
+  ✓  246 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.5s)
+  -  247 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  248 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  249 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  250 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  251 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  252 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  245 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.2s)
 
 
-  1) [webkit] › e2e/page-work.spec.ts:181:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
+  1) [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
 
-    Error: expect(locator).toBeVisible() failed
+    Error: expect(received).toBe(expected) // Object.is equality
 
-    Locator: getByTestId('slash-menu')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
+    Expected: true
+    Received: false
 
-    Call log:
-      - Expect "toBeVisible" getByTestId('slash-menu') with timeout 5000ms
-      - waiting for getByTestId('slash-menu')
+      244 |   await page.goto(`/#page-${other}`);
+      245 |   await expect(editor(page)).toBeVisible();
+    > 246 |   expect(await page.evaluate(([r, d, s, rr]) => (globalThis as unknown as { __basedReport: H }).__basedReport.load(r as string, d, s, rr as string), [other, b.state.doc, { type: "text", anchor: 1, head: 1, block: b.state.doc.blocks[1]!.id }, id] as const)).toBe(true);
+          |                                                                                                                                                                                                                                                                  ^
+      247 |   await expect(editor(page).locator("[data-editable-id]")).toHaveText(["One", "Two"]);
+      248 |   await expect(editor(page).locator("[data-editable-id]").nth(1)).toBeFocused();
+      249 |   await page.keyboard.type("!");
+        at /home/runner/work/Based/Based/apps/web/e2e/report.spec.ts:246:258
 
-
-      186 |   await page.keyboard.type("Text vor der Auswahl /");
-      187 |   const menu = page.getByTestId("slash-menu");
-    > 188 |   await expect(menu).toBeVisible();
-          |                      ^
-      189 |   await page.evaluate(() => { (document.activeElement as HTMLElement).style.maxWidth = "10ch"; });
-      190 |   await expect.poll(() => menu.evaluate(el => {
-      191 |     const line = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/page-work.spec.ts:188:22
-
-    Error Context: test-results/page-work-Menü-bleibt-auch-0e08f-m-Feld-aus-der-Schreibzeile-webkit/error-context.md
+    Error Context: test-results/report-Wiedergabe-Haken-im-a0a86-nwenden-Schreibmarke-setzen-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/page-work.spec.ts:181:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
+    [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
   12 skipped
-  229 passed (12.6m)
+  238 passed (13.2m)
