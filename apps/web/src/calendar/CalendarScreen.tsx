@@ -187,6 +187,19 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const apply = () => {
     if (preview && canNudge) void move(preview.event, preview.startMs, preview.endMs);
   };
+  // Handle grid arrows before the shell tries to move focus to a nearby button.
+  // The fallback on window covers a newly opened calendar with no focused control.
+  const arrow = (event: KeyboardEvent) => {
+    if (!paneActive || dialog || panel || event.defaultPrevented || event.isComposing ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      go(shift(day, view, event.key === "ArrowRight" ? 1 : -1), view);
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && visible.length && view !== "year") {
+      event.preventDefault();
+      stepEvent(event.key === "ArrowDown" ? 1 : -1);
+    }
+  };
   // Bind the new range before it is painted so the first key sees the displayed events.
   useLayoutEffect(()=>{
     if(!paneActive) return;
@@ -223,12 +236,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         body.current?.focus({ preventScroll: true });
         return;
       }
-      if (onGrid && !e.shiftKey && (k === "arrowleft" || k === "arrowright")) {
-        e.preventDefault();go(shift(day,view,k === "arrowright" ? 1 : -1),view);return;
-      }
-      if (onGrid && !e.shiftKey && (k === "arrowdown" || k === "arrowup") && visible.length && view !== "year") {
-        e.preventDefault();stepEvent(k === "arrowdown" ? 1 : -1);return;
-      }
+      if (onGrid && k.startsWith("arrow")) { arrow(e); return; }
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);
@@ -306,7 +314,9 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
         <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
-      <div className="cal-body" ref={body} tabIndex={-1} onTouchStart={e=>{
+      <div className="cal-body" ref={body} tabIndex={-1}
+        onKeyDown={e => { if (e.target === e.currentTarget) arrow(e.nativeEvent); }}
+        onTouchStart={e=>{
         const t=e.touches[0];
         touch.current=(view==="day" || view==="month" || view==="list") && t && e.touches.length===1 && !showTasks &&
           !(e.target as Element).closest("button,input,select,textarea,a,[role=button]") ? {x:t.clientX,y:t.clientY}:undefined;

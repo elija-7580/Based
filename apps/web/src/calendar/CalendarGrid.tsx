@@ -105,7 +105,13 @@ export function CalendarGrid(p:GridProps) {
       }
     }
   },[days,today,view,from,p.loading,p.selected,events,now]);
-  useEffect(()=>{ if(p.selected) selected.current?.scrollIntoView({block:"nearest",inline:"nearest"}); },[p.selected]);
+  useEffect(() => {
+    const chip = selected.current;
+    if (!p.selected || !chip) return;
+    // On phones month cells display a count. Their event chips have no scroll box.
+    const target = chip.getClientRects().length ? chip : chip.closest(".cal-date");
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [p.selected, p.loading]);
   if(view==="year") return <div className="cal-year">
     {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}
       onSelect={(d)=>p.go(d,"month")}/>)}

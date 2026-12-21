@@ -149,7 +149,9 @@
   .cal-selected { column-gap:var(--space-1); }
   .cal-selected-info { flex-basis:100%; }
   .cal-selected button { min-height:var(--control-lg); }
-  .cal-month .cal-date:has([data-selected]) { outline:1px solid var(--ink); outline-offset:-1px; }
+  .cal-month .cal-date:has([data-selected]) {
+    scroll-margin-block-start:var(--control-lg); outline:1px solid var(--ink); outline-offset:-1px;
+  }
   .cal-list-item { gap:var(--space-1) var(--space-3); }
 }
 
