@@ -1,61 +1,61 @@
-cancelled fa4cf3c0bd27eacfa7cb6742d337c273c935570d
-  ✓   92 [chromium] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (4.1s)
-  ✓   93 [chromium] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (2.7s)
-  ✓   89 [chromium] › e2e/polish.spec.ts:569:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (16.3s)
-  ✓   95 [chromium] › e2e/polish.spec.ts:623:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (1.9s)
-  ✓   94 [chromium] › e2e/report.spec.ts:253:1 › Aufzeichnung kostet beim Tippen messbar nichts (4.4s)
-  ✓   96 [chromium] › e2e/polish.spec.ts:653:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (3.6s)
-  ✓   97 [chromium] › e2e/report.spec.ts:284:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.2s)
-  ✓   98 [chromium] › e2e/polish.spec.ts:740:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (5.1s)
-  ✓   99 [chromium] › e2e/report.spec.ts:284:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (4.7s)
-  ✓  100 [chromium] › e2e/polish.spec.ts:775:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (6.6s)
-  ✓  102 [chromium] › e2e/polish.spec.ts:827:1 › Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar (3.1s)
-  ✓  103 [chromium] › e2e/polish.spec.ts:855:1 › Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog (1.5s)
-  ✓  101 [chromium] › e2e/report.spec.ts:334:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.8s)
-  ✓  104 [chromium] › e2e/polish.spec.ts:866:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.8s)
-  ✓  106 [chromium] › e2e/polish.spec.ts:884:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.5s)
-  ✓  107 [chromium] › e2e/polish.spec.ts:902:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.8s)
-  ✓  108 [chromium] › e2e/polish.spec.ts:919:1 › Notifications: Einstellungen als benannter Knopf statt Sinnbild (1.7s)
-  ✓  109 [chromium] › e2e/polish.spec.ts:927:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (2.2s)
-  ✓  110 [chromium] › e2e/polish.spec.ts:949:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (1.9s)
-  ✓  111 [chromium] › e2e/polish.spec.ts:961:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (2.0s)
-  ✓  112 [chromium] › e2e/polish.spec.ts:974:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (2.4s)
-  ✓  113 [chromium] › e2e/polish.spec.ts:989:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (3.2s)
-  ✓  105 [chromium] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (21.9s)
-  ✓  114 [chromium] › e2e/polish.spec.ts:1014:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (3.1s)
-  ✓  116 [chromium] › e2e/polish.spec.ts:1042:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.6s)
-  ✓  117 [chromium] › e2e/polish.spec.ts:1055:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.5s)
-  ✓  118 [chromium] › e2e/polish.spec.ts:1083:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.7s)
-  ✓  119 [chromium] › e2e/polish.spec.ts:1090:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.1s)
-  ✓  120 [chromium] › e2e/polish.spec.ts:1112:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (2.9s)
-  ✓  121 [chromium] › e2e/polish.spec.ts:1128:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (2.7s)
-  ✓  122 [chromium] › e2e/polish.spec.ts:1138:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.5s)
-  ✓  115 [chromium] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (22.6s)
-  ✓  123 [chromium] › e2e/polish.spec.ts:1152:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (2.6s)
-  ✓  124 [chromium] › e2e/routines.spec.ts:233:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (4.0s)
-  ✓  125 [chromium] › e2e/polish.spec.ts:1170:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (4.0s)
-  ✓  126 [chromium] › e2e/routines.spec.ts:289:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.6s)
-  ✓  127 [chromium] › e2e/polish.spec.ts:1188:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.4s)
-  ✓  128 [chromium] › e2e/routines.spec.ts:316:1 › Create a routine for completed call transcripts (3.3s)
-  ✓  129 [chromium] › e2e/polish.spec.ts:1204:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.4s)
-  ✓  131 [chromium] › e2e/polish.spec.ts:1231:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (3.2s)
-  ✓  130 [chromium] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (4.0s)
-  ✓  132 [chromium] › e2e/polish.spec.ts:1243:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.7s)
-  ✓  133 [chromium] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.7s)
-  ✓  134 [chromium] › e2e/polish.spec.ts:1274:1 › Listen: Home zweizeilig, Inbox und Agents dicht (md), Titel ab 14 px (4.4s)
-  ✓  135 [chromium] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (7.0s)
-  ✓  136 [chromium] › e2e/polish.spec.ts:1302:1 › Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.9s)
-  ✓  138 [chromium] › e2e/polish.spec.ts:1333:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.4s)
-  ✓  137 [chromium] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (7.1s)
-  ✓  139 [chromium] › e2e/polish.spec.ts:1357:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.3s)
-(node:8677) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  140 [chromium] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (6.2s)
-  ✓  141 [chromium] › e2e/polish.spec.ts:1391:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (8.7s)
-  ✓  143 [chromium] › e2e/polish.spec.ts:1415:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.3s)
-  ✓  142 [chromium] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.5s)
-  ✓  144 [chromium] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.5s)
-  ✓  146 [chromium] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.2s)
-  ✓  147 [chromium] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.4s)
-  ✓  145 [chromium] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.0s)
-  ✓  148 [chromium] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.9s)
+cancelled 519cfd1a080f0818c83e2fe352683533f83d80ec
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+[WebServer] 
+[WebServer] "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+[WebServer]  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+[WebServer]  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+[WebServer] 
+[WebServer] "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+[WebServer] 
+[WebServer] "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+[WebServer]  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+[WebServer]  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/home/AgentDetail.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/tasks/TasksScreen.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/chat/ChatMessages.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/openLinks.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/AssignSource.tsx, /home/runner/work/Based/Based/apps/web/src/components/Connected.tsx, /home/runner/work/Based/Based/apps/web/src/components/LinkedTask.tsx, /home/runner/work/Based/Based/apps/web/src/editorSlot.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/diagnostics.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/components/QuickFind.tsx, /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx, /home/runner/work/Based/Based/apps/web/src/shell/bugReport.ts, /home/runner/work/Based/Based/apps/web/src/shell/crashReport.ts, /home/runner/work/Based/Based/apps/web/src/shell/hangs.ts, /home/runner/work/Based/Based/apps/web/src/shell/reportSend.ts, /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/desktop/localServer.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/calendar/store.ts, /home/runner/work/Based/Based/apps/web/src/chat/aiConfig.ts, /home/runner/work/Based/Based/apps/web/src/coding/connection.ts, /home/runner/work/Based/Based/apps/web/src/connections/oauth.ts, /home/runner/work/Based/Based/apps/web/src/desktop/AIAppsSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/BackupsGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/CloudFoldersGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/ICloudGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/LocalServerSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SemanticSearchSetup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SyncActions.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/TailnetGroup.tsx, /home/runner/work/Based/Based/apps/web/src/mail/store.ts, /home/runner/work/Based/Based/apps/web/src/meeting/host.ts, /home/runner/work/Based/Based/apps/web/src/meeting/servers.ts, /home/runner/work/Based/Based/apps/web/src/meeting/useTranscription.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, /home/runner/work/Based/Based/apps/web/src/screens/settings/sections.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+Running 406 tests using 2 workers, shard 3 of 3
+
+  ✓    1 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (5.1s)
+  ✓    3 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (4.8s)
+  ✓    2 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (8.9s)
+  ✓    4 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (4.9s)
+  ✓    5 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (8.5s)
+  ✓    6 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (4.8s)
+  ✓    8 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (4.9s)
+  ✓    7 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (8.5s)
+  ✓    9 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (4.8s)
