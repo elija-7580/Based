@@ -5,6 +5,7 @@ import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isCom
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
+import { LocalRunTools } from "./local-run-tools.js";
 import { backgroundFolderTools } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
 import { planMemory } from "./plan-memory.js";
@@ -130,6 +131,7 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
+  private readonly localTools = new LocalRunTools();
   constructor(private readonly store: WorkspaceStore, private readonly c: ServerAgentConfig) {}
 
   private get plan() {
@@ -267,7 +269,8 @@ export class ServerAgents {
           (!req.project?.connections || req.project.connections.includes(root));
       }) : undefined;
       const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
-        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
+        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []),
+        ...this.localTools.forRun(agents, req, this.c.env));
       return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }

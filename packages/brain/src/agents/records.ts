@@ -5,6 +5,23 @@
 import { keyOf, makeBlock, plainText, sortKeys, type Block, type JSONValue, type Tx, type WorkspaceStore } from "@based/core";
 import type { PermissionMode } from "../engine.js";
 
+export const DEVICE_TYPE = "agentDevice";
+
+export interface AgentDeviceData {
+  v: 1;
+  deviceID: string;
+  /** UTC Unix milliseconds. Presence is informational, never an authorization. */
+  seenAt: number;
+}
+
+export function isAgentDeviceID(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value);
+}
+
+export function onAgentDevice(data: { deviceID?: string }, deviceID?: string, pinnedOnly = false): boolean {
+  return data.deviceID === undefined ? !pinnedOnly : isAgentDeviceID(deviceID) && deviceID === data.deviceID;
+}
+
 export const RUN_TYPE = "agentRun";
 export const PROJECT_TYPE = "agentProject";
 export const AGENT_TYPE = "agentProfile";
@@ -35,6 +52,8 @@ export interface Usage3 {
 export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
 
 export interface RunData {
+  /** Stable execution target. Independent of the transient lease owner. */
+  deviceID?: string;
   v: 1;
   kind: RunKind;
   status: RunStatus;
@@ -188,6 +207,8 @@ export interface SquadData {
 }
 
 export interface ScheduleData {
+  /** Target of future runs only. */
+  deviceID?: string;
   /** Ceiling for one run. Otherwise use the task budget of the workspace. */
   budgetEUR?: number;
   v: 1;
@@ -228,12 +249,29 @@ export interface Rec<T> {
 export const CONNECTION_TYPE = "mcpConnection";
 
 // Eingang (11.12.2026, inbox/): Benachrichtigungen, Vorschläge („For you“) und deren Einstellungen.
-const FIELD: Record<string, string> = { calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", pageComment: "pageComment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
+// Pinned work uses a separate payload. A runner predating device routing must never see
+// an apparently ordinary queued run, or create an unpinned run from the same routine.
+function deviceField(type: string): string | undefined {
+  return type === RUN_TYPE ? "deviceRun" : type === SCHEDULE_TYPE ? "deviceSchedule" : undefined;
+}
+
+function payloadKey(type: string, value: object) {
+  const key = deviceField(type);
+  if (!key || !("deviceID" in value) || value.deviceID === undefined) return FIELD[type]!;
+  if (!isAgentDeviceID(value.deviceID)) throw new Error("Choose a valid agent device ID.");
+  return key;
+}
+
+const FIELD: Record<string, string> = { [DEVICE_TYPE]: "device", calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", pageComment: "pageComment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {
   if (!b || b.type !== type || b.trashedAt !== undefined) return undefined;
-  const v = (b.props as Record<string, unknown> | undefined)?.[FIELD[type]!];
+  const props = b.props as Record<string, unknown> | undefined;
+  const key = deviceField(type);
+  const pinned = key !== undefined && props && Object.hasOwn(props, key);
+  const v = props?.[pinned ? key : FIELD[type]!];
+  if (pinned && (!isAgentDeviceID((v as { deviceID?: unknown } | null)?.deviceID) || props[FIELD[type]!] !== undefined)) return undefined;
   return v !== null && typeof v === "object" && (v as { v?: unknown }).v === 1 ? (v as T) : undefined;
 }
 
@@ -264,16 +302,20 @@ export function getRecord<T>(store: WorkspaceStore, type: string, id: string): R
 /** Record in einer Transaktion anlegen. */
 export function putRecord(store: WorkspaceStore, tx: Tx, type: string, id: string, name: string, data: object) {
   const [sk] = sortKeys(store, "w", { kind: "end" }, 1);
-  tx.put({ kind: "block", data: makeBlock({ id, type, parent: "w", sk: sk!, ...(name ? { text: name } : {}), props: { [FIELD[type]!]: data as JSONValue } as Block["props"] & object, createdBy: store.userID }, store.now()) });
+  tx.put({ kind: "block", data: makeBlock({ id, type, parent: "w", sk: sk!, ...(name ? { text: name } : {}), props: { [payloadKey(type, data)]: data as JSONValue } as Block["props"] & object, createdBy: store.userID }, store.now()) });
 }
 
 /** Daten eines Records in einer Transaktion ändern (bekannte und unbekannte Felder bleiben, `f` ändert die Kopie). */
 export function updateRecord<T extends object>(tx: Tx, type: string, id: string, f: (d: T) => void, name?: string) {
   tx.update(id, (b) => {
-    const field = FIELD[type]!;
-    const cur = structuredClone((b.props as Record<string, unknown> | undefined)?.[field] ?? {}) as T;
+    const props = { ...b.props } as Record<string, unknown>;
+    const key = deviceField(type);
+    const field = key && Object.hasOwn(props, key) ? key : FIELD[type]!;
+    const cur = structuredClone(props[field] ?? {}) as T;
     f(cur);
-    b.props = { ...(b.props ?? {}), [field]: cur as unknown as JSONValue } as Block["props"] & object;
+    const next = payloadKey(type, cur);
+    if (next !== field) delete props[field];
+    b.props = { ...props, [next]: cur as unknown as JSONValue } as Block["props"] & object;
     if (name !== undefined) {
       if (name === "") delete b.text;
       else b.text = name;

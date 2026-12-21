@@ -15,6 +15,7 @@ export * from "./store.js";
 export * from "./stream.js";
 export * from "./runner.js";
 export * from "./agentRunner.js";
+export * from "./replay.js";
 export * from "./taskRows.js";
 export { delegateTask, splitTaskText, type DelegateInput, type DelegateResult } from "./delegate.js";
 export * from "./graph.js";

@@ -8,6 +8,7 @@ import { ModelState } from "../components/ModelState.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
+import { DevicePicker } from "./DevicePicker.js";
 import { statusLabel, type AgentRow, type SquadRow } from "./model.js";
 
 type TaskHit = { id: string; title: string; status?: string };
@@ -33,6 +34,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [recipient, setRecipient] = useState(main);
+  const [deviceID, setDeviceID] = useState("");
   const [project, setProject] = useState("");
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
@@ -89,7 +91,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
     try {
       // delegate writes the Tasks row, assignee and run atomically. The runtime picks up the run.
       const result = await client.agents<DelegateResult>({ op: "delegate", to, text: existing ? note : draft,
-        ...(existing && picked ? { rowID: picked } : {}), ...(project ? { projectID: project } : {}) });
+        ...(deviceID ? { deviceID } : {}), ...(existing && picked ? { rowID: picked } : {}), ...(project ? { projectID: project } : {}) });
       if (result.status === "rejected") return setError(result.message);
       setSaved({ rowID: result.rowID, runID: result.run.id, title: result.run.data.title || result.run.name, duplicate: result.status === "duplicate" });
       if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
@@ -115,6 +117,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
         disabled={busy} onChange={v => { if (v !== mode) { setMode(v); search(""); } }} testID="team-assign-mode" />
       <BasedPicker label="To" options={targets.map(t => ({ id: keyOf(t.to), label: t.label }))}
         value={recipient} onChange={v => { if (!pending.current) { setRecipient(v); setError(undefined); } }} testID="team-assign-to" />
+      <DevicePicker snap={snap} value={deviceID} onChange={v => { if (!pending.current) setDeviceID(v); }} />
       {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}
     </div>
@@ -144,7 +147,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
     </div>
     <ModelState context="assignment" ready={ready} testID="team-no-model" onSetup={() => setSettings(true)} />
     {saved && <div role="status" data-testid="team-assigned">
-      <BasedLinkRow icon={<Icon name="tasks" size={16} />} label={saved.title} meta={(saved.duplicate ? "Already assigned" : "Saved to Tasks") + (run ? " · " + statusLabel(run.data.status) : "")}
+      <BasedLinkRow icon={<Icon name="tasks" size={16} />} label={saved.title} meta={(saved.duplicate ? "Already assigned" : "Saved to Tasks") + (run ? " · " + statusLabel(run.data.status) + (run.data.deviceID ? " · " + run.data.deviceID : "") : "")}
         onClick={() => onNavigate({ name: "page", id: saved.rowID })} testID="team-assigned-row"
         action={<BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: saved.runID })} />} />
     </div>}
