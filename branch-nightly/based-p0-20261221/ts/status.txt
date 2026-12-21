@@ -1,1 +1,1 @@
-rot 7aed5cca7f69d68975df36149f2cd7fa5f15553f nightly/based-p0-20261221 · ts-fast=failure e2e=failure perf=success (nicht blockierend) · run 50763787269
+abgebrochen 7636250feaa39c4cda0c90ed174b99c4e25d3c23 nightly/based-p0-20261221 · ts-fast=cancelled e2e=cancelled perf=cancelled (nicht blockierend) · run 50767407377
