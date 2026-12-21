@@ -1,61 +1,61 @@
-cancelled 519cfd1a080f0818c83e2fe352683533f83d80ec
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/desktop/localServer.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/calendar/store.ts, /home/runner/work/Based/Based/apps/web/src/chat/aiConfig.ts, /home/runner/work/Based/Based/apps/web/src/coding/connection.ts, /home/runner/work/Based/Based/apps/web/src/connections/oauth.ts, /home/runner/work/Based/Based/apps/web/src/desktop/AIAppsSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/BackupsGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/CloudFoldersGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/ICloudGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/LocalServerSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SemanticSearchSetup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SyncActions.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/TailnetGroup.tsx, /home/runner/work/Based/Based/apps/web/src/mail/store.ts, /home/runner/work/Based/Based/apps/web/src/meeting/host.ts, /home/runner/work/Based/Based/apps/web/src/meeting/servers.ts, /home/runner/work/Based/Based/apps/web/src/meeting/useTranscription.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, /home/runner/work/Based/Based/apps/web/src/screens/settings/sections.tsx, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] [plugin vite:reporter] 
-[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, dynamic import will not move module into another chunk.
-[WebServer] 
-[WebServer] 
-[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
-[WebServer] - Using dynamic import() to code-split the application
-[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
-[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+success 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
+  ✓  197 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (4.3s)
+  ✓  196 [webkit] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (10.0s)
+  ✓  198 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (4.5s)
+  -  200 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  201 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  202 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓  199 [webkit] › e2e/editor-parity.spec.ts:498:1 › Blockmenü: Turn into Heading 2 und Block equation, Duplicate, ⌘D (7.9s)
+  ✓  203 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (6.5s)
+  ✓  204 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (4.7s)
+  ✓  205 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (8.2s)
+  ✓  206 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (6.1s)
+  ✓  208 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (6.8s)
+  ✓  209 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (4.6s)
+  ✓  210 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (4.5s)
+  ✓  211 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (5.1s)
+  ✓  207 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (22.7s)
+  ✓  213 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (3.4s)
+  ✓  212 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (6.4s)
+  -  215 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  ✓  214 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (4.8s)
+  -  216 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  217 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (3.7s)
+  ✓  218 [webkit] › e2e/elements-size.spec.ts:51:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (6.3s)
+  -  220 [webkit] › e2e/elements-size.spec.ts:89:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  221 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.3s)
+  ✓  222 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (2.3s)
+  ✓  223 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.1s)
+  ✓  224 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.3s)
+  ✓  225 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.3s)
+  ✓  219 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (16.9s)
+  ✓  226 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.5s)
+  ✓  227 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.2s)
+  ✓  228 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (4.2s)
+  ✓  229 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (4.4s)
+  ✓  231 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (2.6s)
+  ✓  230 [webkit] › e2e/feedback-1111.spec.ts:63:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (5.8s)
+  ✓  232 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.6s)
+  ✓  234 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (2.4s)
+  ✓  233 [webkit] › e2e/feedback-1111.spec.ts:102:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (5.4s)
+  ✓  235 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (3.9s)
+  ✓  236 [webkit] › e2e/feedback-1111.spec.ts:135:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (3.6s)
+  ✓  237 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (3.5s)
+  ✓  238 [webkit] › e2e/feedback-1111.spec.ts:171:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (3.7s)
+  ✓  239 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (2.9s)
+  ✓  240 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (2.9s)
+  ✓  241 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (2.8s)
+  ✓  242 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (2.1s)
+  ✓  243 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (1.9s)
+  ✓  244 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (2.2s)
+  ✓  245 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (2.2s)
+  ✓  246 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (2.2s)
+  ✓  247 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (2.1s)
+  ✓  248 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.3s)
+  ✓  249 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (1.9s)
+  ✓  250 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.0s)
+  ✓  251 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.0s)
+  ✓  252 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.2s)
 
-Running 252 tests using 2 workers, shard 2 of 5
-
-  ✓    1 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (7.2s)
-  ✓    3 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (3.3s)
-  ✓    2 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (10.5s)
-  ✓    4 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (4.1s)
-  ✓    5 [webkit] › e2e/computer-access.spec.ts:5:40 › Computer folders · scoped AI access · light (7.3s)
-  ✓    6 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (3.3s)
-  ✓    8 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (3.6s)
-  ✓    7 [webkit] › e2e/computer-access.spec.ts:5:40 › Computer folders · scoped AI access · dark (5.7s)
-  ✓    9 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (3.7s)
-  ✓   10 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 900 light (3.9s)
-  ✓   11 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (4.0s)
-  ✓   12 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 900 dark (3.3s)
-  ✓   13 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (4.1s)
-  ✓   14 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1280 light (3.2s)
-  ✓   15 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (3.9s)
-  ✓   16 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1280 dark (3.3s)
-  ✓   18 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 light (3.5s)
-  ✓   17 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (4.3s)
-  ✓   19 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 dark (3.6s)
-  ✓   20 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (4.1s)
-  ✓   21 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 390 light (3.3s)
-  ✓   23 [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 390 dark (3.1s)
-  ✓   22 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (5.1s)
-  ✓   24 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (light) (3.9s)
-  ✓   25 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (4.8s)
-  ✓   27 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.8s)
-  ✓   26 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (dark) (4.3s)
-  ✓   28 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (5.2s)
-  ✓   29 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (light) (6.7s)
-  ✓   30 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (2.8s)
-  ✓   31 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (dark) (6.0s)
-  ✓   32 [webkit] › e2e/contacts-sales.spec.ts:54:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (light) (7.0s)
-  ✓   33 [webkit] › e2e/connections.spec.ts:134:1 › Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar (2.0s)
-  ✓   34 [webkit] › e2e/contacts-sales.spec.ts:142:3 › Adressbuch: vCard aus iCloud oder Google importieren (light) (2.5s)
-  ✓   35 [webkit] › e2e/connections.spec.ts:158:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (light) (6.5s)
-  ✓   36 [webkit] › e2e/contacts-sales.spec.ts:159:3 › Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (light) (4.5s)
-  ✓   38 [webkit] › e2e/contacts-sales.spec.ts:206:3 › Netz einer Person: Mitte, Ring, außen; Personen sind Links (light) (3.7s)
-  ✓   39 [webkit] › e2e/contacts-sales.spec.ts:254:3 › Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (light) (2.5s)
-  ✓   37 [webkit] › e2e/connections.spec.ts:158:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (dark) (6.6s)
-  ✓   41 [webkit] › e2e/connections.spec.ts:197:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen (3.6s)
+  12 skipped
+  240 passed (12.0m)

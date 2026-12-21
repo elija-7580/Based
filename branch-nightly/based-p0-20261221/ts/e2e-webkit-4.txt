@@ -1,17 +1,61 @@
-cancelled 519cfd1a080f0818c83e2fe352683533f83d80ec
-(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
- systemctl restart multipathd.service packagekit.service php8.3-fpm.service
+success 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
+  ✓  193 [webkit] › e2e/polish.spec.ts:1014:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (2.0s)
+  ✓  194 [webkit] › e2e/polish.spec.ts:1042:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.7s)
+  ✓  195 [webkit] › e2e/polish.spec.ts:1055:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.2s)
+  ✓  196 [webkit] › e2e/polish.spec.ts:1083:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.3s)
+  ✓  197 [webkit] › e2e/polish.spec.ts:1090:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.3s)
+  ✓  198 [webkit] › e2e/polish.spec.ts:1112:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (2.3s)
+  ✓  199 [webkit] › e2e/polish.spec.ts:1128:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (2.5s)
+  ✓  200 [webkit] › e2e/polish.spec.ts:1138:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.4s)
+  ✓  201 [webkit] › e2e/polish.spec.ts:1152:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.5s)
+  ✓  202 [webkit] › e2e/polish.spec.ts:1170:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (2.7s)
+  ✓  192 [webkit] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (24.1s)
+  ✓  203 [webkit] › e2e/polish.spec.ts:1188:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (2.7s)
+  ✓  205 [webkit] › e2e/polish.spec.ts:1204:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.1s)
+  ✓  206 [webkit] › e2e/polish.spec.ts:1231:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.3s)
+  ✓  207 [webkit] › e2e/polish.spec.ts:1243:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.7s)
+  ✓  208 [webkit] › e2e/polish.spec.ts:1274:1 › Listen: Home zweizeilig, Inbox und Agents dicht (md), Titel ab 14 px (2.7s)
+  ✓  209 [webkit] › e2e/polish.spec.ts:1302:1 › Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.2s)
+  ✓  210 [webkit] › e2e/polish.spec.ts:1333:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.5s)
+  ✓  211 [webkit] › e2e/polish.spec.ts:1357:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.3s)
+  ✓  204 [webkit] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (22.8s)
+  ✓  213 [webkit] › e2e/routines.spec.ts:233:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (2.6s)
+  ✓  214 [webkit] › e2e/routines.spec.ts:289:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.0s)
+  ✓  212 [webkit] › e2e/polish.spec.ts:1391:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.0s)
+  ✓  215 [webkit] › e2e/routines.spec.ts:316:1 › Create a routine for completed call transcripts (2.5s)
+  ✓  216 [webkit] › e2e/polish.spec.ts:1415:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.4s)
+  ✓  217 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.3s)
+  ✓  219 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.3s)
+(node:24262) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  218 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (7.2s)
+  ✓  220 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.9s)
+  ✓  221 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (6.9s)
+  ✓  222 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.0s)
+  ✓  223 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.1s)
+  ✓  225 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.9s)
+  ✓  226 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.1s)
+  ✓  224 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.6s)
+  ✓  227 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (1.8s)
+  ✓  228 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.2s)
+  ✓  229 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.4s)
+(node:24971) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  231 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (3.2s)
+  ✓  232 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.5s)
+  ✓  230 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.6s)
+  ✓  233 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (2.7s)
+(node:25323) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  235 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (2.1s)
+  ✓  236 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.1s)
+  -  237 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  238 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  239 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  240 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  241 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  242 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  234 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (6.9s)
 
-Service restarts being deferred:
- /etc/needrestart/restart.d/dbus.service
- systemctl restart hosted-compute-agent.service
- systemctl restart networkd-dispatcher.service
-
-No containers need to be restarted.
-
-No user sessions are running outdated binaries.
-
-No VM guests are running outdated hypervisor (qemu) binaries on this host.
-Playwright-Setup: Systempakete (apt) fertig in 32 s (Versuch 1/2)
-Playwright-Setup: Browser-Download fertig in 0 s (Versuch 1/2)
-Playwright-Setup: bereit
+  12 skipped
+  230 passed (10.3m)

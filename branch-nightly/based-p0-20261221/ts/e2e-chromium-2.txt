@@ -1,61 +1,17 @@
-cancelled 519cfd1a080f0818c83e2fe352683533f83d80ec
-  ✓  159 [chromium] › e2e/image-block.spec.ts:154:1 › Bild aus der Zwischenablage: Caption, Mitte, Größe, Vollbild; nach Neuladen und offline bleibt alles (3.8s)
-  ✓  160 [chromium] › e2e/image-block.spec.ts:234:1 › Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und Herunterladen (2.3s)
-  -  161 [chromium] › e2e/image-block.spec.ts:270:1 › Bildschirmfotos: Bild-Block mit Leiste und Vollbild
-  ✓  157 [chromium] › e2e/home.spec.ts:489:3 › Screenshots Startseite (dark) (15.9s)
-  ✓  162 [chromium] › e2e/inbox.spec.ts:50:3 › Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (light) (4.9s)
-  ✓  163 [chromium] › e2e/home.spec.ts:575:3 › Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (light) (2.4s)
-  ✓  165 [chromium] › e2e/home.spec.ts:575:3 › Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (dark) (1.8s)
-  ✓  164 [chromium] › e2e/inbox.spec.ts:148:3 › For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (light) (5.2s)
-  ✓  166 [chromium] › e2e/home.spec.ts:619:1 › Home keeps the draft in the selected project across Meetings (3.2s)
-  ✓  168 [chromium] › e2e/interop.spec.ts:61:1 › Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen @smoke (2.3s)
-  ✓  167 [chromium] › e2e/inbox.spec.ts:50:3 › Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (dark) (5.3s)
-  ✓  169 [chromium] › e2e/interop.spec.ts:89:1 › Import eines Notion-HTML-Exports (ZIP) legt die Seiten an (3.1s)
-  ✓  170 [chromium] › e2e/inbox.spec.ts:148:3 › For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (dark) (4.3s)
-  ✓  171 [chromium] › e2e/interop.spec.ts:114:1 › Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260) (3.6s)
-  ✓  172 [chromium] › e2e/inbox.spec.ts:221:1 › Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar (2.2s)
-  ✓  173 [chromium] › e2e/interop.spec.ts:145:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (3.1s)
-  ✓  174 [chromium] › e2e/inbox.spec.ts:234:1 › Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen (2.3s)
-  ✓  176 [chromium] › e2e/inbox.spec.ts:278:1 › Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste (2.4s)
-  ✓  175 [chromium] › e2e/interop.spec.ts:172:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (3.0s)
-  ✓  177 [chromium] › e2e/inbox.spec.ts:293:1 › Inbox reviews MCP details before a one-time decision, even after clearing alerts (2.5s)
-  ✓  178 [chromium] › e2e/interop.spec.ts:198:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (3.3s)
-  ✓  179 [chromium] › e2e/inbox.spec.ts:316:49 › Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, light) (2.9s)
-  ✓  180 [chromium] › e2e/interop.spec.ts:219:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (2.7s)
-  ✓  181 [chromium] › e2e/inbox.spec.ts:316:49 › Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, dark) (3.2s)
-  ✓  182 [chromium] › e2e/interop.spec.ts:239:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (3.7s)
-  ✓  183 [chromium] › e2e/key-hints.spec.ts:14:1 › ⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lässt nichts aufblitzen (3.1s)
-  ✓  184 [chromium] › e2e/interop.spec.ts:259:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (3.2s)
-  ✓  185 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (light) (2.7s)
-  ✓  186 [chromium] › e2e/interop.spec.ts:291:1 › Word-Dokument (.docx) importieren (BSD-260) (2.9s)
-  ✓  187 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (dark) (2.8s)
-  ✓  188 [chromium] › e2e/interop.spec.ts:309:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (2.8s)
-  ✓  189 [chromium] › e2e/key-hints.spec.ts:60:1 › List hints stay hidden unless pinned in Keyboard shortcuts (3.3s)
-  ✓  190 [chromium] › e2e/interop.spec.ts:343:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (3.2s)
-  ✓  191 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (2.1s)
-  ✓  193 [chromium] › e2e/keyboard-everywhere.spec.ts:115:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.1s)
-  ✓  192 [chromium] › e2e/interop.spec.ts:368:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (2.8s)
-  ✓  194 [chromium] › e2e/keyboard-everywhere.spec.ts:128:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (1.9s)
-  ✓  195 [chromium] › e2e/interop.spec.ts:387:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (2.9s)
-  ✓  196 [chromium] › e2e/keyboard-everywhere.spec.ts:146:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (2.5s)
-  ✓  197 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (3.5s)
-  ✓  198 [chromium] › e2e/keyboard-everywhere.spec.ts:174:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (5.7s)
-  ✓  199 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (4.9s)
-  ✓  200 [chromium] › e2e/keyboard-everywhere.spec.ts:199:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (1.9s)
-  ✓  201 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.6s)
-  ✓  202 [chromium] › e2e/keyboard-everywhere.spec.ts:216:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (2.8s)
-  ✓  203 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (2.9s)
-  ✓  204 [chromium] › e2e/keyboard-everywhere.spec.ts:236:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.2s)
-  ✓  205 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (2.3s)
-  ✓  206 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.0s)
-  ✓  207 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (2.0s)
-  ✓  208 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (2.9s)
-  ✓  210 [chromium] › e2e/library-matching.spec.ts:6:1 › Library matching: preview, save and remove a derived link without rewriting either source (2.3s)
-  ✓  209 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (4.4s)
-  ✓  211 [chromium] › e2e/library-types.spec.ts:6:1 › Library types: assign an existing database, filter, pin and create a second source (3.3s)
-  ✓  212 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (5.0s)
-  ✓  213 [chromium] › e2e/mail-delivery.spec.ts:6:1 › Undo restores a message, schedule and cancel reopen the signed draft with its attachment (3.0s)
-  ✓  215 [chromium] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately (1.9s)
-(node:11880) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  214 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.3s)
+failure 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
+(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
+Hit:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security InRelease
+Err:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease
+  403  Forbidden [IP: 13.107.246.70 443]
+Reading package lists...
+E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden [IP: 13.107.246.70 443]
+E: The repository 'https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease' is no longer signed.
+Failed to install browser dependencies
+Error: Installation process exited with code: 100
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright install-deps chromium
+::warning title=Playwright-Setup::Systempakete (apt): Exit 1 (Versuch 2/2)
+::error title=Playwright-Setup (BSD-548)::Systempakete (apt) für [chromium] nach 2 Versuchen gescheitert (Exit 1). Kein Testergebnis – Runner-Image/apt/Netz prüfen, nicht die Tests.
