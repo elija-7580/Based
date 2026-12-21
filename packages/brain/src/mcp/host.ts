@@ -52,6 +52,11 @@ export class McpToolHost implements ToolHost {
     return !(this.entries.get(name)?.tool.readOnly ?? false);
   }
 
+  /** Display names can repeat across independently authorized accounts. */
+  belongsTo(name: string, connection: McpConnection): boolean {
+    return this.entries.get(name)?.connection === connection;
+  }
+
   /** Connection und Originalname hinter einem Werkzeugnamen (Anzeige im Chat). */
   origin(name: string): { connection: string; tool: string } | undefined {
     const e = this.entries.get(name);

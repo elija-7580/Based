@@ -3,13 +3,13 @@
 // Verbinden; Ausschalten/Entfernen trennt; neues Token verbindet neu.
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { connectionFromCatalog, MCP_CATALOG, oauthRefFor, type AgentData, type ProjectData } from "@based/brain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
 import { McpRuntime, type ConnectionsBackend } from "./mcp.js";
 
 /** Minimaler MCP-Server als fetch: initialize, tools/list, tools/call; verlangt `Bearer good`. */
-function fakeMcp() {
+function fakeMcp(onToolCall?: () => Promise<void>) {
   const calls: string[] = [];
   const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
@@ -25,24 +25,86 @@ function fakeMcp() {
         { name: "list_issues", description: "List", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
         { name: "create_issue", description: "Create", inputSchema: { type: "object", properties: { title: { type: "string" } } } },
       ] });
-      case "tools/call": return reply({ content: [{ type: "text", text: `${msg.params?.name}:${msg.params?.arguments?.title ?? ""}` }] });
+      case "tools/call":
+        await onToolCall?.();
+        return reply({ content: [{ type: "text", text: `${msg.params?.name}:${msg.params?.arguments?.title ?? ""}` }] });
       default: return new Response(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "no" } }), { headers: { "Content-Type": "application/json" } });
     }
   }) as typeof fetch;
   return { fetch: fetchImpl, calls };
 }
 
-function setup() {
+function setup(onToolCall?: () => Promise<void>) {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const host = new AgentHost(store);
   const backend: ConnectionsBackend = { agents: <T>(a: AgentAction) => Promise.resolve(host.handle(a)).then((r) => structuredClone(r) as T) } as ConnectionsBackend;
   const secrets = new SecretStore(memoryKV());
-  const mcp = fakeMcp();
+  const mcp = fakeMcp(onToolCall);
   const rt = new McpRuntime(backend, () => secrets, mcp.fetch);
   return { store, rt, secrets, mcp };
 }
 
 describe("McpRuntime", () => {
+  it("keeps completed Google tools ready while later credentials are still loading", async () => {
+    const { rt, secrets, mcp } = setup();
+    for (const id of ["google-drive", "google-docs"]) {
+      await rt.add(connectionFromCatalog(MCP_CATALOG.find(c => c.id === id)!));
+    }
+    const ids = rt.getState().connections.map(c => c.id);
+    for (const id of ids) {
+      await secrets.setSecret(oauthRefFor(id), JSON.stringify({ tokens: { access_token: "good", token_type: "Bearer" } }));
+    }
+    const firstReady = new Promise<void>(resolve => {
+      const stop = rt.subscribe(() => {
+        if (rt.getState().status[ids[0]!]?.status === "ready") { stop(); resolve(); }
+      });
+    });
+    const get = secrets.getSecret.bind(secrets);
+    vi.spyOn(secrets, "getSecret").mockImplementation(async key => {
+      if (key === oauthRefFor(ids[1]!)) await firstReady;
+      return get(key);
+    });
+    try {
+      const result = await rt.verifyNew(ids);
+      expect(ids.map(id => result[id]?.status)).toEqual(["ready", "ready"]);
+      expect(mcp.calls.filter(c => c === "initialize")).toHaveLength(2);
+    } finally { await rt.close(); }
+  });
+
+  it("checks sharing for the exact connection again when a running agent calls a tool", async () => {
+    const { rt, mcp } = setup();
+    for (const domain of ["first", "second"]) {
+      const c = await rt.add({ name: "Tracker", transport: "http", url: "https://" + domain + ".example/mcp" }, "good");
+      await rt.update(c.id, { exposeToAgents: true });
+    }
+    await rt.ready();
+    const agent: AgentData = { v: 1, kind: "main", permissions: { mode: "ask", rules: "" } };
+    const host = rt.tools({ agent })!;
+    const first = rt.getState().connections.find(c => c.data.url?.includes("first.example"))!;
+    await rt.update(first.id, { exposeToAgents: false });
+    expect((await host.call("mcp__tracker__list_issues", {})).isError).toBe(true);
+    expect((await host.call("mcp__tracker_2__list_issues", {})).isError).toBe(false);
+    expect(mcp.calls.filter(c => c === "tools/call")).toHaveLength(1);
+    await rt.close();
+  });
+
+  it("withholds an in-flight result after the user revokes agent access", async () => {
+    let finish!: () => void, started!: () => void;
+    const request = new Promise<void>(resolve => { started = resolve; });
+    const response = new Promise<void>(resolve => { finish = resolve; });
+    const { rt } = setup(async () => { started(); await response; });
+    const c = await rt.add({ name: "Tracker", transport: "http", url: "https://example.com/mcp" }, "good");
+    await rt.update(c.id, { exposeToAgents: true });
+    await rt.ready();
+    const host = rt.tools({ agent: { v: 1, kind: "main", permissions: { mode: "ask", rules: "" } } })!;
+    const result = host.call("mcp__tracker__list_issues", { title: "private content" });
+    await request;
+    await rt.update(c.id, { exposeToAgents: false });
+    finish();
+    expect(await result).toEqual({ isError: true, text: "Connection access changed." });
+    await rt.close();
+  });
+
   it("eigener Server mit Token: verbindet, Werkzeuge im Chat-Host, Token nur verschlüsselt", async () => {
     const { store, rt, secrets } = setup();
     const c = await rt.add({ name: "Tracker", transport: "http", url: "https://mcp.example/mcp" }, "good");

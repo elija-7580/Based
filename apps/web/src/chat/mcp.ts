@@ -34,6 +34,7 @@ export interface McpState {
 interface Live {
   key: string;
   conn: McpConnection;
+  status: ConnectionStatus;
   ready: Promise<void>;
 }
 
@@ -75,7 +76,7 @@ export class McpRuntime {
       this.refreshing = undefined;
       if (this.again) {
         this.again = false;
-        void this.refresh();
+        return this.refresh();
       }
     });
     return this.refreshing;
@@ -110,28 +111,32 @@ export class McpRuntime {
       const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : ""]);
       keep.add(c.id);
       const cur = this.live.get(c.id);
-      if (cur && cur.key === key) {
-        status[c.id] = this.statusOf(cur.conn);
-        continue;
-      }
+      if (cur && cur.key === key) continue;
       if (cur) void cur.conn.close();
       const provider = c.data.auth === "oauth" ? await this.provider(c) : undefined;
       const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
-      const live: Live = { key, conn, ready: Promise.resolve() };
+      const live: Live = { key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
       // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
       // Anmeldung, heißt der Zustand „neu anmelden“.
       const before = provider ? this.renew(c, provider) : Promise.resolve();
       live.ready = before.then(() => conn.connect()).catch((e: unknown) => {
+        if (this.live.get(c.id) !== live) return;
         if (provider && (e instanceof SignInRequired || /sign in again|unauthorized|invalid_grant|401/i.test(String((e as Error)?.message ?? e)))) this.needsSignIn.add(c.id);
         else if (provider && conn.status !== "failed") { conn.status = "failed"; conn.lastError = String((e as Error)?.message ?? e).slice(0, 300); }
       }).finally(() => {
-        if (this.live.get(c.id) === live) this.setStatus(c.id, this.statusOf(conn, c.id));
+        if (this.live.get(c.id) !== live) return;
+        live.status = this.statusOf(conn, c.id);
+        this.setStatus(c.id, live.status);
       });
       this.live.set(c.id, live);
-      status[c.id] = { status: "connecting", tools: 0 };
     }
+    // Earlier handshakes may have finished while we awaited later secrets.
+    // Snapshot each live status only after the last await in this batch.
     for (const [id, l] of this.live) {
-      if (keep.has(id)) continue;
+      if (keep.has(id)) {
+        status[id] = l.status;
+        continue;
+      }
       void l.conn.close();
       this.live.delete(id);
     }
@@ -195,22 +200,23 @@ export class McpRuntime {
     const ready = [...this.live.entries()].filter(([id, l]) => allowed.some((c) => c.id === id) && l.conn.status === "ready");
     if (!ready.length) return;
     const tools = new McpToolHost(ready.map(([, l]) => l.conn));
-    const drives = ready.filter(([id]) => allowed.some((c) => c.id === id && c.data.catalogID === "google-drive"));
-    if (!drives.length) return tools;
-    // A tool host may outlive an OAuth session or a change to folder permissions.
+    // A running turn may outlive sharing, folder permission or the connection itself.
     return {
       specs: tools.specs,
       isWrite: (name) => tools.isWrite(name),
       call: async (name, input, signal) => {
-        const origin = tools.origin(name);
-        if (!drives.some(([, l]) => l.conn.name === origin?.connection)) return tools.call(name, input, signal);
-        const valid = () => !signal?.aborted && drives.every(([id, l]) => this.live.get(id) === l && permitted().some((c) => c.id === id));
-        if (!valid()) return { text: "Drive access changed.", isError: true };
-        if (tools.isWrite(name) && !await askUser((origin?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
+        const source = ready.find(([, l]) => tools.belongsTo(name, l.conn));
+        if (!source) return { text: "Unknown tool " + name, isError: true };
+        const [id, live] = source;
+        const drive = allowed.some(c => c.id === id && c.data.catalogID === "google-drive");
+        const denied = { text: drive ? "Drive access changed." : "Connection access changed.", isError: true };
+        const valid = () => !signal?.aborted && this.live.get(id) === live && permitted().some(c => c.id === id);
+        if (!valid()) return denied;
+        if (drive && tools.isWrite(name) && !await askUser((tools.origin(name)?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
           { title: "Allow this Google Drive change?", okLabel: "Allow change" })) return { text: "Cancelled.", isError: true };
-        if (!valid()) return { text: "Drive access changed.", isError: true };
+        if (!valid()) return denied;
         const result = await tools.call(name, input, signal);
-        return valid() ? result : { text: "Drive access changed.", isError: true };
+        return valid() ? result : denied;
       },
     };
   }
