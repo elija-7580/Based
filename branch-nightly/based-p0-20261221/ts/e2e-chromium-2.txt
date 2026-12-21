@@ -1,17 +1,61 @@
-failure 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
-(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
-Hit:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease
-Hit:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease
-Hit:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security InRelease
-Err:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease
-  403  Forbidden [IP: 13.107.246.70 443]
-Reading package lists...
-E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden [IP: 13.107.246.70 443]
-E: The repository 'https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease' is no longer signed.
-Failed to install browser dependencies
-Error: Installation process exited with code: 100
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright install-deps chromium
-::warning title=Playwright-Setup::Systempakete (apt): Exit 1 (Versuch 2/2)
-::error title=Playwright-Setup (BSD-548)::Systempakete (apt) für [chromium] nach 2 Versuchen gescheitert (Exit 1). Kein Testergebnis – Runner-Image/apt/Netz prüfen, nicht die Tests.
+cancelled 6c8f0a8aad3c594b7ff2a8fb5c113289d08ad9c2
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+Running 408 tests using 2 workers, shard 2 of 3
+
+  ✓    2 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (3.0s)
+  ✓    3 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (2.4s)
+  ✓    4 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (2.5s)
+  ✓    1 [chromium] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher (10.2s)
+  ✓    5 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.5s)
+  ✓    7 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.9s)
+  ✓    6 [chromium] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (5.2s)
+  ✓    8 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.3s)
+  ✓    9 [chromium] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (2.8s)
+  ✓   10 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (3.7s)
+  ✓   11 [chromium] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (2.6s)
+  -   13 [chromium] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
+  ✓   12 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (3.6s)
+  ✓   14 [chromium] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (2.5s)
+  ✓   15 [chromium] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (2.9s)
+  ✓   16 [chromium] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (2.5s)
+  ✓   17 [chromium] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (2.9s)
+  ✓   18 [chromium] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (2.9s)
+  ✓   19 [chromium] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (3.0s)
+  ✓   20 [chromium] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (2.4s)
+  ✓   22 [chromium] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (2.5s)
+  ✓   21 [chromium] › e2e/editor-parity.spec.ts:113:1 › Markdown einfügen erzeugt Blöcke, ist ein Undo-Schritt und bleibt nach dem Neuladen (4.8s)
+  ✓   23 [chromium] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht (2.7s)
+  ✓   24 [chromium] › e2e/editor-parity.spec.ts:169:1 › Einfügen: HTML hat Vorrang, ⇧⌘V bleibt Klartext, eine Zeile mit Inline-Markdown landet im Absatz (2.1s)
+  ✓   25 [chromium] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (2.0s)
+  ✓   27 [chromium] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (2.3s)
+  ✓   26 [chromium] › e2e/editor-parity.spec.ts:212:1 › Notion-/Google-Docs-HTML einfügen über den Kern-Importer (BSD-211) (3.7s)
+  ✓   28 [chromium] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (2.8s)
+  ✓   30 [chromium] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (1.5s)
+  ✓   29 [chromium] › e2e/editor-parity.spec.ts:236:1 › Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, öffnen (BSD-210) (6.3s)
+  ✓   31 [chromium] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (3.6s)
+  ✓   32 [chromium] › e2e/editor-parity.spec.ts:312:1 › @ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert (3.2s)
+  ✓   33 [chromium] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (3.5s)
+  ✓   35 [chromium] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (1.5s)
+  ✓   36 [chromium] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (2.1s)
+  ✓   34 [chromium] › e2e/editor-parity.spec.ts:349:1 › Gliederung: Balken am rechten Rand, Klick scrollt, aktuelle Position, Inhaltsverzeichnis, pro Seite abschaltbar (5.7s)
+  ✓   37 [chromium] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (2.8s)
+  -   39 [chromium] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -   40 [chromium] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -   41 [chromium] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓   38 [chromium] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (6.5s)
+  ✓   42 [chromium] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (4.0s)
