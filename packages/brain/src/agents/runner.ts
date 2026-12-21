@@ -111,10 +111,22 @@ export class TaskRunner {
 
   /** Nach Start/Neuladen oder wenn die Verbindung zurück ist: alles fortsetzen, was nicht fertig ist. */
   async resume(): Promise<void> {
+    const signal = this.abort.signal;
     const tasks = await this.o.backend.tasks();
+    if (signal.aborted) return;
     await Promise.all(tasks.filter(({ data }) => !!data.serverRequest === !!this.o.serverProjects &&
       (needsWork(data.state) || (data.state === "delegated" && (data.goalReview?.state === "pending" || data.goalReview?.state === "started"))))
-      .map((t) => this.kick(t.id)));
+      .map(async ({ id, data }) => {
+        const active = this.inFlight.get(id);
+        if (!active || data.state !== "received") return this.kick(id);
+        // A reconnect or model change can arrive while the worker is still releasing a waiting
+        // task. Joining that promise alone would discard the wake-up until the next timer tick.
+        await active;
+        if (signal.aborted || this.o.online?.() === false) return;
+        const current = await this.o.backend.task(id).catch((e: unknown) => { this.o.onError?.(e); });
+        if (signal.aborted || current?.data.state !== "received") return;
+        if (current.data.waiting === "offline" || current.data.waiting === "no model set up") return this.kick(id);
+      }));
   }
 
   /** Einen Auftrag weiterbearbeiten (läuft er schon in diesem Runner: dieselbe Promise). */
