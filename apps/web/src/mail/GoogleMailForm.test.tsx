@@ -87,3 +87,39 @@ it("never submits the OAuth code to a different Based server after sign-in", asy
     expect(done).not.toHaveBeenCalled();
   } finally { close(); }
 });
+
+it("offers Contacts only after a server capability check and sends one explicit joint request", async () => {
+  const { request, done, render, close } = mount();
+  request.mockResolvedValueOnce(Response.json({ configured: true, contactsAvailable: true, includeContacts: false }))
+    .mockResolvedValueOnce(Response.json({ state: "test", url: "https://accounts.google.com" }))
+    .mockResolvedValueOnce(Response.json({ account: { email: "mock@example.org" } }));
+  try {
+    render();
+    const checkbox = () => document.querySelector<HTMLElement>('input[type="checkbox"],[role="checkbox"]')!;
+    await vi.waitFor(() => expect(checkbox()).toBeTruthy());
+    expect(document.body.textContent).toContain("Include Google Contacts");
+    expect(checkbox().matches(':checked,[aria-checked="true"]')).toBe(false);
+    flushSync(() => checkbox().click());
+    flushSync(() => button("Sign in with Google").click());
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith(expect.stringContaining("Turn on contact sync")));
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({ includeContacts: true });
+    expect(wait).toHaveBeenCalledOnce();
+  } finally { close(); }
+});
+
+it("preserves shared consent on reconnect and lets the owner stop sharing", async () => {
+  const { request, done, render, close } = mount();
+  request.mockResolvedValueOnce(Response.json({ configured: true, contactsAvailable: true, includeContacts: true }))
+    .mockResolvedValueOnce(Response.json({ state: "test", url: "https://accounts.google.com" }))
+    .mockResolvedValueOnce(Response.json({ account: { email: "mock@example.org" } }));
+  try {
+    render();
+    const checkbox = () => document.querySelector<HTMLElement>(':checked,[role="checkbox"][aria-checked="true"]');
+    await vi.waitFor(() => expect(checkbox()).toBeTruthy());
+    flushSync(() => checkbox()!.click());
+    flushSync(() => button("Sign in with Google").click());
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({ includeContacts: false });
+  } finally { close(); }
+});

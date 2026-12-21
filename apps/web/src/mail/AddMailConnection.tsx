@@ -6,6 +6,7 @@ import { routeToHash } from "../shell/router.js";
 import { GoogleMailForm } from "./GoogleMailForm.js";
 import { AccountForm } from "./AccountForm.js";
 import { mailStore } from "./store.js";
+import "./mail.css";
 
 /** Resolve the destination before displaying a password field in Connections. */
 export function AddMailConnection(props: { google?: boolean; onDone(message?: string): void; onCancel(): void }) {

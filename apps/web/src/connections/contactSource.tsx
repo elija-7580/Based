@@ -14,7 +14,7 @@ const providers = { google: "Google Contacts", icloud: "iCloud Contacts", infoma
 type Provider = keyof typeof providers;
 type Server = NonNullable<Awaited<ReturnType<typeof serverAccess>>>;
 interface Account {
-  id: string; provider?: Provider; name: string; user: string; enabled: boolean;
+  id: string; provider?: Provider; gmailAccountID?: string; name: string; user: string; enabled: boolean;
   book?: string; linked: number; error?: string; report?: { held?: unknown };
 }
 interface Book { id: string; name: string }
@@ -95,7 +95,7 @@ function ContactForm({ provider, onDone, onCancel }: {
     <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
       disabled={!server || !secret || !user.trim() || (google ? !!problem : !user.includes("@"))}
       onSubmit={() => void save()} onCancel={onCancel}>
-      {google ? <p className="t-desc">1 separate Google sign-in for this server. Workspace chat tools and Gmail cannot authorize contact sync.</p>
+      {google ? <p className="t-desc">For Gmail and Contacts together, choose Google → Gmail in Based Mail and include Contacts.</p>
         : provider === "icloud" ? <p className="t-desc">Already connected your iCloud calendar? Use Apple → Enable contact sync without entering another password.</p> : null}
       <p className="t-desc">Contacts only. Sync starts paused. Your Based server stores credentials encrypted.</p>
       {google ? <>
@@ -147,23 +147,28 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
       Form: ({ onDone, onCancel }) => <ContactForm provider={provider} onCancel={onCancel}
         onDone={(message) => { void refresh(); onDone(message); }} />,
     })),
-    // The server already exposes the iCloud CalDAV login as a CardDAV source. Link by server ID,
-    // never by an editable display name. No extra app password, no implicit two-way sync.
+    // Link by server ID, never by an editable display name. No implicit two-way sync.
     withSharedContacts(item) {
-      if (item.offerID !== "account:icloud") return item;
-      const account = accounts.find(a => !a.provider && "caldav:" + a.id === item.id);
-      if (!account || (!account.enabled && accounts.some(a => a.provider === "icloud" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
+      const google = item.offerID === "mail:google";
+      if (!google && item.offerID !== "account:icloud") return item;
+      const account = google ? accounts.find(a => a.provider === "google" && a.gmailAccountID && "mail:" + a.gmailAccountID === item.id)
+        : accounts.find(a => !a.provider && "caldav:" + a.id === item.id);
+      if (!account || (!google && !account.enabled && accounts.some(a => a.provider === "icloud" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
+      const prefix = google ? "contacts-google-" : "contacts-";
       const path = sync + "/" + encodeURIComponent(account.id);
-      const status = !account.enabled ? "Contacts off" : account.error || "Contacts · " + account.linked + " linked";
+      const status = !account.enabled ? "Contacts off" : account.report?.held ? "Review deletions in People" : account.error || "Contacts · " + account.linked + " linked";
+      const actions = item.actions.map(a => google && a.id === "remove"
+        ? { ...a, confirm: "Remove this Google sign-in and stop mail and contact sync. Existing Google mail and contacts stay in Google." } : a);
       return { ...item, stateText: item.state === "reconnect" && item.stateText ? item.stateText + " · " + status : status,
-        actions: [...item.actions, account.enabled
-          ? { id: "contacts-pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
-          : { id: "contacts-enable", label: "Enable contact sync for", danger: true,
-              confirm: "Use this calendar login to sync People and iCloud Contacts in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
+        actions: [...actions, account.enabled
+          ? { id: prefix + "pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
+          : { id: prefix + "enable", label: "Enable contact sync for", danger: true,
+              confirm: google ? "Sync People and Google Contacts in both directions. Contacts from other accounts can be uploaded. Deletions wait for your approval."
+                : "Use this calendar login to sync People and iCloud Contacts in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
               run: () => run(path, "PUT", { enabled: true }) }],
       };
     },
-    items: () => accounts.filter(a => a.provider).map((a): ConnectionItem => {
+    items: () => accounts.filter(a => a.provider && !a.gmailAccountID).map((a): ConnectionItem => {
       const path = sync + "/" + encodeURIComponent(a.id);
       return {
         id: "contacts:" + a.id, offerID: "contacts:" + a.provider, group: "accounts", name: a.name, icon: "person",

@@ -86,3 +86,34 @@ test("iCloud reuses the calendar login only after confirmation, never on removal
   await enable.run();
   expect(calls[1]).toEqual({ url: "https://based.test/contacts/v1/sync/cal", body: '{"enabled":true}' });
 });
+
+test("Gmail exposes one contact action only for the mailbox that granted access", async () => {
+  const source = contactsConnectionSource();
+  let enabled = false;
+  const request = vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === "PUT") {
+      expect(url).toBe("https://based.test/contacts/v1/sync/gmail-test");
+      enabled = JSON.parse(String(init.body)).enabled;
+      return Response.json({});
+    }
+    return Response.json({ accounts: [{ id: "gmail-test", gmailAccountID: "account", provider: "google",
+      name: "Google Contacts", user: "me@example.com", enabled, linked: 0 }] });
+  });
+  vi.stubGlobal("fetch", request);
+  const item: ConnectionItem = { id: "mail:account", name: "Google", icon: "mail", account: "me@example.com",
+    group: "accounts", offerID: "mail:google", state: "connected", actions: [] };
+  source.refresh?.();
+  await vi.waitFor(() => expect(source.withSharedContacts(item).stateText).toBe("Contacts off"));
+  expect(source.items()).toEqual([]);
+  expect(source.withSharedContacts({ ...item, id: "mail:other" }).actions).toHaveLength(0);
+  expect(source.withSharedContacts({ ...item, offerID: "account:icloud" }).actions).toHaveLength(0);
+  const enable = source.withSharedContacts(item).actions[0]!;
+  expect(enable.id).toBe("contacts-google-enable");
+  expect(enable.danger).toBe(true);
+  expect(enable.confirm).toMatch(/Google Contacts in both directions/);
+  await enable.run();
+  const pause = source.withSharedContacts(item).actions[0]!;
+  expect(pause.id).toBe("contacts-google-pause");
+  await pause.run();
+  expect(enabled).toBe(false);
+});
