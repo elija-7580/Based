@@ -10,6 +10,7 @@ export interface ToolCall {
 }
 
 export interface ChatMessage {
+  jpeg?: string;
   role: ChatRole;
   content: string;
   /** Vom Assistenten verlangte Tool-Calls (role = assistant). */

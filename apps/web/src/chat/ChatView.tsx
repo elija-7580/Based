@@ -43,6 +43,7 @@ import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type Answe
 import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
+import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -530,7 +531,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
-                {scope && <div className="chat-contexts">{scope}</div>}
+                <div className="chat-contexts">{scope}{client.getState().status.state !== "readonly" && <ConnectedDevices />}</div>
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}

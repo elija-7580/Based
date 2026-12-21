@@ -14,6 +14,7 @@ import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 import { viewContextPrompt } from "./viewContext.js";
+import { connectedTools } from "./stations.js";
 import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { kDriveStatus } from "../drive/cloud.js";
@@ -104,12 +105,13 @@ export function chatController(client: StoreClient): ChatController {
     const mcp = mcpRuntime(client);
     const brain = shared.hooks;
     let allowKDrive = false;
+    let stations: Awaited<ReturnType<typeof connectedTools>>;
     let computer: Awaited<ReturnType<typeof computerTools>>;
     shared.hooks = {
       ...brain,
       prepare: async (text, ctx) => {
         computer = undefined;
-        await Promise.all([computerTools(client, { chat: true }).then((tools) => { computer = tools; }).catch(() => undefined), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.all([connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }).catch(() => undefined), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = viewContextPrompt();
@@ -120,7 +122,7 @@ export function chatController(client: StoreClient): ChatController {
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
         // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, webTools()].filter((h) => h !== undefined);
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };
