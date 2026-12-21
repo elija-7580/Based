@@ -84,7 +84,7 @@ export class OpenAIProvider implements AIProvider {
     for (const m of messages) {
       switch (m.role) {
         case "system": msgs.push({ role: "system", content: m.content }); break;
-        case "user": msgs.push({ role: "user", content: m.content }); break;
+        case "user": msgs.push({ role: "user", content: m.jpeg ? [{ type: "text", text: m.content }, { type: "image_url", image_url: { url: "data:image/jpeg;base64," + m.jpeg } }] : m.content }); break;
         case "assistant": {
           const o: Obj = { role: "assistant", content: m.content ? m.content : null };
           if (m.toolCalls?.length) o.tool_calls = m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.arguments) } }));

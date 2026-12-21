@@ -79,7 +79,7 @@ export class AnthropicProvider implements AIProvider {
     const out: Obj[] = [];
     for (const m of messages) {
       switch (m.role) {
-        case "user": out.push({ role: "user", content: m.content }); break;
+        case "user": out.push({ role: "user", content: m.jpeg ? [{ type: "text", text: m.content }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: m.jpeg } }] : m.content }); break;
         case "assistant": {
           if (m.rawContent !== undefined) { out.push({ role: "assistant", content: m.rawContent }); break; }
           const parts: JSONValue[] = [];
