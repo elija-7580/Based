@@ -43,7 +43,9 @@ export async function pdfText(bytes: ArrayBuffer, fromPage: number, maxPages: nu
 
 export function driveSource(client: StoreClient): DriveSource {
   return {
-    snapshot: async (): Promise<DriveSnapshot> => client.getState().drive ?? (await client.driveSnapshot()),
+    // The worker acknowledges writes before the UI receives its next Drive event.
+    // Read its current index for each tool call, including moves and trash changes.
+    snapshot: (): Promise<DriveSnapshot> => client.driveSnapshot(),
     async text(file: DriveFile, o): Promise<DriveText> {
       const named = splitExtension(file.name)[1] ? file.name : file.asset.name;
       const kind = previewKind(named, file.asset.mime);
