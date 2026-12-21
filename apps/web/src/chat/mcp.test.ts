@@ -172,3 +172,45 @@ it("uses the same Google Drive account and connection permissions for REST and M
   await expect(rt.googleDriveToken(connection.id, false)).rejects.toThrow("allow access");
   await rt.close();
 });
+
+describe("Artifact read access", () => {
+  it("only offers declared reads, pins the account and checks the project at call time", async () => {
+    const { rt, mcp } = setup();
+    const a = await rt.add({ name: "Tracker", transport: "http", exposeToAgents: true, url: "https://a.example/mcp" }, "good");
+    await rt.add({ name: "Tracker", transport: "http", exposeToAgents: true, url: "https://b.example/mcp" }, "good");
+    await rt.ready();
+    const project = { connections: [a.id] } as ProjectData;
+    const all = rt.artifactReaders(() => ({}));
+    expect(all).toHaveLength(2);
+    expect(all[0]!.id).not.toBe(all[1]!.id);
+    expect(rt.artifactReaders(() => undefined)).toEqual([]);
+    const readers = rt.artifactReaders(() => ({ project }));
+    expect(readers).toHaveLength(1);
+    expect(readers[0]!.label).toContain("list_issues");
+    const signal = new AbortController().signal;
+    project.connections = [];
+    await expect(readers[0]!.read({}, signal)).rejects.toThrow(/no longer/);
+    await rt.update(a.id, { enabled: false });
+    await rt.update(a.id, { enabled: true });
+    await rt.ready();
+    await expect(all[0]!.read({}, signal)).rejects.toThrow(/no longer/);
+    expect(mcp.calls.filter(c => c === "tools/call")).toEqual([]);
+    await rt.close();
+  });
+
+  it("discards a late result after revoking a project connection", async () => {
+    let finish!: () => void, notify!: () => void;
+    const started = new Promise<void>(resolve => { notify = resolve; });
+    const reply = new Promise<void>(resolve => { finish = resolve; });
+    const { rt } = setup(async () => { notify(); await reply; });
+    const c = await rt.add({ name: "Tracker", transport: "http", exposeToAgents: true, url: "https://tracker.example/mcp" }, "good");
+    await rt.ready();
+    const project = { connections: [c.id] } as ProjectData;
+    const result = rt.artifactReaders(() => ({ project }))[0]!.read({}, new AbortController().signal);
+    await started;
+    project.connections = [];
+    finish();
+    await expect(result).rejects.toThrow(/no longer/);
+    await rt.close();
+  });
+});

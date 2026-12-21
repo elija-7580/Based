@@ -25,6 +25,7 @@ import { ExportDialog } from "../components/ImportExport.js";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
 import { ShareButton } from "../components/Share.js";
+import { PageDiscussion } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
 import { SYNC_LABEL } from "../components/Sidebar.js";
@@ -348,6 +349,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
           <>
+            {featureVisible("sharing") && page.type === "page" && !parentID && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

@@ -22,6 +22,8 @@ export function artifactPrompt(text: string): string {
   return "Return the complete interactive artifact in one fenced html code block with a short <title>. " +
     "Use responsive, self-contained HTML, inline CSS and vanilla JavaScript. No external resources, network, storage, " +
     "credentials or parent access. Keep the title and return the full document for revisions. " +
+    "For live MCP data, use optional window.basedData (JSON or text) and provide a disconnected state. " +
+    "For persistent interactive apps, use stable input IDs and optionally restore window.basedState and call window.saveBasedState?.(json) on changes. " +
     "For live agent dashboards only, read optional window.basedCounts {total,done,needsYou} (request counts) and provide a disconnected state. Do not publish it.\n\n" + request;
 }
 

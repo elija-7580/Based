@@ -3,6 +3,7 @@
 // liefert die Werkzeuge als ToolHost für Chat und Agenten und meldet den Zustand für die Einstellungen.
 // Records (Name, URL, Freigaben) kommen aus dem Store-Worker; das Token aus der verschlüsselten Ablage
 // (shell/secrets.ts) unter `secretRef`. stdio-Server brauchen die Desktop-Hülle (noch nicht angebunden).
+import type { JSONValue } from "@based/core";
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
 import { oauthRefFor } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type McpStatus, type StaticClient } from "@based/brain/mcp";
@@ -31,7 +32,14 @@ export interface McpState {
   status: Record<string, ConnectionStatus>;
 }
 
+type Scope = { agent?: AgentData; project?: ProjectData };
+export type ArtifactReader = {
+  id: string; label: string; schema: JSONValue; description: string;
+  read(input: JSONValue, signal: AbortSignal): Promise<string>;
+};
+
 interface Live {
+  instance: string;
   key: string;
   conn: McpConnection;
   status: ConnectionStatus;
@@ -115,7 +123,7 @@ export class McpRuntime {
       if (cur) void cur.conn.close();
       const provider = c.data.auth === "oauth" ? await this.provider(c) : undefined;
       const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
-      const live: Live = { key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
+      const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
       // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
       // Anmeldung, heißt der Zustand „neu anmelden“.
       const before = provider ? this.renew(c, provider) : Promise.resolve();
@@ -192,10 +200,50 @@ export class McpRuntime {
     await Promise.race([all, new Promise((r) => setTimeout(r, ms))]);
   }
 
+  private permitted(scope: Scope) {
+    return connectionsFor(this.state.connections, scope)
+      .filter(c => c.data.catalogID !== "google-drive" || allowGoogleMcp(c.id));
+  }
+
+  /** Host-selected reads only. A grant is bound to the exact connection instance
+   *  and tool, even when two accounts have the same display name. */
+  artifactReaders(scope: () => Scope | undefined): ArtifactReader[] {
+    const allowed = () => {
+      const current = scope();
+      return current ? this.permitted(current) : [];
+    };
+    const readers: ArtifactReader[] = [];
+    for (const c of allowed()) {
+      const live = this.live.get(c.id);
+      if (!live || live.conn.status !== "ready") continue;
+      for (const t of live.conn.tools) {
+        if (!t.readOnly || live.conn.tools.filter(other => other.name === t.name).length !== 1) continue;
+        readers.push({
+          id: live.instance + ":" + t.name,
+          label: c.name + " · " + t.name + " · " + c.id.slice(0, 6),
+          schema: t.inputSchema, description: t.description,
+          read: async (input, signal) => {
+            const check = () => {
+              if (signal.aborted || this.live.get(c.id) !== live || live.conn.status !== "ready" ||
+                !allowed().some(entry => entry.id === c.id) || !live.conn.tools.includes(t) || !t.readOnly)
+                throw new Error("This connection is no longer available.");
+            };
+            check();
+            const result = await live.conn.call(t.name, input, signal);
+            check();
+            if (result.isError) throw new Error("The data source could not complete the request.");
+            if (result.text.length > 256000) throw new Error("Request a smaller result.");
+            return result.text;
+          },
+        });
+      }
+    }
+    return readers;
+  }
+
   /** Werkzeuge der bereiten Connections (Chat: alle eingeschalteten; Agenten: freigegebene, siehe connectionsFor). */
   tools(scope: { agent?: AgentData; project?: ProjectData } = {}): ToolHost | undefined {
-    const permitted = () => connectionsFor(this.state.connections, scope)
-      .filter((c) => c.data.catalogID !== "google-drive" || allowGoogleMcp(c.id));
+    const permitted = () => this.permitted(scope);
     const allowed = permitted();
     const ready = [...this.live.entries()].filter(([id, l]) => allowed.some((c) => c.id === id) && l.conn.status === "ready");
     if (!ready.length) return;

@@ -10,9 +10,8 @@
 //   GET  /share/v1/me · /share/v1/snapshot · /share/v1/pages/<pageID>
 //   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/grants
 import { createReadStream } from "node:fs";
-import { isTrashed, makeRecordID, titleOf } from "@based/core";
-import { COMMENT_MAX, getRecord, listRecords, putRecord, toMs, type Rec } from "@based/brain";
-import type { PageComment } from "@based/sync";
+import { isTrashed, titleOf } from "@based/core";
+import { pageDiscussion, postPageComment } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { ASSET_HASH } from "./assets.js";
 import type { Logger } from "./log.js";
@@ -202,10 +201,6 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   }, { access: "owner" });
   router.add("GET", "/share/v1/snapshot", ({ caller }) => json(share.snapshot(principalOf(caller), sync)), { access: "shared" });
   // Keep comments outside the editable page tree. A guest never pushes raw author or run fields.
-  type Comment = Omit<PageComment, "id" | "atMs"> & { v: 1; pageID: string };
-  const present = (c: Rec<Comment>): PageComment => ({
-    id: c.id, atMs: toMs(c.createdAt), author: c.data.author, name: c.data.name, body: c.data.body,
-  });
   const commentAccess = (ctx: RouteContext) => {
     const pageID = ctx.params.page!;
     const p = principalOf(ctx.caller);
@@ -217,19 +212,16 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   };
   router.add("GET", "/share/v1/pages/:page/comments", ctx => guarded(() => {
     const { pageID, canComment } = commentAccess(ctx);
-    const comments = listRecords<Comment>(store, "pageComment").filter(c => c.data.pageID === pageID).reverse().map(present);
+    const comments = pageDiscussion(store, pageID);
     return json({ canComment, comments });
   }), { access: "shared" });
   router.add("POST", "/share/v1/pages/:page/comments", ctx => guarded(() => {
     const { pageID, p, canComment } = commentAccess(ctx);
     if (!canComment) return error("Comment access required.", 403);
-    const input = body(ctx).body;
-    if (typeof input !== "string" || !input.trim() || input.length > COMMENT_MAX) return error("Invalid comment.", 400);
-    const id = makeRecordID();
+    const input = body(ctx);
     const name = p.kind === "owner" ? "Owner" : p.kind === "user" ? p.user.name : "Guest";
-    const data: Comment = { v: 1, pageID, author: p.kind, name, body: input.trim() };
-    store.transact("Page comment", tx => putRecord(store, tx, "pageComment", id, "", data), { undoable: false });
-    return json(present(getRecord<Comment>(store, "pageComment", id)!));
+    const comment = postPageComment(store, pageID, { author: p.kind, name }, input.body, input.threadID);
+    return comment ? json(comment) : error("Invalid comment or thread.", 400);
   }), { access: "shared", bodyLimit: 64 * 1024 });
   router.add("GET", "/share/v1/pages/:page", ({ caller, params }) => {
     const p = principalOf(caller);

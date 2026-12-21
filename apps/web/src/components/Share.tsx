@@ -66,7 +66,7 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
-const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read (comments come later)", view: "Read only" };
+const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read and reply to page comments", view: "Read only" };
 
 export const SharePanel = guarded("SharePanel", SharePanelContent);
 

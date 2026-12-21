@@ -512,6 +512,14 @@ it("checks the current page grant on every comment, ignores forged fields and ne
   expect((await get(path, bearer(view.secret!))).body).toMatchObject({ canComment: false, comments: expect.arrayContaining([result.body]) });
   expect((await api.pageComments(sub)).comments).toHaveLength(2);
   expect((await api.pageComments(shared)).comments).toEqual([]);
+  const root = (await api.pageComments(sub)).comments[0]!;
+  const reply = await member.addPageComment(sub, "Reply", root.id);
+  expect(reply.threadID).toBe(root.id);
+  expect((await api.pageComments(sub)).comments).toContainEqual(reply);
+  await expect(api.addPageComment(shared, "cross-page", root.id)).rejects.toMatchObject({ status: 400 });
+  await expect(api.addPageComment(sub, "nested", reply.id)).rejects.toMatchObject({ status: 400 });
+  await expect(api.addPageComment(sub, "missing", "not-a-thread")).rejects.toMatchObject({ status: 400 });
+  await expect(new ShareAPI({ url: app.url, token: view.secret! }).addPageComment(sub, "no", root.id)).rejects.toMatchObject({ status: 403 });
   expect(new AgentStore(app.sync.store).runs()).toHaveLength(0);
   app.share.setGrant(user.id, sub, "view", { kind: "owner" });
   await expect(member.addPageComment(sub, "again")).rejects.toMatchObject({ status: 403 });

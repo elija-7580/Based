@@ -237,3 +237,115 @@ test("selected edits travel with the revision request and named AI revisions hav
   await pane.getByText("Ask for changes").click();
   await expect(input).toHaveValue(/"selection":".*New rate/);
 });
+
+test("remember state is opt-in, isolated per source, survives reopening and can be erased", async ({ page, browserName }) => {
+  await start(page, answer + "\n~~~html\n<title>Travel budget</title><input type=range id=stay value=1>\n~~~");
+  const pane = panel(page);
+  const slider = pane.locator("iframe").contentFrame().locator("#stay");
+  await page.getByTestId("artifact-open").first().click();
+  await slider.press("ArrowRight");
+  await action(page, "Restart preview");
+  await expect(slider).toHaveValue("3");
+  await pane.getByText("Remember app state").click();
+  await expect(pane.getByText(/Turn off to erase/)).toBeVisible();
+  await slider.press("ArrowRight");
+  await expect(pane.getByText("Saved on this device.")).toBeVisible();
+  await page.getByTestId("artifact-close").click();
+  await page.getByTestId("artifact-open").last().click();
+  await expect(slider).toHaveValue("1");
+  await page.getByTestId("artifact-close").click();
+  if (browserName === "chromium") await page.reload();
+  await page.getByTestId("artifact-open").first().click();
+  await expect(slider).toHaveValue("4");
+  await expect(pane.locator("iframe").contentFrame().locator("#total")).toHaveText("4 nights · €240");
+  await pane.getByText("Remember app state").click();
+  await expect(slider).toHaveValue("3");
+  await page.getByTestId("artifact-close").click();
+  await page.getByTestId("artifact-open").first().click();
+  await expect(slider).toHaveValue("3");
+});
+
+test("app JSON save survives restart and does not enter the source", async ({ page }) => {
+  await start(page, "~~~html\n<output></output><button>Count</button><script>const out=document.querySelector('output');out.textContent=window.basedState?.n || 0;document.querySelector('button').onclick=()=>window.saveBasedState?.({n:7})</script>\n~~~");
+  await page.getByTestId("artifact-open").click();
+  const pane = panel(page);
+  const frame = pane.locator("iframe").contentFrame();
+  await pane.getByText("Remember app state").click();
+  await expect(pane.getByText(/Turn off to erase/)).toBeVisible();
+  await frame.getByText("Count").click();
+  await expect(pane.getByText("Saved on this device.")).toBeVisible();
+  await action(page, "Restart preview");
+  await expect(frame.locator("output")).toHaveText("7");
+  await pane.getByText("Source", { exact: true }).click();
+  await expect(pane.locator("code")).not.toContainText('"controls"');
+});
+
+test("separate page threads follow a saved artifact and stay out of the document", async ({ page }) => {
+  await start(page);
+  await page.getByTestId("artifact-open").click();
+  const pane = panel(page);
+  await pane.getByText("Save as page").click();
+  const discussion = page.getByTestId("page-discussion");
+  await pane.getByRole("button", { name: "Page comments" }).click();
+  await discussion.locator("textarea").fill("Review the price");
+  await discussion.getByText("Post comment").click();
+  await discussion.getByText("Reply", { exact: true }).click();
+  await discussion.locator("textarea").fill("Nightly rate checked");
+  await discussion.getByText("Post reply").click();
+  await expect(discussion.locator(".discussion-thread article")).toHaveCount(2);
+  await discussion.locator("textarea").fill("Separate question");
+  await discussion.getByText("Post comment").click();
+  await expect(discussion.locator(".discussion-thread")).toHaveCount(2);
+  await discussion.getByRole("button", { name: "Close", exact: true }).last().click();
+  await page.getByTestId("artifact-close").click();
+  await page.getByTestId("artifact-open").click();
+  await pane.getByText("Open page").click();
+  await expect(page.getByText("Nightly rate checked")).toHaveCount(0);
+  await page.getByRole("button", { name: "Page comments" }).click();
+  await expect(discussion.locator(".discussion-thread").first()).toContainText("Nightly rate checked");
+  await expect(discussion.locator(".discussion-thread").last()).toContainText("Separate question");
+});
+
+test("MCP data needs two user choices, refresh uses fixed arguments, disconnect clears the app", async ({ page }) => {
+  const calls: unknown[] = [];
+  await page.route("https://artifacts.test/**", async route => {
+    const req = route.request();
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
+    if (req.method() !== "POST") return route.fulfill({ headers, status: req.method() === "OPTIONS" ? 204 : 405 });
+    const { id, method, params } = req.postDataJSON();
+    if (id === undefined) return route.fulfill({ status: 202, headers });
+    const reply = (result: unknown) => route.fulfill({ headers, json: { jsonrpc: "2.0", id, result } });
+    if (method === "initialize") return reply({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "test", version: "1" } });
+    if (method === "tools/list") return reply({ tools: [
+      { name: "read_price", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+      { name: "write_price", inputSchema: { type: "object" } },
+    ] });
+    calls.push(params);
+    return reply({ content: [{ type: "text", text: JSON.stringify({ price: 40 + calls.length, note: "</script><p>injected</p>" }) }] });
+  });
+  await start(page, "~~~html\n<output></output><script>document.querySelector('output').textContent=window.basedData?.price || 'off'</script>\n~~~");
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<unknown> } } })
+    .__based.client.agents({ op: "addConnection", input: { name: "Rates", transport: "http", url: "https://artifacts.test/mcp" } }));
+  await page.getByTestId("artifact-open").click();
+  const pane = panel(page);
+  const frame = pane.locator("iframe").contentFrame();
+  await action(page, "Connect live data");
+  const dialog = page.getByTestId("artifact-connect");
+  await dialog.getByTestId("artifact-reader").getByRole("button").click();
+  await expect(page.getByRole("menuitem", { name: /write_price/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: /read_price/ }).click();
+  await dialog.locator("textarea").fill('{"city":"Krems"}');
+  expect(calls).toEqual([]);
+  await dialog.getByText("Read data", { exact: true }).click();
+  await expect(dialog.locator("pre")).toContainText("41");
+  await expect(frame.locator("output")).toHaveText("off");
+  await dialog.getByText("Use in preview").click();
+  await expect(frame.locator("output")).toHaveText("41");
+  await expect(frame.locator("p")).toHaveCount(0);
+  await pane.getByText("Refresh data").click();
+  await expect(frame.locator("output")).toHaveText("42");
+  expect(calls).toHaveLength(2);
+  for (const call of calls) expect(call).toMatchObject({ name: "read_price", arguments: { city: "Krems" } });
+  await pane.getByText("Disconnect", { exact: true }).click();
+  await expect(frame.locator("output")).toHaveText("off");
+});
