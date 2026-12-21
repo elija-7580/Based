@@ -222,7 +222,7 @@ export class ModelEngine implements ChatEngine {
   maxSteps: number;
   maxTokensPerReply: number;
 
-  constructor(private readonly o: ModelEngineOptions) {
+  constructor(private readonly o: ModelEngineOptions, private readonly dispatch = executeTool) {
     this.label = `${o.provider.id}/${o.model}`;
     this.maxSteps = o.maxSteps ?? 24;
     this.maxTokensPerReply = o.maxTokensPerReply ?? 4096;
@@ -232,7 +232,12 @@ export class ModelEngine implements ChatEngine {
   withStream(wrap: (provider: AIProvider) => AIProvider["stream"]): ModelEngine {
     const p = this.o.provider;
     const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, stream: wrap(p) };
-    return new ModelEngine({ ...this.o, provider, maxSteps: this.maxSteps, maxTokensPerReply: this.maxTokensPerReply });
+    return this.withRuntime(o => ({ ...o, provider }));
+  }
+
+  /** Per-turn runtime. Keeps metering and capture on this turn, including continuations and compaction. */
+  withRuntime(wrap: (options: ModelEngineOptions) => ModelEngineOptions, wrapDispatch?: (live: typeof executeTool) => typeof executeTool): ModelEngine {
+    return new ModelEngine(wrap({ ...this.o, maxSteps: this.maxSteps, maxTokensPerReply: this.maxTokensPerReply }), wrapDispatch?.(this.dispatch) ?? this.dispatch);
   }
 
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
@@ -348,7 +353,7 @@ export class ModelEngine implements ChatEngine {
         }
         emit({ type: "toolUse", id: call.id, name: call.name, input: call.arguments });
         const res = host
-          ? await executeTool(host, call, policy, signal, emit)
+          ? await this.dispatch(host, call, policy, signal, emit)
           : { text: `Unknown tool ${call.name}`, isError: true };
         if (local) previous = { key, text: res.text, repeated: previous?.key === key && previous.text === res.text };
         if (res.jpeg && !res.isError) frame = res.jpeg;

@@ -62,6 +62,10 @@ export interface FolderSyncOptions {
   changeLog?: FolderChangeLog;
   /** BSD-431: Zustand sofort sichern (nach jedem geschriebenen Segment und jedem Lesen), nicht erst nach der Runde. */
   saveState?: (state: FolderSyncState) => void;
+  /** Optional owner-side policy hook. Return true to publish derived changes such as a protected run decision. */
+  applySegment?: (segment: Parsed) => boolean;
+  /** Soft byte budget on change-log segments. At least one record can always progress. */
+  segmentBytes?: number;
 }
 
 /** BSD-431: der Teil von `SqlitePersistence`, den der Ordner-Sync liest. */
@@ -238,21 +242,34 @@ export class FolderSync {
     const from = this.st.pushedSeq ?? 0;
     let cursor = from;
     const lines: string[] = [];
+    let bytes = 0;
     const skipped = (seq: number) => (this.st.skip ?? []).some(([a, b]) => seq >= a && seq <= b);
-    for (let batch = log.changes(cursor, 2000); batch.length > 0; batch = log.changes(cursor, 2000)) {
+    batches: for (let batch = log.changes(cursor, 2000); batch.length > 0; batch = log.changes(cursor, 2000)) {
       for (const e of batch) {
         cursor = e.seq;
         if (e.derived || skipped(e.seq) || (!e.local && !this.o.exportRemote)) continue;
+        const count = lines.length;
         if (e.deleted) lines.push(JSON.stringify(e.deletedStamp ? { op: "del", key: e.key, stamp: e.deletedStamp } : { op: "del", key: e.key }));
         else {
           const r = this.o.store.record(e.key);
           if (r) lines.push(JSON.stringify({ op: "put", record: r })); // ohne Record: unlesbare Zeile – nie als Löschung
         }
+        if (this.o.segmentBytes !== undefined && lines.length > count) {
+          bytes += enc.encode(lines[count]!).length + 1;
+          if (bytes >= this.o.segmentBytes) break batches;
+        }
       }
     }
     if (lines.length > 0) {
       const seq = this.st.nextSeq;
-      await this.o.target.write(`devices/${this.o.device}/${segmentName(seq)}`, enc.encode(segmentText(this.o.device, seq, lines)));
+      try {
+        await this.o.target.write(`devices/${this.o.device}/${segmentName(seq)}`, enc.encode(segmentText(this.o.device, seq, lines)));
+      } catch (error) {
+        // A remote write can succeed while its acknowledgement is lost. Rediscover the
+        // last published segment before retrying rather than replacing immutable data.
+        this.seqChecked = false;
+        throw error;
+      }
       this.st.nextSeq = seq + 1;
     }
     if (cursor !== from || lines.length > 0) {
@@ -354,13 +371,15 @@ export class FolderSync {
     this.applying = true;
     const log = this.o.changeLog;
     const before = log?.maxSeq() ?? 0;
+    let publish = false;
     try {
-      this.o.store.applyRemote(parsed.puts, parsed.dels, parsed.stamps);
+      if (this.o.applySegment) publish = this.o.applySegment(parsed);
+      else this.o.store.applyRemote(parsed.puts, parsed.dels, parsed.stamps);
     } finally {
       this.applying = false;
       // BSD-431: was aus dem Ordner kam, steht jetzt im Change-Log – nicht zurückschreiben
       const after = log?.maxSeq() ?? 0;
-      if (log && after > before) (this.st.skip ??= []).push([before + 1, after]);
+      if (!publish && log && after > before) (this.st.skip ??= []).push([before + 1, after]);
     }
   }
 

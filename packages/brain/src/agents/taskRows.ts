@@ -20,7 +20,7 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyCommentID, replyFromRun } from "./taskComments.js";
 import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
 import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
-import { AGENT_TYPE, MAIN_AGENT_ID, SQUAD_TYPE, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
+import { AGENT_TYPE, onAgentDevice, MAIN_AGENT_ID, SQUAD_TYPE, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
 import type { AgentStore } from "./store.js";
 
 /** Höchstens so viel Text der Aufgabe geht in den Auftrag. */
@@ -267,7 +267,7 @@ export class TaskRowAgents {
       for (const id of pending) this.report(id);
       this.opts.wake?.();
     }
-    if (!plainText(row.text).trim()) return [];
+    if (this.agents.pinnedOnly || !plainText(row.text).trim()) return [];
     // einmal lesen für alle Zuweisungen dieser Zeile (Läufe, Agenten, Squads)
     const lookup = new AssignLookup(this.agents);
     const tracker = isTaskTracker(store.blocks.get(db.blockID));
@@ -332,6 +332,7 @@ export class TaskRowAgents {
     const store = this.store;
     const run = this.agents.run(runID);
     if (store.isReadOnly || !run || !isRunFinished(run.data.status) || typeof run.data.taskRowID !== "string") return false;
+    if (!onAgentDevice(run.data, this.agents.deviceID, this.agents.pinnedOnly)) return false;
     const row = store.blocks.get(run.data.taskRowID);
     const db = taskRowDatabase(store, row);
     if (this.opts.server && !db) { this.ready(run); return false; }

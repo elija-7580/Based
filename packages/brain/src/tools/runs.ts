@@ -21,7 +21,7 @@ function line(r: { id: string; name: string; data: RunData }): string {
   const d = r.data;
   const title = d.title || r.name || "Run";
   const label = RUN_STATUS_LABEL[d.status] ?? d.status;
-  return `- [${label}] ${title} (id: ${r.id}) · ${d.kind} · ${iso(d.startedAt) ?? "?"}${d.costEUR > 0 ? ` · ${eur(d.costEUR)}` : ""}`;
+  return `- [${label}] ${title} (id: ${r.id}) · ${d.kind}${d.deviceID ? " · device " + d.deviceID : ""} · ${iso(d.startedAt) ?? "?"}${d.costEUR > 0 ? ` · ${eur(d.costEUR)}` : ""}`;
 }
 
 export function listRunsText(store: WorkspaceStore, o: { status?: string | undefined; limit?: number | undefined } = {}): string {

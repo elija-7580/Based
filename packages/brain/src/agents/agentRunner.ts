@@ -14,10 +14,11 @@ import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns
 import { reviewDenied } from "../mail/review.js";
 import { causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
+import type { AgentReplays } from "./replay.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
-import { fromMs, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
+import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
 
 
@@ -75,7 +76,11 @@ export interface PendingRunApproval {
 }
 
 export interface AgentRunnerOptions {
+  deviceID?: string | undefined;
+  pinnedOnly?: boolean | undefined;
   backend: AgentRunBackend;
+  /** Optional local recorder. Never part of workspace records or transcripts. */
+  replays?: AgentReplays | undefined;
   engine: (req: AgentEngineRequest) => Promise<ChatEngine | undefined> | ChatEngine | undefined;
   owner?: string;
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
@@ -167,7 +172,7 @@ export class AgentRunner {
     }
     const queued = await b.updateRun(runID, { expectedApproval, status: "queued", approval: null, lease: null, resume: { ...expectedApproval, ok: true } });
     // Serverwerkzeuge haben andere Konten als lokale Werkzeuge. Auch offline keinesfalls lokal senden.
-    if (queued?.data.status === "queued" && !expectedApproval.server) void this.start(runID);
+    if (queued?.data.status === "queued" && !expectedApproval.server && onAgentDevice(queued.data, this.o.deviceID, this.o.pinnedOnly)) void this.start(runID);
   }
 
   /** Lauf abbrechen (Stop an der Karte, oder sein Record ist weg, z. B. nach Undo). */
@@ -182,7 +187,7 @@ export class AgentRunner {
     // abgebrochen/weg: laufende Engines stoppen
     for (const id of this.running.keys()) {
       const r = runs.find((x) => x.id === id);
-      if (!r || r.data.status === "cancelled" || r.data.lease?.owner !== this.owner || toMs(r.data.lease.until) <= this.now()) this.cancel(id);
+      if (!r || !onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly) || r.data.status === "cancelled" || r.data.lease?.owner !== this.owner || toMs(r.data.lease.until) <= this.now()) this.cancel(id);
     }
     // Läufe, deren Prozess weg ist (App geschlossen/neu geladen): nicht blind wiederholen (Werkzeuge sind nicht
     // idempotent), sondern als unterbrochen melden.
@@ -190,7 +195,7 @@ export class AgentRunner {
       if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id)) continue;
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
-      if (r.data.external === true || r.data.kind === "main") continue;
+      if (r.data.external === true || r.data.kind === "main" || !onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) continue;
       if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) <= this.now()) {
@@ -214,6 +219,7 @@ export class AgentRunner {
     const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
     const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
     const queued = startableRuns(runs).filter((r) => {
+      if (!onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) return false;
       if (this.o.canStart && !this.o.canStart(r)) return false;
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
       if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) return false;
@@ -246,7 +252,7 @@ export class AgentRunner {
     const now = this.now();
     let fired = 0;
     for (const s of await this.o.backend.schedules()) {
-      if (!s.data.enabled || s.data.nextAt === undefined) continue;
+      if (!s.data.enabled || s.data.nextAt === undefined || !onAgentDevice(s.data, this.o.deviceID, this.o.pinnedOnly)) continue;
       if (this.o.backend.fireDueSchedule) {
         if (await this.o.backend.fireDueSchedule(s.id, now)) fired += 1;
         continue;
@@ -288,7 +294,7 @@ export class AgentRunner {
     let claimed: { id: string; call: string } | undefined;
     const execute = async () => {
       const run = (await b.runs()).find((r) => r.id === runID);
-      if (!run) return;
+      if (!run || !onAgentDevice(run.data, this.o.deviceID, this.o.pinnedOnly)) return;
       const main = await b.main();
       const projects = await b.projects();
       const project = run.data.projectID ? projects.find((p) => p.id === run.data.projectID) : undefined;
@@ -416,13 +422,17 @@ export class AgentRunner {
       // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
       // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
       let savedAt = 0;
+      const request = { prompt, system: instructions, ...(history ? { history } : {}) };
+      const capture = this.o.replays?.capture(runID, meter.engine, request);
+      const active = capture?.engine ?? meter.engine;
       const turn: ChatEngine = pause ? {
         label: engine.label,
-        run: (request, signal) => meter.engine.run(request, AbortSignal.any([signal, pause.signal])),
-      } : meter.engine;
-      for await (const raw of runTurn(turn, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        run: (request, signal) => active.run(request, AbortSignal.any([signal, pause.signal])),
+      } : active;
+      for await (const raw of runTurn(turn, request, abort.signal)) {
         if (expired) return;
         if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
+        capture?.push(raw);
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
         if (e.type === "toolResult" && claimed?.call === e.id) {
@@ -448,6 +458,7 @@ export class AgentRunner {
         }
         return;
       }
+      if (!deferred && !abort.signal.aborted) capture?.finish();
       if (deferred && !uncertain && !meter.state.refusal && !abort.signal.aborted) {
         // Erst nach dem letzten Ereignis speichern. Keine wartende Engine, kein belegter Slot und keine
         // Schlussmeldung, die die offene Frage beim nächsten Takt oder nach einem Neustart überschreibt.
@@ -514,6 +525,7 @@ export const runIsActive = (r: RunData) => !isRunFinished(r.status);
 export function scheduledRun(s: Rec<ScheduleData>, main: AgentData, runs: readonly Rec<RunData>[], nowMs: number): NewRun {
   const stop = (s.data.budgetEUR ?? main.perTaskEUR) === 0 ? "routine budget is zero" : scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
   return {
+    ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}),
     kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined), trigger: { kind: "schedule" },
     ...(s.data.projectID ? { projectID: s.data.projectID } : {}), ...(s.data.taskID ? { taskID: s.data.taskID } : {}),
     ...(stop ? { result: `Skipped: ${stop}` } : {}),

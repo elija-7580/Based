@@ -18,6 +18,7 @@ import { createProjectText, getProjectText, getRunText, inboxText, listProjectsT
 
 /** Was `parseSchedule` liest (lokale Zeit des Geräts bzw. Servers). */
 const timing = {
+  device_id: str("Optional execution device ID from list_team. Runs wait for that device."),
   timeZone: str("IANA time zone, for example Europe/Berlin. Specify the user's zone for clock times."),
   budget_eur: { type: "number", minimum: 0, description: "Maximum euros per run. Defaults to the task budget." },
 };
@@ -176,7 +177,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
           const next = !s.data.enabled ? "" : nextMs !== undefined ? " · next " + new Date(nextMs).toISOString().slice(0, 16).replace("T", " ") + " UTC"
             : trigger ? " · next matching " + trigger.event + (trigger.databaseID ? " in " + trigger.databaseID : "") : "";
           const result = last ? " · last " + last.status + " (get_run " + last.id + ") " + (last.result ?? "").slice(0, 140) : " · no result yet";
-          return `- ${trigger?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${next}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run${result} · missed ${missed}`;
+          return `- ${trigger?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${next}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run${result} · missed ${missed}${s.data.deviceID ? " · device " + s.data.deviceID : ""}`;
         }).join("\n");
       },
     },
@@ -216,6 +217,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         let s: ReturnType<AgentStore["createSchedule"]>;
         try {
           s = agents.createSchedule(name, when, prompt, {
+            ...(a.device_id !== undefined ? { deviceID: needStr(a, "device_id") } : {}),
             ...(event ? { trigger: { ...event, kind: "event", ...(event.event === "calendar.event" ? { serverCalendar: true } : {}) } as RoutineTrigger } : {}),
             ...(typeof a.timeZone === "string" ? { timeZone: a.timeZone } : {}), ...(typeof a.budget_eur === "number" ? { budgetEUR: a.budget_eur } : {}), ...(projectID ? { projectID } : {}), ...(typeof a.enabled === "boolean" ? { enabled: a.enabled } : {}) });
         } catch (e) { throw new ToolError(`${e instanceof Error ? e.message : String(e)} Use ${SCHEDULE_FORMS}.`); }
@@ -229,7 +231,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "update_schedule",
         description: "Change a schedule: turn it on or off, change when it runs or what it does, or delete it. New schedules: create_schedule.",
-        inputSchema: obj({ ...timing, id: str("Schedule id"), enabled: { type: "boolean" }, when: str(SCHEDULE_FORMS), prompt: S, delete: { type: "boolean" } }, ["id"]),
+        inputSchema: obj({ ...timing, clear_device: { type: "boolean", description: "Allow future runs to execute on any eligible runner." }, id: str("Schedule id"), enabled: { type: "boolean" }, when: str(SCHEDULE_FORMS), prompt: S, delete: { type: "boolean" } }, ["id"]),
       },
       run: (a) => {
         const agents = new AgentStore(store);
@@ -238,7 +240,10 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         if (!schedule) throw new ToolError(`No schedule ${id} (list_schedules shows them).`);
         if (triggerOf(schedule.data) && (a.when !== undefined || a.timeZone !== undefined)) throw new ToolError("Event routines have no clock time or time zone.");
         if (a.delete === true) { agents.deleteSchedule(id); return "Deleted the schedule."; }
-        const patch: { enabled?: boolean; when?: string; prompt?: string; timeZone?: string; budgetEUR?: number } = {};
+        const patch: Parameters<AgentStore["updateSchedule"]>[1] = {};
+        if (a.clear_device === true && a.device_id !== undefined) throw new ToolError("Choose device_id or clear_device, not both.");
+        if (a.clear_device === true) patch.deviceID = null;
+        else if (a.device_id !== undefined) patch.deviceID = needStr(a, "device_id");
         if (typeof a.timeZone === "string") patch.timeZone = a.timeZone;
         if (typeof a.budget_eur === "number") patch.budgetEUR = a.budget_eur;
         if (typeof a.enabled === "boolean") patch.enabled = a.enabled;

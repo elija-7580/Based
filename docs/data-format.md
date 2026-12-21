@@ -227,3 +227,13 @@ Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordne
 ### Feldabgleich in der Library · 21.12.2026
 
 Optionales Zusatzfeld `relation.rowMatch` an einer einseitigen Relation. `{v: 1, sourceID, targetID, mode: "exact" | "domain"}` verbindet zwei stabile Eigenschaftskennungen. Die Zieldatenbank bleibt `relation.databaseID`. Treffer und Index werden beim Lesen berechnet. Es gibt keinen neuen Zellwert, keinen zusätzlichen Dateityp und keine Änderung bestehender Zeilen. Eine gespeicherte manuelle Verknüpfung hat Vorrang. Clients ohne die Funktion zeigen nur die manuellen Verknüpfungen. Bei fehlenden Feldern oder unbekannter Regelversion entfällt der berechnete Treffer.
+
+### Agentengeräte und Peer-Sync · 21.12.2026
+
+Ein konfigurierter Server mit Modell meldet seine frei gewählte Gerätekennung und die letzte Meldung in einem optionalen Record `agentDevice` unter `w`, Feld `props.device` mit `v: 1`, `deviceID` und `seenAt` in Unix-Millisekunden. Das ist eine Anzeige für den Besitzer. Anmeldedaten und Berechtigungen gehören nicht in diesen Record.
+
+Bei expliziter Gerätewahl liegen die Daten von `agentRun` in `props.deviceRun` und von `agentSchedule` in `props.deviceSchedule`. Beide tragen die Gerätekennung als `deviceID`. Ältere Runner sehen deshalb keinen gewöhnlichen Auftrag, den sie ohne Bindung starten könnten. Ohne Gerätewahl bleiben die bisherigen Felder `props.run` und `props.schedule` unverändert. Ein Wechsel ändert nur die bearbeitete Routine. Angelegte Läufe behalten ihre Gerätekennung. Zuweisungen aus dem Dialog schreiben den Zuständigen bei Gerätebindung nur an den Lauf, damit ein älterer Runner den Auftrag nicht nochmals aus dem Personenfeld erzeugt.
+
+Der verschlüsselte Peer-Sync speichert seine lokalen Fortschrittsmarken in bestehenden Metaeinträgen mit dem Präfix `peer.v1.`. Keine Änderung am Dateiformat oder an vorhandenen Workspace-Daten.
+
+Die optionale Python-Bibliothek liegt lokal unter `<db>.python/programs.sqlite` oder im gewählten privaten Verzeichnis. Sie enthält Namen, Quelltext und Revisionskennung. Die verschlüsselten Replay-Dateien und ihr Schlüssel liegen außerhalb der Workspace-Datei. Die normalen Aufträge und Chatverläufe können weiterhin Werkzeugargumente und Antworten enthalten. Siehe [Agentenausführung](architecture/device-runtime.md).

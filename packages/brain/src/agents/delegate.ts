@@ -16,11 +16,12 @@ import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
 import { statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
-import { getRecord, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
+import { getRecord, isAgentDeviceID, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { linkProjectOption, trackerLinks } from "../domain/projects.js";
 
 export interface DelegateInput {
+  deviceID?: string;
   to: Assignee;
   /** Neue Aufgabe: erste Zeile = Titel, der Rest steht in der Aufgabe. Bestehende Aufgabe: zusätzliche Anweisung (optional). */
   text: string;
@@ -49,6 +50,7 @@ export function splitTaskText(text: string): { title: string; body: string } {
 
 export function delegateTask(store: WorkspaceStore, agents: AgentStore, input: DelegateInput): DelegateResult {
   const { source } = input;
+  if (input.deviceID !== undefined && !isAgentDeviceID(input.deviceID)) return { status: "rejected", reason: "invalid-device", message: "Choose a valid agent device ID." };
   const invalid: DelegateResult = { status: "rejected", reason: "invalid-source", message: "Choose an existing page or person." };
   if (source && ((source.type !== "page" && source.type !== "person") || !source.id
     || objectRefOf(store, source.id)?.type !== source.type || isTrashed(store, source.id)
@@ -103,10 +105,13 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   if (!row || !db) return { status: "rejected", reason: "not-a-task", message: "This task no longer exists." };
   if (project) setProjectOption(store, db, rowID, project);
   const value = "agentID" in input.to ? agentPerson(input.to.agentID) : squadPerson(input.to.squadID);
-  addAssignee(store, db, rowID, value);
+  // A literal person field would let a legacy server recreate this assignment without
+  // its pin when row and run arrive in separate sync batches. Use the explicit run.
+  if (input.deviceID === undefined) addAssignee(store, db, rowID, value);
   const extra = input.rowID && note ? note : "";
   const r = assignTask(store, agents, {
     type: "assignTask", rowID, assignee: value, source: { kind: "field" },
+    ...(input.deviceID !== undefined ? { deviceID: input.deviceID } : {}),
     ...(!input.rowID ? { orderSource: { blocks: [rowID, ...store.children("b:" + rowID)] } }
       : extra ? { orderSource: { suffix: extra.length } } : {}),
     brief: (t) => {

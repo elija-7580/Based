@@ -7,13 +7,17 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
+import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
 
 export interface SchedulerOptions {
+  deviceID?: string | undefined;
+  pinnedOnly?: boolean | undefined;
+  replays?: AgentRunnerOptions["replays"];
   /** Abstand der Prüfungen (Standard 30 s). */
   intervalMs?: number;
   runTimeoutMs?: number;
@@ -29,7 +33,7 @@ export interface SchedulerOptions {
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
 function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["approvalGate"]> {
-  const scope = (r: Rec<RunData>, q: RunApproval) => [r.id, r.data.agentID, r.data.projectID, r.data.chatID, q.callID, q.arguments];
+  const scope = (r: Rec<RunData>, q: RunApproval) => [r.id, r.data.agentID, r.data.projectID, r.data.chatID, q.callID, q.arguments, ...(r.data.deviceID ? [r.data.deviceID] : [])];
   return {
     register(run, question) {
       const id = "run:" + randomUUID();
@@ -77,19 +81,20 @@ export class Scheduler {
 
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
     this.now = opts.now ?? Date.now;
-    this.agents = new AgentStore(store, this.now);
-    this.projects = opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
+    this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
+    this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
       server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
     }) : undefined;
     this.runner = opts.engine
       ? new AgentRunner({
-        backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: this.owner, now: this.now,
+        replays: opts.replays ?? configuredReplays(opts.log),
+        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
         approvals: "defer", ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
-    this.routines = new RoutineWatcher(store, () => this.agents.schedules(), {
+    this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {
       now: this.now, receiveRemote: !!opts.engine, ...(opts.journal ? { journal: opts.journal } : {}),
     });
   }
@@ -99,11 +104,15 @@ export class Scheduler {
     return this.runner !== undefined;
   }
 
+  private ownedSchedules() {
+    return this.agents.schedules().filter(({ data }) => onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
+  }
+
   private watchCalendars(initial = false) {
     const journal = this.opts.journal;
     if (!journal || this.store.isReadOnly || !this.executes) return;
     const active = new Set<string>();
-    for (const s of this.agents.schedules()) {
+    for (const s of this.ownedSchedules()) {
       if (!s.data.enabled || !triggerOf(s.data)?.serverCalendar) continue;
       active.add(s.id);
       if (initial ? journal.calendarThrough(s.id) === undefined : !this.activeCalendars.has(s.id)) {
@@ -115,7 +124,8 @@ export class Scheduler {
 
   start() {
     if (this.timer) return;
-    if (!this.store.isReadOnly) this.agents.reconcileDelegations();
+    if (!this.opts.pinnedOnly && !this.store.isReadOnly) this.agents.reconcileDelegations();
+    if (this.executes) this.agents.announceDevice();
     this.routines.prime();
     this.watchCalendars(true);
     const tasks = this.tasks;
@@ -240,7 +250,7 @@ export class Scheduler {
   }
 
   mailRules(event: RoutineMailEvent) {
-    return mailFires(this.agents.schedules(), event);
+    return mailFires(this.ownedSchedules(), event);
   }
 
   deliverMail(fire: RoutineFire, attempts = 0) {
@@ -269,7 +279,7 @@ export class Scheduler {
   /** Only explicitly enabled server triggers read the workspace calendar. No external calendar polling. */
   private calendar(now: number): number {
     if (!this.executes) return 0;
-    const enabled = this.agents.schedules().filter(({ data }) => {
+    const enabled = this.ownedSchedules().filter(({ data }) => {
       const trigger = triggerOf(data);
       return data.enabled && trigger?.event === "calendar.event" && trigger.serverCalendar === true;
     });
@@ -311,10 +321,11 @@ export class Scheduler {
   /** Fällige Zeitpläne übernehmen und Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
   tick(): number {
     if (this.store.isReadOnly) return 0;
-    this.agents.reconcileDelegations();
+    if (!this.opts.pinnedOnly) this.agents.reconcileDelegations();
+    if (this.executes) this.agents.announceDevice();
     const now = this.now();
     let fired = 0;
-    for (const s of this.agents.schedules()) {
+    for (const s of this.ownedSchedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined) continue;
       try {
         // Der gleiche Termin erhält auf Server und App dieselbe ID, selbst vor dem nächsten Abgleich.

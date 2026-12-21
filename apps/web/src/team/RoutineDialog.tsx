@@ -6,6 +6,7 @@
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
 import { guarded } from "../shell/ViewBoundary.js";
+import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -41,6 +42,7 @@ export interface RoutineDialogProps {
 export const RoutineDialog = guarded("RoutineDialog", RoutineDialogContent);
 function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }: RoutineDialogProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
+  const [deviceID, setDeviceID] = useState(cur?.data.deviceID ?? "");
   const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
   const [error, setError] = useState<{ field: string; message: string }>();
   const [busy, setBusy] = useState(false);
@@ -132,8 +134,8 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
     }
     setBusy(true);
     const done = cur
-      ? client.agents({ op: "updateSchedule", id: cur.id, patch: routinePatch(form, cur, withAgent) })
-      : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent) });
+      ? client.agents({ op: "updateSchedule", id: cur.id, patch: { ...routinePatch(form, cur, withAgent), ...(deviceID !== (cur.data.deviceID ?? "") ? { deviceID: deviceID || null } : {}) } })
+      : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent), ...(deviceID ? { deviceID } : {}) });
     done.then(onClose, (e: unknown) => { setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
   };
 
@@ -231,6 +233,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
                 <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
               </div>
             ) : null}
+            <DevicePicker snap={snap} value={deviceID} onChange={setDeviceID} />
             {!triage ? <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p> : null}
             <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
             <BasedTextArea label="What to do" value={instructions} onChange={(v) => set({ prompt: triage ? triagePrompt(v, calendar, local) : v })} rows={5} required {...err("prompt")} />
