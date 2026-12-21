@@ -1,0 +1,120 @@
+packages/design-tokens test: [2m      Tests [22m [1m[32m23 passed[39m[22m[90m (23)[39m
+packages/ui test: [2m      Tests [22m [1m[32m51 passed[39m[22m[90m (51)[39m
+packages/core test:   archive    10/10 grün
+packages/core test:   clipboard  13/13 grün
+packages/core test:   conversion 117/117 grün
+packages/core test:   dbops      24/24 grün
+packages/core test:   export     14/14 grün (davon 1 bewusst abweichend, test/fixtures/deviations.ts)
+packages/core test:   formulas   143/143 grün
+packages/core test:   history    14/14 grün
+packages/core test:   hlc        74/74 grün
+packages/core test:   import     22/22 grün (davon 5 bewusst abweichend, test/fixtures/deviations.ts)
+packages/core test:   merge      13/13 grün
+packages/core test:   notion-api 6/6 grün
+packages/core test:   queries    88/88 grün
+packages/core test:   records    66/66 grün
+packages/core test:   reimport   8/8 grün
+packages/core test:   search     239/239 grün
+packages/core test:   sortkeys   343/343 grün
+packages/core test:   undo-remote 7/7 grün
+packages/core test:   values     46/46 grün
+packages/core test: [2m      Tests [22m [1m[32m2319 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (2320)[39m
+packages/database-ui test: [2m      Tests [22m [1m[32m82 passed[39m[22m[90m (82)[39m
+packages/editor test: [2m      Tests [22m [1m[32m126 passed[39m[22m[90m (126)[39m
+packages/sync test: [2m      Tests [22m [1m[32m255 passed[39m[22m[2m | [22m[33m4 skipped[39m[90m (259)[39m
+packages/brain test: [22m[39magents-linediff: 12/13 grün (1 bewusst abweichend)
+packages/brain test: agents-citations: 38/40 grün (2 bewusst abweichend)
+packages/brain test: agents-context: 27/28 grün (1 bewusst abweichend)
+packages/brain test: agents-queue: 9/9 grün
+packages/brain test: agents-skills: 67/67 grün
+packages/brain test: [22m[39magents-permissions: 200/200 grün (8 bewusst abweichend)
+packages/brain test: [22m[39magents-permissions (parse): 5/5 grün (1 bewusst abweichend)
+packages/brain test: [22m[39magents-budget: 34/34 grün (9 bewusst abweichend)
+packages/brain test: [22m[39mbrain-routing: 25/25 grün
+packages/brain test: [2m      Tests [22m [1m[32m1359 passed[39m[22m[2m | [22m[33m2 skipped[39m[90m (1361)[39m
+apps/web test: The above error occurred in the <Panel> component.
+apps/web test: React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
+apps/server test: [2m      Tests [22m [1m[32m462 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (463)[39m
+apps/web test: [2m      Tests [22m [1m[32m1020 passed[39m[22m[90m (1020)[39m
+apps/cli test: [2m      Tests [22m [1m[32m26 passed[39m[22m[90m (26)[39m
+packages/design-tokens test: [2m      Tests [22m [1m[32m23 passed[39m[22m[90m (23)[39m
+packages/ui test: [2m      Tests [22m [1m[32m51 passed[39m[22m[90m (51)[39m
+packages/core test:   archive    10/10 grün
+packages/core test:   clipboard  13/13 grün
+packages/core test:   conversion 117/117 grün
+packages/core test:   dbops      24/24 grün
+packages/core test:   export     14/14 grün (davon 1 bewusst abweichend, test/fixtures/deviations.ts)
+packages/core test:   formulas   143/143 grün
+packages/core test:   history    14/14 grün
+packages/core test:   hlc        74/74 grün
+packages/core test:   import     22/22 grün (davon 5 bewusst abweichend, test/fixtures/deviations.ts)
+packages/core test:   merge      13/13 grün
+packages/core test:   notion-api 6/6 grün
+packages/core test:   queries    88/88 grün
+packages/core test:   records    66/66 grün
+packages/core test:   reimport   8/8 grün
+packages/core test:   search     239/239 grün
+packages/core test:   sortkeys   343/343 grün
+packages/core test:   undo-remote 7/7 grün
+packages/core test:   values     46/46 grün
+packages/core test: [2m      Tests [22m [1m[32m2319 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (2320)[39m
+packages/database-ui test: [2m      Tests [22m [1m[32m82 passed[39m[22m[90m (82)[39m
+packages/editor test: [2m      Tests [22m [1m[32m126 passed[39m[22m[90m (126)[39m
+packages/brain test: [22m[39magents-linediff: 12/13 grün (1 bewusst abweichend)
+packages/brain test: agents-citations: 38/40 grün (2 bewusst abweichend)
+packages/brain test: agents-context: 27/28 grün (1 bewusst abweichend)
+packages/brain test: agents-queue: 9/9 grün
+packages/brain test: agents-skills: 67/67 grün
+packages/sync test: [2m      Tests [22m [1m[32m255 passed[39m[22m[2m | [22m[33m4 skipped[39m[90m (259)[39m
+packages/brain test: [22m[39magents-permissions: 200/200 grün (8 bewusst abweichend)
+packages/brain test: [22m[39magents-permissions (parse): 5/5 grün (1 bewusst abweichend)
+packages/brain test: [22m[39magents-budget: 34/34 grün (9 bewusst abweichend)
+packages/brain test: [22m[39mbrain-routing: 25/25 grün
+packages/brain test: [2m      Tests [22m [1m[32m1359 passed[39m[22m[2m | [22m[33m2 skipped[39m[90m (1361)[39m
+apps/web test: The above error occurred in the <Panel> component.
+apps/web test: React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
+apps/server test: [2m      Tests [22m [1m[32m462 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (463)[39m
+apps/web test: [2m      Tests [22m [1m[32m1020 passed[39m[22m[90m (1020)[39m
+apps/cli test: [2m      Tests [22m [1m[32m26 passed[39m[22m[90m (26)[39m
+--- smoke
+[WebServer] "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+[WebServer]  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+[WebServer]  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+[WebServer] 
+[WebServer] "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+[WebServer] 
+[WebServer] "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+[WebServer]  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+[WebServer]  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+[WebServer] 
+[WebServer] "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js (74:0): A comment
+[WebServer] 
+[WebServer] "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+[WebServer]  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+[WebServer]  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js (400:0): A comment
+[WebServer] 
+[WebServer] "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+[WebServer] 
+[WebServer] in "../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/home/AgentDetail.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/tasks/TasksScreen.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+[WebServer] Export "BasedApproval" of module "../../packages/ui/src/astryx/approval.tsx" was reexported through module "../../packages/ui/src/astryx/index.tsx" while both modules are dependencies of each other and will end up in different chunks by current Rollup settings. This scenario is not well supported at the moment as it will produce a circular dependency between chunks and will likely lead to broken execution order.
+[WebServer] Either change the import in "src/chat/ChatMessages.tsx" to point directly to the exporting module or reconfigure "output.manualChunks" to ensure these modules end up in the same chunk.
+--- beta
