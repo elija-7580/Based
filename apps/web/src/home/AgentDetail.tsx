@@ -2,6 +2,8 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { IssueReview } from "./IssueReview.js";
+import { reviewRun } from "../team/runReview.js";
 import { RunReplies } from "./HomeMailReview.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -129,8 +131,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     openChat(chat.id);
   });
 
-  // Noch einmal geht bei jedem gescheiterten Lauf, den der Runner selbst startet (Unteragent, Routine, Plan-Schritt)
-  const retryable = (r.status === "failed" || r.status === "cancelled") && (r.kind === "subagent" || r.kind === "schedule" || !!r.planID);
+  const info = reviewRun(snap, runID);
+  const retryable = state.status.state !== "readonly" && info?.retry;
   const followUp = () => {
     const text = composeFollowUp(ask, notes);
     if (!text || asking) return;
@@ -143,7 +145,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" });
-  const retry = () => act(() => client.agents({ op: "retryRun", id: runID }));
+  const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
   const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
   const askFocus = () => root.current?.querySelector<HTMLTextAreaElement>("[data-testid=agent-follow-up] textarea")?.focus();
   keys.current = { back, ...(retryable ? { retry } : {}), ...(!finished ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
@@ -163,6 +165,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {waiting ? "Waiting for specialists" : r.status === "running" && here ? "running in this tab" : d.status}
           </span>
           <Heading level={1}>{d.title}</Heading>
+          {(info?.status === "failed" || info?.status === "cancelled") && info.blocked && <p className="t-desc" role="status" style={{ overflowWrap: "anywhere" }}>Retry blocked · {info.blocked}</p>}
+          {info && <span className="t-desc">{[info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
           {r.external && r.status !== "cancelled" && <BasedButton label="Update external run…" onClick={() => setReporting(true)} />}
           {reporting && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
@@ -216,6 +220,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           </div>
 
           <aside className="detail-col" aria-label="About this run">
+            {d.task?.data.githubIssue && <IssueReview task={d.task} writable={state.status.state !== "readonly"} />}
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>

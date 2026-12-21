@@ -126,6 +126,10 @@ describe("Agents → Runs: Board", () => {
   it("Retry nur für gescheiterte Läufe, die der Runner startet; Stop für offene", () => {
     expect(canRetry({ status: "failed", kind: "subagent" })).toBe(true);
     expect(canRetry({ status: "cancelled", kind: "schedule" })).toBe(true);
+    const unsafe = run("unsafe", { status: "failed", writeAttempt: "send_mail" });
+    const safe = run("again", { status: "failed", retryCount: 2 });
+    const batch = bulkOf(boardColumns(snap({ runs: [unsafe, safe] }), NOW).flatMap(c => c.cards));
+    expect(batch.retry.map(c => [c.runID, c.attempt])).toEqual([["again", 2]]);
     expect(canRetry({ status: "cancelled", kind: "main" })).toBe(false);
     expect(canRetry({ status: "done", kind: "subagent" })).toBe(false);
     expect(canStop({ status: "needsYou" })).toBe(true);

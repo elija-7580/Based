@@ -41,8 +41,13 @@ Choose **Google → Gmail in Based Mail → Include Google Contacts** for one se
 scope shares the encrypted mailbox grant. Enable two-way sync in **Google → Enable contact sync** after reviewing
 the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
 
-The on-device Workspace tools above use a separate OAuth client. The server keeps the full mailbox grant in its
-own vault, away from chat tools and workspace records. See [Gmail setup](mail-google.md).
+With AI enabled and an updated server, **Include Workspace chat tools** adds Docs, Sheets, Slides, Gmail,
+Calendar or Tasks to that same consent. Each tool starts in chat only. Google tokens stay on the server.
+A local binding for each service is kept in the device vault. The server accepts tool requests only for the
+selected catalogue entries. Signing in again replaces those bindings. Pause Gmail to suspend the linked tools.
+
+Direct device sign-in is still available and remains necessary for Drive with its folder controls.
+Existing direct connections keep their own grants. See [Gmail setup](mail-google.md).
 
 ## Writing
 

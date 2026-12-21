@@ -242,7 +242,9 @@ test("Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, S
   // auf eine andere Seite laden: neue IDs, gleicher Inhalt, Schreibmarke im zweiten Block
   const other = (await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Target" })));
   await page.goto(`/#page-${other}`);
-  await expect(editor(page)).toBeVisible();
+  // The old editor can remain visible while the new page registers its replay hooks.
+  await expect.poll(() => page.evaluate(root =>
+    (globalThis as unknown as { __basedReport: H }).__basedReport.docJSON(root) !== undefined, other)).toBe(true);
   expect(await page.evaluate(([r, d, s, rr]) => (globalThis as unknown as { __basedReport: H }).__basedReport.load(r as string, d, s, rr as string), [other, b.state.doc, { type: "text", anchor: 1, head: 1, block: b.state.doc.blocks[1]!.id }, id] as const)).toBe(true);
   await expect(editor(page).locator("[data-editable-id]")).toHaveText(["One", "Two"]);
   await expect(editor(page).locator("[data-editable-id]").nth(1)).toBeFocused();

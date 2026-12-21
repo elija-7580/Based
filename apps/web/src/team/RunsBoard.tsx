@@ -90,13 +90,13 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   useEffect(() => { if (hasCards) { const s = boardStart(sizes); if (s) focusCard(s); } }, [hasCards]);
 
   const act = (f: () => Promise<unknown>) => { setError(undefined); f().catch((e: unknown) => setError(message(e))); };
-  const retry = (c: BoardCard) => act(() => client.agents({ op: "retryRun", id: c.runID }));
+  const retry = (c: BoardCard) => act(() => client.agents({ op: "retryRun", id: c.runID, attempt: c.attempt ?? 0 }));
   const stop = (c: BoardCard) => act(async () => {
     tasksRuntime(client).agents.cancel(c.runID);
     await client.agents({ op: "updateRun", id: c.runID, patch: { status: "cancelled", lease: null } });
   });
   // Öffnen liest die Benachrichtigungen zum Lauf (Vorbild Orca: angesehen = gelesen)
-  const retryAll = (list: readonly BoardCard[]) => act(async () => { for (const c of list) await client.agents({ op: "retryRun", id: c.runID }); setPicked(new Set()); });
+  const retryAll = (list: readonly BoardCard[]) => act(async () => { for (const c of list) await client.agents({ op: "retryRun", id: c.runID, attempt: c.attempt ?? 0 }); setPicked(new Set()); });
   const stopAll = (list: readonly BoardCard[]) => act(async () => {
     for (const c of list) { tasksRuntime(client).agents.cancel(c.runID); await client.agents({ op: "updateRun", id: c.runID, patch: { status: "cancelled", lease: null } }); }
     setPicked(new Set());

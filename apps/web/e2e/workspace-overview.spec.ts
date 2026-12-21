@@ -119,6 +119,7 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
   const rows = page.getByTestId("team-memory-row");
   await expect(rows).toHaveCount(2);
   const settings = page.getByRole("group", { name: "Local memory matching" });
+  await expect(settings).toContainText("Selected facts go to the chosen AI model");
   const download = settings.getByRole("button", { name: /Download model/ });
   await expect(settings).toContainText("Off.");
   await expect(download).toBeHidden();

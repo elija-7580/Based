@@ -4,7 +4,7 @@
 # Run from a frozen checkout with installed pnpm dependencies. No network or owner accounts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-case "${1:-}" in ""|--pilot) ;; *) exit 2 ;; esac
+case "${1:-}" in ""|--pilot|--simulate) ;; *) exit 2 ;; esac
 revision=${BASED_SOAK_REVISION:-$(git rev-parse HEAD)}
 exec docker run -d --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --name "based-day${1:-}-${revision:0:8}" --tmpfs /tmp:rw,exec,size=512m \

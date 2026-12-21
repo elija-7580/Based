@@ -335,11 +335,17 @@ export class StoreHost {
           );
           break;
         case "chat": reply(await this.chat.handle(msg.action)); break;
-        case "agents": reply(await this.agents.handle(msg.action)); break;
+        case "agents":
+          if (msg.action.op === "contextPack" && this.memoryEmbeddingsAllowed) {
+            // Do not block edits or Revoke behind inference.
+            void this.agents.agents.rankedContextPack(msg.action.id, (q, ids) => this.brain.rankFacts(q, ids))
+              .then(reply, () => reply(""));
+          } else reply(await this.agents.handle(msg.action));
+          break;
         case "drive": reply(this.drive.handle(msg.action)); break;
         case "brain": {
           const result = this.brain.handle(msg.action);
-          if (msg.action.op === "tool" && msg.action.name === "recall_memories") {
+          if (msg.action.op === "personal" || (msg.action.op === "tool" && msg.action.name === "recall_memories")) {
             // Leave the queue free for edits and Revoke during local inference.
             void Promise.resolve(result).then(reply, (e: unknown) => this.opts.post({
               type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e),

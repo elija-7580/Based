@@ -236,13 +236,34 @@ export class VectorIndex {
   /**
    * Die ähnlichsten Abschnitte. Zwei Stufen: Hamming-Abstand der Vorzeichen-Bits über alles, dann die besten
    * `preselect` mit int8 nachgerechnet (Kosinus). `filter` schließt Seiten aus.
+   * Mit `pageIDs` nur die Abschnitte der erlaubten Seiten direkt bewerten, ohne globale Vorauswahl.
    */
-  search(query: Float32Array, k = 10, opts: { preselect?: number; filter?: (pageID: string) => boolean } = {}): VectorHit[] {
+  search(query: Float32Array, k = 10, opts: { preselect?: number; pageIDs?: ReadonlySet<string>; filter?: (pageID: string) => boolean } = {}): VectorHit[] {
     if (query.length !== this.dim || this.size === 0 || k <= 0) return [];
     const { dim, words } = this;
     let qn = 0;
     for (let i = 0; i < dim; i++) qn += query[i]! * query[i]!;
     qn = Math.sqrt(qn) || 1;
+    const out: VectorHit[] = [];
+    const add = (s: number, pageID: string) => {
+      let dot = 0;
+      const base = s * dim;
+      for (let i = 0; i < dim; i++) dot += query[i]! * this.q8[base + i]!;
+      out.push({ pageID, chunk: this.ordinal[s]!, score: (dot * this.scale[s]!) / qn });
+    };
+    const ranked = () => {
+      out.sort((a, b) => b.score - a.score || (a.pageID < b.pageID ? -1 : a.pageID > b.pageID ? 1 : a.chunk - b.chunk));
+      return out.slice(0, k);
+    };
+    if (opts.pageIDs) {
+      for (const pageID of opts.pageIDs) {
+        const p = this.pageIndex.get(pageID);
+        const slots = p === undefined ? undefined : this.slotsOf.get(p);
+        if (!slots || (opts.filter && !opts.filter(pageID))) continue;
+        for (const slot of slots) add(slot, pageID);
+      }
+      return ranked();
+    }
     const c = this.center;
     // Ohne Mittelwert (kleiner Index) oder wenn ohnehin fast alles gewählt würde: alles nachrechnen.
     const pre = c ? Math.max(k, Math.min(this.size, opts.preselect ?? Math.max(1000, k * 50))) : this.size;
@@ -272,18 +293,13 @@ export class VectorIndex {
     } else {
       for (let s = 0; s < this.used; s++) dist[s] = this.owner[s]! < 0 ? 0xffff : 0;
     }
-    const out: VectorHit[] = [];
     for (let s = 0; s < this.used; s++) {
       if (dist[s]! > threshold) continue;
       const pageID = this.pageIDs[this.owner[s]!]!;
       if (opts.filter && !opts.filter(pageID)) continue;
-      let dot = 0;
-      const base = s * dim;
-      for (let i = 0; i < dim; i++) dot += query[i]! * this.q8[base + i]!;
-      out.push({ pageID, chunk: this.ordinal[s]!, score: (dot * this.scale[s]!) / qn });
+      add(s, pageID);
     }
-    out.sort((a, b) => b.score - a.score || (a.pageID < b.pageID ? -1 : a.pageID > b.pageID ? 1 : a.chunk - b.chunk));
-    return out.slice(0, k);
+    return ranked();
   }
 
   /** Als eine Datei: Kopf, Seitenliste (JSON), dann die Felder dicht gepackt (freie Plätze entfallen). */

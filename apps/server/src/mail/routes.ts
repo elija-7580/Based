@@ -10,6 +10,7 @@ import { json, type RouteResult, type Router } from "../router.js";
 import type { ContactsSync } from "../contacts-sync.js";
 import type { MailService } from "./service.js";
 import { MAIL_ARCHIVE_COUNT } from "@based/brain/mail";
+import { workspaceRequest, workspaceSelection } from "./workspace.js";
 import { exportMailbox } from "./archive.js";
 
 /** Senden und Entwürfe: Text bis einige MiB. */
@@ -102,7 +103,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     if (!input.ok) return input.reply;
     try {
       const { accountID } = input.value;
-      return json({ configured: mail.gmailConfigured(accountID), ...(contacts ? {
+      return json({ configured: mail.gmailConfigured(accountID), workspaceServices: mail.workspaceServices(accountID), ...(contacts ? {
         contactsAvailable: true, includeContacts: !!accountID && mail.gmailContacts().some(a => a.mailbox === accountID),
       } : {}) });
     } catch (e) { return failed(e); }
@@ -110,7 +111,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/gmail/start", async ({ body }) => {
     const input = read(z.object({
       clientID: text(300).min(1).optional(), clientSecret: text(1024).min(1).optional(),
-      includeContacts: z.boolean().optional(), redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
+      workspace: workspaceSelection.optional(), includeContacts: z.boolean().optional(), redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
     }).strict(), body);
     if (!input.ok) return input.reply;
     if (input.value.includeContacts && !contacts) return bad("Contact sync is unavailable on this server.");
@@ -123,6 +124,11 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       return json({ account: await mail.finishGmail(input.value.state, input.value.code,
         email => contacts?.hasGoogleSource(email) === true) });
     } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/gmail/workspace", async ({ body, signal }) => {
+    const input = read(workspaceRequest, body);
+    if (!input.ok) return input.reply;
+    try { return json(await mail.workspaceTool(input.value, signal)); } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/labels", async ({ body }) => {
     const input = read(z.object({

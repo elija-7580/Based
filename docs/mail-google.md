@@ -1,6 +1,6 @@
 # Gmail in Based
 
-Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwendet Google Contacts dieselbe Anmeldung. Für Workspace-Werkzeuge im Chat wie Kalender und Drive gibt es eine zweite Anmeldung auf dem Gerät. Ein vorhandenes Gmail-Konto mit App-Passwort lässt sich im Kontoeditor umstellen. Dabei bleiben Kennung, Signaturen und der bisherige Abgleich erhalten.
+Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwendet Google Contacts dieselbe Anmeldung. Sechs Chatwerkzeuge können dieselbe Serveranmeldung verwenden. Drive nutzt weiterhin eine eigene Anmeldung auf dem Gerät. Ein vorhandenes Gmail-Konto mit App-Passwort lässt sich im Kontoeditor umstellen. Dabei bleiben Kennung, Signaturen und der bisherige Abgleich erhalten.
 
 ## Postfach verbinden
 
@@ -12,6 +12,26 @@ Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwende
 **Google → Enable contact sync** startet den Abgleich mit People erst nach deiner Bestätigung. Dabei können Kontakte aus anderen Konten zu Google gelangen. Löschungen müssen gesondert freigegeben werden. **Pause contact sync** pausiert den Abgleich unabhängig vom Postfach. Wer nur Kontakte braucht, wählt **Google → Contacts only**. Ist dasselbe Adressbuch bereits separat verbunden, beim Einrichten des Postfachs den Haken für Kontakte weglassen.
 
 Für ein bereits verbundenes Postfach den Kontoeditor öffnen. Dort führt **Sign in to Gmail again** erneut durch die Anmeldung. Google muss die hinterlegte Adresse als Adresse des ausgewählten Kontos bestätigen. Ein Alias kann bei dieser Prüfung abweichen. Die erneute Anmeldung mit gesetztem Haken behält die Zuordnung zu People und den bisherigen Abgleichstatus. Ohne Haken endet der Kontaktzugriff über das Postfach. Eine spätere neue Verbindung startet wieder pausiert.
+
+## Chatwerkzeuge mit derselben Anmeldung
+
+Mit eingeschalteter KI und aktualisiertem Server beim Anmelden **Include Workspace chat tools** auswählen.
+Jedes Werkzeug einzeln bestätigen. Docs, Sheets, Slides, Gmail, Calendar und Tasks stehen zur Auswahl.
+Die Freigabe für Kontakte ist davon unabhängig. Für Drive mit seinen Ordnerrechten die direkte Anmeldung
+unter **Google Workspace** verwenden. Bestehende direkte Zugänge bleiben unverändert.
+
+In Google Cloud die jeweiligen APIs aktivieren und den Web-Client für KI-Agenten konfigurieren.
+[Google beschreibt die Voraussetzungen und OAuth-Berechtigungen](https://developers.google.com/workspace/guides/configure-mcp-servers).
+Wenn Google einen gewählten Zugriff nicht bestätigt, übernimmt Based die neue Anmeldung nicht.
+Falls einzelne Werkzeuge nach der Anmeldung fehlen, zeigt Based die Zahl der verbundenen Werkzeuge an.
+In Connections die Verbindung testen und die API-Freigaben prüfen.
+
+Anfragen laufen über den eigenen Based-Server. Das Gerät speichert pro Werkzeug eine Kennung für diesen
+Server in seiner geschützten Ablage. Der Server prüft Konto, Werkzeug und Kennung und verwendet nur die
+vorgegebene Google-Adresse. Die Google-Zugangsdaten bleiben im Maildienst. Neue Werkzeuge sind nur im Chat
+aktiv. Agenten erhalten Zugriff über **Let agents use it**. Eine erneute Anmeldung ersetzt die Verknüpfungen
+dieses Postfachs auch für andere Geräte. Pausieren sperrt die verknüpften Werkzeuge vorübergehend.
+Zur dauerhaften Abwahl das Konto erneut anmelden und die Auswahl entfernen.
 
 ## Google-Client für einen eigenen Server
 

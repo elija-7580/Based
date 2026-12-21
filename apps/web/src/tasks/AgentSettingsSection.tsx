@@ -1,6 +1,7 @@
 // BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents & AI“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
 // Projekte und Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
+import { MainWriteTargets } from "../team/WriteTargets.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
@@ -74,6 +75,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
       </Group>
 
       <Group>
+        {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
         <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs of the main agent and its sub-agents."}>
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>

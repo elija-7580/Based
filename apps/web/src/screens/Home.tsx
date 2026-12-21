@@ -7,7 +7,8 @@
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
-import { retryableRun, MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
+import { reviewRun } from "../team/runReview.js";
+import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
 import { isGuest } from "../shell/guest.js";
@@ -276,9 +277,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const taskHandlers = (taskID: string): TaskCardHandlers => {
     const t = snap?.tasks.find((x) => x.id === taskID);
     const card = t && snap ? taskCard(t, snap.runs, projectName) : undefined;
+    const prior = reviewRun(snap, t?.data.runID);
     return {
       onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
+      retryBlocked: prior?.blocked,
       onRetry: () => act(() => rt.runner.retry(taskID)), onClose: () => dismissedCards.add(taskID),
       onOpenPage, onSaveAsPage: () => card && saveAsPage(card), onContinueInChat: () => card && continueInChat(card),
       onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: onNavigate, modelReady: ui.ready,
@@ -386,12 +389,14 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   }, [client, unseenIDs?.join(",")]);
 
   const [retrying, setRetrying] = useState<string>();
-  const retryID = !phone && state.status.state !== "readonly" && retryableRun(snap, selected?.runID) ? selected?.runID : undefined;
+  const runReview = reviewRun(snap, selected?.runID);
+  const retryID = !phone && state.status.state !== "readonly" && runReview?.retry ? runReview.id : undefined;
+  const sourceTask = selectedTask ?? snap?.tasks.find(t => t.id === selected?.taskID || (!!selected?.runID && t.data.runID === selected.runID));
   const retry = retryID ? () => {
     if (retrying) return;
     setRetrying(retryID);
     act(async () => {
-      try { await client.agents({ op: "retryRun", id: retryID }); }
+      try { await client.agents({ op: "retryRun", id: retryID, attempt: runReview!.attempt }); }
       finally { setRetrying(undefined); }
     });
   } : undefined;
@@ -610,7 +615,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+          <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
             <section className="home-idle" aria-label="What Based is doing">

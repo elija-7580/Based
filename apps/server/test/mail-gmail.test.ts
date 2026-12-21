@@ -108,7 +108,7 @@ describe("Gmail OAuth", () => {
       expect(exchange.get("code")).toBe("mock-code");
       expect(createHash("sha256").update(exchange.get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
       expect((await post(base + "finish", finish)).status).toBe(400);
-      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true, contactsAvailable: true, includeContacts: false });
+      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true, contactsAvailable: true, includeContacts: false, workspaceServices: [] });
       await until(async () => (await app.mail.accounts())[0]?.state === "connected");
       expect(transport.seen).toEqual(["initial-access", "initial-access", "initial-access"]);
       await expect(app.mail.updateAccount(account.id, { smtp: { ...account.smtp, host: "elsewhere.example.org" } })).rejects.toMatchObject({ status: 409 });
@@ -270,4 +270,70 @@ it("offers user labels only, reports mixed selections and rejects unknown labels
     await expect(service.gmailLabels(ids, { label: "INBOX", add: false })).rejects.toMatchObject({ status: 400 });
     await expect(service.gmailLabels([...ids, "missing"])).rejects.toMatchObject({ status: 409 });
   } finally { await service.close(); }
+});
+
+it("links only chosen chat services to one verified mailbox, including after restart and revocation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-tools-"));
+  const transport = new GoogleTransport();
+  transport.mailbox(ME, "");
+  const docs = "https://www.googleapis.com/auth/documents";
+  const selected = { service: "google-docs", key: crypto.randomUUID() };
+  const google = provider([fullMail, contactsScope, docs].join(" "));
+  let calls = 0;
+  const googleFetch: typeof fetch = async (url, init) => {
+    if (String(url) !== "https://docsmcp.googleapis.com/mcp/v1") return google.fetch(url, init);
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).get("authorization")).toMatch(/^Bearer (initial-access|renewed-1)$/);
+    expect(String(init?.body)).not.toContain(selected.key);
+    calls++;
+    return Response.json({ jsonrpc: "2.0", id: 1, result: { tools: [] } });
+  };
+  const opts = { db: join(dir, "server.sqlite"), mail: { transport, googleFetch } };
+  let app = await startApp(opts);
+  const route = (op: string) => app.url + "/mail/v1/gmail/" + op;
+  try {
+    const start = (workspace: object[], accountID?: string) => post(route("start"), {
+      ...client, includeContacts: true, workspace, accountID, redirect: app.url + "/oauth/callback",
+    });
+    expect((await start([{ ...selected, service: "custom" }])).status).toBe(400);
+    expect((await start([selected, selected])).status).toBe(400);
+    const grant = await start([selected]);
+    expect(new URL(String(grant.body?.url)).searchParams.get("scope")?.split(" ")).toEqual(["openid", "email", fullMail, contactsScope, docs]);
+    const done = await post(route("finish"), { state: grant.body?.state, code: "code" });
+    expect(done.status).toBe(200);
+    const accountID = (await app.mail.accounts())[0]!.id;
+    const status = (await post(route("config"), { accountID })).body;
+    expect(status).toMatchObject({ workspaceServices: ["google-docs"], includeContacts: true });
+    const request = { accountID, ...selected, message: { jsonrpc: "2.0", method: "tools/list", id: 1 } };
+    const send = (input = {}) => post(route("workspace"), { ...request, ...input });
+    expect((await post(route("workspace"), request, {})).status).toBe(401);
+    expect((await send({ url: "https://example.org" })).status).toBe(400);
+    expect((await send({ service: "google-tasks" })).status).toBe(403);
+    expect((await send({ key: crypto.randomUUID() })).status).toBe(403);
+    expect(calls).toBe(0);
+    const result = await send();
+    expect(result.body).toMatchObject({ status: 200, type: "application/json" });
+    const visible = JSON.stringify([grant.body, done.body, status, result.body]);
+    expect(visible).not.toContain(selected.key);
+    expect(visible).not.toMatch(/initial-access|offline-secret|client-secret-fixture/);
+    await app.close();
+    app = await startApp(opts);
+    expect((await send()).status).toBe(200);
+    await app.mail.updateAccount(accountID, { paused: true });
+    expect((await send()).status).toBe(403);
+    await app.mail.updateAccount(accountID, { paused: false });
+    const replace = await start([], accountID);
+    expect((await post(route("finish"), { state: replace.body?.state, code: "new" })).status).toBe(200);
+    expect((await send()).status).toBe(403);
+    expect(calls).toBe(2);
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("does not save a mailbox when Google omits a requested chat permission", async () => {
+  const app = await startApp({ mail: { googleFetch: provider().fetch, transport: new GoogleTransport() } });
+  try {
+    const grant = app.mail.startGmail({ ...client, redirect, workspace: [{ service: "google-docs", key: crypto.randomUUID() }] });
+    await expect(app.mail.finishGmail(grant.state, "code")).rejects.toMatchObject({ status: 400 });
+    expect(await app.mail.accounts()).toEqual([]);
+  } finally { await app.close(); }
 });

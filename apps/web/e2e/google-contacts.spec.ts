@@ -14,7 +14,7 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
     const path = new URL(route.request().url()).pathname;
     if (path.includes("/wait")) await new Promise(resolve => setTimeout(resolve, 1000));
     await route.fulfill({ headers: { "access-control-allow-origin": "*" },
-      json: path.endsWith("/gmail/config") ? { configured: false, contactsAvailable: true, includeContacts: false }
+      json: path.endsWith("/gmail/config") ? { configured: false, contactsAvailable: true, includeContacts: false, workspaceServices: [] }
         : path.endsWith("/sync/v2/pull") ? { records: [], deletions: [], more: false, next: 0 }
         : path.includes("/wait") ? { seq: 1, events: [] } : { accounts: [] } });
   });
@@ -31,6 +31,14 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await form.getByText("Include Google Contacts", { exact: true }).click();
   await expect(include).toBeChecked();
   await expect(form.getByRole("link", { name: "People API" })).toBeVisible();
+  const tools = form.getByRole("checkbox", { name: /Include Workspace chat tools/ });
+  await expect(tools).not.toBeChecked();
+  await form.getByText("Include Workspace chat tools", { exact: true }).click();
+  const group = form.getByRole("group", { name: "Tools with Gmail" });
+  await expect(group.getByRole("checkbox")).toHaveCount(6);
+  await expect(group.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await group.getByText("Google Docs", { exact: true }).click();
+  await expect(group.getByRole("checkbox", { checked: true })).toHaveCount(1);
   const action = form.getByRole("button", { name: "Sign in with Google" });
   await expect(action).toBeDisabled();
   await expect(action).toBeInViewport();

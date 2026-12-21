@@ -139,3 +139,26 @@ test("Empty installs skip transfer and corrupt source files are refused", async 
   old.root.file(db).data[4096] = 1;
   await assert.rejects(old.move.scan());
 });
+
+test("A partial block with different bytes is left untouched on resume", async () => {
+  const dest = environment(), old = previous();
+  await dest.move.begin(await old.move.scan());
+  const partial = old.root.file(db).data.slice(0, 173);
+  partial[32] ^= 1;
+  dest.root.file(db).data = new Uint8Array(partial);
+  const resumed = environment(dest.root, dest.store);
+  await assert.rejects(transfer(previous(), resumed), /Incomplete workspace transfer/);
+  assert.equal(dest.root.file(db).data.length, partial.length);
+  assert.deepEqual(Buffer.from(dest.root.file(db).data), partial);
+  assert.equal(resumed.move.state(), "pending");
+});
+
+test("A matching partial block resumes at the first missing byte", async () => {
+  const dest = environment(), old = previous();
+  await dest.move.begin(await old.move.scan());
+  dest.root.file(db).data = old.root.file(db).data.slice(0, 173);
+  const resumed = environment(dest.root, dest.store);
+  assert.equal(await transfer(previous(), resumed), true);
+  assert.deepEqual(Buffer.from(dest.root.file(db).data), old.root.file(db).data);
+  assert.equal(resumed.move.state(), "existing");
+});

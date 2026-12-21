@@ -4,7 +4,7 @@
 import { isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, titleOf, transcriptText, type StoreChange, type WorkspaceStore } from "@based/core";
 import {
   AgentBrain, BrainTools, CHAT_TYPE, chunkTexts, deletableIDs, LEARN_PAGE_CHARS, learnedPageIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
-  STYLE_SAMPLE_CHARS,
+  E5_CALIBRATION, STYLE_SAMPLE_CHARS,
   type localModels, type Citation, type LearnCandidate, type MemoryKind, type MemoryRecord, type MemorySuggestion, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
@@ -74,13 +74,37 @@ export class BrainHost {
   readonly tools: BrainTools;
 
   /** `embedder` (BSD-231 Teil 3b): lokales Embedding-Modell, falls per Opt-in geladen (Suche nach Bedeutung). */
-  constructor(private readonly store: WorkspaceStore, embedder?: () => Promise<TextEmbedder | undefined>, allowMemoryEmbeddings?: () => boolean, openMemoryVectors?: () => Promise<localModels.LocalModelStore>) {
+  constructor(private readonly store: WorkspaceStore, private readonly embedder?: () => Promise<TextEmbedder | undefined>, private readonly allowMemoryEmbeddings?: () => boolean, openMemoryVectors?: () => Promise<localModels.LocalModelStore>) {
     this.brain = new AgentBrain(store);
     if (this.brain.exists) {
       this.brain.protect();
       this.active = true;
     }
     this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings, openMemoryVectors);
+  }
+
+  async rankFacts(query: string, eligible: ReadonlySet<string>): Promise<string[]> {
+    if (!eligible.size || !query.trim() || !this.allowMemoryEmbeddings?.()) return [];
+    const model = await this.embedder?.();
+    if (!model || !this.allowMemoryEmbeddings()) return [];
+    const hits = await this.tools.memoryVectors.search(model, query.slice(0, 2000), new Set(), 12, eligible);
+    if (!this.allowMemoryEmbeddings() || (await this.embedder?.())?.id !== model.id || !this.allowMemoryEmbeddings()) return [];
+    return hits.filter(h => h.score > E5_CALIBRATION.floor).map(h => h.pageID);
+  }
+
+  private personal(query: string) {
+    const b = this.brain;
+    if (!b.exists) return "";
+    const render = (ranked: readonly string[] = []) => b.exists
+      ? personalContext({ about: b.about(), memories: b.activeMemories(), query, ranked }) : "";
+    if (!this.allowMemoryEmbeddings?.() || !query.trim()) return render();
+    const user = this.store.userID;
+    const eligible = new Set(b.activeMemories().map(m => m.id));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([this.rankFacts(query, eligible).catch(() => []),
+      new Promise<string[]>(resolve => { timer = setTimeout(() => resolve([]), 1500); })])
+      .then(ids => user !== this.store.userID ? "" : render(this.allowMemoryEmbeddings?.() ? ids : []))
+      .finally(() => clearTimeout(timer));
   }
 
   handle(a: BrainAction): unknown {
@@ -120,7 +144,7 @@ export class BrainHost {
         return { count: all.length, review: all.filter((m) => m.status === "To review").length } satisfies LearnedStatus;
       }
       case "forgetLearned": return b.exists ? b.forgetLearned() : 0;
-      case "personal": return b.exists ? personalContext({ about: b.about(), memories: b.activeMemories(), query: a.query }) : "";
+      case "personal": return this.personal(a.query);
       case "resolveCitations": return this.resolveCitations(a.markers);
       case "related": return this.related(a.pageID, a.limit ?? 5);
       case "toolSpecs": return this.tools.specs satisfies ToolSpec[];

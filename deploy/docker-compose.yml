@@ -22,6 +22,9 @@ services:
       BASED_SHARE_HOST: 0.0.0.0
       BASED_LOG_LEVEL: info
       BASED_BUILD: ${BASED_BUILD:-unknown}
+      BASED_AGENT_MEMORY_VECTORS: ${BASED_AGENT_MEMORY_VECTORS:-0}
+      BASED_GMAIL_CLIENT_ID: ${BASED_GMAIL_CLIENT_ID:-}
+      BASED_GMAIL_CLIENT_SECRET: ${BASED_GMAIL_CLIENT_SECRET:-}
       # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
       # für Mac und iPhone brauchen keinen Eintrag.
       BASED_ALLOWED_ORIGINS: ${BASED_ALLOWED_ORIGINS:-}
