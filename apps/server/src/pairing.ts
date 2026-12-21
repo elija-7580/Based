@@ -5,7 +5,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import type { OwnerDevices } from "./devices.js";
 import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
-import { error, tokenEquals, tooMany, type Router } from "./router.js";
+import { error, tokenEquals, tooMany, type Caller, type Router } from "./router.js";
 
 const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -17,7 +17,7 @@ interface Pending {
 }
 
 // One outstanding invitation per server. No database entry until the approved device redeems it.
-export function registerPairing(router: Router, devices: OwnerDevices, now = Date.now) {
+export function registerPairing(router: Router, devices: OwnerDevices, now = Date.now, manage: (caller: Caller<unknown> | undefined) => boolean = (caller) => caller?.kind === "owner" && !caller.device) {
   let pending: Pending | undefined;
   // Only retain the short-lived owner handle and device id. Never retain a redeemed bearer or code.
   let issued: { ticket: string; deadline: number; id: string } | undefined;
@@ -34,14 +34,14 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
   const attempt = <T>(req: IncomingMessage, given: string, path: string, verify: () => T | undefined) => router.guard.check(clientAddress(req), given, path, verify, () => ({ kind: "pairing" }));
   const options = { access: "public" as const, bodyLimit: 1024 };
   router.add("POST", "/pairing/start", ({ caller, body }) => {
-    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    if (!manage(caller)) return error("Main token required", 403);
     const { name } = parse(body);
     if (typeof name !== "string" || !name.trim()) return error("Device name required", 400);
     pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), deadline: now() + 120000 };
     return json({ ticket: pending.ticket, expiresIn: 120 }, 201);
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/status", ({ caller, body }) => {
-    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    if (!manage(caller)) return error("Main token required", 403);
     const { ticket } = parse(body);
     const p = current();
     if (typeof ticket !== "string") return invalid();
@@ -69,7 +69,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     return json({ receipt, code });
   }, options);
   router.add("POST", "/pairing/approve", ({ caller, body }) => {
-    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    if (!manage(caller)) return error("Main token required", 403);
     const { ticket, code } = parse(body);
     const p = current();
     if (!p || typeof ticket !== "string" || !tokenEquals(ticket, p.ticket)) return invalid();
@@ -78,7 +78,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     return json({ ok: true });
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/cancel", ({ caller, body }) => {
-    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    if (!manage(caller)) return error("Main token required", 403);
     const { ticket } = parse(body);
     if (pending && ticket === pending.ticket) pending = undefined;
     return json({ ok: true });
