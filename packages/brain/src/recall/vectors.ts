@@ -87,6 +87,10 @@ export class VectorIndex {
     return this.size * (this.words * 4 + this.dim + 4 + 4 + 4 + 2);
   }
 
+  *indexedPageIDs(): IterableIterator<string> {
+    for (const p of this.slotsOf.keys()) yield this.pageIDs[p]!;
+  }
+
   has(pageID: string): boolean {
     const p = this.pageIndex.get(pageID);
     return p !== undefined && this.slotsOf.has(p);
@@ -327,7 +331,7 @@ export class VectorIndex {
       const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
       if (dv.getUint32(0, true) !== MAGIC || dv.getUint32(4, true) !== 1) return undefined;
       const dim = dv.getUint32(8, true), n = dv.getUint32(12, true), metaLen = dv.getUint32(16, true);
-      if (dim !== expect.dim) return undefined;
+      if (dim !== expect.dim || n * dim > data.length) return undefined;
       const meta = JSON.parse(new TextDecoder().decode(data.subarray(20, 20 + metaLen))) as { model?: unknown; pages?: unknown; centeredAt?: unknown };
       if (meta.model !== expect.model || !Array.isArray(meta.pages)) return undefined;
       const idx = new VectorIndex(dim, expect.model, Math.max(256, n));

@@ -7,6 +7,7 @@ import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 import { EmbeddingCache, relatedByMeaning, rerankByMeaning, type LocalSemanticIndex, type SemanticHit, type TextEmbedder } from "../semantic/index.js";
 import { E5_CALIBRATION } from "../recall/recall.js";
+import { MemoryVectors, type MemoryVectorStore } from "../memory/vectors.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import type { AgentBrain } from "./store.js";
 
@@ -31,17 +32,9 @@ export const BRAIN_TOOL_LABELS: Record<string, string> = {
 const MEMORY_LIMIT = 12;
 const memoryText = (m: MemoryRecord) => (m.title + " " + m.body).trim();
 
-// UUIDs and the repeated author line can outweigh a short fact in E5. Keep
-// provenance in the record, text search, freshness check and returned result.
-function memoryPassage(m: MemoryRecord): string {
-  const body = m.body.split("\n")
-    .filter(line => !/^Saved by: \[[^\]]*\]\(based:\/\/agent\/[^)\s]+\)$/.test(line.trim()))
-    .join("\n").trim().replace(/\]\(based:\/\/page\/[^)\s]+\)/g, "]");
-  return (m.title + " " + body).trim();
-}
-
 export class BrainTools {
   private vectors = new EmbeddingCache();
+  readonly memoryVectors: MemoryVectors;
 
   /**
    * `embedder` (BSD-231 Teil 3b): lokales Embedding-Modell, wenn eingeschaltet und geladen – dann ordnet `callAsync`
@@ -49,7 +42,10 @@ export class BrainTools {
    */
   constructor(private readonly store: WorkspaceStore, private readonly brain: AgentBrain, private readonly semantic: () => LocalSemanticIndex,
     private readonly embedder?: () => Promise<TextEmbedder | undefined>,
-    private readonly allowMemoryEmbeddings?: () => boolean) {}
+    private readonly allowMemoryEmbeddings?: () => boolean,
+    openMemoryVectors?: MemoryVectorStore) {
+    this.memoryVectors = new MemoryVectors(store, brain, () => this.allowMemoryEmbeddings?.() === true, openMemoryVectors);
+  }
 
   /**
    * Verwandte Seiten (BSD-231 Teil 3b): mit Modell nach Bedeutung neu geordnet (Kandidaten aus TF-IDF), sonst bzw. bei
@@ -80,20 +76,8 @@ export class BrainTools {
         if (!model || !this.allowMemoryEmbeddings()) return this.call(name, input);
         const { words, rest } = this.memoryMatches(query);
         if (words.length >= MEMORY_LIMIT || !rest.length) return this.memoryResult(words);
-        // As in semantic_search, bound local inference. Use only approved memory
-        // text, never arbitrary workspace pages, inactive rows or linked pages.
-        const selected = rest.slice(0, 40);
-        const texts = new Map(selected.map(m => [m.id, memoryText(m)]));
-        const candidates = selected.map(m => ({ pageID: m.id, chunks: [memoryPassage(m)] }));
-        if (this.vectors.model !== model.id) this.vectors = new EmbeddingCache(4000, model.id);
-        const approved: TextEmbedder = {
-          id: model.id,
-          embed: (...args) => {
-            if (!this.allowMemoryEmbeddings?.()) throw new Error("Memory embeddings disabled");
-            return model.embed(...args);
-          },
-        };
-        const hits = await rerankByMeaning(approved, query, candidates, { limit: MEMORY_LIMIT, cache: this.vectors });
+        const texts = new Map(rest.map(m => [m.id, memoryText(m)]));
+        const hits = await this.memoryVectors.search(model, query, new Set(words.map(m => m.id)), MEMORY_LIMIT);
         const currentModel = this.allowMemoryEmbeddings() ? await this.embedder() : undefined;
         if (!this.allowMemoryEmbeddings() || currentModel?.id !== model.id) return this.call(name, input);
         // Scope, text and review state may have changed during inference.

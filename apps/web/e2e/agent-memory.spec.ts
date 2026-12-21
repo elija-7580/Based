@@ -27,6 +27,13 @@ for (const theme of ["light", "dark"] as const) {
 
     await page.getByTestId("team-tab-memory").click();
     await expect(page.getByTestId("team-memory-empty")).toBeVisible();
+    await expect(page.getByLabel("Search memories")).toHaveCount(0);
+    const matching = page.getByRole("group", { name: "Local memory matching" });
+    await expect(matching).toContainText("vector index saved on this device");
+    await matching.getByRole("button", { name: "Allow this session" }).click();
+    await expect(matching).toContainText("Allowed this session.");
+    await matching.getByRole("button", { name: "Revoke" }).click();
+    await expect(matching).toContainText("Off.");
 
     const source = await page.evaluate(() => (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createPage", title: "Call with Elena" }));
     await remember(page, "Elena prefers calls in the morning.", "People", `Source: [Call with Elena](based://page/${source})\n\n${by}`);

@@ -5,7 +5,7 @@ import { isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainT
 import {
   AgentBrain, BrainTools, CHAT_TYPE, chunkTexts, deletableIDs, LEARN_PAGE_CHARS, learnedPageIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
   STYLE_SAMPLE_CHARS,
-  type Citation, type LearnCandidate, type MemoryKind, type MemoryRecord, type MemorySuggestion, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
+  type localModels, type Citation, type LearnCandidate, type MemoryKind, type MemoryRecord, type MemorySuggestion, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 
@@ -74,13 +74,13 @@ export class BrainHost {
   readonly tools: BrainTools;
 
   /** `embedder` (BSD-231 Teil 3b): lokales Embedding-Modell, falls per Opt-in geladen (Suche nach Bedeutung). */
-  constructor(private readonly store: WorkspaceStore, embedder?: () => Promise<TextEmbedder | undefined>, allowMemoryEmbeddings?: () => boolean) {
+  constructor(private readonly store: WorkspaceStore, embedder?: () => Promise<TextEmbedder | undefined>, allowMemoryEmbeddings?: () => boolean, openMemoryVectors?: () => Promise<localModels.LocalModelStore>) {
     this.brain = new AgentBrain(store);
     if (this.brain.exists) {
       this.brain.protect();
       this.active = true;
     }
-    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings);
+    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings, openMemoryVectors);
   }
 
   handle(a: BrainAction): unknown {
@@ -186,7 +186,7 @@ export class BrainHost {
   private indexPage(id: string) {
     const s = this.store;
     const b = s.blocks.get(id);
-    if (!b || !isPageLike(b) || isTrashed(s, id)) {
+    if (!b || !isPageLike(b) || isTrashed(s, id) || (this.active && this.brain.isMemory(id))) {
       this.index?.removePage(id);
       return;
     }
@@ -304,6 +304,7 @@ export class BrainHost {
   }
 
   noteChange(change: StoreChange) {
+    this.tools.memoryVectors.noteChange(change);
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;

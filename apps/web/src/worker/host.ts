@@ -14,6 +14,7 @@ import {
   duplicatePages,
   filterGraph,
   libraryItems, libraryTypeFor, setLibraryType,
+  buildRowMatcher, rowMatch, setRowMatch, clearRowMatch, previewRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
   dropPages,
@@ -164,6 +165,8 @@ interface PageDeps {
 
 /** Zeilen, deren Relationswerte Zielzeilen in die Replik bringen: alle Zeilen von `full`, dazu `chain`. */
 interface RelationSources {
+  /** Matching is derived: changes to either key can add dependencies. */
+  matchDatabases: Set<string>;
   full: ReadonlySet<string>;
   chain: ReadonlySet<string>;
 }
@@ -246,7 +249,7 @@ export class StoreHost {
   }
 
   private get brain(): BrainHost {
-    return (this.brainHost ??= new BrainHost(this.store, this.embedder, () => this.memoryEmbeddingsAllowed));
+    return (this.brainHost ??= new BrainHost(this.store, this.embedder, () => this.memoryEmbeddingsAllowed && !this.stopped, this.ws?.persistent ? this.opts.openModels : undefined));
   }
 
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
@@ -334,12 +337,22 @@ export class StoreHost {
         case "chat": reply(await this.chat.handle(msg.action)); break;
         case "agents": reply(await this.agents.handle(msg.action)); break;
         case "drive": reply(this.drive.handle(msg.action)); break;
-        case "brain": reply(await this.brain.handle(msg.action)); break;
+        case "brain": {
+          const result = this.brain.handle(msg.action);
+          if (msg.action.op === "tool" && msg.action.name === "recall_memories") {
+            // Leave the queue free for edits and Revoke during local inference.
+            void Promise.resolve(result).then(reply, (e: unknown) => this.opts.post({
+              type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e),
+            }));
+          } else reply(await result);
+          break;
+        }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
         case "pendingLocal": reply(this.pendingLocal(msg.rootID)); break;
         case "ydocSave": this.ydocs.put(msg.rootID, msg.state); reply(true); break;
         case "memoryEmbeddings": {
           if (typeof msg.allow === "boolean") this.memoryEmbeddingsAllowed = msg.allow;
+          if (msg.allow === false) await this.brain.tools.memoryVectors.clear();
           reply(await this.memoryEmbeddingStatus());
           break;
         }
@@ -562,6 +575,9 @@ export class StoreHost {
         if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
         return id;
       }
+      case "previewRowMatch": return previewRowMatch(store, c.draft);
+      case "setRowMatch": return setRowMatch(store, c.draft);
+      case "clearRowMatch": return clearRowMatch(store, c.databaseID, c.relationID);
       case "setLibraryType": return setLibraryType(store, c.databaseID, c.value);
       case "ensureTasks": {
         // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
@@ -796,6 +812,12 @@ export class StoreHost {
         else for (const [pid] of this.titles) if (store.blocks.get(pid)?.props?.databaseID === id) this.trackTitle(pid);
       }
       for (const [pageID, keys] of this.openPages) {
+        // A target may become relevant before its row is in the replica. Refresh once per batch.
+        const matches = this.syncedDeps.get(pageID)?.relationSources?.matchDatabases;
+        if (matches?.size && kind === "block") {
+          const parent = store.blocks.get(id)?.parent;
+          if (parent?.startsWith("d:") && matches.has(parent.slice(2))) this.syncedDirty.add(pageID);
+        }
         if (!keys.has(key) && !this.belongsTo(key, pageID)) continue;
         this.notePageChange(pageID, key);
         // Eine Synced-Kopie ist dazugekommen oder zeigt woandershin: die Replik braucht das Original.
@@ -1013,7 +1035,7 @@ export class StoreHost {
     }
     // Zeilen, deren Relationswerte zählen: alle Zeilen ganz geführter Datenbanken, dazu die Zeilenkette der Seite
     // (Zeilenseite, Seite in einer Zeile).
-    const sources = { full, chain: new Set<string>() };
+    const sources = { full, chain: new Set<string>(), matchDatabases: new Set<string>() };
     for (let cur = store.blocks.get(pageID), n = 0; cur && n < 10_000; n++) {
       const p = cur.parent;
       if (p.startsWith("d:")) sources.chain.add(cur.id);
@@ -1025,6 +1047,23 @@ export class StoreHost {
       for (const d of shown) {
         if (!this.relationProps(d, out).length) continue;
         if (full.has(d)) for (const id of store.children("d:" + d)) this.collectTargets(id, out, rows);
+        const db = store.databases.get(d);
+        if (!db) continue;
+        for (const p of db.properties) {
+          const rule = rowMatch(p);
+          const target = p.relation && store.databases.get(p.relation.databaseID);
+          if (!rule || !target || !out.has(target.id)) continue;
+          sources.matchDatabases.add(db.id);
+          sources.matchDatabases.add(target.id);
+          if (isTrashed(store, target.blockID)) continue;
+          const lookup = buildRowMatcher(store, db, target, rule);
+          // Two candidates suffice to preserve ambiguity in the partial replica.
+          for (const id of full.has(d) ? store.children("d:" + d) : sources.chain) {
+            const row = store.blocks.get(id);
+            if (!row || row.parent !== "d:" + d || row.values?.[p.id] !== undefined) continue;
+            for (const candidate of lookup(row)) rows.add(candidate);
+          }
+        }
       }
       for (const id of sources.chain) this.collectTargets(id, out, rows);
     }
@@ -1478,6 +1517,10 @@ export class StoreHost {
     if (action.op === "cancel") this.modelDownloads.get(spec!.id)?.abort();
     if (action.op === "remove") {
       this.modelDownloads.get(spec!.id)?.abort();
+      if (spec!.purpose === "embeddings") {
+        this.memoryEmbeddingsAllowed = false;
+        await this.brain.tools.memoryVectors.clear();
+      }
       await m.remove(spec!);
       this.modelInstalled.set(spec!.id, false);
     }
