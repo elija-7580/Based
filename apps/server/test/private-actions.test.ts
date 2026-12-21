@@ -61,6 +61,9 @@ it("server binds chat, enforces device permissions, validates replies and rechec
     const url = app.url + "/private-actions/v1";
     expect((await get(url,{})).status).toBe(401);
     expect((await get(url)).body).toEqual({ ownerOrigin, actions: [action] });
+    vi.stubEnv("BASED_PUBLIC_URL", ownerOrigin + "/");
+    expect((await get(url)).status).toBe(403);
+    vi.stubEnv("BASED_PUBLIC_URL", "https://based.test");
     const ask = { op: "request", action: "verify" };
     for (const extra of [{ agent: "worker" }, { secret: "forbidden" }, { op: "approve" }]) {
       expect((await post(url,{ ...ask,...extra })).status).toBe(403);

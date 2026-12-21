@@ -12,6 +12,8 @@ const bridge = z.object({
 
 async function connect(file: string, agent: string, device?: string) {
   const config = await privateConfig(file, bridge);
+  const basedURL = process.env.BASED_PUBLIC_URL;
+  requireAccess(!basedURL || new URL(basedURL).origin !== config.ownerOrigin);
   requireAccess(device === undefined || config.clients.includes(device));
   const request = async (body: PrivateRequest | { op: "list" }, signal?: AbortSignal) => {
     const timeout = AbortSignal.timeout(2500);

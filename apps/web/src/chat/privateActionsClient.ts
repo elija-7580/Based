@@ -20,8 +20,10 @@ export async function connectPrivateActions(client: StoreClient, signal: AbortSi
     return res.json();
   };
   const result = await request(undefined, signal);
+  const ownerOrigin = approvalOrigin.parse(result.ownerOrigin);
+  if (ownerOrigin === globalThis.location.origin || ownerOrigin === new URL(bound.url, globalThis.location.href).origin) throw new Error();
   return {
-    ownerOrigin: approvalOrigin.parse(result.ownerOrigin),
+    ownerOrigin,
     catalog: actionCatalog.parse({ actions: result.actions }),
     send: async (msg: PrivateRequest, abort?: AbortSignal) => actionReceipt.parse(await request(msg, abort)),
   };

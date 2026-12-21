@@ -35,7 +35,10 @@ export function PrivateActions({ client }: { client: StoreClient }) {
     if (!connection || !action || busy || active) return;
     setBusy(true);
     try {
-      await connection.send({ op: "request", action: action.id });
+      const latest = await connection.send({ op: "request", action: action.id });
+      setConnection(previous => previous === connection ? {
+        ...connection, catalog: { actions: list.map(a => a.id === action.id ? { ...a, latest } : a) },
+      } : previous);
       refresh(n => n + 1);
     } catch { fail("Could not confirm. Refresh before retrying."); }
     finally { setBusy(false); }

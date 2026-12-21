@@ -25,6 +25,7 @@ const clean = obj => {
 };
 
 test("invalid policies and inputs fail before execution", () => {
+  assert.equal(policy.safeParse({ ...config, ownerOrigin: vault.origin }).success, false);
   for (const change of [{ origin: "http://api.test" }, { origin: config.ownerOrigin }, { path: "//evil" },
     { path: "/../secrets" }, { path: "/v1?a=1" }, { fields: prompt.fields }, { bearer: undefined }]) {
     assert.equal(policy.safeParse({ ...config, actions: [{ ...action, ...change }] }).success, false);

@@ -50,7 +50,7 @@ export const policy = z.object({
   vault: z.object({ executable: path, dataDir: path, sessionFile: path, origin }).strict().optional(),
   actions: z.array(z.discriminatedUnion("kind", [http, ssh])).max(120),
 }).strict().refine(c => {
-  if (c.requestToken === c.ownerToken || c.agentPort === c.approvalPort || new Set(c.actions.map(a => a.id)).size !== c.actions.length) return false;
+  if (c.ownerOrigin === c.vault?.origin || c.requestToken === c.ownerToken || c.agentPort === c.approvalPort || new Set(c.actions.map(a => a.id)).size !== c.actions.length) return false;
   return c.actions.every(a => {
     if (a.kind === "https" && (a.origin === c.ownerOrigin || a.origin === c.vault?.origin ||
       (a.method === "GET" && a.fields.length) || a.fields.some(f => ["authorization","identity","constructor","prototype"].includes(f.key)))) return false;

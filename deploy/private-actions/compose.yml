@@ -24,6 +24,7 @@ services:
     tmpfs: ["/tmp:mode=1777,size=64m"]
     environment:
       PRIVATE_ACTIONS_COMPOSE: "1"
+      BASED_PUBLIC_URL: https://${BASED_DOMAIN:?set the Based hostname}
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     ulimits:

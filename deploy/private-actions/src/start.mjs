@@ -16,6 +16,10 @@ async function main([command,file,ownerOrigin]) {
   }
   if (command !== "serve") throw new Error();
   const config = policy.parse(JSON.parse(await privateText(file)));
+  if (process.env.BASED_PUBLIC_URL) {
+    const based = new URL(process.env.BASED_PUBLIC_URL).origin;
+    if (based === config.ownerOrigin || based === config.vault?.origin) throw new Error();
+  }
   const { agent, owner } = servers(config);
   agent.once("error", fail).listen(config.agentPort, "127.0.0.1");
   owner.once("error", fail).listen(config.approvalPort, process.env.PRIVATE_ACTIONS_COMPOSE === "1" ? "0.0.0.0" : "127.0.0.1");
