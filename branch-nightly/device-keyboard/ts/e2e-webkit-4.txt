@@ -1,0 +1,61 @@
+success 09bf9756c3cf2afcbad2ab0c87a7ec4a2ddd16d3
+  ✓  221 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.0s)
+  ✓  222 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (7.6s)
+  ✓  223 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.6s)
+  ✓  224 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.4s)
+  ✓  226 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.5s)
+  ✓  225 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.9s)
+  ✓  227 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.6s)
+  ✓  228 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.4s)
+  ✓  229 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.2s)
+(node:25009) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  231 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.6s)
+  ✓  232 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (3.6s)
+  ✓  230 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.3s)
+  ✓  233 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.8s)
+(node:25358) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  235 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.0s)
+  ✓  236 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (2.8s)
+  ✓  237 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.0s)
+  -  238 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  239 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  240 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  241 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  242 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  243 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  234 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.1s)
+
+
+  1) [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]')
+    Expected: "cancelled"
+    Received: "running"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]') with timeout 5000ms
+      - waiting for getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]')
+        14 × locator resolved to <a data-tile="b" tabindex="-1" class="plan-tile" data-tone="running" href="#agent-f75d8e69-674f-5fc3-b2c3-f68622d07c67" aria-label="Outline the post, Main agent, Running" data-tip="Outline the post · Main agent · Running (Enter opens the run)" aria-description="Outline the post · Main agent · Running (Enter opens the run)">…</a>
+           - unexpected value "running"
+
+
+      132 |     await page.evaluate((ids) => { for (const id of ids) (globalThis as unknown as { __basedTasks: { runtime: { agents: { cancel: (x: string) => void } } } }).__basedTasks.runtime.agents.cancel(id); }, [runOf("a"), runOf("b")]);
+      133 |     await expect(graph.locator('.plan-tile[data-tile="a"]')).toHaveAttribute("data-tone", "cancelled");
+    > 134 |     await expect(graph.locator('.plan-tile[data-tile="b"]')).toHaveAttribute("data-tone", "cancelled");
+          |                                                              ^
+      135 |     await agents(page, { op: "updateRun", id: runOf("a"), patch: { status: "done", result: "Three sources.", addUsage: { inputTokens: 1000, outputTokens: 500, costUSD: 0.13 } } });
+      136 |     await agents(page, { op: "updateRun", id: runOf("b"), patch: { status: "failed", result: "The model gave up." } });
+      137 |     await expect(graph.locator('.plan-tile[data-tile="c"]')).toHaveAttribute("data-tone", "blocked");
+        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:134:62
+
+    Error Context: test-results/plans-Plans-Graph-mit-Well-73c57-lockiert-Retry-Tasten-dark--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) 
+  12 skipped
+  229 passed (11.0m)
