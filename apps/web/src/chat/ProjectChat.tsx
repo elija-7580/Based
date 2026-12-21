@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isGuest } from "../shell/guest.js";
+import { ChatSchedule } from "./ChatSchedule.js";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
 import { MentionText } from "../components/MentionText.js";
@@ -32,6 +34,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<string>();
+  const [draft, setDraft] = useState("");
+  const [scheduled, setScheduled] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState(false);
   const inputID = useId();
@@ -73,6 +77,11 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
     </header>
+    {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule client={client} snap={snap} projectID={projectID}
+      initial={scheduled} close={() => setScheduled(undefined)} manage={id => {
+        setScheduled(undefined);
+        history.navigate({ name: "team", tab: "routines", ...(id ? { item: id } : {}) });
+      }} />}
     <div className="chat-body">
       <div className="chat-main">
         {settings ? <div className="chat-scroll"><AiSettingsSection compact /></div> : <>
@@ -128,12 +137,13 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
+            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => setScheduled(draft)} />}
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
           {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
-            label="Ask the main agent" showDetails={false} disabled={!writable || disabled}
+            label="Ask the main agent" onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
             placeholder="Give the main agent a task"
             onSubmit={async (text) => {
               if (!writable || disabled) return false;

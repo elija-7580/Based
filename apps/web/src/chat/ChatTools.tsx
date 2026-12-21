@@ -6,7 +6,7 @@
 // (components/Composer.tsx) bleibt unverändert: Text kommt über `onDraftChange` herein und über `fillComposer` hinaus.
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedField, BasedKeys, BasedTextArea, BasedToast } from "@based/ui/astryx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CHAT_COMMANDS, filterChatCommands, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
 
 /**
@@ -40,9 +40,17 @@ export function useSlashMenu(draft: string, skills: readonly ChatCommand[] = [])
 
 /** Die Befehle als Auswahlliste über dem Feld (Aussehen wie das Menü; der Fokus bleibt im Feld). */
 export function SlashMenu({ items, active, onPick }: { items: readonly ChatCommand[]; active: number; onPick: (c: ChatCommand) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = list.current;
+    const row = el?.children[active] as HTMLElement | undefined;
+    if (!el || !row) return;
+    if (row.offsetTop < el.scrollTop) el.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = row.offsetTop + row.offsetHeight - el.clientHeight;
+  }, [active, items.length]);
   if (items.length === 0) return null;
   return (
-    <div className="chat-slash" role="listbox" aria-label="Commands" data-testid="chat-commands">
+    <div ref={list} className="chat-slash" role="listbox" aria-label="Commands" data-testid="chat-commands">
       {items.map((c, i) => (
         <div key={c.name} role="option" aria-selected={i === active} className="chat-slash-row" data-active={i === active ? "" : undefined}
           onMouseDown={(e) => { e.preventDefault(); onPick(c); }}>

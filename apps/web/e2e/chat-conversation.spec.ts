@@ -148,6 +148,9 @@ test("/research: Schritte als Karten, Bericht mit Quellen, als Seite speichern",
   await expect(panel(page).getByTestId("research-tag")).toContainText("Deep research");
   await expect(panel(page).getByTestId("user-message")).toHaveText("What is Based?");
   const answer = answers(page).first();
+  await expect(answer.getByRole("heading", { name: "Sources" })).toBeVisible();
+  await expect(answer.getByTestId("tool-card")).toHaveCount(0);
+  await answer.getByRole("button", { name: /Show details/ }).click();
   await expect(answer).toContainText("Plan research");
   await expect(answer).toContainText("Search the web");
   await expect(answer).toContainText("Read web page");

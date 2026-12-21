@@ -1,6 +1,8 @@
 // BSD-159: Verlauf eines Chats aus Astryx-Bausteinen – Nachrichten des Nutzers als Blase, Antworten als Teile:
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
+import { appearanceStore } from "../appearance.js";
+import { useNow } from "../home/hooks.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
 import { MentionText } from "../components/MentionText.js";
 import { GithubReview } from "./GithubReview.js";
@@ -12,7 +14,7 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
-import { createContext, memo, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, memo, useSyncExternalStore, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { Icon } from "../icons.js";
@@ -112,6 +114,7 @@ function toolItem(p: ChatPart): ChatToolCallItem {
 export interface MessageActions {
   /** Eine Antwort läuft: nichts, was den Verlauf ändert. */
   busy: boolean;
+  schedule?: (text: string) => void;
   edit: (ordinal: number) => void;
   rewrite: (ordinal: number, kind: RewriteKind) => void;
   fork?: ((ordinal: number) => void) | undefined;
@@ -157,13 +160,13 @@ function UserActions({ text, ordinal, actions }: { text: string; ordinal: number
   return (
     <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
       <CopyButton text={text} what="message" />
+      {actions.schedule && <BasedIconButton label="Schedule this message" icon={<Icon name="calendar" size={16} />} onClick={() => actions.schedule?.(text)} />}
       <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={actions.busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
     </div>
   );
 }
 
-function AnswerActions({ turn, ordinal, actions }: { turn: ChatTurnBuilder; ordinal: number; actions: MessageActions }) {
-  const text = turn.text;
+function AnswerActions({ text, ordinal, actions, details }: { text: string; details: ReactNode; ordinal: number; actions: MessageActions }) {
   const speech = useSpeech(text);
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
@@ -182,6 +185,7 @@ function AnswerActions({ turn, ordinal, actions }: { turn: ChatTurnBuilder; ordi
       {text ? <CopyButton text={text} what="answer" /> : null}
       <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={actions.busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
       {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
+      {details}
       <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
     </div>
   );
@@ -252,15 +256,56 @@ function Thinking({ part }: { part: ChatPart }) {
   );
 }
 
-function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+// Only group known reads. Unknown operations, approvals, failed steps and undo controls stay inline.
+const READ_STEPS = new Set([
+  "search", "list_pages", "read_page", "read_blocks", "list_files", "backlinks", "get_workspace",
+  "web_search", "web_fetch", "research_plan", "research_notes", "list_databases", "query_database",
+  "database_schema", "list_views", "list_meetings", "read_meeting", "calendar_events",
+  "workspace_calendar_find", "workspace_calendar_free", "page_history", "read_version",
+]);
+
+function Elapsed({ start }: { start: number }) {
+  const now = useNow(1000);
+  const seconds = Math.max(0, Math.floor((now - start) / 1000));
+  return <time className="t-meta">{seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s"}</time>;
+}
+
+function Activity({ turn, meta, start, active, expanded, toggle }: {
+  turn: ChatTurnBuilder; meta: string; start: number | undefined; active: boolean; expanded: boolean; toggle: () => void;
+}) {
+  const steps = turn.parts.filter(p => p.kind === "tool");
+  const pending = steps.find(p => p.status === "waiting");
+  const working = steps.findLast(p => p.status === "running");
+  const thinking = turn.parts.some(p => p.kind === "thinking");
+  const phase = pending ? "Needs approval" : working ? TOOL_LABELS[working.toolName] ?? working.toolName.replaceAll("_", " ")
+    : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
+  const count = steps.length + (steps.length === 1 ? " step" : " steps");
+  const label = active ? phase : steps.length ? count : thinking ? "Thought" : "Details";
+  if (!active && !steps.length && !thinking) return null;
+  const canExpand = !!meta || thinking || steps.some(step => READ_STEPS.has(step.toolName) && step.status === "done");
+  return <section className="chat-activity" data-testid="chat-activity">
+    {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
+      ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
+    {active && <><span role="status" className="sr-only">{phase}</span>
+      {start !== undefined && <Elapsed start={start} />}</>}
+    {active && steps.length > 0 && <span className="t-meta">{count}</span>}
+    {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
+  </section>;
+}
+
+function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; active: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
   const [shown, setShown] = useState<number | undefined>(undefined);
+  const defaults = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
+  const [details, setDetails] = useState<boolean>();
+  const expanded = details ?? defaults.agentDetails;
   if (turn.compacted) return <CompactedMarker turn={turn} />;
   const viewing = shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
-  const usage = usageLine(turn.usage);
-  const meta = [turn.model, usage].filter(Boolean).join(" · ");
+  const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
+  const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
+  const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
   const versionLabel = viewing ? `${viewing.label ? LABEL_OF_VARIANT[viewing.label] ?? viewing.label : "Original"} · earlier version` : turn.variantLabel ? LABEL_OF_VARIANT[turn.variantLabel] ?? turn.variantLabel : undefined;
   return (
     <ChatMessage sender="assistant">
@@ -268,22 +313,28 @@ function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo
         <AgentBar label="Answer from Based" />
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel} onMove={setShown} /> : null}
+          {actions && !viewing && <Activity turn={turn} meta={meta} active={active} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
+          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : turn.parts.map((p) => {
-            if (p.kind === "thinking") return <Thinking key={p.id} part={p} />;
+            if (p.kind === "thinking") return <section key={p.id} hidden={!!actions && !expanded}><Thinking part={p} /></section>;
+            if (p.kind === "tool" && actions && !expanded && p.status === "done" && !p.undo &&
+                READ_STEPS.has(p.toolName) && !approvals.some(a => a.call.id === p.id)) return null;
             if (p.kind === "tool") return <ToolCard key={p.id} part={p} approval={approvals.find((a) => a.call.id === p.id)} onAnswer={onAnswer} undo={undo} />;
             return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text">{turn.done && !turn.error && !turn.stopped && !turn.isError
               ? <ArtifactText text={p.text} render={render} />
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
-          {!turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
+          {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
           {turn.error && !turn.stopped ? (
             <Banner status="error" title="The answer failed" description={turn.error} endContent={last ? <Button label="Retry" onClick={onRetry} /> : undefined} />
           ) : null}
           {turnExtras?.(ordinal)}
-          {meta && turn.done ? <span className="t-data chat-meta" data-testid="turn-usage">{meta}</span> : null}
-          {actions && turn.done && ordinal > 0 ? <AnswerActions turn={turn} ordinal={ordinal} actions={actions} /> : null}
+          {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
+          {actions && turn.done && ordinal > 0 ? <AnswerActions text={viewing?.text ?? turn.text} ordinal={ordinal} actions={actions}
+            details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
+              onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>
       </div>
     </ChatMessage>
@@ -302,6 +353,7 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
   onRetry: () => void;
   empty: ReactNode;
 }) {
+  const lastPrompt = items.findLast(i => i.kind === "user");
   const lastAssistant = items.findLastIndex((i) => i.kind === "assistant");
   // Nummer der Nutzer-Nachricht vor jedem Eintrag (für Zusätze je Turn).
   const ordinals: number[] = [];
@@ -322,10 +374,11 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
               </ChatMessageBubble>
               <GithubReview text={item.text} />
               {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
+              {running && i === items.length - 1 && <small className="t-desc chat-pending" role="status">Starting…</small>}
             </div>
           </ChatMessage>
         ) : (
-          <AssistantTurn key={item.id} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
+          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
         ),
       )}
     </ChatMessageList>

@@ -1,6 +1,9 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { ChatSchedule } from "./ChatSchedule.js";
+import { useChatScroll } from "./useChatScroll.js";
+import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
 import { routeToHash } from "../shell/router.js";
 import { ModelState } from "../components/ModelState.js";
@@ -196,8 +199,10 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useMemo(() => transcriptOf(s.events), [s.events]);
   const sources = useMemo(() => answerSources(t.items), [t]);
-  const messages = useRef<HTMLDivElement>(null);
+  const [scheduled, setScheduled] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
+  const reading = pane === "chat" && !cli && !s.loading;
+  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items);
   const openHit = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);
@@ -206,8 +211,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   }, [controller]);
   const route = history?.route;
   const destination = route?.name === "chat" ? route : undefined;
-  const { ready, agents } = useSyncExternalStore(client.subscribe, client.getState);
-  const loadError = useSnapshot(client, "agents", ready && mode === "page" && !agents);
+  const { ready, agents, status } = useSyncExternalStore(client.subscribe, client.getState);
+  const loadError = useSnapshot(client, "agents", ready && (mode === "page" || scheduled !== undefined) && !agents);
   const view = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(mode === "panel");
   useEffect(() => {
@@ -272,6 +277,12 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const [skillDraft, setSkillDraft] = useState<SkillDraft>();
   const [renaming, setRenaming] = useState<ChatInfo>();
   const toast = useChatToast();
+  const writable = ready && status.state !== "readonly" && !isGuest();
+  const schedule = (text: string) => {
+    if (isGuest() || status.state === "readonly") return toast.show("Scheduling needs a writable workspace.");
+    const command = parseChatCommand(text);
+    setScheduled(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim());
+  };
   const lastUser = t.items.filter((i) => i.kind === "user").length;
   const exportChat = useCallback(async (c: { id: string; title: string }) => {
     const events = await controller.eventsOf(c.id);
@@ -341,7 +352,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
           requestAnimationFrame(openModelPicker);
         } else {
           if (row.level) config.setCompute(row.level);
-          else config.setModel(row.id === "server" ? undefined : row.id);
+          else if (row.id === "server") config.followServer();
+          else config.setModel(row.id);
           toast.show("Model: " + row.label + ".");
         }
         break;
@@ -366,7 +378,11 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const [submitRequest, setSubmitRequest] = useState(0);
   const modelState = useModel(config);
   const serverMissing = !s.ready && !modelState.ready && config.serverModel() !== undefined;
-  const openModelPicker = () => view.current?.querySelector<HTMLButtonElement>(".composer-bar .based-quick-trigger")?.click();
+  const openModelPicker = () => {
+    const trigger = view.current?.querySelector<HTMLButtonElement>(".composer-bar .based-quick-trigger");
+    if (trigger) trigger.click();
+    else openModelSettings();
+  };
   const offline = serverMissing && !modelState.checking && modelState.settings === "sync";
   const openModelSettings = () => {
     if (offline) {
@@ -380,7 +396,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
   const empty = s.ready ? (
-    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." />
+    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length ? (
     <div className="chat-setup" data-testid="chat-setup">
       <h2 className="t-heading">Choose a model for chat</h2>
@@ -439,6 +455,16 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>
+      {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
+        action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
+      {scheduled !== undefined && agents && writable && <ChatSchedule client={client} snap={agents} initial={scheduled}
+        close={() => setScheduled(undefined)} manage={id => {
+          setScheduled(undefined);
+          onClose?.();
+          const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
+          if (history) history.navigate(target);
+          else window.location.hash = routeToHash(target);
+        }} />}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings && !historyToggle ? (
@@ -471,15 +497,18 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
                   <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
-                    actions={{ busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
+                    actions={{ ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
                 )}
               </div>
+              {away && reading && <aside className="chat-latest">
+                <BasedButton label={s.approvals.length ? "Review request" : "Jump to latest"} icon={<Icon name="down" size={16} />} onClick={latest} />
+              </aside>}
               {s.waiting.length > 0 ? (
                 <ul className="chat-queue" aria-label="Waiting messages" data-testid="chat-queue">
                   {s.waiting.map((w) => (
                     <li key={w.id} className="chat-queued">
                       <span className="t-meta">Waiting</span>
-                      <span className="chat-queued-text">{w.text}</span>
+                      <span className="chat-queued-text" title={w.text}>{w.text}</span>
                       <Button variant="ghost" label="Send now" onClick={() => controller.sendNow(w.id)} />
                       <IconButton variant="ghost" label="Remove waiting message" icon={<Icon name="close" size={14} />} onClick={() => controller.removeQueued(w.id)} />
                     </li>
@@ -513,7 +542,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
-                if (e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
+                if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
                 const stop = () => { e.preventDefault(); e.stopPropagation(); };
                 if (slash.items.length > 0) {
                   if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
@@ -530,7 +559,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts">{scope}{client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
+                {!showSettings && <div className="chat-contexts">{scope}
+                  {writable && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} />}
+                  {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
@@ -540,10 +571,11 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
                   autoFocus={!globalThis.document?.documentElement.hasAttribute("data-phone")}
-                  placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask your notes, or tell Based what to do. / for commands"}
+                  placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(text) => {
                     setPane("chat");
+                    if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
                     if (runCommand(text)) return;
                     if (config.needsApproval()) return false;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
@@ -554,7 +586,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   busy={s.running}
                   onStop={() => controller.stop()}
                   disabled={s.loading}
-                  sendDisabled={!s.ready || config.needsApproval()}
+                  sendDisabled={(!s.ready || config.needsApproval()) && parseChatCommand(draft)?.name !== "schedule"}
                   hide={["agent"]}
                   modelPicker={<ModelPicker config={config} testID="chat-model"
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
