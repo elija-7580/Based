@@ -1,61 +1,61 @@
-cancelled a2cf7023c38481030dff12f6ccbe76011479dc41
-  ✓  135 [webkit] › e2e/board.spec.ts:287:5 › Fläche 900 × 600 dark: leer und gefüllt, nichts läuft über oder überdeckt sich (3.3s)
-  ✓  136 [webkit] › e2e/board.spec.ts:287:5 › Fläche 1728 × 1000 dark: leer und gefüllt, nichts läuft über oder überdeckt sich (3.7s)
-  ✓  137 [webkit] › e2e/board.spec.ts:342:1 › Stift, Textmarker, Radierer: zeichnen, Farbe wählen, radieren, Undo; nach dem Neuladen ist die Tinte da (2.6s)
-  ✓  138 [webkit] › e2e/board.spec.ts:372:1 › Text: Doppelklick ins Leere tippt los; Zettel nimmt sofort Text, Tab legt den nächsten an; Frame und Verbindung (2.9s)
-  ✓  139 [webkit] › e2e/board.spec.ts:408:3 › Zeichnen light: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 (4.7s)
-  ✓  140 [webkit] › e2e/board.spec.ts:408:3 › Zeichnen dark: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 (4.6s)
-  ✓  141 [webkit] › e2e/board.spec.ts:471:1 › Dateien: Bild und HTML-Datei ablegen – Bild als Bild, Datei als Karte; bleibt nach dem Neuladen; im Record steht nur die Adresse (2.9s)
-  ✓  142 [webkit] › e2e/board.spec.ts:504:1 › Dateien in drei Stufen: PDF als Ausdruck (je Seite ein Objekt), Agent-Log und HTML als Vorschau; HTML läuft ohne Skripte (3.8s)
-  ✓  143 [webkit] › e2e/board.spec.ts:536:1 › Einfügen: kurzer Text wird ein Text-Objekt (1.8s)
-  ✓  144 [webkit] › e2e/board.spec.ts:549:1 › Seite über @ (Suche wie ⌘K) als ganze Seite, Untergrund im •••-Menü, gemerkter Stift (3.7s)
-  ✓  145 [webkit] › e2e/board.spec.ts:588:1 › Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeile blättern, Esc zurück; Leisten treten zurück (2.3s)
-  ✓  146 [webkit] › e2e/board.spec.ts:614:1 › Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch (2.3s)
-  ✓  147 [webkit] › e2e/board.spec.ts:634:1 › Auswahl umfärben über die Farbleiste; Rechtsklick zeigt nur Board-Einträge (2.4s)
-  ✓  148 [webkit] › e2e/board.spec.ts:657:1 › Whiteboard in einer Seite: /whiteboard legt ein Board an, das in der Seite als Fläche erscheint (2.0s)
-  ✓  149 [webkit] › e2e/board.spec.ts:687:1 › Unterseite über die Seitenleiste: erscheint als Karte auf dem Board (2.1s)
-  ✓  150 [webkit] › e2e/board.spec.ts:700:1 › Board in der Seite: Icon ändern, Ausschnitt sperren, Doppelklick zum Betreten, Esc verlässt (3.0s)
-  ✓  151 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 1280 × 820 light: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.2s)
-  ✓  152 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 900 × 600 light: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (2.8s)
-  ✓  153 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 1728 × 1000 light: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.5s)
-  ✓  154 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 1280 × 820 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.0s)
-  ✓  155 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 900 × 600 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.0s)
-  ✓  156 [webkit] › e2e/board.spec.ts:757:5 › Verbindung 1728 × 1000 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.7s)
-  ✓  157 [webkit] › e2e/brain.spec.ts:73:1 › skills: import, chips appear while typing, swap, the turn shows the chosen skill (3.1s)
-  ✓  158 [webkit] › e2e/brain.spec.ts:102:1 › privacy redact: placeholders go to the engine, the answer gets the real values back (3.2s)
-  ✓  159 [webkit] › e2e/brain.spec.ts:107:1 › privacy check (BSD-184): hits shown before sending; redact and send, or send anyway (4.0s)
-  ✓  160 [webkit] › e2e/brain.spec.ts:162:1 › workspace answer with sources: the citation jumps to the block (2.8s)
-  ✓  161 [webkit] › e2e/brain.spec.ts:167:1 › memory suggestions are saved only after Save (2.6s)
-  -  162 [webkit] › e2e/brain.spec.ts:189:1 › Screenshots web-brain-*
-  ✘  123 [webkit] › e2e/backups.spec.ts:42:1 › BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup wiederherstellen (retry #1) (2.0m)
-  ✓  163 [webkit] › e2e/brain.spec.ts:223:1 › trashing the Agent Brain shows why it stays (2.6s)
-  -  165 [webkit] › e2e/brain.spec.ts:234:1 › Screenshots web-brain-refused-*
-(node:18320) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:18528) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  166 [webkit] › e2e/brain.spec.ts:255:3 › learn from my notes: a settled page becomes a memory (light) (5.6s)
-  ✓  167 [webkit] › e2e/brain.spec.ts:255:3 › learn from my notes: a settled page becomes a memory (dark) (4.1s)
-  ✓  168 [webkit] › e2e/calendar-editor.spec.ts:26:1 › Agenda creates a repeating event, isolates an exception and can edit the whole series (5.5s)
-  ✓  169 [webkit] › e2e/calendar-editor.spec.ts:69:1 › Calendar editor validates links and fits a phone viewport (2.7s)
-  ✓  170 [webkit] › e2e/calendar-editor.spec.ts:84:1 › Calendar navigates the full agenda, including overflow items and links in invitations (2.5s)
-  ✓  171 [webkit] › e2e/calendar.spec.ts:46:3 › Kalender verbinden, Termine auf der Startseite, entfernen (light) (8.4s)
-  ✓  172 [webkit] › e2e/calendar.spec.ts:186:3 › Home opens calendar notes with Enter (light) (3.5s)
-  ✓  173 [webkit] › e2e/calendar.spec.ts:46:3 › Kalender verbinden, Termine auf der Startseite, entfernen (dark) (8.2s)
-  ✓  174 [webkit] › e2e/calendar.spec.ts:186:3 › Home opens calendar notes with Enter (dark) (3.3s)
-  ✓  175 [webkit] › e2e/calls.spec.ts:51:3 › Calls: leer, Liste, Suche, Tastatur (light) (3.9s)
-  ✓  176 [webkit] › e2e/calls.spec.ts:138:3 › Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (light) (5.6s)
-  ✓  177 [webkit] › e2e/calls.spec.ts:51:3 › Calls: leer, Liste, Suche, Tastatur (dark) (3.9s)
-  ✓  178 [webkit] › e2e/calls.spec.ts:138:3 › Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (dark) (5.6s)
-  ✓  179 [webkit] › e2e/calls.spec.ts:232:1 › Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet (3.9s)
-  -  180 [webkit] › e2e/calls.spec.ts:266:1 › Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassung mit Titel nach dem Inhalt
-  ✓  181 [webkit] › e2e/chat-compare.spec.ts:6:40 › Compare models and keep one answer (light) (1.8s)
-  ✓  182 [webkit] › e2e/chat-compare.spec.ts:6:40 › Compare models and keep one answer (dark) (1.7s)
-  ✓  183 [webkit] › e2e/chat-compare.spec.ts:29:1 › one model explains how to add another (1.1s)
-  ✓  184 [webkit] › e2e/chat-context.spec.ts:29:1 › der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abwählen und kommt beim Wechsel zurück (1.7s)
-  ✓  185 [webkit] › e2e/chat-context.spec.ts:64:1 › auf einer Seite nennt die Pille den Titel, und das Modell bekommt die ID der Seite (2.2s)
-  ✓  186 [webkit] › e2e/chat-context.spec.ts:78:1 › im Vollseiten-Chat steht keine Pille (977ms)
-  ✓  187 [webkit] › e2e/chat-conversation.spec.ts:39:1 › ↑ im leeren Feld bearbeitet die letzte Nachricht; Senden ersetzt sie und alles danach (3.2s)
-  ✓  188 [webkit] › e2e/chat-conversation.spec.ts:61:1 › Regenerate behält die alte Fassung zum Blättern (2.4s)
-  ✓  189 [webkit] › e2e/chat-conversation.spec.ts:75:1 › Slash-Befehle: Menü, Tab vervollständigt, /rename benennt, /compact fasst zusammen (2.6s)
-  ✘  190 [webkit] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert (2.2s)
+failure 34b0fcc70f641b96597331f09186301086081c63
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button', { name: 'Set up a model', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      445 |   await expect(card.getByTestId("home-task-head")).toContainText("waiting: no model set up");
+      446 |   await expect(card.getByRole("button", { name: "Set up a model" })).toBeVisible();
+    > 447 |   await expect(setup).toHaveCount(1);
+          |                       ^
+      448 | });
+      449 |
+      450 | test("model setup paths return to the unsent assignment", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:447:23
+
+    Error Context: test-results/chat-model-setup-paths-pre-cdf00-and-show-one-action-on-Home-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button', { name: 'Set up a model', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button', { name: 'Set up a model', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: 'Set up a model', exact: true })
+        14 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      445 |   await expect(card.getByTestId("home-task-head")).toContainText("waiting: no model set up");
+      446 |   await expect(card.getByRole("button", { name: "Set up a model" })).toBeVisible();
+    > 447 |   await expect(setup).toHaveCount(1);
+          |                       ^
+      448 | });
+      449 |
+      450 | test("model setup paths return to the unsent assignment", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:447:23
+
+    Error Context: test-results/chat-model-setup-paths-pre-cdf00-and-show-one-action-on-Home-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home 
+  21 skipped
+  224 passed (15.3m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf

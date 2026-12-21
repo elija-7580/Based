@@ -1,61 +1,61 @@
-cancelled a2cf7023c38481030dff12f6ccbe76011479dc41
-  ✓  153 [chromium] › e2e/board.spec.ts:757:5 › Verbindung 1728 × 1000 light: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (3.0s)
-  ✓  154 [chromium] › e2e/board.spec.ts:757:5 › Verbindung 1280 × 820 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (2.9s)
-  ✓  155 [chromium] › e2e/board.spec.ts:757:5 › Verbindung 900 × 600 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (2.9s)
-  ✓  156 [chromium] › e2e/board.spec.ts:757:5 › Verbindung 1728 × 1000 dark: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück (2.9s)
-  ✓  157 [chromium] › e2e/brain.spec.ts:73:1 › skills: import, chips appear while typing, swap, the turn shows the chosen skill (3.8s)
-  ✓  158 [chromium] › e2e/brain.spec.ts:102:1 › privacy redact: placeholders go to the engine, the answer gets the real values back (3.0s)
-  ✓  159 [chromium] › e2e/brain.spec.ts:107:1 › privacy check (BSD-184): hits shown before sending; redact and send, or send anyway (3.2s)
-  ✓  160 [chromium] › e2e/brain.spec.ts:162:1 › workspace answer with sources: the citation jumps to the block (2.4s)
-  ✓  161 [chromium] › e2e/brain.spec.ts:167:1 › memory suggestions are saved only after Save (3.2s)
-  -  162 [chromium] › e2e/brain.spec.ts:189:1 › Screenshots web-brain-*
-  ✓  163 [chromium] › e2e/brain.spec.ts:223:1 › trashing the Agent Brain shows why it stays (3.0s)
-  -  164 [chromium] › e2e/brain.spec.ts:234:1 › Screenshots web-brain-refused-*
-  ✓  165 [chromium] › e2e/brain.spec.ts:255:3 › learn from my notes: a settled page becomes a memory (light) (3.3s)
-  ✓  166 [chromium] › e2e/brain.spec.ts:255:3 › learn from my notes: a settled page becomes a memory (dark) (3.5s)
-  ✓  167 [chromium] › e2e/calendar-editor.spec.ts:26:1 › Agenda creates a repeating event, isolates an exception and can edit the whole series (4.1s)
-  ✘  125 [chromium] › e2e/backups.spec.ts:42:1 › BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup wiederherstellen (retry #1) (2.0m)
-  ✓  168 [chromium] › e2e/calendar-editor.spec.ts:69:1 › Calendar editor validates links and fits a phone viewport (2.0s)
-(node:8931) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  170 [chromium] › e2e/calendar-editor.spec.ts:84:1 › Calendar navigates the full agenda, including overflow items and links in invitations (2.7s)
-(node:9058) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  171 [chromium] › e2e/calendar.spec.ts:46:3 › Kalender verbinden, Termine auf der Startseite, entfernen (light) (9.1s)
-  ✓  172 [chromium] › e2e/calendar.spec.ts:186:3 › Home opens calendar notes with Enter (light) (3.4s)
-  ✓  173 [chromium] › e2e/calendar.spec.ts:46:3 › Kalender verbinden, Termine auf der Startseite, entfernen (dark) (7.9s)
-  ✓  174 [chromium] › e2e/calendar.spec.ts:186:3 › Home opens calendar notes with Enter (dark) (3.4s)
-  ✓  175 [chromium] › e2e/calls.spec.ts:51:3 › Calls: leer, Liste, Suche, Tastatur (light) (3.9s)
-  ✓  176 [chromium] › e2e/calls.spec.ts:138:3 › Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (light) (5.8s)
-  ✓  177 [chromium] › e2e/calls.spec.ts:51:3 › Calls: leer, Liste, Suche, Tastatur (dark) (4.0s)
-  ✓  178 [chromium] › e2e/calls.spec.ts:138:3 › Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (dark) (5.9s)
-  ✓  179 [chromium] › e2e/calls.spec.ts:232:1 › Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet (24.5s)
-  ✓  180 [chromium] › e2e/calls.spec.ts:266:1 › Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassung mit Titel nach dem Inhalt (6.3s)
-  ✓  181 [chromium] › e2e/chat-compare.spec.ts:6:40 › Compare models and keep one answer (light) (1.4s)
-  ✓  182 [chromium] › e2e/chat-compare.spec.ts:6:40 › Compare models and keep one answer (dark) (1.4s)
-  ✓  183 [chromium] › e2e/chat-compare.spec.ts:29:1 › one model explains how to add another (756ms)
-  ✓  184 [chromium] › e2e/chat-context.spec.ts:29:1 › der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abwählen und kommt beim Wechsel zurück (1.8s)
-  ✓  185 [chromium] › e2e/chat-context.spec.ts:64:1 › auf einer Seite nennt die Pille den Titel, und das Modell bekommt die ID der Seite (1.7s)
-  ✓  186 [chromium] › e2e/chat-context.spec.ts:78:1 › im Vollseiten-Chat steht keine Pille (1.3s)
-  ✓  187 [chromium] › e2e/chat-conversation.spec.ts:39:1 › ↑ im leeren Feld bearbeitet die letzte Nachricht; Senden ersetzt sie und alles danach (2.4s)
-  ✓  188 [chromium] › e2e/chat-conversation.spec.ts:61:1 › Regenerate behält die alte Fassung zum Blättern (2.6s)
-  ✓  189 [chromium] › e2e/chat-conversation.spec.ts:75:1 › Slash-Befehle: Menü, Tab vervollständigt, /rename benennt, /compact fasst zusammen (2.6s)
-  ✘  190 [chromium] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert (2.2s)
-  ✘  191 [chromium] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert (retry #1) (2.4s)
-  ✓  192 [chromium] › e2e/chat-conversation.spec.ts:139:1 › /research: Schritte als Karten, Bericht mit Quellen, als Seite speichern (2.9s)
-  ✓  193 [chromium] › e2e/chat-conversation.spec.ts:158:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage (4.0s)
-  -  194 [chromium] › e2e/chat-conversation.spec.ts:187:1 › Screenshots web-chat-actions-*
-  -  195 [chromium] › e2e/chat-conversation.spec.ts:221:1 › Screenshots web-chat-research-*
-  ✓  196 [chromium] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (390) (1.8s)
-  ✓  197 [chromium] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (1280) (1.7s)
-  ✓  198 [chromium] › e2e/chat-project.spec.ts:38:1 › project requests and drafts remain separate from general chat (3.1s)
-  ✓  199 [chromium] › e2e/chat-project.spec.ts:76:1 › an assignment from a page links its task and run back to that page (1.6s)
-  ✓  200 [chromium] › e2e/chat-project.spec.ts:99:1 › databases and boards delegate inline to a squad or main agent, once per submit (2.3s)
-  ✓  201 [chromium] › e2e/chat-project.spec.ts:133:1 › pages, databases and boards never offer assignments with AI disabled (1.4s)
-  ✘  169 [chromium] › e2e/backups.spec.ts:144:1 › BSD-449: gewählter Backup-Ordner – Backup landet dort, fehlender Ordner sichtbar, kein stiller Rückfall (2.0m)
-  ✓  202 [chromium] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (2.0s)
-(node:9969) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  204 [chromium] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (2.7s)
-(node:10087) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
+failure 34b0fcc70f641b96597331f09186301086081c63
+
+  3) [chromium] › e2e/crawl.spec.ts:215:1 › Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler 
+
+    Error: tote Knöpfe
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "Library: „Library“ #0",
+    + ]
+
+      253 |   console.log(`[${info.project.name}] Klick-Durchlauf: ${total} Klicks, ${skipped.length} ausgelassen`);
+      254 |   expect(total).toBeGreaterThan(60);
+    > 255 |   expect(dead, "tote Knöpfe").toEqual([]);
+          |                               ^
+      256 |   expect(errors, "Konsolenfehler").toEqual([]);
+      257 | });
+      258 |
+        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:255:31
+
+    Error Context: test-results/crawl-Klick-Durchlauf-jede-31d31--Knopf-keine-Konsolenfehler-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: tote Knöpfe
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "Library: „Library“ #0",
+    + ]
+
+      253 |   console.log(`[${info.project.name}] Klick-Durchlauf: ${total} Klicks, ${skipped.length} ausgelassen`);
+      254 |   expect(total).toBeGreaterThan(60);
+    > 255 |   expect(dead, "tote Knöpfe").toEqual([]);
+          |                               ^
+      256 |   expect(errors, "Konsolenfehler").toEqual([]);
+      257 | });
+      258 |
+        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:255:31
+
+    Error Context: test-results/crawl-Klick-Durchlauf-jede-31d31--Knopf-keine-Konsolenfehler-chromium-retry1/error-context.md
+
+  3 failed
+    [chromium] › e2e/calendar-editor.spec.ts:84:1 › Calendar navigates the full agenda, including overflow items and links in invitations 
+    [chromium] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home 
+    [chromium] › e2e/crawl.spec.ts:215:1 › Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler 
+  22 skipped
+  388 passed (18.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf

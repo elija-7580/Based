@@ -1,61 +1,61 @@
-cancelled a2cf7023c38481030dff12f6ccbe76011479dc41
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  137 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.9s)
-  ✓  138 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (6.5s)
-  ✓  139 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (8.0s)
-  -  140 [webkit] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
-  ✓  136 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (21.2s)
-  ✓  142 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.9s)
-  ✓  141 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.7s)
-(node:16536) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  144 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.4s)
-  ✓  143 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (6.9s)
-  ✓  145 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.1s)
-  ✓  146 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (5.1s)
-  ✓  147 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.6s)
-  ✓  149 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.7s)
-  ✓  148 [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 390 (12.3s)
-  ✓  150 [webkit] › e2e/tasks-area.spec.ts:60:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (11.8s)
-  ✓  151 [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 (10.2s)
-  ✓  153 [webkit] › e2e/tailnet.spec.ts:220:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.5s)
-  ✓  154 [webkit] › e2e/tailnet.spec.ts:239:1 › Pasting a pairing link accepts only invitations and still requires review (2.6s)
-  ✓  152 [webkit] › e2e/tasks-area.spec.ts:60:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (8.8s)
-  ✓  156 [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (4.6s)
-  ✓  157 [webkit] › e2e/tasks-area.spec.ts:186:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (3.6s)
-  ✓  158 [webkit] › e2e/tasks-area.spec.ts:186:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.3s)
-  ✓  155 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (15.8s)
-  ✓  159 [webkit] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (6.9s)
-  ✓  160 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (6.1s)
-  ✓  162 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.2s)
-  ✓  161 [webkit] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (6.8s)
-  -  163 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  165 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  166 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.5s)
-  ✓  164 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (5.8s)
-  ✓  168 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (5.0s)
-  ✓  167 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.1s)
-  ✓  169 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (6.3s)
-  ✓  171 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (6.5s)
-  ✓  172 [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.9s)
-  ✓  170 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (11.0s)
-  ✓  173 [webkit] › e2e/tasks-area.spec.ts:394:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (8.4s)
-  ✘  174 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (8.1s)
-  ✓  175 [webkit] › e2e/tasks-area.spec.ts:419:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (3.9s)
-  ✓  177 [webkit] › e2e/tasks-area.spec.ts:446:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.9s)
-  ✘  176 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (retry #1) (8.1s)
-  ✓  178 [webkit] › e2e/tasks-area.spec.ts:466:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.4s)
-  ✓  180 [webkit] › e2e/tasks-area.spec.ts:491:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (4.1s)
-  ✘  179 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (7.7s)
-  ✓  181 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (3.1s)
-  ✓  182 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (4.4s)
-  ✘  184 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (2.1s)
-  ✘  183 [webkit] › e2e/team.spec.ts:166:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (retry #1) (8.0s)
-  ✘  185 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (retry #1) (2.6s)
-  ✓  186 [webkit] › e2e/team.spec.ts:269:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.8s)
-  ✓  188 [webkit] › e2e/team.spec.ts:269:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.0s)
-  ✓  189 [webkit] › e2e/team.spec.ts:307:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.3s)
-  ✓  190 [webkit] › e2e/team.spec.ts:321:1 › Team: Agent mit festen Skills und Verbindungen (2.0s)
-  ✓  191 [webkit] › e2e/team.spec.ts:334:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.6s)
-  ✓  192 [webkit] › e2e/team.spec.ts:346:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.0s)
-  ✓  193 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (2.6s)
+failure 34b0fcc70f641b96597331f09186301086081c63
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByTestId('home-list').locator('[aria-selected="true"]')
+    Expected: in viewport
+    Received: viewport ratio 0.9998071789741516
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByTestId('home-list').locator('[aria-selected="true"]') with timeout 5000ms
+      - waiting for getByTestId('home-list').locator('[aria-selected="true"]')
+        13 × locator resolved to <div role="option" data-kind="due" aria-selected="true" data-testid="home-row" class="based-row home-row" data-object="page:3B63538C-63A6-4F89-9289-A0F0FFC273FE" data-key="due:3B63538C-63A6-4F89-9289-A0F0FFC273FE:1797984000000" id="home-row-due_3B63538C-63A6-4F89-9289-A0F0FFC273FE_1797984000000">…</div>
+           - unexpected value "viewport ratio 0.9998071789741516"
+
+
+      46 |   await page.keyboard.press("End");
+      47 |   const selected = list.locator('[aria-selected="true"]');
+    > 48 |   await expect(selected).toBeInViewport({ ratio: 1 });
+         |                          ^
+      49 |   await page.setViewportSize({ width: 900, height: 600 });
+      50 |   await expect(selected).toBeInViewport({ ratio: 1 });
+      51 |   await expect(page.getByRole("button", { name: /New idea/ })).toBeInViewport({ ratio: 1 });
+        at /home/runner/work/Based/Based/apps/web/e2e/today.spec.ts:48:26
+
+    Error Context: test-results/today-Mail-in-der-Arbeitsl-7d292-er-fälliger-Eintrag-bei-900-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByTestId('home-list').locator('[aria-selected="true"]')
+    Expected: in viewport
+    Received: viewport ratio 0.9998071789741516
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByTestId('home-list').locator('[aria-selected="true"]') with timeout 5000ms
+      - waiting for getByTestId('home-list').locator('[aria-selected="true"]')
+        13 × locator resolved to <div role="option" data-kind="due" aria-selected="true" data-testid="home-row" class="based-row home-row" data-object="page:143D6867-5BBA-4A8E-A3B8-110E3B8E0E85" data-key="due:143D6867-5BBA-4A8E-A3B8-110E3B8E0E85:1797984000000" id="home-row-due_143D6867-5BBA-4A8E-A3B8-110E3B8E0E85_1797984000000">…</div>
+           - unexpected value "viewport ratio 0.9998071789741516"
+
+
+      46 |   await page.keyboard.press("End");
+      47 |   const selected = list.locator('[aria-selected="true"]');
+    > 48 |   await expect(selected).toBeInViewport({ ratio: 1 });
+         |                          ^
+      49 |   await page.setViewportSize({ width: 900, height: 600 });
+      50 |   await expect(selected).toBeInViewport({ ratio: 1 });
+      51 |   await expect(page.getByRole("button", { name: /New idea/ })).toBeInViewport({ ratio: 1 });
+        at /home/runner/work/Based/Based/apps/web/e2e/today.spec.ts:48:26
+
+    Error Context: test-results/today-Mail-in-der-Arbeitsl-7d292-er-fälliger-Eintrag-bei-900-webkit-retry1/error-context.md
+
+  2 failed
+    [webkit] › e2e/settings.spec.ts:69:1 › phone settings show one level and retain device and sync links 
+    [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 
+  25 skipped
+  208 passed (10.8m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf

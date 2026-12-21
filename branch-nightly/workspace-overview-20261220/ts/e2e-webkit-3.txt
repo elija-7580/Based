@@ -1,61 +1,61 @@
-cancelled a2cf7023c38481030dff12f6ccbe76011479dc41
-  ✓  136 [webkit] › e2e/marquee.spec.ts:100:5 › Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (dark, 1280×820) (2.7s)
-  ✓  138 [webkit] › e2e/marquee.spec.ts:100:5 › Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (dark, 900×600) (3.7s)
-  ✓  139 [webkit] › e2e/marquee.spec.ts:100:5 › Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (dark, 1728×1000) (3.8s)
-  ✓  137 [webkit] › e2e/mail.spec.ts:845:1 › Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuft heraus (7.8s)
-  ✓  140 [webkit] › e2e/marquee.spec.ts:173:1 › Abbruch stellt die vorherige Blockauswahl wieder her, auch bei einer leeren Zeile (4.0s)
-  ✓  141 [webkit] › e2e/mail.spec.ts:924:1 › Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in allen drei Größen (5.7s)
-(node:16334) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  143 [webkit] › e2e/mail.spec.ts:977:1 › Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der Übersicht (5.8s)
-  ✓  142 [webkit] › e2e/mcp-rights.spec.ts:70:1 › MCP client needs a separate personal decision for each deletion (8.2s)
-  ✓  144 [webkit] › e2e/mail.spec.ts:1074:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich (3.2s)
-  ✓  146 [webkit] › e2e/mail.spec.ts:1152:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat (5.9s)
-  ✓  145 [webkit] › e2e/mcp.spec.ts:43:1 › eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe (8.5s)
-  ✓  148 [webkit] › e2e/meeting-follow-up.spec.ts:6:1 › Calendar notes prioritize the page and attendees without starting a recording (3.5s)
-  ✓  147 [webkit] › e2e/mail.spec.ts:1192:1 › Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, markieren, ohne zu öffnen (6.5s)
-  ✓  150 [webkit] › e2e/mail.spec.ts:1249:1 › Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mit einem Undo, Esc leert (4.6s)
-  ✓  149 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (light) (6.0s)
-  ✓  151 [webkit] › e2e/mail.spec.ts:1294:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her (5.8s)
-  ✓  152 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (dark) (6.2s)
-  ✓  153 [webkit] › e2e/mail.spec.ts:1381:1 › Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste (2.9s)
-  ✓  154 [webkit] › e2e/meeting.spec.ts:110:1 › /meet legt einen Meeting-Block an; Titel und Notizen bleiben nach dem Neuladen (7.6s)
-  ✓  155 [webkit] › e2e/mail.spec.ts:1394:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform (5.7s)
-  -  156 [webkit] › e2e/meeting.spec.ts:135:1 › Aufnahme → Notiz mit Zeitstempel → Stop → Transkript → Zusammenfassung mit Zitat → Sprung; Neuladen
-  -  158 [webkit] › e2e/meeting.spec.ts:237:1 › Feedback 14. 11.: auf Akku nur aufnehmen – Transkript wartet, kommt am Strom bzw. mit „Transcribe now“
-  -  159 [webkit] › e2e/meeting.spec.ts:278:1 › Feedback 17. 11.: ohne Transkription aufnehmen, später einrichten → „Transcribe recording“ holt das Transkript nach
-  ✓  160 [webkit] › e2e/meeting.spec.ts:309:1 › Feedback 17. 11.: Einstellungen nennen den fehlenden Schritt für die Transkription (3.5s)
-  ✓  161 [webkit] › e2e/meeting.spec.ts:329:1 › Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, bereit, anderes Modell, entfernen (6.3s)
-  ✓  157 [webkit] › e2e/mail.spec.ts:1437:3 › axe: Mail ohne Verstöße (light) (21.5s)
-  ✓  162 [webkit] › e2e/meeting.spec.ts:419:1 › BSD-281: Meeting-Notizen stehen unter Calendar → Calls, nicht als Library-Reiter (5.0s)
-  ✓  164 [webkit] › e2e/meeting.spec.ts:434:1 › ⌘N → Meeting notes: Block-Editor, Notizen per Klick und Tastatur, Pfeile bleiben in den Notizen (4.5s)
-  -  165 [webkit] › e2e/meeting.spec.ts:479:1 › ⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem Stop abspielbar
-  ✓  166 [webkit] › e2e/model-picker.spec.ts:35:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (6.5s)
-  ✓  163 [webkit] › e2e/mail.spec.ts:1437:3 › axe: Mail ohne Verstöße (dark) (20.7s)
-  -  168 [webkit] › e2e/mail.spec.ts:1557:1 › Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen
-  ✓  167 [webkit] › e2e/model-picker.spec.ts:91:1 › Agent model is a dialog draft and leaves the chat unchanged (4.1s)
-  ✓  169 [webkit] › e2e/mail.spec.ts:1565:1 › Reply review keeps the edited text and waits for individual confirmation (3.8s)
-  ✓  170 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (5.6s)
-  ✓  171 [webkit] › e2e/mail.spec.ts:1579:1 › Home opens pending mail review in place and removes its cue after dismissal (3.4s)
-  ✓  172 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (5.8s)
-  ✓  173 [webkit] › e2e/mail.spec.ts:1594:1 › adding a local attachment waits for Save draft, then .eml exports an original message (4.4s)
-  ✓  175 [webkit] › e2e/motion.spec.ts:17:1 › Einblenden nutzt die Motion-Tokens (Quick Find) (2.4s)
-  ✓  174 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (5.9s)
-  ✓  176 [webkit] › e2e/motion.spec.ts:34:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (5.0s)
-  ✓  178 [webkit] › e2e/native-free.spec.ts:27:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (3.3s)
-  ✓  177 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (5.4s)
-  ✓  179 [webkit] › e2e/native-free.spec.ts:44:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (3.5s)
-  ✓  180 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (5.9s)
-  ✓  181 [webkit] › e2e/native-free.spec.ts:67:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (3.7s)
-  ✓  183 [webkit] › e2e/native-free.spec.ts:88:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (3.1s)
-  ✓  182 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (6.3s)
-  ✓  184 [webkit] › e2e/native-free.spec.ts:95:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (4.6s)
-  ✓  186 [webkit] › e2e/native-free.spec.ts:134:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (3.8s)
-  ✓  187 [webkit] › e2e/native-free.spec.ts:154:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (2.0s)
-  ✘  185 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (9.1s)
-  ✓  188 [webkit] › e2e/native-free.spec.ts:172:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (3.2s)
-  ✓  190 [webkit] › e2e/native-free.spec.ts:190:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (4.6s)
-  ✓  189 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (retry #1) (5.8s)
-  ✓  191 [webkit] › e2e/native-free.spec.ts:221:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (3.1s)
-  ✓  192 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (5.5s)
-  ✓  193 [webkit] › e2e/native-free.spec.ts:244:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (3.4s)
+failure 34b0fcc70f641b96597331f09186301086081c63
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('mail-row')
+    Expected: 22
+    Received: 21
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('mail-row') with timeout 5000ms
+      - waiting for getByTestId('mail-row')
+        14 × locator resolved to 21 elements
+           - unexpected value "21"
+
+
+      171 |   await expect(page).toHaveURL(/#mail$/);
+      172 |   await expect(row(page, "Quarterly numbers are in")).toBeVisible();
+    > 173 |   await expect(rows(page)).toHaveCount(before);
+          |                            ^
+      174 |   expect((await calls(page, "move")).map((a) => a[1])).toEqual(["archive", "inbox"]);
+      175 |   expect(errors).toEqual([]);
+      176 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:173:28
+
+    Error Context: test-results/mail-Mail-Konto-verbinden--29010-rchivieren-und-zurücknehmen-webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/navigation-work.spec.ts:169:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator: getByTestId('idea-filing').getByRole('button', { name: 'Regel aktivieren' })
+    Expected: disabled
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeDisabled" getByTestId('idea-filing').getByRole('button', { name: 'Regel aktivieren' }) with timeout 5000ms
+      - waiting for getByTestId('idea-filing').getByRole('button', { name: 'Regel aktivieren' })
+
+
+      187 |   await page.getByRole("button", { name: "Set up filing" }).click();
+      188 |   const dialog = page.getByTestId("idea-filing");
+    > 189 |   await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
+          |                                                                          ^
+      190 |   await dialog.getByRole("button", { name: "Erneut prüfen" }).click();
+      191 |   await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
+      192 |   await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/navigation-work.spec.ts:189:74
+
+    Error Context: test-results/navigation-work-Ideenablag-94088-modell-nur-nach-Bestätigung-webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/mail.spec.ts:70:1 › Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen 
+  1 flaky
+    [webkit] › e2e/navigation-work.spec.ts:169:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung 
+  23 skipped
+  203 passed (8.0m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf

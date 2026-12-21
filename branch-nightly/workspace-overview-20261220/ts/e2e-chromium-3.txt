@@ -1,61 +1,61 @@
-cancelled a2cf7023c38481030dff12f6ccbe76011479dc41
-  ✓  137 [chromium] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.3s)
-(node:9103) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  139 [chromium] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.5s)
-  ✓  140 [chromium] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.6s)
-  ✓  141 [chromium] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.2s)
-(node:9242) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  142 [chromium] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (4.5s)
-(node:9365) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  143 [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (4.4s)
-  ✓  144 [chromium] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (2.7s)
-  ✓  145 [chromium] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (1.8s)
-  ✓  146 [chromium] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (2.1s)
-  ✓  147 [chromium] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (1.6s)
-  ✓  148 [chromium] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (1.6s)
-  ✓  149 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light) (1.5s)
-  ✓  150 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark) (1.6s)
-  ✓  151 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light) (1.5s)
-  ✓  152 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark) (1.5s)
-  ✓  153 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light) (1.6s)
-  ✓  154 [chromium] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark) (1.6s)
-  ✓  155 [chromium] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (4.6s)
-  ✓  156 [chromium] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.6s)
-  ✘  157 [chromium] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon in Einstellungen → General, erscheint in der Seitenleiste und lässt sich entfernen (BSD-205) (7.3s)
-  ✘  158 [chromium] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon in Einstellungen → General, erscheint in der Seitenleiste und lässt sich entfernen (BSD-205) (retry #1) (7.4s)
-  ✓  159 [chromium] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1280 × 820) (5.2s)
-  ✓  160 [chromium] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1728 × 1000) (5.1s)
-  ✓  161 [chromium] › e2e/settings-rows.spec.ts:37:3 › Foto: Einstellungszeilen in Sync & server (light) (1.5s)
-  ✓  162 [chromium] › e2e/settings-rows.spec.ts:37:3 › Foto: Einstellungszeilen in Sync & server (dark) (1.5s)
-  ✓  163 [chromium] › e2e/settings-search.spec.ts:19:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (2.6s)
-  ✓  164 [chromium] › e2e/settings-search.spec.ts:44:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (934ms)
-  ✓  165 [chromium] › e2e/settings-search.spec.ts:52:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (1.8s)
-  ✓  166 [chromium] › e2e/settings-search.spec.ts:98:1 › ⌘K findet keine Einstellungen (1.7s)
-  ✘  138 [chromium] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (retry #1) (1.5m)
-  ✘  167 [chromium] › e2e/settings-search.spec.ts:108:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (6.3s)
-  ✓  168 [chromium] › e2e/settings.spec.ts:19:1 › Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl steht in der Adresse und übersteht das Neuladen @smoke (3.1s)
-  ✓  170 [chromium] › e2e/settings.spec.ts:44:1 › Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öffnet Appearance (2.7s)
-  ✓  171 [chromium] › e2e/settings.spec.ts:54:1 › Developer view keeps navigation limited to working pages (2.2s)
-  ✘  169 [chromium] › e2e/settings-search.spec.ts:108:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (retry #1) (7.1s)
-  -  173 [chromium] › e2e/settings-search.spec.ts:117:3 › Bildschirmfotos: Suche in den Einstellungen (light)
-  -  174 [chromium] › e2e/settings-search.spec.ts:117:3 › Bildschirmfotos: Suche in den Einstellungen (dark)
-(node:10456) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  175 [chromium] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.0s)
-  ✓  176 [chromium] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (3.8s)
-(node:10539) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  177 [chromium] › e2e/sharing.spec.ts:79:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (7.4s)
-  ✓  178 [chromium] › e2e/sharing.spec.ts:138:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (9.0s)
-  ✘  172 [chromium] › e2e/settings.spec.ts:69:1 › phone settings show one level and retain device and sync links (30.1s)
-  ✓  179 [chromium] › e2e/shell-layout.spec.ts:13:1 › Dokument scrollt nie, die Kopfzeile bleibt beim Scrollen der Seite stehen (3.1s)
-  ✘  181 [chromium] › e2e/shell-layout.spec.ts:32:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (3.0s)
-  ✘  182 [chromium] › e2e/shell-layout.spec.ts:32:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (retry #1) (2.9s)
-  ✓  183 [chromium] › e2e/shell-layout.spec.ts:62:1 › „/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite (3.1s)
-  ✓  184 [chromium] › e2e/shell-layout.spec.ts:82:1 › Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367) (1.7s)
-  ✓  185 [chromium] › e2e/shell-layout.spec.ts:98:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (3.3s)
-  ✓  186 [chromium] › e2e/shell-layout.spec.ts:118:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (3.4s)
-  ✓  187 [chromium] › e2e/shell-parity.spec.ts:71:1 › Library: suchen, nach Typ und Favorit filtern, mehrere in den Papierkorb (4.0s)
+failure 34b0fcc70f641b96597331f09186301086081c63
+      61 |   await icons.getByRole("button", { name: "Icon 🚀" }).click();
+      62 |   await expect(icons.getByRole("button", { name: "Icon 🚀" })).toHaveAttribute("aria-pressed", "true");
+    > 63 |   await expect(page.getByTestId("workspace-icon-badge")).toHaveText("🚀");
+         |                                                          ^
+      64 |   if (browserName === "chromium") {
+      65 |     await page.waitForTimeout(500);
+      66 |     await page.reload();
+        at /home/runner/work/Based/Based/apps/web/e2e/settings-region.spec.ts:63:58
+
+    Error Context: test-results/settings-region-Workspace--ad71f-sst-sich-entfernen-BSD-205--chromium-retry1/error-context.md
+
+  3) [chromium] › e2e/settings.spec.ts:69:1 › phone settings show one level and retain device and sync links 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('navigation', { name: 'Settings pages' }).getByRole('button', { name: 'Sync & server', exact: true })
+
+
+      72 |   await expect(nav(page)).toBeVisible();
+      73 |   await expect(page.getByTestId("settings-page")).toBeHidden();
+    > 74 |   await nav(page).getByRole("button", { name: "Sync & server", exact: true }).click();
+         |                                                                               ^
+      75 |   await expect(nav(page)).toBeHidden();
+      76 |   await page.getByRole("button", { name: "This device", exact: true }).click();
+      77 |   await expect(page.getByTestId("device-id")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/settings.spec.ts:74:79
+
+    Error Context: test-results/settings-phone-settings-sh-29cac-etain-device-and-sync-links-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('navigation', { name: 'Settings pages' }).getByRole('button', { name: 'Sync & server', exact: true })
+
+
+      72 |   await expect(nav(page)).toBeVisible();
+      73 |   await expect(page.getByTestId("settings-page")).toBeHidden();
+    > 74 |   await nav(page).getByRole("button", { name: "Sync & server", exact: true }).click();
+         |                                                                               ^
+      75 |   await expect(nav(page)).toBeHidden();
+      76 |   await page.getByRole("button", { name: "This device", exact: true }).click();
+      77 |   await expect(page.getByTestId("device-id")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/settings.spec.ts:74:79
+
+    Error Context: test-results/settings-phone-settings-sh-29cac-etain-device-and-sync-links-chromium-retry1/error-context.md
+
+  3 failed
+    [chromium] › e2e/polish.spec.ts:91:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts 
+    [chromium] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) 
+    [chromium] › e2e/settings.spec.ts:69:1 › phone settings show one level and retain device and sync links 
+  11 skipped
+  372 passed (15.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/3 --grep-invert @perf

@@ -1,1 +1,1 @@
-abgebrochen a2cf7023c38481030dff12f6ccbe76011479dc41 nightly/workspace-overview-20261220 · ts-fast=cancelled e2e=cancelled perf=success (nicht blockierend) · run 50694337163
+rot 34b0fcc70f641b96597331f09186301086081c63 nightly/workspace-overview-20261220 · ts-fast=success e2e=failure perf=success (nicht blockierend) · run 50695462445
