@@ -13,7 +13,7 @@ const messages = {
   chat: "Draft now. Connect a model to send.",
   summary: "No summary yet. Connect a model to summarize the transcript.",
   team: "No model connected. Agents need a model to run.",
-  assignment: "No model is set up yet. The task will be saved, but the run can fail.",
+  assignment: "No model is set up yet. Tasks are saved. If a run fails, open it and choose Retry after setup.",
   request: "No model set up: tasks are saved and wait.",
   feed: "Connect a model to get agent suggestions.",
   suggestion: "This run needs a model and may fail without one.",

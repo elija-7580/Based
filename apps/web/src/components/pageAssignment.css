@@ -12,5 +12,7 @@
 .page-assignment > * { min-width: 0; max-width: 100%; }
 .page-assignment-text { flex: 1 1 16rem; }
 .page-assignment [role=status] { flex: 1 1 12rem; overflow-wrap: anywhere; }
-.page-assignment-context { flex: 1 0 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-assignment-context { flex: 1 0 100%; overflow-wrap: anywhere; }
+.page-assignment-context[data-page] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-assignment .based-picker button { max-width: 100%; }
+.page-assignment .based-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

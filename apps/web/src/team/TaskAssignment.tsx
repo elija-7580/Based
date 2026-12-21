@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type DelegateResult } from "@based/brain";
+import type { AgentSnapshot, Assignee, DelegateResult } from "@based/brain";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { AiSettingsSection } from "../chat/AiSettingsSection.js";
@@ -8,23 +8,20 @@ import { ModelState } from "../components/ModelState.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
-import { statusLabel, type AgentRow, type SquadRow } from "./model.js";
+import { assignmentOptions, recipientKey } from "./assignment.js";
+import { statusLabel } from "./model.js";
 
 type TaskHit = { id: string; title: string; status?: string };
 type Props = {
   client: StoreClient;
   snap: AgentSnapshot;
-  agents: AgentRow[];
-  squads: SquadRow[];
-  requested: Assignee | undefined;
+  requested: Assignee | "auto" | undefined;
+  onAssigned: () => void;
   ready: boolean;
   readOnly: boolean;
   onNavigate: (route: Route) => void;
 };
-const keyOf = (to: Assignee) => "agentID" in to ? "agent:" + to.agentID : "squad:" + to.squadID;
-const main = keyOf({ agentID: MAIN_AGENT_ID });
-
-export function TaskAssignment({ client, snap, agents, squads, requested, ready, readOnly, onNavigate }: Props) {
+export function TaskAssignment({ client, snap, requested, onAssigned, ready, readOnly, onNavigate }: Props) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +29,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
   const [mode, setMode] = useState("new");
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
-  const [recipient, setRecipient] = useState(main);
+  const [recipient, setRecipient] = useState("auto");
   const [project, setProject] = useState("");
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
@@ -40,11 +37,9 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
   const [picked, setPicked] = useState<string>();
   const [saved, setSaved] = useState<{ rowID: string; runID: string; title: string; duplicate: boolean }>();
   const existing = mode === "existing";
-  const targets = [
-    ...agents.map(a => ({ to: { agentID: a.id }, label: a.name })),
-    ...squads.map(s => ({ to: { squadID: s.id }, label: s.name + " · Squad" })),
-  ];
-  const to = targets.find(t => keyOf(t.to) === recipient)?.to;
+  const title = hits?.find(h => h.id === picked)?.title;
+  const { options, target } = assignmentOptions(snap, recipient, existing ? [title, note].join(" ") : draft);
+  const to = target?.to;
   const projects = snap.projects.filter(p => p.data.status === "active");
   const run = saved && snap.runs.find(r => r.id === saved.runID);
   const focus = () => {
@@ -54,7 +49,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
   };
   useEffect(() => {
     if (!requested) return;
-    setRecipient(keyOf(requested));
+    setRecipient(requested === "auto" ? requested : recipientKey(requested));
     setError(undefined);
     const frame = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(frame);
@@ -92,6 +87,12 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
         ...(existing && picked ? { rowID: picked } : {}), ...(project ? { projectID: project } : {}) });
       if (result.status === "rejected") return setError(result.message);
       setSaved({ rowID: result.rowID, runID: result.run.id, title: result.run.data.title || result.run.name, duplicate: result.status === "duplicate" });
+      if (result.status === "duplicate") {
+        if (note.trim()) setError("Already assigned. These instructions weren’t sent. Choose another recipient or open the run.");
+        return;
+      }
+      setRecipient("auto");
+      onAssigned();
       if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
@@ -113,7 +114,7 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
     <div className="team-assignment-options">
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode}
         disabled={busy} onChange={v => { if (v !== mode) { setMode(v); search(""); } }} testID="team-assign-mode" />
-      <BasedPicker label="To" options={targets.map(t => ({ id: keyOf(t.to), label: t.label }))}
+      <BasedPicker label="To" options={options} defaultValue="auto"
         value={recipient} onChange={v => { if (!pending.current) { setRecipient(v); setError(undefined); } }} testID="team-assign-to" />
       {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}
@@ -136,17 +137,19 @@ export function TaskAssignment({ client, snap, agents, squads, requested, ready,
     <BasedTextArea label={existing ? "Additional instructions" : "Task"} rows={2} disabled={busy || readOnly} value={existing ? note : draft}
       onChange={v => { (existing ? setNote : setDraft)(v); setError(undefined); }}
       placeholder={existing ? "Optional details for this assignment" : "What should be done?"} />
+    {!target && !error && <p className="t-desc" role="alert">Recipient unavailable. Choose another agent or squad.</p>}
     {error && <p className="routine-error t-desc" role="alert">{error}</p>}
     <div className="team-assignment-actions">
       {readOnly ? <span className="t-desc">Read-only workspace</span> :
         <BasedButton label="Open Tasks" icon={<Icon name="tasks" size={16} />} variant="ghost" onClick={() => onNavigate({ name: "tasks" })} />}
-      <BasedButton label="Assign task" variant="primary" onClick={() => void send()} busy={busy} disabled={readOnly || (existing && !picked)} />
+      <BasedButton label="Assign task" variant="primary" onClick={() => void send()} busy={busy} disabled={readOnly || !target || (existing && !picked)} />
     </div>
     <ModelState context="assignment" ready={ready} testID="team-no-model" onSetup={() => setSettings(true)} />
     {saved && <div role="status" data-testid="team-assigned">
       <BasedLinkRow icon={<Icon name="tasks" size={16} />} label={saved.title} meta={(saved.duplicate ? "Already assigned" : "Saved to Tasks") + (run ? " · " + statusLabel(run.data.status) : "")}
         onClick={() => onNavigate({ name: "page", id: saved.rowID })} testID="team-assigned-row"
         action={<BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: saved.runID })} />} />
+      {run?.data.status === "failed" && <p className="t-desc">{!ready ? "Check the model setup, then open the run and choose Retry." : "Open the run to see what failed and retry."}</p>}
     </div>}
     {settings && <BasedDialog open title="Model settings" onClose={() => setSettings(false)} testID="assignment-settings"
       actions={<BasedButton label="Back to assignment" variant="ghost" onClick={() => setSettings(false)} />}>

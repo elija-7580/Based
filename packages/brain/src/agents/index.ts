@@ -22,3 +22,4 @@ export * from "./taskComments.js";
 export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";
 export * from "./writeScope.js";
+export { routeAssignment } from "./routing.js";

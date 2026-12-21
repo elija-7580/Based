@@ -6,7 +6,7 @@
 // und nichts davon dauerhaft: Mails liegen auf dem Server, nie im Workspace. Änderungen (gelesen, markiert, Archiv,
 // Papierkorb) gelten sofort und werden zurückgenommen, wenn der Server sie ablehnt. Neues kommt über den Long-Poll
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
-import type { ToolHost } from "@based/brain";
+import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
 import { attachFiles, attachmentProblem } from "./attachments.js";
@@ -199,8 +199,8 @@ export class MailStore {
     return value;
   }
 
-  assignThread(accountID: string, threadID: string, input: { to: { agentID: string }; text: string }) {
-    return this.taskLink<{ runID: string }>("delegate", { accountID, threadID, ...input });
+  assignThread(accountID: string, threadID: string, input: { to: Assignee; text: string }) {
+    return this.taskLink<{ rowID: string; runID: string }>("delegate", { accountID, threadID, ...input });
   }
 
   async resolveSource(sourceID: string) {
