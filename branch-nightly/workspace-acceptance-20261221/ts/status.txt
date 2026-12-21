@@ -1,1 +1,1 @@
-abgebrochen f6c5227d049c42e7d1d199f5639bf5043969b36f nightly/workspace-acceptance-20261221 · ts-fast=cancelled e2e=cancelled perf=cancelled (nicht blockierend) · run 50701252628
+grün f98929187814a0c07c417f0cb6ceacbf6a84e504 nightly/workspace-acceptance-20261221 · ts-fast=success e2e=success perf=success (nicht blockierend) · run 50701732462
