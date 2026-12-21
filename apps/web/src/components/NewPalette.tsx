@@ -5,6 +5,7 @@
 import { BasedButton, BasedKeys, BasedIconButton, visibleKeys } from "@based/ui/astryx";
 import { bindDigit, defaultBindings, moveAction, readBindings, saveBindings, type CreatePrefs } from "../shell/createPrefs.js";
 import "./commands.css";
+import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { creation } from "../shell/capabilities.js";
 import { useEffect, useId, useRef, useState } from "react";
@@ -59,7 +60,7 @@ export function filterCommands(commands: readonly PaletteCommand[], query: strin
 }
 
 export const NewPalette = guarded("NewPalette", NewPaletteContent);
-function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCommand[]; onClose: () => void }) {
+function NewPaletteContent({ commands, onClose, quickNotes }: { quickNotes?: boolean; commands: readonly PaletteCommand[]; onClose: () => void }) {
   // BSD-421/438: Fokus (und Schreibmarke) zurück, wenn die Leiste zugeht – nicht, wenn ein Befehl lief (neue Seite …)
   const ran = useRef(false);
   useRestoreFocus(() => ran.current);
@@ -75,6 +76,8 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   const [drag, setDrag] = useState<{ from: number; to: number; offset: number }>();
   const pointer = useRef<{ id: number; from: number; to: number; start: number; y: number; height: number; count: number; frame: number } | undefined>(undefined);
   const editing = !!draft;
+  const [expanded, setExpanded] = useState(false);
+  const compact = quickNotes && !expanded && !query.trim();
   const focusRow = (index: number) => {
     const row = orderList.current?.children[index]?.querySelector<HTMLElement>("[role=slider]")
       ?? orderList.current?.querySelector<HTMLElement>("[role=slider]");
@@ -83,16 +86,18 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   };
   useEffect(() => {
     if (editing) focusRow(0);
-    else input.current?.focus();
+    else (quickNotes ? dialog : input).current?.focus();
     return () => {
       if (pointer.current) cancelAnimationFrame(pointer.current.frame);
       pointer.current = undefined;
     };
-  }, [editing]);
+  }, [editing, quickNotes]);
   const byId = new Map(commands.map(c => [c.id, c]));
   const pinned = prefs.slots.flatMap(id => byId.get(id) ?? []);
   const rest = prefs.more.flatMap(id => byId.get(id) ?? []);
-  const items = query ? filterCommands(commands, query) : [...pinned, ...rest];
+  const items = compact
+    ? ["page", "new-task", "new-event", "capture"].flatMap(id => byId.get(id) ?? [])
+    : query ? filterCommands(commands, query) : [...pinned, ...rest];
   const run = (i: number) => {
     const c = items[i];
     if (!c) return;
@@ -142,7 +147,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
   const cancel = () => pointer.current ? release(false) : draft ? setDraft(undefined) : onClose();
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label="New" className="qf create-palette" data-testid="new-palette"
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New" className="qf create-palette" data-testid="new-palette"
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") { e.preventDefault(); cancel(); }
@@ -230,15 +235,16 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
             })}
           </ul>
         </> : <>
+          {compact && <PhoneQuickActions onPick={() => { ran.current = true; onClose(); }} />}
           <div className="qf-field">
             <Icon name="plus" size={18} />
             <input ref={input} role="combobox" aria-expanded="true" aria-controls={listID}
               aria-activedescendant={items[selected] ? `${listID}-${selected}` : undefined}
-              aria-label="New" placeholder="Create something new…" value={query}
+              aria-label="New" placeholder={quickNotes ? "Find an action…" : "Create something new…"} value={query}
               onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
-                if (!query && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                if (!quickNotes && !query && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
                   const assigned = prefs.slots[Number(e.key) - 1];
                   if (assigned) { e.preventDefault(); run(items.findIndex(c => c.id === assigned)); }
                 }
@@ -246,12 +252,12 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
                 else if (e.key === "ArrowUp") { e.preventDefault(); move(selected - 1); }
                 else if (e.key === "Enter") { e.preventDefault(); run(selected); }
               }} />
-            <BasedButton label="Customize" variant="ghost" onClick={() => { setFailed(false); setDraft(prefs); }} />
+            {quickNotes ? <BasedIconButton label="Close" icon={<Icon name="close" />} onClick={onClose} /> : <BasedButton label="Customize" variant="ghost" onClick={() => { setFailed(false); setDraft(prefs); }} />}
           </div>
           <ul id={listID} role="listbox" aria-label="Commands" className="qf-list">
             {items.map((c, i) => {
-              const digit = query ? 0 : prefs.slots.indexOf(c.id) + 1;
-              const heading = query ? "" : i === pinned.length ? "More actions" : i === 0 ? "Quick create" : "";
+              const digit = quickNotes || query ? 0 : prefs.slots.indexOf(c.id) + 1;
+              const heading = quickNotes || query ? "" : i === pinned.length ? "More actions" : i === 0 ? "Quick create" : "";
               return <li key={c.id} role="presentation">
                 {heading && <div className="qf-head t-meta" aria-hidden="true">{heading}</div>}
                 <div id={`${listID}-${i}`} role="option" aria-selected={i === selected} className="qf-item"
@@ -267,6 +273,9 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
             })}
             {!items.length && <li className="qf-none t-desc">Nothing to create by that name</li>}
           </ul>
+          {compact && <BasedButton label="All actions" variant="ghost" icon={<Icon name="more" />}
+            onClick={() => { setExpanded(true); setSelected(0); dialog.current?.focus(); }} />}
+          {quickNotes && expanded && <BasedButton label="Customize" variant="ghost" onClick={() => { setFailed(false); setDraft(prefs); }} />}
         </>}
       </div>
     </div>

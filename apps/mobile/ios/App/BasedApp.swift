@@ -30,7 +30,14 @@ final class BasedScene: UIResponder, UIWindowSceneDelegate {
         for context in contexts { controller.inbox.receive(context.url) }
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) { controller.inbox.notify() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        NativeInbox.active = controller.inbox
+        controller.inbox.notify()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        if NativeInbox.active === controller.inbox { NativeInbox.active = nil }
+    }
 }
 
 final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {

@@ -28,7 +28,9 @@ it("opens projects and meetings, and offers capture only in writable workspaces"
     render(false);
     expect(button("create")).toBeNull();
     expect(button("home")?.getAttribute("aria-current")).toBe("page");
-    tap("search");
+    expect(button("search")).toBeNull();
+    tap("more");
+    tap("menu-search");
     expect(search).toHaveBeenCalledTimes(1);
     expect(button("menu")).toBeNull();
     render(true);

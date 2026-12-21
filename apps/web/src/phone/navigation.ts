@@ -21,7 +21,6 @@ export function phoneNavigation(opts: NavOpts, choice?: string | null) {
   const options = available("tasks") ? shortcuts.filter(available) : [];
   const shortcut = options.find(id => id === choice) ?? options[0];
   if (shortcut) tabs.push(shortcut);
-  tabs.push("search");
   const more = groups.map(group => ({ ...group, items: group.items.filter(id => !tabs.includes(id) && available(id)) }));
   return { tabs, shortcut, options, more: more.filter(group => group.items.length > 0) };
 }

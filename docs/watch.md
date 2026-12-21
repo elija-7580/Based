@@ -10,6 +10,14 @@ Die native Watch-App ab watchOS 10 erfasst Gedanken per Mikrofon, Diktat oder Ta
 
 Die Watch braucht ein gekoppeltes iPhone mit installierter Based-App. Die Aufnahme gelangt über den Workspace-Sync auf weitere Geräte. Für die Transkription wird ein verfügbarer Transkriptionsdienst benötigt.
 
+## Inbox und Freigaben
+
+Das Ablagefach neben der Tastatur öffnet die Inbox. Unter „On this watch“ stehen bis zu fünf ausstehende Aufnahmen und Notizen mit Uhrzeit. „Retry transfer“ stößt den Versand erneut an. Neue Aufnahmen sind auch ohne Verbindung möglich.
+
+Für „Refresh“ muss Based auf dem gekoppelten iPhone im Vordergrund sein. Die Uhr lädt dann bis zu acht aktuelle Inbox-Einträge und vier offene Anfragen aus dem dauerhaft gespeicherten Workspace. Die Uhr speichert diese Vorschau nicht auf dem Gerät. Wenn eine Anfrage zu lang für die vollständige Prüfung auf der Uhr ist, zeigt sie dort nur den Titel und verweist auf das iPhone.
+
+„Allow once“ erfordert eine zweite Bestätigung. „Decline“ lehnt die Anfrage ab. Die Freigabe gilt für genau die angezeigte Fassung. Eine Aktualisierung oder der Ablauf von zwei Minuten macht den bisherigen Verweis ungültig. Bei einem Verbindungsabbruch nach dem Antippen zuerst auf dem iPhone prüfen, ob die Entscheidung angekommen ist.
+
 ## Bauen und testen
 
 Die [iOS-Anleitung](mobile.md) beschreibt das gemeinsame Gerätearchiv. XcodeGen erzeugt aus `apps/mobile/ios/project.yml` und `apps/watch/project.yml` ein Projekt, in dem die Watch-App unter `Based.app/Watch/BasedWatch.app` und die Komplikation im Ordner `PlugIns` der Watch-App liegen.
