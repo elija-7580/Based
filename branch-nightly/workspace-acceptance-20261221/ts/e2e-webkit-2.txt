@@ -1,61 +1,61 @@
-success 5c04d5e27f247aea9ec2d81c2c1df652a65a51cc
-  ✓  195 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (16.3s)
-  ✓  203 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.6s)
-  ✓  204 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (4.3s)
-  ✓  205 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.3s)
-  ✓  206 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (3.7s)
-  ✓  207 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (3.7s)
-  ✓  208 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (2.2s)
-  ✓  210 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.4s)
-  ✓  209 [webkit] › e2e/feedback-1111.spec.ts:63:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (4.5s)
-  ✓  211 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (2.5s)
-  ✓  212 [webkit] › e2e/feedback-1111.spec.ts:102:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (4.9s)
-  ✓  213 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (3.1s)
-  ✓  214 [webkit] › e2e/feedback-1111.spec.ts:135:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (3.1s)
-  ✓  215 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (3.0s)
-  ✓  216 [webkit] › e2e/feedback-1111.spec.ts:171:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (3.2s)
-  ✓  217 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (3.5s)
-  ✓  218 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (2.7s)
-  ✓  219 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (2.3s)
-  ✓  220 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (2.2s)
-  ✓  221 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (1.6s)
-  ✓  222 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (2.0s)
-  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (2.1s)
-  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (2.0s)
-  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (2.1s)
-  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.1s)
-  ✓  227 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (2.0s)
-  ✓  228 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.1s)
-  ✓  229 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.2s)
-  ✓  230 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (1.9s)
+success 0e93740b6a8dc1779f528c5b7e90dddff693ae54
+  ✓  174 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (4.4s)
+  ✓  172 [webkit] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (10.9s)
+  ✓  175 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (5.3s)
+  -  177 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  178 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  179 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓  176 [webkit] › e2e/editor-parity.spec.ts:498:1 › Blockmenü: Turn into Heading 2 und Block equation, Duplicate, ⌘D (8.4s)
+  ✓  180 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (6.9s)
+  ✓  181 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (3.7s)
+  ✓  183 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (6.4s)
+  ✓  182 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (8.9s)
+  ✓  184 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (6.7s)
+  ✓  186 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (4.6s)
+  ✓  187 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (4.6s)
+  ✓  188 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (5.1s)
+  ✓  185 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (23.0s)
+  ✓  189 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (5.3s)
+  ✓  190 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (3.7s)
+  -  191 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  -  193 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  192 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (5.3s)
+  ✓  195 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (3.6s)
+  ✓  194 [webkit] › e2e/elements-size.spec.ts:51:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (6.4s)
+  -  197 [webkit] › e2e/elements-size.spec.ts:89:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  198 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (3.0s)
+  ✓  199 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (2.3s)
+  ✓  200 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.4s)
+  ✓  201 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.2s)
+  ✓  202 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.3s)
+  ✓  203 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.0s)
+  ✓  196 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (17.6s)
+  ✓  204 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (3.9s)
+  ✓  205 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.5s)
+  ✓  206 [webkit] › e2e/feedback-1111.spec.ts:63:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (5.6s)
+  ✓  207 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (4.5s)
+  ✓  209 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (2.9s)
+  ✓  208 [webkit] › e2e/feedback-1111.spec.ts:102:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (5.7s)
+  ✓  210 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.7s)
+  ✓  211 [webkit] › e2e/feedback-1111.spec.ts:135:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (3.8s)
+  ✓  212 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (2.7s)
+  ✓  213 [webkit] › e2e/feedback-1111.spec.ts:171:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (4.0s)
+  ✓  214 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.0s)
+  ✓  215 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (2.4s)
+  ✓  216 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (2.9s)
+  ✓  217 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (3.0s)
+  ✓  218 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (2.9s)
+  ✓  219 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (2.4s)
+  ✓  220 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (2.0s)
+  ✓  221 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (2.3s)
+  ✓  222 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (2.3s)
+  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (2.1s)
+  ✓  224 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (2.1s)
+  ✓  225 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.1s)
+  ✓  226 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (2.2s)
+  ✓  227 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.3s)
+  ✓  228 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.1s)
+  ✓  229 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.3s)
 
-
-  1) [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    - Expected  - 5
-    + Received  + 1
-
-    - # Offer summary.md
-    -
-    - # Offer
-    -
-    - Two pages.
-    + No file with id 14449172-ae7d-4cc2-a5aa-50fb49c7b28c (drive_list shows them).
-
-      519 |   expect(made.text).toContain("Created “Offer summary.md”");
-      520 |   const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
-    > 521 |   expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
-          |                                                       ^
-      522 |   expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
-      523 |   await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
-      524 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:521:55
-
-    Error Context: test-results/drive-Agenten-lesen-und-sc-12a71-arkdown-anlegen-verschieben-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
   12 skipped
-  216 passed (10.0m)
+  217 passed (11.7m)
