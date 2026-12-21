@@ -92,6 +92,10 @@ async function lisbonFlow(page: Page) {
   await expect(answer).toHaveAttribute("data-done", "");
   await expect(answer.getByText("is in your sidebar with a packing list.")).toBeVisible();
   await expect(answer.locator("strong", { hasText: "Lisbon trip" })).toBeVisible();
+  await expect(answer.getByTestId("thinking")).toBeHidden();
+  await expect(card).toBeVisible();
+  await answer.getByRole("button", { name: /Show details/ }).click();
+  await expect(answer.getByTestId("thinking")).toBeVisible();
   await expect(answer.getByTestId("thinking")).toContainText("Thought");
   await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
   await expect(answer.getByTestId("turn-usage")).toContainText("2k tokens");

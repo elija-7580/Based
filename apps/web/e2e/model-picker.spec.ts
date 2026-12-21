@@ -57,6 +57,10 @@ async function exercisePicker(page: Page) {
   await picker.getByRole("option", { name: /^Claude/ }).click();
   await expect(trigger).toContainText("Claude · Subscription");
   await trigger.click();
+  await search.fill("balanced");
+  await expect(picker.getByRole("option", { name: /ChatGPT · Standard/ })).toBeVisible();
+  await search.fill("deep");
+  await expect(picker.getByRole("option", { name: /ChatGPT · High/ })).toBeVisible();
   await search.fill("high");
   await search.press("Alt+Enter");
   await search.press("Enter");

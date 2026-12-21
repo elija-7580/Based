@@ -20,6 +20,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "new", description: "Start a new chat" },
   { name: "artifact", description: "Create an HTML app, SVG or Markdown document", hint: "description" },
   { name: "research", description: "Deep research on the web: plan, search, read sources, write a cited report", hint: "question" },
+  { name: "schedule", description: "Review a one-time or recurring agent task", hint: "task" },
   { name: "remember", description: "Save a memory Based uses in every chat", hint: "fact" },
   { name: "memories", description: "Open your saved memories" },
   { name: "retry", description: "Write the last answer again" },
