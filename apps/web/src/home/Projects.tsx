@@ -12,7 +12,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient, ShellState } from "../worker/client.js";
-import { NewProject } from "./ProjectFlow.js";
+import { NewProject } from "./NewProject.js";
 import { projectFlow } from "./branches.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";

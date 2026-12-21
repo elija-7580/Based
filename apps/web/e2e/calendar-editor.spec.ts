@@ -67,7 +67,7 @@ test("Agenda creates a repeating event, isolates an exception and can edit the w
 });
 
 test("Calendar editor validates links and fits a phone viewport", async ({ page }) => {
-  const screen = await openAgenda(page);
+  await openAgenda(page);
   await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
   const editor = page.getByTestId("event-dialog");
   await editor.getByLabel("Title").fill("Travel");

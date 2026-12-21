@@ -59,6 +59,20 @@ ersetzt sie die Liste.
 `BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in
 Agents (`packages/ui/src/astryx/workspace.tsx`). Aufgaben und Agenten stehen nie gemischt in einer Liste.
 
+### Arbeit als Bild (Home)
+
+Vorgabe von Elija (21. 12. 2026): Projekte sind sichtbar, das Feld für den Main Agent steht unten, nichts läuft in einem
+Chat zum Scrollen auf.
+
+- **Projektfläche** (`home/ProjectMap.tsx`): `BasedRing` (fertige von allen Schritten), Name, Ziel, Stand rechts, darunter
+  die Schrittlinie. Höchstens vier Schritte, der Rest steht hinter „N more“.
+- **Schrittlinie** `BasedStep` (`packages/ui/src/astryx/steps.tsx`): ein Kreis je Schritt auf einer Linie. Fertig ist grün
+  mit Haken, läuft blau mit Punkt, wartet auf dich orange, Nächstes leer, gescheitert rot. Der Zustand steht immer auch
+  im Namen. Breit läuft die Linie waagrecht, ab 34rem abwärts senkrecht. Klick öffnet den Schritt.
+- **Anfrage als Ablauf:** was man schreibt, steht im passenden Projekt mit vier Stationen (You asked, Plan, Work, Result).
+  Rückfrage und Ergebnis liegen an ihrer Station, dort stehen auch die Knöpfe. Danach ist die Anfrage ein Schritt der Linie.
+- **Eingabe** steht fest am Fuß der Projektspalte, am Telefon am Fuß des Bildschirms (Projekt und Modell erst bei Fokus).
+
 ## Warum es diese Datei gibt
 
 Rückmeldung von Elija (17. 11.): Elemente sind oft zu klein (Reiter „Pages · Graph · Meetings“ in der Library),

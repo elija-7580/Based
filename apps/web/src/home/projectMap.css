@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Home: Projekte als Flächen mit Schrittlinie, eine Anfrage als Ablauf aus vier Stationen (ProjectMap.tsx). */
+.project-map { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; container: project-map / inline-size; }
+.map-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control-md); }
+.map-head h2 { margin: 0; margin-inline-end: auto; }
+.map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; align-items: start; }
+.map-project { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); container: map-project / inline-size; }
+.map-project[data-open] { grid-column: 1 / -1; border-color: var(--control-edge); }
+.map-project[data-current]:not([data-open]) { border-color: var(--accent); }
+.map-project > header { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.map-project > .astryx-button { align-self: flex-start; }
+.map-title { display: grid; flex: 1; min-width: 0; }
+.map-title .backlink { margin: 0; width: 100%; padding-inline: 0; }
+.map-title .backlink-title { font-weight: var(--weight-heading); }
+.map-project[data-status="needs"] .map-title .t-meta { color: var(--block-orange-text); }
+.map-project[data-status="running"] .map-title .t-meta { color: var(--accent); }
+.map-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-none { margin: 0; }
+
+/* Die Linie läuft durch die Zeichen: senkrecht auf schmaler, waagrecht auf breiter Fläche. */
+.map-line { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.map-line > li { position: relative; min-width: 0; }
+.map-line > li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(var(--space-5) / 2 - 1px); top: calc(50% + var(--space-5) / 2); height: calc(100% - var(--space-5)); border-inline-start: var(--space-half) solid var(--line); }
+.map-line > li[data-state="done"]:not(:last-child)::after { border-color: var(--block-green-text); }
+@container map-project (min-width: 34rem) {
+  .map-line { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .map-line .based-step { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: var(--space-1); }
+  .map-line .based-step-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .map-line > li:not(:last-child)::after { inset-inline-start: calc(var(--space-5) + var(--space-1)); inset-inline-end: calc(-1 * var(--space-1)); top: calc(var(--space-1) + var(--space-5) / 2 - 1px); height: 0; border-inline-start: 0; border-block-start: var(--space-half) solid var(--line); }
+}
+
+.request-flow { min-width: 0; padding-block: var(--space-2); }
+.flow-stages { display: grid; margin: 0; padding: 0; list-style: none; gap: var(--space-3); min-width: 0; }
+.flow-stage { position: relative; display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding-inline-start: calc(var(--space-5) + var(--space-3)); }
+.flow-dot { position: absolute; inset-inline-start: 0; top: 0; display: grid; place-items: center; box-sizing: border-box; width: var(--space-5); height: var(--space-5); border: var(--space-half) solid var(--control-edge); border-radius: var(--radius-pill); background: var(--bg); color: var(--bg); }
+.flow-stage:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(var(--space-5) / 2 - 1px); top: var(--space-5); bottom: calc(-1 * var(--space-3)); border-inline-start: var(--space-half) solid var(--line); }
+.flow-stage[data-state="done"]::before { border-color: var(--block-green-text); }
+.flow-stage[data-state="done"] .flow-dot, .flow-stage[data-phase="done"] .flow-dot, .flow-stage[data-phase="answered"] .flow-dot { background: var(--block-green-text); border-color: var(--block-green-text); }
+.flow-stage[data-state="now"]:not([data-phase="done"], [data-phase="answered"]) .flow-dot { border-color: var(--accent); }
+.flow-stage:is([data-phase="question"], [data-phase="proposal"]) .flow-dot { border-color: var(--block-orange-text); background: var(--block-orange-text); box-shadow: inset 0 0 0 var(--space-1) var(--bg); }
+.flow-stage[data-phase="fallback"] .flow-dot { border-color: var(--danger); }
+.flow-stage:is([data-phase="understanding"], [data-phase="executing"], [data-phase="handedOff"]) .flow-dot { background: var(--accent); box-shadow: inset 0 0 0 var(--space-1) var(--bg); animation: pulse 1.6s var(--ease-out) infinite; }
+.flow-name { line-height: var(--space-5); }
+.flow-stage[data-state="next"] .flow-name { color: var(--muted); }
+.flow-input { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.flow-mini { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--type-description-size); min-width: 0; }
+.flow-now { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--control-edge); border-radius: var(--radius-md); background: var(--bg); animation: fade-in var(--duration-fast) var(--ease-out); }
+.flow-now .phase { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.flow-now .task-tile { background: var(--surface-soft); }
+.flow-now .task-answer-x { padding: 0; background: none; max-height: 14rem; overflow-y: auto; }
+.flow-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--type-ui-size); }
+@container map-project (min-width: 34rem) {
+  .flow-stages { grid-template-columns: minmax(7rem, 1fr) minmax(16rem, 2.6fr) 5rem 5rem; }
+  .flow-stages[data-at="2"] { grid-template-columns: minmax(6rem, 1fr) minmax(6rem, 1fr) minmax(16rem, 2.4fr) 5rem; }
+  .flow-stages[data-at="3"] { grid-template-columns: minmax(6rem, 1fr) minmax(6rem, 1fr) minmax(6rem, 1fr) minmax(16rem, 2.4fr); }
+  .flow-stage { padding: calc(var(--space-5) + var(--space-1)) 0 0; }
+  .flow-stage:not(:last-child)::before { inset-inline: calc(var(--space-5) + var(--space-1)) calc(-1 * var(--space-2)); top: calc(var(--space-5) / 2 - 1px); bottom: auto; border-inline-start: 0; border-block-start: var(--space-half) solid var(--line); }
+  .flow-stage[data-state="done"]::before { border-color: var(--block-green-text); }
+}
+/* Eingabe unten: eine Zeile, die mit dem Text wächst, damit die Projekte den Platz behalten. */
+.home .home-dock .composer-field { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
+.home .home-dock .composer-input { flex: 1; min-width: 0; padding-block: calc((var(--control-lg) - 1lh) / 2); }
+.home .home-dock .composer-bar { flex: none; gap: var(--space-1); }
+.flow-mini > li { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.flow-mini > li:has(.based-step) { display: block; }
+html[data-phone] .home .home-bottom { position: sticky; bottom: calc(-1 * var(--space-3)); order: 9; z-index: 1; background: var(--bg); margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); }
+html[data-phone] .home .home-dock .composer { padding: 0; background: none; }
+/* Projekt und Modell stehen am Handy erst da, wenn man schreibt. */
+html[data-phone] .home .home-dock:not(:focus-within, :has([aria-expanded="true"])) .home-planner { display: none; }
+/* Am Handy kommen die Projekte vor der Liste. */
+html[data-phone] .home:not([data-selected]) .home-main > :is(.work-views, .home-list, .home-empty, .home-keys) { order: 2; }
+html[data-phone] .home:not([data-selected]) .home-side { order: 1; }
+@media (prefers-reduced-motion: reduce) { .flow-stage .flow-dot { animation: none; } }

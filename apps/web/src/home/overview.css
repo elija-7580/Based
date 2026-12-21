@@ -54,10 +54,6 @@ html:not([data-phone]) .home {
   .home-side { border-left: thin solid var(--line); padding-inline-start: var(--space-5); min-height: 0; }
   .home-idle { padding: var(--space-1); gap: var(--space-3); }
   .home-idle > * { flex: none; }
-  .home-flow-head { min-height: var(--control-lg); }
-  .home-flow-head h2 { letter-spacing: normal; }
-  .home-flow-empty { display: flex; flex-direction: row; padding-block: var(--space-1); flex-wrap: wrap; align-items: center; }
-  .home-flow-empty p { flex: 1 1 11rem; }
   .home-sentence { font-size: var(--type-ui-size); line-height: 1.5; }
   .home-preview { min-height: 8rem; overflow-y: auto; }
   .home-preview > * { flex-shrink: 0; }
@@ -74,18 +70,14 @@ html:not([data-phone]) .home {
   .home-list [data-kind="approval"] .based-row-icon { color: var(--block-orange-text); }
 }
 /* One reading edge per column. Secondary controls share the same baseline. */
-.home .home-title, .home .home-flow-head { justify-content: flex-start; gap: var(--space-1); min-height: var(--control-lg); }
-.home .home-title h1, .home .home-flow-head h2 { margin-inline-end: auto; }
-.home .home-flow-head > svg { margin-inline-end: var(--space-1); }
-.home .home-flow-head { flex-wrap: nowrap; }
+.home .home-title { justify-content: flex-start; gap: var(--space-1); min-height: var(--control-lg); }
+.home .home-title h1 { margin-inline-end: auto; }
 .home .work-progress[data-empty] { background: none; padding: 0; }
 .home .work-progress[data-empty] strong { font-size: var(--type-ui-size); }
 .home .work-progress[data-empty] .work-track { display: none; }
 .home .home-greet { padding-inline: 0; }
 html:not([data-phone]) .home {
   .home-idle { padding-block-start: 0; }
-  .home-flow-head h2 { font-size: var(--type-heading-size); }
-  .home-flow-head { margin: 0; }
   .work-views { padding-inline: 0; }
   .home-title .t-greeting { font-size: var(--type-heading-size); }
   .home-agenda { border-radius: var(--radius-md); }
@@ -93,8 +85,6 @@ html:not([data-phone]) .home {
 }
 @container home (max-width: 46rem) {
   html:not([data-phone]) .home .home-title h1 { width: auto; }
-  .home .home-flow-head h2 { font-size: var(--type-section-size); }
-  .home .home-flow-head { flex-wrap: wrap; }
 }
 
 .home .brief-full { display: inline-flex; }
@@ -108,63 +98,42 @@ html:not([data-phone]) .home {
   .home .home-title { gap: 0; }
 }
 
-/* Home am Rechner (21.12.2026, Elija: „die homepage ist absolut scheiße“): eine Reihenfolge statt alles zugleich.
-   Oben Begrüßung mit einem Satz zur Lage und das Eingabefeld, darunter links die Arbeit, rechts Agenda, Projekte und
-   zuletzt geöffnete Seiten. Eine Auswahl ersetzt die rechte Spalte durch die Vorschau. */
+/* Home am Rechner (21.12.2026, Elija: Projekte als Bild, Main Agent unten, kein Chat zum Scrollen). Links die Projekte,
+   darunter fest das Eingabefeld; rechts der Tag und die Arbeitsliste. Eine Auswahl ersetzt die Projekte durch die Vorschau. */
 html:not([data-phone]) .home {
-  padding: var(--space-6) var(--space-6) 0;
-  .home-inner { display: grid; max-width: 68rem; grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-5) var(--space-6); }
-  .home-top { grid-column: 1 / -1; display: grid; gap: var(--space-4); min-width: 0; }
-  .home-greet { gap: var(--space-1); }
+  padding: var(--space-5) var(--space-6) 0;
+  .home-inner { display: grid; max-width: 84rem; grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-4) var(--space-6); }
+  .home-top { grid-column: 1 / -1; min-width: 0; }
+  .home-greet { gap: var(--space-half); }
   .home-title { min-height: var(--control-md); flex-wrap: nowrap; }
-  .home-title .t-greeting { font-size: var(--type-greeting-size); line-height: var(--type-greeting-leading); }
+  .home-title .t-greeting { font-size: var(--type-heading-size); line-height: var(--type-heading-leading, 1.3); }
   .home-date { order: -1; }
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
+  .home-side { grid-column: 1; grid-row: 2; max-height: none; border: 0; border-radius: 0; background: none; padding: 0; overflow-x: hidden; }
+  .home-bottom { grid-column: 1; grid-row: 3; min-width: 0; padding-block-end: var(--space-4); }
   .home-dock { margin: 0; gap: var(--space-1); }
-  .home-dock .composer .popover { bottom: auto; top: calc(100% + var(--space-2)); }
-  .home-open-chat { margin-inline-start: auto; }
-  .home-main { gap: var(--space-2); }
-  .home-side { max-height: none; border-left: 1px solid var(--line); padding: 0 0 var(--space-4) var(--space-5); overflow-x: hidden; }
+  .home-main { grid-column: 2; grid-row: 2 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: 0 0 var(--space-3) var(--space-5); min-height: 0; }
+  .home-main > * { flex: none; }
+  .home-main > .home-list { flex: 1 1 0; }
   .home-idle { gap: var(--space-5); padding: 0; }
-  .home-idle h2 { margin: 0; }
+  .home-idle h2, .home-main h2 { margin: 0; }
   .home-agenda { border: 0; padding: 0; }
   .home-agenda-head { min-height: var(--control-md); }
   .agenda-strip { padding: 0; }
-  .home-flow-head { min-height: var(--control-md); }
-  .home-flow-head h2 { font-size: var(--type-label-size); }
-  .home-notes [data-testid="home-recent"] { display: grid; gap: 0; }
-  .home-notes [data-testid="home-recent"] .astryx-button { width: 100%; justify-content: flex-start; padding-inline: var(--space-1); }
-  .home-group[data-group="needs"] { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-1); margin-block-end: var(--space-2); }
   .home-group:not([data-group="needs"]) > .home-group-label { border-bottom: 1px solid var(--line); }
 }
-html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); }
-@container home (max-width: 46rem) {
-  html:not([data-phone]) .home {
-    .home-inner { grid-template-columns: minmax(0, 1fr) 15rem; gap: var(--space-3) var(--space-4); }
-    .home-top { gap: var(--space-2); }
-    .home-side { padding-inline-start: var(--space-4); }
-    .home-idle > .home-brief { display: flex; }
-  }
+@container home (max-width: 60rem) {
+  html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr) 16rem; gap: var(--space-3) var(--space-4); }
+  html:not([data-phone]) .home .home-main { padding-inline-start: var(--space-4); }
 }
 @container home (max-width: 38rem) {
-  html:not([data-phone]) .home {
-    .home-inner { grid-template-columns: minmax(0, 1fr); }
-    .home-side { border: 0; padding-inline-start: 0; }
-  }
-  html:not([data-phone]) .home[data-selected] .home-dock { display: none; }
-  /* Eine Spalte: alles rollt zusammen, Agenda, Projekte und Seiten stehen unter der Liste statt zu verschwinden. */
-  html:not([data-phone]) .home:not([data-selected]) {
-    .home-inner { grid-template-rows: none; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
-    .home-main, .home-list, .home-side, .home-idle { overflow: visible; flex: none; }
-    .home-side { border-top: 1px solid var(--line); padding-block-start: var(--space-3); }
-  }
-  html:not([data-phone]) .home[data-selected] .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr); }
+  /* Eine Spalte: Projekte und Liste rollen zusammen, das Eingabefeld bleibt unten stehen. */
+  html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+  html:not([data-phone]) .home :is(.home-side, .home-main, .home-bottom) { grid-column: 1; grid-row: auto; }
+  html:not([data-phone]) .home .home-main { order: 1; border: 0; border-top: 1px solid var(--line); padding: var(--space-3) 0 0; }
+  html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
+  html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; background: var(--bg); }
 }
 @media (max-height: 43rem) {
-  html:not([data-phone]) .home {
-    padding-top: var(--space-3);
-    .home-top { gap: var(--space-2); }
-    .home-title .t-greeting { font-size: var(--type-heading-size); }
-  }
+  html:not([data-phone]) .home { padding-top: var(--space-3); .home-inner { gap: var(--space-2) var(--space-5); } .home-bottom { padding-block-end: var(--space-2); } }
 }
-html:not([data-phone]) .home .home-flow-head h2 { flex: 1; }

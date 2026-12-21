@@ -170,6 +170,8 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
     probe.remove();
     return out;
   });
+  // Der Zeiger liegt nach dem Klick noch auf dem Reiter: wegfahren, sonst gilt die Fläche von „Überfahren“.
+  await page.mouse.move(4, 4);
   // (der Wechsel der Fläche läuft 120 ms – deshalb warten, bis er steht)
   await expect.poll(async () => { const c = await colorsNow(); return [c.mark === c.ink || c.mark, c.tab === c.clear || c.tab, c.fresh === c.plain || c.fresh]; }).toEqual([true, true, true]);
 

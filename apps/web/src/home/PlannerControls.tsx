@@ -4,16 +4,15 @@
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedPicker } from "@based/ui/astryx";
-import { Icon } from "../icons.js";
+import { BasedPicker } from "@based/ui/astryx";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { modelText } from "../chat/modelChoices.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 
-export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, hideNotice, openChat, ready, onError, onSaving }: {
+export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, hideNotice, ready, onError, onSaving }: {
   client: StoreClient; snap: AgentSnapshot | undefined; projectID: string; setProject: (id: string) => void; hideProject?: boolean;
-  ready: boolean; setup?: ModelSetup | undefined; hideNotice?: boolean; openChat?: (() => void) | undefined; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
+  ready: boolean; setup?: ModelSetup | undefined; hideNotice?: boolean; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
 }) {
   const config = aiConfig();
   useSyncExternalStore(config.subscribe, config.getState);
@@ -45,6 +44,5 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
         api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}
     {setup && !hideNotice && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
-    {openChat ? <span className="home-open-chat"><BasedButton label="Chat" ariaLabel="Open chat with the main agent" variant="ghost" icon={<Icon name="chat" size={16} />} onClick={openChat} /></span> : null}
   </section>;
 }

@@ -29,7 +29,8 @@ import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
-import { ProjectFlow } from "../home/ProjectFlow.js";
+import { ProjectMap, RequestFlow } from "../home/ProjectMap.js";
+import type { MapStep } from "../home/projectMap.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -580,101 +581,124 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
                     ))}
                   </BasedActionStrip>
                 ) : null;
-  // Am Rechner folgt die Tabfolge dem Bild: Eingabe, Modell, laufende Anfrage. Am Handy steht die Anfrage oben.
-  const cardSlot = (
+  // Eine Anfrage steht als Ablauf in ihrem Projekt, solange sie offen ist oder ihre Agenten daran arbeiten.
+  const handed = useMemo(() => {
+    const newest = snap && !composer.id ? [...snap.tasks].sort((a, b) => b.data.createdAt - a.data.createdAt)[0] : undefined;
+    if (!newest || dismissed.has(newest.id) || !snap!.runs.some((r) => r.data.taskID === newest.id && (r.data.status === "running" || r.data.status === "queued"))) return undefined;
+    const card = taskCard(newest, snap!.runs, projectName);
+    return card.phase === "handedOff" ? card : undefined;
+  }, [snap, composer.id, dismissed]);
+  const requested = composerView ?? handed;
+  const openStep = (step: MapStep) => {
+    const item = list.items.find((it) => (step.runID && it.runID === step.runID) || (step.taskID && it.taskID === step.taskID));
+    if (item) setSelectedKey(item.key);
+    else if (step.runID) onNavigate({ name: "agent", id: step.runID });
+    else setSelectedKey("task:" + step.taskID);
+  };
+  const projects = prefs.projects && snap ? <ProjectMap client={client} snap={snap} now={now} writable={state.status.state !== "readonly"} selected={available ? projectID : ""}
+    onNavigate={onNavigate} onStep={openStep} request={requested && { id: requested.id, projectID: requested.projectID, view: (work) =>
+      <RequestFlow card={requested} work={work} projectName={projectName} testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} /> }} /> : null;
+  // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
+  const cardSlot = projects ? null : (
     <div className="home-cardslot">
       {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
     </div>
   );
   const planner = (
-    <PlannerControls openChat={phone ? undefined : () => onNavigate(projectID ? { name: "chat", projectID } : { name: "chat" })} ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
+    <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
         .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
   );
   const dock = (
     <div className="home-dock">
-              {phone ? cardSlot : null}
-              {phone ? planner : null}
+              {cardSlot}
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
-                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
+                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask the main agent…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
-              {phone ? null : planner}
-              {phone ? null : cardSlot}
+              {planner}
             </div>
+  );
+  // Rechts am Rechner: Termine und die Arbeitsliste
+  const dayColumn = (
+    <div className="home-main">
+      {phone && greet}
+      {agenda}
+      {!phone && schedule}
+      <div className="work-heading work-views">
+        <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
+          value={view} onChange={v => {
+            showEvents(v === "events");
+            if (v !== "events") updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" });
+            setSelectedKey(undefined); setFocusDay(undefined);
+          }} />
+        <span className="t-meta">{list.items.length}</span>
+      </div>
+      {!phone && <h2 className="sr-only">Work list</h2>}
+      {loadError}
+      {empty && loadError ? null : empty && !phone ? (
+        <section className="home-empty" data-testid="home-empty">
+          <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
+            description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
+            secondary={day === undefined && !composerView ? { label: "Connect apps", onClick: () => onNavigate({ name: "connections", setup: "guided" }) } : undefined}
+            action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
+              : { label: "Open inbox", onClick: () => onNavigate({ name: "notifications" }) }} />
+        </section>
+      ) : empty ? (
+        <section className="home-empty" data-testid="home-empty" aria-label={day === undefined ? "Nothing here yet" : "Schedule"}>
+          <strong className="t-section">{day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
+          <p className="t-desc">{day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
+          {day !== undefined ? <BasedButton label="Show all" onClick={() => setFocusDay(undefined)} /> : <div className="agenda-links">
+            <BasedButton label="Open inbox" variant="ghost" icon={<Icon name="inbox" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
+            {!composerView ? <BasedButton label="Connect apps" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => onNavigate({ name: "connections", setup: "guided" })} /> : null}
+          </div>}
+        </section>
+      ) : (
+        <>
+          <HomeList desktop={!phone} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+          <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
+        </>
+      )}
+      {phone && !selected && prefs.notes ? (
+            <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
+              {quickActions}
+              {recentStrip}
+            </section>
+      ) : null}
+    </div>
+  );
+  // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
+  const stage = (
+    <aside className="home-side" aria-label={selected ? "Preview" : "Projects"}>
+      {selected ? (
+        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+          onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
+      ) : (
+          <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
+            {projects}
+            {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
+            {phone && sentence}
+            {prefs.briefing && (phone || !prefs.calendar) && <MorningBrief brief={brief} capped={briefDue.capped} chart={!prefs.calendar} />}
+            {phone && schedule}
+            {!phone && prefs.notes ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
+              {recentStrip}
+              {quickActions}
+            </section> : null}
+
+          </section>
+      )}
+    </aside>
+  );
+  const bottom = (
+    <div className="home-bottom">
+      {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
+      {phone && selected ? null : dock}
+    </div>
   );
   return (
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
-      {!phone && <div className="home-top">{greet}{dock}</div>}
-      <div className="home-main">
-        {phone && greet}
-        {phone && agenda}
-        <div className="work-heading work-views">
-          <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
-            value={view} onChange={v => {
-              showEvents(v === "events");
-              if (v !== "events") updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" });
-              setSelectedKey(undefined); setFocusDay(undefined);
-            }} />
-          <span className="t-meta">{list.items.length}</span>
-        </div>
-        {!phone && <h2 className="sr-only">Work list</h2>}
-        {loadError}
-        {empty && loadError ? null : empty && !phone ? (
-          <section className="home-empty" data-testid="home-empty">
-            <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
-              description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
-              secondary={day === undefined && !composerView ? { label: "Connect apps", onClick: () => onNavigate({ name: "connections", setup: "guided" }) } : undefined}
-              action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
-                : { label: "Open inbox", onClick: () => onNavigate({ name: "notifications" }) }} />
-          </section>
-        ) : empty ? (
-          <section className="home-empty" data-testid="home-empty" aria-label={day === undefined ? "Nothing here yet" : "Schedule"}>
-            <strong className="t-section">{day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
-            <p className="t-desc">{day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
-            {day !== undefined ? <BasedButton label="Show all" onClick={() => setFocusDay(undefined)} /> : <div className="agenda-links">
-              <BasedButton label="Open inbox" variant="ghost" icon={<Icon name="inbox" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
-              {!composerView ? <BasedButton label="Connect apps" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => onNavigate({ name: "connections", setup: "guided" })} /> : null}
-            </div>}
-          </section>
-        ) : (
-          <>
-            <HomeList desktop={!phone} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
-            <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
-          </>
-        )}
-        {phone && !selected && prefs.notes ? (
-              <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-                {quickActions}
-                {recentStrip}
-              </section>
-        ) : null}
-      </div>
-
-      <aside className="home-side" aria-label={selected ? "Preview" : phone ? "Ask Based" : "Agenda, projects and recent pages"}>
-        {selected ? (
-          <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
-            onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
-        ) : (
-            <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
-              {!phone && agenda}
-              {!phone && schedule}
-              <ProjectFlow compact={!phone} showProjects={prefs.projects} client={client} snap={snap} list={allItems} projectID={available ? projectID : ""} onNavigate={onNavigate}
-                onSelect={(key) => { showEvents(false); updateLayout({ view: "all" }); setFocusDay(undefined); setSelectedKey(key); }} writable={state.status.state !== "readonly"} />
-              {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
-              {phone && sentence}
-              {prefs.briefing && (phone || !prefs.calendar) && <MorningBrief brief={brief} capped={briefDue.capped} chart={!prefs.calendar} />}
-              {phone && schedule}
-              {!phone && (recent.length || prefs.notes) ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-                {recentStrip}
-                {prefs.notes ? quickActions : null}
-              </section> : null}
-
-            </section>
-        )}
-        {phone && !selected && dock}
-        {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
-      </aside>
+      {!phone && <div className="home-top">{greet}</div>}
+      {phone ? <>{dayColumn}{stage}{bottom}</> : <>{stage}{bottom}{dayColumn}</>}
      </div>
 
       {customizing && <BasedDialog open title="Customize overview" onClose={() => customize(false)}

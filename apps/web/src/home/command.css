@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.home-title, .project-map-heading, .portfolio-head, .portfolio-tools,
+.home-title, .portfolio-head, .portfolio-tools,
 .portfolio-title, .portfolio-foot {
   display: flex;
   align-items: center;
@@ -43,11 +43,6 @@
 .agenda-dots i { display: block; width: .25rem; height: .25rem; border-radius: 50%; background: currentColor; }
 .home-main > .home-notes { padding-inline: var(--space-2); }
 .home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
-.home .home-flow-head img { width: 1.625rem; height: 1.625rem; }
-.home .home-flow-head h2 { font-size: 1.0625rem; letter-spacing: -.02em; }
-.home .home-branch[data-current] .backlink:first-child { background: var(--selected); }
-.project-map-heading { border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); padding-top: var(--space-2); }
-.home .home-flow-empty { padding: var(--space-3) 0; gap: var(--space-3); }
 .home .home-dock { flex-shrink: 0; }
 .desk-shortcuts { min-width: 0; flex: none; }
 .content.portfolio { display: block; overflow: auto; padding: 0; container: portfolio / inline-size; }

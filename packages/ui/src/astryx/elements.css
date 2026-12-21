@@ -193,3 +193,19 @@
 
 /* Regler im Player: beim Überfahren bleibt die Farbe ein Token, statt Tinte in den Akzent zu mischen. */
 .based-media-seek { --color-tint-hover: var(--button); }
+
+/* Schrittlinie: ein Zeichen, der Titel, wer daran arbeitet. Steht in einer Zeile oder, auf breiter Fläche, als Station. */
+.based-step { display: grid; grid-template-columns: var(--space-5) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md);
+  padding: var(--space-1) var(--space-2) var(--space-1) 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; cursor: pointer; }
+.based-step:hover { background: var(--hover); }
+.based-step-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-step-mark { display: grid; place-items: center; box-sizing: border-box; width: var(--space-5); height: var(--space-5); border: var(--space-half) solid var(--control-edge); border-radius: var(--radius-pill); background: var(--bg); color: var(--on-button, var(--bg)); }
+.based-step[data-state="done"] .based-step-mark { background: var(--block-green-text); border-color: var(--block-green-text); color: var(--bg); }
+.based-step[data-state="failed"] .based-step-mark { background: var(--danger); border-color: var(--danger); color: var(--bg); }
+.based-step[data-state="needs"] .based-step-mark { border-color: var(--block-orange-text); background: var(--block-orange-text); box-shadow: inset 0 0 0 calc(var(--space-1) + 1px) var(--bg); }
+.based-step[data-state="needs"] .t-meta { color: var(--block-orange-text); }
+.based-step[data-state="running"] .based-step-mark { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 calc(var(--space-1) + 1px) var(--bg); }
+.based-step[data-state="done"] .based-step-title { color: var(--ink-2); }
+.based-ring { position: relative; display: grid; place-items: center; flex: none; width: var(--control-lg); height: var(--control-lg); font-size: var(--type-meta-size); font-variant-numeric: tabular-nums; }
+.based-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--line); stroke-width: 3; }
+.based-ring circle + circle { stroke: var(--block-green-text); stroke-linecap: round; }

@@ -1,9 +1,9 @@
 {
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
-    "px": 127,
-    "button": 246,
-    "astryx": 164
+    "px": 124,
+    "button": 237,
+    "astryx": 147
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -18,9 +18,6 @@
     },
     "apps/web/src/brain/brain.css": {
       "px": 1
-    },
-    "apps/web/src/chat/AiSettingsSection.tsx": {
-      "astryx": 3
     },
     "apps/web/src/chat/ChatMessages.tsx": {
       "astryx": 6
@@ -47,7 +44,7 @@
       "px": 2
     },
     "apps/web/src/components/Backlinks.tsx": {
-      "button": 3
+      "button": 1
     },
     "apps/web/src/components/BlockView.tsx": {
       "button": 3
@@ -112,9 +109,6 @@
     "apps/web/src/database/FormView.tsx": {
       "astryx": 15
     },
-    "apps/web/src/database/RowPeek.tsx": {
-      "astryx": 4
-    },
     "apps/web/src/desktop/BackupsGroup.tsx": {
       "astryx": 4
     },
@@ -126,22 +120,22 @@
     },
     "apps/web/src/home/AgentDetail.tsx": {
       "button": 4,
-      "astryx": 3
+      "astryx": 2
     },
     "apps/web/src/home/ProjectDetail.tsx": {
-      "button": 3,
-      "astryx": 3
+      "button": 2,
+      "astryx": 2
     },
     "apps/web/src/home/TaskCard.tsx": {
       "button": 1,
       "astryx": 2
     },
     "apps/web/src/home/home.css": {
-      "px": 25
+      "px": 23
     },
     "apps/web/src/screens/Graph.tsx": {
       "button": 1,
-      "astryx": 7
+      "astryx": 1
     },
     "apps/web/src/screens/Home.tsx": {
       "button": 1
@@ -154,10 +148,10 @@
       "astryx": 3
     },
     "apps/web/src/screens/PageView.tsx": {
-      "button": 28
+      "button": 22
     },
     "apps/web/src/screens/Settings.tsx": {
-      "astryx": 4
+      "astryx": 3
     },
     "apps/web/src/screens/Trash.tsx": {
       "button": 1
@@ -166,7 +160,7 @@
       "button": 1
     },
     "apps/web/src/screens/graph.css": {
-      "px": 3
+      "px": 2
     },
     "apps/web/src/screens/library.css": {
       "px": 1
@@ -196,7 +190,7 @@
       "astryx": 8
     },
     "apps/web/src/tasks/TasksScreen.tsx": {
-      "astryx": 9
+      "astryx": 8
     },
     "apps/web/src/tasks/tasks.css": {
       "px": 1
