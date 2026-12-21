@@ -23,3 +23,19 @@ Dieser Plan ergänzt [Bedienung und Systemgrenzen](workspace-operations.md). Die
 ## P2 · Freigabe
 
 Abhängigkeiten, Laufzeit und Verhalten bei großen Beständen prüfen. Geänderte Oberflächen in beiden Farbschemata auf Desktop und Telefon aufnehmen, Abweichungen mit Regressionstest beheben. Vor dem Merge den geprüften Commit mit main abgleichen. CI, Veröffentlichung, Notion und verbleibende Betriebsgrenzen mit Nachweisen festhalten.
+
+## Prüfstand vom 21. Dezember 2026
+
+Die zugehörigen Aufnahmen tragen das Präfix `web-p0-` in [screens](screens/). Es sind isolierte Testprofile. Die Daten zu Partnern, Terminen, Pflanzen und Konten sind Beispiele.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Lokaler Server | 72 Tests in 11 Dateien. Darunter IMAP und SMTP mit lokalen TLS-Testservern, Konto- und Kontaktabgleich, Neustart, Widerruf, doppelte Zustellung, Terminfreigabe und Konflikte. Kalenderprüfung und Eintrag betreffen den Based-Kalender. Antworten bleiben Entwürfe. |
+| Datenbanken | Über Agentenwerkzeuge zwei Datenbanken mit eigenen Eigenschaften erstellt, abgeglichen und eingebettet. Drei eindeutige Zuordnungen. Nach Änderung der Bodenart und Reload zeigte der Link auf den neuen Datensatz. Mehrdeutigkeit und manuelle Verknüpfungen separat getestet. |
+| Lokale Suche | E5 fand mit einer deutschen Anfrage die englische Erinnerung außerhalb der ersten 40 Einträge. Nach erneutem Öffnen bleibt die Freigabe aus. Die Indexdatei wurde wiederverwendet und bei Widerruf gelöscht. Dies betrifft recall_memories im Chat. |
+| Aufträge | Die Vorschau wählte für Research den Agenten Ada und für Editorial das Team. In Mail schloss Escape zuerst den Lesebereich. Die Eingabe verarbeitet die Taste jetzt selbst. Die mobile Zeile für die Teamleitung und der Einstieg zum Lauf sind ohne Hover lesbar. |
+| Home | Der Fortschritt bezieht sich auf die aktuelle Liste. Ein Klick öffnet die erste passende Zeile in der Vorschau. Nach dem Wechsel zu Agents verschwindet der unzutreffende Zähler. |
+| Kalender | In einer schmalen Monatsansicht blieb der markierte Tag außerhalb des Ausschnitts. In WebKit blieb beim Zurückkehren aus den Notizen der alte Dialog offen. Beide korrigiert. Der Kalender erhält die Pfeiltasten vor der allgemeinen Navigation. |
+| Verbindungen | Die Darstellung im Einstellungsfenster lud die Mailstile zunächst erst nach Besuch des Postfachs. Styles und Feldränder bei 900 × 600 korrigiert. Der Test des gemeinsamen Google-Zugangs nutzt simulierte Antworten. |
+
+**Checkliste** · Geprüft in Chromium und WebKit, zusätzlich Aufnahmen in Hell und Dunkel bei 1280 × 820, 900 × 600, 1728 × 1000 und 390 × 844. Behoben wurden die oben aufgeführten Bedienfehler. Offen bleiben persönliche Anbieterfreigaben, Systemdialoge auf einem Mac, physisches Pairing und der Betrieb eines dauerhaft erreichbaren Servers. Die Freigabe für diese Runde umfasst den lokalen Server mit Testkonten.
