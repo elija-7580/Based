@@ -11,7 +11,7 @@ import { CalDavError, GOOGLE_CALENDAR_SIGN_IN } from "@based/brain/calendar";
 import { GoogleContactsBook } from "../google-contacts.js";
 import { googleWorkspace, type WorkspaceRequest } from "./workspace.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
-import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
+import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
 import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
@@ -28,7 +28,7 @@ import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, ty
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import * as review from "./review.js";
-import { definitelyNotSent, MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
+import { type RemoteSearch, definitelyNotSent, MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
 /** Uhren gehen falsch: ein Datum aus der Zukunft bliebe für immer das letzte. Dann gilt der Eingang, sonst nichts. */
 const CLOCK_SLACK_MS = 10 * 60_000;
@@ -64,6 +64,39 @@ export const MAIL_EVENTS_PER_SYNC = 50;
 const MAX_RETRY_MS = 5 * 60_000;
 /** Nach so vielen Fehlversuchen in Folge gilt das Konto als „reconnect“ (Based versucht es weiter). */
 const FAILURES_UNTIL_RECONNECT = 4;
+/** So lange bleiben Suchtreffer und nachgeladene ältere Mails im Zwischenspeicher, nachdem zuletzt welche dazukamen. */
+const EXTRA_KEEP_MS = 3 * 24 * 3600_000;
+/** Köpfe je Nachladen älterer Mails und höchste Zahl an Treffern einer Server-Suche je Ordner. */
+const OLDER_PAGE = 200, REMOTE_HITS = 200;
+/** Länger wartet eine Liste nicht auf den Mailserver; die Suche läuft weiter, und die Liste füllt sich über `wait`. */
+const REMOTE_WAIT_MS = 8_000;
+/** So lange gilt eine Server-Suche als frisch (dieselbe Frage fragt den Mailserver nicht noch einmal). */
+const REMOTE_SEARCH_FRESH_MS = 60_000;
+/** Adressvorschläge: so lange gilt die Auswertung der Köpfe, so viele neueste Köpfe zählen. */
+const CORRESPONDENTS_FRESH_MS = 30_000;
+const CORRESPONDENTS_ROWS = 20_000;
+const AUTOMATIC_SENDER = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster|bounces?|notifications?|newsletter)\b|[+=]bounce|^bounce/i;
+
+/** Suchwörter der Liste als Bedingungen für den Mailserver; `words`: freie Wörter, die im Text stehen müssen. */
+export function remoteCriteria(terms: readonly string[]): { criteria: RemoteSearch[]; words: string[] } {
+  const criteria: RemoteSearch[] = [], words: string[] = [];
+  for (const raw of terms) {
+    const term = raw.toLowerCase();
+    if (term === "has:attachment") continue; // kennt IMAP nicht; der Zwischenspeicher filtert danach
+    if (term === "is:flagged") criteria.push({ flagged: true });
+    else if (term === "is:unread") criteria.push({ unread: true });
+    else if (term === "is:read") criteria.push({ unread: false });
+    else if (term === "is:answered") criteria.push({ answered: true });
+    else {
+      const date = term.match(/^(before|after):(\d{4}-\d{2}-\d{2})$/);
+      const field = term.match(/^(from|to|subject):(.+)$/);
+      if (date && Number.isFinite(Date.parse(date[2]!))) criteria.push(date[1] === "before" ? { before: Date.parse(date[2]!) } : { since: Date.parse(date[2]!) });
+      else if (field) criteria.push({ [field[1] as "from" | "to" | "subject"]: field[2]! });
+      else { criteria.push({ text: term }); words.push(term); }
+    }
+  }
+  return { criteria, words };
+}
 const MAX_WAIT_SECONDS = 55;
 
 const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
@@ -359,6 +392,8 @@ class AccountWorker {
         this.host.log.warning("mail: folder sync failed", { kind: e.kind, role: f.role });
       }
     }
+    for (const f of wanted) if (store.dropExtras(this.id, f.path, this.host.now() - EXTRA_KEEP_MS)) { store.setMeta(`older-floor/${this.id}/${f.uidValidity}/${f.path}`, ""); changed = true; }
+    if (changed) this.host.bump();
     this.lastFull = this.host.now();
     // Auch, wer erst nach seiner Mail angelegt wurde (oder die Mail lag schon vor diesem Stand der App hier), rückt vor.
     this.host.contacts(store.contacts(this.id, this.lastFull + CLOCK_SLACK_MS));
@@ -452,6 +487,72 @@ class AccountWorker {
     }
     if (changed) this.host.bump();
     return added.length;
+  }
+
+  // MARK: Ältere Mails (Abnahme D, Maßstab Apple Mail: das ganze Postfach ist erreichbar, nicht nur die neuesten 500)
+
+  private floorKey(folder: FolderRow) { return `older-floor/${this.id}/${folder.uidValidity}/${folder.path}`; }
+
+  /** Unterste UID, bis zu der der Ordner lückenlos im Zwischenspeicher steht. `undefined`: noch nie abgeglichen. */
+  private floor(folder: FolderRow): number | undefined {
+    const { store } = this.host;
+    const synced = store.minSyncedUid(this.id, folder.path);
+    const loaded = Number(store.meta(this.floorKey(folder))) || undefined;
+    if (synced === undefined) return loaded;
+    return loaded !== undefined && loaded < synced ? loaded : synced;
+  }
+
+  /** Gibt es auf dem Mailserver ältere Nachrichten als die im Zwischenspeicher? (Geschätzt aus der Zahl im Ordner.) */
+  hasOlder(path: string): boolean {
+    const folder = this.host.store.getFolder(this.id, path);
+    if (!folder || !this.session || folder.syncedAt === undefined) return false;
+    const floor = this.floor(folder);
+    return floor !== undefined && floor > 1 && this.host.store.countFolder(this.id, path) < folder.total;
+  }
+
+  /** Die nächsten `count` älteren Köpfe holen. Gibt zurück, wie viele dazukamen. */
+  async loadOlder(session: MailSession, path: string, count: number): Promise<number> {
+    const { store } = this.host;
+    const folder = store.getFolder(this.id, path), account = this.account();
+    if (!folder || !account) return 0;
+    const floor = this.floor(folder);
+    if (floor === undefined || floor <= 1) return 0;
+    const envelopes = await session.fetchEnvelopes(path, { beforeUid: floor, count });
+    const known = store.folderUids(this.id, path);
+    let added = 0;
+    store.transaction(() => {
+      for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) {
+        if (env.uid >= floor || known.has(env.uid)) continue;
+        store.upsertMessage(this.rowFor(account, path, folder.uidValidity, env), this.host.now());
+        added++;
+      }
+      // Kam nichts mehr, ist der Anfang des Ordners erreicht.
+      store.setMeta(this.floorKey(folder), String(envelopes.length ? Math.min(floor, ...envelopes.map((e) => e.uid)) : 1));
+    });
+    if (added) this.host.bump();
+    return added;
+  }
+
+  /** Auf dem Mailserver suchen und die Köpfe der neuesten Treffer in den Zwischenspeicher holen. Gibt die Zahl der Treffer zurück. */
+  async searchRemote(session: MailSession, path: string, criteria: readonly RemoteSearch[], words: readonly string[], limit: number): Promise<number> {
+    const { store } = this.host;
+    const folder = store.getFolder(this.id, path), account = this.account();
+    if (!folder || !account || !session.search || criteria.length === 0) return 0;
+    const hits = (await session.search(path, criteria)).slice(-limit);
+    if (hits.length === 0) return 0;
+    const known = store.folderUids(this.id, path);
+    const missing = hits.filter((uid) => !known.has(uid));
+    const envelopes = missing.length ? await session.fetchEnvelopes(path, { uids: missing }) : [];
+    store.transaction(() => {
+      for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) {
+        const row = this.rowFor(account, path, folder.uidValidity, env);
+        store.upsertMessage(row, this.host.now());
+        known.set(env.uid, row.id);
+      }
+      store.tagSearch(hits.flatMap((uid) => known.get(uid) ?? []), words);
+    });
+    if (envelopes.length) this.host.bump();
+    return hits.length;
   }
 
   private rowFor(account: AccountRow, folder: string, uidValidity: string, env: RemoteEnvelope): MessageRow {
@@ -956,6 +1057,105 @@ export class MailService implements MailApi {
 
   // MARK: Lesen
 
+  // MARK: Ordner verwalten (Maßstab Apple Mail: Postfächer anlegen, umbenennen, löschen)
+
+  private folderName(name: string): string {
+    const clean = name.trim();
+    if (!clean || clean.length > 80 || /[/\\]/.test(clean) || [...clean].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) throw new MailError("Use a name of up to 80 characters without slashes.", 400);
+    return clean;
+  }
+  private ownFolder(accountId: string, path: string): FolderRow {
+    const f = this.store.getFolder(accountId, path);
+    if (!f) throw new MailError("This mailbox no longer exists.", 404);
+    if (f.role !== "other") throw new MailError(`${f.name} belongs to the account and cannot be changed here.`, 409);
+    return f;
+  }
+  private taken(accountId: string, path: string, name: string) {
+    if (this.store.folders(accountId).some((f) => f.path.toLowerCase() === path.toLowerCase() || f.name.toLowerCase() === name.toLowerCase()))
+      throw new MailError(`A mailbox named “${name}” already exists.`, 409);
+  }
+  private folderOut(f: FolderRow): MailFolder {
+    return { accountId: f.accountId, path: f.path, name: f.name, role: f.role, unread: f.unread, total: f.total };
+  }
+
+  async createFolder(accountId: string, name: string): Promise<MailFolder> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id), clean = this.folderName(name);
+    this.taken(account.id, clean, clean);
+    const row: FolderRow = { accountId: account.id, path: clean, name: clean, role: "other", uidValidity: "", unread: 0, total: 0, wanted: true };
+    try {
+      await w.run(async (s) => { await s.createFolder(row.path); this.store.saveFolder(row); await w.syncFolder(s, row.path).catch(() => undefined); });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be created on the mail server."); }
+    this.bump();
+    return this.folderOut(this.store.getFolder(account.id, row.path) ?? row);
+  }
+
+  /** Umbenennen behält den übergeordneten Ordner; der Zwischenspeicher des alten Pfads fällt weg und wird neu abgeglichen. */
+  async renameFolder(accountId: string, path: string, name: string): Promise<MailFolder> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id), clean = this.folderName(name);
+    const old = this.ownFolder(account.id, path);
+    const to = (path.endsWith(old.name) ? path.slice(0, path.length - old.name.length) : "") + clean;
+    if (to === path) return this.folderOut(old);
+    this.taken(account.id, to, clean);
+    const row: FolderRow = { accountId: account.id, path: to, name: clean, role: "other", uidValidity: "", unread: 0, total: 0, wanted: true };
+    try {
+      await w.run(async (s) => {
+        await s.renameFolder(path, to);
+        this.store.removeFolder(account.id, path);
+        this.store.saveFolder(row);
+        await w.syncFolder(s, to).catch(() => undefined);
+      });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be renamed on the mail server."); }
+    this.bump();
+    return this.folderOut(this.store.getFolder(account.id, to) ?? row);
+  }
+
+  /** Löscht den Ordner mit allem, was darin liegt, auf dem Mailserver. Nur eigene Ordner, nie Posteingang, Sent und die anderen festen. */
+  async deleteFolder(accountId: string, path: string): Promise<void> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id);
+    this.ownFolder(account.id, path);
+    try {
+      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be deleted on the mail server."); }
+    this.bump();
+  }
+
+  private known: { at: number; list: { name?: string | undefined; address: string; score: number; last: number }[] } | undefined;
+
+  /**
+   * Adressvorschläge beim Schreiben (Maßstab Apple Mail: „frühere Empfänger“): alle Adressen aus den Köpfen des
+   * Zwischenspeichers. An wen geschrieben wurde, steht vor dem, der nur geschrieben hat; automatische Absender
+   * (no-reply, Mailer-Daemon) erscheinen nur, wenn ihnen schon geschrieben wurde. Eigene Adressen fehlen.
+   */
+  async correspondents(q: string, limit = 8): Promise<MailAddress[]> {
+    if (!this.known || this.now() - this.known.at > CORRESPONDENTS_FRESH_MS) {
+      const own = new Set(this.store.accounts().map((a) => a.email.toLowerCase()));
+      const all = new Map<string, { name?: string | undefined; address: string; score: number; last: number }>();
+      const note = (a: MailAddress, weight: number, date: number) => {
+        const key = a.address.trim().toLowerCase();
+        if (!key.includes("@") || own.has(key)) return;
+        const have = all.get(key);
+        if (!have) all.set(key, { address: a.address.trim(), name: a.name?.trim() || undefined, score: weight, last: date });
+        else { have.score += weight; if (!have.name && a.name?.trim()) have.name = a.name.trim(); }
+      };
+      for (const row of this.store.addressRows(CORRESPONDENTS_ROWS)) {
+        const mine = row.role === "sent" || row.role === "drafts" || own.has(row.from.address.toLowerCase());
+        if (mine) for (const a of [...row.to, ...row.cc]) note(a, 10, row.date);
+        else {
+          if (!AUTOMATIC_SENDER.test(row.from.address)) note(row.from, 1, row.date);
+          for (const a of row.cc) note(a, 0.5, row.date);
+        }
+      }
+      this.known = { at: this.now(), list: [...all.values()].sort((a, b) => b.score - a.score || b.last - a.last) };
+    }
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const starts = (text: string, w: string) => text.split(/[\s.@_+-]+/).some((part) => part.startsWith(w)) || text.startsWith(w);
+    return this.known.list
+      .filter((c) => words.every((w) => starts(c.address.toLowerCase(), w) || starts((c.name ?? "").toLowerCase(), w)))
+      .slice(0, Math.max(1, Math.min(20, limit)))
+      .map((c) => ({ ...(c.name ? { name: c.name } : {}), address: c.address }));
+  }
+
   async folders(accountId?: string): Promise<MailFolder[]> {
     if (accountId !== undefined) this.requireAccount(accountId);
     const order = (f: FolderRow) => { const i = MAIL_ROLES.indexOf(f.role); return i < 0 ? MAIL_ROLES.length : i; };
@@ -981,13 +1181,21 @@ export class MailService implements MailApi {
       seen.add(key);
       participants.push(m.from);
     }
+    const recipients: MailThreadSummary["participants"] = [];
+    const got = new Set<string>();
+    for (const a of [...newest.to, ...newest.cc]) {
+      const key = a.address.toLowerCase();
+      if (!key || got.has(key)) continue;
+      got.add(key);
+      recipients.push(a);
+    }
     return {
-      id: newest.threadId, accountId: newest.accountId, subject: rows[0]!.subject, participants, snippet: newest.snippet, date: newest.date, count: rows.length,
+      id: newest.threadId, accountId: newest.accountId, subject: rows[0]!.subject, participants, recipients, snippet: newest.snippet, date: newest.date, count: rows.length,
       unread: rows.some((m) => m.unread), flagged: rows.some((m) => m.flagged), hasAttachments: rows.some((m) => m.hasAttachments), messageIds: rows.map((m) => m.id),
     };
   }
 
-  async threads(query: MailThreadQuery = {}): Promise<{ threads: MailThreadSummary[]; more: boolean }> {
+  async threads(query: MailThreadQuery = {}): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
     const limit = Math.min(Math.max(Math.floor(query.limit ?? 50) || 50, 1), 100);
     const where = query.folder?.trim() || "inbox";
     const accounts = query.accountId !== undefined ? [this.requireAccount(query.accountId)] : this.store.accounts();
@@ -1009,8 +1217,55 @@ export class MailService implements MailApi {
     }
     const terms = (query.q?.toLowerCase().match(/(?:[^"\s]*"[^"]*"|[^\s"]+)/g) ?? [])
       .map(term => term.replaceAll('"', "")).filter(Boolean).slice(0, 12);
-    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
-    return { threads: groups.slice(0, limit).map((g) => MailService.threadSummary(g)), more: groups.length > limit };
+    const filter = { folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit };
+    let groups = this.store.threads(filter);
+    let searching = false;
+    if (terms.length > 0) {
+      // Suche: der Mailserver sucht im ganzen Ordner mit; seine Treffer stehen danach im Zwischenspeicher.
+      if (query.before === undefined && await this.searchServer(folders, terms) === "running") searching = true;
+      groups = this.store.threads(filter);
+    } else if (!query.unread && !query.flagged && groups.length <= limit) {
+      // Am Ende des Zwischenspeichers angekommen: die nächsten älteren Köpfe holen, solange der Mailserver welche hat.
+      const jobs = folders.flatMap((f) => { const w = this.workers.get(f.accountId); return w?.hasOlder(f.path) ? [w.run((s) => w.loadOlder(s, f.path, OLDER_PAGE)).catch(() => 0)] : []; });
+      if (jobs.length) { await this.within(Promise.all(jobs)); groups = this.store.threads(filter); }
+    }
+    const older = terms.length === 0 && !query.unread && !query.flagged && folders.some((f) => this.workers.get(f.accountId)?.hasOlder(f.path));
+    return { threads: groups.slice(0, limit).map((g) => MailService.threadSummary(g)), more: groups.length > limit || older, ...(searching ? { searching } : {}) };
+  }
+
+  private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown> }>();
+
+  /** `done`: Treffer stehen im Zwischenspeicher (oder es gab nichts zu fragen); `running`: der Mailserver sucht noch. */
+  private async searchServer(folders: readonly { accountId: string; path: string }[], terms: readonly string[]): Promise<"done" | "running"> {
+    const { criteria, words } = remoteCriteria(terms);
+    if (criteria.length === 0) return "done";
+    const jobs: Promise<unknown>[] = [];
+    for (const f of folders) {
+      const w = this.workers.get(f.accountId);
+      if (!w?.connected) continue;
+      const key = [f.accountId, f.path, ...terms].join("\n");
+      const last = this.remoteSearches.get(key);
+      if (last?.job) { jobs.push(last.job); continue; }
+      if (last && this.now() - last.at < REMOTE_SEARCH_FRESH_MS) continue;
+      const entry: { at: number; job?: Promise<unknown> } = { at: this.now() };
+      entry.job = w.run((s) => w.searchRemote(s, f.path, criteria, words, REMOTE_HITS))
+        .catch(() => { this.remoteSearches.delete(key); })
+        .finally(() => { delete entry.job; });
+      this.remoteSearches.set(key, entry);
+      if (this.remoteSearches.size > 200) this.remoteSearches.delete(this.remoteSearches.keys().next().value!);
+      jobs.push(entry.job);
+    }
+    if (jobs.length === 0) return "done";
+    return await this.within(Promise.all(jobs)) ? "done" : "running";
+  }
+
+  /** Höchstens `REMOTE_WAIT_MS` warten. `false`: läuft noch. */
+  private within(job: Promise<unknown>): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      job.then(() => true, () => true),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), REMOTE_WAIT_MS); timer.unref?.(); }),
+    ]).finally(() => clearTimeout(timer));
   }
 
   private resolve(id: string): string {

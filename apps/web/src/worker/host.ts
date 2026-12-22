@@ -1479,11 +1479,19 @@ export class StoreHost {
     if (!ref) {
       // Abnahme G-3 (BSD-685): Ein Mail-Gespräch ist kein Record im Workspace (undurchsichtige Kennung), seine Liste
       // blieb deshalb immer leer. Wer es erwähnt (`based://mail/<id>`), steht jetzt auch dort unter „Connected“.
-      return this.linkIndex().backlinks(store, id).flatMap((from): ConnectedItem[] => {
+      const mentions = this.linkIndex().backlinks(store, id).flatMap((from): ConnectedItem[] => {
         const f = domain.objectRefOf(store, from);
         const type = f ? kind(f.type) : "";
         return f && type ? [{ direction: "in", kind: "reference", label: "mention", type, id: f.id, title: domain.objectTitle(store, f) || "Untitled" }] : [];
       });
+      // Abnahme D4: von Hand Verbundenes (der Server legt die Verbindung an, mail/tasks.ts) steht auch am Gespräch selbst.
+      const linked = !id.startsWith("mail:") ? [] : domain.objectLinks(store).flatMap((l): ConnectedItem[] => {
+        const other = l.data.a.id === id ? l.data.b : l.data.b.id === id ? l.data.a : undefined;
+        const f = other && domain.objectRefOf(store, other.id);
+        const type = f ? kind(f.type) : "";
+        return f && type ? [{ direction: "out", kind: "reference", label: "linked", linked: true, type, id: f.id, title: domain.objectTitle(store, f) || "Untitled" }] : [];
+      });
+      return [...linked, ...mentions.filter(m => !linked.some(l => l.id === m.id))];
     }
     if (!this.relations) { this.relations = new domain.RelationIndex(store); this.relations.attach(); }
     const c = domain.relationsOf(this.relations, ref, { links: this.linkIndex() });

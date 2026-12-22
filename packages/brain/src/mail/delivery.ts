@@ -26,4 +26,8 @@ export interface MailDeliveryApi {
   list(): Promise<DeliveryEntry[]>;
   cancel(id: string): Promise<void>;
   copy(id: string): Promise<MailSendInput>;
+  /** Eine nicht gesendete Nachricht (`failed`) unverändert noch einmal senden, mit wenigen Sekunden zum Abbrechen. Ältere Server kennen das nicht. */
+  retry?(id: string): Promise<DeliveryEntry>;
+  /** Hinweis auf eine gescheiterte oder ungewisse Zustellung abhaken (wird `cancelled`; der Text bleibt als Kopie). */
+  dismiss?(id: string): Promise<void>;
 }

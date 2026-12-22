@@ -132,6 +132,35 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Zeichen** `BasedStepMark`: fertig grün mit Haken, läuft blau halb gefüllt, wartet auf dich orange, Nächstes leer,
   gescheitert rot. Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
+### Telefon: kräftig, rund, nativ (seit 22. 12. 2026)
+
+Elija, 22. 12. 2026, zur iPhone-App an Bildern aus der laufenden App: erst „zu flach und zu eckig“, dann zur weichen
+Fassung „wirkt alles so dünn, so fragil“ und „nicht nativ“, zum losen Satz unter der Begrüßung „nicht so integrated“,
+zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things, Notion und Linear. Gilt nur unter
+`[data-phone]`; der Desktop bleibt bei den Regeln oben. Umsetzung: `apps/web/src/phone/skin.css` (alle Bereiche),
+`phone/today.css` (Start), Leiste in `phone/phone.css`.
+
+1. **Grund und Karten.** Der Grund ist getönt (`--phone-ground`), Inhalte stehen auf weißen Karten mit Kante und
+   weichem Schatten (`--shadow-card`) und doppelter Rundung (`--phone-soft` = 2 × `--radius-xl`). Seiten im Editor
+   bleiben weiß. Keine Haarlinien-Rahmen als einzige Abgrenzung, keine farbigen Linien am linken Rand.
+2. **Kräftig.** Zeilentitel 1rem in `--type-heading-weight`, Überschriften der Abschnitte `--type-heading-size`,
+   Striche der Zeichen 2,4 bis 2,5, Zeichen in vollen Farbflächen statt blasser Töne, Zeilen mindestens 60 px hoch.
+3. **Nichts steht lose.** Zustände und Sätze stehen in einer Karte mit Zeichen und Pfeil zum Antippen, nie als
+   einzelne Textzeile zwischen den Karten.
+4. **Wie iOS.** Umschalter als Segment (Spur, gewählte Stelle als weißes erhabenes Feld), Pfeil rechts an Zeilen, die
+   weiterführen, Blätter von unten mit großer Rundung und Knöpfen als volle runde Flächen in Daumenhöhe, Karten und
+   Zeilen geben beim Drücken nach (`--duration-fast`, keine neuen `@keyframes`).
+5. **Leiste.** Die Orte stehen als Zeichen in einer schwebenden Kapsel, der gewählte Ort als volle dunkle Fläche;
+   rechts daneben rund „Create“ und das Mikrofon als die eine blaue Aktion (`phone-speak`, nimmt sofort auf).
+   Namen der Orte bleiben für Screenreader. Alle Ziele mindestens 44 px.
+6. **Start.** Reihenfolge: Begrüßung, Segment Start/Agenda/Ask, Karte „Right now“ (was auf dich wartet, was läuft),
+   „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
+   Main Agent steht als Kapsel fest über der Leiste.
+
+Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
+(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
+`@based/ui/astryx` (`phone.tsx`).
+
 ## Warum es diese Datei gibt
 
 Rückmeldung von Elija (17. 11.): Elemente sind oft zu klein (Reiter „Pages · Graph · Meetings“ in der Library),
@@ -221,7 +250,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
 | **Bereich in der Icon-Leiste** | `.rail-btn.rail-named` (`apps/web/src/components/Sidebar.tsx`, seit 15. 12. 2026) | Die Bereiche oben in der Icon-Leiste (Inbox, Home, Library, People, Tasks, Agents, Mail, Calendar) zeigen ihren Namen unter dem Icon, wie in Slack, Teams und Macro: Kachel 56 × 52, Radius `radius-md`, Icon 20, Name in `meta` (Ausnahme zur 14-px-Regel wie `tab-label` mobil: der Name beschriftet die Kachel, angeklickt wird die Kachel). Gewählt wie bisher `bg` + `shadow-panel`, Icon gefüllt. Die Werkzeuge unten (Suche, Papierkorb, Einstellungen) und „Create“ bleiben Icon-Knöpfe 40 mit Tooltip. Leiste 64 breit. Grund: Elija 15. 12. „passt nicht vom allgemeinen Aufbau“ – acht Symbole ohne Namen (zwei Personen) musste man erraten |
-| **Leistenzeile** | `BasedNavRow` (seit 11. 12. 2026) | Zeile in der Leiste eines Bereichs (`AreaSidebar`, `AreaSection` aus `apps/web/src/shell/areaSidebar.tsx`): Höhe `md`, Radius `radius-md`, Icon 16 in `muted`, Name gekürzt, rechts eine Zahl in `meta`. Überfahren `selected`; die gewählte Zeile wie im Seitenbaum `bg` + `shadow-panel`, mit `aria-current`. Abschnittsüberschrift in `meta`/`muted`. Nur für Ziele und Filter eines Bereichs (Ordner, Kalender, Ansichten), nie für Aktionen mit Folgen |
+| **Leistenzeile** | `BasedNavRow` (seit 11. 12. 2026) | Zeile in der Leiste eines Bereichs (`AreaSidebar`, `AreaSection` aus `apps/web/src/shell/areaSidebar.tsx`): Höhe `md`, Radius `radius-md`, Icon 16 in `muted`, Name gekürzt, rechts eine Zahl in `meta`. Überfahren `selected`; die gewählte Zeile wie im Seitenbaum `bg` + `shadow-panel`, mit `aria-current`. Abschnittsüberschrift in `meta`/`muted`. Nur für Ziele und Filter eines Bereichs (Ordner, Kalender, Ansichten), nie für Aktionen mit Folgen Seit 22. 12. 2026 kann eine Zeile Ziel beim Ziehen sein (`drop`, Mail in einen Ordner): solange etwas Passendes darüber schwebt, trägt sie die Fläche der gewählten Zeile (`data-drop`), sonst ändert sich nichts. |
 | **Leiste des Bereichs (Regel)** | `AreaSidebar` (`apps/web/src/shell/areaSidebar.tsx`) | Neben der Icon-Leiste steht immer genau eine Leiste, und sie gehört dem gewählten Bereich. Seit 15. 12. 2026 gilt das auch für Einstellungen (Seitenliste mit „Back“ oben ersetzt den Seitenbaum, wie in Linear und Notion) und Chat (Chat-Liste). Nur wenn die Leiste ausgeblendet ist (⌘\, schmales Fenster), steht diese Liste im Inhalt. Eine zweite Navigationsspalte im Inhalt gibt es nicht |
 | **Kennzahl-Kachel** | `.team-tile` (Team → Analytics, seit 11. 12. 2026) | Fläche `surface-raised`, Radius `radius-xl`, Innenabstand `space-3`; oben das Label in `meta`, darunter der Wert in `section`. Keine Farbe, kein Rahmen, nicht anklickbar. Höchstens sechs nebeneinander, sie brechen als Raster um |
 | **Balken je Tag** | `.home-brief-week` (Startseite, in der Vorschau-Spalte auf `bg`), `.team-chart` (Team → Analytics) | Spur `surface-raised`, Balken `muted`, heute `ink`; Radius `radius-xs`; darunter das Datum in `meta`. Als Bild beschriftet (`role="img"` mit allen Werten im Namen). Keine Achsen, keine Farben je Reihe |
@@ -492,6 +521,17 @@ Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Sei
 - Bei / und @ bleibt der Fokus im Schreibfeld. Die Eingabe steuert die Auswahl in `BasedMenuOption`, der Variante des Menüs für den Editor. Das ausgewählte Ziel zeigt `BasedKeys`. Nach Größenwechsel und ↑/↓ nur die Liste rollen. Gleicher Eintrag im Design-Kit unter „Editor menu“.
 - `BasedPageHeader` zeigt den Pfad. Enter öffnet die Auswahl, Umschalt+Enter den Vorfahren. Die Zielzeile öffnet mit Enter. Vollständige Namen im Hinweis.
 - Verlinkte und unverlinkte Erwähnungen verwenden `BasedLinkRow` mit Eingabetaste bei Fokus. „Link“ liegt daneben. Aufgabenseiten und Vorschau teilen `TaskActivity` mit `BasedToolbar`, `BasedTextArea` und der Sendetaste.
+
+### Feld mit Einträgen (22.12.2026)
+
+`BasedTokenField` in `@based/ui/astryx` ist das Feld für mehrere Einträge mit Vorschlägen beim Tippen: Empfänger einer Mail
+(`mail/RecipientField.tsx`), später Teilnehmer und Tags. Es sieht aus wie das einzeilige Feld (dieselbe feine Kante, derselbe
+eine Fokusrahmen; im Schreibblatt der Mail ohne Kante wie „Subject“). Jeder Eintrag ist ein Chip in Höhe `sm` mit „×“; lange
+Listen brechen im Feld um. Der Fokus bleibt im Feld: Tippen öffnet darunter das Menü (Einblendung „Menü/Popover“), jede Zeile
+zeigt den Namen und darunter in `description` die Adresse; ↑/↓ bewegen die Wahl, Eingabe übernimmt, Escape schließt. Komma,
+Semikolon, Einfügen und Verlassen des Feldes machen aus gültigem Text einen Eintrag, ungültiger Text bleibt stehen und wird
+beim Absenden am Feld gemeldet. Rücktaste im leeren Feld nimmt den letzten Eintrag weg. Gleicher Eintrag im Design-Kit
+unter „Form fields“.
 
 ### Suchbare Auswahl mit Favoriten
 
