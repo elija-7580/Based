@@ -255,7 +255,7 @@ export class RulesPlannerEngine implements ChatEngine {
     const projects = JSON.parse(/PROJECTS: (.*)/.exec(p)?.[1] ?? "[]") as PlannerProject[];
     const answers = JSON.parse(/ANSWERS TO YOUR QUESTIONS: (.*)/.exec(p)?.[1] ?? "[]") as string[];
     if (input.includes("#invalid")) {
-      yield { type: "text", text: "Sure! Here is my plan: create a page, maybe." };
+      yield { type: "text", text: "Sure! Here is my plan: {\"actions\": \"create a page, maybe\"}" };
     } else {
       yield { type: "text", text: "```json\n" + JSON.stringify(rulesPlan(input.replace(/#\w+/g, "").trim(), { projects, answers, today })) + "\n```" };
     }
