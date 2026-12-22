@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { localModels } from "@based/brain";
@@ -35,6 +35,12 @@ export interface WhisperConfig {
   threads?: number;
   /** Zeitlimit je Stück (Standard 10 min). */
   timeoutMs?: number;
+  /**
+   * Abnahme Runde 2 (22.12.2026): ffmpeg, damit der Server Aufnahmen vom Handy (webm, m4a) und von der Uhr (m4a)
+   * selbst dekodiert. Leer: `findFfmpeg` sucht es bei jedem Lauf; ohne ffmpeg bleibt es bei WAV.
+   */
+  ffmpeg?: string;
+  findFfmpeg?: () => string | undefined;
 }
 
 /** Größte WAV (16 MiB ≈ 8,7 min bei 16 kHz mono 16 Bit). */
@@ -59,6 +65,71 @@ export function findWhisper(path: string | undefined, exists: (file: string) => 
   return undefined;
 }
 
+/** Sucht ffmpeg wie `findWhisper`: PATH und die üblichen Orte auf dem Mac. */
+export function findFfmpeg(path: string | undefined, exists: (file: string) => boolean = existsSync, extra: readonly string[] = WHISPER_DIRS): string | undefined {
+  const seen = new Set<string>();
+  for (const dir of [...(path ?? "").split(delimiter), ...extra]) {
+    if (!dir.startsWith("/") || seen.has(dir)) continue;
+    seen.add(dir);
+    if (exists(join(dir, "ffmpeg"))) return join(dir, "ffmpeg");
+  }
+  return undefined;
+}
+
+/**
+ * Welches Containerformat eine Aufnahme hat, an ihren ersten Bytes erkannt (nicht am Namen oder MIME-Typ, die vom
+ * Gerät kommen). Nur diese Formate gehen an ffmpeg, mit festem Demuxer: Wiedergabelisten und andere Formate, die
+ * auf weitere Dateien oder Adressen zeigen können, werden so gar nicht erst gelesen.
+ */
+export function audioContainer(head: Uint8Array): "matroska" | "mov" | "ogg" | "wav" | "caf" | "aac" | "mp3" | undefined {
+  const tag = (at: number, n = 4) => String.fromCharCode(...head.subarray(at, at + n));
+  if (head.length < 12) return undefined;
+  if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return "matroska";
+  if (tag(4) === "ftyp") return "mov";
+  if (tag(0) === "OggS") return "ogg";
+  if (tag(0) === "RIFF" && tag(8) === "WAVE") return "wav";
+  if (tag(0) === "caff") return "caf";
+  if (tag(0, 3) === "ID3") return "mp3";
+  if (head[0] === 0xff && (head[1]! & 0xf6) === 0xf0) return "aac";
+  if (head[0] === 0xff && (head[1]! & 0xe0) === 0xe0) return "mp3";
+  return undefined;
+}
+
+/** Längste Aufnahme, die der Server dekodiert (3 h; eine Sprachnotiz von 64 MB ist kürzer). */
+export const DECODE_MAX_SECONDS = 3 * 3600;
+const PCM_BYTES_PER_SECOND = 32_000;
+/** Stücke für whisper-cli: 5 min wie in der App (`CHUNK_SECONDS`). */
+const DECODE_CHUNK_BYTES = localModels.CHUNK_SECONDS * PCM_BYTES_PER_SECOND;
+
+/**
+ * ffmpeg: ein Stück der Datei (ab `from` Sekunden, höchstens `seconds` lang) → rohes PCM (16 kHz, mono, 16 Bit) in
+ * `out`. Ohne Shell, feste Argumente, nur lokale Datei. Stückweise, weil /tmp im Server-Container im Arbeitsspeicher
+ * liegt: so stehen dort nie mehr als rund 10 MB, gleich wie lang die Aufnahme ist.
+ */
+export async function decodeToPcm(ffmpeg: string, input: string, format: string, out: string, from = 0, seconds = DECODE_MAX_SECONDS, timeoutMs = 300_000): Promise<void> {
+  const args = ["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", format, "-i", input, "-vn", "-sn", "-dn",
+    "-ss", String(from), "-t", String(seconds), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "s16le", "-y", out];
+  await new Promise<void>((resolve, reject) => {
+    execFile(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 1 << 20, windowsHide: true }, (e, _stdout, stderr) => {
+      if (e) reject(new Error(`decoding failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
+      else resolve();
+    });
+  });
+}
+
+/** 44 Bytes WAV-Kopf für PCM 16 kHz mono 16 Bit. */
+function wavHeader(bytes: number): Buffer {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + bytes, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16_000, 24); h.writeUInt32LE(PCM_BYTES_PER_SECOND, 28);
+  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(bytes, 40);
+  return h;
+}
+
+export type TranscriptLine = { start: number; end: number; text: string };
+/** Was der Server intern transkribiert: eine fertige WAV im Speicher oder eine Datei in einem der erkannten Formate. */
+export type TranscribeInput = Uint8Array | { path: string };
+
 /**
  * Einrichtung aus der Umgebung. Mit BASED_WHISPER_BIN wie bisher. `local` (lokaler Server der Mac-App): auch ohne
  * die Variable gibt es die Routen – das Programm wird gesucht, und GET /local/transcribe sagt, was noch fehlt.
@@ -71,6 +142,8 @@ export function whisperFromEnv(env: NodeJS.ProcessEnv, opts: { local?: boolean }
     // BSD-231: zuerst das mit der Mac-App gelieferte Programm (BASED_WHISPER_BUNDLED), dann ein installiertes.
     bin: bin ?? "", ...(bin ? {} : { find: () => (env.BASED_WHISPER_BUNDLED && existsSync(env.BASED_WHISPER_BUNDLED) ? env.BASED_WHISPER_BUNDLED : findWhisper(process.env.PATH)) }),
     ...(model ? { model } : {}), ...(Number.isInteger(threads) && threads > 0 ? { threads } : {}),
+    // BASED_FFMPEG_BIN (im Server-Image gesetzt) oder ein installiertes ffmpeg (Mac: Homebrew).
+    ...(env.BASED_FFMPEG_BIN ? { ffmpeg: env.BASED_FFMPEG_BIN } : { findFfmpeg: () => findFfmpeg(process.env.PATH) }),
   };
 }
 
@@ -294,6 +367,44 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
   const catalog = !cfg.model && cfg.modelsDir ? new ServerModels(cfg.modelsDir, cfg, log) : undefined;
   const modelPath = async () => (cfg.model ? (existsSync(cfg.model) ? cfg.model : undefined) : await catalog?.path());
   const binPath = () => (cfg.bin && existsSync(cfg.bin) ? cfg.bin : cfg.find?.());
+  const ffmpegPath = () => (cfg.ffmpeg && existsSync(cfg.ffmpeg) ? cfg.ffmpeg : cfg.findFfmpeg?.());
+  /** Datei dekodieren und in Stücken von 5 min transkribieren; die Zeiten zählen ab Beginn der Aufnahme. */
+  const transcribeFile = async (bin: string, model: string, path: string): Promise<TranscriptLine[]> => {
+    const file = await open(path, "r");
+    let format: ReturnType<typeof audioContainer>;
+    try {
+      const head = Buffer.alloc(64);
+      const { bytesRead } = await file.read(head, 0, 64, 0);
+      format = audioContainer(head.subarray(0, bytesRead));
+    } finally { await file.close(); }
+    if (!format) throw new Error("Unknown audio format");
+    if (format === "wav" && (await stat(path)).size <= TRANSCRIBE_BODY_LIMIT) {
+      const wav = await readFile(path);
+      if (!checkWav(wav)) return localModels.parseWhisperJSON(await submit(bin, model, wav, {}) as localModels.WhisperJSON);
+    }
+    const ffmpeg = ffmpegPath();
+    if (!ffmpeg) throw new Error("ffmpeg is missing on the server");
+    const dir = await mkdtemp(join(tmpdir(), "based-decode-"));
+    try {
+      const pcm = join(dir, "audio.pcm");
+      const lines: TranscriptLine[] = [];
+      for (let offset = 0; offset < DECODE_MAX_SECONDS; offset += localModels.CHUNK_SECONDS) {
+        await decodeToPcm(ffmpeg, path, format, pcm, offset, localModels.CHUNK_SECONDS);
+        const data = await readFile(pcm);
+        // Weniger als eine Zehntelsekunde: die Aufnahme ist zu Ende.
+        if (data.length < PCM_BYTES_PER_SECOND / 10) break;
+        const wav = Buffer.concat([wavHeader(data.length), data]);
+        for (const l of localModels.parseWhisperJSON(await submit(bin, model, wav, {}) as localModels.WhisperJSON)) {
+          lines.push({ start: l.start + offset, end: l.end + offset, text: l.text });
+        }
+        // Deutlich kürzer als ein Stück: das war das letzte (Opus und AAC lassen am Anfang ein paar Millisekunden weg).
+        if (data.length < DECODE_CHUNK_BYTES - PCM_BYTES_PER_SECOND) break;
+      }
+      return lines;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
   const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string }) => {
     const run = queue.then(() => runWhisper({ ...cfg, bin, model }, wav, options));
     queue = run.catch(() => undefined);
@@ -305,6 +416,8 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
       engine: "whisper.cpp",
       // Feedback 17. 11.: getrennt melden, was fehlt – das Programm oder das Modell (Einstellungen → Meeting notes).
       engineInstalled: binPath() !== undefined,
+      // Kann der Server webm und m4a selbst dekodieren (Sprachnotizen ohne geöffnete App)?
+      decoder: ffmpegPath() !== undefined,
       ready: binPath() !== undefined && (await modelPath()) !== undefined,
       // `model`: das gewählte (wie bisher); `models`: alle zur Auswahl, `active` markiert das gewählte.
       model: cfg.model ? { source: "file", installed: existsSync(cfg.model) } : models ? { source: "catalog", ...models.active } : { source: "none", installed: false },
@@ -350,7 +463,9 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
   return async () => {
     const model = await modelPath(), bin = binPath();
     if (!bin || !model) return undefined;
-    return async (wav: Uint8Array) => {
+    return async (input: TranscribeInput): Promise<TranscriptLine[]> => {
+      if (!(input instanceof Uint8Array)) return transcribeFile(bin, model, input.path);
+      const wav = input;
       if (wav.length > TRANSCRIBE_BODY_LIMIT || checkWav(wav)) throw new Error("Invalid recording");
       const json = await submit(bin, model, wav, {});
       return localModels.parseWhisperJSON(json as localModels.WhisperJSON);

@@ -161,6 +161,38 @@ test("Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das näch
 // BSD-621 (Elija 20.11.): (1) Eine Filterbedingung bleibt eine Zeile – der Mülleimer steht rechts neben dem Wert, auch
 // in 900 × 600. (2) Datumsauswahl ohne Systemfeld: Datum als Based-Feld (kein <input type=date>, kein System-Blau);
 // solange es den Fokus zeigt, hat die Zelle darunter keinen Rahmen – ein Rahmen zur Zeit.
+test("Doppelklick auf eine Datumszelle: der zweite Klick nimmt dem Feld den Fokus nicht, Getipptes kommt an", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "addStarterTemplate", template: "tasks" }));
+  await page.goto(`/#page-${id}`);
+  const db = page.locator(".shell-database.full");
+  await db.getByText("All tasks", { exact: true }).click();
+  const header = db.getByRole("columnheader", { name: /^Due/ }).first();
+  await expect(header).toBeVisible();
+  const col = await header.evaluate((h) => [...h.parentElement!.children].indexOf(h));
+  const cell = db.locator(".dbui-vrow[data-row-id]").first().locator(".dbui-cell").nth(col - 1);
+  const editor = page.locator(".dbui-date-editor");
+  const day = editor.getByRole("textbox", { name: "Due start" });
+  // Die beiden Klicks einzeln, mit dem offenen Editor dazwischen: so kam es in WebKit an (CI 22.12.2026), dort stand
+  // der Fokus nach dem Doppelklick an der Tabelle und das Datum ließ sich nicht tippen.
+  await cell.click();
+  await expect(day).toBeFocused();
+  await cell.click();
+  await expect(editor).toHaveCount(1);
+  await expect(day).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("2026-12-28");
+  await expect(day).toHaveValue("2026-12-28");
+  await page.keyboard.press("Enter");
+  if (await editor.count()) await page.keyboard.press("Escape");
+  await expect(cell).toContainText(/Dec 28/);
+  // Ein echter Doppelklick ebenso
+  await cell.dblclick();
+  await expect(day).toBeFocused();
+});
+
 test("Filterzeile ohne Umbruch, Datumsauswahl mit einem Fokusrahmen und Based-Feld", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");

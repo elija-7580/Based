@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { blockCommands, captureTextParts, captureVoiceTitleFor, createMeeting, createPage, derivedID, isGeneratedVoiceTitle, type WorkspaceStore } from "@based/core";
+import { blockCommands, captureTextParts, captureVoiceTitleFor, createMeeting, createPage, derivedID, isGeneratedVoiceTitle, voiceNotePlace, type WorkspaceStore } from "@based/core";
 import { fromMs, putRecord } from "../agents/records.js";
 import { NOTIFICATION_TYPE, type NotificationData } from "./notifications.js";
 
@@ -51,14 +51,16 @@ export function saveQuickCapture(store: WorkspaceStore, item: QuickCapture) {
     body: kind + " · " + source, target: { type: "page", id: page },
     ...(asset ? { captureFile: { id: asset.id, name: asset.name, size: asset.size, ...(asset.mime ? { mime: asset.mime } : {}) } } : {}),
   };
+  const voice = audio && !!item.duration && item.duration > 0 && Number.isFinite(item.duration);
   store.atomic("Save to Inbox", () => {
-    createPage(store, { title, id: page });
+    // Sprachnotizen sammeln sich in „Voice notes“ statt je als eigene Seite oben in der Seitenleiste.
+    createPage(store, { title, id: page, ...(voice ? voiceNotePlace(store) : {}) });
     if (text) blockCommands.insertBlock(store, { inside: page }, "text", { text });
     if (asset) {
       const ref = { id: asset.id, name: asset.name, size: asset.size, ...(asset.mime ? { mime: asset.mime } : {}) };
-      if (asset.mime?.startsWith("audio/") && item.duration && item.duration > 0 && Number.isFinite(item.duration)) {
-        createMeeting(store, { parent: "b:" + page, title, info: { status: "done", voiceNote: true, startedAt: at, endedAt: at + item.duration, duration: item.duration,
-          tracks: [{ role: "upload", asset: ref, offset: 0, duration: item.duration }] } });
+      if (voice) {
+        createMeeting(store, { parent: "b:" + page, title, info: { status: "done", voiceNote: true, startedAt: at, endedAt: at + item.duration!, duration: item.duration!,
+          tracks: [{ role: "upload", asset: ref, offset: 0, duration: item.duration! }] } });
       } else {
         const type = asset.mime?.startsWith("image/") && asset.mime !== "image/svg+xml" ? "image" : "file";
         if (!blockCommands.insertBlock(store, { inside: page }, type, { props: { asset: ref } })) throw new Error("Attachment could not be saved.");
