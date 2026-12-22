@@ -1,7 +1,7 @@
 // Datums- und Uhrzeitfeld ohne Systemauswahl: Textfeld (ISO-Tag bzw. HH:MM, direkt tippbar) plus Based-Kalender
 // bzw. Zeitliste. Gemeldet wird wie bei <input type="date|time">: nur gültige Werte oder "" (geleert).
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { openCalendar, openTimeList } from "./calendar.js";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type Ref } from "react";
+import { calendarBody, openCalendar, openTimeList, type CalendarBody } from "./calendar.js";
 import type { Layer } from "./layer.js";
 import { parseDay, parseTime } from "./logic.js";
 
@@ -13,6 +13,9 @@ interface FieldProps {
   disabled?: boolean;
   /** Leeren erlaubt (meldet ""); sonst springt ein geleertes Feld beim Verlassen auf den alten Wert zurück. */
   clearable?: boolean;
+  /** Der Kalender steht schon offen daneben (<DateCalendar>): Klick und ↓ öffnen keinen zweiten. */
+  bare?: boolean;
+  onFocus?: () => void;
 }
 
 function useField(p: FieldProps, parse: (t: string) => string | undefined, open: (el: HTMLInputElement, value: string, pick: (v: string) => void, closed: () => void) => Layer) {
@@ -30,12 +33,12 @@ function useField(p: FieldProps, parse: (t: string) => string | undefined, open:
   useEffect(() => () => layer.current?.close(), []);
   const show = () => {
     const el = ref.current;
-    if (!el || p.disabled || layer.current?.open) return;
+    if (!el || p.disabled || p.bare || layer.current?.open) return;
     layer.current = open(el, parse(el.value) ?? latest.current.value, (v) => { setDraft(v); latest.current.onChange(v); }, () => { layer.current = undefined; });
   };
   return {
     ref, value: draft, type: "text" as const, autoComplete: "off", spellCheck: false, disabled: p.disabled,
-    className: "nf-field" + (p.className ? " " + p.className : ""), "aria-label": p["aria-label"], "aria-haspopup": "dialog" as const,
+    className: "nf-field" + (p.className ? " " + p.className : ""), "aria-label": p["aria-label"], ...(p.bare ? {} : { "aria-haspopup": "dialog" as const }), onFocus: p.onFocus,
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const text = e.target.value;
       setDraft(text);
@@ -44,7 +47,7 @@ function useField(p: FieldProps, parse: (t: string) => string | undefined, open:
     },
     // Nicht schon beim Fokus: wer per Tab kommt oder tippt, soll die Felder darunter weiter sehen. Klick oder ↓ öffnet.
     onClick: show,
-    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "ArrowDown" && !layer.current?.open) { e.preventDefault(); show(); } },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "ArrowDown" && !p.bare && !layer.current?.open) { e.preventDefault(); show(); } },
     onBlur: () => { layer.current?.close(); setDraft(latest.current.value); },
   };
 }
@@ -52,6 +55,29 @@ function useField(p: FieldProps, parse: (t: string) => string | undefined, open:
 export function DateField(p: FieldProps) {
   const field = useField(p, parseDay, (el, value, onPick, onClose) => openCalendar(el, { value, onPick, onClose }));
   return <input {...field} inputMode="numeric" placeholder="YYYY-MM-DD" data-field="date" />;
+}
+
+export type CalendarKeys = Pick<CalendarBody, "key">;
+
+/** Monatsblatt fest in einem Popover (Datumszelle der Datenbank): man sieht die Tage sofort. Der Fokus bleibt im Feld,
+ *  dessen Tasten reicht `keys` weiter (↑/↓ Woche, ⌥←/→ Tag, Bild↑/↓ Monat, Enter nimmt den markierten Tag). */
+export function DateCalendar({ value, onPick, keys }: { value: string; onPick: (iso: string) => void; keys?: Ref<CalendarKeys> }) {
+  const host = useRef<HTMLDivElement>(null);
+  const body = useRef<CalendarBody | undefined>(undefined);
+  const latest = useRef(onPick);
+  latest.current = onPick;
+  useLayoutEffect(() => {
+    const b = calendarBody({ value, onPick: (iso) => latest.current(iso) });
+    b.el.classList.add("nf-cal-inline");
+    b.el.setAttribute("role", "group");
+    body.current = b;
+    host.current?.replaceChildren(b.el);
+  }, [value]);
+  useImperativeHandle(keys, () => ({ key: (e) => body.current?.key(e) ?? false }), []);
+  return <div ref={host} onMouseDown={(e) => e.preventDefault()} onClick={(e) => {
+    const act = (e.target as Element).closest<HTMLElement>("[data-nf-act]")?.dataset.nfAct;
+    if (act) body.current?.act(act);
+  }} />;
 }
 
 export function TimeField(p: FieldProps) {

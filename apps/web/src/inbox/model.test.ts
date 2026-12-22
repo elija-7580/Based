@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { InboxRow } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { forYouDateLine, forYouKey, inboxCountLabel, inboxKey, inboxLines, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { forYouDateLine, forYouKey, inboxCountLabel, inboxKey, inboxLines, inboxText, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 
 const NOW = new Date(2026, 11, 11, 15, 0).getTime();
 const row = (key: string, agoMs: number): InboxRow => {
@@ -36,7 +36,7 @@ describe("Liste der Benachrichtigungen", () => {
     expect(inboxKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
     expect(inboxKey({ key: "z", metaKey: true, shiftKey: true })).toBeUndefined();
     expect(inboxKey({ key: "e", metaKey: true })).toBeUndefined();
-    expect(inboxKey({ key: "2" })).toEqual({ do: "status", status: "unread" });
+    expect(inboxKey({ key: "2" })).toEqual({ do: "view", view: "needsYou" });
     expect(inboxKey({ key: "Enter", altKey: true })).toEqual({ do: "open", beside: true });
     expect(inboxKey({ key: "j", altKey: true })).toBeUndefined();
     expect(inboxKey({ key: "x" })).toBeUndefined();
@@ -74,4 +74,11 @@ describe("Liste der Benachrichtigungen", () => {
     expect(forYouKey({ key: "j", altKey: true })).toBeUndefined();
     expect(forYouKey({ key: "Enter" })).toBeUndefined();
   });
+});
+
+it("Eingang: oben worum es geht, darunter was passiert ist", () => {
+  expect(inboxText({ title: "Main agent finished", subject: "Draft the plan", body: "Three phases" })).toEqual({ title: "Draft the plan", detail: "Main agent finished · Three phases" });
+  expect(inboxText({ title: "Morning briefing finished", body: "3 meetings" })).toEqual({ title: "Morning briefing finished", detail: "3 meetings" });
+  expect(inboxText({ title: "Writer needs your approval", subject: "Send the issue", body: "Wants to create page", kind: "needsYou", actor: { name: "Writer" } })).toEqual({ title: "Send the issue", detail: "Writer wants to create page" });
+  expect(inboxText({ title: "Idea" })).toEqual({ title: "Idea" });
 });

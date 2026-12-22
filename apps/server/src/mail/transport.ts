@@ -85,13 +85,38 @@ export interface RemoteEnvelope {
   preview?: { text: string; html: boolean } | undefined;
 }
 
+/**
+ * Eine Bedingung der Suche auf dem Mailserver (IMAP SEARCH). Felder einer Bedingung und alle Bedingungen einer Suche
+ * gelten zusammen (UND). `text`: Kopfzeilen und Inhalt.
+ */
+export interface RemoteSearch {
+  text?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  subject?: string | undefined;
+  /** Eingang vor / ab diesem Tag (ms). */
+  before?: number | undefined;
+  since?: number | undefined;
+  unread?: boolean | undefined;
+  flagged?: boolean | undefined;
+  answered?: boolean | undefined;
+}
+
+/**
+ * Welche Köpfe: `newest` – die neuesten n; `fromUid` – alle ab dieser UID (einschließlich); `uids` – genau diese
+ * (Treffer einer Suche); `beforeUid` – die `count` höchsten UIDs unter dieser (älteres Nachladen).
+ */
+export type EnvelopeRange = { newest: number } | { fromUid: number } | { uids: readonly number[] } | { beforeUid: number; count: number };
+
 /** Eine angemeldete IMAP-Sitzung. Aufrufe laufen nacheinander (der Dienst reiht sie ein). */
 export interface MailSession {
   listFolders(): Promise<RemoteFolder[]>;
   gmailLabels?(path: string, uids: readonly number[], validity: string, change?: { label: string; add: boolean }): Promise<string[][]>;
   status(path: string): Promise<RemoteFolderStatus>;
-  /** `newest`: die neuesten n; `fromUid`: alle ab dieser UID (einschließlich). Aufsteigend nach UID. */
-  fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]>;
+  /** Aufsteigend nach UID. */
+  fetchEnvelopes(path: string, range: EnvelopeRange): Promise<RemoteEnvelope[]>;
+  /** UIDs der Nachrichten im Ordner, auf die alle Bedingungen passen, aufsteigend. Fehlt die Methode, gibt es nur die Suche im Zwischenspeicher. */
+  search?(path: string, criteria: readonly RemoteSearch[]): Promise<number[]>;
   /** UIDs und Flags ab `fromUid` – zum Abgleich von Gelesen/Markiert und Gelöschtem. */
   fetchFlags(path: string, fromUid: number): Promise<{ uid: number; flags: string[] }[]>;
   /** Ganze Nachricht (RFC 822); `undefined`, wenn es sie nicht mehr gibt. */
@@ -102,6 +127,9 @@ export interface MailSession {
   hasMessageId(path: string, id: string): Promise<boolean>;
   append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }>;
   createFolder(path: string): Promise<void>;
+  renameFolder(path: string, to: string): Promise<void>;
+  /** Löscht den Ordner samt Inhalt auf dem Mailserver. */
+  deleteFolder(path: string): Promise<void>;
   /**
    * Auf Änderungen im Ordner warten (IDLE). `onChange` heißt nur „schau nach“. Gibt eine Funktion zum Beenden zurück.
    * Kann der Server kein IDLE, tut das hier nichts – der Dienst fragt ohnehin regelmäßig nach.

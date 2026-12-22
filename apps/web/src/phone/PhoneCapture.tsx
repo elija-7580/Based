@@ -83,7 +83,8 @@ function RecordingTime({ session }: { session: Recording }) {
     const timer = setInterval(() => setSeconds(Math.floor(session.elapsed())), 250);
     return () => clearInterval(timer);
   }, [session]);
-  return <span>Recording · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
+  // Die Zeit groß in der Mitte, darüber der rote Punkt (Vorbild Voicenotes; Elija, 22.12.2026).
+  return <span className="phone-rec"><span className="phone-rec-state">Recording</span><span className="sr-only"> · </span><strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</strong></span>;
 }
 
 export function PhoneCapture({ inbox, openRecording, writable, notifications = [], openPage }: {

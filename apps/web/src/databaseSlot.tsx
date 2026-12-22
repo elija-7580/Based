@@ -27,6 +27,7 @@ import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
 import { useAssignees } from "./tasks/assignees.js";
 import { sharedObjectActions } from "./shell/objects.js";
+import { useIsPhone } from "./phone/usePhoneLayout.js";
 import { viewKeyHints } from "./database/viewKeys.js";
 
 /** Offener Peek je Datenbank-Block, pro Browser-Tab (überlebt Neuladen). */
@@ -105,6 +106,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   // Aufgaben-Tracker (11.12.2026): Agenten und Squads als Zuständige in Personen-Feldern
   const tracker = isTaskTracker(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
   const { assignees, version } = useAssignees(editorClient(), tracker);
+  const phone = useIsPhone();
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
   const [viewID, setViewID] = useState<string>();
@@ -121,7 +123,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} phone={phone && fullPage && !tracker} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

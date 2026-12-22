@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -53,6 +53,11 @@ export interface MailDraft {
 export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
+/** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
+export type MailboxDialog =
+  | { mode: "new"; accountId: string }
+  | { mode: "rename" | "delete"; accountId: string; path: string; name: string; total: number };
+
 export interface MailState {
   availability: MailAvailability;
   /** Mac-App: der lokale Server ist aus und lässt sich hier einschalten. */
@@ -70,6 +75,12 @@ export interface MailState {
   /** Die Liste wird zum ersten Mal für diese Auswahl geholt (Platzhalter zeigen). */
   listLoading: boolean;
   loadingMore: boolean;
+  /** Der Mailserver sucht noch in älteren Mails; Treffer kommen von selbst dazu. */
+  searching?: boolean | undefined;
+  /** Zustellungen, die gescheitert oder ungewiss sind und auf den Menschen warten (Hinweis über der Liste). */
+  deliveryIssues?: readonly DeliveryEntry[] | undefined;
+  /** Konto, das gerade von Hand neu verbunden wird („Retry“ am Banner). */
+  retrying?: string | undefined;
   /** Zeile mit dem Tastatur-Zeiger. */
   cursor?: string | undefined;
   /** Mehrfachauswahl (x, ⌘-Klick, ⇧-Klick): Sammelaktionen wirken auf diese Unterhaltungen. */
@@ -92,6 +103,8 @@ export interface MailState {
   accountDialog?: AccountDialog | undefined;
   /** Konto, dessen Signatur gerade bearbeitet wird. */
   signatureDialog?: string | undefined;
+  /** Eigenen Ordner anlegen, umbenennen oder löschen (Dialog in `Mailbox.tsx`). */
+  mailboxDialog?: MailboxDialog | undefined;
 }
 
 export const NEW_DRAFT = "new";
@@ -202,7 +215,11 @@ export class MailStore {
       headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     });
-    if (!response.ok) throw new Error("The mail server couldn’t verify this conversation or assignment.");
+    if (!response.ok) {
+      // 409: der Server nennt den Grund in Menschensprache („This can't be linked.“, „Restore the Tasks database first.“).
+      const told = response.status === 409 ? await response.json().then((b: { error?: unknown }) => (typeof b.error === "string" ? b.error : ""), () => "") : "";
+      throw new Error(told || (response.status === 404 && body && "targetID" in body ? "That item or conversation is gone." : "The mail server couldn’t verify this conversation or assignment."));
+    }
     const value = await response.json() as T;
     if (server !== this.server) throw new Error("The mail server changed.");
     return value;
@@ -210,6 +227,15 @@ export class MailStore {
 
   assignThread(accountID: string, threadID: string, input: { to: Assignee; text: string }) {
     return this.taskLink<{ rowID: string; runID: string }>("delegate", { accountID, threadID, ...input });
+  }
+
+  /** Abnahme D4: Unterhaltung mit Person, Seite, Aufgabe, Projekt oder Datei verbinden (der Server legt die Verbindung an). */
+  linkThread(accountID: string, threadID: string, targetID: string) {
+    return this.taskLink<{ sourceID: string; existed: boolean }>("link", { accountID, threadID, targetID });
+  }
+  /** Aufgabe aus einer Mail, ohne Agent: eine Zeile im Tracker (`createTask`), verbunden mit der Unterhaltung. */
+  async taskFromThread(accountID: string, threadID: string, title: string): Promise<string> {
+    return (await this.taskLink<{ rowID: string }>("task", { accountID, threadID, title })).rowID;
   }
 
   async resolveSource(sourceID: string) {
@@ -262,7 +288,10 @@ export class MailStore {
       const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
       const write = () => keeper.put(server, key, draft && draftHasText(draft) ? { draft, open } : undefined, files);
       // Ohne Platz oder im privaten Modus gilt der Entwurf wie bisher nur für diese Sitzung.
-      this.keeping = this.keeping.then(write).catch(() => undefined);
+      // Sofort beginnen, nicht hinter dem vorigen Schreiben anstellen: wer gleich danach neu lädt, verlöre sonst den
+      // letzten Stand (Fund 22.12.2026). Die Reihenfolge bleibt, weil jeder Aufruf seine Transaktion der Reihe nach öffnet.
+      const earlier = this.keeping, writing = write().catch(() => undefined);
+      this.keeping = earlier.then(() => writing);
     }
     return this.keeping;
   }
@@ -353,7 +382,7 @@ export class MailStore {
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
-        open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined,
+        open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
       void this.init(true);
     });
@@ -403,7 +432,65 @@ export class MailStore {
   private async loadAccounts() {
     if (!this.api) return;
     const api = this.api;
-    try { const accounts = await api.accounts(); if (api === this.api) this.set({ accounts }); } catch { /* der alte Stand bleibt stehen */ }
+    try {
+      const accounts = await api.accounts();
+      if (api !== this.api) return;
+      this.set({ accounts });
+      void this.loadDeliveryIssues(accounts);
+    } catch { /* der alte Stand bleibt stehen */ }
+  }
+
+  /** Was nach den Sekunden zum Abbrechen nicht hinausging (Abnahme D2): die Einträge für den Hinweis über der Liste. */
+  private async loadDeliveryIssues(accounts: readonly MailAccount[]) {
+    const queue = this.api?.delivery;
+    const waiting = accounts.reduce((n, a) => n + (a.delivery?.attention ?? 0), 0);
+    if (!queue || !waiting) { if (this.state.deliveryIssues?.length) this.set({ deliveryIssues: undefined }); return; }
+    try {
+      const entries = (await queue.list()).filter((e) => e.state === "failed" || e.state === "uncertain");
+      if (queue !== this.api?.delivery) return;
+      const before = this.state.deliveryIssues ?? [];
+      if (entries.length !== before.length || entries.some((e, i) => e.id !== before[i]!.id || e.state !== before[i]!.state || e.reason !== before[i]!.reason)) this.set({ deliveryIssues: entries.length ? entries : undefined });
+    } catch { /* der alte Stand bleibt stehen */ }
+  }
+
+  /** „Retry“ am Hinweis: dieselbe Nachricht geht noch einmal hinaus. */
+  async retryDelivery(id: string): Promise<void> {
+    const queue = this.api?.delivery;
+    if (!queue?.retry) { this.toast("Update your Based server to send this again from here, or use Edit.", "error"); return; }
+    try {
+      await queue.retry(id);
+      this.toast("Sending again", "info");
+    } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+  /** „Edit“ am Hinweis: der Text kommt als Entwurf zurück; der Hinweis ist damit erledigt. */
+  async editDelivery(id: string): Promise<void> {
+    try {
+      await this.restoreDelivery(id);
+      await this.api?.delivery?.dismiss?.(id).catch(() => undefined);
+    } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+  async dismissDelivery(id: string): Promise<void> {
+    const queue = this.api?.delivery;
+    if (!queue?.dismiss) { this.set({ deliveryIssues: this.state.deliveryIssues?.filter((e) => e.id !== id) }); return; }
+    try { await queue.dismiss(id); } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+
+  /** „Retry“ am Verbindungs-Banner: jetzt neu verbinden, nicht erst beim nächsten Versuch des Servers. */
+  async retryAccount(id: string): Promise<void> {
+    const api = this.api;
+    if (!api || this.state.retrying) return;
+    this.set({ retrying: id });
+    try {
+      await api.syncAccount(id);
+      if (api === this.api) this.toast("Connected again", "info");
+    } catch (e) {
+      if (api === this.api) this.toast(message(e), "error");
+    } finally {
+      if (api === this.api) { this.set({ retrying: undefined }); await this.refresh(); }
+    }
   }
 
   private async loadFolders() {
@@ -430,7 +517,7 @@ export class MailStore {
     const run = ++this.listRun;
     // A superseded page request cannot clear its own flag after the generation changes.
     if (this.state.loadingMore) this.set({ loadingMore: false });
-    if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined }); }
+    if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined, searching: undefined }); }
     try {
       const page = await this.api.threads({ ...queryFor(this.state.selection), limit: PAGE_SIZE });
       if (run !== this.listRun) return;
@@ -439,10 +526,10 @@ export class MailStore {
         const ids = new Set(page.threads.map((t) => t.id));
         const oldest = page.threads.at(-1);
         this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (t.date < oldest.date || (t.date === oldest.date && t.id > oldest.id)) && !ids.has(t.id))];
-        this.publishThreads({ listLoading: false, error: undefined });
+        this.publishThreads({ listLoading: false, error: undefined, searching: page.searching || undefined });
       } else {
         this.serverThreads = page.threads;
-        this.publishThreads({ listLoading: false, more: page.more, error: undefined });
+        this.publishThreads({ listLoading: false, more: page.more, error: undefined, searching: page.searching || undefined });
       }
     } catch (e) {
       if (run !== this.listRun) return;
@@ -558,6 +645,42 @@ export class MailStore {
 
   showAccountDialog(d: AccountDialog | undefined) { this.set({ accountDialog: d }); }
   showSignatureDialog(accountId: string | undefined) { this.set({ signatureDialog: accountId }); }
+  showMailboxDialog(d: MailboxDialog | undefined) { this.set({ mailboxDialog: d }); }
+
+  // MARK: Eigene Ordner (anlegen, umbenennen, löschen). Fehler gehen an den Dialog, der sie am Feld zeigt.
+
+  private folderApi() {
+    const api = this.api;
+    if (!api?.createFolder || !api.renameFolder || !api.deleteFolder) throw new Error("Update your Based server to manage mailboxes from here.");
+    return { api, create: api.createFolder.bind(api), rename: api.renameFolder.bind(api), remove: api.deleteFolder.bind(api) };
+  }
+
+  /** Legt den Ordner an und zeigt ihn. */
+  async createMailbox(accountId: string, name: string): Promise<void> {
+    const { api, create } = this.folderApi();
+    const made = await create(accountId, name);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    this.select({ accountId, view: made.path });
+  }
+
+  /** Benennt um; war der Ordner gewählt, bleibt er es unter dem neuen Namen. */
+  async renameMailbox(accountId: string, path: string, name: string): Promise<void> {
+    const { api, rename } = this.folderApi();
+    const made = await rename(accountId, path, name);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    if (this.state.selection.view === path) this.select({ accountId, view: made.path });
+  }
+
+  /** Löscht den Ordner samt Inhalt auf dem Mailserver; war er gewählt, steht danach der Posteingang da. */
+  async deleteMailbox(accountId: string, path: string): Promise<void> {
+    const { api, remove } = this.folderApi();
+    await remove(accountId, path);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    if (this.state.selection.view === path) this.select({ view: "inbox" });
+  }
 
   // MARK: Unterhaltung
 
@@ -873,6 +996,12 @@ export class MailStore {
     return attachFiles(input, files);
   }
 
+  /** Adressvorschläge: frühere Empfänger vom Server des Kontos. Ohne Server oder bei einem älteren: keine. */
+  async correspondents(q: string): Promise<MailAddress[]> {
+    const api = this.api;
+    if (!api?.correspondents || !q.trim()) return [];
+    try { return await api.correspondents(q, 8); } catch { return []; }
+  }
   deliveryApi() { return this.api?.delivery; }
 
   async restoreDelivery(id: string): Promise<void> {

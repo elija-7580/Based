@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Leiste des Mail-Bereichs in der Seitenleiste der Hülle (shell/areaSidebar.tsx): bei mehreren Konten „All inboxes“
-// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner und
+// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen) und
 // am Ende das Konto (hinzufügen, Einstellungen, Signatur). Ungelesene als schlichte Zahl. Liest nur den Speicher.
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
 import type { MailFolder } from "@based/brain/mail";
-import { BasedNavRow } from "@based/ui/astryx";
+import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { MailState, MailStore } from "./store.js";
@@ -38,6 +38,26 @@ export function viewCount(folders: readonly MailFolder[], view: string, accountI
   return mine.reduce((n, f) => n + (view === "drafts" ? f.total : f.unread), 0);
 }
 
+/** Typ der Daten beim Ziehen von Unterhaltungen (nur Kennungen, kein Betreff, kein Inhalt). */
+export const MAIL_DRAG = "application/x-based-mail";
+/** Ansichten, in die man ziehen kann. Flagged ist kein Ordner; Drafts und Sent füllt nur das Konto selbst. */
+const DROP_VIEWS = new Set(["inbox", "archive", "trash"]);
+
+/** Was beim Ziehen mitgeht: die Auswahl, wenn die gezogene Zeile dazugehört, sonst nur sie. */
+export function dragPayload(id: string, accountId: string, picked: ReadonlySet<string>, rows: readonly { id: string; accountId: string }[]): string {
+  const ids = picked.has(id) ? rows.filter((r) => picked.has(r.id) && r.accountId === accountId).map((r) => r.id) : [id];
+  return JSON.stringify({ accountId, ids });
+}
+
+/** Liest die Daten wieder; alles Unerwartete (fremde Quelle, kaputtes JSON) ergibt nichts. */
+export function readDrag(raw: string): { accountId: string; ids: string[] } | undefined {
+  try {
+    const v = JSON.parse(raw) as { accountId?: unknown; ids?: unknown };
+    if (typeof v.accountId !== "string" || !Array.isArray(v.ids) || !v.ids.length || !v.ids.every((x) => typeof x === "string")) return undefined;
+    return { accountId: v.accountId, ids: v.ids as string[] };
+  } catch { return undefined; }
+}
+
 /** Seit 13.12.2026 in shell/areaSidebar.tsx (gilt für alle Bereiche); hier weiter angeboten für bestehende Importe. */
 export { useAreaSidebarShown } from "../shell/areaSidebar.js";
 
@@ -49,6 +69,18 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
   const editable = sel.accountId ? s.accounts.filter((a) => a.id === sel.accountId) : s.accounts;
   const named = editable.length > 1;
   const icon = (name: IconName) => <Icon name={name} size={16} filled={false} />;
+  // Ziehen in einen Ordner (wie in Apple Mail): Ziel ist eine Rolle (inbox, archive, trash, junk) oder der Pfad eines
+  // eigenen Ordners. Ein eigener Ordner nimmt nur Mails seines Kontos; „Undo“ im Hinweis holt sie zurück.
+  const drop = (to: string, label: string, accountId?: string): BasedNavRowDrop => ({
+    accepts: (types) => types.includes(MAIL_DRAG),
+    onDrop: (data) => {
+      const d = readDrag(data.getData(MAIL_DRAG));
+      if (!d) return;
+      if (accountId && d.accountId !== accountId) { store.notify(`${label} belongs to another account.`, "error"); return; }
+      store.clearPicks();
+      void store.moveMany(d.ids, to, (n) => `Moved ${n} to ${label}`);
+    },
+  });
   return (
     <AreaSidebar label="Mail">
       {several ? (
@@ -61,14 +93,14 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
       ) : null}
       <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : "Mailboxes"}>
         {MAIL_VIEWS.map((v) => (
-          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} />
+          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
         ))}
       </AreaSection>
-      {others.length ? (
-        <AreaSection label="More">
+      {others.length || account ? (
+        <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => store.showMailboxDialog({ mode: "new", accountId: account })} testID="mail-new-mailbox" /> : undefined}>
           {others.map((f) => {
             const view = f.role === "junk" ? "junk" : f.path;
-            return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => store.select({ accountId: f.accountId, view })} testID="mail-folder" />;
+            return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => store.select({ accountId: f.accountId, view })} testID="mail-folder" drop={drop(view, f.name, f.accountId)} />;
           })}
         </AreaSection>
       ) : null}

@@ -45,10 +45,14 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
 
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView) {
-  const { store, db, scope } = useDB();
-  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string }) =>
-    addRow(store, db.id, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), groupID),
+  const { store, db, scope, engine } = useDB();
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string }) => {
+    const shown = scoped(view, scope);
+    const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID),
       ...(option && ("title" in option ? option : { position: option })) });
+    if (id) engine.keep(shown, id);
+    return id;
+  };
 }
 
 /** Unterseite „Repeat“ des Zeilenmenüs (keine Kennung eines Feldes). */
@@ -166,7 +170,7 @@ export function cardProperties(view: DatabaseView, db: Database): PropertySchema
   });
 }
 
-function hasValue(row: Block, p: PropertySchema): boolean {
+export function hasValue(row: Block, p: PropertySchema): boolean {
   if (["formula", "rollup", "createdTime", "lastEditedTime", "createdBy", "lastEditedBy", "button"].includes(p.type)) return true;
   return row.values?.[p.id] !== undefined;
 }
