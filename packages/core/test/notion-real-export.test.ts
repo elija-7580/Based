@@ -75,7 +75,29 @@ function audit(w: RWorld, s: WorkspaceStore, format: "md" | "html", style: Expor
         if (v === undefined || v === false) continue;
         if (p.type === "created") continue; // Systemspalte, steht am Block
         if (b.values?.[sp.id] === undefined) out.push(`${d.title} → “${r.title}”: value of “${p.name}” is missing`);
+        if (p.type === "files") {
+          const files = (b.values?.[sp.id] as { files?: { _0: { name: string; asset?: unknown }[] } } | undefined)?.files?._0;
+          if (!files?.[0]?.asset) out.push(`${d.title} → “${r.title}”: file in “${p.name}” is not stored`);
+        }
       }
+    }
+  }
+  // Spaltentypen: was der Export hergibt. CSV kennt keine Typen – Personen, Rollups und Formeln bleiben dort Werte.
+  const TYPES: Partial<Record<string, string>> = { status: "status", date: "date", number: "number", checkbox: "checkbox", url: "url", email: "email", files: "files", multi: "multiSelect", select: "select" };
+  for (const [id, d] of w.dbs) {
+    const db = found.get(id);
+    if (!db || d.rows.length === 0) continue;
+    for (const p of d.props) {
+      const sp = db.properties.find((x) => x.name === p.name), want = TYPES[p.type];
+      if (!sp || want === undefined || sp.type === want) continue;
+      // Eine Auswahl mit lauter verschiedenen Werten ist in der CSV von Text nicht zu unterscheiden.
+      if (format === "md" && p.type === "select" && sp.type === "text") continue;
+      out.push(`${d.title}: column “${p.name}” is ${sp.type}, expected ${want}`);
+    }
+    const st = db.properties.find((x) => x.type === "status" && x.options?.some((o) => o.name === "Done"));
+    if (st) {
+      const done = st.options!.find((o) => o.name === "Done")!;
+      if (st.statusGroups?.find((g) => g.optionIDs.includes(done.id))?.name !== "Complete") out.push(`${d.title}: status “Done” is not in the group “Complete”`);
     }
   }
   for (const [id, d] of w.dbs) {

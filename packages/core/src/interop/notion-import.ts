@@ -510,6 +510,34 @@ class MarkdownNotionImporter {
     return blockID;
   }
 
+  /** Pfade einer Datei-Zelle („Ordner/a.pdf, Ordner/b.png“, URL-kodiert), soweit sie im Export liegen. */
+  private filePaths(cell: string, dir: string): string[] | undefined {
+    const out: string[] = [];
+    for (const token of cell.split(",").map(trimSpaces)) {
+      if (token === "") continue;
+      if (token.includes("://")) return undefined;
+      const decoded = removingPercentEncoding(token);
+      const ext = extname(token).toLowerCase();
+      if (decoded === undefined || ext === "" || ext === "md" || ext === "csv") return undefined;
+      const u = this.local(joinPath(dir, decoded));
+      if (!this.files.isFile(u)) return undefined;
+      out.push(decoded);
+    }
+    return out;
+  }
+
+  private isFilesColumn(column: string[], dir: string): boolean {
+    const values = column.map(trimSpaces).filter((v) => v !== "");
+    return values.length > 0 && values.every((v) => (this.filePaths(v, dir)?.length ?? 0) > 0);
+  }
+
+  private fileCell(cell: string, dir: string): { name: string; asset?: AssetRef; url?: string }[] {
+    return (this.filePaths(cell, dir) ?? []).map((path) => {
+      const r = this.asset(path, dir);
+      return { name: basename(path), ...(r.asset ? { asset: r.asset } : {}), ...(r.url !== undefined ? { url: r.url } : {}) };
+    });
+  }
+
   /** Titel einer Zeilenseite („# Titel“ in der ersten Zeile) – der Dateiname ist gekürzt und ohne Sonderzeichen. */
   private rowHeading(f: string): string | undefined {
     const text = this.files.readStrictText(f) ?? this.legacyText(f);
@@ -835,10 +863,13 @@ class MarkdownNotionImporter {
       const hint = hints[ci];
       // Relationsspalten („Titel (Pfad.md), …“) löst resolveRelations auf, auch über Quellen hinweg (#44).
       const relation = hint === undefined && isRelationColumn(column);
+      // Abnahme F3: Datei-Eigenschaft – jede Zelle nennt Dateien, die im Export liegen. Vorher blieb der rohe Pfad
+      // als Text stehen und die Datei selbst kam nicht mit.
+      const filesColumn = hint === undefined && !relation && this.isFilesColumn(column, dirname(p));
       const propName = name === "" ? `Column ${ci}` : name;
       const taken = stableDB !== undefined && props.some((x) => x.name === propName);
-      const prop: PropertySchema = { id: stableDB !== undefined && !taken ? derivedID(stableDB, "property", propName) : makeRecordID(), name: propName, type: (relation ? "relation" : hint ?? inferCSVType(name, column)) as PropertySchema["type"] };
-      const nf = hint !== undefined || relation || prop.type === "number" ? undefined : csvNumberFormat(column);
+      const prop: PropertySchema = { id: stableDB !== undefined && !taken ? derivedID(stableDB, "property", propName) : makeRecordID(), name: propName, type: (relation ? "relation" : filesColumn ? "files" : hint ?? inferCSVType(name, column)) as PropertySchema["type"] };
+      const nf = hint !== undefined || relation || filesColumn || prop.type === "number" ? undefined : csvNumberFormat(column);
       if (nf !== undefined) { prop.type = "number"; prop.numberFormat = nf as never; }
       if (prop.type === "select" || prop.type === "multiSelect" || prop.type === "status") {
         const options: NonNullable<PropertySchema["options"]> = [];
@@ -849,7 +880,14 @@ class MarkdownNotionImporter {
           }
         }
         prop.options = options;
-        if (prop.type === "status") prop.statusGroups = [{ id: stableDB !== undefined && !taken ? derivedID(stableDB + propName, "todo") : makeRecordID(), name: "To-do", color: "gray", optionIDs: options.map((o) => o.id) }];
+        // Abnahme F3: die CSV kennt weder Gruppen noch Farben. Nach dem Namen wie der HTML-Weg („Done“ ist erledigt,
+        // „In progress“ läuft) und in Notions Standardfarben – vorher stand jede Option unter „To-do“.
+        if (prop.type === "status") {
+          const kind = (n: string) => { const l = n.toLowerCase(); return STATUS_DONE.some((k) => l.includes(k)) ? "done" : STATUS_DOING.some((k) => l.includes(k)) && !l.includes("not started") ? "doing" : "todo"; };
+          const group = (k: string, name: string, color: string) => ({ id: stableDB !== undefined && !taken ? derivedID(stableDB + propName, k) : makeRecordID(), name, color: color as never, optionIDs: options.filter((o) => kind(o.name) === k).map((o) => o.id) });
+          for (const o of options) o.color = ({ todo: "gray", doing: "blue", done: "green" })[kind(o.name)] as never;
+          prop.statusGroups = [group("todo", "To-do", "gray"), group("doing", "In progress", "blue"), group("done", "Complete", "green")];
+        }
       }
       if (prop.type === "uniqueID") prop.idPrefix = uniqueIDPrefix(column.map(trimSpaces).filter((v) => v !== ""))!;
       props.push(prop);
@@ -930,6 +968,11 @@ class MarkdownNotionImporter {
           if (links.length > 0) pending.push({ propID: prop.id, links: links.map((l) => ({ ...l, id: l.path === undefined ? undefined : resolve(l.path) })) });
           return;
         }
+        if (prop.type === "files" && hints[ci] === undefined) {
+          const files = this.fileCell(r[ci]!, dirname(p));
+          if (files.length > 0) values[prop.id] = ev("files", files);
+          return;
+        }
         const v = parseCSVValue(r[ci]!, prop);
         if (v !== undefined) values[prop.id] = v;
       });
@@ -963,6 +1006,11 @@ class MarkdownNotionImporter {
           const near2 = this.resolver(dirname(f));
           const links = parseRelationCell(rawValue).map((l) => ({ ...l, id: l.path === undefined ? undefined : near2(l.path) ?? this.resolveBySuffix(l.path) }));
           if (links.length > 0) pending.push({ propID: prop.id, links });
+          continue;
+        }
+        if (prop.type === "files") {
+          const files = this.fileCell(rawValue, dirname(f));
+          if (files.length > 0) values[prop.id] = ev("files", files);
           continue;
         }
         if (prop.type === "select" || prop.type === "multiSelect" || prop.type === "status") {
@@ -1067,6 +1115,10 @@ export function parseRelationCell(raw: string): { title: string; path?: string }
   if (rest !== "") for (const t of rest.split(",").map(trimSpaces)) if (t !== "") out.push({ title: t });
   return out;
 }
+
+/** Namen von Status-Optionen, die „erledigt“ bzw. „läuft“ bedeuten (wie `statusGroups` im HTML-Weg). */
+const STATUS_DONE = ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"];
+const STATUS_DOING = ["progress", "doing", "arbeit", "review", "active", "started"];
 
 /** Notizen im Markdown-Import. */
 const NOTE_EXT = new Set(["md", "markdown", "txt"]);
