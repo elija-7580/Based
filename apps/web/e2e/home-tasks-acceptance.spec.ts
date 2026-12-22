@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Abnahme Home und Tasks (22.12.2026): die Abläufe, die beim Durchspielen mit echtem Server gefehlt haben oder
 // falsch liefen. Jeder Test hält eine Behebung fest:
@@ -53,6 +53,23 @@ async function cell(page: Page, title: string, column: string) {
   return tracker(page).getByRole("row").filter({ hasText: title }).getByRole("gridcell").nth(i);
 }
 
+/** Fälligkeit in eine Datumszelle tippen, Taste für Taste. Benutzt das Textfeld der Zelle („Due start“): das gibt es
+ *  heute allein und mit dem Monatsblatt darunter (22.12.2026) weiter. Der Wert gilt, sobald der getippte Tag gültig
+ *  ist. Enter schließt die Zelle, wo das Monatsblatt steht (es nimmt den markierten, also den getippten Tag); ohne
+ *  Monatsblatt lässt Enter sie offen, dann schließt Escape. */
+async function typeDue(page: Page, due: Locator, ymd: string) {
+  await due.dblclick();
+  const editor = page.locator(".dbui-date-editor");
+  const day = editor.getByRole("textbox", { name: "Due start" });
+  await expect(day).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(ymd, { delay: 20 });
+  await expect(day).toHaveValue(ymd);
+  await page.keyboard.press("Enter");
+  if (await editor.count()) await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+}
+
 test("Home: „Buy milk tomorrow“ wird eine Aufgabe im Bereich Tasks, die Karte öffnet sie", async ({ page }) => {
   await openHome(page);
   await hook(page, "useRules", 0);
@@ -86,17 +103,12 @@ test("Tasks: Fälligkeit mit zweistelligem Tag tippen; der Gantt zeigt die Aufga
   await addTask(page, "Prepare launch post");
   await page.keyboard.press("Escape");
   const due = await cell(page, "Prepare launch post", "Due");
-  await due.dblclick();
   const day = new Date();
   day.setDate(day.getDate() + 3);
   // ein Tag ≥ 10 im laufenden oder nächsten Monat: genau daran scheiterte das Feld
   while (day.getDate() < 10) day.setDate(day.getDate() + 1);
   const ymd = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type(ymd, { delay: 20 });
-  await expect(page.locator("input:focus")).toHaveValue(ymd);
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
+  await typeDue(page, due, ymd);
   const label = day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   await expect(due).toContainText(label);
 
@@ -301,15 +313,11 @@ test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächs
   await addTask(page, "Water the plants");
   await page.keyboard.press("Escape");
   const due = await cell(page, "Water the plants", "Due");
-  await due.dblclick();
   const day = new Date();
   day.setDate(day.getDate() + 3);
   const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const label = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type(ymd(day), { delay: 20 });
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
+  await typeDue(page, due, ymd(day));
   await expect(due).toContainText(label(day));
 
   const rows = tracker(page).getByRole("row").filter({ hasText: "Water the plants" });

@@ -21,10 +21,19 @@ test("Inline-Tabelle: leere Titel bleiben leer, Zelleneditor ist ein BasedField,
   // Zeilen ohne Titel: kein „Untitled“ in der Tabelle
   await expect(db.locator(".dbui-cell.title").first()).toBeVisible();
   await expect(db.locator(".dbui-cell.title", { hasText: "Untitled" })).toHaveCount(0);
-  // Titel der Datenbank leer: Platzhalter unsichtbar, solange die Maus nicht darüber ist
+  // Titel der Datenbank leer: Platzhalter unsichtbar, solange weder die Maus darüber noch der Fokus im Titel ist
+  // (styles.css, BSD-375: „beim Überfahren oder im Fokus erscheint der Platzhalter“).
   await page.mouse.move(5, 815);
   const title = db.getByLabel("Database title");
   const placeholder = () => title.evaluate((el) => getComputedStyle(el, "::placeholder").color);
+  // Seit der Abnahme vom 22.12.2026 steht der Fokus nach „/database“ im Titel (gleich benennen): dort ist der
+  // Platzhalter zu sehen, auch ohne Maus – sonst tippte man in ein unsichtbares Feld.
+  await expect(title).toBeFocused();
+  await expect.poll(placeholder).not.toBe("rgba(0, 0, 0, 0)");
+  // Fokus in den Seitentitel, Maus wieder weg: jetzt ist er unsichtbar
+  await page.getByLabel("Page title").click();
+  await expect(title).not.toBeFocused();
+  await page.mouse.move(5, 815);
   await expect.poll(placeholder).toBe("rgba(0, 0, 0, 0)");
   await db.hover();
   await expect.poll(placeholder).not.toBe("rgba(0, 0, 0, 0)");
@@ -105,6 +114,47 @@ test("Lostippen in einer Zelle verliert keine Zeichen, während der Editor öffn
     await page.keyboard.press("Enter");
     // Zellentext ohne den „Open“-Knopf, der in der Titelzelle mitsteht
     await expect(titles.nth(1)).toHaveText(new RegExp(`^${text}(Open)?$`));
+  }
+});
+
+// Abnahme 22.12.2026 (CI, WebKit): Die Datumszelle bekam den Fokus erst ein Bild nach dem Öffnen. Was davor getippt
+// wurde, ging an die Tabelle und war weg – aus „2026-12-25“ wurde „026-12-25“, ungültig, die Zelle blieb leer. Jedes
+// Popover gibt seinem Feld den Fokus jetzt beim Platzieren. Hier mit einem Bild, das auf sich warten lässt (ausgelastete
+// Maschine), damit der Fall in jedem Browser sicher eintritt.
+test("Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das nächste Bild spät kommt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "addStarterTemplate", template: "tasks" }));
+  await page.goto(`/#page-${id}`);
+  const db = page.locator(".shell-database.full");
+  await db.getByText("All tasks", { exact: true }).click();
+  const header = db.getByRole("columnheader", { name: /^Due/ }).first();
+  await expect(header).toBeVisible();
+  const col = await header.evaluate((h) => [...h.parentElement!.children].indexOf(h));
+  const cell = db.locator(".dbui-vrow[data-row-id]").first().locator(".dbui-cell").nth(col - 1);
+  const editor = page.locator(".dbui-date-editor");
+  const day = editor.getByRole("textbox", { name: "Due start" });
+  // Ein Klick öffnet die Zelle, Escape schließt sie wieder: sie bleibt die aktive Zelle der Tabelle.
+  await cell.click();
+  await expect(day).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 300);
+    window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
+  });
+  for (const [ymd, shown] of [["2026-11-24", /Nov 24/], ["2027-02-13", /Feb 13/], ["2026-12-31", /Dec 31/]] as const) {
+    // Rücktaste an der Tabelle leert die Zelle, Enter öffnet sie; die nächsten Tasten kommen ohne Pause
+    await page.keyboard.press("Backspace");
+    await expect(cell).not.toContainText(/\d/);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(ymd);
+    await expect(day).toHaveValue(ymd);
+    await page.keyboard.press("Enter");
+    if (await editor.count()) await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toContainText(shown);
   }
 });
 
