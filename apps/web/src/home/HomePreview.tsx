@@ -110,6 +110,10 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
     : item.kind === "question" ? undefined : item.context;
+  // Eine Zeile für das, was als Nächstes geht: Lauf anhalten, nachfassen, zuweisen, Aufgabe öffnen.
+  const next = (item.kind === "finished" && !!h.onFollowUp) || !!h.onOpenTask || !!h.assign;
+  const stop = (item.kind === "running" || item.kind === "queued") && item.runID
+    ? <BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /> : null;
   return (
     <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
       <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
@@ -131,6 +135,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {h.sourceTask?.data.githubIssue && <IssueReview task={h.sourceTask} writable={!!h.writable} />}
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+      {h.assign?.assigned.length ? (
+        <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
+      ) : null}
 
       {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
       {item.event && h.writable ? <section className="home-preview-actions">
@@ -157,19 +164,15 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <div className="home-preview-actions"><BasedButton label="Stop run" onClick={() => h.onStopRun(n.runID)} /></div>
         </>
       ) : null}
-      {(item.kind === "running" || item.kind === "queued") && item.runID ? (
-        <div className="home-preview-actions"><BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /></div>
-      ) : null}
+      {stop && !next ? <div className="home-preview-actions">{stop}</div> : null}
       {h.onTodoToTask ? (
         <div className="home-preview-actions" data-testid="home-preview-todo">
           <BasedButton label="Turn into task" icon={<Icon name="tasks" size={16} />} onClick={h.onTodoToTask} />
         </div>
       ) : null}
-      {h.assign?.assigned.length ? (
-        <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
-      ) : null}
-      {(item.kind === "finished" && h.onFollowUp) || h.onOpenTask || h.assign ? (
+      {next ? (
         <div className="home-preview-actions" data-testid="home-preview-next">
+          {stop}
           {item.kind === "finished" && h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
           {h.assign ? (
             <span data-testid="home-preview-assign">
