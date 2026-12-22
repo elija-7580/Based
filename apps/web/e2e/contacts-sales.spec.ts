@@ -67,7 +67,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Beziehung zu einer bekannten Person: der Satz steht vor dem Speichern da
     await relations.getByRole("button", { name: "Add relationship" }).click();
-    const dialog = page.getByTestId("connection-dialog");
+    const dialog = page.getByRole("dialog");
     await dialog.getByTestId("customers-relation-type").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Reports to" }).click();
     await dialog.getByLabel("Person").fill("Jane Doe");

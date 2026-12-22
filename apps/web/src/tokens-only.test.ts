@@ -20,7 +20,10 @@ const code = (l: string) => l.replace(/\/\*.*?\*\//g, "").replace(/^\s*(\/\/|\*)
 
 describe("nur Tokens", () => {
   it("keine Farbliterale", () => {
-    const offenders = lines(() => true).filter(([, , l]) => /#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(code(l)));
+    // Einzige Ausnahme: die Zeichen der Anbieter (`connections/logoMarks.ts`). Ein Originallogo darf nur unverändert
+    // in der Farbe des Anbieters gezeigt werden (docs/connections.md „Logos“); das ist keine Farbe der Oberfläche.
+    const brandMarks = "apps/web/src/connections/logoMarks.ts";
+    const offenders = lines((f) => !f.endsWith(brandMarks)).filter(([, , l]) => /#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(code(l)));
     expect(offenders).toEqual([]);
   });
 
@@ -70,8 +73,8 @@ describe("nur Tokens", () => {
     // (das Zeichen selbst, components/LogoIntro.tsx) sind Grafiken, keine Icons;
     // @based/database-ui und @based/editor sind Pakete ohne Zugriff auf apps/web und haben je einen eigenen Satz auf demselben Raster
     // (Editor: `icons.tsx` und die Menü-Icons im Blockmenü und im Codeblock, `menuIcons.tsx`; Slash-/Blockmenü des Block-Editors,
-    // `blocks/icons.tsx`; Phosphor-Seiten-Icons, `phosphor.tsx`); @based/ui für den Media-Player (`astryx/mediaIcons.tsx`, BSD-447).
-    const allowed = ["apps/web/src/icons.tsx", "apps/web/src/astryxIcons.tsx", "apps/web/src/customers/Network.tsx", "apps/web/src/team/PlansView.tsx", "apps/web/src/components/LogoIntro.tsx", "packages/database-ui/src/layouts/Chart.tsx", "packages/database-ui/src/layouts/DependencyLinks.tsx", "packages/database-ui/src/ui.tsx", "packages/editor/src/ui/icons.tsx", "packages/editor/src/ui/menuIcons.tsx", "packages/editor/src/blocks/icons.tsx", "packages/editor/src/ui/phosphor.tsx", "packages/ui/src/astryx/mediaIcons.tsx"];
+    // `blocks/icons.tsx`; Phosphor-Seiten-Icons, `phosphor.tsx`; Zeichen der Anbieter in Connections, `ConnectionIcon.tsx`); @based/ui für den Media-Player (`astryx/mediaIcons.tsx`, BSD-447).
+    const allowed = ["apps/web/src/icons.tsx", "apps/web/src/astryxIcons.tsx", "apps/web/src/customers/Network.tsx", "apps/web/src/team/PlansView.tsx", "apps/web/src/components/LogoIntro.tsx", "apps/web/src/connections/ConnectionIcon.tsx", "packages/database-ui/src/layouts/Chart.tsx", "packages/database-ui/src/layouts/DependencyLinks.tsx", "packages/database-ui/src/ui.tsx", "packages/editor/src/ui/icons.tsx", "packages/editor/src/ui/menuIcons.tsx", "packages/editor/src/blocks/icons.tsx", "packages/editor/src/ui/phosphor.tsx", "packages/ui/src/astryx/mediaIcons.tsx"];
     const offenders = lines((f) => f.endsWith(".tsx")).filter(([f, , l]) => /<svg\b/.test(l) && !allowed.includes(f));
     expect(offenders).toEqual([]);
   });
