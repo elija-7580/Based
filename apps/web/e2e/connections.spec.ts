@@ -113,7 +113,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
-    await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/]);
+    await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/, /OpenRouter/]);
     await search.fill("zzzz");
     await expect(page.getByTestId("connections-no-results")).toContainText("Nothing matches “zzzz”.");
     await shoot(page, browserName, `no-results-${theme}-1280`);
