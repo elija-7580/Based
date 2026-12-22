@@ -6,9 +6,10 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { useLayoutOptions, updateLayout, LayoutOptionsPanel } from "../shell/layoutOptions.js";
+import { requestSettingsSection } from "../shell/quickCommands.js";
+import { useLayoutOptions, updateLayout } from "../shell/layoutOptions.js";
 import "./workspace.css";
-import { BasedIconButton, BasedMenu, BasedNavRow, BasedDialog, BasedButton, BasedCheck } from "@based/ui/astryx";
+import { BasedIconButton, BasedMenu, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
@@ -460,7 +461,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const trashCount = outline?.trash.length ?? 0;
   // Expanded shortcuts and the collapsed rail share saved area visibility and order.
   const options = useLayoutOptions();
-  const [customizing, customize] = useState(false);
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(() => cleanNavPrefs(sidebarNavPrefs.get()));
   const [navMenu, setNavMenu] = useState<{ id: NavID; x: number; y: number; opener: HTMLElement } | undefined>();
   const closeNavMenu = useCallback(() => setNavMenu(undefined), []);
@@ -687,7 +687,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
         {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={guestWorkspaceName()}>{guestWorkspaceName() ?? "Shared pages"}</span> :
-          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
+          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => { requestSettingsSection("areas"); onNavigate({ name: "settings", page: "appearance" }); }} />}
         {guest || (rail && !navPrefs.hidden.includes("search")) ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
@@ -720,6 +720,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
             }))} />
         </div>}
       <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
+      {editTeamspace ? (
+        <TeamspaceDialog key={editTeamspace.id ?? "new"} client={client} teamspace={editTeamspace} onClose={() => setEditTeamspace(undefined)} onSaved={() => {
+          // neuer Teamspace ist sichtbar: „Teamspaces“ aufklappen
+          if (collapsed.has("teamspaces")) toggleSection("teamspaces");
+        }} />
+      ) : null}
       {areaFilled ? null : <VirtualList
         className="tree"
         role="tree"
@@ -755,16 +761,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         {layout.footer.map(id => railButton(entries[id], "footer"))}
       </div>}
       <div className="synced-row">{syncStatus}{syncCard}</div>
-      {customizing && <BasedDialog open title="Customize sidebar" onClose={() => customize(false)}
-        actions={<><BasedButton label="Reset sidebar" variant="ghost" onClick={resetNavigation} />
-        <BasedButton label="Done" variant="primary" onClick={() => customize(false)} /></>}>
-        <LayoutOptionsPanel area="sidebar" />
-        <BasedCheck label="Show Search" checked={!navPrefs.hidden.includes("search")} onChange={on => changeNav(p => on ? showNav(p, "search") : hideNav(p, "search"))} />
-        <p className="t-desc">Pin areas above your pages. Drag to reorder or right-click to move an area to the bottom.</p>
-        <div className="workspace-options">{NAV.filter(n => n.id !== "settings" && n.id !== "search" && navAvailable(n.id, { advanced, ai })).map(n =>
-          <BasedCheck key={n.id} label={n.name} checked={direct(n.id)} onChange={on => changeNav(p => on ? showNav(p, n.id) : hideNav(p, n.id))} />)}
-        </div>
-      </BasedDialog>}
       </div>
       {moreAt && fold.more.length ? (
         <MoreMenu at={moreAt} onClose={closeMore}>{fold.more.map((id) => railButton(entries[id], "top", true))}</MoreMenu>
@@ -830,12 +826,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         />
       ) : null}
       {moving && state.outline ? <MoveDialog client={client} state={state} ids={moving} onClose={() => setMoving(undefined)} onMoved={() => clearPicked()} /> : null}
-      {editTeamspace ? (
-        <TeamspaceDialog client={client} teamspace={editTeamspace} onClose={() => setEditTeamspace(undefined)} onSaved={() => {
-          // neuer Teamspace ist sichtbar: „Teamspaces“ aufklappen
-          if (collapsed.has("teamspaces")) toggleSection("teamspaces");
-        }} />
-      ) : null}
       {deleteTeamspace ? <DeleteTeamspaceDialog client={client} {...deleteTeamspace} onClose={() => setDeleteTeamspace(undefined)} /> : null}
       <div
         className="sidebar-resize"

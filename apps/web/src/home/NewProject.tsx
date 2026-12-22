@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useRef, useState } from "react";
-import { BasedButton, BasedDialog, BasedField, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedField, BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 
 export function NewProject({ client, onClose, onOpen }: { client: StoreClient; onClose: () => void; onOpen: (id: string) => void }) {
@@ -25,7 +25,7 @@ export function NewProject({ client, onClose, onOpen }: { client: StoreClient; o
       setBusy(false);
     }
   };
-  return <BasedDialog open title="New project" onClose={onClose} busy={busy} form onSubmit={create} actions={<>
+  return <BasedInlineForm title="New project" testID="project-new" onClose={onClose} busy={busy} onSubmit={create} actions={<>
     <BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={onClose} />
     <BasedButton variant="primary" label="Create project" disabled={!name.trim()} busy={busy} onClick={create} keys="Mod+Enter" />
   </>}>
@@ -33,5 +33,5 @@ export function NewProject({ client, onClose, onOpen }: { client: StoreClient; o
     <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What would a finished result look like?" />
     <p className="t-desc">You can set rules and a monthly budget in the project before assigning work.</p>
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
-  </BasedDialog>;
+  </BasedInlineForm>;
 }

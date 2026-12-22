@@ -61,7 +61,7 @@ button.bx-meet-chip:disabled { cursor: default; }
 .bx-meet-stamped { display: grid; gap: var(--space-1); }
 .bx-meet-stamp-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .bx-meet-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bx-meet-summary { position: relative; display: grid; gap: var(--space-1); padding-left: var(--space-3); border-left: var(--marker-width) solid var(--marker-strong); }
+.bx-meet-summary { position: relative; display: grid; gap: var(--space-1); }
 .bx-meet-agent-tag {
   justify-self: start; padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--marker); color: var(--ink);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);

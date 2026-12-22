@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useMemo, useRef, useState } from "react";
-import { BasedButton, BasedDialog, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedField } from "@based/ui/astryx";
 import type { CalendarEvent } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
 import { appointmentsICS, importPreview } from "./transfer.js";
@@ -45,7 +45,7 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
   };
-  return <BasedDialog open title="Calendar files" busy={busy} onClose={() => { if (!busy) close(); }}
+  return <BasedInlineForm title="Calendar files" busy={busy} onClose={() => { if (!busy) close(); }}
     actions={<><BasedButton label="Close" variant="ghost" onClick={() => close()} disabled={busy} />
       {writable && file ? <BasedButton label="Import to Based" variant="primary" busy={busy} disabled={!rows.length || rows.length > 500} onClick={apply} /> : null}</>}>
     <div className="calendar-transfer">
@@ -65,5 +65,5 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
         {error || parsed.error ? <p role="alert">{error || parsed.error}</p> : null}
       </> : null}
     </div>
-  </BasedDialog>;
+  </BasedInlineForm>;
 }

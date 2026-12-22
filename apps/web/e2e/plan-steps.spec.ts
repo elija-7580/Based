@@ -9,7 +9,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("team-plans-empty")).toBeVisible();
   await page.locator("body").press("n");
-  const dialog = page.getByTestId("team-plan-dialog");
+  const dialog = page.getByTestId("team-plan-form");
   await dialog.getByRole("radio", { name: "Blank" }).click();
   await expect(page.getByTestId("team-plan-template-desc")).toContainText("Your own steps");
   await dialog.getByLabel("Goal").fill("Plan the offsite");
@@ -18,7 +18,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await expect(page.getByTestId("team-plan-graph").locator(".plan-tile")).toHaveCount(1);
 
   await page.keyboard.press("e");
-  const steps = page.getByTestId("team-plan-steps-dialog");
+  const steps = page.getByTestId("team-plan-steps-form");
   await expect(steps).toBeVisible();
   const step = (i: number) => steps.getByTestId("team-plan-step").nth(i);
   await step(0).getByLabel("Title").fill("Find a venue");

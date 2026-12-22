@@ -69,7 +69,7 @@ const FOCUS: Record<string, (page: Page) => Promise<unknown>> = {
   "nach einem geschlossenen Dialog (Fokus auf More im Kopf)": async (page) => {
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: /Customize overview/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Customize overview" });
+    const dialog = page.getByRole("form", { name: "Customize overview" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
@@ -127,7 +127,7 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   // offener Dialog
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: /Customize overview/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Customize overview" });
+  const dialog = page.getByRole("form", { name: "Customize overview" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("a");
   await page.keyboard.press("d");
