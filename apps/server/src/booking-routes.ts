@@ -55,35 +55,68 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
   CREATE TABLE IF NOT EXISTS booking_claims (
     link TEXT NOT NULL, start INTEGER NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(link,start)
   );`);
+  // Später dazugekommen (Abnahme E3): die Buchung merkt sich ihren Termin. Ältere Dateien werden ergänzt, nie neu angelegt.
+  if (!db.all("PRAGMA table_info(booking_claims)").some((column) => column.name === "event"))
+    db.exec("ALTER TABLE booking_claims ADD COLUMN event TEXT");
   const prune = () => {
     db.run("DELETE FROM booking_links WHERE expires <= ?", [now()]);
     db.run("DELETE FROM booking_claims WHERE link NOT IN (SELECT id FROM booking_links)");
   };
-  const claims = (id: string) => db.all("SELECT start,receipt FROM booking_claims WHERE link=?", [id]);
+  const span = (offer: Offer) => ({ fromMs: offer.slots[0]!.startMs, toMs: offer.slots.at(-1)!.endMs, zone: offer.zone });
+  /** A booking holds its time only while its event still occupies it. When the host deletes or moves the event, or
+   * marks it free, the time is offered again. Bookings from before the `event` column keep their time. */
+  function claims(id: string, offer: Offer) {
+    const rows = db.all("SELECT start,receipt,event FROM booking_claims WHERE link=?", [id]);
+    if (!rows.some((row) => typeof row.event === "string" && row.event)) return rows;
+    const events = workspaceEvents(store, span(offer));
+    return rows.filter((row) => {
+      const slot = offer.slots.find((s) => s.startMs === row.start);
+      if (typeof row.event !== "string" || !row.event || !slot) return true;
+      const ref = "workspace:" + row.event;
+      const held = events.some((e) => !e.free && (e.id === ref || e.seriesID === ref) && e.startMs < slot.endMs && slot.startMs < e.endMs);
+      if (!held) db.run("DELETE FROM booking_claims WHERE link=? AND start=?", [id, slot.startMs]);
+      return held;
+    });
+  }
   function resolve(hash: string) {
     const row = db.all("SELECT id,offer FROM booking_links WHERE hash=? AND expires>?", [hash, now()])[0];
     if (!row || !base) return;
     const offer = JSON.parse(String(row.offer)) as Offer;
     const id = String(row.id);
-    return { id, offer, used: claims(id) };
+    return { id, offer, used: claims(id, offer) };
   }
   async function external(offer: Offer, range: Slot) {
     const current = providers?.accounts() ?? [];
     if (offer.accounts.some((id) => !current.includes(id))) throw new Error("Calendar disconnected");
     return providers && current.length ? providers.busy(range.startMs, range.endMs, offer.zone) : [];
   }
+  // The public page shows connected calendars too. Ask a provider at most once per link in half a minute,
+  // however often the page is opened. A booking always checks again.
+  const shown = new Map<string, { at: number; busy: Promise<Slot[]> }>();
+  function connected(id: string, offer: Offer) {
+    for (const [link, entry] of shown) if (entry.at + 30000 <= now()) shown.delete(link);
+    let entry = shown.get(id);
+    if (!entry) {
+      const { fromMs, toMs } = span(offer);
+      entry = { at: now(), busy: external(offer, { startMs: fromMs, endMs: toMs }) };
+      shown.set(id, entry);
+      entry.busy.catch(() => { if (shown.get(id) === entry) shown.delete(id); });
+    }
+    return entry.busy;
+  }
 
   router.add("GET", root, () => {
     prune();
     const links = db.all("SELECT id,offer,expires FROM booking_links ORDER BY expires").map(({ id, offer, expires }) => {
-      const { title, singleUse } = JSON.parse(String(offer)) as Offer;
-      return { id, title, expiresMs: expires, singleUse, bookings: claims(String(id)).length };
+      const saved = JSON.parse(String(offer)) as Offer;
+      return { id, title: saved.title, expiresMs: expires, singleUse: saved.singleUse, bookings: claims(String(id), saved).length };
     });
     return reply({ configured: !!base, links });
   });
   router.add("DELETE", root + "/:id", ({ params }) => {
     db.run("DELETE FROM booking_links WHERE id=?", [params.id!]);
     db.run("DELETE FROM booking_claims WHERE link=?", [params.id!]);
+    shown.delete(params.id!);
     return reply({ ok: true });
   });
   router.add("POST", root, async ({ body }) => {
@@ -127,10 +160,15 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     const hash = digest(values.secret), link = resolve(hash);
     return link ? { ...link, hash, values } : undefined;
   }
-  router.add("POST", page + "/slots", ({ body }) => {
-    const link = publicLink(body);
+  router.add("POST", page + "/slots", async ({ body }) => {
+    const found = publicLink(body);
+    if (!found || (found.offer.singleUse && found.used.length)) return gone();
+    let remote: Slot[];
+    try { remote = await connected(found.id, found.offer); } catch { return unavailable(); }
+    // Read the link and the workspace after the provider answered: a booking may have arrived in between.
+    const link = resolve(found.hash);
     if (!link || (link.offer.singleUse && link.used.length)) return gone();
-    const busy = workspaceEvents(store, { fromMs: link.offer.slots[0]!.startMs, toMs: link.offer.slots.at(-1)!.endMs, zone: link.offer.zone });
+    const busy = [...workspaceEvents(store, span(link.offer)), ...remote];
     const slots = link.offer.slots.filter((s) => s.startMs > now() && !link.used.some((r) => r.start === s.startMs) && free(s, busy));
     return reply({ title: link.offer.title, slots });
   }, publicPost);
@@ -165,18 +203,21 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     const race = prior(latest.used);
     if (race) return race;
     if (store.isReadOnly) return unavailable();
+    // The page reloads its times after a conflict. Let it see what the provider says now.
+    if (!free(slot, remote)) shown.delete(id);
     if (!free(slot, remote) || !free(slot, workspaceEvents(store, { fromMs: slot.startMs, toMs: slot.endMs, zone: offer.zone }))) return conflict();
     // A failed process between the two writes must never acknowledge a booking that was not persisted.
     db.run("INSERT INTO booking_claims(link,start,receipt) VALUES(?,?,?)", [id, slot.startMs, "pending"]);
+    let event: string;
     try {
-      changeWorkspaceEvent(store, { kind: "create", fields: {
+      event = changeWorkspaceEvent(store, { kind: "create", fields: {
         title: offer.title + " · " + name + " (" + email + ")", allDay: false, zone: offer.zone, ...slot,
       } });
     } catch {
       db.run("DELETE FROM booking_claims WHERE link=? AND start=?", [id, slot.startMs]);
       return unavailable();
     }
-    db.run("UPDATE booking_claims SET receipt=? WHERE link=? AND start=?", [receipt, id, slot.startMs]);
+    db.run("UPDATE booking_claims SET receipt=?, event=? WHERE link=? AND start=?", [receipt, event, id, slot.startMs]);
     return confirmed();
   }, publicPost);
 }

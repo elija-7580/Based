@@ -74,8 +74,8 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
   }
 }
 
-/** Antwort von GET /share/v1/me. */
-export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[] }
+/** Antwort von GET /share/v1/me. `workspace`: Name des Workspace, aus dem geteilt wird (neuere Server). */
+export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string }
 
 /** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
 export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<GuestMe | "revoked" | undefined> {
@@ -103,14 +103,70 @@ let deleteForeverAllowed = true;
 let guestRoles: ReadonlyMap<string, string> | undefined;
 let guestMode = false;
 
-/** BSD-235: Läuft dieser Tab als Gast (geteilter Link)? */
+let guestStart: string | undefined;
+let guestWorkspace: string | undefined;
+
+/**
+ * BSD-235: Läuft dieser Tab als Gast (geteilter Link)? Die eine Abfrage für alles, was ein Gast nicht sieht; was er
+ * sehen und tun darf, steht in shell/guestScope.ts (Hülle, Seitenleiste, ⌘K und Kürzel fragen dort).
+ */
 export const isGuest = (): boolean => guestMode;
 
 /** Nur im Gast-Modus aufrufen. Unbekannte Rolle (Server nicht erreichbar) zählt als „Can edit“. */
-export function setGuestAccess(me: Pick<GuestMe, "pages"> | undefined) {
+export function setGuestAccess(me: Pick<GuestMe, "pages" | "workspace"> | undefined, start?: string) {
   guestMode = true;
   deleteForeverAllowed = me !== undefined && me.pages.some((p) => p.role === "full");
   guestRoles = me ? new Map(me.pages.map((p) => [p.id, p.role])) : undefined;
+  guestStart = start;
+  guestWorkspace = me?.workspace?.trim() || undefined;
+}
+
+/**
+ * Der Weg hinaus: der eigene Workspace dieses Browsers ohne `?guest=` (wer keinen hat, bekommt den Startbildschirm).
+ * Die Gast-Sitzung liegt nur im Speicher; der Link öffnet sie wieder.
+ */
+export function leaveGuest(loc: Pick<Location, "replace" | "pathname"> = location) {
+  loc.replace(loc.pathname);
+}
+
+/** Seite, auf der der Gast landet (aus dem Link, sonst die erste geteilte); „Home“ des Gast-Tabs. */
+export const guestHome = (): string | undefined => guestStart;
+
+/** Name des Workspace, aus dem geteilt wird; `undefined`, wenn der Server ihn nicht nennt. */
+export const guestWorkspaceName = (): string | undefined => guestWorkspace;
+
+/** Rollen, wie das Share-Panel sie nennt (components/Share.tsx). */
+const ROLE_LABEL: Readonly<Record<string, string>> = { view: "Can view", comment: "Can comment", edit: "Can edit", full: "Full access" };
+
+/**
+ * Rolle des Gastes auf dieser Seite: die der nächsten geteilten Seite auf dem Weg nach oben. `undefined`: kein Gast,
+ * Rolle unbekannt (Server nicht erreichbar) oder die Seite liegt unter keiner geteilten.
+ */
+export function guestRole(pageID: string, parentOf: (id: string) => string | undefined): string | undefined {
+  if (!guestRoles) return undefined;
+  let cur: string | undefined = pageID;
+  for (let n = 0; cur && n < 1000; n++) {
+    const role = guestRoles.get(cur);
+    if (role !== undefined) return role;
+    cur = parentOf(cur);
+  }
+  return undefined;
+}
+
+/**
+ * Der Satz für den Seitenkopf in zwei Teilen: wessen Seite der Gast ansieht (`from`) und was er darf (`may`). In der
+ * schmalen Kopfzeile bleibt nur `may` stehen.
+ */
+export function guestNoticeParts(role: string | undefined, workspace: string | undefined = guestWorkspace): { from: string; may?: string } {
+  const from = workspace ? `Shared by ${workspace}` : "Shared with you";
+  const may = role === undefined ? undefined : ROLE_LABEL[role];
+  return may ? { from, may } : { from };
+}
+
+/** Derselbe Satz am Stück („Shared by Acme · Can edit“). */
+export function guestNotice(role: string | undefined, workspace: string | undefined = guestWorkspace): string {
+  const { from, may } = guestNoticeParts(role, workspace);
+  return may ? `${from} · ${may}` : from;
 }
 
 /**
@@ -119,31 +175,58 @@ export function setGuestAccess(me: Pick<GuestMe, "pages"> | undefined) {
  * unbekannt oder keine geteilte Seite gefunden → bearbeiten (der Server entscheidet ohnehin, BSD-285).
  */
 export function guestMayEdit(pageID: string, parentOf: (id: string) => string | undefined): boolean {
-  if (!guestRoles) return true;
-  let cur: string | undefined = pageID;
-  for (let n = 0; cur && n < 1000; n++) {
-    const role = guestRoles.get(cur);
-    if (role !== undefined) return role === "edit" || role === "full";
-    cur = parentOf(cur);
-  }
-  return true;
+  const role = guestRole(pageID, parentOf);
+  return role === undefined || role === "edit" || role === "full";
 }
 
 export const mayDeleteForever = (): boolean => deleteForeverAllowed;
+
+/**
+ * Hat der Besitzer die Rolle geändert, während der Gast die Seite offen hat? Vergleicht die Antwort von `/share/v1/me`
+ * mit dem Stand dieses Tabs und liefert den Satz für den Gast („The owner changed your access to “Can view”.“), sonst
+ * `undefined`. Der Tab lädt dann neu: ein Gast-Store lebt nur im Speicher, und was der Server nach dem Wechsel nicht
+ * mehr annimmt, soll nicht weiter wie gespeichert aussehen.
+ */
+export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefined {
+  if (!guestRoles) return undefined;
+  const same = me.pages.length === guestRoles.size && me.pages.every((p) => guestRoles?.get(p.id) === p.role);
+  if (same) return undefined;
+  const roles = new Set(me.pages.map((p) => p.role));
+  const label = roles.size === 1 ? ROLE_LABEL[me.pages[0]?.role ?? ""] : undefined;
+  return label ? `The owner changed your access to “${label}”.` : "The owner changed what this link can do.";
+}
+
+const NOTICE_KEY = "based.guest.notice";
+
+/** Hinweis, der das Neuladen des Gast-Tabs überlebt (nur diese Sitzung); `takeGuestNotice` liest ihn genau einmal. */
+export function keepGuestNotice(message: string, kv: Pick<Storage, "setItem"> = sessionStorage) {
+  try { kv.setItem(NOTICE_KEY, message); } catch { /* ohne Ablage lädt der Tab eben ohne Hinweis neu */ }
+}
+
+export function takeGuestNotice(kv: Pick<Storage, "getItem" | "removeItem"> = sessionStorage): string | undefined {
+  try {
+    const message = kv.getItem(NOTICE_KEY) ?? undefined;
+    if (message) kv.removeItem(NOTICE_KEY);
+    return message;
+  } catch { return undefined; }
+}
 
 /**
  * BSD-235 Teil 3: Widerruf wirkt, während der Gast die Seite offen hat. Prüft `/share/v1/me` alle `intervalMs`, beim
  * Zurückkommen ins Fenster und wenn `poke()` gerufen wird (z. B. bei einem Sync-Fehler); ist der Link widerrufen oder
  * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf.
  */
-export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener"> } = {}): { stop(): void; poke(): void } {
+export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
   let stopped = false;
   let busy = false;
   const check = async () => {
     if (stopped || busy) return;
     busy = true;
     try {
-      if ((await fetchGuestMe(cfg, o.fetcher)) === "revoked" && !stopped) { stop(); onRevoked(); }
+      const me = await fetchGuestMe(cfg, o.fetcher);
+      if (stopped) return;
+      if (me === "revoked") { stop(); onRevoked(); }
+      else if (me) o.onAccess?.(me);
     } finally { busy = false; }
   };
   const timer = setInterval(() => void check(), o.intervalMs ?? 15_000);

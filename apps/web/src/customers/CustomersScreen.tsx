@@ -21,6 +21,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
+import { connectIntent } from "../connections/intent.js";
 import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
@@ -319,8 +320,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     );
     // Leerer Bereich: derselbe Baustein wie in Calendar, Drive, Mail (Polish 12.12.).
     return at.list === "people" ? (
-      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a person; a work address links them to their company."
-        action={{ label: "New person", onClick: () => setEditing({ kind: "contact" }) }} />
+      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a person, or connect the contacts of your Google, iCloud or Infomaniak account."
+        action={{ label: "New person", onClick: () => setEditing({ kind: "contact" }) }}
+        // Abnahme K2 (22.12.2026): der leere Bereich führt mit einem Klick zu dem, was Kontakte verbindet.
+        secondary={{ label: "Connect contacts…", onClick: () => { connectIntent.set("part:contacts"); onNavigate({ name: "connections" }); } }} />
     ) : (
       <BasedEmpty testID="customers-empty" icon={<Icon name="buildings" />} title="No companies yet" description="Add a company, or import a list of companies from a CSV file."
         action={{ label: "New company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import companies…", onClick: () => pickFile("companies") }} />

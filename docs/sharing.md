@@ -118,6 +118,26 @@ server stays the reference until it is switched off.
   shared area) appear in the sidebar under "Shared with you". The web client boots as a guest from that address
   (`apps/web/src/shell/guest.ts`): own store, sync with the link secret or the invited person's token, start on the
   shared page.
+- **What a guest sees (22 Dec 2026):** only what is shared. One rule table decides it,
+  `apps/web/src/shell/guestScope.ts` (`guestAllowsRoute`, `guestAllowsCommand`, `guestAllowsShortcut`,
+  `guestAllowsKey`), and shell, sidebar, ⌘K, the shortcut sheet and the keyboard all ask it through `isGuest()` –
+  no per-button checks. A guest tab has no areas, no icon rail, no Create, no Settings and no AI; routes into the
+  owner's areas (typed by hand, from a shortcut or from ⌘K) lead back to the shared page. The sidebar head names the
+  workspace the page comes from (`workspace` in `/share/v1/me`, optional; the default name "My Workspace" is not
+  sent), the page header says "Shared by <workspace> · Can edit" (narrow header and phone: the role only), and
+  "Open Based" at the foot of the sidebar leaves the guest view for the browser's own workspace. The sidebar has no
+  Trash row: a page a guest moves to the Trash leaves the shared area with the next sync and waits in the owner's
+  Trash.
+- **A share link in a tab that is already open** (`#/share/…` pasted, clicked or reached through "Open in Based";
+  `apps/web/src/shell/shareLinks.ts`): if the tab syncs with the same server, the link points into the user's own
+  workspace and the page opens right there – nobody becomes a guest of their own pages, and the session stays as it
+  is (use a private window to see the page as a guest). Any other tab (another server, local only) switches to the
+  guest view; the own workspace stays in the browser and "Open Based" returns to it. A link that was turned off says
+  so in one sentence and the tab stays where it was.
+- **Role changed while the page is open:** the guest tab asks `/share/v1/me` every 15 s, when the window gets focus
+  and after a sync error. A revoked link shows "This link no longer works"; a changed role reloads the tab and says
+  "The owner changed your access to “Can view”." (a guest store lives in memory, so nothing the server no longer
+  accepts keeps looking saved).
 - Link URLs are built by the client from the server URL it is connected to (`path` in the API answer); the TS
   server needs no `BASED_PUBLIC_URL` for that. Universal Links (`apple-app-site-association`) are not served yet.
 

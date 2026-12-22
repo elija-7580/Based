@@ -8,6 +8,8 @@
 //   BASED_AI_DEFAULT=on → Standard „an“ statt „aus“ (nur für E2E und Entwicklung).
 // Die Wahl gilt pro Gerät (localStorage), wie die anderen „My settings“.
 
+import { isGuest } from "./guest.js";
+
 declare const __BASED_AI_OPTION__: boolean | undefined;
 declare const __BASED_AI_DEFAULT__: boolean | undefined;
 
@@ -46,8 +48,11 @@ const listeners = new Set<() => void>();
 let cache: boolean | undefined;
 
 export const aiSetting = {
-  /** Gilt AI gerade? (für useSyncExternalStore) */
-  get: (): boolean => (cache ??= aiOn(AI_OPTION, readStored(), AI_DEFAULT)),
+  /**
+   * Gilt AI gerade? (für useSyncExternalStore) Im Gast-Tab nie: Chat, Agenten und Aufträge gehören dem Besitzer, und
+   * die Wahl im localStorage ist die des Besitzers dieses Browsers, nicht die des Gastes.
+   */
+  get: (): boolean => !isGuest() && (cache ??= aiOn(AI_OPTION, readStored(), AI_DEFAULT)),
   /** Ohne Wirkung, wenn der Build keine AI anbietet. */
   set: (on: boolean) => {
     if (!AI_OPTION) return;

@@ -102,4 +102,22 @@ describe("CalendarStore", () => {
     expect(again.getState().events.map((e) => e.title)).toEqual(["Standup"]);
     expect(t.kept.get("calendars")).not.toContain("paused");
   });
+  it("holt weitere Quellen (CalDAV) mit, auch ohne Abo, höchstens alle zehn Minuten; ihr Fehler stört die Abos nicht", async () => {
+    const t = setup({ "https://a.test/cal.ics": ics("A", 9) });
+    const store = t.make();
+    let asked = 0;
+    store.addSource(async () => { asked += 1; if (asked === 3) throw new Error("provider down"); });
+    await store.refresh();
+    expect(asked).toBe(1);
+    await store.refresh();
+    expect(asked).toBe(1);
+    t.advance(11 * 60_000);
+    await store.refresh();
+    expect(asked).toBe(2);
+    await store.add({ url: "https://a.test/cal.ics" });
+    await store.refresh(true);
+    expect(asked).toBe(3);
+    expect(store.getState().events.map((e) => e.title)).toEqual(["A"]);
+    expect(store.getState().loading).toBe(false);
+  });
 });

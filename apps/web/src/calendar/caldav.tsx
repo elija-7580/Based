@@ -6,8 +6,9 @@
 // Liste der Konten und gibt dem Chat die Werkzeuge `calendar_*`, die der Server ausführt.
 import { agendaWindow, CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
-import { BasedField } from "@based/ui/astryx";
-import { useState } from "react";
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import { useEffect, useState } from "react";
+import { routeToHash } from "../shell/router.js";
 import { serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
@@ -75,6 +76,11 @@ class CalDavStore {
     } catch { if (generation === this.generation) this.set({ failed: true }); }
   }
 
+  /** Für `calendarStore().refresh()`: den Stand der nächsten Tage neu holen, auch ohne geöffneten Kalender. */
+  refreshEvents(): Promise<void> {
+    return this.state.loaded && !this.state.failed ? this.loadEvents() : this.load(this.state.loaded);
+  }
+
   /** Termine der verbundenen Konten in einem beliebigen Fenster (andere Wochen in der Kalender-Ansicht). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
     if (!this.state.accounts.length) return [];
@@ -114,7 +120,11 @@ class CalDavStore {
 
 let shared: CalDavStore | undefined;
 export const caldavStore = (): CalDavStore => {
-  if (!shared) { shared = new CalDavStore(); void shared.load(); }
+  if (!shared) {
+    const store = shared = new CalDavStore();
+    calendarStore().addSource(() => store.refreshEvents());
+    void store.load();
+  }
   return shared;
 };
 
@@ -128,7 +138,14 @@ const KNOWN = {
 
 function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN | "other"; onDone(message?: string): void; onCancel(): void }) {
   const known = preset === "other" ? undefined : KNOWN[preset];
-  const [target] = useState(() => caldavStore().getState().server?.url);
+  // undefined = noch nicht bekannt, null = kein Server (dann nichts zum Ausfüllen zeigen)
+  const [target, setTarget] = useState<string | null | undefined>(() => caldavStore().getState().server?.url);
+  useEffect(() => {
+    if (target !== undefined) return;
+    let live = true;
+    void caldavStore().load().then(() => serverAccess()).then((s) => { if (live) setTarget(s?.url ?? null); }, () => { if (live) setTarget(null); });
+    return () => { live = false; };
+  }, [target]);
   const [server, setServer] = useState<string>(known?.server ?? "");
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
@@ -141,17 +158,35 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
     }
     setBusy(true); setError(undefined);
     caldavStore().add({ server, user, password, ...(known ? { name: known.name } : {}) })
-      .then((r) => onDone(`Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}. The AI can now add and change events.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+      .then((r) => onDone(`Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
+  // Ohne Based-Server lässt sich nichts speichern: das steht da, bevor jemand ein Passwort eintippt (wie bei iCloud).
+  if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
+  if (!target) return (
+    <div className="conn-form">
+      <p className="t-desc">Calendar accounts live on your Based server. Connect it first, then come back to add this calendar.</p>
+      <div className="conn-form-actions">
+        <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
+        <BasedButton label="Open Sync & server" variant="primary" onClick={() => { onDone(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} />
+      </div>
+    </div>
+  );
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={onCancel}>
-      <p className="t-desc">Credentials are stored on {serverPlace(target)}.</p>
-      <p className="t-desc">{known ? known.help : "Any CalDAV server (Fastmail, Nextcloud, mailbox.org, Infomaniak …)."} The password is stored encrypted on your Based server. Inviting guests and deleting events always ask you first.</p>
+      <p className="t-desc">{known ? known.help : "Any CalDAV server (Nextcloud, mailbox.org and others)."} Your calendars then show in Calendar and on Home, and you can add and change events. The password is stored encrypted on {serverPlace(target)}. Inviting guests and deleting events always ask you first.</p>
       {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
       <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
       <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required {...(error ? { error } : {})} />
     </ConnectionForm>
   );
+}
+
+/** Angebot, über das ein CalDAV-Konto kam (Logo, „schon verbunden“ im Marktplatz), nach der Adresse des Servers. */
+export function caldavOffer(server: string): string {
+  if (server === CALDAV_PRESETS.icloud.server) return "account:icloud";
+  if (server === CALDAV_PRESETS.infomaniak.server) return "caldav:infomaniak";
+  if (server === CALDAV_PRESETS.fastmail.server) return "account:fastmail";
+  return "caldav:other";
 }
 
 export function caldavConnectionSource(): ConnectionSource {
@@ -162,7 +197,7 @@ export function caldavConnectionSource(): ConnectionSource {
     subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
     getVersion: () => version,
     items: () => store.getState().accounts.map((a): ConnectionItem => ({
-      ...(a.server === CALDAV_PRESETS.icloud.server ? { offerID: "account:icloud" } : {}),
+      ...(caldavOffer(a.server) ? { offerID: caldavOffer(a.server)! } : {}),
       id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(store.getState().server?.url)}`, icon: "calendar",
       state: store.getState().failed ? "reconnect" : "configured",
       stateText: store.getState().failed ? "Could not refresh calendars" : "CalDAV · access depends on the calendar",
