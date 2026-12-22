@@ -7,7 +7,7 @@
 // ist der fertig, antwortet er als Kommentar (Kennung aus der des Laufs abgeleitet, also auch mit zwei Geräten einmal).
 // Der Verlauf mischt Kommentare und Läufe der Aufgabe nach Zeit.
 import { makeRecordID, type WorkspaceStore } from "@based/core";
-import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
+import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, removeRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { taskOutputID, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 import { postLinks } from "../domain/postLinks.js";
@@ -26,6 +26,8 @@ export interface CommentData {
   body: string;
   /** Läufe, die der Kommentar über @Erwähnung gestartet hat. */
   runIDs?: string[];
+  /** Zuletzt bearbeitet (Swift-Sekunden, 22.12.2026). */
+  editedAt?: number;
   /** Antwort eines Agenten: der Lauf, dessen Ergebnis sie ist. */
   runID?: string;
 }
@@ -90,6 +92,20 @@ export function addTaskComment(agents: AgentStore, rowID: string, body: string, 
   return { comment: getRecord<CommentData>(store, COMMENT_TYPE, id)!, runs };
 }
 
+/**
+ * Eigenen Kommentar bearbeiten (`body`) oder löschen (ohne `body`). Läufe, die er gestartet hat, bleiben, wie sie sind,
+ * und eine neue @Erwähnung startet keinen. Antworten von Agenten gehören zu ihrem Lauf: gelöscht entstünden sie neu.
+ */
+export function changeTaskComment(store: WorkspaceStore, id: string, body?: string): void {
+  const c = getRecord<CommentData>(store, COMMENT_TYPE, id);
+  if (!c) throw new Error("This comment no longer exists.");
+  if (c.data.author !== "me" || c.data.runID) throw new Error("You can only change your own comments.");
+  if (body === undefined) { store.transact("Delete comment", (tx) => removeRecord(tx, id), { undoable: false }); return; }
+  const text = body.trim().slice(0, COMMENT_MAX);
+  if (!text) throw new Error("Write a comment first.");
+  if (text !== c.data.body) store.transact("Edit comment", (tx) => updateRecord<CommentData>(tx, COMMENT_TYPE, id, (d) => { d.body = text; d.editedAt = store.now(); }), { undoable: false });
+}
+
 /** Ein fertiger Lauf aus einer Erwähnung antwortet als Kommentar (einmal). */
 export function replyFromRun(agents: AgentStore, run: Rec<RunData>): boolean {
   const store = agents.store;
@@ -106,7 +122,7 @@ export function replyFromRun(agents: AgentStore, run: Rec<RunData>): boolean {
 }
 
 export type ActivityItem =
-  | { kind: "comment"; id: string; atMs: number; author: string; who: string; body: string; runID?: string }
+  | { kind: "comment"; id: string; atMs: number; author: string; who: string; body: string; runID?: string; edited?: boolean; own?: boolean }
   | { kind: "run"; id: string; atMs: number; who: string; title: string; status: RunStatus; endMs?: number; viaComment: boolean };
 
 /** Kommentare und Läufe der Aufgabe, älteste zuerst; `undefined`, wenn die Zeile keine Aufgabe eines Trackers ist. */
@@ -120,6 +136,7 @@ export function taskActivity(agents: AgentStore, rowID: string): ActivityItem[] 
   };
   const out: ActivityItem[] = taskComments(store, rowID).map((c) => ({
     kind: "comment", id: c.id, atMs: toMs(c.createdAt), author: c.data.author, who: name(c.data.author), body: c.data.body, ...(c.data.runID ? { runID: c.data.runID } : {}),
+    ...(c.data.editedAt !== undefined ? { edited: true } : {}), ...(c.data.author === "me" && !c.data.runID ? { own: true } : {}),
   }));
   for (const r of agents.runs()) {
     if (r.data.taskRowID !== rowID) continue;

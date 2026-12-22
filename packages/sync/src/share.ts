@@ -40,6 +40,14 @@ export interface PageComment {
   author: "owner" | "user" | "link";
   name: string;
   body: string;
+  editedAtMs?: number;
+  /** Nur am Startkommentar: Gespräch erledigt. */
+  resolvedAtMs?: number;
+  resolvedBy?: string;
+  /** Was der Fragende darf; fehlt bei älteren Servern (dann nichts davon). */
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canResolve?: boolean;
 }
 
 export interface PageAccess {
@@ -81,7 +89,7 @@ export class ShareAPI {
     this.fetcher = opts.fetch ?? ((...a) => fetch(...a));
   }
 
-  private async request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
     const init: RequestInit = { method, headers: { Authorization: `Bearer ${this.opts.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
     if (body !== undefined) init.body = JSON.stringify(body);
     const res = await this.fetcher(this.base + path, init);
@@ -101,6 +109,12 @@ export class ShareAPI {
 
   addPageComment(pageID: string, body: string, threadID?: string): Promise<PageComment> {
     return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body, threadID });
+  }
+
+  async changePageComment(pageID: string, id: string, change: { body: string } | { resolved: boolean } | { remove: true }): Promise<void> {
+    const path = `/share/v1/pages/${encodeURIComponent(pageID)}/comments/${encodeURIComponent(id)}`;
+    if ("remove" in change) await this.request("DELETE", path);
+    else await this.request("PATCH", path, change);
   }
 
   access(pageID: string): Promise<PageAccess> {

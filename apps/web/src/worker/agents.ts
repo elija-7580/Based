@@ -8,7 +8,7 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -90,6 +90,8 @@ export type AgentAction =
   | { op: "runSchedule"; id: string }
   /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
   | { op: "pageDiscussion"; pageID: string; message?: { body: string; threadID?: string } }
+  | { op: "changePageComment"; pageID: string; id: string; change: CommentChange }
+  | { op: "changeTaskComment"; id: string; body?: string }
   | { op: "taskComment"; rowID: string; body: string }
   | { op: "taskActivity"; rowID: string }
   /** Workflow eines Aufgaben-Trackers (brain agents/taskWorkflow.ts): Status mit zuständigem Agenten. */
@@ -358,12 +360,18 @@ export class AgentHost {
           throw new Error("Page unavailable.");
         const message = a.message;
         if (message) return this.checked(() => {
-          const result = postPageComment(this.store, a.pageID, { author: "owner", name: "Owner" }, message.body, message.threadID);
+          const result = postPageComment(this.store, a.pageID, commentOwner(), message.body, message.threadID);
           if (!result) throw new Error("Invalid comment or thread.");
           return result;
         });
-        return { canComment: !this.store.isReadOnly, comments: pageDiscussion(this.store, a.pageID) };
+        return { canComment: !this.store.isReadOnly, comments: pageDiscussion(this.store, a.pageID, commentOwner(!this.store.isReadOnly)) };
       }
+      case "changePageComment": return this.checked(() => {
+        if (this.store.userID !== "me") throw new Error("Page unavailable.");
+        const r = changePageComment(this.store, a.pageID, a.id, commentOwner(), a.change);
+        if (r !== "ok") throw new Error(r === "missing" ? "This comment no longer exists." : r === "forbidden" ? "You can't change this comment." : "Write a comment first.");
+      });
+      case "changeTaskComment": return this.checked(() => changeTaskComment(this.store, a.id, a.body));
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
       case "workflow": {

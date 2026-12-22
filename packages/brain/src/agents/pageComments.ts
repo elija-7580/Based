@@ -1,36 +1,135 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { makeRecordID, type WorkspaceStore } from "@based/core";
-import { getRecord, listRecords, putRecord, toMs, type Rec } from "./records.js";
+import { derivedID, makeRecordID, type Tx, type WorkspaceStore } from "@based/core";
+import { clip, NOTIFICATION_TYPE } from "../inbox/notifications.js";
+import { getRecord, listRecords, putRecord, removeRecord, toMs, updateRecord, type Rec } from "./records.js";
 import { COMMENT_MAX } from "./taskComments.js";
 
 export const PAGE_COMMENT_TYPE = "pageComment";
 export type PageCommentData = Comment;
 type Comment = {
   v: 1; pageID: string; author: "owner" | "user" | "link"; name: string; body: string; threadID?: string;
+  /** Mitglied, das geschrieben hat (`author: "user"`). Fehlt bei älteren Kommentaren, die dann nur der Besitzer löscht. */
+  authorID?: string;
+  /** Zuletzt bearbeitet (Swift-Sekunden). */
+  editedAt?: number;
+  /** Nur am Startkommentar: Gespräch erledigt seit (Swift-Sekunden) und von wem. Fehlt, solange es offen ist. */
+  resolvedAt?: number;
+  resolvedBy?: string;
 };
 
-function present(c: Rec<Comment>) {
-  const { author, name, body, threadID } = c.data;
-  return { id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}) };
+/** Wer fragt. `canComment` prüft der Aufrufer am aktuellen Recht der Seite, `moderate` darf auch Fremdes löschen. */
+export interface CommentViewer { author: Comment["author"]; authorID?: string; name: string; canComment: boolean; moderate: boolean }
+export const commentOwner = (canComment = true): CommentViewer => ({ author: "owner", name: "Owner", canComment, moderate: canComment });
+
+/** Über einen Link kommt jeder als derselbe „Guest“, deshalb gehört ein solcher Kommentar niemandem nachweisbar. */
+const isAuthor = (c: Comment, who: CommentViewer) => c.author === who.author
+  && (who.author === "owner" || (who.author === "user" && who.authorID !== undefined && c.authorID === who.authorID));
+
+function abilities(c: Rec<Comment>, replies: readonly Rec<Comment>[], who: CommentViewer) {
+  const own = who.canComment && isAuthor(c.data, who);
+  return {
+    canEdit: own,
+    // Mit dem Startkommentar geht das Gespräch. Antworten anderer nimmt nur mit, wer die Seite verwaltet.
+    canDelete: who.canComment && (who.moderate || (own && replies.every((r) => isAuthor(r.data, who)))),
+    canResolve: who.canComment && c.data.threadID === undefined,
+  };
 }
 
-/** The caller first checks the current page grant. Comments remain outside page content and agent dispatch. */
-export function pageDiscussion(store: WorkspaceStore, pageID: string) {
-  return listRecords<Comment>(store, PAGE_COMMENT_TYPE).filter(c => c.data.pageID === pageID).reverse().map(present);
+function present(c: Rec<Comment>, replies: readonly Rec<Comment>[], who?: CommentViewer) {
+  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy } = c.data;
+  return {
+    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}),
+    ...(editedAt !== undefined ? { editedAtMs: toMs(editedAt) } : {}),
+    ...(resolvedAt !== undefined ? { resolvedAtMs: toMs(resolvedAt), ...(resolvedBy ? { resolvedBy } : {}) } : {}),
+    ...(who ? abilities(c, replies, who) : {}),
+  };
 }
 
-export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<Comment, "author" | "name">,
-  body: unknown, threadID?: unknown) {
-  if (typeof body !== "string" || !body.trim() || body.length > COMMENT_MAX) return;
+const onPage = (store: WorkspaceStore, pageID: string) => listRecords<Comment>(store, PAGE_COMMENT_TYPE).filter(c => c.data.pageID === pageID).reverse();
+const repliesTo = (all: readonly Rec<Comment>[], id: string) => all.filter((c) => c.data.threadID === id);
+
+/**
+ * The caller first checks the current page grant. Comments remain outside page content and agent dispatch.
+ * Eine Antwort, deren Startkommentar gelöscht ist (auf einem anderen Gerät zur selben Zeit geschrieben), fällt weg.
+ */
+export function pageDiscussion(store: WorkspaceStore, pageID: string, who?: CommentViewer) {
+  const all = onPage(store, pageID);
+  const roots = new Set(all.filter((c) => c.data.threadID === undefined).map((c) => c.id));
+  return all.filter((c) => c.data.threadID === undefined || roots.has(c.data.threadID)).map((c) => present(c, repliesTo(all, c.id), who));
+}
+
+const validBody = (body: unknown): body is string => typeof body === "string" && !!body.trim() && body.length <= COMMENT_MAX;
+
+export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<CommentViewer, "author" | "authorID" | "name">, body: unknown, threadID?: unknown) {
+  if (!validBody(body)) return;
+  let reopen = false;
   if (threadID !== undefined) {
     if (typeof threadID !== "string" || !threadID) return;
     const root = getRecord<Comment>(store, PAGE_COMMENT_TYPE, threadID);
     if (!root || root.data.pageID !== pageID || root.data.threadID !== undefined) return;
+    reopen = root.data.resolvedAt !== undefined;
   }
   const id = makeRecordID();
-  const data: Comment = { v: 1, pageID, author: who.author, name: who.name, body: body.trim(), ...(threadID ? { threadID } : {}) };
-  store.transact("Page comment", tx => putRecord(store, tx, PAGE_COMMENT_TYPE, id, "", data), { undoable: false });
-  return present(getRecord<Comment>(store, PAGE_COMMENT_TYPE, id)!);
+  const data: Comment = { v: 1, pageID, author: who.author, name: who.name, body: body.trim(),
+    ...(who.author === "user" && who.authorID ? { authorID: who.authorID } : {}), ...(threadID ? { threadID } : {}) };
+  store.transact("Page comment", tx => {
+    putRecord(store, tx, PAGE_COMMENT_TYPE, id, "", data);
+    // Eine Antwort öffnet ein erledigtes Gespräch wieder, sonst läse sie niemand.
+    if (reopen) updateRecord<Comment>(tx, PAGE_COMMENT_TYPE, threadID as string, (d) => { delete d.resolvedAt; delete d.resolvedBy; });
+  }, { undoable: false });
+  return present(getRecord<Comment>(store, PAGE_COMMENT_TYPE, id)!, []);
+}
+
+export type CommentChange = { body: unknown } | { resolved: boolean } | { remove: true };
+
+/** Kennung der Benachrichtigung zu einem Kommentar (inbox/notifications.ts). */
+export const commentNotificationID = (id: string) => derivedID("notification", "comment", id);
+
+/** Bearbeiten, erledigen, löschen. Die Benachrichtigungen dazu ziehen in derselben Transaktion nach. */
+export function changePageComment(store: WorkspaceStore, pageID: string, id: string, who: CommentViewer, change: CommentChange): "ok" | "missing" | "forbidden" | "invalid" {
+  const all = onPage(store, pageID);
+  const c = all.find((x) => x.id === id);
+  if (!c) return "missing";
+  const replies = repliesTo(all, id);
+  const can = abilities(c, replies, who);
+  const now = store.now();
+  const notice = (tx: Tx, commentID: string, f: (d: Record<string, unknown>) => void) => {
+    const nid = commentNotificationID(commentID);
+    if (getRecord(store, NOTIFICATION_TYPE, nid)) updateRecord<Record<string, unknown>>(tx, NOTIFICATION_TYPE, nid, f);
+  };
+  const settle = (d: Record<string, unknown>) => {
+    if (d.state === "done") return;
+    d.prev = d.state === "unseen" ? "unseen" : "seen"; d.state = "done"; d.doneAt = now; d.resolved = true;
+  };
+  if ("remove" in change) {
+    if (!can.canDelete) return "forbidden";
+    store.transact("Delete comment", (tx) => {
+      for (const x of [c, ...replies]) { notice(tx, x.id, settle); removeRecord(tx, x.id); }
+    }, { undoable: false });
+    return "ok";
+  }
+  if ("resolved" in change) {
+    if (!can.canResolve) return "forbidden";
+    if ((c.data.resolvedAt !== undefined) === change.resolved) return "ok";
+    store.transact(change.resolved ? "Resolve comments" : "Reopen comments", (tx) => {
+      updateRecord<Comment>(tx, PAGE_COMMENT_TYPE, id, (d) => {
+        if (change.resolved) { d.resolvedAt = now; d.resolvedBy = who.name; } else { delete d.resolvedAt; delete d.resolvedBy; }
+      });
+      // Nur was der Besitzer selbst erledigt, ist auch in seinem Eingang erledigt.
+      if (change.resolved && who.author === "owner") for (const x of [c, ...replies]) notice(tx, x.id, settle);
+    }, { undoable: false });
+    return "ok";
+  }
+  if (!can.canEdit) return "forbidden";
+  const body = change.body;
+  if (!validBody(body)) return "invalid";
+  const text = body.trim();
+  if (text === c.data.body) return "ok";
+  store.transact("Edit comment", (tx) => {
+    updateRecord<Comment>(tx, PAGE_COMMENT_TYPE, id, (d) => { d.body = text; d.editedAt = now; });
+    notice(tx, id, (d) => { d.body = clip(text); });
+  }, { undoable: false });
+  return "ok";
 }

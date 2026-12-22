@@ -437,6 +437,15 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  // Nur der eigene Kommentar lässt sich ändern; die Antwort gehört zum Lauf.
+  await expect(activity.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
+  await activity.getByRole("button", { name: "Comment actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await activity.getByLabel("Edit comment").fill("@Main agent what comes first?");
+  await activity.getByRole("button", { name: "Save" }).click();
+  await expect(activity.getByTestId("task-comment").first()).toContainText("what comes first?");
+  await expect(activity.getByTestId("task-comment").first()).toContainText("edited");
+  await expect(activity.getByTestId("task-run")).toHaveCount(1);
   // Schnellaktion: ein Klick fragt den Hauptagenten, ohne das Feld zu leeren
   await activity.getByTestId("task-quick").getByRole("button", { name: "Next steps" }).click();
   await expect(activity.getByTestId("task-comment").nth(2)).toContainText("@Main agent suggest the next three concrete steps");

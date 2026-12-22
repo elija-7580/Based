@@ -37,6 +37,54 @@ test("Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt n
   }
 });
 
+test("Kommentar bearbeiten, beantworten, erledigen, wieder öffnen und löschen", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
+  await page.goto("/#page-" + id);
+  await page.getByRole("button", { name: "Page comments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Comments" });
+  const count = (n: number) => expect(page.locator(n ? `button[aria-label="Page comments, ${n}"]` : 'button[aria-label="Page comments"]')).toBeAttached();
+  await dialog.getByLabel("New comment").fill("Prise is missing");
+  await dialog.getByRole("button", { name: "Post comment" }).click();
+  await expect(dialog.getByText("Prise is missing")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Actions for comment by Owner" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await expect(dialog.getByLabel("Edit comment")).toBeFocused();
+  await expect(dialog.getByLabel("New comment")).toHaveCount(0);
+  await dialog.getByLabel("Edit comment").fill("Price is missing");
+  // ⌘↩ speichert die Bearbeitung, statt einen neuen Kommentar abzuschicken.
+  await dialog.getByLabel("Edit comment").press("ControlOrMeta+Enter");
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+  await expect(dialog.getByTestId("page-comment")).toContainText("Price is missing");
+  await expect(dialog.getByTestId("page-comment")).toContainText("edited");
+
+  await dialog.getByRole("button", { name: "Reply" }).click();
+  await expect(dialog.getByLabel(/^Reply to Owner/)).toBeFocused();
+  await page.keyboard.type("Added");
+  await dialog.getByRole("button", { name: "Post reply" }).click();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(2);
+  await count(2);
+
+  await dialog.getByRole("button", { name: "Resolve", exact: true }).click();
+  await expect(dialog.getByText("No open comments.")).toBeVisible();
+  await count(0);
+  await dialog.getByRole("button", { name: "Show resolved (1)" }).click();
+  await expect(dialog.getByText(/^Resolved by Owner/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Reopen" }).click();
+  await expect(dialog.getByRole("button", { name: "Resolve", exact: true })).toBeVisible();
+  await count(2);
+
+  await dialog.getByRole("button", { name: "Actions for comment by Owner" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Delete this thread?");
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(dialog.getByText("No comments yet.")).toBeVisible();
+  await count(0);
+});
+
 test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async ({ page, baseURL }) => {
   const child = fork("test/comments-browser.ts", [baseURL!], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), execArgv: ["--import", "tsx"],

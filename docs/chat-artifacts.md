@@ -20,7 +20,19 @@ Der Auftrag durchläuft Modellwahl, Kostenfreigabe und Datenschutzprüfung des C
 
 **Page comments** im Artefakt oder oben auf der gespeicherten Seite öffnet dieselbe Diskussion. Jeder neue Kommentar beginnt einen Thread. **Reply** antwortet in diesem Thread. Der Seiteninhalt bleibt unverändert. Für eine Notiz im Dokument steht weiterhin **Add feedback to page** zur Verfügung.
 
-Der Besitzer liest und schreibt Kommentare im eigenen Workspace, auch offline; sie werden wie Seiten abgeglichen. Für Gäste gelten die Freigaberechte der jeweiligen Seite. Die Zahl neben dem Symbol oben auf der Seite zeigt, wie viele Kommentare es gibt. Wer den Link in Based mit **Can comment** öffnet, darf antworten und eigene Threads beginnen. **Can view** erlaubt nur das Lesen. Die Liste aktualisiert sich im offenen Dialog alle 15 Sekunden und über **Refresh**. Erwähnungen führen keine Aktionen aus. Für Antworten in Threads brauchen Client und Server die neue Version.
+Der Besitzer liest und schreibt Kommentare im eigenen Workspace, auch offline; sie werden wie Seiten abgeglichen. Für Gäste gelten die Freigaberechte der jeweiligen Seite. Die Zahl neben dem Symbol oben auf der Seite zeigt, wie viele Kommentare es gibt. Erledigte Gespräche zählen nicht mit. Wer den Link in Based mit **Can comment** öffnet, darf antworten und eigene Threads beginnen. **Can view** erlaubt nur das Lesen. Die Liste aktualisiert sich im offenen Dialog alle 15 Sekunden und über **Refresh**. Erwähnungen führen keine Aktionen aus. Für Antworten in Threads brauchen Client und Server die neue Version.
+
+Der Haken am ersten Kommentar erledigt das Gespräch, es steht dann unter **Show resolved** und lässt sich mit **Reopen** oder durch eine Antwort wieder öffnen. Bearbeiten und Löschen stehen im Menü am Kommentar:
+
+| Wer | Bearbeiten | Löschen | Erledigen |
+|---|---|---|---|
+| Besitzer | eigene | alle | alle |
+| Mitglied mit **Full access** | eigene | alle | alle |
+| Mitglied mit **Can comment** oder **Can edit** | eigene | eigene, ein Gespräch nur ohne fremde Antworten | alle |
+| Gast über einen Link | nein, alle Gäste teilen sich eine Kennung | nein | alle |
+| **Can view** | nein | nein | nein |
+
+Wird ein Kommentar bearbeitet oder gelöscht, zieht die Meldung im Eingang des Besitzers nach. Kommentare an Aufgaben lassen sich ebenso bearbeiten und löschen; bereits gestartete Läufe bleiben davon unberührt, und Antworten von Agenten gehören zu ihrem Lauf.
 
 ## App-Zustand auf diesem Gerät
 
