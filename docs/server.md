@@ -409,7 +409,11 @@ weiter ein Geräte-Token), mehrere Konten.
 - Docker: `deploy/Dockerfile` + `deploy/docker-compose.yml` – läuft als Nutzer `node`, Dateisystem
   schreibgeschützt bis auf `/data` und `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `HEALTHCHECK` auf `/health`,
   Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage; Dateien aus
-  `based.assets` werden dazukopiert und bleiben). Anleitung für Nutzer: basednotes.app/docs (`apps/website/src/docs`);
+  `based.assets` werden dazukopiert und bleiben; mit age-Schlüssel verschlüsselt und dann auch Mail, Kalender,
+  Kontakte). Zurückspielen mit `deploy/restore.sh <tag> [schlüssel]`: prüft die Sicherung, legt den jetzigen Stand
+  nach `before-restore-…` und startet den Server. Jedes Gerät fragt danach einmal und schickt Neueres zurück. Eine
+  geplante Mail, deren Zeit mehr als 15 min vorbei ist, geht nicht noch einmal hinaus. Alt sind danach auch Konto und
+  Geräte: seither abgemeldete Geräte gelten wieder, seither angemeldete müssen sich neu anmelden. Anleitung für Nutzer: basednotes.app/docs (`apps/website/src/docs`);
   dort steht auch, was am 11.12.2026 wirklich ausprobiert wurde und was nicht.
 
 ## Coding-Agenten (BSD-223)

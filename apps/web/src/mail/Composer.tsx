@@ -152,7 +152,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             {!s.sending && <MentionText text={d.text} preview={() => store.closeComposer()} />}
           </div>
           {d.original && <div className="mail-compose-files">
-            <span className="t-meta">Choose original attachments to forward</span>
+            <span className="t-meta">{d.savedAs ? "Attachments saved with this draft" : "Choose original attachments to forward"}</span>
             {d.original.files.map(file => <BasedCheck key={file.id} label={file.filename} disabled={s.sending}
               checked={!!d.included?.includes(file.id)} onChange={on => set({
                 included: on ? [...(d.included ?? []), file.id] : (d.included ?? []).filter(id => id !== file.id),

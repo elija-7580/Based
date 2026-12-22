@@ -249,3 +249,9 @@ Die optionale Python-Bibliothek liegt lokal unter `<db>.python/programs.sqlite` 
 ### 22.12.2026 · Kennungen früherer Server-Starts
 
 Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angelegt mit `CREATE TABLE IF NOT EXISTS`. Sie hält die Lease-Kennungen der Starts dieses Servers aus den letzten 24 Stunden, damit ein Neustart die Läufe eines abgestürzten Vorgängers sofort übernimmt (`apps/server/src/run-owners.ts`). Sie gehört dem Server, geht nicht in den Sync und kann jederzeit gelöscht werden; dann warten solche Läufe wie früher auf den Ablauf ihrer Lease. Kein neuer Record, kein neues Feld, kein Versionswechsel.
+
+### Verlauf des Servers und Mail-Entwürfe · 22.12.2026
+
+Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
+
+Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.

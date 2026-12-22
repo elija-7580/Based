@@ -3,10 +3,12 @@
 # Dazu Echtzeit-Text und Dateien. Behält die Sicherungen der letzten 7 Tage (Dateien bleiben alle). Läuft im backup-Dienst von docker-compose.yml.
 #
 # Verschlüsselt (11. 12. 2026): Ist BASED_BACKUP_AGE_RECIPIENT gesetzt (öffentlicher age-Schlüssel, `age1…`), entsteht
-# je Tag eine Datei `based-<tag>.tar.age` (Workspace, Echtzeit-Text, Mail, Kalender samt deren Schlüsseldateien) und
+# je Tag eine Datei `based-<tag>.tar.age` (Workspace, Echtzeit-Text, Mail, Kalender, Kontakte samt deren Schlüsseldateien) und
 # jede Datei des Asset-Speichers als `<name>.age`. Auf dem Server liegt nur der öffentliche Schlüssel: Wer den Server
 # oder das Backup-Volume hat, kann die Sicherungen nicht lesen; entschlüsseln kann nur, wer den privaten Schlüssel hat
 # (`age -d -i key.txt based-<tag>.tar.age | tar -x`). Klartext entsteht nur kurz im Arbeitsspeicher (tmpfs /work).
+# Unverschlüsselt fehlen Mail, Kalender und Kontakte mit Absicht: Zugänge und Schlüssel lägen sonst offen daneben.
+# Zurückspielen: deploy/restore.sh.
 # age: https://age-encryption.org (BSD-3-Clause), Alpine-Paket `age`.
 set -u
 umask 077
@@ -42,7 +44,7 @@ encrypted_day() {
   if [ $ok -eq 0 ]; then
     [ -f /data/based.collab.sqlite ] && { sqlite3 -readonly /data/based.collab.sqlite ".backup $work/based.collab.sqlite" || ok=1; }
     [ -f /data/based.mail.sqlite ] && { sqlite3 -readonly /data/based.mail.sqlite ".backup $work/based.mail.sqlite" || ok=1; }
-    for f in based.caldav.json based.caldav.key based.mail.key; do
+    for f in based.caldav.json based.caldav.key based.contacts.json based.contacts.key based.mail.key; do
       if [ -f "/data/$f" ]; then cp "/data/$f" "$work/$f" || ok=1; fi
     done
     if [ -f "$work/based.caldav.json" ] && [ ! -s "$work/based.caldav.key" ]; then ok=1; fi

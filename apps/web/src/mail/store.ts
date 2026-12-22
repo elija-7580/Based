@@ -10,9 +10,9 @@ import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
 import { attachFiles, attachmentProblem } from "./attachments.js";
+import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
-import { unsentShelf } from "./unsent.js";
 
 export type MailAvailability = "loading" | "ready" | "no-server" | "server-too-old";
 /** Ansicht der Liste: eine Rolle, „flagged“ (markierte im Posteingang) oder der IMAP-Pfad eines anderen Ordners. */
@@ -42,13 +42,13 @@ export interface MailDraft {
   text: string;
   /** Kennung der Nachricht, auf die geantwortet wird. */
   replyTo?: string | undefined;
+  /** Entwurf im Postfach, der hier weitergeschrieben wird. Er bleibt, bis dieser gesendet oder neu gesichert ist. */
+  savedAs?: string | undefined;
   /** Vorbereiteter Text (Zitat, Weiterleitungsblock): solange `text` so aussieht, ist nichts geschrieben. */
   initial: string;
   /** Signatur des Absenderkontos anhängen; fehlt die Angabe, gilt „ja“. */
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
-  /** Kennung des gesicherten Entwurfs (IMAP, Ordner Drafts), aus dem dieser Text stammt („Edit draft“). */
-  source?: string | undefined;
 }
 export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
@@ -80,7 +80,7 @@ export interface MailState {
   openError?: string | undefined;
   /** Nachrichten, deren Bilder aus dem Netz geladen werden dürfen. */
   images: ReadonlySet<string>;
-  /** Entwürfe dieser Sitzung: je Unterhaltung, „new“ für eine neue Mail. */
+  /** Angefangene Mails: je Unterhaltung, „new“ für eine neue Mail. Bleiben auf diesem Gerät (draftKeeper.ts). */
   drafts: Readonly<Record<string, MailDraft>>;
   /** Welcher Entwurf gerade offen ist (Schlüssel in `drafts`). */
   composing?: string | undefined;
@@ -143,10 +143,10 @@ export interface MailStoreOptions {
   api?: MailApi | undefined;
   /** Wartezeit zwischen Versuchen (Tests: sofort). */
   sleep?: ((ms: number, signal: AbortSignal) => Promise<void>) | undefined;
+  /** Wo angefangene Mails bleiben. Standard: IndexedDB, mit fester `api` nirgends. */
+  drafts?: DraftKeeper | undefined;
   hidden?: (() => boolean) | undefined;
   onVisibility?: ((fn: () => void) => () => void) | undefined;
-  /** Unter welchem Namen angefangene Texte im Tab liegen (Tests). Sonst die Adresse des Servers. */
-  unsentScope?: string | undefined;
 }
 
 const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
@@ -184,7 +184,11 @@ export class MailStore {
   private unwatchLocal: (() => void) | undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly opts: MailStoreOptions = {}) {}
+  private readonly keeper: DraftKeeper | undefined;
+
+  constructor(private readonly opts: MailStoreOptions = {}) {
+    this.keeper = opts.drafts ?? (opts.api ? undefined : deviceDrafts());
+  }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   serverURL = () => this.server?.url;
@@ -217,16 +221,61 @@ export class MailStore {
   }
   getState = (): MailState => this.state;
 
-  private set(patch: Partial<MailState>, keepUnsent = true) {
-    const before = this.state.drafts;
-    this.state = { ...this.state, ...patch };
-    // Angefangene Texte überstehen ein Neuladen (mail/unsent.ts). Beim Wechsel des Servers wird nichts überschrieben.
-    if (keepUnsent && patch.drafts && patch.drafts !== before && this.state.availability === "ready") this.shelf().write(this.state.drafts, draftHasText);
+  private set(patch: Partial<MailState>) {
+    const before = this.state;
+    this.state = { ...before, ...patch };
+    if (before.drafts !== this.state.drafts || before.composing !== this.state.composing) this.keepSoon();
     for (const fn of this.listeners) fn();
   }
 
-  /** Ablage der angefangenen Texte dieses Tabs, getrennt je Server (Attrappe und lokaler Server: „device“). */
-  private shelf() { return unsentShelf(this.server?.url ?? this.opts.unsentScope ?? (this.opts.api ? undefined : "device")); }
+  // MARK: Entwürfe auf diesem Gerät behalten
+
+  /** Wohin die Entwürfe gehören; erst gesetzt, wenn die behaltenen geladen sind (vorher überschriebe ein leerer Stand sie). */
+  private keptFor: string | undefined;
+  private kept: { drafts: MailState["drafts"]; composing: string | undefined } = { drafts: {}, composing: undefined };
+  private keepTimer: ReturnType<typeof setTimeout> | undefined;
+  private keeping: Promise<void> = Promise.resolve();
+  private readonly keepNow = () => { void this.flushDrafts(); };
+
+  private keepSoon() {
+    if (!this.keptFor) return;
+    // Gesendet, gesichert oder verworfen: sofort weg, sonst stünde der Text nach einem Absturz noch einmal da.
+    if (Object.keys(this.kept.drafts).some((k) => !this.state.drafts[k])) { this.keepNow(); return; }
+    this.keepTimer ??= setTimeout(this.keepNow, 300);
+  }
+
+  /** Geänderte Entwürfe jetzt schreiben. */
+  flushDrafts(): Promise<void> {
+    clearTimeout(this.keepTimer);
+    this.keepTimer = undefined;
+    const server = this.keptFor, keeper = this.keeper;
+    if (!server || !keeper) return this.keeping;
+    const before = this.kept, now = { drafts: this.state.drafts, composing: this.state.composing };
+    this.kept = now;
+    for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(now.drafts)])) {
+      const old = before.drafts[key], draft = now.drafts[key], open = now.composing === key;
+      if (old === draft && (before.composing === key) === open) continue;
+      const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
+      const write = () => keeper.put(server, key, draft && draftHasText(draft) ? { draft, open } : undefined, files);
+      // Ohne Platz oder im privaten Modus gilt der Entwurf wie bisher nur für diese Sitzung.
+      this.keeping = this.keeping.then(write).catch(() => undefined);
+    }
+    return this.keeping;
+  }
+
+  private async restoreDrafts(generation: number) {
+    const server = this.server?.url ?? "local";
+    if (!this.keeper || this.keptFor === server) return;
+    await this.keeping;
+    const kept = await this.keeper.load(server).catch(() => ({} as Record<string, KeptDraft>));
+    if (generation !== this.generation) return;
+    const known = (d: MailDraft) => this.state.accounts.some((a) => a.id === d.accountId) ? d : { ...d, accountId: this.defaultAccount() };
+    const drafts = Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, known(k.draft)]));
+    this.keptFor = server;
+    this.kept = { drafts, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined };
+    this.set({ drafts: { ...drafts, ...this.state.drafts }, composing: this.state.composing ?? this.kept.composing });
+    globalThis.addEventListener?.("pagehide", this.keepNow);
+  }
 
   // MARK: Server finden
 
@@ -260,10 +309,7 @@ export class MailStore {
     try {
       const accounts = await this.api.accounts();
       if (generation !== this.generation) return;
-      // Was vor dem Neuladen angefangen war, steht wieder da: die Antwort öffnet sich mit ihrer Unterhaltung, die neue
-      // Nachricht mit „Compose“. Texte zu Konten, die es nicht mehr gibt, bleiben weg.
-      const kept = Object.keys(this.state.drafts).length ? {} : this.shelf().read(accounts.map((a) => a.id));
-      this.set({ availability: "ready", accounts, ...(Object.keys(kept).length ? { drafts: kept } : {}) }, false);
+      this.set({ availability: "ready", accounts });
     } catch (e) {
       if (generation !== this.generation) return;
       this.starting = undefined;
@@ -271,7 +317,11 @@ export class MailStore {
       else this.set({ availability: "ready", error: message(e) });
       return;
     }
-    if (this.state.accounts.length) await Promise.all([this.loadFolders(), this.loadList()]);
+    if (this.state.accounts.length) {
+      await this.restoreDrafts(generation);
+      if (generation !== this.generation) return;
+      await Promise.all([this.loadFolders(), this.loadList()]);
+    }
     this.runLoop();
   }
 
@@ -282,13 +332,15 @@ export class MailStore {
       const selected = syncConfig.get();
       if (selected?.url === this.server?.url && selected?.token === this.server?.token && selected?.url) return;
       // Never present the previous server's mailbox as part of a newly paired workspace.
+      // Drafts stay on this device under the server they were written for.
+      this.keepNow(); this.keptFor = undefined;
       this.openRun++; this.listRun++;
       this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined,
-        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined }, false);
+        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
       void this.init(true);
     });
     let last = localServer().getState().status;
@@ -699,30 +751,26 @@ export class MailStore {
 
   // MARK: Schreiben
 
-  /** Copy only a plain draft from the connected sender. The original stays in IMAP until the copy is sent, scheduled or saved again. */
+  /** Entwurf des eigenen Kontos aus dem Ordner Drafts, auch auf einem anderen Gerät angefangen. */
   canReview(m: MailMessage): boolean {
     return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
       && this.state.accounts.some((a) => a.id === m.accountId && a.email.toLowerCase() === m.from.address.toLowerCase())
-      && !m.hasAttachments && !m.attachments.length && !m.bcc.length && !m.cc.length && m.to.length === 1
-      && /^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+$/u.test(m.to[0]!.address);
+      && (!m.hasAttachments || m.attachments.length > 0)
+      && [...m.to, ...m.cc, ...m.bcc].every((a) => /^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+$/u.test(a.address));
   }
 
   reviewCopy(m: MailMessage) {
     if (!this.canReview(m) || this.state.sending) return;
     if (draftHasText(this.state.drafts[NEW_DRAFT])) { this.notify("Finish the current message first."); return; }
-    const draft: MailDraft = { mode: "new", accountId: m.accountId, to: m.to[0]!.address, cc: "", bcc: "", showCc: false, subject: m.subject, text: m.text, initial: "", signature: false, source: m.id };
+    const files = m.attachments.filter((f) => !f.inline);
+    // Entwurf einer Antwort: weiter an die letzte Nachricht der Unterhaltung hängen, die kein Entwurf ist.
+    const answered = this.state.open?.messages.filter((x) => x.folder !== m.folder && x.date <= m.date).at(-1);
+    const draft: MailDraft = {
+      mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
+      subject: m.subject, text: m.text, initial: "", signature: false, savedAs: m.id,
+      ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
+    };
     this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });
-  }
-
-  /**
-   * Abnahme D2: wurde die Kopie eines gesicherten Entwurfs gesendet, geplant oder neu gesichert, geht das Original in
-   * den Papierkorb. Vorher blieb es in Drafts liegen – dieselbe Mail stand doppelt da und ließ sich ein zweites Mal senden.
-   */
-  private retire(draft: MailDraft | undefined) {
-    const api = this.api, id = draft?.source;
-    if (!api || !id) return;
-    if (this.state.open?.messages.some((m) => m.id === id)) this.close();
-    void api.move([id], "trash").then(() => (this.api === api ? Promise.all([this.loadList(true), this.loadFolders()]) : undefined)).catch(() => undefined);
   }
 
   private defaultAccount(): string {
@@ -744,9 +792,8 @@ export class MailStore {
     if (existing?.mode === mode) { this.set({ composing: thread.id, sendError: undefined }); return; }
     const account = this.state.accounts.find((a) => a.id === msg.accountId) ?? this.state.accounts[0]!;
     const d = replyDraft(msg, mode, account.email);
-    const list = (a: readonly { name?: string | undefined; address: string }[]) => a.map(formatAddress).join(", ");
     const original = mode === "forward" ? msg.attachments.filter(f => !f.inline) : [];
-    const draft: MailDraft = { mode, accountId: account.id, ...(original.length ? { original: { id: msg.id, files: original } } : {}), to: list(d.to), cc: list(d.cc ?? []), bcc: "", showCc: (d.cc ?? []).length > 0, subject: d.subject, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
+    const draft: MailDraft = { mode, accountId: account.id, ...(original.length ? { original: { id: msg.id, files: original } } : {}), to: addressText(d.to), cc: addressText(d.cc ?? []), bcc: "", showCc: (d.cc ?? []).length > 0, subject: d.subject, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
     this.set({ drafts: { ...this.state.drafts, [thread.id]: draft }, composing: thread.id, sendError: undefined });
   }
 
@@ -757,7 +804,7 @@ export class MailStore {
     if (d) this.set({ drafts: { ...this.state.drafts, [key]: { ...d, ...patch } }, ...(this.state.sendError ? { sendError: undefined } : {}) });
   }
 
-  /** Schreibfeld schließen; der Text bleibt für diese Sitzung (außer mit `discard`). */
+  /** Schreibfeld schließen; der Text bleibt auf diesem Gerät (außer mit `discard`). */
   closeComposer(discard = false) {
     const key = this.state.composing;
     if (!key) return;
@@ -770,6 +817,14 @@ export class MailStore {
     const drafts = { ...this.state.drafts };
     delete drafts[key];
     return drafts;
+  }
+
+  /** Der weitergeschriebene Entwurf ist gesendet oder neu gesichert: der alte Stand geht in den Papierkorb. */
+  private retireSaved(draft: MailDraft | undefined) {
+    const id = draft?.savedAs, api = this.api;
+    if (!id || !api) return;
+    void api.move([id], "trash").then(() => { if (api === this.api) void this.refresh(); })
+      .catch(() => { if (api === this.api) this.toast("The earlier draft is still in Drafts.", "error"); });
   }
 
   private async outgoingFiles(key: string, input: MailSendInput) {
@@ -819,7 +874,7 @@ export class MailStore {
         throw new Error(entry.reason ?? "Delivery was cancelled.");
       }
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retire(draft);
+      this.retireSaved(draft);
       void this.loadAccounts();
       if (entry.state !== "queued") {
         this.toast(entry.reason ?? (entry.state === "sent" ? "Sent" : "Already sending"), entry.state === "uncertain" ? "error" : "info");
@@ -832,7 +887,7 @@ export class MailStore {
           void this.loadAccounts();
           const canOpen = !this.state.composing && !this.state.sending && !this.state.drafts[key] && (key === NEW_DRAFT || this.state.open?.id === key);
           if (canOpen) {
-            this.set({ drafts: { ...this.state.drafts, [key]: { ...draft } }, composing: key, sendError: undefined });
+            this.set({ drafts: { ...this.state.drafts, [key]: { ...draft, savedAs: undefined } }, composing: key, sendError: undefined });
             this.toast("Sending cancelled", "info");
           } else this.toast("Cancelled · Open Scheduled to edit a copy", "info");
         } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
@@ -859,7 +914,7 @@ export class MailStore {
       if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
       await api.send(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retire(draft);
+      this.retireSaved(draft);
       this.toast("Sent", "info");
       if (afterSend) {
         try {
@@ -884,7 +939,7 @@ export class MailStore {
       if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
       await api.saveDraft(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retire(draft);
+      this.retireSaved(draft);
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();
       return true;
@@ -1055,6 +1110,9 @@ export class MailStore {
   /** Alles anhalten (Tests, Abmelden). */
   dispose() {
     this.stopLoop();
+    this.keepNow();
+    this.keptFor = undefined;
+    globalThis.removeEventListener?.("pagehide", this.keepNow);
     clearTimeout(this.searchTimer);
     this.generation++;
     this.unwatchSync?.();
@@ -1067,6 +1125,7 @@ export class MailStore {
   }
 }
 
+const addressText = (a: readonly { name?: string | undefined; address: string }[]) => a.map(formatAddress).join(", ");
 /** Steht im Entwurf etwas, das verloren ginge? (Die vorbereitete Anrede oder das Zitat zählt mit, sobald Text da ist.) */
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
