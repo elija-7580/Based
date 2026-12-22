@@ -190,7 +190,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
         {/* Abnahme 22.12.: der zweite Versuch steht bei der Meldung, nicht erst im Reiter „Transcript“. */}
         {error?.startsWith("Transcription failed") && host?.transcribeNow && editable && hasTracks && !processing && !recordingHere ? (
           <BasedButton label="Try again" variant="ghost" onClick={() => {
-            crumb("meeting transcribe retry");
+            crumb("meeting transcribe now");
             void host.transcribeNow?.(store, id);
           }} />
         ) : null}

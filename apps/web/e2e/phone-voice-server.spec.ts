@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type PlaywrightWorkerArgs } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,7 +71,7 @@ async function added(page: Page, before: Capture[]) {
   return (await captures(page)).find(c => !known.has(c.page))!;
 }
 
-async function open(playwright: typeof import("@playwright/test"), baseURL: string) {
+async function open(playwright: PlaywrightWorkerArgs["playwright"], baseURL: string) {
   const profile = mkdtempSync(join(tmpdir(), "based-e2e-phone-voice-profile-"));
   const context = await playwright.chromium.launchPersistentContext(profile, {
     baseURL, viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, permissions: ["microphone"],
