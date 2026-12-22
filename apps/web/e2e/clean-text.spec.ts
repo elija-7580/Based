@@ -66,12 +66,25 @@ test("In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schm
 
 test("Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon", async ({ page }) => {
   await open(page);
+  // WebKit meldet am Kind „auto“, obwohl das „none“ des Vorfahren gilt (Chromium rechnet es aus): der nächste Wert zählt.
+  const select = (css: string) => page.locator(css).first().evaluate((el) => {
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const style = getComputedStyle(e), value = style.userSelect || style.webkitUserSelect;
+      if (value !== "auto") return value;
+    }
+    return "auto";
+  });
   for (const [area, selector] of [["home", ".t-greeting"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-text span"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
     await go(page, area);
-    await expect(page.locator(selector).first(), area).toHaveCSS("user-select", "none");
+    await expect(page.locator(selector).first(), area).toBeVisible();
+    expect(await select(selector), area).toBe("none");
   }
+  // und wirklich: ein Dreifachklick auf die Begrüßung nimmt nichts mit
+  await go(page, "home");
+  await page.locator(".t-greeting").first().click({ clickCount: 3 });
+  expect(await page.evaluate(() => String(getSelection()))).toBe("");
   await go(page, "connections");
-  await expect(page.getByTestId("connections-search").locator("input")).toHaveCSS("user-select", "text");
+  expect(await select("[data-testid=connections-search] input")).toBe("text");
 });
 
 test("Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben", async ({ page }) => {
