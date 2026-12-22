@@ -38,5 +38,6 @@ for (const previous of [true, false, { providers: { ollama: { models: ["local"] 
     vi.resetModules();
     expect((await import("../shell/ai.js")).aiSetting.get()).toBe(previous !== true);
     expect(data.get("based.ai")).toBe(JSON.stringify(previous));
-  });
+    // Der erste Durchlauf lädt aiConfig.js und alles dahinter kalt (in der CI 2–8 s); die Prüfung selbst ist kurz.
+  }, 30_000);
 }

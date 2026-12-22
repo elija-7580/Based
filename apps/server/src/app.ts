@@ -49,7 +49,7 @@ import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain
 import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
-import { registerGithub, type GitHubConfig } from "./github.js";
+import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerMailTasks } from "./mail/tasks.js";
@@ -113,7 +113,7 @@ export interface AppOptions extends SyncServiceOptions {
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentModels?: (store: WorkspaceStore) => ServerAgents;
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
@@ -206,7 +206,11 @@ export function createApp(opts: AppOptions): App {
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const ledger = new EffectLedger(db, opts.nowMillis);
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) });
+  // GitHub (github.ts): vor dem Scheduler, damit Läufe auf dem Server die Werkzeuge bekommen. Token und Webhook-Geheimnis
+  // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
+  const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github },
+    opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}), github: github.tools });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -519,7 +523,7 @@ export function createApp(opts: AppOptions): App {
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
     now: opts.nowMillis ?? Date.now, interval: opts.agentPinnedOnly ? false : opts.scheduleEvery ?? 30_000,
   });
-  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
+  github.register(router);
   router.add("DELETE", "/agents/v1/:agentID/memories/:id", ({ params }) => {
     const id = params.id!;
     const found = new AgentBrain(sync.store).memories().some(m => m.id === id && m.by === params.agentID);

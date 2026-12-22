@@ -54,6 +54,7 @@ import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
+import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import type { RowActivityProps } from "./slots.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
@@ -64,8 +65,8 @@ import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
+/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
+function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 capturePairingFragment();
 registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
@@ -320,6 +321,7 @@ function start(guest: GuestBoot | undefined) {
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
+  connectTaskGithub(client);
   connectTaskSubtasks(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
