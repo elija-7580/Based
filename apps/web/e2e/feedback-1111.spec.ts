@@ -174,7 +174,7 @@ test("Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler 
   await command<string>(page, { op: "createPage", title: "Reading list" });
   await page.keyboard.press("ControlOrMeta+Comma");
   // Home liegt in der Einstellungsseite „Home & pages“.
-  await page.getByRole("navigation", { name: "Settings pages" }).getByText("Home & pages", { exact: true }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Home & pages" }).click();
   const section = page.getByTestId("settings-section-start-page");
   await expect(section.getByTestId("home-current")).toBeVisible();
   await section.getByRole("button", { name: "Choose page…" }).click();

@@ -155,12 +155,6 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       const cmd = listKey(e);
-      // Felder in der Karte oder Zeile sind kein Dialog: Esc schließt sie auch, wenn der Fokus gerade woanders steht.
-      if (e.key === "Escape" && live.current.formOpen && !e.defaultPrevented && !openOverlay(document, "[role=menu], [role=listbox]")) {
-        e.preventDefault();
-        act.current.setOpen(undefined);
-        return;
-      }
       const { rows, current, busy } = live.current;
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
@@ -198,8 +192,20 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       const action = cmd === "pause" ? byID("pause") ?? byID("resume") : cmd === "reconnect" ? byID("reconnect") : byID("remove");
       if (item && action) { go(); act.current.pick(item, action); }
     };
+    // Felder in der Karte oder Zeile sind kein Dialog: Esc schließt sie, wo immer der Fokus steht (auch bevor das
+    // Formular ihn bekommt). In der Fangphase, damit kein anderer Esc-Griff der Hülle zuerst zugreift; offene Menüs,
+    // Listen und Fenster sowie das Suchfeld (Esc leert es) gehen vor.
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !live.current.formOpen) return;
+      if (openOverlay(document, "[role=menu], [role=listbox], [role=dialog], dialog[open]")) return;
+      if (e.target instanceof HTMLElement && e.target.closest("[role=searchbox], input[type=search]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act.current.setOpen(undefined);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onEscape, true);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keydown", onEscape, true); };
   }, [paneActive]);
   // Aus der Suche: ↓ oder Enter geht in die Liste, Esc leert erst das Feld und gibt es dann frei.
   const onSearchKey = (e: FieldKey<HTMLInputElement>) => {

@@ -86,7 +86,9 @@ test("Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-
   await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
   await page.getByTestId("phone-dialog").getByRole("button", { name: "Add iCloud…" }).click();
   await expect(page.getByTestId("phone-dialog")).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toContainText("iCloud");
+  // Die Felder für iCloud stehen auf der Seite Connections, kein Fenster.
+  await expect(page.getByTestId("connection-dialog")).toHaveAccessibleName(/iCloud/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const) {
