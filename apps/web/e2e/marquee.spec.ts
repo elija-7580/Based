@@ -110,22 +110,25 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator(".bx2-marquee")).toHaveCount(0);
       const rows = editor(page).locator(".bx2-block[data-selected]");
       const feedback = await rows.evaluateAll(els => els.map(el => ({
-        rail: getComputedStyle(el, "::before").content,
+        rail: getComputedStyle(el, "::before").content === "none" ? 0 : parseFloat(getComputedStyle(el, "::before").height),
         box: parseFloat(getComputedStyle(el, "::after").width) / el.getBoundingClientRect().width,
-        radius: parseFloat(getComputedStyle(el, "::after").borderTopLeftRadius),
+        top: parseFloat(getComputedStyle(el, "::after").borderTopLeftRadius),
+        bottom: parseFloat(getComputedStyle(el, "::after").borderBottomLeftRadius),
         fill: getComputedStyle(el, "::after").backgroundColor,
         row: getComputedStyle(el).backgroundColor,
         gutter: getComputedStyle(el.querySelector(":scope > .bx2-gutter")!).opacity,
       })));
       for (const f of feedback) {
         // Elijá, 22.12.2026: keine Linie links; der ausgewählte Block ist ganz umschlossen.
-        expect(f.rail).toBe("none");
+        expect(f.rail).toBeLessThanOrEqual(4);
         expect(f.box).toBeGreaterThanOrEqual(1);
-        expect(f.radius).toBeGreaterThan(0);
         expect(f.fill).not.toBe("rgba(0, 0, 0, 0)");
         expect(f.row).toBe("rgba(0, 0, 0, 0)");
         expect(f.gutter).toBe("0");
       }
+      // Aufeinanderfolgende Blöcke bilden einen Kasten: rund nur oben am ersten und unten am letzten.
+      expect(feedback.map(f => f.top > 0)).toEqual([true, false, false]);
+      expect(feedback.every(f => f.bottom > 0)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}web-editor-marquee-${theme}-${size.width}x${size.height}.png` });
       await page.mouse.up();

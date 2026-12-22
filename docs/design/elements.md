@@ -56,8 +56,12 @@ ersetzt sie die Liste.
 
 **11 · Seite: Auswahl und Menüs (Elija, 22. 12. 2026: „wie wir es hatten … glassy … ganz umrandet“).** Ein ausgewählter
 Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
-sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Tests:
-`e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
+ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+
+**12 · Fläche als Karte (Elija, 22. 12. 2026).** Am Desktop liegt die Fläche jedes Bereichs als weiße Karte
+(`radius-xl`, `shadow-panel`) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
+stehen frei darüber, die Bereichsleiste hat keine Linie zur Karte. Am Telefon bleibt die Fläche randlos.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
