@@ -1,61 +1,61 @@
-success 70692660530f6f8a18e536b123146935a0abfadb
-  ✓  239 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (9.7s)
-  ✓  241 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (4.3s)
-  ✓  240 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (11.7s)
-  ✓  242 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (8.0s)
-  ✓  244 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.9s)
-  ✓  243 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (11.4s)
-  ✓  245 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (7.5s)
-  ✓  247 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.4s)
-  ✓  248 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.9s)
-  -  249 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
-  ✓  246 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (11.8s)
-  ✓  250 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.3s)
-  ✓  252 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (3.8s)
-  ✓  251 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (12.7s)
-  ✓  253 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (6.6s)
-  ✓  255 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.7s)
-  ✓  254 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (11.7s)
-  ✓  256 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.9s)
-  ✓  258 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.9s)
-  ✓  259 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.4s)
-  ✓  257 [webkit] › e2e/workspace-overview.spec.ts:12:1 › Shortcuts and work sections persist independently across reload (9.0s)
-  ✓  260 [webkit] › e2e/workspace-overview.spec.ts:40:1 › Home and Chat both expose model search and setup (3.2s)
-  ✓  261 [webkit] › e2e/workspace-overview.spec.ts:56:1 › Personal Home and agent overview remain separate (2.4s)
-  ✓  262 [webkit] › e2e/workspace-overview.spec.ts:74:1 › CRM belongs to Library, and calls and meetings share the calendar header (3.3s)
-  ✓  263 [webkit] › e2e/workspace-overview.spec.ts:93:1 › The overview header fits a small laptop without a separate menu row (2.3s)
-  ✓  264 [webkit] › e2e/workspace-overview.spec.ts:105:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.7s)
-  ✓  265 [webkit] › e2e/workspace-overview.spec.ts:146:1 › A phone keeps the squad lead readable and the run accessible without hover (1.9s)
+success 52827f66cf8ae7cc2f47cd4d76db1192b84c04c3
+(node:21943) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  221 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (3.6s)
+  ✓  222 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (2.5s)
+(node:22090) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22142) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22150) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-22T19:41:56.118Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1","attempts":1}
+{"t":"2026-12-22T19:41:56.706Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  223 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (9.5s)
+  ✓  224 [webkit] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.6s)
+{"t":"2026-12-22T19:42:07.794Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  225 [webkit] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.3s)
+  ✓  214 [webkit] › e2e/two-devices.spec.ts:116:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (50.4s)
+  ✓  227 [webkit] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (1.9s)
+  ✓  226 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 light (10.3s)
+  ✓  228 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (7.6s)
+  ✓  230 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.1s)
+  ✓  231 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.8s)
+  ✓  232 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (2.6s)
+  -  233 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
+  ✓  229 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 dark (10.4s)
+  ✓  234 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (5.9s)
+  ✓  235 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 light (10.6s)
+  ✓  236 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.7s)
+  ✓  238 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.4s)
+  ✓  237 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 dark (9.9s)
+  ✓  239 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (7.2s)
+  ✓  241 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (4.1s)
+  ✓  240 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 light (9.4s)
+  ✓  242 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.9s)
+  ✓  244 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.0s)
+  ✓  245 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.3s)
+  -  246 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  243 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (9.3s)
+  ✓  247 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.0s)
+  ✓  249 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.4s)
+  ✓  248 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (10.2s)
+  ✓  250 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (5.4s)
+  ✓  252 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.8s)
+  ✓  253 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.5s)
+  ✓  254 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.6s)
+  ✓  251 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (9.6s)
+  ✓  255 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.2s)
+  ✓  257 [webkit] › e2e/workspace-overview.spec.ts:12:1 › Shortcuts and work sections persist independently across reload (5.7s)
+  ✓  256 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (9.7s)
+  ✓  258 [webkit] › e2e/workspace-overview.spec.ts:40:1 › Home and Chat both expose model search and setup (2.7s)
+  ✓  260 [webkit] › e2e/workspace-overview.spec.ts:56:1 › Personal Home and agent overview remain separate (2.5s)
+  ✓  261 [webkit] › e2e/workspace-overview.spec.ts:74:1 › CRM belongs to Library, and calls and meetings share the calendar header (2.9s)
+  ✓  262 [webkit] › e2e/workspace-overview.spec.ts:93:1 › The overview header fits a small laptop without a separate menu row (2.5s)
+  ✓  259 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.2s)
+  -  264 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
+  ✓  263 [webkit] › e2e/workspace-overview.spec.ts:105:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.3s)
+  ✓  265 [webkit] › e2e/workspace-overview.spec.ts:146:1 › A phone keeps the squad lead readable and the run accessible without hover (2.3s)
 
-
-  1) [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('tasks-count')
-    Expected: 0
-    Received: 1
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByTestId('tasks-count') with timeout 5000ms
-      - waiting for getByTestId('tasks-count')
-        14 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      177 |   await page.keyboard.press("1");
-      178 |   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
-    > 179 |   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
-          |                                                 ^
-      180 | });
-      181 |
-      182 | // Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge und die Projekte des Trackers. Die Ansichten (Liste,
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:179:49
-
-    Error Context: test-results/tasks-area-Tasks-nur-mit-d-d2bf0-bschließen-Ansicht-wechseln-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
-  33 skipped
-  230 passed (12.8m)
+  34 skipped
+  231 passed (9.1m)
