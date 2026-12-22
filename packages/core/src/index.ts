@@ -184,7 +184,7 @@ export type {
 export {
   addMeetingContext, addMeetingTrack, appendTranscript, applyMeetingSummary, applySpeakerTurns, createMeeting, editTranscript, findMeetingSection, insertMeetingAfter,
   meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, pageHoldsOnly, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, captureTextParts, CAPTURE_TITLE_CHARS,
-  meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle,
+  meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle, nameImportedMeeting, titleFromFileName,
   setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
 } from "./store/meeting-ops.js";
 export type { CreateMeetingOptions } from "./store/meeting-ops.js";

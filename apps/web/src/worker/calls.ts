@@ -5,7 +5,7 @@
 // Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
 // Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
 import {
-  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, pageHoldsOnly, plainText, renamePage, setMeetingTitle,
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, pageHoldsOnly, plainText, setMeetingTitle,
   titleOf, trashPages, updateMeeting, type Block, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { domain } from "@based/brain";
@@ -145,10 +145,7 @@ function renameCall(store: WorkspaceStore, id: string, title: string): boolean {
   const b = store.blocks.get(id);
   const name = title.trim();
   if (!b || b.type !== "meeting" || !name) return false;
-  const page = store.containingPage(id);
-  // Die Seite heißt mit, solange sie nur diese Aufnahme trägt und noch so heißt wie sie (`renamePage` nimmt beide, ein Schritt).
-  if (page && titleOf(store, page) === plainText(b.text) && pageHoldsOnly(store, page, id)) renamePage(store, page, name);
-  else setMeetingTitle(store, id, name);
+  setMeetingTitle(store, id, name);
   return true;
 }
 
