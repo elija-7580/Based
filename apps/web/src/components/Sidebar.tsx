@@ -532,6 +532,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | undefined>();
   const closeMore = useCallback(() => setMoreAt(undefined), []);
   useEffect(() => setMoreAt(undefined), [route]);
+  // Bei wenig Höhe rollt die Bereichsliste: der offene Bereich bleibt samt seiner gewählten Unterseite sichtbar.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const nav = railRef.current;
+      if (!nav || nav.scrollHeight <= nav.clientHeight) return;
+      const open = [...nav.querySelectorAll<HTMLElement>('[aria-current="page"]')].at(-1);
+      open?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [route, railOnly]);
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
     e.preventDefault();
     setNavMenu({ id, x: e.clientX, y: e.clientY, opener: e.currentTarget as HTMLElement });

@@ -107,7 +107,7 @@ html:not([data-phone]) .home {
   padding: 0;
   .home-inner { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; }
   .home-top { grid-column: 1; min-width: 0; padding: var(--space-5) var(--space-6) 0; border-block-end: 1px solid var(--line); }
-  .home-top > [role="tablist"] { margin: var(--space-3) 0 0 calc(-1 * var(--space-3)); }
+  .home-top > :last-child:not(.home-greet) { margin: var(--space-3) 0 0 calc(-1 * var(--space-3)); }
   .home-greet { gap: var(--space-half); }
   .home-title { min-height: var(--control-md); flex-wrap: nowrap; }
   .home-title .t-greeting { font-size: var(--size-greeting); line-height: var(--type-greeting-leading, 1.2); }
@@ -119,7 +119,7 @@ html:not([data-phone]) .home {
   .home-dock .composer-field { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-xl); box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-float); }
   .home-dock .composer-input { padding-inline: var(--space-1); }
   .home-dock .composer-bar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-  .home-dock .composer-bar > .home-planner { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin-inline-end: auto; overflow: hidden; }
+  .home-dock .composer-bar > .home-planner { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin: calc(-1 * var(--space-half)) auto calc(-1 * var(--space-half)) calc(-1 * var(--space-half)); padding: var(--space-half); overflow: hidden; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   .home-main > .home-list { flex: 1 1 0; }

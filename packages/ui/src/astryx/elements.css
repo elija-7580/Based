@@ -1,8 +1,8 @@
 /* Element-System v11 (docs/design/elements.md): Aussehen der neuen Bausteine, nur Tokens. */
 .based-switcher, .based-picker { display: inline-flex; }
 .based-switcher[data-fill] { display: flex; width: 100%; }
-.based-switcher .astryx-segmented-control { min-height: var(--control-md); }
-.based-switcher .astryx-segmented-control-item[aria-checked="true"] { background: var(--based-segment); box-shadow: var(--shadow-control); }
+.astryx-segmented-control { min-height: var(--control-md); }
+.astryx-segmented-control-item[aria-checked="true"] { background: var(--based-segment); box-shadow: var(--shadow-control); }
 .based-picker[data-active] .astryx-button { background: var(--selected); }
 
 /* Seitenblatt: Inhalt auf derselben Linie wie der Titel im Kopf. */
