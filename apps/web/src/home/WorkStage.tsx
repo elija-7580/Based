@@ -46,10 +46,10 @@ export function WorkStage({ client, snap, now, writable, view, focus, onFocus, o
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
-  const dialog = adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
+  const form = adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
   if (!map.length) return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
-    <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
-      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} />{dialog}
+    {form ?? <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
+      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} />}
   </section>;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
     {view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
@@ -71,9 +71,9 @@ export function WorkStage({ client, snap, now, writable, view, focus, onFocus, o
           </li>;
         })}
       </ul>
-      {writable ? <span className="stage-new"><BasedButton label="New project" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /></span> : null}
+      {writable && !adding ? <span className="stage-new"><BasedButton label="New project" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /></span> : null}
     </>}
-    {dialog}
+    {form}
   </section>;
 }
 

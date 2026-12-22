@@ -5,7 +5,7 @@
 // Anweisungen und dem Status danach. Kommt eine Aufgabe in den Status, arbeitet er daran (brain agents/taskWorkflow.ts).
 import { agentPerson, squadPerson, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { MAIN_AGENT_ID, type AgentSnapshot, type WorkflowStep } from "@based/brain";
-import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 
@@ -41,7 +41,7 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
     client.agents({ op: "saveWorkflow", databaseID: WORKSPACE_TASKS_DATABASE_ID, steps: list }).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   return (
-    <BasedDialog open onClose={onClose} title="Workflow" subtitle="When a task moves into a status, the agent you pick there works on it and then moves it on." form busy={busy} width={560} testID="tasks-workflow-dialog" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Workflow" subtitle="When a task moves into a status, the agent you pick there works on it and then moves it on." busy={busy} testID="tasks-workflow-dialog" onSubmit={save}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Save" variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
@@ -63,6 +63,6 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
           </fieldset>
         );
       })}
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

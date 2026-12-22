@@ -42,7 +42,8 @@ test("Tippen in einem offenen Dialog löst hinter ihm nichts aus, auch wenn kein
   await dialog.getByRole("heading", { name: "New event" }).evaluate((h: HTMLElement) => h.focus());
   await page.keyboard.type("cge");
   await expect(page).toHaveURL(/#calendar$/);
-  await expect(page.locator("dialog[open], [role=dialog]")).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("dialog[open], [role=dialog]")).toHaveCount(0);
 });
 
 test("„Copy link“ im Seitenmenü sagt, dass kopiert wurde, und gibt die based-Adresse", async ({ page }) => {

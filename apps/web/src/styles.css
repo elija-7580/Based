@@ -293,6 +293,9 @@ input::placeholder { color: var(--muted); }
 .content:has(.trash-head) { padding-top: var(--space-6); }
 .trash-head { min-height: var(--control-md); }
 [data-density="compact"] .content:has(.trash-head) { padding-top: var(--space-4); }
+/* Was hinter einem Formular an der Stelle steht (BasedInlineForm), bleibt stehen und ist solange unsichtbar. */
+.form-behind { display: contents; }
+.form-behind[hidden] { display: none; }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
@@ -1144,6 +1147,7 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
   [data-testid="calendar-screen"] .home-agenda-where { flex-basis: 100%; }
 }
 .calendar-transfer { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.calendar-transfer > button { justify-self: start; }
 .calendar-transfer strong:not(:first-child) { margin-top: var(--space-3); }
 .calendar-source { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
 

@@ -5,7 +5,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { BasedButton, BasedDialog, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedField } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
@@ -51,7 +51,7 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
   return (
     // BSD-352: Hülle, Name und Knöpfe aus @based/ui/astryx; „busy“ nur am Knopf, damit der Dialog beim Speichern
     // nicht seine Art wechselt.
-    <BasedDialog open onClose={onClose} title={isNew ? "New teamspace" : "Edit teamspace"} subtitle="A teamspace groups pages in the sidebar." form testID="teamspace-dialog"
+    <BasedInlineForm onClose={onClose} title={isNew ? "New teamspace" : "Edit teamspace"} subtitle="A teamspace groups pages in the sidebar." testID="teamspace-dialog"
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} />
         <BasedButton label={isNew ? "Create teamspace" : "Save"} variant="primary" disabled={trimmed === ""} busy={busy} onClick={() => void save()} />
@@ -67,7 +67,7 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
         </HStack>
       </VStack>
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }
 

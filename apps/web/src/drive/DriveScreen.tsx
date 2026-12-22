@@ -10,7 +10,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -93,6 +93,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
+  const newFolder = editing?.kind === "folder";
   const [confirm, setConfirm] = useState<{ ids: string[]; all?: boolean }>();
   const [toast, setToast] = useState<Toast>();
   const [busy, setBusy] = useState<string>();
@@ -430,7 +431,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
-        ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty ? (
+        ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty && !newFolder ? (
           // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
           <BasedEmpty testID="drive-empty" icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
             title={listing.empty.title} description={listing.empty.text}
@@ -448,8 +449,18 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
             </div>
             <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows">
+              {newFolder ? (
+                <li className="drive-row" role="row" data-naming="">
+                  <span className="drive-c-name" role="cell"><span className="drive-open">
+                    <span className="tile drive-tile" data-kind="folder"><Icon name={kindIcon("folder")} /></span>
+                    <BasedInlineName label="Folder name" value="" placeholder="Folder name" testID="drive-name" onClose={() => setEditing(undefined)}
+                      onSave={(name) => client.drive({ op: "createFolder", name, ...(folderID ? { parentID: folderID } : {}) })} />
+                  </span></span>
+                </li>
+              ) : null}
               {rows.map((r) => (
-                <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)} dropping={dropTarget === r.item.id}
+                <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)}
+                  naming={editing?.kind === "rename" && editing.item.id === r.item.id ? { save: (name) => client.drive({ op: "rename", id: r.item.id, name }), close: () => setEditing(undefined) } : undefined} dropping={dropTarget === r.item.id}
                   onClick={onRowClick} onMenu={menuFor} onStar={(it) => void star([it.id], !it.starred)} onRestore={(it) => void restore([it.id])} onDragStart={onDragStart}
                   drop={r.item.kind === "folder" && !inTrash ? dropOn(r.item.id, `“${r.item.name}”`) : undefined} />
               ))}
@@ -486,13 +497,6 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       <input ref={picker} type="file" multiple hidden tabIndex={-1} aria-hidden="true" data-testid="drive-file-input"
         onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ""; void addFiles(files, folderID); }} />
 
-      {editing ? (
-        <NameDialog editing={editing} onClose={() => setEditing(undefined)}
-          onSubmit={(name) => (editing.kind === "folder"
-            ? client.drive({ op: "createFolder", name, ...(folderID ? { parentID: folderID } : {}) })
-            : client.drive({ op: "rename", id: editing.item.id, name }))} />
-      ) : null}
-
       <BasedConfirm open={confirm !== undefined} onClose={() => setConfirm(undefined)}
         title={confirm?.all ? "Empty the Trash?" : confirm && confirm.ids.length > 1 ? `Delete ${confirm.ids.length} items forever?` : "Delete forever?"}
         description={confirm?.all ? `${countLabel(trashCount)} and everything in deleted folders will be gone for good. This can't be undone.` : "Folders are deleted with everything in them. This can't be undone."}
@@ -522,23 +526,29 @@ interface RowProps {
   onStar: (it: DriveItem) => void;
   onRestore: (it: DriveItem) => void;
   onDragStart: (e: DragEvent, it: DriveItem) => void;
+  /** Der Name wird gerade in der Zeile geändert. */
+  naming: { save: (name: string) => Promise<unknown>; close: () => void } | undefined;
   drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void } | undefined;
 }
 
-function Row({ row, showLocation, inTrash, selected, dropping, onClick, onMenu, onStar, onRestore, onDragStart, drop }: RowProps) {
+function Row({ row, showLocation, inTrash, selected, dropping, onClick, onMenu, onStar, onRestore, onDragStart, drop, naming }: RowProps) {
   const it = row.item;
   const [base, ext] = it.kind === "file" ? splitExtension(it.name) : [it.name, ""];
   const href = "#" + driveRouteToHash(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id });
   const when = fromSwift(row.modified);
   return (
     <li className="drive-row" role="row" data-drive-row={it.id} data-name={it.name} data-kind={row.kind} data-selected={selected ? "" : undefined} data-drop={dropping ? "" : undefined}
-      aria-selected={selected} draggable={!inTrash} onDragStart={(e) => onDragStart(e, it)} {...(drop ?? {})}
+      aria-selected={selected} draggable={!inTrash && !naming} onDragStart={(e) => onDragStart(e, it)} {...(drop ?? {})}
       onContextMenu={(e) => { e.preventDefault(); onMenu(it, { x: e.clientX, y: e.clientY }); }}>
       <span className="drive-c-name" role="cell">
-        <a className="drive-open" href={href} draggable={false} onClick={(e) => onClick(e, it)} title={it.name}>
+        {naming ? <span className="drive-open">
+          <span className="tile drive-tile" data-kind={row.kind}><Icon name={kindIcon(row.kind)} /></span>
+          {/* Bei einer Datei ist nur der Name markiert, nicht die Endung. */}
+          <BasedInlineName label={`Name of ${it.name}`} value={it.name} select={base.length} onSave={naming.save} onClose={naming.close} testID="drive-name" />
+        </span> : <a className="drive-open" href={href} draggable={false} onClick={(e) => onClick(e, it)} title={it.name}>
           <span className="tile drive-tile" data-kind={row.kind}><Icon name={kindIcon(row.kind)} /></span>
           <span className="drive-name"><span className="drive-base">{base}</span>{ext ? <span className="drive-ext">{ext}</span> : null}</span>
-        </a>
+        </a>}
       </span>
       {showLocation ? <span className="drive-c-location t-desc" role="cell" title={row.location || "My Drive"}>{row.location || "My Drive"}</span> : null}
       <span className="drive-c-kind t-desc" role="cell">{KIND_LABEL[row.kind]}</span>
@@ -551,33 +561,5 @@ function Row({ row, showLocation, inTrash, selected, dropping, onClick, onMenu, 
         <BasedIconButton label={`Actions for ${it.name}`} tooltip="More" icon={<Icon name="more" />} onClick={(el) => onMenu(it, el)} />
       </span>
     </li>
-  );
-}
-
-/** „New folder“ und „Rename“: ein Feld, Enter bestätigt. Beim Umbenennen einer Datei ist nur der Name markiert, nicht die Endung. */
-function NameDialog({ editing, onClose, onSubmit }: { editing: Editing; onClose: () => void; onSubmit: (name: string) => Promise<unknown> }) {
-  const initial = editing.kind === "rename" ? editing.item.name : "";
-  const [name, setName] = useState(initial);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.focus();
-    if (editing.kind === "rename") el.setSelectionRange(0, editing.item.kind === "file" ? splitExtension(initial)[0].length : initial.length);
-  }, [editing, initial]);
-  const submit = async () => {
-    if (busy) return;
-    if (!name.trim()) { setError(editing.kind === "folder" ? "Give the folder a name." : "Give it a name."); return; }
-    setBusy(true);
-    try { await onSubmit(name); onClose(); } catch (e) { setError(message(e)); setBusy(false); }
-  };
-  const folder = editing.kind === "folder";
-  return (
-    <BasedDialog open onClose={onClose} title={folder ? "New folder" : `Rename ${editing.item.kind === "folder" ? "folder" : "file"}`} form busy={busy} testID="drive-name-dialog"
-      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label={folder ? "Create" : "Rename"} variant="primary" busy={busy} onClick={() => void submit()} /></>}>
-      <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder={folder ? "Untitled folder" : ""} onEnter={() => void submit()} inputRef={input} autoFocus {...(error ? { error } : {})} />
-    </BasedDialog>
   );
 }

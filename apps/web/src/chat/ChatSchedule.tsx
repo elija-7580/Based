@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { deviceTimeZone, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { isGuest } from "../shell/guest.js";
@@ -65,13 +65,13 @@ export function ChatSchedule({ client, snap, initial, projectID, close, manage }
       setError(e instanceof Error ? e.message : "Could not save. Try again.");
     } finally { setBusy(false); }
   };
-  if (saved) return <BasedDialog open title="Task scheduled" onClose={close} testID="chat-scheduled"
+  if (saved) return <BasedInlineForm title="Task scheduled" onClose={close} testID="chat-scheduled"
     actions={<><BasedButton label="Manage schedule" variant="ghost" onClick={() => manage(saved.id)} />
       <BasedButton label="Done" variant="primary" onClick={close} /></>}>
     <p role="status">Next run · {saved.label}</p>
     <p className="t-desc">Find results in Agents → Runs. Your chat draft stays here.</p>
-  </BasedDialog>;
-  return <BasedDialog open form title="Schedule task" onClose={close} busy={busy} onSubmit={() => void submit()} testID="chat-schedule"
+  </BasedInlineForm>;
+  return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void submit()} testID="chat-schedule"
     actions={<>
       <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => manage()} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
@@ -97,5 +97,5 @@ export function ChatSchedule({ client, snap, initial, projectID, close, manage }
     </section>
     {billing && <BasedCheck checked={approved === billing} label="Allow possible API charges for each run" onChange={ok => { approve(ok ? billing : ""); setError(""); }} />}
     {error && <p className="chat-error t-desc" role="alert">{error}</p>}
-  </BasedDialog>;
+  </BasedInlineForm>;
 }

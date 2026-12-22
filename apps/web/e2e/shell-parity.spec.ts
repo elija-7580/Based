@@ -122,7 +122,7 @@ test("Teamspace anlegen, Seite hineinverschieben, nach Neuladen noch da; lösche
   await page.getByRole("treeitem", { name: "Private", exact: true }).hover();
   await page.getByRole("button", { name: "Section actions for Private" }).click();
   await page.getByRole("menuitem", { name: "New teamspace…" }).click();
-  const dialog = page.getByRole("dialog", { name: "New teamspace" });
+  const dialog = page.getByRole("form", { name: "New teamspace" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Research");
   await dialog.getByRole("button", { name: "Icon 🧪" }).click();
   await dialog.getByRole("button", { name: "Create teamspace" }).click();

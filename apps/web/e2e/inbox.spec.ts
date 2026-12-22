@@ -139,7 +139,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Einstellungen: eine Art abwählen bleibt gespeichert
     await areaMore(page, /^Notification settings/);
-    const dialog = page.getByTestId("notifications-settings-dialog");
+    const dialog = page.getByTestId("notifications-settings");
     const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
     await expect(routines).toBeChecked();
     await routines.click();
@@ -147,7 +147,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
     await areaMore(page, /^Notification settings/);
-    await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
+    await expect(page.getByTestId("notifications-settings").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
     await page.keyboard.press("Escape");
 
     // Clear all räumt die Liste, Undo bringt sie zurück

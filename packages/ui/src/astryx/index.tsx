@@ -34,6 +34,7 @@ export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
+export { BasedFormDialog, BasedInlineForm, BasedInlineName, type BasedInlineFormProps, type BasedInlineNameProps } from "./inline.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";
 import "./elements.css";

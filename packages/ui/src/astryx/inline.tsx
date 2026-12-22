@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Ausfüllen an der Stelle statt in einem Fenster (docs/design/elements.md, „Fenster nur im Notfall“; Elija 22.12.2026:
+// „allgemein popups reduzieren“, „eher so einzelne Felder“). Zwei Bausteine:
+// - BasedInlineForm: mehrere Angaben, steht im Seitenfluss dort, wo das Ergebnis erscheint. Gleiche Angaben wie BasedDialog.
+// - BasedInlineName: ein Name, direkt in der Zeile oder im Titel. Enter und Verlassen speichern, Escape verwirft.
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useReturnFocus } from "../native/returnFocus.js";
+import { BasedDialog, BasedDialogFooter, BasedField } from "./index.js";
+
+export interface BasedInlineFormProps {
+  onClose: () => void;
+  title: string;
+  subtitle?: string | undefined;
+  children: ReactNode;
+  /** Aktionen unter den Feldern, primäre zuletzt. */
+  actions?: ReactNode;
+  /** Solange etwas läuft, schließt Escape nicht. */
+  busy?: boolean;
+  /** ⌘↵ speichert, auch aus einem mehrzeiligen Feld oder von einem Knopf aus. */
+  onSubmit?: (() => void) | undefined;
+  testID?: string;
+}
+
+const TEXT = "input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]";
+
+export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, testID }: BasedInlineFormProps) {
+  const root = useRef<HTMLElement>(null);
+  const heading = useId();
+  const now = useRef({ onClose, onSubmit, busy });
+  now.current = { onClose, onSubmit, busy };
+  useReturnFocus();
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>(TEXT) ?? el).focus({ preventScroll: true });
+    el.firstElementChild?.scrollIntoView({ block: "nearest" });
+    const submits = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.isComposing;
+    // Knöpfe und Ankreuzfelder verbrauchen Enter selbst, deshalb schon beim Hineinlaufen abfangen
+    const early = (e: KeyboardEvent) => {
+      if (!submits(e) || !now.current.onSubmit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!now.current.busy) now.current.onSubmit();
+    };
+    const late = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const target = e.target as HTMLElement;
+      if (e.key === "Escape") {
+        // Ein offenes Menü gehört zuerst zu
+        if (e.defaultPrevented || target.getAttribute("aria-expanded") === "true") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!now.current.busy) now.current.onClose();
+        return;
+      }
+      // Einzeltasten des Bereichs (1 bis 9, N, J, K) gehören nicht hierher: ein „1“ auf einem Knopf verließe das Formular
+      if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey && !target.matches(TEXT)) e.stopPropagation();
+    };
+    el.addEventListener("keydown", early, true);
+    el.addEventListener("keydown", late);
+    return () => { el.removeEventListener("keydown", early, true); el.removeEventListener("keydown", late); };
+  }, []);
+  return (
+    <section ref={root} role="form" className="based-form" aria-labelledby={heading} aria-busy={busy || undefined} tabIndex={-1} data-testid={testID}>
+      <header className="based-form-head">
+        <h2 id={heading} className="t-section">{title}</h2>
+        {subtitle ? <p className="t-desc">{subtitle}</p> : null}
+      </header>
+      {children}
+      {actions ? <BasedDialogFooter>{actions}</BasedDialogFooter> : null}
+    </section>
+  );
+}
+
+/** Dieselben Angaben als Fenster: nur für ein Formular, das auch ohne eigene Stelle geöffnet wird (⌘K, Menü einer Zeile). */
+export function BasedFormDialog({ subtitle, onSubmit, ...props }: BasedInlineFormProps) {
+  return <BasedDialog open form {...props} {...(subtitle ? { subtitle } : {})} {...(onSubmit ? { onSubmit } : {})} />;
+}
+
+export interface BasedInlineNameProps {
+  /** Name für Screenreader, z. B. „Folder name“. */
+  label: string;
+  value: string;
+  /** Speichert; wirft die Meldung, die am Feld stehen soll. */
+  onSave: (name: string) => unknown;
+  onClose: () => void;
+  placeholder?: string;
+  /** So viele Zeichen sind markiert (bei Dateien ohne Endung), Standard: alle. */
+  select?: number;
+  testID?: string;
+}
+
+export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, testID }: BasedInlineNameProps) {
+  const [name, setName] = useState(value);
+  const [error, setError] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useReturnFocus();
+  useEffect(() => {
+    // Nach dem Menü, das hierher führte: das gibt seinen Fokus erst im nächsten Bild zurück
+    const take = () => { const el = input.current; if (!el || document.activeElement === el) return; el.focus(); el.setSelectionRange(0, select ?? el.value.length); };
+    take();
+    const frame = requestAnimationFrame(take);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const close = () => { done.current = true; onClose(); };
+  const save = async (left: boolean) => {
+    if (done.current) return;
+    const next = name.trim();
+    if (!next || next === value.trim()) return !next && !left ? setError("Enter a name.") : close();
+    done.current = true;
+    try { await onSave(next); onClose(); } catch (e) { done.current = false; setError(e instanceof Error ? e.message : String(e)); }
+  };
+  return (
+    <span className="based-inline-name" data-testid={testID}
+      // Die Zeile darunter öffnet, zieht und wählt aus; im Feld tut sie nichts davon
+      onClick={(e) => { e.stopPropagation(); }} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
+      onBlur={() => { requestAnimationFrame(() => { if (input.current && document.activeElement !== input.current && document.hasFocus()) void save(true); }); }}>
+      <BasedField label={label} labelHidden value={name} inputRef={input} onChange={(v) => { setName(v); setError(undefined); }}
+        {...(placeholder ? { placeholder } : {})} {...(error ? { error } : {})}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void save(false); }
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+        }} />
+    </span>
+  );
+}

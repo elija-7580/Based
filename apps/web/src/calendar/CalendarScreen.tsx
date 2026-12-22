@@ -10,7 +10,7 @@ import { calendarViewPref, calendarExtraZone, calendarRolling, hiddenCalendarIDs
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
-import { BasedCheck, BasedDialog, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { BasedCheck, BasedInlineForm, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
@@ -104,7 +104,14 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const task=useRef<Task | undefined>(undefined);
   const [query,setQuery]=useState("");
   const [search,setSearch]=useState(false);
-  const [dialog,setDialog]=useState<Editor>();
+  const [dialog,showDialog]=useState<Editor>();
+  // Der Kalender bleibt neben dem Formular bedienbar: Angefangenes geht beim Klick auf einen anderen Termin nicht verloren
+  const dirty=useRef(false);
+  const setDialog=(next: Editor | undefined)=>{
+    if(next && dirty.current){ showToast("Save or cancel this event first."); return; }
+    if(!next) dirty.current=false;
+    showDialog(next);
+  };
   const [notice,showToast]=useState<string>();
   const [sel,setSel]=useState<string>();
   // Der eben angelegte Termin: auswählen, sobald er geladen ist. Das Raster rollt dann zu ihm.
@@ -374,9 +381,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
-        {showTasks && hasLocal ? <aside className="cal-tasks" aria-label="Schedule a task">
+        {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
           <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
           {tasks?.map(row=><div key={row.id} draggable className="cal-task" onDragStart={e=>{
@@ -385,6 +392,29 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <BasedNavRow label={row.label} icon={<Icon name="tasks" size={16}/>} onClick={()=>create({scheduleTask:true,defaultTask:row})} />
           </div>)}
           <BasedButton label="Schedule a task" variant="ghost" onClick={()=>create({scheduleTask:true})} />
+        </aside>:null}
+        {/* Termin, Kalenderwahl und Buchungslink stehen neben dem Kalender, der dabei lesbar bleibt (Elija 22.12.2026). */}
+        {dialog || panel ? <aside className="cal-side" aria-label="Calendar details">
+        {panel==="filters"?<BasedInlineForm title="Calendars" onClose={()=>setPanel(undefined)}
+          actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
+          <div className="calendar-transfer">
+            <p className="t-desc">Hidden calendars still count toward availability.</p>
+            {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
+            <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
+            <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
+            <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
+            <BasedButton label={external?"Manage calendars":"Connect a calendar"} onClick={()=>{setPanel(undefined);settings();}}/>
+            {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
+          </div>
+        </BasedInlineForm>:null}
+        {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
+          close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
+        {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
+        {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+          setDialog(undefined);
+          if(created) { if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view); setFresh(created); }
+          if(m){showToast(m);refresh(n=>n+1);}
+        }}/>:null}
         </aside>:null}
       </div>
       {current && !dialog && !panel && <section className="cal-selected" aria-label="Selected event">
@@ -403,25 +433,5 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </section>}
     </div>
     <BasedToast open={notice!==undefined} onClose={()=>showToast(undefined)} testID="calendar-toast">{notice??""}</BasedToast>
-    {panel==="filters"?<BasedDialog open title="Calendars" onClose={()=>setPanel(undefined)}
-      actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
-      <div className="calendar-transfer">
-        <p className="t-desc">Hidden calendars still count toward availability.</p>
-        {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
-        <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
-        <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
-        <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
-        <BasedButton label={external?"Manage calendars":"Connect a calendar"} onClick={()=>{setPanel(undefined);settings();}}/>
-        {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
-      </div>
-    </BasedDialog>:null}
-    {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
-      close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
-    {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
-    {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
-      setDialog(undefined);
-      if(created) { if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view); setFresh(created); }
-      if(m){showToast(m);refresh(n=>n+1);}
-    }}/>:null}
   </div>;
 }

@@ -20,7 +20,7 @@ test("Calendar notes prioritize the page and attendees without starting a record
   await expect(call.getByTestId("call-recording")).toHaveCount(0);
   await expect(call.getByTestId("call-summary")).toHaveCount(0);
   await notes.getByRole("button", { name: "Edit attendees" }).click();
-  const dlg = page.getByRole("dialog");
+  const dlg = page.getByTestId("call-attendees");
   await dlg.getByLabel("Attendee email").fill("dana@northwind.example");
   await dlg.getByRole("button", { name: /^Save/ }).click();
   await expect(notes).toContainText("dana@northwind.example");
