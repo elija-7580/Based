@@ -83,6 +83,9 @@ export type AgentAction =
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
+  /** Projektseite: Aufgaben des Projekts aus dem Tracker (verbundene Option „Project“) und der Vorschlag zum Verbinden. */
+  | { op: "projectTasks"; id: string }
+  | { op: "linkProjectOption"; id: string; databaseID: string; optionID: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -362,6 +365,8 @@ export class AgentHost {
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
+      case "projectTasks": return domain.projectTasks(this.store, a.id);
+      case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();

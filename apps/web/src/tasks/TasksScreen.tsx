@@ -32,6 +32,7 @@ import { tasksRuntime } from "./runtime.js";
 import { IssuesBoard } from "./IssuesBoard.js";
 import { isIssue, openIssues } from "./issues.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
+import { useTasksProjectIntent, type TasksProjectIntent } from "./projectIntent.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
@@ -81,6 +82,19 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
     setTab(next);
     try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
   };
+  // Von der Projektseite: dieses Projekt filtern und, falls gewünscht, gleich den Gantt zeigen (projectIntent.ts).
+  const [wantView, setWantView] = useState<TasksProjectIntent["view"]>();
+  useTasksProjectIntent((intent) => {
+    pick("tasks");
+    setProject(intent.optionID);
+    setWantView(intent.view);
+  });
+  useEffect(() => {
+    if (!wantView || !nav) return;
+    const v = nav.views.find((x) => x.type === wantView);
+    if (v) nav.show(v.id);
+    setWantView(undefined);
+  }, [wantView, nav]);
   const [creating, setCreating] = useState(false);
   useCreateIntent("task", () => {
     if (state.status.state === "readonly") return;
@@ -268,6 +282,8 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];
   const cost = (d.usage?.costUSD ?? 0) > 0 || runs.some((r) => r.data.costEUR > 0) ? runs.reduce((n, r) => n + r.data.costEUR, 0) : undefined;
   const firstPage = d.targets && d.plan?.actions.find((a) => a.type === "create_page") ? d.targets[d.plan.actions.find((a) => a.type === "create_page")!.id] : undefined;
+  const madeTask = d.plan?.actions.find((a) => a.type === "create_task" && d.applied?.includes(a.id));
+  const firstTask = madeTask ? d.targets?.[madeTask.id] : undefined;
   return (
     <li className="task-card" data-state={d.state} data-working={working ? "" : undefined} data-testid="task-card">
       <Card>
@@ -342,6 +358,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
             <HStack gap={2} wrap="wrap" vAlign="center">
               {d.state === "done" && (d.undo?.length ?? 0) > 0 ? <Button variant="secondary" label="Undo" onClick={onUndo} /> : null}
               {d.state === "done" && firstPage ? <Button variant="ghost" label="Open page" onClick={() => onOpen(firstPage)} /> : null}
+              {d.state === "done" && firstTask ? <Button variant="ghost" label="Open task" onClick={() => onOpen(firstTask)} /> : null}
               {d.state === "filed" && d.noteID ? <Button variant="ghost" label="Open Inbox" onClick={() => onOpen(INBOX_PAGE_ID)} /> : null}
               {d.state !== "done" ? <Button variant="secondary" label="Try again" onClick={onRetry} /> : null}
               {cost !== undefined ? <Text type="code" color="secondary">{formatEUR(cost)}</Text> : null}

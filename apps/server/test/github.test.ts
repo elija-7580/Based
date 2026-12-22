@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore, domain, ScriptedEngine, localBackend, RulesPlannerEngine, TaskRunner } from "@based/brain";
+import { AgentStore, domain, githubIssueRowID, ScriptedEngine, localBackend, RulesPlannerEngine, TaskRunner } from "@based/brain";
+import { deleteRows, plainText, rowsOf, WORKSPACE_TASKS_DATABASE_ID, type WorkspaceStore } from "@based/core";
 import { githubFromEnv } from "../src/github.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -108,6 +109,72 @@ describe("GitHub issue intake", () => {
     expect((await deliver(app.url)).body).toEqual({ accepted: false });
     expect(a.tasks()).toHaveLength(1);
     expect(JSON.stringify((await get(app.url + "/agents/v1/background")).body)).not.toContain(token);
+  });
+});
+
+// BSD-678: Issues stehen auch als Zeilen im Aufgaben-Tracker (Board, Gantt, Projekt). GitHub ist nachgestellt:
+// signierte Webhooks und ein `fetch`, das wie api.github.com antwortet.
+describe("GitHub issues as rows in Tasks", () => {
+  const rows = (store: WorkspaceStore) => rowsOf(store, WORKSPACE_TASKS_DATABASE_ID).filter((r) => r.trashedAt === undefined);
+  const statusOf = (store: WorkspaceStore, id: string) => {
+    const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID)!;
+    const p = db.properties.find((x) => x.type === "status")!;
+    const v = (store.blocks.get(id)?.values?.[p.id] as { status?: { _0?: string } } | undefined)?.status?._0;
+    return p.options?.find((o) => o.id === v)?.name;
+  };
+
+  it("mirrors an open issue with project and link, follows title, close and reopen, and keeps local edits", async () => {
+    const { app } = await setup();
+    const store = app.sync.store;
+    const rowID = githubIssueRowID(projectID, repo, 7);
+    expect((await deliver(app.url)).body).toEqual({ accepted: true });
+    expect(rows(store).map((r) => [r.id, plainText(r.text)])).toEqual([[rowID, "#7 Update the gallery"]]);
+    expect(statusOf(store, rowID)).toBe("Not started");
+    // Projekt-Option „Site“, ausdrücklich mit dem Agenten-Projekt verbunden; der Link steht in der Aufgabe
+    const tasks = domain.projectTasks(store, projectID)!;
+    expect(tasks.linked.map((l) => l.name)).toEqual(["Site"]);
+    expect(tasks.tasks.map((t) => t.id)).toEqual([rowID]);
+    expect(store.children("b:" + rowID).map((id) => plainText(store.blocks.get(id)!.text))).toEqual(["https://github.com/studio/site/issues/7"]);
+    expect(JSON.stringify(store.blocks.get(rowID))).not.toContain(issue.body);
+
+    // Titel auf GitHub geändert: die Aufgabe folgt, solange ihr Titel nicht von Hand geändert wurde
+    await deliver(app.url, { title: "Update the gallery page", updated_at: "2026-12-01T10:06:00Z" });
+    expect(plainText(store.blocks.get(rowID)!.text)).toBe("#7 Update the gallery page");
+    store.setText(rowID, "Gallery (my wording)");
+    await deliver(app.url, { title: "Gallery v2", updated_at: "2026-12-01T10:07:00Z" });
+    expect(plainText(store.blocks.get(rowID)!.text)).toBe("Gallery (my wording)");
+
+    // geschlossen auf GitHub → Completed; wieder geöffnet → zurück an den Anfang
+    await deliver(app.url, { title: "Gallery v2", state: "closed", updated_at: "2026-12-01T10:08:00Z" }, repo, secret, "issues", "closed");
+    expect(statusOf(store, rowID)).toBe("Completed");
+    await deliver(app.url, { title: "Gallery v2", state: "open", updated_at: "2026-12-01T10:09:00Z" }, repo, secret, "issues", "reopened");
+    expect(statusOf(store, rowID)).toBe("Not started");
+    expect(rows(store)).toHaveLength(1);
+
+    // gelöschte Aufgabe kommt mit dem nächsten Ereignis nicht wieder
+    deleteRows(store, [rowID]);
+    await deliver(app.url, { title: "Gallery v3", updated_at: "2026-12-01T10:10:00Z" });
+    expect(rows(store)).toHaveLength(0);
+    const status = await get(app.url + "/agents/v1/background", auth);
+    expect(status.body?.github).toMatchObject({ repositories: [{ repo, tasks: true }] });
+  });
+
+  it("pull mirrors open issues only (no pull requests, no closed ones); \"tasks\": false keeps requests only", async () => {
+    const api = async () => Response.json([issue, { ...issue, number: 8, pull_request: {} }, { ...issue, number: 9, state: "closed" }, { ...issue, number: 10, title: "Fix the footer" }]);
+    const { app, a } = await setup({ token, fetch: api });
+    expect((await post(app.url + "/github/v1/sync", { repo })).body).toEqual({ imported: 2, truncated: false });
+    expect(rows(app.sync.store).map((r) => plainText(r.text)).sort()).toEqual(["#10 Fix the footer", "#7 Update the gallery"]);
+    expect(a.tasks()).toHaveLength(2);
+
+    const config = githubFromEnv({ BASED_GITHUB_PROJECTS: JSON.stringify({ [repo]: { projectID, tasks: false } }), BASED_GITHUB_TOKEN: token });
+    expect(config).toMatchObject({ noTasks: [repo] });
+    const off = await startApp({ github: { ...config!, fetch: api }, scheduleEvery: false });
+    close.push(() => off.close());
+    const agents = new AgentStore(off.sync.store);
+    agents.createProject("Site", { id: projectID });
+    expect((await post(off.url + "/github/v1/sync", { repo })).body).toEqual({ imported: 2, truncated: false });
+    expect(agents.tasks()).toHaveLength(2);
+    expect(off.sync.store.databases.has(WORKSPACE_TASKS_DATABASE_ID) ? rows(off.sync.store) : []).toHaveLength(0);
   });
 });
 
