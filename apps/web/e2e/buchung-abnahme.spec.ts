@@ -354,14 +354,14 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   await scripted(page);
   await page.getByTestId("team-tab-routines").click();
   await page.getByRole("button", { name: "New routine" }).click();
-  const routine = page.getByRole("dialog");
+  const routine = page.getByRole("form", { name: "New routine" });
   await routine.getByRole("textbox", { name: /^Name/ }).fill("Prepare before meetings");
   await routine.getByTestId("routine-starts").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Before a calendar event", exact: true }).click();
   await expect(routine.getByLabel("Minutes before")).toHaveValue("15");
   await routine.getByLabel("What to do").fill("Find my notes for this meeting and list them on one page.");
   await routine.getByRole("button", { name: "Create routine" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(routine).toHaveCount(0);
   const row = page.getByTestId("team-routines").getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Prepare before meetings" });
   await expect(row).toContainText("15 minutes before a calendar event");
 

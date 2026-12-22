@@ -60,7 +60,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Agent anlegen: leerer Name wird abgelehnt, dann mit Rolle und Anweisungen
     await page.getByRole("button", { name: "New agent" }).click();
-    const agentDialog = page.getByRole("dialog");
+    const agentDialog = page.getByRole("form");
     await agentDialog.getByRole("button", { name: "Create agent" }).click();
     await expect(agentDialog).toContainText("Give the agent a name.");
     await agentDialog.getByLabel("Name").fill("Researcher");
@@ -68,23 +68,23 @@ for (const theme of ["light", "dark"] as const) {
     await agentDialog.getByLabel("Instructions").fill("Cite every source.");
     if (theme === "light") await shots(page, "agent-dialog", theme, browserName);
     await agentDialog.getByRole("button", { name: "Create agent" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     const agents = page.getByTestId("team-agents");
     await expect(agents.getByRole("listitem", { name: "Researcher" })).toContainText("finds and checks sources");
 
     // zweiter Agent mit sehr langem Namen und langer Rolle: kürzt, läuft nicht heraus
     await page.getByRole("button", { name: "New agent" }).click();
-    await page.getByRole("dialog").getByLabel("Name").fill("Writer with a very long name that keeps going and going on");
-    await page.getByRole("dialog").getByLabel("Role").fill("writes the page in my own tone, short sentences, no filler words, and always ends with next steps for me");
-    await page.getByRole("dialog").getByRole("button", { name: "Create agent" }).click();
+    await page.getByRole("form").getByLabel("Name").fill("Writer with a very long name that keeps going and going on");
+    await page.getByRole("form").getByLabel("Role").fill("writes the page in my own tone, short sentences, no filler words, and always ends with next steps for me");
+    await page.getByRole("form").getByRole("button", { name: "Create agent" }).click();
     await expect(agents.getByRole("listitem")).toHaveCount(3);
     await fits(page);
 
     // Ändern: Name kürzen
     await agents.getByRole("button", { name: /^Writer/ }).click();
     await page.getByRole("button", { name: /^Edit Writer/ }).click();
-    await page.getByRole("dialog").getByLabel("Name").fill("Writer");
-    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await page.getByRole("form").getByLabel("Name").fill("Writer");
+    await page.getByRole("form").getByRole("button", { name: "Save" }).click();
     await expect(agents.getByRole("listitem", { name: "Writer", exact: true })).toBeVisible();
     await expect(page.getByTestId("team-tab-agents")).toHaveText("Agents3");
     await shots(page, "agents", theme, browserName);
@@ -114,7 +114,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(assign).toContainText("Say what should be done.");
     await assign.getByRole("textbox", { name: /^Task/ }).fill("Write a launch post for Based");
     await assign.getByRole("button", { name: "Assign task" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     const work = page.getByTestId("team-work");
     const lead = work.getByRole("listitem", { name: "Write a launch post for Based" });
     await expect(lead).toHaveAttribute("data-status", "done", { timeout: 15_000 });
@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("team-tab-agents").click();
     await agents.getByRole("button", { name: /^Writer/ }).click();
     await page.getByRole("button", { name: "Edit Writer" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Remove agent" }).click();
+    await page.getByRole("form").getByRole("button", { name: "Remove agent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove agent" }).click();
     await expect(agents.getByRole("listitem")).toHaveCount(2);
     await expect(page.getByTestId("team-work").getByRole("option", { name: "Draft the launch post from the notes." })).toContainText("Removed agent");
@@ -176,12 +176,12 @@ for (const theme of ["light", "dark"] as const) {
 
     // Vorlage: der Dialog ist ausgefüllt, ein Klick legt an
     await presets.getByRole("button", { name: "Add Morning briefing" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("form");
     await expect(dialog.getByLabel("Name")).toHaveValue("Morning briefing");
     await expect(dialog.getByLabel("When")).toHaveValue("daily 07:00");
     await expect(dialog.getByLabel("What to do")).toHaveValue(/calendar_events/);
     await dialog.getByRole("button", { name: "Create routine" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     const row = routines.getByRole("listitem", { name: "Morning briefing" }).first();
     await expect(row).toContainText(/daily 07:00 · next (\w{3} )?07:00/);
     await expect(presets.getByRole("listitem")).toHaveCount(7);
@@ -195,7 +195,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toContainText("Use for example");
     await dialog.getByLabel("When").fill("weekdays 18:00");
     await dialog.getByRole("button", { name: "Create routine" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     await expect(routines.getByRole("list", { name: "Your routines" }).getByRole("listitem")).toHaveCount(2);
     await fits(page);
     await shots(page, "routines", theme, browserName);
@@ -323,7 +323,7 @@ test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
   await page.getByRole("button", { name: "New agent" }).click();
-  const dialog = page.getByTestId("team-agent-dialog");
+  const dialog = page.getByTestId("team-agent-form");
   await expect(dialog.getByTestId("team-agent-skills")).toBeVisible();
   await expect(dialog.getByTestId("team-agent-connections")).toBeVisible();
   await expect(dialog.getByTestId("team-agent-skills")).toContainText(/No skills yet|Skills/);

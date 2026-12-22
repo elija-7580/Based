@@ -6,7 +6,7 @@
 // Jetzt auch für Based-Termine. Für ganztägige Termine gibt es ein eigenes Feld.
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineForm, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { openExternal } from "../desktop.js";
 import { changeEventUndoable } from "../shell/pageUndo.js";
@@ -32,6 +32,8 @@ interface Props {
   defaultTask?: Choice;
   defaultTitle?: string;
   onMeetingNotes?: (() => Promise<void>) | undefined;
+  /** Meldet dem Kalender, dass etwas Ungespeichertes dasteht. */
+  dirty?: { current: boolean };
 }
 type Scope = "occurrence" | "series";
 
@@ -70,7 +72,7 @@ function EventDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; 
   const time = readTime(event);
   const different = time.day !== time.endDay;
   const repeat = event.recurrence;
-  return <BasedDialog open title="Event details" subtitle={event.calendar} onClose={close} testID="event-dialog"
+  return <BasedInlineForm title="Event details" subtitle={event.calendar} onClose={close} testID="event-dialog"
     actions={<BasedButton label="Done" variant="primary" onClick={close} />}>
     <div className="event-info">
       <h3 className="t-heading">{event.title}</h3>
@@ -87,7 +89,7 @@ function EventDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; 
       <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
         ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
     </div>
-  </BasedDialog>;
+  </BasedInlineForm>;
 }
 
 function initialFields(props: Props, scope: Scope): CalendarEventFields {
@@ -132,6 +134,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const sending = useRef(false);
   const [confirm, setConfirm] = useState<"delete" | "switch" | "discard" | "stop">();
   const [changed, markChanged] = useState(false);
+  const dirty = props.dirty;
+  useEffect(() => { if (!dirty) return; dirty.current = changed; return () => { dirty.current = false; }; }, [dirty, changed]);
 
   const local = calendar === LOCAL_CALENDAR.id;
   const series = local && !!event?.seriesID;
@@ -232,8 +236,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     : { title: "Discard changes?", action: "Discard", body: "Your unsaved edits will be lost.",
       accept: () => confirm === "switch" ? switchScope(nextScope) : onClose() };
 
-  return <BasedDialog open form busy={busy} onClose={close} onSubmit={confirm ? undefined : () => save()}
-    title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} width={600} testID="event-dialog"
+  return <BasedInlineForm busy={busy} onClose={close} onSubmit={confirm ? undefined : () => save()}
+    title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} testID="event-dialog"
     actions={<>
       {event?.ref ? <BasedButton label="Delete" ariaLabel={removeLabel} variant="danger" onClick={() => setConfirm("delete")} disabled={busy || !target} /> : null}
       <BasedButton label="Cancel" variant="ghost" onClick={close} disabled={busy} />
@@ -281,5 +285,5 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       {confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
         onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null}
     </div>
-  </BasedDialog>;
+  </BasedInlineForm>;
 }

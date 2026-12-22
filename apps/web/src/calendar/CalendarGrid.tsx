@@ -7,6 +7,8 @@ import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
+/** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
+const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
 const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
 const longDate = new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 const weekday = new Intl.DateTimeFormat("en-GB",{weekday:"short"});
@@ -18,6 +20,7 @@ const keyForDay = (day:number) => longDate.format(day);
 const timeRange = (e:CalendarEvent) => e.allDay ? "All day" : clock(e.startMs)+" – "+clock(e.endMs);
 
 interface GridProps {
+  narrow?: boolean;
   loading:boolean; day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
   conflicts:Set<string>; writable:boolean; zone:string; selected:string | undefined;
   open:(item:CalendarEvent)=>void; edit:(value:Editor)=>void;
@@ -186,7 +189,7 @@ export function CalendarGrid(p:GridProps) {
         }} />:null}
     </div>;
   }
-  const dayButton=(d:number, short=false)=><BasedButton label={short?String(new Date(d).getDate()):shortDate.format(d)} ariaLabel={keyForDay(d)}
+  const dayButton=(d:number, short=false)=><BasedButton label={short?String(new Date(d).getDate()):(p.narrow?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
     variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
   if(view==="month") return <div className="cal-month" role="grid" aria-label="Month">
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
