@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Routen zu shared-accounts.ts, nur für den Besitzer. Ablegen und Ersetzen dürfen das Haupt-Token und angemeldete
+// Geräte; nur gekoppelte Geräte nutzen, was da ist. Keine Antwort enthält ein Geheimnis.
+//   GET    /connections/v1                 was am Server liegt
+//   PUT    /connections/v1/mcp/:id         Anmeldung einer Verbindung ablegen
+//   DELETE /connections/v1/mcp/:id
+//   POST   /connections/v1/mcp/:id/relay   eine MCP-Nachricht durchreichen
+//   PUT    /connections/v1/models/:kind    API-Schlüssel ablegen
+//   PUT    /connections/v1/calendars/:id   Kalender-Link ablegen
+import { listConnections } from "@based/brain";
+import type { WorkspaceStore } from "@based/core";
+import { z } from "zod";
+import { error, json, type Caller, type Router, type RouteResult } from "./router.js";
+import { SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
+
+const RELAY_BYTES = 8 << 20;
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+/** Anbieter, deren Schlüssel der Server verwenden kann (agent-engine.ts). */
+export const SHARED_MODEL_KINDS = ["anthropic", "openai", "openrouter", "compatible"] as const;
+
+const short = z.string().trim().min(1).max(500);
+const secret = z.string().trim().min(1).max(20_000);
+const url = z.string().trim().min(1).max(4000);
+const connectionBody = z.discriminatedUnion("auth", [
+  z.object({ auth: z.literal("token"), url, token: secret, headerName: z.string().trim().regex(/^[A-Za-z0-9-]{1,100}$/).optional() }),
+  z.object({
+    auth: z.literal("oauth"), url, scopes: z.array(short).max(50).optional(),
+    client: z.object({ client_id: short, client_secret: short.optional() }).optional(),
+    oauth: z.object({ tokens: z.looseObject({ access_token: secret, token_type: short }), client: z.looseObject({ client_id: short }).optional(), redirect: url.optional() }),
+  }),
+  z.object({ auth: z.literal("google"), url, accountID: short, service: short, key: secret }),
+]);
+const modelBody = z.object({ key: secret.optional(), baseURL: url.optional(), models: z.array(short).max(200) });
+const calendarBody = z.object({ name: short, url: url.optional(), paused: z.boolean().optional() });
+const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
+
+export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean) {
+  const guarded = (f: () => RouteResult | Promise<RouteResult>) => async (): Promise<RouteResult> => {
+    try { return await f(); }
+    catch (e) {
+      if (e instanceof SharedAccountError) return { status: e.status, json: { error: e.message, ...(e.signIn ? { signIn: true } : {}) } };
+      throw e;
+    }
+  };
+  const parse = <T>(schema: z.ZodType<T>, body: Buffer): T => {
+    let raw: unknown;
+    try { raw = JSON.parse(body.toString("utf8")); } catch { throw new SharedAccountError("Expected JSON.", 400); }
+    const r = schema.safeParse(raw);
+    // Nur das Feld nennen, nie den Wert.
+    if (!r.success) throw new SharedAccountError(`Check ${r.error.issues[0]?.path.join(".") || "the request"}.`, 400);
+    return r.data;
+  };
+  const denied = () => error("Sign in to your Based account on this device to share connections.", 403);
+  const removed = (ok: boolean) => (ok ? json({ ok: true }) : error("Nothing to remove.", 404));
+
+  router.add("GET", "/connections/v1", ({ caller }) => {
+    shared.prune(new Set(listConnections(store).map((c) => c.id)));
+    return json({ manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
+  });
+
+  router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
+    if (!manage(caller)) return denied();
+    if (!ID.test(params.id!)) return error("Check the connection.", 400);
+    const { url: address, ...grant } = parse(connectionBody, body);
+    return json(shared.putConnection(params.id!, address, grant as Parameters<SharedAccounts["putConnection"]>[2]));
+  })());
+  router.add("DELETE", "/connections/v1/mcp/:id", ({ params }) => removed(shared.removeConnection(params.id!)));
+
+  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res }) => guarded(async () => {
+    const row = shared.connections().find((c) => c.id === params.id);
+    if (!row) return error("This connection is not on the server.", 404);
+    const { message, session, version } = parse(relayBody, body);
+    let reply: Response;
+    try {
+      reply = await shared.fetchFor(row.id)(row.url, {
+        method: "POST", body: JSON.stringify(message), signal,
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}), ...(version ? { "mcp-protocol-version": version } : {}) },
+      });
+    } catch (e) {
+      if (e instanceof SharedAccountError || signal.aborted) throw e;
+      return error("The server of this connection could not be reached. Try again.", 502);
+    }
+    // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
+    // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
+    const head = { status: reply.status, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
+    res.write(JSON.stringify(head) + "\n");
+    let size = 0;
+    try {
+      if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.byteLength;
+        if (size > RELAY_BYTES) { res.destroy(); return undefined; }
+        if (!res.write(chunk)) await new Promise<void>((next) => { res.once("drain", next); res.once("close", next); });
+        if (signal.aborted) return undefined;
+      }
+      res.end();
+    } catch { res.destroy(); }
+    return undefined;
+  })(), { bodyLimit: RELAY_BYTES });
+
+  router.add("PUT", "/connections/v1/models/:kind", ({ caller, params, body }) => guarded(() => {
+    if (!manage(caller)) return denied();
+    if (!(SHARED_MODEL_KINDS as readonly string[]).includes(params.kind!)) return error("This provider can't be used on the server.", 400);
+    const input = parse(modelBody, body);
+    if (input.baseURL && !/^https?:\/\//i.test(input.baseURL)) return error("Check the address.", 400);
+    if (params.kind === "compatible" && !input.baseURL) return error("Enter the address of the server.", 400);
+    return json(shared.putModel(params.kind!, input));
+  })());
+  router.add("DELETE", "/connections/v1/models/:kind", ({ params }) => removed(shared.removeModel(params.kind!)));
+
+  router.add("PUT", "/connections/v1/calendars/:id", ({ caller, params, body }) => guarded(() => {
+    if (!manage(caller)) return denied();
+    if (!ID.test(params.id!)) return error("Check the calendar.", 400);
+    return json(shared.putCalendar(params.id!, parse(calendarBody, body)));
+  })());
+  router.add("DELETE", "/connections/v1/calendars/:id", ({ params }) => removed(shared.removeCalendar(params.id!)));
+}

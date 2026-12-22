@@ -1,6 +1,6 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
-// MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
+// MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
@@ -11,6 +11,8 @@ import { backgroundFolderTools } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
 import { LocalRunTools } from "./local-run-tools.js";
 import { planMemory } from "./plan-memory.js";
+import type { SharedAccounts } from "./shared-accounts.js";
+import { runScope, type SharedConnectionTools } from "./shared-tools.js";
 import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
@@ -85,6 +87,9 @@ export interface ServerProviderStatus {
   /** Führt Läufe aus, die keinen Anbieter nennen. */
   isDefault: boolean;
   model?: string;
+  /** Der Schlüssel kam aus der App (shared-accounts.ts); `models` stehen damit auf allen Geräten im Chat. */
+  shared?: true;
+  models?: string[];
 }
 
 export interface ServerAgentConfig {
@@ -104,6 +109,10 @@ export interface ServerAgentConfig {
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
+  /** Aus der App abgelegte API-Schlüssel; einer aus der Umgebung des Servers geht vor. */
+  shared?: SharedAccounts | undefined;
+  /** Verbindungen, deren Anmeldung am Server liegt. */
+  connections?: SharedConnectionTools | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -141,8 +150,19 @@ export class ServerAgents {
     return this.c.coding && this.c.codingHost ? { coding: this.c.coding, host: this.c.codingHost } : undefined;
   }
 
-  /** Kennungen der API-Anbieter, für die ein Zugang eingetragen ist. */
+  private key(kind: string): string { return keyOf(this.c.env, kind) || (this.fromApp(kind)?.key ?? ""); }
+  /** Aus der App abgelegter Schlüssel, solange die Umgebung keinen eigenen Zugang für diesen Anbieter nennt. */
+  private fromApp(kind: string) {
+    const env = this.c.env;
+    if (keyOf(env, kind) || (kind === "compatible" && (env.BASED_COMPATIBLE_URL ?? "").trim())) return undefined;
+    return this.c.shared?.modelKey(kind);
+  }
+
+  /** Kennungen der API-Anbieter, für die ein Zugang eingetragen ist: am Server oder aus der App. */
   keyed(): string[] {
+    return [...new Set([...this.envKeyed(), ...(this.c.shared?.models() ?? []).map((m) => m.kind)])];
+  }
+  private envKeyed(): string[] {
     const env = this.c.env;
     return [
       ...(keyOf(env, "anthropic") ? ["anthropic"] : []),
@@ -165,8 +185,11 @@ export class ServerAgents {
     const bare = (env.BASED_AGENT_MODEL ?? "").trim();
     if (provider) return { kind: provider, model: bare || (provider === "anthropic" ? DEFAULT_AGENT_MODEL : provider === "claude" || provider === "chatgpt" ? "auto" : "") };
     if (keyOf(env, "anthropic")) return { kind: "anthropic", model: bare || DEFAULT_AGENT_MODEL };
-    const first = this.keyed().find((k) => k !== "anthropic");
-    return first && bare ? { kind: first, model: bare } : undefined;
+    const first = this.envKeyed().find((k) => k !== "anthropic");
+    if (first && bare) return { kind: first, model: bare };
+    // Ein Schlüssel aus der App ist Standard nur ohne jeden Zugang am Server; mit CLIs entscheidet `defaultChoice`.
+    const app = this.c.shared?.models().find((m) => m.models.length);
+    return app ? { kind: app.kind, model: app.models[0]! } : undefined;
   }
 
   /** Explicit server choice, otherwise use a subscription when CLI sessions are enabled. */
@@ -183,6 +206,11 @@ export class ServerAgents {
   }
 
   async chatProvider(ref: string) {
+    const asked = splitRef(ref);
+    if (asked && this.fromApp(asked.kind)?.models.includes(asked.model)) {
+      const provider = this.provider(asked.kind);
+      return provider && { provider, model: asked.model };
+    }
     const model = resolveServerModel(await this.status());
     if (!model.ready || model.source !== "server" || model.ref !== ref) return undefined;
     const choice = splitRef(ref)!;
@@ -213,6 +241,13 @@ export class ServerAgents {
   private provider(kind: string): AIProvider | undefined {
     const env = this.c.env, f = this.c.fetch ? { fetch: this.c.fetch } : {};
     if (!this.keyed().includes(kind)) return undefined;
+    const app = this.fromApp(kind);
+    if (app) {
+      const at = app.baseURL ? { baseURL: app.baseURL } : {};
+      if (kind === "anthropic") return new AnthropicProvider({ apiKey: app.key, ...at, ...f });
+      const known = KEY_PROVIDERS.find((x) => x.id === kind);
+      return new OpenAIProvider({ id: kind, displayName: known?.name ?? "OpenAI-compatible server", apiKey: app.key, ...(known?.baseURL ? { baseURL: known.baseURL } : {}), ...at, ...f });
+    }
     if (kind === "anthropic") return new AnthropicProvider({ apiKey: keyOf(env, "anthropic"), ...(env.BASED_ANTHROPIC_BASE_URL ? { baseURL: env.BASED_ANTHROPIC_BASE_URL } : {}), ...f });
     if (kind === "ollama") return OpenAIProvider.ollama({ baseURL: (env.BASED_OLLAMA_URL ?? "").trim(), ...f });
     if (kind === "compatible") return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: keyOf(env, "compatible") || "none", baseURL: (env.BASED_COMPATIBLE_URL ?? "").trim(), ...f });
@@ -241,16 +276,19 @@ export class ServerAgents {
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
       const plan = this.plan;
+      // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
+      // und läuft ohne sie.
+      const via = req.runID ? { connections: { run: req.runID } } : {};
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
-        return planMemory(Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), policy: req.policy }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        if (choice.kind === "claude") return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), ...via, policy: req.policy }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = localPlanBackend(plan.coding, plan.host);
-        return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const provider = this.provider(choice.kind);
       if (!provider) return undefined;
@@ -284,8 +322,9 @@ export class ServerAgents {
       };
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
       const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
+      const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
       const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
-        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
+        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
       return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(host, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
@@ -316,6 +355,11 @@ export class ServerAgents {
     const keyed = new Set(this.keyed());
     const key = (id: string, name: string, variable: string) => {
       const ready = keyed.has(id);
+      const app = this.fromApp(id);
+      if (app) {
+        out.push({ id, name, kind: "key", ready: app.models.length > 0, summary: app.models.length ? "Key added in Based." : "Key added in Based, but no model is chosen.", fix: undefined, isDefault: false, shared: true, models: app.models });
+        return;
+      }
       const needsModel = ready && id !== "anthropic" && (!def || (def.kind === id && !def.model));
       out.push({ id, name, kind: "key", ready: ready && !needsModel, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
     };

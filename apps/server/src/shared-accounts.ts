@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Einmal anmelden, überall nutzen (Elijá, 12.12. und 22.12.2026: „Ein Konto soll möglichst überall in Based gelten“).
+// Bisher lag jede Anmeldung einer Verbindung nur auf dem Gerät, an dem sie gemacht wurde: das Handy fragte neu, und
+// Agenten am Server hatten gar keine. Hier liegen sie einmal am Server, versiegelt mit AES-256-GCM in
+// `<db>.connections.json` (Schlüssel `<db>.connections.key`, wie bei Mail und Kalender):
+//  - Verbindungen mit MCP-Servern (Token oder Anmeldung im Browser). Der Server erneuert die Anmeldung und reicht
+//    Anfragen der Geräte durch; ein Token verlässt ihn nie wieder. Die Verbindung selbst (Name, Freigabe für Agenten)
+//    bleibt der Record im Arbeitsbereich.
+//  - API-Schlüssel von KI-Anbietern, wenn der Mensch das am Formular so gewählt hat.
+//  - Links abonnierter Kalender (die Adresse ist dort das Geheimnis).
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import type { Connection } from "@based/brain";
+import { BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
+import { MailVault } from "./mail/store.js";
+
+/** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
+const ORPHAN_MS = 7 * 86_400_000;
+const CALL_TIMEOUT_MS = 120_000;
+
+/** Was zu einer Verbindung geheim ist. `google`: die Anmeldung liegt schon beim Gmail-Konto, hier steht nur der Verweis. */
+export type ConnectionGrant =
+  | { auth: "token"; token: string; headerName?: string | undefined }
+  | { auth: "oauth"; oauth: OAuthRecord; client?: StaticClient | undefined; scopes?: string[] | undefined }
+  | { auth: "google"; accountID: string; service: string; key: string };
+
+interface ConnectionRow { id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number }
+interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
+interface CalendarRow { id: string; name: string; host: string; paused?: true; sealed: string; savedAt: number }
+interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[] }
+
+export interface SharedConnectionInfo { id: string; url: string; auth: ConnectionGrant["auth"]; signIn: boolean }
+export interface SharedModelInfo { kind: string; baseURL?: string; models: string[] }
+export interface SharedCalendarInfo { id: string; name: string; host: string; paused?: true }
+
+/** Anfrage an ein Google-Workspace-Werkzeug über das Gmail-Konto (MailService.workspaceTool). */
+export type GoogleRelay = (input: { accountID: string; service: string; key: string; message: unknown; session?: string | undefined; version?: string | undefined }, signal: AbortSignal) =>
+  Promise<{ status: number; type?: string | undefined; session?: string | undefined; body: string }>;
+
+export interface SharedAccountsOptions {
+  /** Ohne Datei: nur im Speicher (Tests, `:memory:`). */
+  file?: string | undefined;
+  keyFile?: string | undefined;
+  fetch?: typeof fetch | undefined;
+  /** Nur Tests: http:// auf diesem Rechner erlauben. */
+  allowHttp?: boolean | undefined;
+  now?: (() => number) | undefined;
+}
+
+export function sharedAccountFiles(db: string | undefined): { file?: string; keyFile?: string } {
+  if (db === undefined || db === ":memory:") return {};
+  return { file: db.replace(/(\.sqlite)?$/, ".connections.json"), keyFile: db.replace(/(\.sqlite)?$/, ".connections.key") };
+}
+
+export class SharedAccountError extends Error {
+  constructor(message: string, readonly status: number, readonly signIn = false) { super(message); }
+}
+
+const empty = (): FileData => ({ v: 1, connections: [], models: [], calendars: [] });
+
+export class SharedAccounts {
+  private data = empty();
+  private readonly vault: MailVault;
+  private readonly request: typeof fetch;
+  private readonly now: () => number;
+  private readonly renewing = new Map<string, Promise<void>>();
+  private readonly listeners = new Set<() => void>();
+  /** Gesetzt von app.ts, sobald es den Mail-Dienst gibt. */
+  google: GoogleRelay | undefined;
+
+  constructor(private readonly o: SharedAccountsOptions = {}) {
+    this.vault = new MailVault(o.keyFile);
+    this.request = o.fetch ?? fetch;
+    this.now = o.now ?? Date.now;
+    if (!o.file || !existsSync(o.file)) return;
+    try {
+      const raw = JSON.parse(readFileSync(o.file, "utf8")) as Partial<FileData>;
+      // Unbekannte Felder einer neueren Version bleiben stehen (nur additiv, docs/data-format.md).
+      this.data = { ...raw, v: 1, connections: raw.connections ?? [], models: raw.models ?? [], calendars: raw.calendars ?? [] };
+    } catch {
+      // Unlesbar: beiseitelegen statt beim nächsten Speichern überschreiben.
+      renameSync(o.file, `${o.file}.unreadable-${this.now()}`);
+    }
+  }
+
+  onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+
+  private save() {
+    if (this.o.file) {
+      const tmp = `${this.o.file}.tmp`;
+      writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
+      renameSync(tmp, this.o.file);
+    }
+    for (const fn of this.listeners) fn();
+  }
+  private seal(aad: string, value: unknown) { return Buffer.from(this.vault.seal(aad, JSON.stringify(value))).toString("base64"); }
+  private open<T>(aad: string, sealed: string): T | undefined {
+    const raw = this.vault.open(aad, Buffer.from(sealed, "base64"));
+    if (raw === undefined) return undefined;
+    try { return JSON.parse(raw) as T; } catch { return undefined; }
+  }
+
+  // MARK: Verbindungen (MCP)
+
+  /** Die Adresse, die dieser Server für alle Geräte ansprechen darf: https, ohne Zugangsdaten. */
+  addressProblem(url: string): string | undefined {
+    if (!URL.canParse(url)) return "That is not a server address.";
+    const u = new URL(url);
+    if (u.username || u.password) return "Put the token in the token field, not in the address.";
+    if (u.protocol === "https:" || (this.o.allowHttp && u.protocol === "http:")) return undefined;
+    return "Only https:// servers can be used on every device.";
+  }
+
+  connections(): SharedConnectionInfo[] {
+    return this.data.connections.map((r) => ({ id: r.id, url: r.url, auth: r.auth, signIn: r.signIn === true }));
+  }
+  has(c: Connection): boolean { return this.data.connections.some((r) => r.id === c.id && r.url === c.data.url); }
+
+  putConnection(id: string, url: string, grant: ConnectionGrant): SharedConnectionInfo {
+    const problem = this.addressProblem(url);
+    if (problem) throw new SharedAccountError(problem, 400);
+    if (grant.auth === "oauth" && !grant.oauth.tokens?.access_token) throw new SharedAccountError("Sign in first.", 400);
+    const row: ConnectionRow = { id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now() };
+    this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
+    this.save();
+    return { id, url, auth: row.auth, signIn: false };
+  }
+
+  removeConnection(id: string): boolean {
+    const before = this.data.connections.length;
+    this.data.connections = this.data.connections.filter((r) => r.id !== id);
+    if (this.data.connections.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  /** Anmeldungen vergessen, deren Verbindung es im Arbeitsbereich seit einer Woche nicht mehr gibt. */
+  prune(known: ReadonlySet<string>): void {
+    const now = this.now();
+    let changed = false;
+    const keep: ConnectionRow[] = [];
+    for (const r of this.data.connections) {
+      if (known.has(r.id)) {
+        if (r.missingSince !== undefined) { delete r.missingSince; changed = true; }
+      } else if (r.missingSince === undefined) { r.missingSince = now; changed = true; }
+      else if (now - r.missingSince > ORPHAN_MS) { changed = true; continue; }
+      keep.push(r);
+    }
+    if (!changed) return;
+    this.data.connections = keep;
+    this.save();
+  }
+
+  private grant(row: ConnectionRow): ConnectionGrant | undefined { return this.open<ConnectionGrant>(`mcp:${row.id}:${row.url}`, row.sealed); }
+  private current(row: ConnectionRow) { return this.data.connections.includes(row); }
+  private write(row: ConnectionRow, grant: ConnectionGrant) {
+    // Inzwischen neu angemeldet oder entfernt: der alte Stand darf den neuen nicht überschreiben.
+    if (!this.current(row)) return;
+    row.sealed = this.seal(`mcp:${row.id}:${row.url}`, grant);
+    this.save();
+  }
+  private flag(row: ConnectionRow, signIn: boolean) {
+    if (!this.current(row) || (row.signIn === true) === signIn) return;
+    if (signIn) row.signIn = true; else delete row.signIn;
+    this.save();
+  }
+
+  /** Token erneuern. Anbieter tauschen das Refresh-Token oft aus, deshalb läuft je Verbindung nur eine Erneuerung. */
+  private async renew(row: ConnectionRow, stale: string): Promise<string> {
+    const read = () => { const g = this.grant(row); return g?.auth === "oauth" ? g : undefined; };
+    const latest = read()?.oauth.tokens?.access_token;
+    if (latest && latest !== stale) return latest;
+    let running = this.renewing.get(row.id);
+    if (!running) {
+      running = (async () => {
+        const g = read();
+        if (!g?.oauth.tokens?.refresh_token) throw new SignInRequired("This connection");
+        const provider = new BasedOAuthProvider({
+          key: oauthRefFor(row.id), name: "This connection", redirectUrl: "", scopes: g.scopes, client: g.client,
+          vault: {
+            getSecret: async () => { const now = read(); return now ? JSON.stringify(now.oauth) : undefined; },
+            setSecret: async (_key, value) => { const now = read(); if (now && value) this.write(row, { ...now, oauth: JSON.parse(value) as OAuthRecord }); },
+          },
+        });
+        await renewSignIn(row.url, provider, g.scopes, (input, init) => {
+          const problem = this.addressProblem(String(input));
+          if (problem) throw new Error(problem);
+          return this.request(input, { ...init, signal: AbortSignal.timeout(25_000) });
+        });
+      })().finally(() => { this.renewing.delete(row.id); });
+      this.renewing.set(row.id, running);
+    }
+    await running;
+    const next = read()?.oauth.tokens?.access_token;
+    if (!next || next === stale) throw new SignInRequired("This connection");
+    return next;
+  }
+
+  /**
+   * `fetch` für genau einen MCP-Server, mit seiner Anmeldung. Nur POST an die gespeicherte Adresse: der Record im
+   * Arbeitsbereich kann sich ändern, das Token geht trotzdem nie woanders hin.
+   */
+  fetchFor(id: string): typeof fetch {
+    return async (input, init) => {
+      const row = this.data.connections.find((r) => r.id === id);
+      if (!row) throw new SharedAccountError("This connection is no longer on the server.", 404);
+      const target = input instanceof Request ? input.url : String(input);
+      if (new URL(target).href !== new URL(row.url).href) throw new SharedAccountError("The address of this connection changed. Connect it again.", 409);
+      if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
+      const grant = this.grant(row);
+      if (!grant) { this.flag(row, true); throw this.needsSignIn(); }
+      const signal = AbortSignal.any([...(init?.signal ? [init.signal] : []), AbortSignal.timeout(CALL_TIMEOUT_MS)]);
+      const headers = new Headers(init?.headers);
+      if (grant.auth === "google") return this.viaGoogle(grant, headers, String(init?.body ?? ""), signal);
+      const send = (token: string) => {
+        const h = new Headers(headers);
+        const name = (grant.auth === "token" && grant.headerName?.trim()) || "Authorization";
+        h.set(name, name.toLowerCase() === "authorization" ? `Bearer ${token}` : token);
+        return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
+      };
+      let token = grant.auth === "token" ? grant.token : grant.oauth.tokens?.access_token ?? "";
+      let res = await send(token);
+      if (res.status === 401 && grant.auth === "oauth") {
+        await res.body?.cancel();
+        try { token = await this.renew(row, token); }
+        catch (e) {
+          if (!(e instanceof SignInRequired)) throw new SharedAccountError("The provider could not be reached to renew the sign-in. Try again.", 502);
+          this.flag(row, true);
+          throw this.needsSignIn();
+        }
+        res = await send(token);
+      }
+      if (res.status === 401) { await res.body?.cancel(); this.flag(row, true); throw this.needsSignIn(); }
+      if (res.ok) this.flag(row, false);
+      return res;
+    };
+  }
+  private needsSignIn() { return new SharedAccountError("Sign in again.", 409, true); }
+
+  private async viaGoogle(g: Extract<ConnectionGrant, { auth: "google" }>, headers: Headers, body: string, signal: AbortSignal) {
+    if (!this.google) throw new SharedAccountError("Mail is off on this server. Google tools need it.", 409);
+    const r = await this.google({ accountID: g.accountID, service: g.service, key: g.key, message: JSON.parse(body), session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined }, signal);
+    const out = new Headers({ "Content-Type": r.type ?? "application/json" });
+    if (r.session) out.set("mcp-session-id", r.session);
+    return new Response(r.body || null, { status: r.status, headers: out });
+  }
+
+  // MARK: API-Schlüssel
+
+  models(): SharedModelInfo[] { return this.data.models.map((r) => ({ kind: r.kind, models: [...r.models], ...(r.baseURL ? { baseURL: r.baseURL } : {}) })); }
+  /** Nur im Server: der Schlüssel eines Anbieters. */
+  modelKey(kind: string): { key: string; baseURL?: string | undefined; models: string[] } | undefined {
+    const r = this.data.models.find((x) => x.kind === kind);
+    const key = r ? this.open<string>(`model:${r.kind}:${r.baseURL ?? ""}`, r.sealed) : undefined;
+    return r && key !== undefined ? { key, baseURL: r.baseURL, models: [...r.models] } : undefined;
+  }
+  /** `key` fehlt: der gespeicherte bleibt, aber nur für dieselbe Adresse. */
+  putModel(kind: string, input: { key?: string | undefined; baseURL?: string | undefined; models: string[] }): SharedModelInfo {
+    const prev = this.modelKey(kind);
+    const key = input.key?.trim() || (prev && (prev.baseURL ?? "") === (input.baseURL ?? "") ? prev.key : undefined);
+    if (key === undefined) throw new SharedAccountError("Enter the API key again.", 400);
+    const row: ModelRow = { kind, models: input.models, sealed: this.seal(`model:${kind}:${input.baseURL ?? ""}`, key), savedAt: this.now(), ...(input.baseURL ? { baseURL: input.baseURL } : {}) };
+    this.data.models = [...this.data.models.filter((r) => r.kind !== kind), row];
+    this.save();
+    return { kind, models: [...row.models], ...(row.baseURL ? { baseURL: row.baseURL } : {}) };
+  }
+  removeModel(kind: string): boolean {
+    const before = this.data.models.length;
+    this.data.models = this.data.models.filter((r) => r.kind !== kind);
+    if (this.data.models.length === before) return false;
+    this.save();
+    return true;
+  }
+
+  // MARK: Kalender-Links
+
+  calendars(): SharedCalendarInfo[] { return this.data.calendars.map((r) => ({ id: r.id, name: r.name, host: r.host, ...(r.paused ? { paused: true as const } : {}) })); }
+  calendarURL(id: string): string | undefined {
+    const r = this.data.calendars.find((x) => x.id === id);
+    return r ? this.open<string>(`calendar:${r.id}`, r.sealed) : undefined;
+  }
+  putCalendar(id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }): SharedCalendarInfo {
+    const prev = this.data.calendars.find((r) => r.id === id);
+    const url = input.url ?? this.calendarURL(id);
+    if (!url || !URL.canParse(url)) throw new SharedAccountError("That is not a calendar link.", 400);
+    const row: CalendarRow = { id, name: input.name, host: new URL(url).hostname, sealed: prev && !input.url ? prev.sealed : this.seal(`calendar:${id}`, url), savedAt: this.now(), ...(input.paused ? { paused: true as const } : {}) };
+    this.data.calendars = prev ? this.data.calendars.map((r) => (r === prev ? row : r)) : [...this.data.calendars, row];
+    this.save();
+    return this.calendars().find((c) => c.id === id)!;
+  }
+  removeCalendar(id: string): boolean {
+    const before = this.data.calendars.length;
+    this.data.calendars = this.data.calendars.filter((r) => r.id !== id);
+    if (this.data.calendars.length === before) return false;
+    this.save();
+    return true;
+  }
+}
