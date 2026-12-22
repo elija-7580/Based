@@ -137,9 +137,9 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(planner).not.toContainText("codex login");
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await expect(planner).toContainText("Server nicht erreichbar");
+  await expect(planner).toContainText("Can't reach the server");
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(planner).not.toContainText("Server nicht erreichbar");
+  await expect(planner).not.toContainText("Can't reach the server");
 });
 
 test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page }) => {

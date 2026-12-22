@@ -23,7 +23,7 @@ pub fn register(app: &tauri::AppHandle) {
         }
         let url = tauri::WebviewUrl::App("index.html?window=page&capture=idea".into());
         let result = tauri::WebviewWindowBuilder::new(app, "page-capture", url)
-            .title("Idee festhalten")
+            .title("Capture idea")
             .inner_size(660.0, 180.0)
             .center()
             .resizable(false)
@@ -32,10 +32,10 @@ pub fn register(app: &tauri::AppHandle) {
             .focused(true)
             .build();
         if let Err(error) = result {
-            eprintln!("Ideenfenster konnte nicht geöffnet werden: {error}");
+            eprintln!("Could not open the idea window: {error}");
         }
     });
     if let Err(error) = result {
-        eprintln!("Kürzel für Ideen nicht verfügbar: {error}");
+        eprintln!("Idea shortcut unavailable: {error}");
     }
 }

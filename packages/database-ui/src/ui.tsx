@@ -127,6 +127,11 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     listen();
     const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: () => closeRef.current() };
     stack.push(entry);
+    // ⇧F10 drückt den „⋯“-Knopf der Zeile, der Fokus stand aber auf Karte oder Raster: dorthin geht er zurück. Am Knopf
+    // wären Pfeile und Leertaste danach tot, und Enter öffnete wieder das Menü statt der Zeile.
+    const from = document.activeElement;
+    const caller = anchor instanceof HTMLElement && anchor.matches(".dbui-row-handle, .dbui-card-menu") && from instanceof HTMLElement
+      && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
     const auto = focusTarget(el);
     auto?.focus({ preventScroll: true });
@@ -136,7 +141,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
       if (retry !== undefined) cancelAnimationFrame(retry);
       const i = stack.indexOf(entry);
       if (i >= 0) stack.splice(i, 1);
-      const back = entry.anchor as HTMLElement | null;
+      const back = caller?.isConnected ? caller : entry.anchor as HTMLElement | null;
       const active = document.activeElement;
       if (back?.isConnected && (!active || active === document.body || el.contains(active) || !active.isConnected)) back.focus({ preventScroll: true });
     };

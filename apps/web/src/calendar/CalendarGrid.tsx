@@ -239,7 +239,7 @@ export function CalendarGrid(p:GridProps) {
           const sel=selection?.day===d?selection:undefined;
           const focus=over?.day===d?over.min:undefined;
           return <div className="cal-hours" key={d} data-weekend={weekend(d)||undefined} data-today={d===today||undefined} data-editable={p.writable||undefined}
-            aria-label={keyForDay(d)} {...dropDay(d)}
+            aria-label={keyForDay(d)} {...dropDay(d,true)}
             onPointerDown={ev=>{
               pointer.current=ev.pointerType;
               if(!p.writable || ev.button!==0 || ev.target!==ev.currentTarget || ev.pointerType==="touch") return;

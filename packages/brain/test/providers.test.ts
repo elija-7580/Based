@@ -142,7 +142,26 @@ describe("AnthropicProvider", () => {
 
   it("Ablehnung (stop_reason refusal) wird lesbar", () => {
     const r = AnthropicProvider.parse({ content: [], stop_reason: "refusal", stop_details: { category: "cyber" }, usage: {} });
-    expect(r.message.content).toBe("Claude declined this request (cyber).");
+    expect(r.message.content).toBe("An automated safety check stopped this response (cyber).");
+  });
+
+  it("Ablehnung: angefangene Tool-Calls laufen nicht, gezeigter Text bleibt", () => {
+    const r = AnthropicProvider.parse({
+      content: [{ type: "text", text: "Here is" }, { type: "tool_use", id: "a", name: "mail_send", input: {} }],
+      stop_reason: "refusal", usage: {},
+    });
+    expect(r.message.toolCalls).toEqual([]);
+    expect(r.message.rawContent).toBeUndefined();
+    expect(r.message.content).toBe("Here is\n\nAn automated safety check stopped this response.");
+    expect(r.stopReason).toBe("refusal");
+  });
+
+  it("xhigh und max lassen 64 000 Tokens Platz, sonst 16 000", () => {
+    const body = (effort?: string) => new AnthropicProvider({ apiKey: "k", ...(effort ? { effort } : {}) }).request(user, { model: "claude-opus-5-6", tools: [], maxTokens: 4096 }).body;
+    expect(body("xhigh").max_tokens).toBe(64_000);
+    expect(body("max").max_tokens).toBe(64_000);
+    expect(body("medium").max_tokens).toBe(16_000);
+    expect(body().max_tokens).toBe(16_000);
   });
 });
 

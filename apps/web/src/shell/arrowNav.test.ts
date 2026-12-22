@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 import { expect, test, vi } from "vitest";
-import { focusRenderedRoute, installArrowNav } from "./arrowNav.js";
+import { focusRenderedRoute, installArrowNav, reachesEnd } from "./arrowNav.js";
 
 test("removing a nested picker restores the opener, without stealing an explicit focus", async () => {
   const root = document.createElement("section");
@@ -126,4 +126,12 @@ test("Escape restores a collapsed menu's controller while the hidden items are s
     await new Promise(requestAnimationFrame);
     expect(document.activeElement).toBe(document.body);
   } finally { off(); rects.mockRestore(); root.remove(); }
+});
+
+test("Home and End wait for the outermost row of a virtual list", () => {
+  const content = { top: -900, bottom: 700 };
+  expect(reachesEnd("first", { top: 200, bottom: 232 }, content)).toBe(false);
+  expect(reachesEnd("first", { top: -900, bottom: -868 }, content)).toBe(true);
+  expect(reachesEnd("last", { top: 100, bottom: 132 }, content)).toBe(false);
+  expect(reachesEnd("last", { top: 660, bottom: 692 }, content)).toBe(true);
 });

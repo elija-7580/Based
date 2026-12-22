@@ -7,7 +7,7 @@
 // `based://<art>/<id>` (Datenformat: die vorhandene Link-Erwähnung) und zeigt den aktuellen Titel; ein Klick öffnet
 // das Ding an seiner Heimat (`routeOfObject`). Bereiche bauen keine eigene Suche oder eigene Verweise mehr.
 import { readDeadline } from "../shell/readDeadline.js";
-import { objectLink, parseObjectLink } from "@based/core";
+import { fold, objectLink, parseObjectLink, typoBudget, typoDistance } from "@based/core";
 import type { ObjectDirectory, ObjectMentionRef } from "@based/editor";
 import { OBJECT_NOUN, routeOfObject } from "./objects.js";
 
@@ -17,6 +17,8 @@ export interface ObjectEntry {
   title: string;
   /** Zweite Angabe im Menü („Acme Inc.“, „Yesterday“). */
   detail?: string | undefined;
+  /** Archiviert: kein Vorschlag im @-Menü; Titel und Heimat vorhandener Erwähnungen bleiben bekannt. */
+  archived?: boolean;
 }
 
 export interface ObjectSource {
@@ -84,12 +86,45 @@ async function listOf(source: ObjectSource, since = 0): Promise<ObjectEntry[]> {
   return entries;
 }
 
+const stale = new Set<string>();
+let reload: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Dinge dieser Arten haben sich geändert: Die nächste Suche liest neu (eine eben angelegte Person stünde sonst bis zu
+ * 15 Sekunden nicht im @-Menü), und sichtbare Erwähnungen bekommen den neuen Namen.
+ */
+export function objectsChanged(types: readonly string[]) {
+  for (const type of types) {
+    const hit = cache.get(type);
+    if (!hit) continue;
+    hit.at = 0;
+    stale.add(type);
+  }
+  if (!stale.size || !listeners.size || reload !== undefined) return;
+  reload = setTimeout(() => { reload = undefined; for (const type of [...stale]) refresh(type); }, 1000);
+}
+function refresh(type: string) {
+  const source = sources.get(type);
+  if (!stale.delete(type) || !source) return;
+  void listOf(source).catch(() => undefined);
+}
+
 const WORD_BREAK = /[\s\-_.@]/;
 
-/** Treffer bewerten: Anfang des Titels vor Wortanfang vor irgendwo; Angabe zählt schwächer. */
+/** Titel und Angabe gefaltet wie im Index der Seiten; einmal je Eintrag, nicht bei jedem Buchstaben. */
+const foldedOf = new WeakMap<ObjectEntry, { title: string; detail: string }>();
+function folded(e: ObjectEntry) {
+  let f = foldedOf.get(e);
+  if (!f) foldedOf.set(e, (f = { title: fold(e.title), detail: fold(e.detail ?? "") }));
+  return f;
+}
+
+/**
+ * Treffer bewerten: Anfang des Titels vor Wortanfang vor irgendwo; Angabe und verstreute Wörter zählen schwächer.
+ * `q` ist gefaltet („vertrage“ findet „Verträge“, wie bei den Seiten).
+ */
 export function matchScore(e: ObjectEntry, q: string): number {
   if (!q) return 1;
-  const t = e.title.toLowerCase();
+  const { title: t, detail } = folded(e);
   if (t.startsWith(q)) return 4;
   // Scan only actual occurrences. A query containing a delimiter can match a
   // title or substring but never fit inside one of the old split() words.
@@ -100,7 +135,20 @@ export function matchScore(e: ObjectEntry, q: string): number {
     }
     return 2;
   }
-  return e.detail?.toLowerCase().includes(q) ? 1 : 0;
+  if (detail.includes(q)) return 1;
+  return q.includes(" ") && q.split(/\s+/).every((w) => t.includes(w) || detail.includes(w)) ? 1 : 0;
+}
+
+/** Punkte eines Treffers, der nur bis auf einen Tippfehler passt: er zählt nur, wenn sonst nichts passt. */
+const NEAR = 0.5;
+function near(e: ObjectEntry, q: string): boolean {
+  const words = folded(e).title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return q.split(/\s+/).every((t) => {
+    // Bis drei Buchstaben träfe ein Tippfehler fast jedes kurze Wort.
+    const budget = t.length > 3 ? typoBudget(t) : 0;
+    return words.some((w) => w.startsWith(t) || (budget > 0 && (typoDistance(w, t, budget) <= budget
+      || (w.length > t.length && typoDistance(w.slice(0, t.length), t, budget) <= budget))));
+  });
 }
 
 /** Die Treffergrenze des Verzeichnisses darf eine Kontaktzeile nicht zur gewöhnlichen Seite machen. */
@@ -137,9 +185,14 @@ const order = (a: Ranked, b: Ranked) => b.score - a.score || a.e.title.localeCom
 // Insert after ties to preserve source order, including across async replies.
 function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean): Ranked[] {
   const best: Ranked[] = [];
-  if (!q) return entries[0] ? [{ e: entries[0], type, score: 1 }] : best;
+  if (!q) {
+    const e = entries.find(x => !x.archived);
+    return e ? [{ e, type, score: 1 }] : best;
+  }
   for (const e of entries) {
-    const score = Math.max(searched ? 2 : 0, matchScore(e, q));
+    if (e.archived) continue;
+    let score = Math.max(searched ? 2 : 0, matchScore(e, q));
+    if (!score && (best[0]?.score ?? NEAR) <= NEAR && near(e, q)) score = NEAR;
     if (!score) continue;
     const last = best[LIMIT - 1];
     if (last && (last.score > score || (last.score === score && last.e.title.localeCompare(e.title) <= 0))) continue;
@@ -155,11 +208,13 @@ function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean
 export function objectDirectory(open: (link: string) => void, since = 0): WorkspaceDirectory {
   return {
     async search(query, unavailable, localHits, signal) {
-      const q = query.trim().toLowerCase();
+      const raw = query.trim();
+      const q = fold(raw);
       const combine = (groups: Ranked[][]) => {
         const hits = groups.flat();
         if (q) hits.sort(order);
-        const refs = hits.slice(0, LIMIT).map(h => remember(h.type, h.e));
+        const exact = hits.some(h => h.score > NEAR);
+        const refs = hits.filter(h => !exact || h.score > NEAR).slice(0, LIMIT).map(h => remember(h.type, h.e));
         notify();
         return refs;
       };
@@ -170,7 +225,7 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
         if (searched) pending++;
         const read = async () => {
           try {
-            const entries = searched ? await readDeadline(s.search!(q))
+            const entries = searched ? await readDeadline(s.search!(raw.toLowerCase()))
               : await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0);
             return signal?.aborted ? [] : rank(entries, s.type, q, searched);
           } catch {
@@ -188,20 +243,24 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
       // history are still in flight. Other callers only consume the final list.
       if (localHits && pending) {
         const groups = await Promise.all(local);
-        if (pending && !signal?.aborted && groups.some(g => g.length)) localHits(combine(groups));
+        if (pending && !signal?.aborted && groups.some(g => g.some(h => h.score > NEAR))) localHits(combine(groups));
       }
       const groups = await Promise.all(all);
       return signal?.aborted ? [] : combine(groups);
     },
     get(link) {
       const known = titles.get(link);
-      if (known) return known;
-      // Unbekannt: Liste der Art im Hintergrund laden; die Erwähnung zeigt bis dahin den gespeicherten Text
       const ref = parseObjectLink(link);
+      if (known) {
+        if (ref && stale.has(ref.type)) refresh(ref.type);
+        return known;
+      }
+      // Unbekannt: Liste der Art im Hintergrund laden; die Erwähnung zeigt bis dahin den gespeicherten Text
       const source = ref && sources.get(ref.type);
       if (source?.list && !cache.get(source.type)?.loading) void listOf(source).catch(() => undefined);
       return undefined;
     },
+    hidden: (id) => ["person", "company"].some(type => cache.get(type)?.entries.some(e => e.archived && e.id === id)),
     open,
     subscribe(fn) {
       listeners.add(fn);
@@ -222,5 +281,8 @@ export function resetObjectDirectory(): void {
   cache.clear();
   titles.clear();
   listeners.clear();
+  stale.clear();
+  if (reload !== undefined) clearTimeout(reload);
+  reload = undefined;
   changed = false;
 }

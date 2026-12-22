@@ -112,7 +112,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const toggleMute = () => { if (agentID !== ALL) act(() => client.agents({ op: "inboxMuteAgent", agentID, muted: !muted })); };
 
   // ⌘F sucht (wie Orcas Feed-Filter); im Suchfeld führen Esc und ↓ zurück aufs Board
-  const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL, bulk, picking: picked.size > 0, retryAll, stopAll, togglePick, clearPicks: () => setPicked(new Set()) };
+  const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL, bulk, picking: picked.size > 0, retryAll, stopAll, togglePick, clearPicks: () => setPicked(new Set()), toBoard: () => { const s = at ?? boardStart(sizes); if (s) focusCard(s); return !!s; } };
   const ref = useRef(keyState);
   ref.current = keyState;
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -122,8 +122,10 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
-      if (e.metaKey || e.ctrlKey || ownsPlainKeys(e.target)) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || ownsPlainKeys(e.target)) return;
       const o = ref.current;
+      // Nach einem Klick in die Leiste steht der Fokus noch dort: H/J/K/L holen ihn aufs Board (dort bewegt onBoardKey).
+      if (/^[hjkl]$/.test(e.key) && !e.isComposing) { if (o.toBoard()) e.preventDefault(); return; }
       if (!e.shiftKey && e.key === "m" && o.filtered) { e.preventDefault(); o.toggleMute(); return; }
       // Mehrfachauswahl: R und ⇧⌫ wirken auf alle gewählten, Esc hebt die Auswahl auf
       if (o.picking) {

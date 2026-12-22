@@ -1,6 +1,7 @@
 // BSD-159: Verlauf eines Chats aus Astryx-Bausteinen – Nachrichten des Nutzers als Blase, Antworten als Teile:
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
+import { failureText } from "./failureText.js";
 import { appearanceStore } from "../appearance.js";
 import { useNow } from "../home/hooks.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
@@ -328,7 +329,7 @@ function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
           {turn.error && !turn.stopped ? (
-            <Banner status="error" title="The answer failed" description={turn.error} endContent={last ? <Button label="Retry" onClick={onRetry} /> : undefined} />
+            <Banner status="error" title="The answer failed" description={failureText(turn.error)} endContent={last ? <Button label="Retry" onClick={onRetry} /> : undefined} />
           ) : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}

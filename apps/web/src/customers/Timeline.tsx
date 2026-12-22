@@ -36,7 +36,9 @@ function talkRoute(c: Conversation): Route | undefined {
 
 /** Workspace-Ereignisse und Gespräche zu einer Liste; Termine in der Zukunft gehören nicht in den Verlauf. */
 export function timelineRows(events: readonly TimelineEvent[], talks: readonly Conversation[], now: number): TimelineRow[] {
-  const rows: TimelineRow[] = events.map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e) }));
+  // Das Datum des letzten Kontakts kommt oft von genau der Mail, die darunter steht: dann ist „In contact“ dieselbe Zeile noch einmal.
+  const said = (e: TimelineEvent) => e.kind === "contact" && talks.some((c) => c.channel === "mail" && Math.abs(c.atMs - e.atMs) < 60_000);
+  const rows: TimelineRow[] = events.filter((e) => !said(e)).map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e) }));
   talks.forEach((c, i) => {
     if (c.upcoming || c.atMs > now) return;
     rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
@@ -54,7 +56,8 @@ export function Timeline({ events, emails, name, now, onNavigate }: { events: re
     // `key` steht für die Adressen (neues Array bei jedem Render)
   }, [key, name]);
   if (!events) return <p className="t-desc" aria-busy="true">Loading…</p>;
-  const rows = timelineRows(events, talks?.items ?? [], now);
+  // Nicht `now`: das rückt nur jede Minute vor, eine eben verschickte Mail stünde so lange noch in der Zukunft.
+  const rows = timelineRows(events, talks?.items ?? [], Math.max(now, Date.now()));
   return (
     <>
       <ul className="group" data-testid="customer-timeline-list">

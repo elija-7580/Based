@@ -7,7 +7,7 @@
 // Große Transkripte liegen in Segmenten (Chunks) von höchstens `maxChunkBytes` JSON. Geschrieben wird immer nur ab
 // der Stelle, die sich geändert hat – im laufenden Turn also nur der letzte Chunk (wie Meeting-Transkripte), ältere
 // Chunks bleiben byte-gleich und erzeugen keine Sync-Last. Der Chat-Block trägt eine lesbare Kurzfassung.
-// Transkript-Schreiben ist kein Undo-Schritt (⌘Z nimmt keine Chat-Nachrichten zurück).
+// Transkript-Schreiben ist kein Undo-Schritt (⌘Z nimmt keine Chat-Nachrichten zurück), nur das Löschen eines Chats.
 import { keyOf, makeBlock, makeRecordID, plainText, sortKeys, type Block, type JSONValue, type WorkspaceStore } from "@based/core";
 import { compactEvents, parseChatEvents, type StoredChatEvent } from "./events.js";
 import { foldTranscript, ZERO_USAGE, type TurnUsage } from "./turn.js";
@@ -71,10 +71,16 @@ export function chunkEvents(events: readonly StoredChatEvent[], max = DEFAULT_CH
   return out;
 }
 
+/**
+ * Erwähnungen stehen im Text als `[Titel](based://…)`; eine Überschrift zeigt nur den Titel. Auch für schon gespeicherte
+ * Titel, die mitten in der Adresse gekürzt wurden.
+ */
+const withoutLinks = (title: string): string => title.replace(/\[((?:\\[\\[\]]|[^\\[\]\r\n])+)\]\(based:[^()\s]*\)?/g, (_, label: string) => label.replace(/\\([\\[\]])/g, "$1"));
+
 /** Titel aus der ersten Nutzer-Nachricht. */
 export function chatTitleFrom(text: string): string {
   // „/research Frage“ (Deep Research im Chat): der Titel ist die Frage.
-  const line = text.trim().replace(/^\/research\s+/, "").split("\n")[0]?.trim() ?? "";
+  const line = withoutLinks(text.trim().replace(/^\/research\s+/, "").split("\n")[0]?.trim() ?? "");
   return line.length > 60 ? line.slice(0, 59).trimEnd() + "…" : line;
 }
 
@@ -102,7 +108,7 @@ export class ChatStore {
 
   private info(b: Block): ChatInfo {
     const p = chatProps(b);
-    const info: ChatInfo = { id: b.id, title: plainText(b.text), createdAt: b.createdAt, updatedAt: b.updatedAt, usage: p.usage ?? { ...ZERO_USAGE }, events: p.events ?? 0 };
+    const info: ChatInfo = { id: b.id, title: withoutLinks(plainText(b.text)), createdAt: b.createdAt, updatedAt: b.updatedAt, usage: p.usage ?? { ...ZERO_USAGE }, events: p.events ?? 0 };
     if (p.model) info.model = p.model;
     if (p.summary) info.summary = p.summary;
     if (p.importedFrom) info.importedFrom = p.importedFrom;
@@ -177,14 +183,17 @@ export class ChatStore {
     return this.get(info.id)!;
   }
 
-  /** Chat mit allen Segmenten löschen (als Tombstones gesynct). */
+  /**
+   * Chat mit allen Segmenten löschen (als Tombstones gesynct). Anders als das Schreiben ist das Löschen ein Undo-Schritt:
+   * Chats kommen nicht in den Papierkorb, „Undo“ im Hinweis ist der einzige Weg zurück.
+   */
   delete(id: string) {
     this.chat(id);
     this.store.transact("Delete chat", (tx) => {
       // Kopie: `children` ist die lebende Liste des Stores und schrumpft beim Entfernen.
       for (const c of [...this.store.children("b:" + id)]) tx.remove(keyOf("block", c));
       tx.remove(keyOf("block", id));
-    }, { undoable: false });
+    });
   }
 
   private chunks(id: string): Block[] {

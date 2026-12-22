@@ -196,7 +196,8 @@ export class InboxStore {
       })), now),
       ...commentNotifications(comments.flatMap((c) => {
         const page = this.store.blocks.get(c.data.pageID);
-        return page && !isTrashed(this.store, page.id) ? [{ id: c.id, at: c.createdAt, ...c.data, pageTitle: plainText(page.text) }] : [];
+        return page && !isTrashed(this.store, page.id) ? [{ id: c.id, at: c.createdAt, ...c.data, pageTitle: plainText(page.text),
+          blockID: (c.data.anchor ?? (c.data.threadID ? getRecord<PageCommentData>(this.store, PAGE_COMMENT_TYPE, c.data.threadID)?.data.anchor : undefined))?.blockID }] : [];
       }), now),
       ...(extra.events ? eventNotifications(extra.events, now) : []),
     ];

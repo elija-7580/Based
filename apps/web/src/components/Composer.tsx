@@ -22,7 +22,7 @@ const MENUS: Menu[] = [
       { name: "Main", desc: "Plans, delegates, writes updates", icon: "agent", meta: "always on" },
       { name: "Tutor", desc: "Explains and quizzes you", icon: "tutor" },
       { name: "Researcher", desc: "Reads sources, cites them", icon: "research" },
-      { name: "Nachtschicht", desc: "Works through the backlog at night", icon: "night", meta: "02:00" },
+      { name: "Night shift", desc: "Works through the backlog at night", icon: "night", meta: "02:00" },
     ],
   },
   {

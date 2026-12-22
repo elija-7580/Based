@@ -1,0 +1,207 @@
+{
+  "note": "Bewusst deutsche Texte, siehe ci/language-guard.mjs. Oberflächentexte gehören nicht hierher, sie werden übersetzt.",
+  "files": {
+    "apps/server/src/mail/roles.ts": {
+      "reason": "Ordnernamen deutscher Mailserver erkennen",
+      "texts": [
+        "gesendet",
+        "gesendete nachrichten",
+        "entwürfe",
+        "entwurf",
+        "alle nachrichten",
+        "alle e-mails",
+        "gelöscht",
+        "gelöschte elemente",
+        "gelöschte objekte",
+        "gelöschte nachrichten",
+        "unerwünscht",
+        "unerwünschte werbung"
+      ]
+    },
+    "apps/server/src/mail/triage.ts": {
+      "reason": "Antwortentwurf auf eine deutsche Mail",
+      "texts": [
+        "Vielen Dank für den Terminvorschlag. Ich prüfe meine Verfügbarkeit und melde mich dazu."
+      ]
+    },
+    "apps/web/src/fonts.ts": {
+      "reason": "Probetext zum Laden der Schrift",
+      "texts": [
+        "Based Äöü 0123"
+      ]
+    },
+    "apps/web/src/shell/beta.ts": {
+      "reason": "Begründungen im Code, werden nie angezeigt",
+      "texts": [
+        "BSD-420: Graph laut Mac-Abnahme buggy und langsam",
+        "Echtzeit-Text ist „after“ (features.csv), braucht einen Server",
+        "Labs, hängt an AI",
+        "BSD-459: Marker-Farbe und Calm mode erklären sich nur über Agenten, die es auf beta nicht gibt",
+        "ADR 0017 Stufe B: Laden nach Bedarf ist ein Versuch; die erste Suche lädt noch den ganzen Workspace",
+        "Kalender werden unter „Connections“ verbunden, die Seite fehlt auf beta (BSD-460)",
+        "Mail braucht den Based-Server (IMAP/SMTP) und ist neu; auf beta erst nach Elijas Freigabe",
+        "Konten, Werkzeuge für Agenten und Modelle sind nicht in der Beta (BSD-458, BSD-460)",
+        "Neuer Bereich (11.12.2026), erst auf main erproben",
+        "For you und Notifications leben von Agenten und Kalendern, die es auf beta nicht gibt",
+        "Drive (11.12.2026) ist neu und legt zwei neue Record-Arten an; die Beta bleibt bei Notizen, bis es sich bewährt hat",
+        "Tasks hing bis 14.12.2026 am KI-Schalter, den es auf beta nicht gibt; die Beta bleibt bei Notizen",
+        "BSD-460: Teilen ist „after“ (features.csv „Sharing and permissions“), braucht einen Server; docs/beta/README.md"
+      ]
+    },
+    "apps/web/src/shell/objectSources.ts": {
+      "reason": "Begründungen im Code, werden nie angezeigt",
+      "texts": [
+        "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie"
+      ]
+    },
+    "packages/brain/src/agents/planner.ts": {
+      "reason": "Deutsche Eingaben erkennen",
+      "texts": [
+        "wie",
+        "sind",
+        "kann",
+        "gibt",
+        "täglich",
+        "jeden tag",
+        "jeden morgen",
+        "jede woche",
+        "wöchentlich",
+        "aufgabe",
+        "verlänger",
+        "nicht vergessen",
+        "muss",
+        "seite",
+        "notiz",
+        "entwurf",
+        "gliederung",
+        "ideen",
+        "plan für",
+        "today|heute",
+        "day after tomorrow|übermorgen",
+        "tomorrow|morgen",
+        "jeden morgen|every morning",
+        "next week|nächste woche"
+      ]
+    },
+    "packages/brain/src/agents/routing.ts": {
+      "reason": "Deutsche Eingaben erkennen",
+      "texts": [
+        "the and for from with this that agent agents team squad assistant task tasks der die das und ein eine für mit von dem den auf aus zum des oder"
+      ]
+    },
+    "packages/brain/src/crm/customers.ts": {
+      "reason": "Eigennamen in Testdaten",
+      "texts": [
+        "Klein",
+        "Dr. Jane Alexandra Montgomery-Fitzgerald von Hohenstein-Wolkenburg the Third"
+      ]
+    },
+    "packages/brain/src/mail/presets.ts": {
+      "reason": "Beschriftungen in den Einstellungen deutscher Mailanbieter",
+      "texts": [
+        "Turn on “POP3/IMAP Abruf” in the WEB.DE settings (E-Mail → Einstellungen → POP3/IMAP Abruf) first, or the sign-in is refused.",
+        "Telekom needs a separate email password (“Passwort für E-Mail-Programme”) that you set in the Telekom customer centre; the Telekom login password does not work."
+      ]
+    },
+    "packages/brain/src/memory/learn.ts": {
+      "reason": "Deutsche Eingaben erkennen",
+      "texts": [
+        "und",
+        "ein",
+        "eine",
+        "mit",
+        "für",
+        "von",
+        "auf"
+      ]
+    },
+    "packages/brain/src/memory/suggestions.ts": {
+      "reason": "Deutsche Eingaben erkennen",
+      "texts": [
+        "gesundheit"
+      ]
+    },
+    "packages/brain/src/redact/rules.ts": {
+      "reason": "Muster für deutsche Adressen",
+      "texts": [
+        "(?:stra(?:ss|ß)e|str\\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee|steig|pfad)",
+        "\\b(?:[A-ZÄÖÜ][\\p{L}-]*${}|[A-ZÄÖÜ][\\p{L}-]+\\s+(?:Stra(?:ss|ß)e|Str\\.|Weg|Allee|Platz|Gasse|Ring|Damm|Ufer))\\s+\\d{1,4}\\s?[a-zA-Z]?\\b(?:,?\\s+\\d{5}\\s+[A-ZÄÖÜ][\\p{L}-]+(?:\\s(?:am|an der|im)\\s[A-ZÄÖÜ][\\p{L}-]+)?)?"
+      ]
+    },
+    "packages/brain/src/routing.ts": {
+      "reason": "Deutsche Eingaben erkennen",
+      "texts": [
+        "schreib einen test",
+        "änder",
+        "füg",
+        "übersetz",
+        "entwurf"
+      ]
+    },
+    "packages/brain/src/semantic/text.ts": {
+      "reason": "Stoppwörter der Suche",
+      "texts": [
+        "aber alle als also am an auch auf aus bei bin bis bitte da das dass dem den der des die doch du ein eine einen einem einer",
+        "es fur hat habe haben ich ihr im in ist ja kann konnen mal man mein meine mich mir mit nach nicht noch nur oder sein sich sie",
+        "sind so uber um und uns von vor war was weil wenn wer wie wir wird zu zum zur"
+      ]
+    },
+    "packages/brain/src/transcript-clean.ts": {
+      "reason": "Bekannte Fehltexte von Whisper erkennen",
+      "texts": [
+        "untertitel der amara org community",
+        "vielen dank fürs zuschauen",
+        "untertitel im auftrag des zdf für funk 2017",
+        "bis zum nächsten mal",
+        "tschüss"
+      ]
+    },
+    "packages/core/src/interop/docx-import.ts": {
+      "reason": "Formatvorlagen und Statuswerte in importierten Dateien erkennen",
+      "texts": [
+        "titel",
+        "untertitel"
+      ]
+    },
+    "packages/core/src/interop/notion-html.ts": {
+      "reason": "Formatvorlagen und Statuswerte in importierten Dateien erkennen",
+      "texts": [
+        "erledigt",
+        "fertig"
+      ]
+    },
+    "packages/database-ui/src/context.tsx": {
+      "reason": "Interner Programmierfehler; packages/database-ui ist gerade in anderer Arbeit",
+      "texts": [
+        "DBContext fehlt"
+      ]
+    },
+    "packages/editor/src/blocks/slash.ts": {
+      "reason": "Suchwörter",
+      "texts": [
+        "body normal p absatz fliesstext schreiben",
+        "header headline title large überschrift titel gross",
+        "header headline medium überschrift mittel",
+        "header headline small überschrift klein",
+        "list dots points bullets liste aufzählung punkte stichpunkte",
+        "list numbers steps enumerated liste nummeriert nummerierung schritte",
+        "todo checklist check tick done task aufgabe aufgaben checkliste haken erledigt",
+        "header dropdown fold überschrift aufklappen",
+        "alert box highlight warning important hinweis kasten box wichtig warnung",
+        "table spreadsheet tabelle raster",
+        "document doc subpage seite unterseite dokument",
+        "board tafel zeichnen skizze zeichnung freihand stift",
+        "db table board kanban list gallery calendar datenbank tabelle",
+        "db reference datenbank verknüpft ansicht",
+        "img picture photo screenshot bild foto grafik",
+        "sound voice mp3 podcast ton tonaufnahme",
+        "attachment pdf upload datei anhang dokument",
+        "math latex katex formel mathe gleichung",
+        "meeting call transcript transcription recording besprechung protokoll aufnahme transkript",
+        "toc contents index navigation inhaltsverzeichnis inhalt",
+        "action trigger automation template knopf schaltfläche vorlage",
+        "ai assistant gpt claude write ki schreiben"
+      ]
+    }
+  }
+}

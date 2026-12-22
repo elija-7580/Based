@@ -81,15 +81,17 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   }));
   const canAssign = (c: IssueCard | undefined): c is IssueCard => !!c && writable && c.column !== "closed" && c.column !== "working";
 
-  const live = useRef({ selected, canAssign, github, sheet: false });
-  live.current = { selected, canAssign, github, sheet: !!detail };
+  const live = useRef({ selected, canAssign, github, focusCard, sheet: false });
+  live.current = { selected, canAssign, github, focusCard, sheet: !!detail };
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.shiftKey) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
       const o = live.current;
-      if (e.metaKey || e.ctrlKey || ownsPlainKeys(e.target) || o.sheet || !o.selected) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || ownsPlainKeys(e.target) || o.sheet || !o.selected || e.isComposing) return;
+      // Nach einem Klick in die Leiste steht der Fokus noch dort: H/J/K/L holen ihn aufs Board (dort bewegt onBoardKey).
+      if (/^[hjkl]$/.test(e.key)) { e.preventDefault(); o.focusCard(o.selected.taskID); return; }
       if (e.key === "a" && o.canAssign(o.selected)) { e.preventDefault(); assign.current?.querySelector("button")?.click(); }
       else if (e.key === "o") { e.preventDefault(); o.github(o.selected); }
     };

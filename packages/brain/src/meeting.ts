@@ -443,6 +443,7 @@ export class MeetingRecorder {
       setMeetingStatus(store, meetingID, "done");
       return;
     }
+    this.errors.delete(meetingID); // ein neuer Versuch: der Fehler vom letzten gilt nicht mehr
     this.set({ processing: [...this.state.processing, meetingID] });
     // Ein neuer Versuch beginnt ohne die Meldung des letzten (sonst stünde sie nach dem Erfolg noch da).
     this.errors.delete(meetingID);
@@ -463,8 +464,8 @@ export class MeetingRecorder {
       }, { name: "Speakers", undoable: false });
       setMeetingStatus(store, meetingID, "done");
     } catch (e) {
-      // Der Server meldet schon „Transcription failed: …“; nicht doppelt davorsetzen.
-      const msg = "Transcription failed: " + (e instanceof Error ? e.message : String(e)).replace(/^Transcription failed:\s*/i, "");
+      const why = e instanceof Error ? e.message : String(e);
+      const msg = why.startsWith("Transcription failed") ? why : "Transcription failed: " + why; // der Server sagt es schon so
       this.errors.set(meetingID, msg);
       updateMeeting(store, meetingID, (m) => { m.error = msg; }, { name: "Transcription failed", undoable: false });
       setMeetingStatus(store, meetingID, meetingTranscript(store, meetingID).length ? "done" : "failed");

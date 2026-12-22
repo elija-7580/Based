@@ -156,7 +156,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || ownsPlainKeys(e.target)) return;
+      if (e.defaultPrevented || e.repeat || e.altKey || ownsPlainKeys(e.target)) return;
       const o = ref.current;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !e.shiftKey && e.key === "Enter" && o.canStart) { e.preventDefault(); o.start(); }

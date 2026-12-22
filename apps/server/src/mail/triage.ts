@@ -47,13 +47,13 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const run = req.runID ? agents.run(req.runID) : undefined;
     if (!run || causeOf(run.data)?.mailTriage !== true) return factory(req);
     const row = receipt(run);
-    if (!row) throw new Error("Der lokale Mailbeleg fehlt. Eingang prüfen.");
+    if (!row) throw new Error("The email for this run is missing on this server. Check your inbox.");
     const schedule = agents.schedules().find(s => s.id === run.data.scheduleID)?.data;
     const cause = causeOf(run.data);
     // A queued local-only delivery must not silently switch provider after the rule changes or is removed.
     if (!schedule?.enabled || schedule.agentID !== run.data.agentID || schedule.projectID !== run.data.projectID ||
       run.data.instructions !== routineInstructions(schedule.prompt, schedule.condition, cause))
-      throw new Error("Die Mailroutine wurde geändert. Bitte die Zuordnung prüfen.");
+      throw new Error("The mail routine has changed. Check its agent and project.");
     const prompt = schedule.prompt.trim();
     const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(prompt)?.[1] ?? "";
     const calendar = flags.includes("[calendar:review]");
@@ -62,10 +62,10 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
       const live = agents.run(run.id)?.data;
       if (!live || live.status !== "running" || live.lease?.owner !== run.data.lease?.owner ||
         live.agentID !== run.data.agentID || live.projectID !== run.data.projectID)
-        throw new Error("Mailauftrag nicht mehr aktiv.");
+        throw new Error("This mail run is no longer active.");
       const scope = writeScope(store, run.data.agentID);
       if (scope && !scope.databases.some(target => target?.id === WORKSPACE_TASKS_DATABASE_ID))
-        throw new Error("Die Aufgabenliste ist für diesen Agenten nicht freigegeben.");
+        throw new Error("This agent can't write to the task list. Allow it in the agent's settings.");
     };
     checkTarget();
     const account = String(row.account_id);
@@ -73,18 +73,18 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     for (const name of ["mail_read", "mail_draft", "add_row"]) {
       const rule = await req.policy.rules?.({ name, id: name, arguments: { account, message: source } });
       if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
-        throw new Error("Die Mailroutine braucht Leserechte, Entwurfsrechte und die Erlaubnis zum Anlegen einer Aufgabe.");
+        throw new Error("The mail routine needs permission to read mail, save drafts and add tasks.");
     }
     const saved = row.answer ? String(row.answer) : "";
     const taskID = typeof run.data.mailTaskID === "string" ? run.data.mailTaskID : undefined;
-    if (run.data.resume && (!calendar || !saved || !taskID)) throw new Error("Terminvorschlag nicht mehr verfügbar.");
+    if (run.data.resume && (!calendar || !saved || !taskID)) throw new Error("The proposed time is no longer available.");
     // A completed inference is journaled locally. Resuming an approval never calls the model or fetches the mail.
     const model = saved ? undefined : await factory({ ...req, policy: { mode: "plan", rules: () => "deny", approve: async () => false } });
     const modelRef = model?.modelRef ?? run.data.modelRef;
     const label = model?.label ?? run.data.model ?? "Mail triage";
     if (!modelRef || (local && model && !(model instanceof ModelEngine)) || (local ? !modelRef.startsWith("ollama/") : !/^(claude|chatgpt)\//.test(modelRef))) {
-      throw new Error(local ? "Ollama als Servermodell einrichten oder die lokale Verarbeitung in der Routine ausschalten."
-        : "Unter Einstellungen → Verbindungen ein Serverabo anmelden oder in der Routine Ollama wählen.");
+      throw new Error(local ? "Set up Ollama as the server model or turn off local processing in the routine."
+        : "Sign in to a server subscription in Connections or choose Ollama in the routine.");
     }
     return {
       label, modelRef,
@@ -92,7 +92,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         let raw = saved;
         if (model) {
           const message = await mail.message(source);
-          if (message.accountId !== account) throw new Error("Mailkonto prüfen.");
+          if (message.accountId !== account) throw new Error("Check the mail account.");
           const instructions = calendar ? calendarFormat : format;
           const prompt = request.prompt + "\n" + instructions + "\n" +
             JSON.stringify({ subject: message.subject, text: message.text.slice(0, 12000) });
@@ -110,7 +110,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
             if (e.type === "failed") { yield e; return; }
             if (e.type === "text") raw += e.text;
             if (e.type === "started" || e.type === "usage") yield e;
-            if (raw.length > 20000) throw new Error("Antwort zu lang.");
+            if (raw.length > 20000) throw new Error("The model's answer is too long. Try again.");
           }
         }
         signal.throwIfAborted();
@@ -131,15 +131,15 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
             answer = parsed;
           } else answer = output.parse(data);
         }
-        catch { throw new Error("Die Mailantwort ist unvollständig. Entwurf und Aufgabe wurden nicht angelegt."); }
+        catch { throw new Error("The model's answer is incomplete. No draft or task was created."); }
         db.run("UPDATE mail_triage SET answer=? WHERE run=? AND answer IS NULL", [JSON.stringify(answer), run.id]);
         const delivery = receipt(run);
-        if (!delivery) throw new Error("Mailkonto nicht mehr verbunden.");
+        if (!delivery) throw new Error("The mail account is no longer connected.");
         source = String(delivery.source);
         checkTarget();
         const prior = db.all("SELECT body, state FROM mail_reply_review WHERE source=? AND account_id=?", [source, account])[0];
         if (!prior && !taskID) await mail.prepareReply(account, source, answer.draft);
-        else if (!taskID && prior?.state === "pending" && prior.body !== answer.draft) throw new Error("Antwort wurde bereits bearbeitet. Entwürfe prüfen.");
+        else if (!taskID && prior?.state === "pending" && prior.body !== answer.draft) throw new Error("The reply was already edited. Check your drafts.");
         signal.throwIfAborted();
         const current = agents.run(run.id);
         if (current?.data.status !== "running" || current.data.lease?.owner !== run.data.lease?.owner) return;
@@ -148,18 +148,18 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         const id = taskID ?? store.withActor(author, () => store.atomic("Mail task", () => {
           const tracker = ensureWorkspaceTasks(store);
           if (!tracker || isTrashed(store, tracker.blockID) || store.databases.get(tracker.databaseID)?.locked)
-            throw new Error("Aufgabenliste prüfen.");
+            throw new Error("Check the task list. It is locked, in Trash or missing.");
           const task = addRow(store, tracker.databaseID, { title: answer.task, template: "" });
-          if (!task) throw new Error("Aufgabe konnte nicht gespeichert werden.");
+          if (!task) throw new Error("Couldn't save the task.");
           store.transact("Link task", tx => updateRecord<RunData>(tx, RUN_TYPE, run.id, d => { d.mailTaskID = task; }));
           const message = mail.store.getMessage(source);
-          if (!message || message.accountId !== account) throw new Error("Mailkonto prüfen.");
+          if (!message || message.accountId !== account) throw new Error("Check the mail account.");
           linkMailTask(mail, store, account, message.threadId, task, run.id);
           return task;
         }));
         const slot = "appointment" in answer ? appointment.nullish().parse(answer.appointment) : null;
         if (slot) yield* reviewAppointment(store, run, req.policy, author, id, slot, signal, checkTarget);
-        yield { type: "text", text: "Aufgabe #" + String(id) + " · Entwurf unter Mail → Review replies.\n" + answer.summary };
+        yield { type: "text", text: "Task #" + String(id) + " · Draft in Mail → Review replies.\n" + answer.summary };
       },
     };
   };

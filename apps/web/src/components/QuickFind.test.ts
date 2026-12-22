@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enterWaits, highlightRanges } from "./QuickFind.js";
+import { enterWaits, highlightRanges, namesFirst } from "./QuickFind.js";
 
 const marked = (text: string, query: string) => highlightRanges(text, query).map(([a, z]) => text.slice(a, z));
 
@@ -32,5 +32,16 @@ describe("Quick Find: Enter vor den Treffern (Review 20.11.)", () => {
   it("öffnet sofort, wenn die Treffer zur Eingabe passen oder ein Befehl gewählt ist", () => {
     expect(enterWaits(0, 0, true)).toBe(false);
     expect(enterWaits(1, 2, false)).toBe(false);
+  });
+});
+
+describe("Quick Find: genau dieser Name", () => {
+  const t = (...titles: string[]) => titles.map((title) => ({ title }));
+  it("eine Datei mit genau dem getippten Namen steht vor ähnlichen Seiten", () => {
+    expect(namesFirst("Angebot.pdf", t("Angebotsrunde", "Angebot an Max"), t("bild.png", "angebot.pdf"))).toEqual({ ahead: t("angebot.pdf"), rest: t("bild.png") });
+  });
+  it("heißt eine Seite genau so, bleibt sie vorn; ohne Eingabe ändert sich nichts", () => {
+    expect(namesFirst("Kickoff", t("Kickoff"), t("Kickoff"))).toEqual({ ahead: [], rest: t("Kickoff") });
+    expect(namesFirst("", [], t(""))).toEqual({ ahead: [], rest: t("") });
   });
 });

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import type { StoreClient } from "../worker/client.js";
+import { PrivateNote } from "./PrivateNote.js";
+
+it("private note: leaving right after typing saves it, and a change from outside shows up", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const notes = new Map([["p1", "Old"], ["p2", ""]]);
+  const listeners = new Set<() => void>();
+  const client = {
+    objectRevision: 0,
+    subscribeObjects: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); },
+    customers: async (q: { op: string; id: string; body?: string }) => {
+      if (q.op === "saveNote" && q.body !== undefined) notes.set(q.id, q.body);
+      return { body: notes.get(q.id) ?? "", agents: false };
+    },
+  };
+  const host = document.createElement("main");
+  document.body.append(host);
+  const root = createRoot(host);
+  const show = (id: string) => flushSync(() => root.render(<PrivateNote client={client as unknown as StoreClient} personID={id} name="Anna" />));
+  const area = () => host.querySelector("textarea")!;
+  const type = (v: string) => flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), v);
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  show("p1");
+  await vi.waitFor(() => expect(area().value).toBe("Old"));
+  notes.set("p1", "Old\n\nFrom the merged person");
+  client.objectRevision++;
+  flushSync(() => { for (const f of listeners) f(); });
+  await vi.waitFor(() => expect(area().value).toBe("Old\n\nFrom the merged person"));
+
+  type("Typed just now");
+  show("p2");
+  await vi.waitFor(() => expect(notes.get("p1")).toBe("Typed just now"));
+  await vi.waitFor(() => expect(area().value).toBe(""));
+  type("For p2");
+  root.unmount();
+  expect(notes).toEqual(new Map([["p1", "Typed just now"], ["p2", "For p2"]]));
+  host.remove();
+  vi.unstubAllGlobals();
+});
