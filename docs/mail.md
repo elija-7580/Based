@@ -330,6 +330,14 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 
+### Liste neben der Lesefläche
+
+More → „Show list next to message“ stellt die Liste als Spalte neben die Lesefläche (wie Apple Mail); „Show list only“
+stellt zurück. Die Wahl gehört dem Gerät (`localStorage`, `based.mail.layout`) und greift ab 60 rem Breite des
+Bereichs, darunter bleibt es bei einer Fläche. In der Spalte hat jede Unterhaltung drei Zeilen (Absender und Zeit,
+Betreff, Vorschau); die Liste richtet sich über `container: mail` nach ihrer eigenen Breite. Standard ist weiter die
+Liste über die ganze Fläche.
+
 ## Für Chat und Agenten
 
 Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese

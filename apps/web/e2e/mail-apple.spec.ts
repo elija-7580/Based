@@ -8,6 +8,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 
 interface Stack { server: string; token: string; imap: number; smtp: number; control: string; user: string; password: string }
 
@@ -262,3 +263,48 @@ for (const theme of ["light", "dark"] as const) {
     await each("linked", "[data-testid=mail-reader]");
   });
 }
+
+for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (${theme})`, async ({ page, browserName }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await withAccount(page);
+  const screen = page.getByTestId("mail-screen");
+  await expect(screen).toHaveAttribute("data-layout", "list");
+  await areaMore(page, /Show list next to message/);
+  await expect(screen).toHaveAttribute("data-layout", "split");
+  await expect(page.getByTestId("mail-reader-none")).toContainText("No conversation selected");
+  // Öffnen zeigt die Mail rechts; die Liste bleibt sichtbar und bedienbar.
+  await page.getByTestId("mail-row").filter({ hasText: "Contract draft v3" }).click();
+  const reader = page.getByTestId("mail-reader");
+  await expect(reader).toContainText("Clause 7", { timeout: 20_000 });
+  const list = page.getByTestId("mail-list");
+  await expect(list).toBeVisible();
+  await expect(list).not.toHaveAttribute("aria-hidden", "true");
+  const lb = (await list.boundingBox())!, rb = (await reader.boundingBox())!;
+  expect(lb.x + lb.width).toBeLessThanOrEqual(rb.x + 1);
+  expect(lb.width).toBeLessThanOrEqual(400);
+  await fits(page, "[data-testid=mail-screen]");
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const size of [{ width: 1728, height: 1000 }, { width: 1280, height: 820 }]) {
+      await page.setViewportSize(size);
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-mail-split-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize({ width: 1728, height: 1000 });
+  }
+  // Ein Klick auf eine andere Zeile wechselt die Mail, ohne zurückzugehen.
+  await page.getByTestId("mail-row").filter({ hasText: "Quarterly numbers are in" }).click();
+  await expect(reader).toContainText("Q4 numbers", { timeout: 20_000 });
+  // Schmal fällt die Ansicht von selbst auf eine Fläche zurück; die Wahl bleibt gemerkt.
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(screen).toHaveAttribute("data-layout", "list");
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await expect(screen).toHaveAttribute("data-layout", "split");
+  await page.reload();
+  await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "split", { timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  await areaMore(page, /Show list only/);
+  await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list");
+});

@@ -18,7 +18,7 @@ import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
@@ -46,6 +46,10 @@ const COMPACT_REM_ACCOUNTS = 52;
 const COMPACT_TABS = 3;
 const SKELETON_ROWS = 9;
 
+const LAYOUT_KEY = "based.mail.layout";
+/** Ab dieser Breite des Bereichs (rem) passen Liste und Lesefläche nebeneinander. */
+const SPLIT_REM = 60;
+
 function tokenPx(name: string, fallback: number): number {
   if (typeof document === "undefined") return fallback;
   const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
@@ -53,6 +57,8 @@ function tokenPx(name: string, fallback: number): number {
 }
 /** Zeilenhöhe der Liste aus den Tokens (`--control-lg` plus ein schmaler Abstand), damit Virtualisierung und CSS übereinstimmen. */
 const rowHeight = () => tokenPx("--control-lg", 40) + tokenPx("--space-half", 2);
+/** Neben der Lesefläche hat jede Unterhaltung drei Zeilen: Absender und Zeit, Betreff, Vorschau. */
+const splitRowHeight = () => tokenPx("--control-lg", 40) + tokenPx("--space-5", 20) + tokenPx("--space-2", 8) + tokenPx("--space-half", 2);
 
 const isText = (el: Element | null) => !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
 const rowID = (id: string) => `mail-row-${id.replace(/[^\w-]/g, "_")}`;
@@ -72,6 +78,11 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   const [compact, setCompact] = useState(false);
+  // Liste neben der Lesefläche (wie in Apple Mail): eine Wahl dieses Geräts; greift erst ab einer Breite, in der beides Platz hat.
+  const [layout, setLayout] = useState<"list" | "split">(() => { try { return localStorage.getItem(LAYOUT_KEY) === "split" ? "split" : "list"; } catch { return "list"; } });
+  const [wide, setWide] = useState(false);
+  const split = layout === "split" && wide;
+  const chooseLayout = useCallback((next: "list" | "split") => { setLayout(next); try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* privater Modus: gilt bis zum Neuladen */ } }, []);
   // Leiste des Bereichs zu sehen: Konten und Ansichten stehen dort. Sonst (⌘\, schmales Fenster, nicht aktive Hälfte) als Reiter hier.
   const sideShown = useAreaSidebarShown();
   useEffect(() => store.connect(), [store]);
@@ -85,6 +96,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       const rem = el.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       setCompact(rem < (several ? COMPACT_REM_ACCOUNTS : COMPACT_REM));
       setNarrow(rem <= 36);
+      setWide(rem >= SPLIT_REM);
     };
     measure();
     const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
@@ -328,13 +340,14 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   }
 
   return (
-    <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
+    <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} data-layout={split ? "split" : "list"} ref={root}>
       {s.openId ? <AreaKeys testID="mail-keys" hints={[{ keys: "Esc", label: "back" }, { keys: "J / K", label: "move" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "L", label: "flag" }]} />
         : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: "C", label: "compose" }, { keys: "/", label: "search" }]} />
         : narrow && !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
       <MailSidebar s={s} store={store} />
       <div className="mail-main" data-list-keys="open done select">
-        <ThreadList client={client} s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
+        <ThreadList client={client} s={s} store={store} act={act} compact={compact || split} tabs={!sideShown} split={split} layout={wide ? layout : undefined} onLayout={chooseLayout} />
+        {split && !s.openId ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list. J and K move, Enter opens." /></section> : null}
         {s.openId ? <Reader client={client} s={s} store={store} act={act} /> : null}
       </div>
       {dialogs}
@@ -477,8 +490,8 @@ function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: Ma
   return items.length ? <BasedMenu label="Move to" items={items} variant="ghost" /> : null;
 }
 
-function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreClient; s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean }) {
-  const height = useMemo(rowHeight, []);
+function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLayout }: { client?: StoreClient; s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean; split: boolean; layout: "list" | "split" | undefined; onLayout: (next: "list" | "split") => void }) {
+  const height = useMemo(() => (split ? splitRowHeight() : rowHeight()), [split]);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
   const [hover, setHover] = useState<string>();
   const now = new Date();
@@ -502,6 +515,9 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
   const tools: BasedMenuItem[] = [
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
+    ...(layout ? [layout === "split"
+      ? { label: "Show list only", description: "A message takes the whole area", onSelect: () => onLayout("list") }
+      : { label: "Show list next to message", description: "Read without leaving the list", onSelect: () => onLayout("split") }] : []),
   ];
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
@@ -594,7 +610,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
   const cursorAt = s.cursor ? items.findIndex((it) => it.kind === "thread" && it.thread.id === s.cursor) : -1;
 
   return (
-    <section className="mail-list" aria-label="Conversations" data-testid="mail-list" aria-hidden={s.openId ? true : undefined}>
+    <section className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
       <header className="mail-head">
         <div className="mail-head-title">
           <h2 className="t-label" title={label}>{label}</h2>
