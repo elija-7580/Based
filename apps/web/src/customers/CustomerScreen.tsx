@@ -13,7 +13,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDetailKeys } from "../shell/areaKeys.js";
 import { loadChatRuntime } from "../chat/load.js";
 import { Connected } from "../components/Connected.js";
@@ -186,10 +186,11 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
     { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
   const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
-  const subtitle = company
-    ? detail.company.domains.join(", ")
-    : [detail.person.title, detail.person.email, detail.person.phone, detail.person.companyName].filter(Boolean).join(" · ");
   // Abnahme 22.12. (am Handy nachschauen): die Nummer steht oben und lässt sich antippen, nicht erst im Formular unten.
+  // Sie bleibt beisammen (cust-phone): am Handy brach die Zeile sonst mitten in der Nummer um („+43“ / „660 …“).
+  const subtitle: ReactNode[] = (company
+    ? [detail.company.domains.join(", ")]
+    : [detail.person.title, detail.person.email, detail.person.phone ? <span className="cust-phone">{detail.person.phone}</span> : undefined, detail.person.companyName]).filter(Boolean);
   const callNumber = company ? "" : (detail.person.phone ?? "").replace(/[^\d+]/g, "");
   // In Kontakt bleiben: fällig = letzter Kontakt (sonst der älteste Eintrag im Verlauf, also das Anlegen) + Abstand.
   const rhythm = company ? undefined : RHYTHMS.find((r) => r.id === detail.person.rhythm);
@@ -227,7 +228,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
           <Tile name={item.name} fallback={company ? detail.company.domains[0] ?? "" : detail.person.email ?? ""} />
           <div className="cust-record-title">
             <h1 className="t-heading" data-testid="customer-name">{title}</h1>
-            {subtitle ? <p className="t-desc">{subtitle}</p> : null}
+            {subtitle.length ? <p className="t-desc">{subtitle.map((part, i) => <Fragment key={i}>{i ? " · " : null}{part}</Fragment>)}</p> : null}
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
               {fromDB ? <span data-testid="customer-source">From <a href={`#page-${recordID}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: recordID }); }}>{fromDB}</a> · </span> : null}
