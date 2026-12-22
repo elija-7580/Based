@@ -24,7 +24,7 @@ test("Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl ste
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
   await expect(page.getByTestId("rail")).toBeHidden();
   await expect(nav(page).getByRole("button", { name: "This device", exact: true })).toHaveCount(0);
-  for (const group of ["App", "Workspace", "System"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
+  for (const group of ["App", "Workspace"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
 
   await nav(page).getByRole("button", { name: "Sync & server" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sync & server" })).toBeVisible();
@@ -151,7 +151,9 @@ test("General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage", asyn
 test("Account und Diagnostics zeigen echten Gerätezustand", async ({ page }) => {
   await open(page, "prefs-account");
   await expect(page.getByTestId("device-id")).not.toHaveText("not assigned yet");
-  await nav(page).getByRole("button", { name: "Diagnostics" }).click();
+  // 22.12.2026: Diagnostics ist ein Reiter unter About.
+  await nav(page).getByRole("button", { name: "About" }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Diagnostics" }).click();
   await expect(page.getByTestId("settings-section-diagnostics-status")).toContainText("Web browser");
   await expect(page.getByRole("button", { name: "Open design kit" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show developer tools" }).click();
@@ -242,7 +244,8 @@ for (const theme of ["light", "dark"] as const) {
       await open(page);
       await expect(nav(page).getByText("Not yet")).toHaveCount(0);
       const rows = nav(page).getByRole("listitem").getByRole("button");
-      await expect(rows).toHaveCount(14 + await navRow(page, "Notifications").count());
+      // 22.12.2026: acht Einträge statt sechzehn, der Rest sind Reiter (Preferences, Connections, About).
+      await expect(rows).toHaveCount(7 + await navRow(page, "Notifications").count());
       for (const b of await rows.all()) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Eintrag nicht abgeschnitten").toBe(true);
       await rows.last().scrollIntoViewIfNeeded();
       await expect(rows.last()).toBeInViewport({ ratio: 1 });

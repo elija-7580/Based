@@ -67,7 +67,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Beziehung zu einer bekannten Person: der Satz steht vor dem Speichern da
     await relations.getByRole("button", { name: "Add relationship" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     await dialog.getByTestId("customers-relation-type").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Reports to" }).click();
     await dialog.getByLabel("Person").fill("Jane Doe");
@@ -182,7 +182,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     const settings = page.getByTestId("settings-page");
     await settings.getByRole("button", { name: "Connect Google calendar link" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
     await expect(page.getByTestId("connections-message")).toContainText("Connected Work");

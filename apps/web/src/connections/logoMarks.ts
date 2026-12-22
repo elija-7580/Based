@@ -61,6 +61,8 @@ export function logoFor(id: string | undefined): LogoKind | undefined {
   if (id === "google" || /^(mail|calendar|contacts):google$/.test(id) || id.startsWith("tool:google-")) return { kind: "google" };
   if (id === "icloud" || /^(account|calendar|contacts):icloud$/.test(id)) return { kind: "cloud" };
   if (/^(account|contacts|calendar):infomaniak$/.test(id)) return { kind: "mark", mark: MARKS.infomaniak! };
+  // „GitHub issues and pull requests“ am Server (PR 324): eigene Kennung, damit das Katalog-Angebot tool:github nicht als verbunden gilt.
+  if (id === "github:issues") return { kind: "mark", mark: MARKS.github! };
   const [group, name] = id.split(":");
   if (group === "tool" && name && TOOLS.includes(name)) return { kind: "mark", mark: MARKS[name]! };
   if (group === "model" && name) {

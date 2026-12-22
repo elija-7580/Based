@@ -45,7 +45,7 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(action).toBeInViewport();
   // The form itself uses negative margins for the focus ring. Check the two actual scroll containers.
-  for (const surface of [page.getByRole("dialog"), form.locator(".mail-form-fields")]) {
+  for (const surface of [page.getByTestId("connection-dialog"), form.locator(".mail-form-fields")]) {
     expect(await surface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
 });

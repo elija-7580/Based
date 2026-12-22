@@ -51,7 +51,7 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
 
   // Erst mit falschem Token: die Zeile sagt „Not connected“ und bietet „Reconnect“ an; Edit setzt das richtige.
   await section.getByRole("button", { name: "Connect Custom MCP server" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
   await dialog.getByLabel("Name").fill("Tracker");
   await dialog.getByLabel("Server address").fill(URL);
   await dialog.getByLabel("Token").fill("bad");

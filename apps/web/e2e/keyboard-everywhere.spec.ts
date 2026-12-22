@@ -128,11 +128,12 @@ test("⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächs
 
 test("Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück", async ({ page }) => {
   await ready(page, "#settings");
-  await page.getByRole("button", { name: "Appearance", exact: true }).focus();
+  // 22.12.2026: die Leiste nennt acht Einträge; nach „Preferences“ kommt „About“.
+  await page.getByRole("button", { name: "Preferences", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
-  expect(await focused(page)).toBe("Home & pages");
+  expect(await focused(page)).toBe("About");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Home & pages" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
   const navRight = await page.evaluate(() => document.activeElement!.getBoundingClientRect().right);
   await page.keyboard.press("ArrowRight");
   const inContent = await page.evaluate(() => document.activeElement!.getBoundingClientRect().left);

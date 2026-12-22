@@ -133,8 +133,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const rows = [...groups.flatMap((g) => g.items.map((i) => ({ key: i.id, item: i }))), ...available.flatMap((g) => g.items.map((o) => ({ key: "add:" + o.id, offer: o })))];
-  const live = useRef({ rows, current, busy: open !== undefined });
-  live.current = { rows, current, busy: open !== undefined };
+  const formOpen = open?.kind === "add" || open?.kind === "edit";
+  const live = useRef({ rows, current, busy: open !== undefined, formOpen });
+  live.current = { rows, current, busy: open !== undefined, formOpen };
   const select = (key: string | undefined) => {
     setCurrent(key);
     if (key) queueMicrotask(() => listRef.current?.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -154,6 +155,12 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       const cmd = listKey(e);
+      // Felder in der Karte oder Zeile sind kein Dialog: Esc schließt sie auch, wenn der Fokus gerade woanders steht.
+      if (e.key === "Escape" && live.current.formOpen && !e.defaultPrevented && !openOverlay(document, "[role=menu], [role=listbox]")) {
+        e.preventDefault();
+        act.current.setOpen(undefined);
+        return;
+      }
       const { rows, current, busy } = live.current;
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
@@ -272,7 +279,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {/* Angebot, das in keiner sichtbaren Karte steht (aus einem anderen Bereich oder aus der Einrichtung): oben auf der Seite. */}
       {addForm && !addInCard && open?.kind === "add" ? (
         <section className="conn-card conn-top" data-open="" aria-label={`Connect ${open.offer.name}`} ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
-          <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={open.offer.id} fallback={open.offer.icon} /></span><strong>Connect {open.offer.name}</strong></span>
+          <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={open.offer.id} fallback={open.offer.icon} /></span><strong role="heading" aria-level={3}>Connect {open.offer.name}</strong></span>
           {addForm}
         </section>
       ) : null}
@@ -327,6 +334,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
             <div key={g.id} className="conn-group" {...(g.provider ? { "data-provider": g.provider.id, "data-testid": "connections-provider" } : {})}>
               <h3 className="t-meta conn-title">{g.title}</h3>
               {/* Ein Anbieter mit mehreren Einträgen: ein Satz, wie viele Anmeldungen er braucht. */}
+              {/* Ein Anbieter mit mehreren Einträgen: ein Satz, wie viele Anmeldungen er braucht. */}
+              {g.provider ? <p className="t-desc conn-family-note" data-testid="provider-note">{g.provider.note}</p> : null}
               <ul className="conn-cards" aria-label={`Add to ${g.title}`}>
                 {g.items.map((o) => {
                   const facts = offerFacts(o);
@@ -335,17 +344,14 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   return (
                     <li key={o.id} className="conn-card conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined} data-open={on || undefined}
                       onClick={(e) => { if (!on && !(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
-                      <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span><strong title={o.name}>{o.name}</strong>
+                      <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span><strong>{o.name}</strong>
                         {on ? null : <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
-                      <span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                      <span className="t-desc">{o.purpose}</span>
                       {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
                       {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
-                      {/* Geschlossen nur die Art der Anmeldung; wo es wirkt und der Satz zum Anbieter stehen bei den Feldern. */}
-                      {on ? <>
-                        {facts ? <span className="t-meta" data-testid="connection-how">{facts}</span> : null}
-                        {g.provider ? <span className="t-desc conn-family-note" data-testid="provider-note">{g.provider.note}</span> : null}
-                        {addForm}
-                      </> : o.how ? <span className="t-meta conn-how" data-testid="connection-sign-in">{o.how}</span> : null}
+                      {/* Umbruch nur zwischen den Angaben, nie mitten in „Sign in with Google“. */}
+                      {facts ? <span className="t-meta conn-how" data-testid="connection-how">{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}
+                      {on ? addForm : null}
                     </li>
                   );
                 })}

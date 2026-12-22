@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
     const calendars = section.getByTestId("connections-accounts");
     await expect(calendars).toHaveCount(0);
     // Verbinden öffnet einen Dialog mit den Schritten für den Anbieter
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     const link = dialog.getByLabel("Calendar link");
     const connect = dialog.getByRole("button", { name: "Connect calendar" });
     const message = page.getByTestId("connections-message");
@@ -185,7 +185,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await openSettings(page);
     await page.getByRole("button", { name: "Connect Google calendar link" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     await dialog.getByLabel("Calendar link").fill("webcal://calendar.test/work/basic.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
     await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");

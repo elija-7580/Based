@@ -90,7 +90,7 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await page.keyboard.press("Escape");
   await expect(search(page)).toHaveValue("");
   await expect(page.getByTestId("settings-page")).toBeVisible();
-  await expect(nav(page).getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "Preferences", exact: true })).toBeVisible();
 });
 
 // Dass AI-Abschnitte ohne AI und Beta-ausgeblendete Seiten nicht gefunden werden, prüfen shell/settings.test.ts und
