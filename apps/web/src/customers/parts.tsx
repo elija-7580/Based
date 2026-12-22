@@ -48,13 +48,13 @@ export function useEncounters(): Encounter[] {
 }
 
 /** Zeile als Link: Klick navigiert in der App, ⌘-/Strg-Klick und Mittelklick bleiben beim Browser. */
-export function RowLink({ to, onNavigate, label, children }: { to: Route; onNavigate: (r: Route) => void; label: string; children: ReactNode }) {
+export function RowLink({ to, onNavigate, label, children, id }: { to: Route; onNavigate: (r: Route) => void; label: string; children: ReactNode; /** Datensatz der Zeile, für Tasten auf der gewählten Zeile. */ id?: string }) {
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     onNavigate(to);
   };
-  return <a className="row" href={"#" + routeToHash(to)} aria-label={label} onClick={click}>{children}</a>;
+  return <a className="row" href={"#" + routeToHash(to)} aria-label={label} data-record={id} onClick={click}>{children}</a>;
 }
 
 export function Tile({ name, fallback }: { name: string; fallback?: string }) {

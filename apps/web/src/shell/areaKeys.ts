@@ -13,7 +13,7 @@ const typingIn = (el: Element | null) => {
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 };
 // Menüs stehen auch geschlossen im DOM: offen heißt, der Fokus liegt darin oder ein Dialog/Popover ist geöffnet.
-const overlayOpen = () => {
+export const overlayOpen = () => {
   if (document.activeElement?.closest('[role="dialog"], [role="menu"], [role="listbox"], dialog')) return true;
   try { return document.querySelector("dialog[open], :popover-open") !== null; } catch { return document.querySelector("dialog[open]") !== null; }
 };
@@ -30,8 +30,11 @@ export function nextRow(key: string, at: number, count: number, typing: boolean)
   return Math.max(0, Math.min(count - 1, at + (down ? 1 : -1)));
 }
 
-/** Tasten einer Liste: `rows` = CSS-Auswahl der fokussierbaren Zeilen innerhalb von `root`. */
-export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
+/**
+ * Tasten einer Liste: `rows` = CSS-Auswahl der fokussierbaren Zeilen innerhalb von `root`. `letters`: nur j/k – auf
+ * Seiten mit mehreren Abschnitten und auf Boards wandern die Pfeile weiter räumlich (arrowNav.ts, cardKeys.ts).
+ */
+export function useListKeys(root: RefObject<HTMLElement | null>, rows: string, letters = false) {
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const active = useContext(ActivePane);
   const lastRow = useRef<HTMLElement | null>(null);
@@ -52,8 +55,13 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
       if (e.defaultPrevented) return;
       const typing = typingIn(active);
       if (typing && !inSearch) return;
-      const list = [...root.current.querySelectorAll<HTMLElement>(rows)];
-      const next = nextRow(e.key, list.indexOf(active as HTMLElement), list.length, typing);
+      // In einer Tabelle sind Buchstaben Text für die Zelle; nach „g“ und „s“ gehört die Taste der Hülle.
+      if (letters && ((e.key !== "j" && e.key !== "k") || active?.closest("[role=grid]") || document.documentElement.dataset.chord)) return;
+      const list = [...root.current.querySelectorAll<HTMLElement>(rows)].filter((el) => !letters || el.getClientRects().length);
+      // Auch von einem Knopf in der Zeile aus; ohne Fokus auf einer Seite von der gerade laufenden Stelle (data-active).
+      let at = active ? list.findIndex((el) => el === active || el.contains(active)) : -1;
+      if (at < 0 && letters) at = list.findIndex((el) => el.dataset.active !== undefined);
+      const next = nextRow(e.key, at, list.length, typing);
       if (next < 0) return;
       e.preventDefault();
       e.stopPropagation();
@@ -65,7 +73,7 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
     // In der Fangphase: die Pfeil-Navigation der Hülle (shell/arrowNav.ts) und das Suchfeld verbrauchen Tasten sonst vorher.
     window.addEventListener("keydown", onKey, true);
     return () => { window.removeEventListener("keydown", onKey, true); document.removeEventListener("focusin", remember); };
-  }, [root, rows, active]);
+  }, [root, rows, letters, active]);
 }
 
 /** Tasten einer Detailseite: Esc führt zurück; `keys` sind weitere Tasten ohne Zusatztaste (z. B. Leertaste = Abspielen). */

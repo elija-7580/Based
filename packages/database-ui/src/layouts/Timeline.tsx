@@ -15,6 +15,8 @@ import { useDB } from "../context.js";
 import { rowToneClass } from "../logic/values.js";
 import { columnWidth } from "../logic/layout.js";
 import { Icon, OptionPill } from "../ui.js";
+import { BasedKeys } from "@based/ui/astryx";
+import { useDateViewKeys } from "./dateViewKeys.js";
 import { useDateDrag, type DateDrag, type DragKind } from "./dateDrag.js";
 import { EmptyState, groupProperty, RowMenu, useRowMenu } from "./shared.js";
 import { DependencyLinks, type DependencyLink } from "./DependencyLinks.js";
@@ -29,6 +31,7 @@ const PLACE_DAYS: Record<TimelineScale, number> = { day: 1, week: 3, month: 7, q
 const ROW_H = 36;
 const GROUP_H = 40;
 const HEAD_H = 52;
+const NAME_W = 120;
 const BAR_H = 24;
 const SIDE_ITEM_H = 34;
 const MIN_TITLE_W = 72;
@@ -47,11 +50,15 @@ interface BarActions {
   link?: ((e: ReactPointerEvent<HTMLElement>, rowID: string) => void) | undefined;
   /** Über diesem Balken würde die Abhängigkeit abgelegt. */
   linkTarget?: string | undefined;
+  /** Gerade wird per Taste verknüpft: kein Tooltip, er läge über den Zeilen, aus denen man wählt. */
+  picking?: boolean;
   begin: (e: ReactPointerEvent<HTMLElement>, rowID: string, kind: DragKind, originDay?: number) => void;
   open: (rowID: string) => void;
   nudge: (rowID: string, kind: "move" | "start" | "end", delta: number) => void;
   isAgentEdit: (row: Block) => boolean;
   onMenu: (row: Block, el: HTMLElement) => void;
+  /** Taste L: von diesem Balken aus die wartende Aufgabe wählen. */
+  startLink?: ((rowID: string) => void) | undefined;
 }
 
 const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpan; left: number; width: number; dragging: boolean; a: BarActions }) {
@@ -67,6 +74,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
       return;
     }
     if (!a.writable || e.ctrlKey || e.metaKey) return;
+    if (a.startLink && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); a.startLink(span.row.id); return; }
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
       a.nudge(span.row.id, "start", e.key === "ArrowUp" ? -1 : 1);
@@ -80,7 +88,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
   return (
     <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "")}
       data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
-      title={`${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
+      title={a.picking ? undefined : `${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
       onClick={() => a.open(span.row.id)} onKeyDown={onKey}
@@ -108,12 +116,12 @@ const TableCells = memo(function TableCells({ row, cols, widths, onOpen }: { row
   );
 });
 
-const Row = memo(function Row({ span, top, rowW, left, barW, visible, side, dragging, a, cols, widths, tableW, onJump }: {
-  span: RowSpan; top: number; rowW: number; left: number; barW: number; visible: boolean; side: "before" | "after" | null; dragging: boolean;
+const Row = memo(function Row({ span, index, top, rowW, left, barW, visible, side, dragging, a, cols, widths, tableW, onJump }: {
+  span: RowSpan; index: number; top: number; rowW: number; left: number; barW: number; visible: boolean; side: "before" | "after" | null; dragging: boolean;
   a: BarActions; cols: PropertySchema[]; widths: number[]; tableW: number; onJump: (day: number) => void;
 }) {
   return (
-    <div className="dbui-tl-row" style={{ transform: `translateY(${top}px)`, height: ROW_H, width: rowW }} role="row" data-tl-row={span.row.id}>
+    <div className="dbui-tl-row" style={{ transform: `translateY(${top}px)`, height: ROW_H, width: rowW, scrollMarginTop: HEAD_H }} role="row" data-tl-row={span.row.id} data-tl-index={index}>
       {visible && <Bar span={span} left={left} width={barW} dragging={dragging} a={a} />}
       {cols.length > 0 && <TableCells row={span.row} cols={cols} widths={widths} onOpen={a.open} />}
       {side && (
@@ -126,13 +134,29 @@ const Row = memo(function Row({ span, top, rowW, left, barW, visible, side, drag
   );
 });
 
-function Sidebar({ rows, begin, open, writable }: { rows: Block[]; begin: BarActions["begin"]; open: (id: string) => void; writable: boolean }) {
+const focusSoonIn = (root: { current: HTMLElement | null }, selector: string) => requestAnimationFrame(() => focusSoon(root.current, selector));
+
+/** Fokus auf ein Element, das nach dem Scrollen erst gezeichnet wird (Virtualisierer): bis zu zehn Bilder warten. */
+function focusSoon(root: HTMLElement | null, selector: string, tries = 10) {
+  const el = root?.querySelector<HTMLElement>(selector);
+  // Senkrecht nach der ganzen Zeile (sie reicht über das Bild hinaus), damit sich das Zeitfenster nicht mitbewegt.
+  if (el) { el.focus({ preventScroll: true }); (el.closest("[data-tl-index]") ?? el).scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  else if (root && tries > 0) requestAnimationFrame(() => focusSoon(root, selector, tries - 1));
+}
+
+function Sidebar({ rows, begin, open, writable, place, leave }: {
+  rows: Block[]; begin: BarActions["begin"]; open: (id: string) => void; writable: boolean;
+  /** ⌥← / ⌥→: auf heute legen; danach verschieben dieselben Tasten den Balken. */
+  place: (id: string) => void;
+  /** ← und Esc: zurück zu den Balken. */
+  leave: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => ref.current, estimateSize: () => SIDE_ITEM_H, overscan: 8 });
   return (
     <aside className="dbui-tl-side" aria-label="No date">
       <div className="dbui-tl-side-head"><span className="dbui-field-label">No date</span><span className="dbui-count">{rows.length.toLocaleString("en-US")}</span></div>
-      {writable && rows.length > 0 && <p className="dbui-hint">Drag onto the timeline to schedule.</p>}
+      {writable && rows.length > 0 && <p className="dbui-hint">Drag onto the timeline to schedule, or press <BasedKeys keys="Alt+ArrowLeft" /> to start today.</p>}
       <div className="dbui-tl-side-scroll" ref={ref} role="list" aria-label="Pages without a date">
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
           {virtualizer.getVirtualItems().map((vi) => {
@@ -141,7 +165,22 @@ function Sidebar({ rows, begin, open, writable }: { rows: Block[]; begin: BarAct
               <div key={row.id} role="listitem" className={"dbui-tl-side-item" + (writable ? " movable" : "")} data-undated-id={row.id} tabIndex={0}
                 style={{ transform: `translateY(${vi.start}px)`, height: SIDE_ITEM_H }}
                 onPointerDown={writable ? (e) => begin(e, row.id, "place", 0) : undefined} onClick={() => open(row.id)}
-                onKeyDown={(e) => { if (e.key === "Enter") open(row.id); }}>
+                onKeyDown={(e) => {
+                  if (e.metaKey || e.ctrlKey) return;
+                  const side = e.key === "ArrowLeft" || e.key === "ArrowRight";
+                  if (e.altKey && side && writable) { e.preventDefault(); place(row.id); }
+                  else if (e.altKey || e.shiftKey) return;
+                  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(row.id); }
+                  else if (e.key === "ArrowLeft" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(); }
+                  else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                    // Auch über den gezeichneten Ausschnitt hinaus; am Rand bleibt der Fokus stehen.
+                    e.preventDefault();
+                    const to = rows[vi.index + (e.key === "ArrowDown" ? 1 : -1)];
+                    if (!to) return;
+                    virtualizer.scrollToIndex(vi.index + (e.key === "ArrowDown" ? 1 : -1), { align: "auto" });
+                    focusSoon(ref.current, `[data-undated-id="${CSS.escape(to.id)}"]`);
+                  }
+                }}>
                 {rowTitle(row)}
               </div>
             );
@@ -189,7 +228,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   }, [result.groups, v, collapsed]);
 
   const virtualizer = useVirtualizer({
-    count: items.length, getScrollElement: () => scrollRef.current, paddingStart: HEAD_H, overscan: 6,
+    count: items.length, getScrollElement: () => scrollRef.current, paddingStart: HEAD_H, scrollPaddingStart: HEAD_H, overscan: 6,
     estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_H : ROW_H), getItemKey: (i) => items[i]?.key ?? i,
   });
 
@@ -285,12 +324,63 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     }
     return out;
   }, [depProp, tops, v.byID, drag, range.from, px, tableW]);
-  const open = useCallback((id: string) => onOpenPage?.(id), [onOpenPage]);
+  // Tastatur: Balken der Zeile `index` in den Blick holen und fokussieren – auch wenn sie außerhalb des gezeichneten
+  // Fensters liegt (früher waren solche Zeilen mit ↑/↓ nicht erreichbar).
+  const focusRow = useCallback((index: number, day?: number) => {
+    const it = items[index];
+    if (it?.kind !== "row") return;
+    virtualizer.scrollToIndex(index, { align: "auto" });
+    const at = day ?? it.span.start;
+    const el = scrollRef.current;
+    if (el) {
+      const from = range.from + el.scrollLeft / px, seen = (el.clientWidth - tableW) / px;
+      const to = from + seen - Math.min(NAME_W / px, seen / 3); // Platz für den Namen rechts neben einem kurzen Balken
+      if (day !== undefined ? at < from || at + 1 > to : it.span.end < from || it.span.start + 1 > to) scrollToDay(at);
+    }
+    focusSoon(el, `[data-tl-index="${index}"] .dbui-tl-bar`);
+  }, [items, virtualizer, range.from, px, tableW, scrollToDay]);
+  /** Erste Zeile im Bild, sonst die erste überhaupt. */
+  const enter = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const seen = [...el.querySelectorAll<HTMLElement>(".dbui-tl-bar")].find((b) => { const x = b.getBoundingClientRect(); return x.top >= r.top + HEAD_H && x.bottom <= r.bottom && x.right > r.left + tableW && x.left < r.right; });
+    if (seen) seen.focus({ preventScroll: true });
+    else if (items.some((i) => i.kind === "row")) focusRow(items.findIndex((i) => i.kind === "row"));
+  }, [focusRow, items, tableW]);
+  // Nach dem Verschieben bleibt der Balken im Bild und behält den Fokus, auch wenn die Ansicht neu sortiert.
+  const follow = useRef<{ id: string; edge: "start" | "end" } | null>(null);
+  useEffect(() => {
+    const f = follow.current;
+    const index = f ? items.findIndex((i) => i.kind === "row" && i.span.row.id === f.id) : -1;
+    if (!f || index < 0) return;
+    follow.current = null;
+    const it = items[index]!;
+    if (it.kind === "row") focusRow(index, it.span[f.edge]);
+  }, [items, focusRow]);
+  const followBar = useCallback((id: string, edge: "start" | "end") => {
+    const mine = { id, edge };
+    follow.current = mine;
+    // Hat die Taste nichts geändert (Ende vor dem Anfang), holt eine spätere Änderung den Fokus nicht hierher.
+    setTimeout(() => { if (follow.current === mine) follow.current = null; }, 500);
+  }, []);
+  // Läuft der Balken mit dem Fokus aus dem Bild (T, ⇧←/→), wird er nicht mehr gezeichnet: das Raster hält den Fokus,
+  // sonst ginge die nächste Taste ins Leere.
+  const held = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!held.current || held.current.isConnected) return;
+    held.current = null;
+    if (document.activeElement === document.body) scrollRef.current?.focus({ preventScroll: true });
+  });
+  const [linkFrom, setLinkFrom] = useState<string>();
+  const [linkTo, setLinkTo] = useState<string>();
+  const openPage = useCallback((id: string) => onOpenPage?.(id), [onOpenPage]);
   const nudge = useCallback((id: string, kind: "move" | "start" | "end", delta: number) => {
     if (!props) return;
+    followBar(id, kind === "end" ? "end" : "start");
     if (kind === "move") moveRowSpan(store, id, props, delta);
     else { const s = v.byID.get(id); if (s) resizeRowSpan(store, id, props, kind, (kind === "end" ? s.end : s.start) + delta); }
-  }, [store, props, v.byID]);
+  }, [store, props, v.byID, followBar]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ rowID: row.id, anchor: el }), [setMenu]);
   // Abhängigkeit ziehen: vom Punkt unter dem Balkenende zu dem Balken, der warten soll. Geschrieben wird beim
   // Loslassen über einem anderen Balken (eine Transaktion); Escape oder Loslassen daneben bricht ab.
@@ -298,6 +388,20 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   const stopLink = useRef<(() => void) | null>(null);
   useEffect(() => () => stopLink.current?.(), []);
   const depID = depProp?.id;
+  const addDependency = useCallback((from: string, to: string) => {
+    if (!depID || from === to) return;
+    const c = valueCase(store.blocks.get(to)?.values?.[depID]);
+    const have = c?.[0] === "relation" && Array.isArray(c[1]) ? (c[1] as string[]) : [];
+    if (!have.includes(from)) setValue(store, to, depID, pv("relation", [...have, from]));
+  }, [depID, store]);
+  // Abhängigkeit per Taste: L auf dem Balken, mit ↑/↓ zur wartenden Zeile, Enter verknüpft, Esc bricht ab.
+  const endLink = useCallback(() => { setLinkFrom(undefined); setLinkTo(undefined); }, []);
+  const open = useCallback((id: string) => {
+    if (!linkFrom) return openPage(id);
+    if (id === linkFrom) return;
+    addDependency(linkFrom, id);
+    endLink();
+  }, [linkFrom, openPage, addDependency, endLink]);
   const link = useCallback((e: ReactPointerEvent<HTMLElement>, from: string) => {
     if (e.button !== 0 || !depID) return;
     e.stopPropagation();
@@ -324,10 +428,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     const up = (ev: PointerEvent) => {
       const to = barAt(ev);
       stop();
-      if (!to) return;
-      const c = valueCase(store.blocks.get(to)?.values?.[depID]);
-      const have = c?.[0] === "relation" && Array.isArray(c[1]) ? (c[1] as string[]) : [];
-      if (!have.includes(from)) setValue(store, to, depID, pv("relation", [...have, from]));
+      if (to) addDependency(from, to);
     };
     const key = (ev: globalThis.KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); stop(); } };
     window.addEventListener("pointermove", move);
@@ -337,14 +438,18 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     document.body.classList.add("dbui-dragging");
     stopLink.current = stop;
     setLinking({ from, ...point(e) });
-  }, [depID, store]);
+  }, [depID, addDependency]);
   const pending = useMemo(() => {
-    const s = linking ? v.byID.get(linking.from) : undefined, y1 = linking ? tops.get(linking.from) : undefined;
-    if (!linking || !s || y1 === undefined) return undefined;
+    // Per Taste endet die Linie am Anfang des gewählten Balkens, beim Ziehen am Zeiger.
+    const aim = linkTo && linkTo !== linkFrom ? v.byID.get(linkTo) : undefined, aimY = linkTo ? tops.get(linkTo) : undefined;
+    const end = linking ?? (linkFrom && aim && aimY !== undefined ? { from: linkFrom, x: tableW + (aim.start - range.from) * px, y: aimY } : undefined);
+    const s = end ? v.byID.get(end.from) : undefined, y1 = end ? tops.get(end.from) : undefined;
+    if (!end || !s || y1 === undefined) return undefined;
     const sx = tableW + (s.end + 1 - range.from) * px - 8, sy = y1 + BAR_H / 2;
-    return `M${sx} ${sy}L${linking.x} ${linking.y}`;
-  }, [linking, v.byID, tops, tableW, range.from, px]);
-  const a: BarActions = useMemo(() => ({ writable: v.writable, begin, open, nudge, isAgentEdit, onMenu, link: depID ? link : undefined, linkTarget: linking?.over }), [v.writable, begin, open, nudge, isAgentEdit, onMenu, depID, link, linking?.over]);
+    return `M${sx} ${sy}L${end.x} ${end.y}`;
+  }, [linking, linkFrom, linkTo, v.byID, tops, tableW, range.from, px]);
+  const a: BarActions = useMemo(() => ({ writable: v.writable, begin, open, nudge, isAgentEdit, onMenu, link: depID ? link : undefined, linkTarget: linking?.over ?? (linkTo !== linkFrom ? linkTo : undefined), picking: linkFrom !== undefined,
+    startLink: depID ? setLinkFrom : undefined }), [v.writable, begin, open, nudge, isAgentEdit, onMenu, depID, link, linking?.over, linkTo, linkFrom]);
 
   const setScale = (s: TimelineScale) => {
     setScaleState(s);
@@ -359,30 +464,69 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     if (el) el.scrollLeft = (todayDay - range.from) * px - (el.clientWidth - tableW) / 3;
   };
 
+  const root = useRef<HTMLDivElement>(null);
+  useDateViewKeys(root, (action) => {
+    const at = TIMELINE_SCALES.indexOf(scale);
+    if (action === "zoomIn" || action === "zoomOut") { const next = TIMELINE_SCALES[at + (action === "zoomIn" ? -1 : 1)]; if (next) setScale(next); }
+    else if (action === "today") goToday();
+    else if (action === "undated") {
+      if (!v.undated.length) return;
+      setSideOpen(true);
+      focusSoonIn(root, "[data-undated-id]");
+    } else if (action === "enter") enter();
+    else scrollByView(action === "earlier" ? -1 : 1);
+  });
+  // ↑/↓ gehen Zeile für Zeile (auch zu Balken außerhalb des Bildes), ←/→ zum Nachbarn wie auf anderen Karten.
+  const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && linkFrom) { e.preventDefault(); e.stopPropagation(); endLink(); return; }
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    const target = e.target as HTMLElement;
+    if (step && !e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      if (target === e.currentTarget) { e.preventDefault(); enter(); return; }
+      if (target.matches(".dbui-tl-bar")) {
+        e.preventDefault();
+        let i = Number(target.closest<HTMLElement>("[data-tl-index]")?.dataset.tlIndex) + step;
+        while (items[i]?.kind === "group") i += step;
+        focusRow(i);
+        return;
+      }
+    }
+    cardKeys(e);
+  };
+  const place = (id: string) => {
+    if (!props) return;
+    followBar(id, "start");
+    setRowSpan(store, id, props, todayDay, todayDay + PLACE_DAYS[scale] - 1);
+  };
+  const scaleAt = TIMELINE_SCALES.indexOf(scale);
+  const linkTitle = linkFrom ? v.byID.get(linkFrom)?.row : undefined;
+
   const total = virtualizer.getTotalSize();
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const dropDay = drag?.kind === "place" ? drag.day : undefined;
   return (
-    <div className={"dbui-timeline" + (drag ? " dragging" : "")} data-testid="timeline" data-scale={scale}>
+    <div className={"dbui-timeline" + (drag ? " dragging" : "")} data-testid="timeline" data-scale={scale} ref={root}>
       <div className="dbui-cal-bar">
-        <span className="dbui-cal-spacer" />
+        <span className="dbui-cal-spacer dbui-tl-status dbui-hint" role="status">{linkTitle ? <><span>Pick what waits for “{rowTitle(linkTitle)}”</span> <BasedKeys keys="Enter" /> <BasedKeys keys="Escape" /></> : null}</span>
         {!locked && <button type="button" className="dbui-chip ghost" aria-pressed={showTable} onClick={() => updateView(store, view.id, (x) => { if (showTable) delete x.timelineShowTable; else x.timelineShowTable = true; }, "Timeline table")}>
           <Icon name="table" size={14} />Table</button>}
-        <button type="button" className="dbui-chip ghost" aria-pressed={sideOpen} onClick={() => setSideOpen(!sideOpen)}>No date ({v.undated.length.toLocaleString("en-US")})</button>
+        <button type="button" className="dbui-chip ghost" aria-pressed={sideOpen} data-key-hint="dates.undated" onClick={() => setSideOpen(!sideOpen)}>No date ({v.undated.length.toLocaleString("en-US")})</button>
         <div className="dbui-seg" role="radiogroup" aria-label="Zoom">
-          {TIMELINE_SCALES.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={scale === s} className="dbui-seg-item" onClick={() => setScale(s)}>{SCALE_LABELS[s]}</button>
+          {TIMELINE_SCALES.map((s, i) => (
+            <button key={s} type="button" role="radio" aria-checked={scale === s} className="dbui-seg-item" data-key-hint={i === scaleAt - 1 ? "dates.zoom:0" : i === scaleAt + 1 ? "dates.zoom:1" : undefined} onClick={() => setScale(s)}>{SCALE_LABELS[s]}</button>
           ))}
         </div>
         <span className="dbui-cal-nav">
-          <button type="button" className="dbui-icon-btn" aria-label="Earlier" onClick={() => scrollByView(-1)}><Icon name="chevronLeft" size={14} /></button>
-          <button type="button" className="dbui-chip" onClick={goToday}>Today</button>
-          <button type="button" className="dbui-icon-btn" aria-label="Later" onClick={() => scrollByView(1)}><Icon name="chevronRight" size={14} /></button>
+          <button type="button" className="dbui-icon-btn" aria-label="Earlier" data-key-hint="dates.step:0" onClick={() => scrollByView(-1)}><Icon name="chevronLeft" size={14} /></button>
+          <button type="button" className="dbui-chip" data-key-hint="dates.today" onClick={goToday}>Today</button>
+          <button type="button" className="dbui-icon-btn" aria-label="Later" data-key-hint="dates.step:1" onClick={() => scrollByView(1)}><Icon name="chevronRight" size={14} /></button>
         </span>
       </div>
       <div className="dbui-tl-main">
         <div className="dbui-tl-scroll" ref={scrollRef} onScroll={onScroll} data-testid="timeline-scroll" role="grid" aria-label={`Timeline by ${SCALE_LABELS[scale].toLowerCase()}`}
-          aria-rowcount={items.length} onKeyDown={cardKeys}>
+          aria-rowcount={items.length} tabIndex={items.length ? -1 : 0} data-list-keys="open" onKeyDown={onGridKey}
+          onBlur={() => { held.current = null; }}
+          onFocus={(e) => { held.current = e.target; const id = (e.target as HTMLElement).closest<HTMLElement>(".dbui-tl-bar")?.dataset.rowId; if (linkFrom && id) setLinkTo(id); }}>
           <div className="dbui-tl-inner" style={{ width: tableW + width, height: Math.max(total, HEAD_H) }}>
             {/* Gitter, heute, Ablage-Linie: nur im sichtbaren Fenster */}
             {ticks.minor.map((t) => <div key={"l" + t.day} className="dbui-tl-line" style={{ left: x(t.day), top: HEAD_H, height: Math.max(0, total - HEAD_H) }} aria-hidden />)}
@@ -431,7 +575,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
               }
               const s = previewSpan(it.span, drag);
               return (
-                <Row key={vi.key} span={s} top={vi.start} rowW={tableW + width} left={x(s.start)} barW={(s.end - s.start + 1) * px}
+                <Row key={vi.key} span={s} index={vi.index} top={vi.start} rowW={tableW + width} left={x(s.start)} barW={(s.end - s.start + 1) * px}
                   visible={s.end >= visFrom && s.start <= visTo} side={s.end < winFrom ? "before" : s.start > winTo ? "after" : null}
                   dragging={drag?.rowID === s.row.id} a={a} cols={cols} widths={widths} tableW={tableW} onJump={scrollToDay} />
               );
@@ -439,7 +583,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
           </div>
           {items.length === 0 && <div className="dbui-empty dbui-tl-empty">No pages with a date in this view.</div>}
         </div>
-        {sideOpen && <Sidebar rows={v.undated} begin={begin} open={open} writable={v.writable} />}
+        {sideOpen && <Sidebar rows={v.undated} begin={begin} open={openPage} writable={v.writable} place={place} leave={enter} />}
       </div>
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       <span className="dbui-sr" aria-live="polite">{drag && drag.day !== undefined ? formatDay(drag.day, { month: "long", day: "numeric", year: "numeric" }) : ""}</span>

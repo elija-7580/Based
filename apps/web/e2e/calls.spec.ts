@@ -177,7 +177,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize(SIZES[0]!);
 
     // Export als Markdown: eine Datei mit Zusammenfassung und Transkript.
-    await call.getByRole("button", { name: "More", exact: true }).click();
+    await call.getByRole("button", { name: /^More/ }).click();
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export as Markdown" }).click()]);
     expect(file.suggestedFilename()).toMatch(/\.md$/);
     const md = await (await import("node:fs/promises")).readFile(await file.path(), "utf8");
@@ -185,7 +185,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(md).toMatch(/\[\d+:\d\d\] \*\*.+:\*\*/);
 
     // umbenennen
-    await call.getByRole("button", { name: "More", exact: true }).click();
+    await call.getByRole("button", { name: /^More/ }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name").fill("Northwind pilot plan");
@@ -214,7 +214,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(call.getByTestId("call-no-transcript")).toBeVisible();
 
     // löschen: zurück in die Liste, eine weniger; Undo holt sie zurück
-    await call.getByRole("button", { name: "More", exact: true }).click();
+    await call.getByRole("button", { name: /^More/ }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     const screen = page.getByTestId("calls-screen");

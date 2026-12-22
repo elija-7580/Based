@@ -8,7 +8,7 @@
 .calls-group .group { list-style: none; margin: 0; }
 .calls-group li { min-width: 0; }
 .calls-row { color: inherit; text-decoration: none; cursor: default; }
-.calls-row:focus-visible { background: var(--bg); }
+.calls-row:focus-visible { background: var(--bg); outline-offset: calc(var(--marker-width) * -1); }
 .calls-text { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .calls-text strong, .calls-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Der Titel zuerst: die Vorschau nimmt nur, was er übrig lässt (sonst kürzt eine lange Zusammenfassung „Angebots…“). */
@@ -44,6 +44,7 @@
 .call[data-wide] .call-transcript { position: sticky; top: var(--space-4); max-height: calc(100vh - var(--space-8) * 2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); }
 .call-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-y: auto; }
 .call-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-lg); min-width: 0; }
+.call-line:focus-visible { outline-offset: calc(var(--marker-width) * -1); }
 .call-line[data-active] { background: var(--selected); }
 .call-line > strong { font-weight: var(--weight-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
 .call-line p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }

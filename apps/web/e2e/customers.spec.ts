@@ -196,7 +196,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("menuitemradio", { name: "Archived" }).or(page.getByRole("menuitem", { name: "Archived" })).click();
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toContainText("Archived");
     await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
-    await record(page).getByRole("button", { name: "Restore", exact: true }).click();
+    await record(page).getByRole("button", { name: /^Restore/ }).click();
     await expect(record(page).locator(".cust-record-title")).not.toContainText("Archived");
 
     // löschen: Rückfrage, dann zurück in der Liste ohne die Firma

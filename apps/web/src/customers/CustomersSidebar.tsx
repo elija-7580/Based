@@ -41,7 +41,7 @@ export function CustomersSidebar({ data, titles, list, pipelineID, followUps, on
         {pipelines.length === 0
           ? <BasedNavRow label="Pipelines" icon={<Icon name="board" size={16} />} current={list === "pipelines"} onClick={() => go("pipelines")} testID="customers-nav-pipelines" />
           : pipelines.map((p, i) => (
-            <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} current={list === "pipelines" && (pipelineID ? pipelineID === p.id : i === 0)} onClick={() => go("pipelines", p.id)} />
+            <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} current={list === "pipelines" && (pipelineID ? pipelineID === p.id : i === 0)} onClick={() => go("pipelines", p.id)} {...(i === 0 ? { testID: "customers-nav-pipelines" } : {})} />
           ))}
       </AreaSection>
     </AreaSidebar>

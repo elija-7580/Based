@@ -78,6 +78,11 @@
 .sidebar-view .sidebar-hide:has(> .command-hint) { opacity: 1; }
 .sidebar-view .sidebar-hide:has(> .command-hint) > svg { visibility: hidden; }
 .sidebar-view .sidebar-hide > .command-hint { inset: 0; align-items: center; justify-content: center; }
+/* Zahl am Ende einer Zeile macht der Taste Platz; im Suchfeld sitzt sie mittig; am Reiter über seinem Wort. */
+:has(> .command-hint) > .nav-row-count { visibility: hidden; }
+:has(> .command-hint[data-key-target^="dates."]) { overflow: visible; }
+:has(> input) > .command-hint { inset-block: 0; inset-inline-end: var(--space-2); align-items: center; }
+.command-hint[data-key-target^="dates."], .based-switcher .command-hint { white-space: nowrap; inset: auto 0 100%; justify-content: center; }
 .command-hint[data-key-target^="go."] .keycap { text-transform: uppercase; }
 /* In reorder mode numbers are controls, even on a touch-only device. */
 html[data-phone] .create-palette :is(.create-order-help, .create-order) .keycap { display: inline-flex; }
