@@ -16,7 +16,7 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await page.goto("/#home");
   const lead = page.getByTestId("phone-today");
   await expect(lead).toContainText("A quiet morning");
-  await lead.getByRole("button", { name: "Continue" }).tap();
+  await lead.getByRole("button", { name: "Open A quiet morning" }).tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
   await focusEditorEnd(page);
   await page.evaluate(() => {
@@ -54,8 +54,8 @@ test("A request takes priority and opens the full one-time review", async ({ pag
     await client.agents({ op: "inboxSync" });
   });
   const lead = page.getByTestId("phone-today");
-  await expect(lead).toContainText("Waiting for your approval");
-  await lead.getByRole("button", { name: "Review request" }).tap();
+  await expect(lead.getByTestId("phone-now")).toContainText("Needs you");
+  await lead.getByTestId("phone-now").getByRole("button", { name: /Review the editorial email/ }).tap();
   const dialog = page.getByTestId("inbox-requests");
   await expect(dialog).toContainText("sample@example.invalid");
   await dialog.getByRole("button", { name: "Decline" }).tap();
@@ -100,7 +100,7 @@ test("The iPhone bridge declines only the reviewed revision and never replays a 
   }
 });
 
-test("Pages, Agenda and Ask share a stable switcher and Quick note keeps the draft", async ({ page }) => {
+test("Start, Agenda and Ask share a stable switcher and Quick note keeps the draft", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   const id = await page.evaluate(async () => {
@@ -111,18 +111,19 @@ test("Pages, Agenda and Ask share a stable switcher and Quick note keeps the dra
   });
   const tabs = page.getByTestId("phone-sections");
   const position = () => tabs.evaluate(node => node.getBoundingClientRect().top);
-  const favorite = page.getByTestId("home-favorites").getByText("Weekend in Lisbon");
+  const favorite = page.getByTestId("home-recent").getByText("Weekend in Lisbon");
   await expect(favorite).toBeVisible();
   const top = await position();
   await tabs.getByText("Agenda").tap();
   await expect(page.getByTestId("home-agenda")).toBeVisible();
-  await expect(page.getByTestId("home-favorites")).toBeHidden();
+  await expect(page.getByTestId("home-recent")).toBeHidden();
   expect(await position()).toBe(top);
   await tabs.getByText("Ask").tap();
   await expect(page.locator("#home-ask")).toBeVisible();
   expect(await position()).toBe(top);
-  await tabs.getByText("Pages").tap();
-  await page.getByTestId("phone-text").tap();
+  await tabs.getByText("Start").tap();
+  await page.getByTestId("phone-create").tap();
+  await page.getByTestId("new-palette").getByTestId("new-text").tap();
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").fill("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
@@ -142,5 +143,5 @@ test("Pages, Agenda and Ask share a stable switcher and Quick note keeps the dra
   await palette.getByRole("button", { name: "Close" }).tap();
   await page.getByTestId("phone-home").tap();
   await expect(favorite).toBeVisible();
-  await expect(page.getByTestId("home-recent").getByText("Weekend in Lisbon")).toHaveCount(0);
+  await expect(page.getByTestId("home-recent").getByText("Weekend in Lisbon")).toHaveCount(1);
 });

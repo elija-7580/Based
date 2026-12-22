@@ -26,7 +26,7 @@ test("Phone shortcut survives reload, opens Settings and leaves all actions reac
       const { width, height, left, top } = node.getBoundingClientRect();
       return width >= 44 && height >= 44 && left >= 0 && left + width <= innerWidth
         && document.elementFromPoint(left + width / 2, top + height / 2)?.closest("button") === node;
-    }).length)).toBe(5);
+    }).length)).toBe(6);
     await button("more").tap();
     await expect(button("connections")).toBeInViewport();
     await expect(button("menu")).toBeVisible();

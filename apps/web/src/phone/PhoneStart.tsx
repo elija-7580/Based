@@ -26,9 +26,9 @@ function nextStep(p: MapProject) {
   return p.steps.find((s) => s.state === "needs") ?? p.steps.find((s) => s.state === "running") ?? p.steps.find((s) => s.state === "queued") ?? p.steps.at(-1);
 }
 
-export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, onItem, onAgenda }: {
+export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, onItem, onAgenda, onStart }: {
   pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number;
-  onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onAgenda: () => void;
+  onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onAgenda: () => void; onStart?: (() => void) | undefined;
 }) {
   const minute = Math.floor(now / 60_000);
   const projects = useMemo(() => snap ? projectMap(snap, now).filter((p) => p.id || p.total)
@@ -38,7 +38,7 @@ export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, on
   const today = items.filter((it) => it.group === "overdue" || it.group === "today").slice(0, TODAY);
   const lead = (it: HomeItem) => <span className="phone-lead" data-tone={it.group === "needs" ? "needs" : it.group === "running" ? "accent" : undefined}>
     <Icon name={(ICON[it.kind] ?? "check") as never} size={20} /></span>;
-  return <>
+  return <div className="phone-home" data-testid="phone-today">
     {nowRows.length ? <section className="phone-start" aria-label="Right now" data-testid="phone-now">
       <div className="phone-rows">
         {nowRows.map((it) => <BasedPhoneRow key={it.key} lead={lead(it)} title={it.title} chevron
@@ -51,6 +51,11 @@ export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, on
       <div className="phone-jump">
         {pages.map((p) => <BasedJumpCard key={p.id} title={p.title} tile={p.tile} onClick={() => onOpenPage(p.id)}
           meta={p.kind === "database" ? "Database" : p.at ? ago(p.at, now) === "now" ? "Just now" : ago(p.at, now) + " ago" : "Page"} />)}
+      </div>
+    </section> : null}
+    {onStart ? <section className="phone-start" aria-label="Get started">
+      <div className="phone-rows">
+        <BasedPhoneRow lead={<span className="phone-lead"><Icon name="edit" size={20} /></span>} title="Start writing" detail="Create your first page" chevron onClick={onStart} />
       </div>
     </section> : null}
     {projects.length ? <section className="phone-start" aria-labelledby="start-projects" data-testid="phone-projects">
@@ -74,5 +79,5 @@ export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, on
           onClick={() => onItem(it)} />)}
       </div>
     </section> : null}
-  </>;
+  </div>;
 }

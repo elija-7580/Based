@@ -15,7 +15,8 @@ export function BasedRing({ done, total }: { done: number; total: number }) {
 
 /** Karte in einer waagrechten Reihe: Kachel oben, Name, darunter eine Angabe. */
 export function BasedJumpCard({ title, meta, tile, onClick, testID }: { title: string; meta?: string; tile: ReactNode; onClick: () => void; testID?: string }) {
-  return <button type="button" className="based-jump" aria-label={`Open ${title}`} onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+  return <button type="button" className="based-jump" aria-label={`Open ${title}`} onClick={onClick}
+    onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })} {...(testID ? { "data-testid": testID } : {})}>
     <span className="based-jump-tile" aria-hidden="true">{tile}</span>
     <span className="based-jump-title">{title}</span>
     {meta ? <span className="based-jump-meta t-meta">{meta}</span> : null}

@@ -675,7 +675,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const dayColumn = (
     <div className="home-main">
       {phone && greet}
-        {phone && !selected && section !== "pages" && (
+        {phone && !selected && (
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
               { id: "pages", label: "Start" },
@@ -689,6 +689,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} /> }))}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
+            onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => {
               if (item.group !== "needs") { open(item); return; }
               if (item.kind === "approval" && isRequest(item.runID)) open(item);
