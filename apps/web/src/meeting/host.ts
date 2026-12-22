@@ -183,6 +183,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Die Aufnahme läuft weiter, wenn die Seite geschlossen wird: solange hält der Dienst die Seiten-Replik offen.
   let held: PageReplica | undefined;
   let heldPage: string | undefined;
+  let unwatchPage: (() => void) | undefined;
   const hold = async (store: WorkspaceStore, meetingID: string): Promise<WorkspaceStore> => {
     const page = store.containingPage(meetingID);
     heldPage = page;
@@ -190,12 +191,20 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     try {
       const r = await client.openPage(page);
       held = r;
+      // Seite der laufenden Aufnahme im Papierkorb: Mikrofon aus. Das bis dahin Gesagte liegt mit auf der Seite.
+      unwatchPage = r.store.observe(() => {
+        if (r.store.blocks.get(page)?.trashedAt === undefined) return;
+        unwatchPage?.();
+        setTimeout(() => void host.stop().catch(() => undefined));
+      });
       return r.store === store ? store : r.store;
     } catch {
       return store;
     }
   };
   const release = () => {
+    unwatchPage?.();
+    unwatchPage = undefined;
     held?.close();
     held = undefined;
     heldPage = undefined;
@@ -217,7 +226,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   };
   (globalThis as { __basedMeeting?: MeetingTestHooks }).__basedMeeting = hooks;
 
-  return {
+  const host: WebMeetingHost = {
     getState() {
       if (!cached) {
         const r = recorder.getState();
@@ -311,4 +320,5 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     },
     stopPlayback: () => player.stop(),
   };
+  return host;
 }
