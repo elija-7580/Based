@@ -70,6 +70,15 @@ export function zonedTime(y: number, mo: number, d: number, h: number, mi: numbe
   return hits.length ? Math.min(...hits) : Math.max(...cands);
 }
 
+/**
+ * Zusatz zur Fehlermeldung, wenn `when` zwar lesbar, aber zu kurz getaktet ist („every 1m“). Sonst sah es aus, als
+ * verstehe Based die Angabe nicht, und man probierte andere Schreibweisen.
+ */
+export function scheduleTooOften(when: string): string {
+  const m = /^\s*every\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?)\s*$/i.exec(when);
+  return m && Number(m[1]) < 5 ? " The shortest interval is 5 minutes." : "";
+}
+
 export function parseSchedule(raw: string, timeZone?: string): Schedule | undefined {
   const source = raw.trim();
   const s = source.toLowerCase().replace(/\s+/g, " ");

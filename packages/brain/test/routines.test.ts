@@ -29,6 +29,17 @@ function setup(o: { settleCreatedMs?: number; settleChangedMs?: number } = {}) {
 }
 
 describe("Routine anlegen und ändern", () => {
+  // Abnahme 22. 12. 2026: „every 1m“ sah aus wie ein Tippfehler; der Grund (mindestens fünf Minuten) stand nirgends.
+  it("zu kurzer Abstand: die Meldung nennt die fünf Minuten", () => {
+    const { agents } = setup();
+    expect(() => agents.createSchedule("Too often", "every 1m", "Check.")).toThrow("Can't read the time “every 1m”. The shortest interval is 5 minutes.");
+    expect(() => agents.createSchedule("Too often", "every 4 minutes", "Check.")).toThrow("The shortest interval is 5 minutes.");
+    expect(() => agents.createSchedule("Unreadable", "every now and then", "Check.")).toThrow(/^Can't read the time “every now and then”\.$/);
+    const ok = agents.createSchedule("Fine", "every 5m", "Check.");
+    expect(() => agents.updateSchedule(ok.id, { when: "every 2m" })).toThrow("The shortest interval is 5 minutes.");
+    expect(agents.schedules().find((x) => x.id === ok.id)!.data.when).toBe("every 5m");
+  });
+
   it("Ereignis-Routine: kein Termin, Auslöser gekürzt auf bekannte Felder; Pause und zurück zum Zeitplan", () => {
     const { agents } = setup();
     const s = agents.createSchedule("New notes", "ignored", "Summarise.", { trigger: { kind: "event", event: "page.created", titleContains: " Idea ", leadMinutes: 9, databaseID: "x" }, condition: " It is about work. " });
