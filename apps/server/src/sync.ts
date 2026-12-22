@@ -2,7 +2,7 @@
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
 import { randomUUID } from "node:crypto";
-import { AgentStore, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
+import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
   keyOf,
   parseKey,
@@ -355,7 +355,11 @@ export class SyncService {
         const approval = prev.approval;
         if (prev.status !== "needsYou" || !approval?.server) continue;
         const answer = { expectedApproval: approval, approval: null, lease: null };
-        if (next.status === "failed" && next.declinedApprovalID === approval.server) {
+        // Gesammelte Merksätze abgelehnt: die Arbeit des Laufs ist getan, er endet mit seinem Ergebnis.
+        const memories = approval.name === "remember" && approval.callID.startsWith(MEMORIES_CALL);
+        if (memories && ((next.status === "done" && !next.approval && !next.resume) || (next.status === "failed" && next.declinedApprovalID === approval.server))) {
+          agents.updateRun(id, { ...answer, status: "done", resume: null });
+        } else if (next.status === "failed" && next.declinedApprovalID === approval.server) {
           agents.updateRun(id, { ...answer, status: "failed", result: `Stopped: you declined ${approval.name}.`, resume: null });
         } else if (next.status === "queued" && next.resume?.ok && next.resume.callID === approval.callID && next.resume.server === approval.server) {
           agents.updateRun(id, { ...answer, status: "queued", resume: { ...approval, ok: true } });

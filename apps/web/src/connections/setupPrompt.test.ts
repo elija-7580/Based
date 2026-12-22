@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { googleSetupPrompt } from "./setupPrompt.js";
+import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
 
 describe("Einrichtungs-Prompt für Google", () => {
   const workspace = googleSetupPrompt({
@@ -35,5 +35,19 @@ describe("Einrichtungs-Prompt für Google", () => {
 
   it("ohne Adresse (lokaler Server aus) verweist der Prompt auf Based statt zu raten", () => {
     expect(googleSetupPrompt({ app: "Based", scopes: [], apis: ["People API"] })).toContain("ask me for it");
+  });
+});
+
+describe("Einrichtungs-Prompt für App-Passwort und Zugriffstoken", () => {
+  it("nennt Seite und Vorgaben; das Geheimnis wird nie gelesen, nichts Bestehendes geändert", () => {
+    const t = secretSetupPrompt({ kind: "access token", provider: "GitHub", url: "https://github.com/settings/personal-access-tokens/new", requirements: ["Issues read and write"] });
+    expect(t).toContain("1. Open https://github.com/settings/personal-access-tokens/new");
+    expect(t).toContain("   - Issues read and write");
+    expect(t).toContain("Never read the access token aloud, write it into this chat or store it anywhere");
+    expect(t).toContain("Change or delete nothing that already exists");
+    expect(t).toContain("4. Create it");
+  });
+  it("ohne Vorgaben drei Schritte", () => {
+    expect(secretSetupPrompt({ kind: "app password", provider: "Apple Account", url: "https://account.apple.com/" })).toContain("3. Create it");
   });
 });

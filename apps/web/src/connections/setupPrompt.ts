@@ -80,3 +80,35 @@ export const GOOGLE_API_FOR_HOST: Readonly<Record<string, string>> = {
   "drivemcp.googleapis.com": "Google Drive API", "docsmcp.googleapis.com": "Google Docs API", "sheetsmcp.googleapis.com": "Google Sheets API",
   "slidesmcp.googleapis.com": "Google Slides API", "gmailmcp.googleapis.com": "Gmail API", "calendarmcp.googleapis.com": "Google Calendar API",
 };
+
+export interface SecretSetup {
+  /** Was erzeugt wird, so wie das Feld in Based heißt. */
+  kind: "app password" | "access token";
+  provider: string;
+  /** Seite beim Anbieter, auf der man es anlegt. */
+  url: string;
+  /** Name, unter dem es beim Anbieter abgelegt wird. */
+  name?: string;
+  /** Zusätzliche Vorgaben, je eine Zeile (z. B. Rechte eines Tokens). */
+  requirements?: readonly string[];
+}
+
+/** Auftrag für eine KI mit Browser: App-Passwort oder Zugriffstoken beim Anbieter anlegen, ohne es zu lesen. */
+export function secretSetupPrompt(s: SecretSetup): string {
+  const name = s.name ?? "Based";
+  return [
+    `Create a new ${s.kind} at ${s.provider} for the app “${name}”. I am already signed in to ${s.provider} in this browser. Tell me briefly what you are doing.`,
+    "",
+    "Rules:",
+    "- I sign in, answer two-factor prompts and confirm with my password myself. Stop and tell me what to do.",
+    `- Never read the ${s.kind} aloud, write it into this chat or store it anywhere. When it is shown, leave that page open and tell me. I copy it into Based myself. It is usually shown only once.`,
+    `- Create exactly one new ${s.kind}. Change or delete nothing that already exists.`,
+    "- If a page looks different from what is described, do not guess. Tell me what you see.",
+    "",
+    "Steps:",
+    `1. Open ${s.url}`,
+    `2. Find where ${s.kind}s are created and start a new one named “${name}”.`,
+    ...(s.requirements?.length ? ["3. Set exactly this:", ...s.requirements.map((r) => `   - ${r}`)] : []),
+    `${s.requirements?.length ? 4 : 3}. Create it, stay on the page that shows it and tell me that I can copy it now.`,
+  ].join("\n");
+}

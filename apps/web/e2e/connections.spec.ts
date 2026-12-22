@@ -209,7 +209,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await expect(page.getByTestId("connections-keys")).toContainText("move");
 
   // Bis zur Kalender-Verbindung muss jede sichtbare Konto- und Adressbuchzeile genau einmal erreichbar sein.
-  const sequence = ["Gmail", "Google Contacts", "Google Workspace tools", "Google calendar link"];
+  const sequence = ["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link"];
   for (const name of sequence) {
     await page.keyboard.press("j");
     await expect(current).toHaveAttribute("aria-label", name);
@@ -421,4 +421,22 @@ test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offen
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
+});
+
+// Elijá, 22.12.2026: „für sowas wäre es gut einen prompt für die ai zu bekommen die die einrichtung übernehmen kann“,
+// „in der app“. Wo die Einrichtung beim Anbieter umständlich ist, steht neben den Feldern „Copy setup prompt“.
+test("Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern für den Google-Client und bleibt in der Karte", async ({ page }) => {
+  await open(page, "#connections");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    if (!(await page.getByTestId("connection-dialog").count())) await page.getByRole("button", { name: "Connect Google Workspace tools" }).click();
+    const card = page.getByTestId("connection-offer").filter({ has: page.getByTestId("connection-dialog") });
+    const prompt = card.getByTestId("setup-prompt");
+    await expect(prompt.getByRole("button", { name: "Copy setup prompt" })).toBeVisible();
+    await expect(prompt).toContainText("You sign in and paste the secret yourself.");
+    // steht über den Feldern, die er füllt, und läuft nicht über den Rand
+    const [a, b, box] = await Promise.all([prompt.boundingBox(), card.getByLabel("Client ID").boundingBox(), card.boundingBox()]);
+    expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y);
+    expect(a!.x + a!.width).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
+  }
 });

@@ -54,6 +54,15 @@ ersetzt sie die Liste.
 
 **10 · Telefon.** Dieselbe Kopfzeile; passen die Aktionen nicht neben den Titel, brechen sie darunter um.
 
+**11 · Seite: Auswahl und Menüs (Elija, 22. 12. 2026: „wie wir es hatten … glassy … ganz umrandet“).** Ein ausgewählter
+Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
+sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
+ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+
+**12 · Fläche als Karte (Elija, 22. 12. 2026).** Am Desktop liegt die Fläche jedes Bereichs als weiße Karte
+(`radius-xl`, feine Kante `line`, kein weicher Schatten) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
+stehen frei darüber, die Bereichsleiste hat keine Linie zur Karte. Am Telefon bleibt die Fläche randlos.
+
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
 Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf jedem Screen dieselbe Ordnung. Ein Test in
@@ -99,6 +108,13 @@ Karte**, die dann die ganze Breite nimmt (`data-open`); Esc und „Back“ schli
 in der Zeile. Ein Fenster gibt es nur für die Rückfrage vor dem Entfernen. Zeichen der Anbieter: Regel in
 `docs/connections.md`, Abschnitt „Logos“ (Original nur, wo der Anbieter es erlaubt, sonst neutrales Zeichen oder
 Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den Rand …“), `e2e/settings.spec.ts`.
+
+### Einrichtung beim Anbieter: „Copy setup prompt“ (seit 22. 12. 2026)
+
+Verlangt ein Formular vorher Schritte beim Anbieter (OAuth-Client, App-Passwort, Zugriffstoken), steht direkt über den
+Feldern ein Knopf `secondary` „Copy setup prompt“ mit einem Satz in `description` daneben (`SetupPrompt` in
+`apps/web/src/connections/SetupPrompt.tsx`, `.conn-setup-prompt`). Nach dem Klick heißt er „Copied“. Kein Fenster,
+keine Vorschau. Inhalt und Regeln des Prompts: `docs/connections.md`, „Setup prompt“.
 
 ### Arbeitsfläche in Spalten
 

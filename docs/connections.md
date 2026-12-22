@@ -16,7 +16,7 @@ and the offer ids, which never change (deep links and `connectIntent` use them).
   categories, "Agent tools" and "AI models".
 - An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
   A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
-  "Google Calendar".
+  "Google Calendar". That name belongs to the entry that connects the calendar itself (read and write, see below).
 - Every entry says where it works ("Works in Mail", "Works in Calendar and Home"), whether Based writes there and how
   to sign in. After connecting, the note repeats where it works and that the row manages or removes it, and the new row
   is selected. If the first check fails (wrong MCP token), the note gives the row's reason instead.
@@ -41,6 +41,18 @@ width (`data-open`); editing a connected entry opens them inside its row. An off
 example Google Drive, which is part of the Workspace tools) opens in a section at the top of the page. Escape and
 "Back" close the fields. The only window left is the question before removing a connection. The test id of the fields
 is still `connection-dialog`, so areas that register a form with `registerConnectionSource` need no change.
+
+## Setup prompt (22 December 2026)
+
+Some connections need steps at the provider first: a Google Cloud project with APIs, consent screen and OAuth client,
+an app password, a fine-grained GitHub token. Next to those fields Based shows **Copy setup prompt**
+(`SetupPrompt.tsx`). It copies a task for an AI that can use the browser. `setupPrompt.ts` builds the text from the
+values of the form itself (scopes, redirect address of this device or server, selected services), never from a second
+list. Three rules are in every prompt and are covered by `setupPrompt.test.ts`: the person signs in and accepts terms,
+a secret never passes through the chat (the AI leaves the page open and the person copies it into Based), and nothing
+that already exists is changed. Covered: Google Workspace tools, Gmail on the server with Contacts, Google Calendar
+(CalDAV API, scope `calendar`) and tools, Google Contacts, iCloud, Infomaniak and Fastmail app passwords, GitHub
+issues and pull requests. A new form with a setup at the provider gets the button too.
 
 ## Logos
 
@@ -88,6 +100,31 @@ client, personal mode is enough) and pastes its ID and secret into the first Goo
 
 Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
 `gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
+
+## Google Calendar
+
+**Google Calendar** (offer `caldav:google`) shows the Google calendars in Calendar and on Home, read and write. There
+is no second Google sign-in: the calendar rides on the one the Based server holds for Gmail (scope
+`https://www.googleapis.com/auth/calendar` added to the same grant), and the server talks to Google's CalDAV endpoint
+(`https://apidata.googleusercontent.com/caldav/v2/…`) with the OAuth access token as Bearer. Reading, creating,
+changing and deleting use the same CalDAV client as iCloud, including `If-Match` (a change made elsewhere is never
+overwritten). Google's CalDAV rules are followed: no `If-None-Match` on create, no Basic auth.
+
+- A Gmail sign-in exists: "Google Calendar" asks Google once more ("Sign in with Google") and keeps mail, contacts and
+  tools as they are (`keep` on `POST /mail/v1/gmail/start`). No second account; the row reads "… · Mail and Calendar".
+- No Google sign-in yet: the dialog shows the Gmail form with **Include Google Calendar** checked and says that mailbox
+  and calendars connect together. A calendar without Gmail is not possible yet.
+- The Google Cloud project needs the **CalDAV API** enabled, next to the web client Gmail already uses.
+- Google gives no access-rights information over CalDAV, so a subscribed calendar looks writable; a refused change reads
+  "Google did not allow this change. The calendar may be read-only for your account."
+- Consent withdrawn or expired: the row and the Calendar warning line say "Google no longer lets Based use this
+  calendar. Sign in again to bring it back." with **Sign in again**. An expired access token is renewed silently.
+- **Manage → Disconnect calendar** drops only the calendar; **Remove** drops the whole sign-in.
+- Chat and agents get no tools from this connection (Workspace AI terms above): the server serves it only to the
+  Calendar view (`view: true` on `POST /calendar/v1/tool`). Agents use "Google Workspace tools". A routine's
+  "before a calendar event" trigger still sees these events, because it reads the same list the view shows.
+
+Played through against a local fake (`apps/server/test/google-stack.ts`, `apps/web/e2e/google-kalender.spec.ts`).
 
 ## Gmail and Google Contacts
 

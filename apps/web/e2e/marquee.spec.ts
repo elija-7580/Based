@@ -97,7 +97,7 @@ test("Aufziehen rechts neben kurzem Text und aus einer leeren Zeile wählt Blöc
 
 for (const theme of ["light", "dark"] as const) {
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
-    test(`Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
+    test(`Zeilenauswahl als ganzer Kasten, ohne Linie links, Rechteck oder Griffleiste (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
       await pageWith(page, theme, size);
       await typeLines(page, ["Plan the trip", "Book flights", "Pack", "Call Ana"]);
       const a = await textEnd(page, 0);
@@ -110,16 +110,25 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator(".bx2-marquee")).toHaveCount(0);
       const rows = editor(page).locator(".bx2-block[data-selected]");
       const feedback = await rows.evaluateAll(els => els.map(el => ({
-        rail: parseFloat(getComputedStyle(el, "::before").width),
+        rail: getComputedStyle(el, "::before").content === "none" ? 0 : parseFloat(getComputedStyle(el, "::before").height),
+        box: parseFloat(getComputedStyle(el, "::after").width) / el.getBoundingClientRect().width,
+        top: parseFloat(getComputedStyle(el, "::after").borderTopLeftRadius),
+        bottom: parseFloat(getComputedStyle(el, "::after").borderBottomLeftRadius),
+        fill: getComputedStyle(el, "::after").backgroundColor,
         row: getComputedStyle(el).backgroundColor,
         gutter: getComputedStyle(el.querySelector(":scope > .bx2-gutter")!).opacity,
       })));
       for (const f of feedback) {
-        expect(f.rail).toBeGreaterThan(0);
-        expect(f.rail).toBeLessThanOrEqual(3);
+        // Elijá, 22.12.2026: keine Linie links; der ausgewählte Block ist ganz umschlossen.
+        expect(f.rail).toBeLessThanOrEqual(4);
+        expect(f.box).toBeGreaterThanOrEqual(1);
+        expect(f.fill).not.toBe("rgba(0, 0, 0, 0)");
         expect(f.row).toBe("rgba(0, 0, 0, 0)");
         expect(f.gutter).toBe("0");
       }
+      // Aufeinanderfolgende Blöcke bilden einen Kasten: rund nur oben am ersten und unten am letzten.
+      expect(feedback.map(f => f.top > 0)).toEqual([true, false, false]);
+      expect(feedback.every(f => f.bottom > 0)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}web-editor-marquee-${theme}-${size.width}x${size.height}.png` });
       await page.mouse.up();

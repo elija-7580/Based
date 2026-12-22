@@ -5,6 +5,8 @@
 // musste für Mail (Bereich Mail) und Kalender (Connections) getrennt eingetragen werden. Hier gibt man es einmal ein;
 // der Server legt alles an, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts), und
 // die Seite zeigt Mail und Kalender als eine Zeile (`mergeAccounts`, ./model.ts).
+import { secretSetupPrompt } from "./setupPrompt.js";
+import { SetupPrompt } from "./SetupPrompt.js";
 import { accountPlan } from "@based/brain/mail";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
@@ -52,6 +54,7 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
       <p className="t-desc">One sign-in connects {plan.calendar ? "your mail and your calendars" : "your mail"}. The password is stored encrypted on {serverPlace(target)}. Sending mail, inviting guests and deleting events always ask you first.</p>
       {provider === "icloud" ? <p className="t-desc">Contacts need no second sign-in: after connecting, choose Manage → Enable contact sync in the account’s row.</p> : null}
       {plan.appPassword ? <p className="t-desc">{PRESETS[provider].name} needs an app password here, not your normal password. <a href={plan.appPassword.url} target="_blank" rel="noreferrer noopener">{plan.appPassword.label}</a></p> : null}
+      {plan.appPassword ? <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "app password", provider: PRESETS[provider].name, url: plan.appPassword.url })} /> : null}
       <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); setError(undefined); }} placeholder={PRESETS[provider].placeholder} autoComplete="email" autoFocus required disabled={busy} />
       <BasedField label="App password" type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required disabled={busy} {...(error ? { error } : {})} />
     </ConnectionForm>
