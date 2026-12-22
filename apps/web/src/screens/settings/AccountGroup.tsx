@@ -7,6 +7,7 @@ import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMe
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
 import { copyText } from "../../shell/copyText.js";
+import { takeSignInAgain } from "../../shell/syncProblem.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Row, Snippet } from "./parts.js";
 
@@ -66,6 +67,10 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   }, [denied, server.url]);
 
   const open = (next: Step) => { setStep(next); setError(""); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); };
+  // „Sign in again…“ im Hinweis der Hülle (shell/SyncDenied.tsx) öffnet den Dialog gleich mit.
+  useEffect(() => {
+    if (denied && hasAccount && takeSignInAgain()) { setLogin(""); open("again"); }
+  }, [denied, hasAccount]);
   const close = () => { if (!busy) setStep(undefined); };
   const run = async (work: () => Promise<void>, fallback: string) => {
     if (busy) return;

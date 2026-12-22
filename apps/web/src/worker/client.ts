@@ -212,6 +212,9 @@ export class StoreClient {
     for (const fn of this.listeners) fn();
   }
 
+  /** Hinweis der Hülle an derselben Stelle wie die des Workers (components/Notice.tsx). */
+  showNotice(message: string) { this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message } }); }
+
   /** Hinweis schließen. */
   dismissNotice = () => { if (this.state.notice) { const { notice: _n, ...rest } = this.state; this.state = rest; for (const fn of this.listeners) fn(); } };
 

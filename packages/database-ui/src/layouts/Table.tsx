@@ -235,6 +235,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const [collapsed, setCollapsed] = useState<Set<string>>(() => visit?.collapsed ?? new Set());
   const [active, setActive] = useState<Active | null>(visit?.cell ?? null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  // Für Handler mit festen Abhängigkeiten (onCell): welche Zelle gerade bearbeitet wird.
+  const editingNow = useRef<Editing | null>(null);
+  editingNow.current = editing;
   // Zellbereich (⇧-Pfeile, Ziehen, ⇧-Klick): Kopieren, Einfügen, Leeren wie in Notion.
   const [range, setRange] = useState<CellRange | null>(visit?.range ?? null);
   const [menu, setMenu] = useState<{ row: Block; anchor: Anchor } | null>(null);
@@ -424,6 +427,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const suppressClick = useRef(false);
   const onCell = useCallback((row: Block, col: number, el: HTMLElement) => {
     if (suppressClick.current) { suppressClick.current = false; return; }
+    // Zweiter Klick eines Doppelklicks auf die Zelle, deren Editor schon offen ist: nichts tun. Der Fokus an die
+    // Tabelle (unten) nähme ihn dem Feld des Editors weg, und was danach getippt wird, ginge verloren (22.12.2026).
+    const open = editingNow.current;
+    if (open && open.rowID === row.id && open.col === col) return;
     setRange(null);
     setActive({ rowID: row.id, col });
     focusByPointer.current = true;
@@ -857,6 +864,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           const t = e.target as HTMLElement;
           if (e.button !== 0 || t.closest("input, textarea, select, button, a, [contenteditable]")) return;
           e.preventDefault();
+          // Drücken auf die Zelle, die gerade bearbeitet wird (zweiter Klick eines Doppelklicks): Fokus bleibt im Editor.
+          if (editing && editing.anchor instanceof HTMLElement && editing.anchor.contains(t)) return;
           if (document.activeElement !== e.currentTarget) { focusByPointer.current = true; e.currentTarget.focus({ preventScroll: true }); focusByPointer.current = false; }
         }} style={{ width: total, height: virtualizer.getTotalSize() + (inline ? 0 : rowHeight) }}>
         <div className="dbui-thead" role="row" style={{ width: total }}>

@@ -61,7 +61,7 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   // Werkzeuge für Agenten und keine Modelle.
   await ready(page, "#prefs-connections");
   const offers = page.getByTestId("connections-available");
-  await expect(offers.getByRole("button", { name: "Connect Google Calendar" })).toBeVisible();
+  await expect(offers.getByRole("button", { name: "Connect Google calendar link" })).toBeVisible();
   await expect(offers.getByText("Agent tools")).toHaveCount(0);
   await expect(offers.getByText("AI models")).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);

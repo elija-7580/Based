@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
     const server = fakeServer(page);
     await page.setViewportSize(SIZES[0]!);
     await open(page, theme);
-    await page.getByRole("button", { name: "Connect iCloud", exact: true }).click();
+    await page.getByRole("button", { name: "Connect iCloud Mail and Calendar", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("One sign-in connects your mail and your calendars.", { exact: false })).toBeVisible();
     await expect(dialog.getByRole("link", { name: /app-specific password/i })).toBeVisible();

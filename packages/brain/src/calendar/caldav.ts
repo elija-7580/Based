@@ -85,6 +85,16 @@ export function parseMultistatus(xml: string): DavResponse[] {
 
 const absolute = (href: string, base: string) => new URL(href, base).toString();
 
+/**
+ * Zweiter Satz zu „could not be reached“ (Abnahme K2, 22.12.2026): vorher stand die Meldung des Transports in Klammern
+ * („fetch failed“), mit der niemand etwas anfangen kann. Eine Meldung, die etwas sagt, bleibt erhalten.
+ */
+export function unreachableHint(e: unknown): string {
+  const raw = e instanceof Error ? e.message.trim() : "";
+  if (!raw || /fetch failed|failed to fetch|networkerror|load failed|invalid url|econnrefused|enotfound|etimedout|socket/i.test(raw)) return "Check the address and that the server is online.";
+  return /[.!?]$/.test(raw) ? raw : raw + ".";
+}
+
 // MARK: Anfragen
 
 const PROPFIND = (props: string) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>${props}</d:prop></d:propfind>`;
@@ -110,7 +120,7 @@ export class CalDavClient {
     try {
       res = await this.fetch(url, { method, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
     } catch (e) {
-      throw new CalDavError(`The calendar server could not be reached${e instanceof Error && e.message ? ` (${e.message})` : ""}.`, 0);
+      throw new CalDavError(`The calendar server could not be reached. ${unreachableHint(e)}`, 0);
     }
     if (res.status === 401 || res.status === 403) throw new CalDavError(`The calendar server did not accept the name or password. ${authHint(this.creds.server, this.creds.user)}`, res.status);
     if (res.status === 412) throw new CalDavError("The event was changed somewhere else in the meantime. Read it again and retry.", 412);
