@@ -8,7 +8,7 @@
 //   POST /s/<secret>                      Einladung annehmen (Formular) → Geräte-Token
 //   POST /share/v1/invites/accept         {secret, name} → {token, user, pageID}
 //   GET  /share/v1/me · /share/v1/snapshot · /share/v1/pages/<pageID>
-//   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/grants
+//   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/links/<id>/role · /share/v1/grants
 import { createReadStream } from "node:fs";
 import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
@@ -158,7 +158,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     try {
       const r = share.acceptInvite(secret, name);
       log.info("share: invite accepted", { role: link.role });
-      return joinedPage(titleOf(store, r.pageID), r.token, serverURL(ctx, publicURL));
+      const base = serverURL(ctx, publicURL);
+      // Der Gast-Modus des Web-Clients nimmt auch den Personen-Token: `<web>/#/share/<Server>/s/<Token>`.
+      return joinedPage(titleOf(store, r.pageID), r.token, base, webURL ? guestURL(webURL, `${base}/s/${encodeURIComponent(r.token)}`) : undefined);
     } catch (e) {
       if (e instanceof ShareError) return invitePage(titleOf(store, link.pageID), link, e.message);
       throw e;
@@ -180,6 +182,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       pages: roots.map((r) => ({ id: r.pageID, title: titleOf(store, r.pageID), role: r.role })),
       // Etappe 6: Adresse, unter der Teilen-Links für alle aufgehen (öffentliches Tor); fehlt = nur im Netz des Servers
       ...(publicURL ? { shareURL: publicURL.replace(/\/+$/, "") } : {}),
+      // Ob der Server die Adresse des Web-Clients kennt (--web-url): nur dann können Gäste und Eingeladene die Seite
+      // in Based öffnen, kommentieren und bearbeiten. Das Share-Panel sagt es sonst dazu.
+      guestApp: Boolean(webURL),
     });
   }, { access: "shared" });
   // BSD-235: welche Seite hinter einer Share-URL steht (Besitzer; die App öffnet sie dann selbst, statt der Leseansicht)
@@ -272,6 +277,14 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (typeof b.allow !== "boolean") return error("allow (true|false)", 400);
     const l = share.setLinkEmbeds(ctx.params.id!, b.allow, principalOf(ctx.caller));
     log.info("share: embeds", { allow: b.allow });
+    return json(linkJSON(l, share.isActive(l)));
+  }), { access: "shared", bodyLimit: 1024 });
+  // Rolle eines Links an Ort und Stelle ändern: der Link bleibt derselbe, wer ihn hat, bekommt die neue Rolle.
+  router.add("POST", "/share/v1/links/:id/role", (ctx) => guarded(() => {
+    const b = body(ctx);
+    if (!isRole(b.role)) return error("role (view|comment|edit|full)", 400);
+    const l = share.setLinkRole(ctx.params.id!, b.role, principalOf(ctx.caller));
+    log.info("share: link role", { role: b.role });
     return json(linkJSON(l, share.isActive(l)));
   }), { access: "shared", bodyLimit: 1024 });
   router.add("POST", "/share/v1/links/:id/revoke", ({ caller, params }) => guarded(() => {

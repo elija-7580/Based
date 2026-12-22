@@ -388,6 +388,26 @@ export class ShareService {
     }
   }
 
+  /**
+   * Rolle eines Links ändern, ohne ihn zu ersetzen: wer den Link schon hat, behält ihn (wie „Can view → Can comment“
+   * bei Notion oder Google Docs). Regeln wie beim Anlegen; ein widerrufener oder abgelaufener Link bleibt tot.
+   */
+  setLinkRole(id: string, role: ShareRole, by: SharePrincipal) {
+    const l = this.state.links.find((x) => x.id === id);
+    if (!l) throw new ShareError(404, "Not found.");
+    const mine = this.rolePage(by, l.pageID) ?? (by.kind === "owner" ? "full" : undefined);
+    if (!canShare(mine)) throw new ShareError(403, "Needs full access.");
+    if (!this.isActive(l)) throw new ShareError(404, "Not found.");
+    if (l.kind === "publish") throw new ShareError(400, "Published pages are read-only.");
+    if (RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
+    if (l.kind === "access" && role === "full") throw new ShareError(400, "Anonymous links can't have full access; use an invite.");
+    if (l.role !== role) {
+      l.role = role;
+      this.save();
+    }
+    return l;
+  }
+
   /** BSD-236: fremde Embeds auf einer veröffentlichten Seite erlauben (nur Publish-Links, volle Rechte). */
   setLinkEmbeds(id: string, allow: boolean, by: SharePrincipal) {
     const l = this.state.links.find((x) => x.id === id);
