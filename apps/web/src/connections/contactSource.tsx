@@ -5,7 +5,7 @@ import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../shell/copyText.js";
 import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
-import { SetupPrompt } from "./SetupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { isTauri } from "../desktop.js";
 import { serverAccess } from "../mail/store.js";
 import { ConnectionForm } from "./builtin.js";

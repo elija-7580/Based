@@ -28,7 +28,7 @@ import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn, signInRedirect } from "./oauth.js";
 import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
-import { SetupPrompt } from "./SetupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";

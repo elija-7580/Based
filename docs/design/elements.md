@@ -113,7 +113,7 @@ Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den
 
 Verlangt ein Formular vorher Schritte beim Anbieter (OAuth-Client, App-Passwort, Zugriffstoken), steht direkt über den
 Feldern ein Knopf `secondary` „Copy setup prompt“ mit einem Satz in `description` daneben (`SetupPrompt` in
-`apps/web/src/connections/SetupPrompt.tsx`, `.conn-setup-prompt`). Nach dem Klick heißt er „Copied“. Kein Fenster,
+`apps/web/src/connections/SetupPromptButton.tsx`, `.conn-setup-prompt`). Nach dem Klick heißt er „Copied“. Kein Fenster,
 keine Vorschau. Inhalt und Regeln des Prompts: `docs/connections.md`, „Setup prompt“.
 
 ### Arbeitsfläche in Spalten

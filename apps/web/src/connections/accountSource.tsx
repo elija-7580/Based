@@ -6,7 +6,7 @@
 // der Server legt alles an, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts), und
 // die Seite zeigt Mail und Kalender als eine Zeile (`mergeAccounts`, ./model.ts).
 import { secretSetupPrompt } from "./setupPrompt.js";
-import { SetupPrompt } from "./SetupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { accountPlan } from "@based/brain/mail";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState } from "react";

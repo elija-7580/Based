@@ -46,7 +46,7 @@ is still `connection-dialog`, so areas that register a form with `registerConnec
 
 Some connections need steps at the provider first: a Google Cloud project with APIs, consent screen and OAuth client,
 an app password, a fine-grained GitHub token. Next to those fields Based shows **Copy setup prompt**
-(`SetupPrompt.tsx`). It copies a task for an AI that can use the browser. `setupPrompt.ts` builds the text from the
+(`SetupPromptButton.tsx`). It copies a task for an AI that can use the browser. `setupPrompt.ts` builds the text from the
 values of the form itself (scopes, redirect address of this device or server, selected services), never from a second
 list. Three rules are in every prompt and are covered by `setupPrompt.test.ts`: the person signs in and accepts terms,
 a secret never passes through the chat (the AI leaves the page open and the person copies it into Based), and nothing

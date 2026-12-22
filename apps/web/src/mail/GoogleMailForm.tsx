@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "../connections/setupPrompt.js";
-import { SetupPrompt } from "../connections/SetupPrompt.js";
+import { SetupPrompt } from "../connections/SetupPromptButton.js";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { aiEnabled } from "../shell/ai.js";

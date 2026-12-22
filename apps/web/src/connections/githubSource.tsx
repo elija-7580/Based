@@ -6,7 +6,7 @@
 // Repositories wählen und je einem Projekt zuordnen, Webhook-Adresse und -Geheimnis kopieren, trennen. Das Token geht
 // einmal an den eigenen Based-Server und bleibt dort (versiegelt); diese App bekommt es nie zurück.
 import { secretSetupPrompt } from "./setupPrompt.js";
-import { SetupPrompt } from "./SetupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import { githubApi, type GithubConnection, type GithubRepository, type GithubServer, type GithubStatus, type GithubWebhook } from "../brain/github.js";
