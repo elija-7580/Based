@@ -54,6 +54,7 @@ import {
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
+  voiceNotePlace,
   blockCommands,
   captureTextParts,
   dbops,
@@ -559,9 +560,13 @@ export class StoreHost {
           return store.blocks.has(id) ? id : undefined;
         }
         const title = voiceNoteTitleFor(new Date(c.at));
-        const id = createPage(store, { title });
-        createMeeting(store, { parent: "b:" + id, title, info: { status: "ready", voiceNote: true } });
-        return store.blocks.has(id) ? id : undefined;
+        // Wie jede Sprachnotiz: in „Voice notes“, ein Schritt.
+        const id = store.atomic("Voice note", () => {
+          const made = createPage(store, { title, ...voiceNotePlace(store) });
+          createMeeting(store, { parent: "b:" + made, title, info: { status: "ready", voiceNote: true } });
+          return made;
+        });
+        return id && store.blocks.has(id) ? id : undefined;
       }
       case "createBoard": {
         const id = createBoardPage(store, { ...(c.parent ? { parent: c.parent } : {}), title: c.title ?? "Untitled board" });

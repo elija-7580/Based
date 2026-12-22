@@ -54,6 +54,7 @@ import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
+import { registerVoiceTranscripts } from "./voice-transcripts.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
@@ -120,6 +121,8 @@ export interface AppOptions extends SyncServiceOptions {
   planUsage?: (() => Promise<PlanUsage[]>) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
   whisper?: WhisperConfig | undefined;
+  /** Tests: wie lange der Server einer offenen App den Vortritt beim Transkribieren lässt (Standard 20 s). */
+  voiceGraceMs?: number;
   /**
    * BSD-541: Suche nach Bedeutung für `recall` – Ordner der Modelldateien, Datei des Index; in Tests ein fertiger
    * Embedder. Ohne Angaben gibt es die Routen, aber kein Modell (recall nutzt Wörter und Nachbarn).
@@ -407,7 +410,7 @@ export function createApp(opts: AppOptions): App {
         const offset = intParam(url, "offset", 0);
         const total = intParam(url, "total", offset + body.length);
         const status = await assets.write(hash, offset, total, body);
-        if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); }
+        if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); voiceTranscripts.onAsset(hash); }
         return json(status, status.complete ? 200 : 202);
       }),
     { bodyLimit: ASSET_CHUNK_LIMIT, access: "shared" },
@@ -506,6 +509,11 @@ export function createApp(opts: AppOptions): App {
     },
     db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
+  // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
+  const voiceTranscripts = registerVoiceTranscripts({
+    assets, transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
+    ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
+  });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
@@ -795,6 +803,7 @@ export function createApp(opts: AppOptions): App {
       sync.close(); // offene Long-Polls antworten sofort
       share.close();
       ideas.stop();
+      voiceTranscripts.stop();
       captureTriage.stop();
       await captureTriage.filing?.settle();
       github.stop();
