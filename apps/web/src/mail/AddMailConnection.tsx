@@ -9,7 +9,7 @@ import { mailStore } from "./store.js";
 import "./mail.css";
 
 /** Resolve the destination before displaying a password field in Connections. */
-export function AddMailConnection(props: { google?: boolean; onDone(message?: string): void; onCancel(): void }) {
+export function AddMailConnection(props: { google?: boolean; provider?: string; onDone(message?: string): void; onCancel(): void }) {
   const store = mailStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   useEffect(() => { void store.init(); }, [store]);

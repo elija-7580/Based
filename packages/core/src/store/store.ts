@@ -1039,9 +1039,10 @@ export class WorkspaceStore {
    * Alles, was `body` schreibt – auch über mehrere `transact`-Aufrufe und Kern-Funktionen hinweg – wird EINE
    * Transaktion: ein Undo-Schritt, ein Commit, alles oder nichts (wirft `body`, ist nichts geschrieben). So ist jeder
    * Werkzeug-Aufruf eines Agenten genau ein Schritt (docs/agent-parity.md, Regel 3). Verschachtelt: geht in der
-   * äußeren auf. Nur synchron.
+   * äußeren auf. Nur synchron. `undoable: false`: Folgeschritt eines Beobachters, der nicht auf den Undo-Stapel gehört
+   * (gilt nur für die äußerste Transaktion).
    */
-  atomic<T>(name: string, body: () => T): T {
+  atomic<T>(name: string, body: () => T, opts: { undoable?: boolean } = {}): T {
     if (this.joined) return body();
     return this.transact(name, (tx) => {
       this.joined = tx;
@@ -1050,7 +1051,7 @@ export class WorkspaceStore {
       } finally {
         this.joined = undefined;
       }
-    });
+    }, opts.undoable === false ? { undoable: false } : {});
   }
 
   /**

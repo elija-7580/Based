@@ -149,16 +149,22 @@ function dateValueOf(engine: QueryEngine, db: Database, row: Block, p: PropertyS
  * Zeitraum einer Zeile (Swift `span`): Beginn aus der Datums-Property, Ende aus der Ende-Property (falls gesetzt),
  * sonst aus dem Ende des Zeitraums. Ende vor Beginn zählt als eintägig. Ein Ende mit Uhrzeit genau um Mitternacht
  * gehört zum Vortag („bis 24 Uhr“).
+ *
+ * Ohne Beginn, aber mit Ende in der eigenen Ende-Property (Aufgabe mit Fälligkeit, ohne „Start“): die Zeile steht als
+ * eintägiger Zeitraum am Ende-Tag. Sonst fehlte im Gantt des Bereichs „Tasks“ jede Aufgabe, die nur ein „Due“ hat –
+ * also fast jede (Abnahme 22.12.2026).
  */
 export function rowSpan(engine: QueryEngine, db: Database, row: Block, dateProp: PropertySchema, endProp?: PropertySchema): RowSpan | undefined {
   const d = dateValueOf(engine, db, row, dateProp);
-  if (!d || !Number.isFinite(d.start)) return undefined;
+  const e = endProp && endProp.id !== dateProp.id ? dateValueOf(engine, db, row, endProp) : undefined;
+  if (!d || !Number.isFinite(d.start)) {
+    if (!e || !Number.isFinite(e.start)) return undefined;
+    const at = e.end ?? e.start, day = dayOf(at);
+    return { row, start: day, end: day, startAt: at, endAt: at, includeTime: e.includeTime };
+  }
   let endAt = d.end ?? d.start;
   let includeTime = d.includeTime;
-  if (endProp && endProp.id !== dateProp.id) {
-    const e = dateValueOf(engine, db, row, endProp);
-    if (e) { endAt = e.end ?? e.start; includeTime ||= e.includeTime; }
-  }
+  if (e) { endAt = e.end ?? e.start; includeTime ||= e.includeTime; }
   if (!(endAt >= d.start)) endAt = d.start;
   const start = dayOf(d.start);
   let end = dayOf(endAt);

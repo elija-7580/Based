@@ -40,6 +40,13 @@ Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Work
 Choose **Google → Gmail in Based Mail → Include Google Contacts** for one server sign-in. The optional People API
 scope shares the encrypted mailbox grant. Enable two-way sync in **Google → Enable contact sync** after reviewing
 the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
+The contacts-only form no longer asks for a Google client when the server already has one (`BASED_GMAIL_CLIENT_ID` /
+`_SECRET`, the client Gmail uses): it shows "Sign in with Google" only; "Use a different Google client" brings the two
+fields back. So Google needs at most two entries: the web client on the server (Gmail, Contacts, Workspace tools
+through the server) and, only for Workspace tools signed in on the device, the "AI agent" client above.
+
+A failed MCP connection reads as a sentence in its row ("The server did not accept the token. Check it and try
+again.", `toolProblem` in `connections/model.ts`) instead of the transport's raw message.
 
 With AI enabled and an updated server, **Include Workspace chat tools** adds Docs, Sheets, Slides, Gmail,
 Calendar or Tasks to that same consent. Each tool starts in chat only. Google tokens stay on the server.

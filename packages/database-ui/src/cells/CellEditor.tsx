@@ -67,7 +67,8 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
         el.value = pending;
         setText(pending);
       }
-      el.setSelectionRange(el.value.length, el.value.length);
+      // type="email" kennt keine Auswahl-API und wirft hier (InvalidStateError); der Cursor steht dort ohnehin am Ende.
+      try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* Feldtyp ohne Auswahl */ }
     };
     if (document.activeElement === el) { take(); return; }
     el.addEventListener("focus", take, { once: true });

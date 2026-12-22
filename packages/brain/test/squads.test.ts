@@ -7,7 +7,7 @@ import {
   AGENT_TYPE, AgentRunner, AgentStore, agentSystem, assignmentTitle, findAgent, fromMs, getRecord, MAIN_AGENT_ID, ScriptedEngine, SQUAD_TYPE, squadLeadSystem, SUBAGENT_SYSTEM,
   type AgentRunBackend, type SquadData,
 } from "../src/index.js";
-import { WorkspaceTools } from "../src/tools.js";
+import { SQUAD_HANDOFFS_MAX, WorkspaceTools } from "../src/tools.js";
 
 async function setup() {
   let t = fromMs(Date.UTC(2026, 11, 11, 8));
@@ -142,6 +142,41 @@ describe("Werkzeuge list_team, assign_task, delegate_task", () => {
     expect(tools.isWrite("delegate_task")).toBe(false);
     expect(tools.isWrite("assign_task")).toBe(true);
     expect(tools.isWrite("list_team")).toBe(false);
+  });
+
+  // Abnahme 22. 12. 2026: Auf dem Server fehlte die Gruppe „team“; die Leitung bekam „Unknown tool delegate_task“,
+  // meldete aber „done“. Im Lauf (host(runID)) verteilt nur die Leitung, und immer an ihrem eigenen Lauf.
+  it("im Lauf: nur die laufende Leitung verteilt, parent_run ist immer ihr eigener Lauf, mit Obergrenze", async () => {
+    const { store, agents } = await setup();
+    const w = agents.createAgent({ name: "Writer" });
+    const q = agents.createSquad({ name: "Launch", leaderID: MAIN_AGENT_ID, memberIDs: [w.id] });
+    const lead = agents.assign({ squadID: q.id }, "Write a launch post");
+    const other = agents.assign({ squadID: q.id }, "Another squad task");
+    const solo = agents.assign({ agentID: w.id }, "Just a single task");
+    const tools = new WorkspaceTools(store, { groups: ["pages", "team"] });
+    for (const r of [lead, other, solo]) agents.updateRun(r.id, { status: "running" });
+    const asLead = tools.host(lead.id);
+    expect(asLead.specs.map((x) => x.name)).toContain("delegate_task");
+    // Das Modell nennt einen fremden Lauf oder keinen: die Weitergabe hängt trotzdem an der eigenen Leitung.
+    expect((await asLead.call("delegate_task", { agent: "Writer", task: "Part one", parent_run: other.id })).isError).toBeFalsy();
+    expect((await asLead.call("delegate_task", { agent: "Writer", task: "Part two" })).isError).toBeFalsy();
+    const parts = agents.runs().filter((r) => r.data.parentID === lead.id);
+    expect(parts.map((r) => r.data.title).sort()).toEqual(["Part one", "Part two"]);
+    expect(agents.runs().filter((r) => r.data.parentID === other.id)).toEqual([]);
+    // Ein einzelner Lauf und ein weitergegebener Lauf verteilen nicht weiter.
+    const denied = await tools.host(solo.id).call("delegate_task", { agent: "Writer", task: "Sneaky", parent_run: lead.id });
+    expect(denied).toMatchObject({ isError: true, text: expect.stringContaining("Only the lead of a squad") });
+    agents.updateRun(parts[0]!.id, { status: "running" });
+    expect((await tools.host(parts[0]!.id).call("delegate_task", { agent: "Writer", task: "Deeper" })).isError).toBe(true);
+    // Eine beendete Leitung verteilt nichts mehr (verspäteter Aufruf nach Abbruch).
+    agents.updateRun(other.id, { status: "cancelled" });
+    expect((await tools.host(other.id).call("delegate_task", { agent: "Writer", task: "Late" })).isError).toBe(true);
+    expect(agents.runs().some((r) => ["Sneaky", "Deeper", "Late"].includes(r.data.title ?? ""))).toBe(false);
+    // Obergrenze je Lauf der Leitung.
+    for (let i = parts.length; i < SQUAD_HANDOFFS_MAX; i++) expect((await asLead.call("delegate_task", { agent: "Writer", task: `Part ${i}` })).isError).toBeFalsy();
+    expect(await asLead.call("delegate_task", { agent: "Writer", task: "One too many" })).toMatchObject({ isError: true, text: expect.stringContaining("already handed out") });
+    // assign_task bleibt im Lauf eine Änderung und damit außerhalb der Schreibziele.
+    expect((await asLead.call("assign_task", { agent: "Writer", task: "Not this way" })).isError).toBe(true);
   });
 
   it("assign_task: Agent oder Squad, nie beides", async () => {

@@ -60,10 +60,11 @@ const shift = (at: number, delta: number) => (delta === 0 ? at : addCalendar(at,
 export function moveRowSpan(store: WorkspaceStore, rowID: string, props: SpanProperties, deltaDays: number): boolean {
   const row = store.blocks.get(rowID);
   const d = storedDate(row, props.dateID);
-  if (!row || !d || deltaDays === 0 || !Number.isFinite(deltaDays)) return false;
   const e = separateEnd(props) ? storedDate(row, props.endID!) : undefined;
+  // Nur ein Ende (Aufgabe mit Fälligkeit, ohne Beginn): die Fälligkeit wandert, ein Beginn entsteht dabei nicht.
+  if (!row || (!d && !e) || deltaDays === 0 || !Number.isFinite(deltaDays)) return false;
   store.transact("Move date", (tx) => tx.update(rowID, (b) => {
-    putValue(b, props.dateID, dateValue({ ...d, start: shift(d.start, deltaDays), ...(d.end !== undefined ? { end: shift(d.end, deltaDays) } : {}) }));
+    if (d) putValue(b, props.dateID, dateValue({ ...d, start: shift(d.start, deltaDays), ...(d.end !== undefined ? { end: shift(d.end, deltaDays) } : {}) }));
     if (e) putValue(b, props.endID!, dateValue({ ...e, start: shift(e.start, deltaDays), ...(e.end !== undefined ? { end: shift(e.end, deltaDays) } : {}) }));
   }));
   return true;
@@ -112,12 +113,15 @@ export function setRowSpan(store: WorkspaceStore, rowID: string, props: SpanProp
 /** Aktueller Zeitraum (Tage) aus den gespeicherten Werten. */
 export function storedSpanDays(row: Block | undefined, props: SpanProperties): { start: number; end: number } | undefined {
   const d = storedDate(row, props.dateID);
-  if (!d) return undefined;
-  let endAt = d.end ?? d.start;
-  if (separateEnd(props)) {
-    const e = storedDate(row, props.endID!);
-    if (e) endAt = e.end ?? e.start;
+  const e = separateEnd(props) ? storedDate(row, props.endID!) : undefined;
+  if (!d) {
+    // Nur ein Ende: eintägig am Ende-Tag (wie `rowSpan`); am Rand ziehen legt den Beginn an.
+    if (!e) return undefined;
+    const day = dayOf(e.end ?? e.start);
+    return { start: day, end: day };
   }
+  let endAt = d.end ?? d.start;
+  if (e) endAt = e.end ?? e.start;
   const start = dayOf(d.start);
   return { start, end: Math.max(start, dayOf(endAt)) };
 }

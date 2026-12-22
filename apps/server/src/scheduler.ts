@@ -31,6 +31,9 @@ export interface SchedulerOptions {
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
   recover?: AgentRunnerOptions["recover"];
   engine?: AgentRunnerOptions["engine"] | undefined;
+  /** Kennung dieses Prozesses für Leases und die Kennungen früherer Starts (run-owners.ts). */
+  owner?: string | undefined;
+  deadOwner?: AgentRunnerOptions["deadOwner"];
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
 }
@@ -66,7 +69,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
 }
 
 export class Scheduler {
-  private readonly owner = "server:" + randomUUID();
+  private readonly owner: string;
   private readonly calendarFailures = new Map<string, number>();
   private activeCalendars = new Set<string>();
   private settled: ReturnType<typeof setTimeout> | undefined;
@@ -85,6 +88,7 @@ export class Scheduler {
 
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
     this.now = opts.now ?? Date.now;
+    this.owner = opts.owner ?? "server:" + randomUUID();
     this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
@@ -95,7 +99,7 @@ export class Scheduler {
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", autoRetry: true, ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {

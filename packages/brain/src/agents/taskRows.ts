@@ -22,6 +22,7 @@ import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWo
 import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
 import { AGENT_TYPE, onAgentDevice, MAIN_AGENT_ID, SQUAD_TYPE, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
 import type { AgentStore } from "./store.js";
+import { repeatTask } from "./taskRepeat.js";
 
 /** Höchstens so viel Text der Aufgabe geht in den Auftrag. */
 export const TASK_ROW_TEXT_MAX = 4000;
@@ -128,6 +129,7 @@ export function taskRowBrief(store: WorkspaceStore, row: Block, db: Database): s
 
 export class TaskRowAgents {
   private rows = new Set<string>();
+  private repeats = new Set<string>();
   /** Zuletzt gesehener Status je Zeile (Workflows greifen beim Wechsel in einen Status). */
   private seen = new Map<string, string | undefined>();
   private runs = new Set<string>();
@@ -204,7 +206,12 @@ export class TaskRowAgents {
             setTimeout(() => this.guard(() => this.report(id)), wait);
           } else this.runs.add(id);
         }
-      } else if ((change.origin === "local" || (this.opts.server && change.origin === "remote")) && isRow(b)) this.rows.add(id);
+      } else if (isRow(b)) {
+        const own = change.origin === "local" || (this.opts.server && change.origin === "remote");
+        if (own) this.rows.add(id);
+        // Wiederholung (taskRepeat.ts) folgt auch einem Undo/Redo des Erledigens; vergeben wird dabei nichts neu.
+        if (own || change.origin === "undo" || change.origin === "redo") this.repeats.add(id);
+      }
     }
     this.schedule();
   }
@@ -214,12 +221,12 @@ export class TaskRowAgents {
    * in den Store (Herkunft „import“, wie ein echter Import – der soll nichts vergeben); sie meldet sie deshalb hier.
    */
   noteEdited(blockIDs: Iterable<string>) {
-    for (const id of blockIDs) if (isRow(this.store.blocks.get(id))) this.rows.add(id);
+    for (const id of blockIDs) if (isRow(this.store.blocks.get(id))) { this.rows.add(id); this.repeats.add(id); }
     this.schedule();
   }
 
   private schedule() {
-    if ((this.rows.size || this.runs.size) && !this.queued) {
+    if ((this.rows.size || this.runs.size || this.repeats.size) && !this.queued) {
       this.queued = true;
       queueMicrotask(() => this.flush());
     }
@@ -228,9 +235,12 @@ export class TaskRowAgents {
   /** Arbeitet ab, was `noteChange` gesammelt hat (Tests rufen es direkt). */
   flush() {
     this.queued = false;
-    const rows = [...this.rows], runs = [...this.runs];
+    const rows = [...this.rows], runs = [...this.runs], repeats = [...this.repeats];
     this.rows.clear();
     this.runs.clear();
+    this.repeats.clear();
+    // Wiederholung zuerst: sie hängt am Stand der Zeile, nicht daran, wer zuständig ist (taskRepeat.ts).
+    for (const id of repeats) this.guard(() => { repeatTask(this.store, id); });
     for (const id of rows) this.guard(() => this.assignRow(id));
     for (const id of runs) this.guard(() => this.report(id));
   }

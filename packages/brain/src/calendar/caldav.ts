@@ -45,7 +45,18 @@ export type CalDavFetch = (url: string, init: { method: string; headers: Record<
 export const CALDAV_PRESETS = {
   icloud: { name: "iCloud", server: "https://caldav.icloud.com/", help: "Use your Apple ID and an app-specific password (appleid.apple.com → Sign-In and Security → App-Specific Passwords)." },
   fastmail: { name: "Fastmail", server: "https://caldav.fastmail.com/dav/", help: "Use your Fastmail address and an app password." },
+  // Quelle (Infomaniak, offizielle Hilfe): https://www.infomaniak.com/en/support/faq/1544 – CalDAV und CardDAV unter
+  // https://sync.infomaniak.com, Benutzer ist die Infomaniak-Kennung (nicht die Mailadresse), Anwendungspasswort bei 2FA.
+  infomaniak: { name: "Infomaniak", server: "https://sync.infomaniak.com/", help: "Use your Infomaniak ID (for example AB12345, not your email address) and an application password from the Infomaniak Manager. Infomaniak shows both at config.infomaniak.com." },
 } as const;
+
+/** Was bei einer abgelehnten Anmeldung zu tun ist – je Anbieter, erkannt an Server oder Benutzername. */
+function authHint(server: string, user: string): string {
+  if (/icloud\.com/i.test(server) || /@(icloud|me|mac)\.com$/i.test(user)) return "For iCloud, use an app-specific password.";
+  if (/infomaniak\.com/i.test(server)) return "For Infomaniak, use your Infomaniak ID (for example AB12345) as the user name and an application password.";
+  if (/fastmail\.com/i.test(server)) return "For Fastmail, use an app password.";
+  return "Check both. Many providers need an app password here instead of the account password.";
+}
 
 // MARK: XML (klein, nur was Multistatus-Antworten brauchen)
 
@@ -101,7 +112,7 @@ export class CalDavClient {
     } catch (e) {
       throw new CalDavError(`The calendar server could not be reached${e instanceof Error && e.message ? ` (${e.message})` : ""}.`, 0);
     }
-    if (res.status === 401 || res.status === 403) throw new CalDavError("The calendar server did not accept the name or password. For iCloud, use an app-specific password.", res.status);
+    if (res.status === 401 || res.status === 403) throw new CalDavError(`The calendar server did not accept the name or password. ${authHint(this.creds.server, this.creds.user)}`, res.status);
     if (res.status === 412) throw new CalDavError("The event was changed somewhere else in the meantime. Read it again and retry.", 412);
     if (res.status === 404) throw new CalDavError("Not found on the calendar server.", 404);
     if (res.status >= 400) throw new CalDavError(`The calendar server answered with HTTP ${res.status}.`, res.status);

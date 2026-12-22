@@ -255,9 +255,11 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   \# / ⌫ Papierkorb, U gelesen/ungelesen, L markieren, R / A / F antworten, allen antworten, weiterleiten, ⌘Z
   zurücknehmen, ⌘↵ senden. `C` und `/` gehören sonst der Hülle (Create, Suche); in Mail schreibt `C` eine neue
   Nachricht und `/` führt ins Suchfeld der Mail – die Hülle hat dafür keinen eigenen Haken, Mail verbraucht die Taste
-  (`preventDefault`), dann schweigt die Hülle. `G …` und `S …` der Hülle gelten auch in der Liste. Nicht umgesetzt:
-  Mehrfachauswahl (X) und „daneben öffnen“ (⌥Enter) – beide Hälften teilten sich einen `mailStore()` (eine offene
-  Unterhaltung).
+  (`preventDefault`), dann schweigt die Hülle. `G …` und `S …` der Hülle gelten auch in der Liste. `X` nimmt die
+  Zeile in die Mehrfachauswahl. `N` (steht am Knopf „Compose“) schreibt wie `C` eine neue Nachricht. Die Tasten gelten
+  auch, wenn der Fokus auf einem Ordner der Leiste oder einem Knopf im Kopf steht; die erste Listen-Taste holt den
+  Fokus auf die Zeile (Abnahme D3, `e2e/mail-real.spec.ts`). Nicht umgesetzt: „daneben öffnen“ (⌥Enter) – beide
+  Hälften teilten sich einen `mailStore()` (eine offene Unterhaltung).
 - **Liste:** eine Zeile je Unterhaltung im festen Raster Punktspalte · Absender (mit Anzahl) · Betreff und Vorschau ·
   Zeit. Ungelesen = Punkt und kräftigere Schrift, die Kanten bleiben stehen. Gruppen nach Datum (Today, Yesterday,
   This week, Last week, dann der Monat; `dateGroup` in `body.ts`, Woche ab Montag, Ortszeit). Beim Überfahren und an
@@ -355,7 +357,9 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 - Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Zurückstellen, Serverregeln und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
-- Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten.
+- Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).
+- Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/unsent.ts`, `sessionStorage`, je Server, ohne Dateien). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da.
+- Lehnt der Mailserver ausdrücklich ab, steht der Grund da: Postfach des Empfängers voll, Adresse unbekannt, Nachricht zu groß, Server nimmt gerade nichts an, eigenes Postfach voll (`MailTransportError.reason`, `describeFailure`). In der Warteschlange heißt das „failed“ mit Grund, nicht „uncertain“ (`definitelyNotSent`).
 - Suche nur im Zwischenspeicher (neueste 500 bzw. 200 Köpfe je Ordner), nicht auf dem Mailserver.
 - Ältere Mails als die gehaltenen Köpfe sind nicht erreichbar (kein Nachladen beim Blättern).
 - Die Vorschauzeile stammt bis zum ersten Öffnen aus den ersten 2 KiB des Texts; bei Mails, die nur aus einem

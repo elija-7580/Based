@@ -5,11 +5,11 @@
 // die Seite „Connections“). Zuerst die Adresse; kennt Based den Anbieter, sind die Serverdaten gesetzt und bleiben
 // zugeklappt. Gmail kann auch über Google angemeldet werden, ein App-Passwort bleibt möglich.
 // Geprüft wird die Anmeldung vom Server (`addAccount`); lehnt er ab, steht der Grund am betroffenen Feld.
-import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
+import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, mailProviderPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
 import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
-import { serverLabel } from "../connections/model.js";
+import { serverPlace } from "../connections/model.js";
 import { GoogleMailForm } from "./GoogleMailForm.js";
 import { supportsGmailLabels } from "./gmail.js";
 import { errorField, mailStore } from "./store.js";
@@ -23,6 +23,8 @@ export interface AccountFormProps {
   onSignature?: (() => void) | undefined;
   /** Weitere Knöpfe links in der Aktionszeile (z. B. „Remove account“ im Mail-Bereich). */
   extraActions?: ReactNode;
+  /** Anbieter aus `MAIL_PROVIDERS` („Infomaniak“): seine Serverdaten gelten auch für Adressen auf eigener Domain. */
+  provider?: string | undefined;
 }
 
 type FieldName = "email" | "user" | "password" | "imap" | "smtp" | "form";
@@ -41,7 +43,7 @@ function readServer(s: ServerText, what: string): { value?: MailServerSettings; 
   return { value: { host, port, secure: s.secure } };
 }
 
-export function AccountForm({ account, onDone, onCancel, onSignature, extraActions }: AccountFormProps) {
+export function AccountForm({ account, onDone, onCancel, onSignature, extraActions, provider }: AccountFormProps) {
   const editing = !!account;
   const google = account?.auth === "google";
   const [signIn, setSignIn] = useState(false);
@@ -70,8 +72,10 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     }
     setErrors({});
     if (value !== filledFor) {
-      const p = mailPreset(value);
-      const guess = guessMailSettings(value);
+      // Bekannte Domain zuerst; sonst der gewählte Anbieter (eigene Domain bei Infomaniak) statt der Vermutung imap.<domain>.
+      const chosen = provider ? mailProviderPreset(provider) : undefined;
+      const p = mailPreset(value) ?? chosen;
+      const guess = p?.imap && p.smtp ? { imap: p.imap, smtp: p.smtp } : guessMailSettings(value);
       setPreset(p);
       setImap(toText(guess.imap));
       setSmtp(toText(guess.smtp));
@@ -144,7 +148,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
-      {target ? <p className="t-desc">Mail and credentials are stored on {serverLabel(target)}.</p> : null}
+      {target ? <p className="t-desc">Mail and credentials are stored on {serverPlace(target)}.</p> : null}
       {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."}{google ? "" : " Check the password and the server settings."}</p> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
       <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>

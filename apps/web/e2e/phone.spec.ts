@@ -125,6 +125,30 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(page.getByTestId("projects")).toBeVisible();
 });
 
+// Abnahme 22.12.2026 (I2): Seiten am Handy nachschlagen. Die Zeilen der Library waren 32 px hoch, und nur der 20 px
+// hohe Name öffnete die Seite – daneben getippt wurde sie bloß ausgewählt. Das Zeichen des gewählten Tabs „Tasks“ war
+// gefüllt ein schwarzer Fleck ohne Haken.
+test("Handy: Library-Zeilen sind Daumenziele und öffnen die Seite; der gewählte Tab bleibt lesbar", async ({ page }) => {
+  await fresh(page);
+  const id = await page.evaluate(() =>
+    (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createPage", title: "Hofladen Preisliste" }));
+  await page.goto("/#library");
+  const title = page.locator(".lib-list .lib-row .lib-title", { hasText: "Hofladen Preisliste" });
+  await expect(title).toBeVisible();
+  const box = (await title.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  // Tipp an den unteren Rand der Zeile, weit weg von der Schrift: öffnet die Seite.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 3);
+  await expect(page).toHaveURL(new RegExp("#page-" + id));
+  await noOverflow(page);
+  const tasks = page.getByTestId("phone-tasks");
+  await tasks.tap();
+  await expect(tasks).toHaveAttribute("aria-current", "page");
+  // Gefüllt hat das Zeichen einen ausgesparten Haken (eigener Pfad in Hintergrundfarbe), sonst wäre es eine Fläche.
+  await expect(tasks.locator('svg path[stroke="var(--bg)"]')).toHaveCount(1);
+  await expect(page.getByTestId("phone-home").locator('svg path[stroke="var(--bg)"]')).toHaveCount(0);
+});
+
 test("phone dialogs have thumb-sized controls and readable inputs before Safari focuses them", async ({ page }) => {
   await fresh(page);
   await page.goto("/#calendar");

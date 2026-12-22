@@ -264,14 +264,16 @@ export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://taur
 
 /**
  * Origins, die einen Server im Netz aus einem Fenster ansprechen dürfen: BASED_PUBLIC_URL, die Based-Apps (sonst
- * scheitert jede Anfrage der Mac- und iPhone-App an CORS) und die http(s)-Origins aus BASED_ALLOWED_ORIGINS (mit
- * Komma getrennt, z. B. ein selbst gehosteter Web-Client). Der Token bleibt für jede Anfrage Pflicht; der Server
+ * scheitert jede Anfrage der Mac- und iPhone-App an CORS), die http(s)-Origins aus BASED_ALLOWED_ORIGINS (mit
+ * Komma getrennt, z. B. ein selbst gehosteter Web-Client) und die Web-App aus BASED_WEB_URL. Der Token bleibt für jede Anfrage Pflicht; der Server
  * setzt keine Cookies.
  */
-export function serverOrigins(publicURL: string | undefined, extra: string | undefined): string[] {
+export function serverOrigins(publicURL: string | undefined, extra: string | undefined, webURL?: string | undefined): string[] {
   const more = (extra ?? "").split(",").map((v) => allowedOrigin(v.trim())).filter((v): v is string => v !== undefined);
   const own = allowedOrigin(publicURL);
-  return [...new Set([...(own ? [own] : []), ...APP_ORIGINS, ...more])];
+  // Die Web-App aus --web-url: Gäste öffnen geteilte Seiten dort, ihr Browser muss den Server ansprechen dürfen.
+  const web = allowedOrigin(webURL);
+  return [...new Set([...(own ? [own] : []), ...APP_ORIGINS, ...more, ...(web ? [web] : [])])];
 }
 
 /**
@@ -380,7 +382,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   };
   const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, cloudRoots });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
-  const app = createApp({ agentPinnedOnly, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
+  const app = createApp({ agentPinnedOnly, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),

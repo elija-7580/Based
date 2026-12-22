@@ -120,6 +120,10 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
   for (const r of src.runs) {
     const d = r.data;
     if (d.kind === "chat" || d.parentID || typeof d.purpose === "string") continue;
+    // Eine Idee meldet sich über ihre Quittung im Eingang: Stand, Grund fürs Warten, „Filed“ mit Weg zur Notiz. Der
+    // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
+    // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
+    if (d.captureIdea && d.status !== "failed") continue;
     const who = src.agentName(d.agentID);
     const actor = { kind: "agent" as const, id: d.agentID, name: who };
     const target: NotificationTarget = d.taskID ? { type: "task", id: d.taskID } : { type: "run", id: r.id };

@@ -65,6 +65,10 @@ function topLayerHost(anchor: Anchor): HTMLElement | null {
   }
 }
 
+/** BSD-238: Wohin der Fokus in einem neuen Popover gehört – das Feld, sonst der erste Menüeintrag. */
+const focusTarget = (el: HTMLElement): HTMLElement | null =>
+  el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>("input, textarea, select") ?? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)");
+
 const rectOf = (a: Anchor): DOMRect => (a instanceof HTMLElement ? a.getBoundingClientRect() : "width" in a ? a : new DOMRect(a.x, a.y, 0, 0));
 
 export function Popover({ anchor, onClose, children, label, className, matchWidth, cover, role = "dialog", layoutKey }: PopoverProps) {
@@ -107,10 +111,13 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
 
   // WebKit ignoriert focus() im noch unsichtbaren Editor. Beim Platzieren
   // jedes Textfeld vor der nächsten Taste fokussieren, auch in Zeilendetails.
+  // 22.12.2026: Das gilt für jedes Popover, nicht nur für den Textzellen-Editor. Die Datumszelle bekam den Fokus erst
+  // ein Bild später (unten, requestAnimationFrame); was bis dahin getippt wurde, ging an die Tabelle und war weg
+  // („026-12-25“ statt „2026-12-25“, die Zelle blieb leer – in WebKit unter Last regelmäßig).
   useLayoutEffect(() => {
     if (style.visibility === "hidden") return;
     const el = ref.current;
-    const field = el?.matches(".dbui-cell-editor") ? el.querySelector<HTMLElement>("input, textarea") : null;
+    const field = el ? focusTarget(el) : null;
     if (field && !el?.contains(document.activeElement)) field.focus({ preventScroll: true });
   }, [style.visibility]);
 
@@ -126,7 +133,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     const caller = anchor instanceof HTMLElement && anchor.matches(".dbui-row-handle, .dbui-card-menu") && from instanceof HTMLElement
       && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
-    const auto = el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>("input, textarea, select") ?? el.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)");
+    const auto = focusTarget(el);
     auto?.focus({ preventScroll: true });
     // Beim ersten Rendern ist das Popover noch unsichtbar (Position folgt im Layout-Effekt): dann im nächsten Frame.
     const retry = auto && document.activeElement !== auto ? requestAnimationFrame(() => { if (auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;

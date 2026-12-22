@@ -10,6 +10,8 @@ import { AddMailConnection } from "./AddMailConnection.js";
 import { AccountForm } from "./AccountForm.js";
 import { mailStore, type MailStore } from "./store.js";
 
+const InfomaniakMail = (props: { onDone(message?: string): void; onCancel(): void }) => createElement(AddMailConnection, { ...props, provider: "Infomaniak" });
+
 export function createMailConnectionSource(store: () => MailStore = mailStore): ConnectionSource {
   let version = 0;
   let seen: readonly MailAccount[] | undefined;
@@ -61,7 +63,9 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
       }));
     },
     offers() {
-      return [{ id: "mail", group: "accounts", name: "Email (IMAP)", purpose: "Read and answer your mail in Based. Sign in with Google for Gmail or use a password for iCloud and other IMAP accounts.", icon: "mail", keywords: ["gmail", "icloud", "outlook", "imap", "mail"], Form: AddMailConnection }];
+      return [{ id: "mail", group: "accounts", name: "Email (IMAP)", purpose: "Read and answer your mail in Based. Sign in with Google for Gmail or use a password for iCloud and other IMAP accounts.", icon: "mail", keywords: ["gmail", "icloud", "outlook", "imap", "mail"], Form: AddMailConnection },
+        // Infomaniak (Abnahme E1): dieselbe Anmeldung, die Server mail.infomaniak.com stehen schon da – auch für eigene Domains.
+        { id: "mail:infomaniak", group: "accounts", name: "Infomaniak Mail", purpose: "Read and answer the mail of an Infomaniak address in Based, including addresses on your own domain.", icon: "mail", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail"], Form: InfomaniakMail }];
     },
   };
 }

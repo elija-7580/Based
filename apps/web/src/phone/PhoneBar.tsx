@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-import { Icon } from "../icons.js";
+import { Icon, type IconName } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { PhoneGestures } from "./PhoneGestures.js";
 import { PhoneWriting } from "./PhoneWriting.js";
@@ -37,6 +37,11 @@ const labels: Record<Area, string> = {
   foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "Contacts",
   connections: "Connections", settings: "Settings", trash: "Trash",
 };
+
+// Die aktive Stelle ist gefüllt – aber nur, wo das Zeichen dabei lesbar bleibt: Flächen ohne Innenlinien oder mit
+// einem Ausschnitt (Tür, Haken, Linie, Klappe). Zahnrad und Kette bleiben Linien; sonst wird daraus ein Fleck.
+const cuts: Partial<Record<IconName, IconName>> = { home: "homeDoor", tasks: "tasksCheck", calendar: "calendarRule", mail: "mailFlap", drive: "driveRule" };
+const solid: ReadonlySet<IconName> = new Set(["home", "bell", "chat", "agent", "library", "tasks", "calendar", "mail", "drive"]);
 
 const shortcutKey = "based.phone.shortcut";
 
@@ -146,7 +151,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
     const label = tabs.includes(id) && id === "connections" ? "Connect" : labels[id];
     return (
       <BasedNavRow key={id} testID={"phone-" + id} label={label} current={selected}
-        icon={<Icon name={icon} size={tabs.includes(id) ? 22 : 20} filled={selected} cut={id === "home" ? "homeDoor" : undefined} />}
+        icon={<Icon name={icon} size={tabs.includes(id) ? 22 : 20} filled={selected && solid.has(icon)} cut={cuts[icon]} />}
         count={id === "notifications" ? Math.min(99, unread) : 0} onClick={() => go(id)} />
     );
   }

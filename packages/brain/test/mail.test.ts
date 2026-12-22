@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { alwaysAsks, executeTool, mustAsk, Permissions, toolCategoryOf, type ChatEvent, type ToolPolicy } from "../src/index.js";
 import {
   displayName, formatAddress, guessMailSettings, htmlToText, invalidAddresses, MAIL_BODY_LIMIT, MAIL_NO_ACCOUNT, MAIL_PROVIDERS, MAIL_READ_LIMIT,
-  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
+  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailProviderPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
   splitDraftText, withSignature,
 } from "../src/mail/index.js";
 import { account, fakeMail, message } from "./mail-fake.js";
@@ -137,6 +137,11 @@ describe("Adressen", () => {
 
 describe("Voreinstellungen", () => {
   it("Gmail, iCloud, Outlook mit Hinweisen", () => {
+    // Abnahme E1: Infomaniak als fertiger Eintrag – freie Adressen an der Domain, eigene Domains über den Anbieter.
+    for (const mail of ["a@ik.me", "a@ikmail.com", "a@etik.com"]) expect(mailPreset(mail)).toMatchObject({ provider: "Infomaniak", imap: { host: "mail.infomaniak.com", port: 993, secure: true }, smtp: { host: "mail.infomaniak.com", port: 587, secure: false } });
+    expect(mailPreset("a@ik.me")!.note).toMatch(/password of this email address/);
+    expect(mailProviderPreset("Infomaniak")).toMatchObject({ imap: { host: "mail.infomaniak.com" }, smtp: { host: "mail.infomaniak.com", port: 587 } });
+    expect(mailProviderPreset("Nobody")).toBeUndefined();
     const gmail = mailPreset("Elija@Googlemail.com")!;
     expect(gmail).toMatchObject({ provider: "Gmail", imap: { host: "imap.gmail.com", port: 993, secure: true }, smtp: { host: "smtp.gmail.com", port: 465, secure: true }, appPassword: { url: "https://myaccount.google.com/apppasswords" } });
     expect(gmail.note).toContain("2-Step Verification");

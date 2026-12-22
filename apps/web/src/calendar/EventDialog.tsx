@@ -160,6 +160,9 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     set(value);
   }
 
+  // Die Fassung, die dieser Dialog zeigt: der Server schreibt nur, wenn der Termin seither nicht woanders geändert wurde.
+  const seen: Record<string, string> = event?.etag ? { ifVersion: event.etag } : {};
+
   async function run(action: () => Promise<unknown>, message?: string, created?: { title: string; startMs: number }) {
     if (sending.current) return;
     sending.current = true;
@@ -193,7 +196,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     void run(() => local
       ? client.agents({ op: "calendarChange", change: { kind: "create", fields: data } })
       : event?.ref
-        ? caldavStore().run("calendar_update_event", { id: event.ref, ...input })
+        ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
       event ? "Event updated." : "Event created.",
       event ? undefined : { title: common.title, startMs: range.startMs });
@@ -207,7 +210,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     // Verbundene Kalender haben keinen Rückweg: neu angelegt wäre es ein anderer Termin, der Gäste noch einmal einlädt.
     return local
       ? run(() => changeEventUndoable(client, { kind: "delete", ref, ...(series ? { scope } : {}) }, done))
-      : run(() => caldavStore().run("calendar_delete_event", { id: ref }), done + ".");
+      : run(() => caldavStore().run("calendar_delete_event", { id: ref, ...seen }), done + ".");
   }
 
   const close = () => {

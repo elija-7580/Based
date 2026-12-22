@@ -79,6 +79,13 @@ engine), view: `packages/editor/src/schema/meeting.tsx`, browser capture/playbac
     *Transcription* → *Turn on*. One click starts the local server and downloads the Balanced model; the settings
     row lets you pick another model, shows progress, cancel and remove (`apps/web/src/meeting/useTranscription.ts`).
   - A recording made before set-up gets *Transcribe recording* in its Transcript tab.
+  - **Voice notes from anywhere** (22.12.2026): every saved audio capture – *Record* on the phone, the Mac voice
+    note, the Watch, the share sheet – goes through `saveCapture` (`apps/web/src/inbox/capture.ts`) and from there to
+    `finishVoiceNote` (`apps/web/src/meeting/host.ts`). With a reachable server the note is transcribed at once and
+    renamed after what was said. Without one the meeting gets `transcribePending` and an entry in the device's
+    pending list; the app retries on start, when the network returns, when it becomes visible and when the server
+    connection changes. If recognition fails, the error stands next to the recording with *Try again*; the recording
+    itself is always saved first and stays playable.
   - In builds without AI (beta) the Summary tab is hidden; recording, notes and transcript work.
   - Not yet: other engines (Parakeet), speaker separation (diarization), voice profiles.
 
