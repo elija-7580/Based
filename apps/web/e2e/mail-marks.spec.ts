@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Mail wie in Apple Mail (22.12.2026): zurückstellen, stumm, VIP, blockieren, abbestellen, Anhänge ansehen, Hinweise.
@@ -177,5 +178,18 @@ test("Mail: neue Zustände in drei Größen, hell und dunkel", async ({ page, br
       await shot("unsubscribe");
       await page.getByTestId("mail-list-note").getByRole("button", { name: "Cancel" }).click();
     }
+    // Ansicht „Reminders“ mit einer gesetzten Erinnerung, dann die Wahl in den Einstellungen des Eingangs
+    await page.setViewportSize(SIZES[0]);
+    await page.getByTestId("mail-remind").click();
+    await page.getByRole("menuitem", { name: /^In 3 days/ }).click();
+    await sideRow(page, "mail-view-reminders").click();
+    await row(page, "five ideas for calmer mornings").click();
+    await expect(page.getByTestId("mail-reminder-note")).toContainText("if no one replies");
+    await page.mouse.move(0, 0);
+    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-reminders-${theme}-1280.png`, animations: "disabled" });
+    await page.goto("/#notifications");
+    await areaMore(page, /^Notification settings/);
+    await expect(page.getByTestId("mail-alerts")).toBeVisible();
+    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-alerts-${theme}-1280.png`, animations: "disabled" });
   }
 });

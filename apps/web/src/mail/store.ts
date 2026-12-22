@@ -774,7 +774,7 @@ export class MailStore {
         } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); }
         await settle();
       };
-      this.toast(!reminder ? "Reminder removed" : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder ${whenText(reminder.at)}, if no one replies`, "info", true);
+      this.toast(!reminder ? "Reminder removed" : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`, "info", true);
     }
     await settle();
     return true;

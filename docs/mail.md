@@ -323,9 +323,9 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 
 - **Text zuerst:** Gezeigt wird der Textteil; das HTML der Mail steht hinter „Show original formatting“ (zuerst nur,
   wenn der Text unbrauchbar ist). HTML läuft immer in einem `iframe` mit `sandbox` ohne Skripte und ohne Netz (CSP);
-  Bilder aus dem Netz lädt erst „Load images“, je Nachricht.
+  Bilder aus dem Netz lädt erst „Load images“, je Nachricht, oder „Always for this sender“, je Absender.
 - **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `l` markieren,
-  `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
+  `h` erinnern, `m` stumm, `!` Junk, `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
   Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
@@ -343,6 +343,46 @@ es im Konto schon gibt (Groß- und Kleinschreibung egal), wird am Feld gemeldet.
 Eintrag im Zwischenspeicher verschwindet, der neue wird sofort abgeglichen. Tests: `mail-folders.test.ts`,
 `mail-imap.test.ts` („Ordner verwalten“), im Browser `e2e/mail-apple.spec.ts`. Noch nicht: Ordner in Ordner legen,
 Mails per Ziehen einsortieren.
+
+### Erinnern, stumm, VIP, blockieren (`marks.ts`)
+
+Maßstab Apple Mail (22.12.2026). Die Angaben liegen nur auf dem Based-Server, in `<db>.mail.sqlite`; der Mailserver
+und andere Mailprogramme sehen davon nichts.
+
+- **Remind me** (`h`): „Bring it back“ nimmt die Unterhaltung aus dem Posteingang und stellt sie zur gewählten Zeit
+  wieder nach oben (`sortAt`). „Only if no one replies“ lässt sie liegen und meldet sich nur, wenn bis dahin keine
+  Antwort kam. Eine neue Antwort beendet beides. Solange etwas wartet, steht in der Leiste **Reminders**. Fällige
+  Erinnerungen verschwinden nach „Done“, Archivieren oder Löschen, spätestens nach 30 Tagen; weiter als ein Jahr
+  voraus geht nicht. War der Server aus, holt er fällige beim Start nach.
+- **Mute** (`m`): die Unterhaltung bleibt, meldet sich aber nicht. **VIP**: eigene Ansicht, sobald es einen gibt.
+- **Block sender**: neue Mail dieser Adresse geht nach Junk und löst nichts aus. `!` verschiebt nach Junk oder zurück
+  und setzt dabei `$Junk`/`$NotJunk`, damit der Filter des Anbieters lernt.
+
+Routen: `POST /mail/v1/threads/marks`, `GET`/`POST /mail/v1/senders`. Tests: `mail-marks.test.ts`, `e2e/mail-marks.spec.ts`.
+
+### Abbestellen (`unsubscribe.ts`)
+
+Trägt eine Mail `List-Unsubscribe`, zeigt sie „This is from a mailing list.“ mit **Unsubscribe**. Vor dem Abbestellen
+nennt die Zeile, wer gefragt wird. Der Weg richtet sich nach den Kopfzeilen: One-Click nach RFC 8058 (der Server
+schickt den `POST`, nur https, nur an öffentliche Adressen, ohne Weiterleitung), sonst eine Mail an die Adresse der
+Liste, sonst die Seite des Absenders in einem neuen Tab. Agenten können nicht abbestellen. Schon zwischengespeicherte
+Mails holt der Server beim Öffnen einmal neu, damit die Angaben da sind (`BODY_VERSION`).
+
+### Anhänge ansehen
+
+Ein Klick auf eine Datei zeigt sie an der Stelle der Unterhaltung (`AttachmentPreview.tsx`): Bilder, PDF, Text und
+Tabellen mit denselben Bausteinen wie in Drive, sonst Name und Download. `←`/`→` blättern, `Esc` oder Leertaste führen
+zurück, „Save to Drive“ legt sie ab. Bilder bis 8 MiB stehen gleich unter dem Text, „Save all“ packt alles in ein ZIP.
+
+### Benachrichtigungen und Zähler (`notify.ts`, `alerts.ts`)
+
+Neue Mail und fällige Erinnerungen melden sich, während Based im Hintergrund ist. Eingeschaltet wird das je Gerät unter
+More → „Turn on notifications“ oder in den Einstellungen des Eingangs („Desktop notifications“); dort steht auch die
+Wahl „All new mail“, „Only VIPs“, „Off“. Mehr als drei auf einmal werden zusammengefasst, stumme Unterhaltungen
+melden sich nie. Ungelesene Mail der Posteingänge steht als Zahl an „Mail“ in der Leiste und am App-Symbol (Dock der
+Mac-App, installierte Web-App). Ist Based ganz geschlossen, kommt keine Meldung. In der Mac-App stammt
+`window.Notification` aus `tauri-plugin-notification`; ein Klick holt die App nach vorn, öffnet aber die
+Unterhaltung nicht.
 
 ### Liste neben der Lesefläche
 
@@ -407,6 +447,8 @@ pnpm --filter @based/server exec vitest run test/mail
 | `apps/server/test/mail-correspondents.test.ts` | Adressvorschläge: Reihenfolge, Wortanfänge, ohne eigene und automatische Adressen |
 | `apps/server/test/mail-older.test.ts` | Ältere Mails: Nachladen, Suche auf dem Mailserver, Verfall der `extra_at`-Zeilen, Empfänger |
 | `apps/web/e2e/mail-apple.spec.ts` | Im Browser gegen `real-stack.ts`: ältere Mails, Sent mit Empfängern, gescheiterte Zustellung, Retry am Banner, Verbinden und Aufgabe, drei Größen hell und dunkel |
+| `apps/server/test/mail-marks.test.ts` | Erinnern (auch über einen Neustart), stumm, VIP, blockieren, abbestellen auf den drei Wegen |
+| `apps/web/e2e/mail-marks.spec.ts` | Dasselbe in der Oberfläche, dazu Anhänge ansehen und Benachrichtigungen; drei Größen hell und dunkel |
 | `apps/server/test/mail-imap.test.ts` | Echter Transport gegen hoodiecrow-imap und smtp-server auf 127.0.0.1: TLS, STARTTLS, IDLE, UIDPLUS, Fehlerarten |
 
 Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailTransport() } })`, Postfach mit
@@ -414,7 +456,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Zurückstellen, Serverregeln und ein allgemeiner Rich-Text-Editor.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Flaggen in Farben, Termineinladungen und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).

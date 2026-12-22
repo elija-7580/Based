@@ -407,7 +407,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
       <fieldset className="team-members">
         <legend className="t-meta">On this device</legend>
         <BasedCheck label="Desktop notifications" description={!desktopAlerts.supported() ? "Not available here" : blocked ? "Blocked in the system settings for Based" : "While Based is in the background"} checked={alerts} disabled={!desktopAlerts.supported() || blocked} onChange={(v) => void desktopAlerts.set(v)} />
-        {featureVisible("mail") ? <div className="row"><span className="grow t-desc">New mail, and the number of unread messages on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
+        {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
       </fieldset>
     </BasedDialog>
   );
