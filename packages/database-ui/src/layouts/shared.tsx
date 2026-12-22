@@ -2,13 +2,14 @@
 // Agent-Strich, Kartenfelder.
 import { memo, useState } from "react";
 import {
-  addRow, deleteRows, duplicateRow, propertyOf, setValue, pv, valueCase, valueForGroup, visiblePropertyIDs,
+  addRow, deleteRows, dependencyProperty, duplicateRow, propertyOf, setValue, pv, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup,
 } from "@based/core";
 import { BasedButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
+import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 
 /** Werte einer neuen Zeile: Gruppe, in der sie entsteht, und eindeutige „ist“-Filter (damit sie sichtbar bleibt). */
@@ -62,6 +63,11 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
     const c = valueCase(row.values?.[p.id]);
     return c && (c[0] === "select" || c[0] === "status") ? c[1] as string : undefined;
   };
+  // Abnahme 22.12.2026: Eine Abhängigkeit ließ sich im Gantt ziehen, aber dort nicht wieder lösen (nur über das Feld
+  // „Blocked by“ in der geöffneten Aufgabe). Das Menü der wartenden Zeile nennt jede Aufgabe, auf die sie wartet.
+  const dep = locked ? undefined : dependencyProperty(db);
+  const depCase = dep ? valueCase(row.values?.[dep.id]) : undefined;
+  const waitsFor = depCase?.[0] === "relation" && Array.isArray(depCase[1]) ? (depCase[1] as string[]).filter((id) => store.blocks.has(id)) : [];
   const open = sub ? pickable.find((p) => p.id === sub) : undefined;
   if (open) {
     const cur = currentOf(open);
@@ -85,6 +91,12 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
         const cur = p.options?.find((o) => o.id === currentOf(p));
         return <MenuItem key={p.id} more hint={cur?.name ?? "Empty"} testID={`row-prop-${p.id}`} onClick={() => setSub(p.id)}>{p.name}</MenuItem>;
       })}
+      {dep && waitsFor.slice(0, 4).map((id) => (
+        <MenuItem key={"dep-" + id} testID="row-unblock"
+          onClick={() => { const rest = waitsFor.filter((x) => x !== id); setValue(store, row.id, dep.id, rest.length ? pv("relation", rest) : null); onClose(); }}>
+          {`Stop waiting for “${rowTitle(store.blocks.get(id)!)}”`}
+        </MenuItem>
+      ))}
       {shared.length > 0 && <MenuSeparator />}
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
