@@ -943,6 +943,17 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
   :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
   -webkit-user-select: text; user-select: text;
 }
+/* Dasselbe für Köpfe, Spaltennamen und Erklärtexte der Bereiche (22. 12. 2026): Text der App, nicht deiner. Namen,
+   Adressen, Ergebnisse und Fehler bleiben markierbar. */
+:is(.home-greet, .home-agenda .agenda-strip, .stage-cols, .composer-bar, .foryou-title, .foryou-section > h2, .based-inline-status, .lib-table, .gx-side, .agents-bar,
+  .agents-preview h3, .runs-bar, .team-routines, .memory-controls, .cal-toolbar, .cal-zone, .cal-time-labels, .conn, .drive-sources-head,
+  .trash-hint, .chat-head, .astryx-empty-state, .dbui-head) {
+  -webkit-user-select: none; user-select: none;
+}
+:is(.home-greet, .composer-bar, .lib-table, .gx-side, .agents-bar, .runs-bar, .team-routines, .conn, .chat-head, .astryx-empty-state, .dbui-head)
+  :is(input, textarea, code, pre, [role="alert"], [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: text; user-select: text;
+}
 
 /* BSD-319: Entwickler-Ansicht (Settings → Diagnostics → For developers). Blockgrenzen und Fokus nur per outline (kein
    Einfluss aufs Layout); Ebenen und Ereignisse in einer Schicht, die keine Klicks fängt. */

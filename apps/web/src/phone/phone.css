@@ -398,6 +398,11 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
   text-overflow: ellipsis;
 }
 
+/* Breites Fenster in der Handy-Ansicht: Zeit neben den Knopf, sonst wird jede Zeile doppelt so hoch. */
+@media (min-width: 36rem) {
+  html[data-phone] .based-row[data-actions="hover"] .based-row-end { flex-direction: row; align-items: center; }
+}
+
 /* A database row uses the same reading surface in side and centre mode. Keep the original
    editor, navigation and return focus. Only the desktop resize handle goes away. */
 html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
