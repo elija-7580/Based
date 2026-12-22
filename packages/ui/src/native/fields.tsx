@@ -21,7 +21,12 @@ function useField(p: FieldProps, parse: (t: string) => string | undefined, open:
   const layer = useRef<Layer | undefined>(undefined);
   const latest = useRef(p);
   latest.current = p;
-  useEffect(() => { setDraft(p.value); }, [p.value]);
+  // Ein neuer Wert von außen ersetzt den Entwurf – außer er ist das Echo dessen, was gerade getippt wird. Sonst wurde
+  // aus „2026-12-2“ sofort „2026-12-02“, die nächste Ziffer hing hinten an („2026-12-021“, ungültig): Tage ab dem 10.
+  // und Uhrzeiten wie „9:30“ ließen sich nicht tippen (Abnahme 22.12.2026). Beim Verlassen steht der gültige Wert da.
+  useEffect(() => {
+    setDraft((d) => (document.activeElement === ref.current && parse(d) === p.value ? d : p.value));
+  }, [p.value]);
   useEffect(() => () => layer.current?.close(), []);
   const show = () => {
     const el = ref.current;
