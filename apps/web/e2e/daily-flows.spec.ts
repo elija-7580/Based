@@ -150,7 +150,7 @@ test("Person: Speichern springt nicht, die Pipeline von hier nimmt Personen, Lö
   await dialog.getByRole("button", { name: /^Create/ }).click();
   await expect(page.getByTestId("customer-pipelines")).toContainText("Hiring");
 
-  await page.getByRole("button", { name: /^More/ }).click();
+  await page.locator("main").getByRole("button", { name: /^More/ }).click();
   await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Delete" }).click();
   const list = page.getByTestId("customers-screen").getByRole("link", { name: /Anna Berger/ });
@@ -170,7 +170,7 @@ test("Sprachnotiz: umbenannte Seite, gleicher Name in Calls; Löschen geht zurü
   await expect(row).toHaveCount(1);
 
   await row.click();
-  await page.getByRole("button", { name: /^More/ }).click();
+  await page.locator("main").getByRole("button", { name: /^More/ }).click();
   await page.getByRole("menuitem", { name: /^Delete/ }).click();
   await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Delete" }).click();
   await expect(page.getByTestId("trash-toast")).toContainText("Deleted “Newsletter idea”");

@@ -33,8 +33,11 @@ const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
   first: () => open[0],
 };
+/** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes A soll nicht die nächste, nachgerückte Freigabe treffen. */
+const PAUSE = 1000;
+let answeredAt = -Infinity;
 /** Nur für Tests: alle offenen Freigaben vergessen. */
-export function resetApprovalKeys() { open = []; emit(); }
+export function resetApprovalKeys() { open = []; answeredAt = -Infinity; emit(); }
 
 /** Ob eine Taste dem Eingabefeld, Menü oder Dialog gehört, in dem sie gedrückt wurde. */
 export function ownsKeys(t: EventTarget | null): boolean {
@@ -87,6 +90,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       const c = approvalKey(e, always);
       if (!c) return;
       e.preventDefault();
+      if (e.timeStamp - answeredAt < PAUSE) return;
+      answeredAt = e.timeStamp;
       answer(c);
     };
     document.addEventListener("keydown", onKey);
@@ -94,7 +99,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   });
 
   return (
-    <div ref={root} className="based-approval" role="group" aria-label="Approval needed" data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
+    <div ref={root} className="based-approval" role="group" aria-label={hasAction ? "Needs you" : "Approval needed"} data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
       <span className="based-approval-dot" aria-hidden="true"><StatusCircle state={done ? CIRCLE[done] : "needs"} /></span>
       <span className="based-approval-text">{text}</span>
       {done ? (
