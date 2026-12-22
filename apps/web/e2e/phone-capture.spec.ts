@@ -86,7 +86,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           const r = b.getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, size: Math.min(r.width, r.height) };
         }));
-        expect(targets).toHaveLength(5);
+        expect(targets).toHaveLength(6);
         expect(Math.max(...targets.map(b => b.top)) - Math.min(...targets.map(b => b.top))).toBeLessThan(12);
         for (const [index, box] of targets.entries()) {
           expect(box.left).toBeGreaterThanOrEqual(0);

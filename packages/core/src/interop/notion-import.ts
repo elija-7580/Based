@@ -747,7 +747,18 @@ class MarkdownNotionImporter {
     const split = rowTitle !== undefined ? { title: rowTitle, body: raw } : MarkdownImporter.splitTitle(raw);
     let body = split.body;
     if (db && rowTitle === undefined) body = stripPropertyLines(body, db);
-    const importer = new MarkdownImporter({ resolveLink: this.resolver(dir), resolveAsset: (src) => this.asset(src, dir) });
+    const near = this.resolver(dir);
+    // Eigenschaftszeilen, die stehen bleiben (Seite ohne ihre Datenbank im Export: einzeln exportiert, Vorlage; oder
+    // eine Zeile, deren Spalte die Tabelle nicht kennt): Notion schreibt eine Relation dort als
+    // „Titel (../Ordner/Titel%20<id>.md)“. Das blieb als roher Pfad im Text stehen. Jetzt wird daraus eine Verknüpfung
+    // zur Seite, und ohne Ziel im Export bleibt nur der Titel (wie in der CSV-Spalte).
+    const found = new Map<string, string>();
+    if (rowTitle === undefined) body = linkPropertyLines(body, (path) => {
+      const id = near(path) ?? this.resolveBySuffix(path);
+      if (id !== undefined) found.set(path, id);
+      return id !== undefined;
+    });
+    const importer = new MarkdownImporter({ resolveLink: (target) => found.get(target) ?? near(target), resolveAsset: (src) => this.asset(src, dir) });
     let title = split.title ?? fmTitle ?? cleanTitle(basename(p));
     const props: BlockProps = {};
     const lead = leadingEmoji(title);
@@ -1164,6 +1175,38 @@ function stripPropertyLines(body: string, db: Database): string {
     n += 1;
   }
   return lines.slice(n).join("\n");
+}
+
+/**
+ * Eigenschaftszeilen („Name: Wert“) am Anfang einer Seite, die keine Zeile einer importierten Datenbank ist: Verweise
+ * der Form „Titel (Pfad.md)“ werden Markdown-Links (der Import macht daraus die Verknüpfung zur Seite). Zeigt der Pfad
+ * auf eine Notion-Seite, die nicht im Export liegt, bleibt der Titel ohne Pfad. Alles andere bleibt, wie es ist.
+ */
+export function linkPropertyLines(body: string, known: (path: string) => boolean): string {
+  const lines = body.split("\n");
+  let i = 0;
+  while (i < lines.length && trimSpaces(lines[i]!) === "") i += 1;
+  for (; i < lines.length; i += 1) {
+    const l = lines[i]!;
+    const colon = l.indexOf(": ");
+    // Eine Eigenschaft hat einen kurzen Namen ohne Satzzeichen davor; die erste andere Zeile beendet den Kopf.
+    if (colon <= 0 || colon > 80 || /^[#>\-*\d[|`]/.test(l) || trimSpaces(l) === "") break;
+    const value = l.slice(colon + 2);
+    if (!/\.md\)/.test(value)) continue;
+    const links = parseRelationCell(value);
+    if (!links.some((x) => x.path !== undefined)) continue;
+    let changed = false;
+    const parts = links.map((x) => {
+      if (x.path === undefined) return x.title;
+      // Der Titel einer Erwähnung wird wörtlich übernommen (kein Markdown darin), nur „](“ würde den Link beenden.
+      if (!x.title.includes("](") && known(x.path)) { changed = true; return `[${x.title}](${x.path})`; }
+      const stem = stripExtension(basename(removingPercentEncoding(x.path) ?? x.path));
+      if (isNotionName(stem)) { changed = true; return x.title; }
+      return `${x.title} (${x.path})`;
+    });
+    if (changed) lines[i] = l.slice(0, colon + 2) + parts.join(", ");
+  }
+  return lines.join("\n");
 }
 
 const isSwiftDouble = (s: string) => parseSwiftDouble(s) !== undefined;
