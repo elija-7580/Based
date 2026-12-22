@@ -24,6 +24,9 @@ services:
       BASED_SHARE_URL: ${BASED_SHARE_URL:-}
       BASED_SHARE_PORT: 8788
       BASED_SHARE_HOST: 0.0.0.0
+      # Adresse der Based-Web-App (apps/web/INSTALL.md). Erst damit öffnen Gäste und Eingeladene eine geteilte Seite in
+      # Based und können kommentieren und bearbeiten; ohne sie zeigen Teilen-Links nur die Leseansicht.
+      BASED_WEB_URL: ${BASED_WEB_URL:-}
       BASED_LOG_LEVEL: info
       BASED_BUILD: ${BASED_BUILD:-unknown}
       BASED_AGENT_MEMORY_VECTORS: ${BASED_AGENT_MEMORY_VECTORS:-0}
