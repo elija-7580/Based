@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Haut fürs Telefon (Elija, 22.12.2026: nicht flach, nicht eckig, nicht dünn, nativ wie iOS; „ja schaut besser aus“
+   zur kräftigen Fassung des Starts). Gilt für alle Bereiche am Telefon statt je Bildschirm: getönter Grund, Kopf ohne
+   Linie, kräftige Striche, runde Knöpfe, Umschalter als iOS-Segment, Felder und Karten weiß mit Kante und Schatten.
+   Seiten im Editor bleiben weiß. Nur Tokens. */
+.shell[data-phone] {
+  --phone-soft: calc(var(--radius-xl) * 2);
+  --phone-ground: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+  --phone-edge: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow-card: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent), 0 var(--space-half) var(--space-1) color-mix(in srgb, var(--ink) 8%, transparent), 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.shell[data-phone]:not(:has(.panel > .page)),
+.shell[data-phone]:not(:has(.panel > .page)) .panel,
+.shell[data-phone]:not(:has(.panel > .page)) .topbar { background: var(--phone-ground); }
+.shell[data-phone]:not(:has(.panel > .page)) .topbar { border-block-end-color: transparent; }
+.shell[data-phone] .topbar .area-title, .shell[data-phone] .topbar .crumb-current { font-size: 1rem; font-weight: var(--type-heading-weight); color: var(--ink); }
+.shell[data-phone] :is(.topbar, .phone-dock, .panel > :not(.page)) svg path[stroke] { stroke-width: 2.4; }
+/* Knöpfe: rund und kräftig; der eine Textknopf im Kopf ist die volle dunkle Fläche. */
+.shell[data-phone] .topbar .astryx-button, .shell[data-phone] .based-picker .astryx-button { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .topbar .area-action-main .astryx-button { background: var(--ink); color: var(--bg); border-color: transparent; box-shadow: none; padding-inline: var(--space-4); }
+.shell[data-phone] .based-picker .astryx-button { background: var(--surface-card); box-shadow: var(--phone-edge); border-color: transparent; }
+/* Umschalter wie ein iOS-Segment. */
+.shell[data-phone] .based-switcher .astryx-segmented-control { min-height: var(--phone-hit); padding: var(--space-half); border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: none; }
+.shell[data-phone] .based-switcher .astryx-segmented-control-item { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .based-switcher .astryx-segmented-control-item[aria-checked="true"] { background: var(--surface-card); box-shadow: var(--shadow-control); }
+/* Leerzustand als Karte. */
+.shell[data-phone] :is(.inbox-empty, .based-empty) .tile { border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); }
+/* Blätter von unten: große Rundung oben, kräftiger Titel, Knöpfe als volle runde Flächen in Daumenhöhe. */
+.shell[data-phone] ~ * dialog.astryx-dialog, html[data-phone] dialog.astryx-dialog, html[data-phone] .create-palette { border-radius: calc(var(--radius-xl) * 2.8) calc(var(--radius-xl) * 2.8) calc(var(--radius-xl) * 2) calc(var(--radius-xl) * 2); box-shadow: var(--shadow-menu); }
+html[data-phone] dialog.astryx-dialog .astryx-heading { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
+html[data-phone] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: 1; min-height: calc(var(--phone-hit) + var(--space-1)); border-radius: var(--radius-pill); font-size: 1rem; font-weight: var(--type-heading-weight); }
+html[data-phone] dialog.astryx-dialog .astryx-dialog-header-end-content .astryx-button { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+html[data-phone] dialog.astryx-dialog :is(.astryx-text-area, .astryx-text-input) { border-radius: var(--radius-xl); }
+html[data-phone] dialog.astryx-dialog .astryx-text-area-control { font-size: 1.0625rem; line-height: 1.45; min-height: 7rem; }
+html[data-phone] dialog.astryx-dialog svg path[stroke], html[data-phone] .create-palette svg path[stroke] { stroke-width: 2.4; }
+/* Anlegen: zwei große Kacheln oben, darunter kräftige Zeilen. */
+html[data-phone] .create-palette .phone-quick .nav-row { min-height: var(--space-8); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: var(--type-heading-weight); font-size: 1rem; }
+html[data-phone] .create-palette .phone-quick .nav-row:last-child { background: var(--button); color: var(--button-ink); }
+html[data-phone] .create-palette .qf-item { min-height: calc(var(--phone-hit) + var(--space-2)); border-radius: var(--radius-xl); font-size: 1rem; }
+html[data-phone] .create-palette .qf-item strong { font-weight: var(--type-heading-weight); }
+/* Aufnahme: Zeit groß in der Mitte, roter Punkt, Stopp als runde rote Fläche. */
+.phone-rec { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding-block: var(--space-5) var(--space-3); }
+.phone-rec-state { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--danger); font-weight: var(--type-heading-weight); }
+.phone-rec-state::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--danger); }
+.phone-rec strong { font-size: calc(var(--type-title-size) * 2); font-weight: var(--type-title-weight); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
+html[data-phone] dialog.astryx-dialog:has(.phone-rec) .based-dialog-footer { justify-content: center; }
+html[data-phone] dialog.astryx-dialog:has(.phone-rec) .based-dialog-footer .astryx-button { flex: none; min-width: 9rem; min-height: var(--space-8); background: var(--danger); color: var(--button-ink); border-color: transparent; }
+html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-height: var(--phone-hit); border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }

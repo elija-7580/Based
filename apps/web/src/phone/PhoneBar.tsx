@@ -14,6 +14,7 @@ import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
+import "./skin.css";
 
 interface PhoneBarProps {
   writable?: boolean;
