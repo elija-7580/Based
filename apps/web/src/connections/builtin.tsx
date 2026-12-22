@@ -5,6 +5,7 @@
 // (MCP, chat/mcp.ts) und KI-Anbieter (chat/aiConfig.ts). Hier steht nur die Abbildung auf Zeilen und die Formulare;
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen
 // verschlüsselt an den Based-Server (./shared.ts) oder in die Ablage des Geräts und stehen nie in einer Zeile.
+import { githubSourceFor } from "./githubSource.js";
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -465,6 +466,8 @@ export function registerBuiltinConnections(client: StoreClient): void {
   const calendars = caldavConnectionSource();
   registerConnectionSource({ ...calendars, items: () => calendars.items().map(contacts.withSharedContacts) });
   registerConnectionSource(toolSource(client));
+  // GitHub an Aufgaben (Token am Based-Server): ./githubSource.tsx
+  registerConnectionSource(githubSourceFor(client));
   registerConnectionSource(modelSource());
   // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts
   registerConnectionSource({ ...mailConnectionSource,

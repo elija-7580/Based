@@ -3,8 +3,8 @@
 import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentRunner, AgentStore, budgetForceLow, budgetLevel, ChatStore, routeModel, scheduleBudgetStop, tokensToday, type AgentEngineRequest, executeTool, formatEUR, fromMs, globMatch, MAIN_AGENT_ID, mayContinue, nextFire, parseLayer, parseSchedule,
-  Permissions, ScriptedEngine, spentThisMonth, WorkspaceTools, type AgentRunBackend, type ChatEvent, type RunData,
+  AgentRunner, AgentStore, autoRetry, failureKind, budgetForceLow, budgetLevel, ChatStore, routeModel, scheduleBudgetStop, tokensToday, type AgentEngineRequest, executeTool, formatEUR, fromMs, globMatch, MAIN_AGENT_ID, mayContinue, nextFire, parseLayer, parseSchedule,
+  approvalText, memoryFacts, Permissions, ScriptedEngine, spentThisMonth, WorkspaceTools, type AgentRunBackend, type ChatEvent, type RunData,
 } from "../src/index.js";
 
 function setup(nowMs = Date.UTC(2026, 10, 10, 12)) {
@@ -295,6 +295,104 @@ describe("Unteragenten", () => {
     expect(after.pendingApprovals).toEqual([]);
   });
 
+  // Abnahme Runde 2 (22. 12. 2026), Fund aus der Mail-Kette: `web_fetch` lief nach gelesener Mail ohne Rückfrage.
+  it("nach fremdem Text (Mail, GitHub) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const verdicts = async (trigger?: Record<string, unknown>) => {
+      const seen: unknown[] = [];
+      const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
+      const runner = new AgentRunner({
+        backend: backend(agents, store), owner: "tab-" + run.id,
+        engine: ({ policy }) => {
+          const scripted = new ScriptedEngine({ tools, policy, script: [{ text: "Done." }] });
+          const ask = (name: string) => policy.rules!({ id: name, name, arguments: {} });
+          return { label: scripted.label, run: async function* (request, signal) {
+            seen.push(await ask("web_fetch"), await ask("mail_read"), await ask("web_fetch"), await ask("web_search"), await ask("search"));
+            yield* scripted.run(request, signal);
+          } };
+        },
+      });
+      await runner.start(run.id);
+      return seen;
+    };
+    expect(await verdicts()).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
+  });
+
+  // Abnahme Runde 2 (22. 12. 2026): `remember` fragte mit „Ask before edits“ je Merksatz. Jetzt eine Freigabe am Ende.
+  it("Merksätze eines Laufs: gesammelt in einer Freigabe am Ende, Erlauben speichert genau diese, Ergebnis bleibt", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const facts = () => [...store.blocks.values()].map((b) => plainText(b.text)).filter((t) => /^Elija (prefers|works|likes)/.test(t)).sort();
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Learns", instructions: "Read and learn" });
+    const first = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [
+        { tool: "remember", input: { fact: "Elija prefers short mails." } },
+        { tool: "remember", input: { fact: "Elija works from Vienna.", type: "Profile" } },
+        { text: "Read the three pages." },
+      ] }),
+    });
+    await first.start(run.id);
+    const asked = agents.run(run.id)!.data;
+    expect(asked).toMatchObject({ status: "needsYou", result: "Read the three pages.", approval: { callID: "memories:" + run.id, name: "remember" } });
+    expect((asked.approval!.arguments as { facts: unknown[] }).facts).toEqual([{ fact: "Elija prefers short mails." }, { fact: "Elija works from Vienna.", type: "Profile" }]);
+    expect(approvalText("remember", asked.approval!.arguments)).toBe("Wants to save 2 memories");
+    expect(memoryFacts(asked.approval!.arguments)).toEqual(["Elija prefers short mails.", "Elija works from Vienna."]);
+    expect(facts()).toEqual([]);
+    const transcript = new ChatStore(store).load(asked.chatID!);
+    expect(transcript.filter((e) => e.type === "permissionRequest")).toEqual([]);
+
+    // Erlauben: der Lauf setzt fort, speichert genau die gezeigten Sätze und fragt nicht noch einmal.
+    const second = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [
+        { tool: "remember", input: { fact: "Something else entirely." } },
+        { tool: "remember", input: { fact: "Elija likes surprises." } },
+        { text: "Saved." },
+      ] }),
+    });
+    await second.tick();
+    expect(second.pendingApprovals).toHaveLength(1);
+    second.approve(run.id, second.pendingApprovals[0]!.call.id, true);
+    for (let i = 0; i < 200 && agents.run(run.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
+    const done = agents.run(run.id)!.data;
+    expect(done).toMatchObject({ status: "done", result: "Read the three pages." });
+    expect(done.approval).toBeUndefined();
+    expect(facts()).toEqual(["Elija prefers short mails.", "Elija works from Vienna."]);
+  });
+
+  it("Merksätze ablehnen: der Lauf endet als erledigt mit seinem Ergebnis, nichts wird gespeichert", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Learns", instructions: "Read and learn" });
+    const runner = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [{ tool: "remember", input: { fact: "Elija prefers short mails." } }, { text: "Read it." }] }),
+    });
+    await runner.start(run.id);
+    await runner.tick();
+    runner.approve(run.id, runner.pendingApprovals[0]!.call.id, false);
+    for (let i = 0; i < 200 && agents.run(run.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
+    expect(agents.run(run.id)!.data).toMatchObject({ status: "done", result: "Read it." });
+    expect([...store.blocks.values()].some((b) => plainText(b.text) === "Elija prefers short mails.")).toBe(false);
+  });
+
+  it("remember mit facts speichert jeden Satz; im freien Modus wird nichts zurückgestellt", async () => {
+    const { store } = setup();
+    const tools = new WorkspaceTools(store);
+    const r = await tools.call("remember", { facts: [{ fact: "Elija prefers tea." }, { nope: 1 }, { fact: "Elija works at night." }] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^1\. Remembered[\s\S]*\n2\. Not saved[\s\S]*\n3\. Remembered/);
+    const events: ChatEvent[] = [];
+    let held = 0;
+    const free = await executeTool(tools, { id: "c", name: "remember", arguments: { fact: "Elija likes maps." } }, { mode: "free", hold: () => { held += 1; return "held"; } }, new AbortController().signal, (e) => events.push(e));
+    expect([free.isError, held]).toEqual([false, 0]);
+    const asks = await executeTool(tools, { id: "c", name: "remember", arguments: { fact: "Elija likes trains." } }, { mode: "askEdits", hold: () => "held" }, new AbortController().signal, (e) => events.push(e));
+    expect(asks).toEqual({ text: "held", isError: false });
+  });
+
   it("gespeicherte Freigabe ablehnen beendet den Lauf mit Hinweis; lebender Lauf in anderem Tab bleibt dessen Sache", async () => {
     const { agents, store, now } = setup();
     const tools = new WorkspaceTools(store);
@@ -322,6 +420,25 @@ describe("Unteragenten", () => {
     const runner = new AgentRunner({ backend: backend(agents, store), owner: "old-tab", engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
     await runner.tick();
     expect(agents.run(r.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — Based was closed while this ran." });
+  });
+
+  // Abnahme Runde 2 (22. 12. 2026): Nach einem Absturz des Servers stand dort „Based was closed while this ran“.
+  it("unterbrochener Lauf am Server nennt den Server, auch wenn die App ihn abschließt; wiederholt wird wie bisher", async () => {
+    const { agents, store, now, setNow } = setup();
+    const mine = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "A", instructions: "x" });
+    expect(agents.claimRun(mine.id, "server:boot-1")).toBe(true);
+    const server = new AgentRunner({ backend: backend(agents, store), owner: "server:boot-1", now, engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
+    await server.tick();
+    expect(agents.run(mine.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — the server restarted while this ran." });
+    // Die App räumt eine abgelaufene Lease des Servers auf: der Satz bleibt der des Servers.
+    const theirs = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "B", instructions: "x" });
+    expect(agents.claimRun(theirs.id, "server:boot-1")).toBe(true);
+    setNow(now() + 3_600_000);
+    const app = new AgentRunner({ backend: backend(agents, store), owner: "tab-9", now, engine: () => undefined });
+    await app.tick();
+    expect(agents.run(theirs.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — the server restarted while this ran." });
+    expect([failureKind("Interrupted — the server restarted while this ran."), failureKind("Interrupted — Based was closed while this ran.")]).toEqual(["temporary", "temporary"]);
+    expect(autoRetry(agents.run(theirs.id)!.data, "Interrupted — the server restarted while this ran.", now())).toMatchObject({ autoRetries: 1, retryAt: fromMs(now()) });
   });
 
   it("gelöschter/abgebrochener Lauf (Undo) wird nicht gestartet; tick startet wartende", async () => {

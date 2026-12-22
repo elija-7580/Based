@@ -10,7 +10,8 @@ async function expectLegibleMenu(menu: Locator) {
     ctx.fillRect(0, 0, 1, 1);
     return ctx.getImageData(0, 0, 1, 1).data[3]! / 255;
   });
-  expect(opacity).toBeGreaterThanOrEqual(0.90);
+  // Elijá, 22.12.2026: Menüs wieder als Glas. Die Fläche deckt so weit, dass Menütext ohne Unschärfe lesbar bleibt.
+  expect(opacity).toBeGreaterThanOrEqual(0.55);
 }
 
 test.beforeEach(async ({ page }) => {

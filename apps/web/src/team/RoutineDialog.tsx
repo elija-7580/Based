@@ -20,7 +20,7 @@ import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
 import {
-  ANY, becomesInput, OTHER_START, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, START_OPTIONS,
+  ANY, becomesInput, NEW_RESULT_PAGE, NO_RESULT_PAGE, OTHER_START, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, START_OPTIONS,
   type RoutineForm, type RoutinePreset, type RoutineProperty, type StartKind,
 } from "./routines.js";
 
@@ -48,6 +48,9 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [view, setView] = useState<View>("setup");
+  const [choosingPage, setChoosingPage] = useState(false);
+  const [pageQuery, setPageQuery] = useState("");
+  const { outline, titles } = useSyncExternalStore(client.subscribe, client.getState);
   const [databases, setDatabases] = useState<readonly RoutineDatabase[]>();
   const [properties, setProperties] = useState<{ databaseID: string; list: readonly RoutineProperty[] }>();
   const now = useNow(60_000);
@@ -125,6 +128,29 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
     ? [{ id: ANY, label: "Any value" }, ...becomes.options.map((o) => ({ id: o, label: o })), ...(form.equals && !becomes.options.some((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ? [{ id: form.equals, label: form.equals }] : [])]
     : [];
   const becomesValue = becomes.kind === "options" ? becomes.options.find((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ?? form.equals : form.equals;
+
+  // Zielseite: keine, eine neue (entsteht beim Speichern und heißt wie die Routine) oder eine vorhandene Seite.
+  const CHOOSE = "choose";
+  const chosen = form.resultPage !== NO_RESULT_PAGE && form.resultPage !== NEW_RESULT_PAGE ? form.resultPage : undefined;
+  const chosenGone = chosen !== undefined && outline !== undefined && outline.nodes[chosen]?.kind !== "page";
+  const resultOptions = [
+    { id: NO_RESULT_PAGE, label: "Run only", description: "The result stays in the run." },
+    { id: NEW_RESULT_PAGE, label: "New page", description: `Creates “${form.name.trim() || "Routine"}” when you save.` },
+    ...(chosen ? [{ id: chosen, label: chosenGone ? "Removed page" : titles.get(chosen) || "Untitled" }] : []),
+    { id: CHOOSE, label: "Choose a page…" },
+  ];
+  const pageMatches = useMemo(() => {
+    if (!choosingPage || !outline) return [];
+    const needle = pageQuery.trim().toLocaleLowerCase();
+    const out: { id: string; title: string }[] = [];
+    for (const pid of Object.keys(outline.nodes)) {
+      if (outline.nodes[pid]?.kind !== "page" || pid === chosen) continue;
+      const title = titles.get(pid) || "Untitled";
+      if (title.toLocaleLowerCase().includes(needle)) out.push({ id: pid, title });
+      if (out.length === 6) break;
+    }
+    return out;
+  }, [choosingPage, outline, titles, pageQuery, chosen]);
 
   const save = () => {
     const problem = routineProblem({ ...form, prompt: instructions });
@@ -235,6 +261,34 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             ) : null}
             <DevicePicker snap={snap} value={deviceID} onChange={setDeviceID} />
             {!triage ? <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p> : null}
+            {!triage ? (
+              <>
+                <div className="routine-pickers">
+                  <BasedPicker label="Result page" options={resultOptions} value={choosingPage ? CHOOSE : form.resultPage} defaultValue={NO_RESULT_PAGE} testID="routine-result-page"
+                    onChange={(v) => { if (v === CHOOSE) setChoosingPage(true); else { setChoosingPage(false); set({ resultPage: v }); } }} />
+                </div>
+                {choosingPage ? (
+                  <>
+                    <BasedField label="Find a page" type="search" value={pageQuery} onChange={setPageQuery} autoFocus />
+                    <ul className="group routine-runs" aria-label="Pages" data-testid="routine-result-pages">
+                      {pageMatches.map((pg) => (
+                        <li key={pg.id} className="row">
+                          <span className="grow team-text"><strong title={pg.title}>{pg.title}</strong></span>
+                          <BasedButton label="Use" variant="ghost" ariaLabel={`Use page ${pg.title}`} onClick={() => { setChoosingPage(false); setPageQuery(""); set({ resultPage: pg.id }); }} />
+                        </li>
+                      ))}
+                      {pageMatches.length === 0 ? <li className="row"><span className="t-desc">No page matches.</span></li> : null}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="t-desc routine-text" data-testid="routine-result-hint">
+                    {form.resultPage === NO_RESULT_PAGE ? "To write anywhere, the agent asks you each time, or needs a write target."
+                      : chosenGone ? "This page no longer exists. Choose another one, or the agent asks you each time."
+                      : "Each run adds its result to this page without asking. Everything else still needs your OK."}
+                  </p>
+                )}
+              </>
+            ) : null}
             <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
             <BasedTextArea label="What to do" value={instructions} onChange={(v) => set({ prompt: triage ? triagePrompt(v, calendar, local) : v })} rows={5} required {...err("prompt")} />
             {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}

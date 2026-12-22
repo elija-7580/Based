@@ -108,7 +108,7 @@ describe("Gmail OAuth", () => {
       expect(exchange.get("code")).toBe("mock-code");
       expect(createHash("sha256").update(exchange.get("code_verifier")!).digest("base64url")).toBe(url.searchParams.get("code_challenge"));
       expect((await post(base + "finish", finish)).status).toBe(400);
-      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true, contactsAvailable: true, includeContacts: false, workspaceServices: [] });
+      expect((await post(base + "config", { accountID: account.id })).body).toEqual({ configured: true, contactsAvailable: true, includeContacts: false, calendarAvailable: true, includeCalendar: false, workspaceServices: [] });
       await until(async () => (await app.mail.accounts())[0]?.state === "connected");
       expect(transport.seen).toEqual(["initial-access", "initial-access", "initial-access"]);
       await expect(app.mail.updateAccount(account.id, { smtp: { ...account.smtp, host: "elsewhere.example.org" } })).rejects.toMatchObject({ status: 409 });

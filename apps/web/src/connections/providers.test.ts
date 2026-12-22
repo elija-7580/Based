@@ -15,7 +15,7 @@ const SOURCES: ConnectionOffer[] = [
   raw("account:icloud", "accounts", "iCloud"), raw("account:fastmail", "accounts", "Fastmail"),
   raw("contacts:google", "accounts", "Google Contacts"), raw("contacts:icloud", "accounts", "iCloud Contacts"), raw("contacts:infomaniak", "accounts", "Infomaniak Contacts"),
   raw("calendar:google", "accounts", "Google Calendar"), raw("calendar:icloud", "accounts", "iCloud Calendar"), raw("calendar:ics", "accounts", "Other calendar"),
-  raw("caldav:other", "accounts", "CalDAV calendar"), raw("caldav:infomaniak", "accounts", "Infomaniak Calendar"),
+  raw("caldav:other", "accounts", "CalDAV calendar"), raw("caldav:infomaniak", "accounts", "Infomaniak Calendar"), raw("caldav:google", "accounts", "Google Calendar (CalDAV)"),
   raw(GOOGLE_WORKSPACE, "tools", "Google Workspace tools"),
   raw("tool:google-drive", "tools", "Google Drive", { category: "Google Workspace", bundle: GOOGLE_WORKSPACE, keywords: ["google"] }),
   raw("tool:google-calendar", "tools", "Calendar (Google Workspace)", { category: "Google Workspace", bundle: GOOGLE_WORKSPACE, keywords: ["google"] }),
@@ -29,14 +29,15 @@ const names = (list: readonly { name: string }[]) => list.map((o) => o.name);
 const item = (id: string, offerID: string | undefined, more: Partial<ConnectionItem> = {}): ConnectionItem => ({ id, group: "accounts", name: id, icon: "mail", state: "connected", actions: [], ...(offerID ? { offerID } : {}), ...more });
 
 describe("Ordnung nach Anbieter", () => {
-  it("„Google“ findet vier Einträge, jeder nach dem benannt, was er verbindet", () => {
+  it("„Google“ findet fünf Einträge, jeder nach dem benannt, was er verbindet", () => {
     const hits = marketplace(searchOffers(all, "google"));
     expect(hits.map((g) => g.title)).toEqual(["Google"]);
-    expect(names(hits[0]!.items)).toEqual(["Gmail", "Google Contacts", "Google Workspace tools", "Google calendar link"]);
+    expect(names(hits[0]!.items)).toEqual(["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link"]);
     expect(hits[0]!.provider?.note).toContain("one sign-in");
     // Was jeder verbindet und wo es wirkt, steht in der Zeile.
     expect(hits[0]!.items.map(offerFacts)).toEqual([
       "Works in Mail · Read and write · Sign in with Google",
+      "Works in Calendar and Home · Read and write · Sign in with Google",
       "Works in People · Read and write · Sign in with Google",
       "Works in Chat, agents and Drive · Reads and edits · Sign in with Google",
       "Works in Calendar and Home · Read only · No sign-in",
@@ -51,8 +52,11 @@ describe("Ordnung nach Anbieter", () => {
       expect(o.how).toBe("No sign-in");
       expect(o.purpose).toContain("cannot change them");
     }
-    expect(names(offers)).not.toContain("Google Calendar");
+    // „Google Calendar“ heißt nur der Eintrag, der den Kalender selbst verbindet (lesen und schreiben, mit der
+    // Google-Anmeldung des Servers) – nie ein Link.
+    expect(offers.filter((o) => o.name === "Google Calendar")).toMatchObject([{ id: "caldav:google", provider: "google", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Sign in with Google" }]);
     // Wer Termine anlegen will, findet über „calendar write“ die Einträge, die schreiben – keinen Link.
+    expect(names(searchOffers(all, "calendar write"))).toContain("Google Calendar");
     expect(names(searchOffers(all, "calendar write"))).not.toContain("Google calendar link");
     expect(names(searchOffers(all, "calendar read only"))).toEqual(["Google calendar link", "iCloud calendar link", "Calendar link"]);
   });
@@ -96,7 +100,7 @@ describe("Ordnung nach Anbieter", () => {
   it("Filter „was verbindet es“: Calendar zeigt über alle Anbieter nur, was einen Kalender verbindet", () => {
     expect(marketCategories(all).map((c) => c.label)).toEqual(["All", "Mail", "Calendar", "Contacts", "Docs & notes", "AI models"]);
     const calendar = marketplace(all, { category: partCategory("calendar") }).flatMap((g) => g.items);
-    expect(names(calendar)).toEqual(["Google Workspace tools", "Google calendar link", "iCloud Mail and Calendar", "iCloud calendar link", "Infomaniak Calendar", "Fastmail Mail and Calendar", "Other calendar account", "Calendar link"]);
+    expect(names(calendar)).toEqual(["Google Calendar", "Google Workspace tools", "Google calendar link", "iCloud Mail and Calendar", "iCloud calendar link", "Infomaniak Calendar", "Fastmail Mail and Calendar", "Other calendar account", "Calendar link"]);
     expect(names(marketplace(all, { category: partCategory("contacts") }).flatMap((g) => g.items))).toEqual(["Gmail", "Google Contacts", "iCloud Mail and Calendar", "iCloud Contacts", "Infomaniak Contacts"]);
     expect(names(marketplace(all, { category: partCategory("mail") }).flatMap((g) => g.items))).toEqual(["Gmail", "iCloud Mail and Calendar", "Infomaniak Mail", "Fastmail Mail and Calendar", "Other email account"]);
     // Die Suche nach „calendar“ zeigt kein reines Google-Adressbuch mehr (vorher traf der Gruppentitel „Mail & calendar“).
