@@ -401,7 +401,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           options={store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined}
           board={board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined}
           actions={page && !trashed ? {
-            jobs: guest || readOnly || board ? [] : ["recall", "notify_user", "add_log", ...(dbID || parentID ? ["update_rows" as const] : [])],
+            jobs: guest || readOnly || board ? [] : ["recall", "notify_user", "add_log"],
             run: setJob,
             copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
@@ -513,7 +513,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
-            <VoiceStatus data={voiceReceipt(state.agents, pageID)} />
+            <VoiceStatus data={voiceReceipt(state.agents, pageID)} onOpen={onOpenPage} />
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>

@@ -16,6 +16,7 @@ import type { WorkspaceStore } from "@based/core";
 import { CalDavError, type CalDavFetch } from "@based/brain/calendar";
 import { CardDavClient, carddavServerFor, syncContacts, type ContactsSyncReport, type ContactsSyncState } from "@based/brain/crm";
 import { ContactSources, type StoredContactSource } from "./contact-sources.js";
+import { configuredClient } from "./mail/gmail.js";
 import type { MailService } from "./mail/service.js";
 import type { CalDavAccounts } from "./caldav.js";
 import type { Logger } from "./log.js";
@@ -218,6 +219,13 @@ export class ContactsSync {
 
 const flat = (r: ContactsSyncReport) => ({ added: r.added, updated: r.updated, archived: r.archived, addedOnPhone: r.addedOnPhone, updatedOnPhone: r.updatedOnPhone, deletedOnPhone: r.deletedOnPhone, linked: r.linked });
 
+/** Der Google-Client für die Kontakte-Anmeldung: der aus dem Formular, sonst der am Server hinterlegte. */
+export function googleClientFor(clientID: string | undefined, clientSecret: string | undefined, shared = configuredClient()): { id: string; secret: string } {
+  const id = clientID?.trim() ?? "";
+  if (id || !shared) return { id, secret: clientSecret?.trim() ?? "" };
+  return { id: shared.client_id, secret: shared.client_secret };
+}
+
 export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
   const enroll = (path: string, handler: (data: Record<string, string>) => Promise<unknown>) => {
     router.add("POST", "/contacts/v1/sources/" + path, async ({ body }) => {
@@ -237,7 +245,13 @@ export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
     const result = await sync.sources.addDav(d.provider, d.user?.trim() ?? "", d.password ?? "", d.book);
     return "choices" in result ? result : sync.register(result);
   });
-  enroll("google/start", async (d) => sync.sources.begin(d.clientID?.trim() ?? "", d.clientSecret?.trim() ?? "", d.redirect ?? ""));
+  // Einmal eintragen, überall nutzen: kennt der Server schon einen Google-Client (BASED_GMAIL_CLIENT_ID/_SECRET, derselbe
+  // wie für Gmail), fragt das Kontakte-Formular nicht noch einmal danach. Ein eigener Client im Formular geht vor.
+  router.add("GET", "/contacts/v1/sources/google/client", () => json({ configured: configuredClient() !== undefined }));
+  enroll("google/start", async (d) => {
+    const client = googleClientFor(d.clientID, d.clientSecret);
+    return sync.sources.begin(client.id, client.secret, d.redirect ?? "");
+  });
   enroll("google/finish", async (d) => sync.register(await sync.sources.finish(d.state ?? "", d.code ?? "")));
   router.add("DELETE", "/contacts/v1/sources/:id", ({ params }) => sync.removeSource(params.id!) ? json({ removed: true }) : error("no such contact source", 404));
   router.add("GET", "/contacts/v1/sync", async () => json({ accounts: sync.status() }));

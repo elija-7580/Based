@@ -5,7 +5,7 @@ import { addRow, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceSt
 import { describe, expect, it } from "vitest";
 import { AgentStore, domain, fromMs, getRecord, PROJECT_TYPE, type ProjectData } from "../src/index.js";
 
-const { execute, linkProjectOption, listProjects, projectLink, projectList, projectProposeLinks, proposeProjectLinks, unlinkProjectOption } = domain;
+const { execute, linkProjectOption, listProjects, projectLink, projectList, projectProposeLinks, projectTasks, proposeProjectLinks, unlinkProjectOption } = domain;
 
 function open(persistence = new MemoryPersistence()) {
   let t = fromMs(Date.UTC(2026, 11, 12, 8));
@@ -109,5 +109,36 @@ describe("Migrationsvorschlag", () => {
     expect(execute(projectProposeLinks, ctx, {})).toMatchObject({ ok: true });
     expect(execute(projectLink, ctx, { projectID: p.id, databaseID: c.databaseID, optionID: launch })).toMatchObject({ ok: false, error: { code: "read-only" } });
     expect(() => linkProjectOption(s.store, p.id, { databaseID: c.databaseID, optionID: launch })).toThrow(/read-only/);
+  });
+});
+
+describe("Aufgaben eines Agenten-Projekts (Projektseite)", () => {
+  it("ohne Verbindung: nur der Vorschlag; verbunden: Offenes nach Fälligkeit zuerst, Abgeschlossenes danach", () => {
+    const s = open();
+    const c = createTaskTracker(s.store, { parent: "w" });
+    const launch = addOption(s.store, c, "Launch");
+    const other = addOption(s.store, c, "Website");
+    const late = row(s.store, c, "Pricing page", launch);
+    const soon = row(s.store, c, "Write copy", launch);
+    row(s.store, c, "Ship", launch, "Completed");
+    row(s.store, c, "No date yet", launch);
+    row(s.store, c, "Unrelated", other);
+    const day = (d: number) => pv("date", { start: fromMs(Date.UTC(2027, 0, d)), includeTime: false });
+    setValue(s.store, late, c.properties.due, day(20));
+    setValue(s.store, soon, c.properties.due, day(5));
+    const p = s.agents.createProject("Launch");
+    const before = projectTasks(s.store, p.id)!;
+    expect(before.tasks).toEqual([]);
+    expect(before.suggestion).toEqual({ databaseID: c.databaseID, optionID: launch, name: "Launch" });
+    expect(projectTasks(s.store, "gone")).toBeUndefined();
+
+    linkProjectOption(s.store, p.id, { databaseID: c.databaseID, optionID: launch });
+    const t = projectTasks(s.store, p.id)!;
+    expect(t.suggestion).toBeUndefined();
+    expect(t.linked).toEqual([{ databaseID: c.databaseID, optionID: launch, name: "Launch" }]);
+    expect(t.tasks.map((x) => x.title)).toEqual(["Write copy", "Pricing page", "No date yet", "Ship"]);
+    expect(t.tasks.map((x) => x.phase)).toEqual(["open", "open", "open", "done"]);
+    expect(t.tasks[0]).toMatchObject({ status: "Not started", dueMs: Date.UTC(2027, 0, 5) });
+    expect([t.open, t.done]).toEqual([3, 1]);
   });
 });

@@ -15,6 +15,8 @@ export type ManualAction = Job | "linkedTask";
 export function jobsFor(type: string, external: boolean): Job[] {
   if (type === "run" && external) return ["update_run"];
   if (type === "person") return ["person_context"];
-  if (type === "page" || type === "task") return ["recall", "add_log", "notify_user", "update_rows"];
+  // `update_rows` bleibt ein Werkzeug für Agenten: von Hand ändert man mehrere Zeilen über die Auswahl in der Tabelle,
+  // nicht über ein JSON-Feld im Menü.
+  if (type === "page" || type === "task") return ["recall", "add_log", "notify_user"];
   return [];
 }

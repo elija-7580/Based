@@ -16,8 +16,11 @@ export type Metric = "runs" | "cost" | "tokens" | "time";
 export const METRICS: readonly { id: Metric; label: string }[] = [{ id: "runs", label: "Runs" }, { id: "cost", label: "Cost" }, { id: "tokens", label: "Tokens" }, { id: "time", label: "Run time" }];
 export const PERIODS: readonly { id: string; label: string; days: number }[] = [{ id: "7", label: "7 days", days: 7 }, { id: "14", label: "14 days", days: 14 }, { id: "30", label: "30 days", days: 30 }, { id: "90", label: "90 days", days: 90 }];
 /** Warum ein Lauf scheiterte – grob, aus dem Ergebnistext gelesen. */
-export type FailureClass = "auth" | "rateLimit" | "timeout" | "budget" | "other";
-export const FAILURE_LABEL: Record<FailureClass, string> = { auth: "Sign-in or key", rateLimit: "Rate limit", timeout: "Timeout", budget: "Budget", other: "Other" };
+export type FailureClass = "auth" | "rateLimit" | "timeout" | "budget" | "credits" | "provider" | "declined" | "interrupted" | "other";
+export const FAILURE_LABEL: Record<FailureClass, string> = {
+  auth: "Sign-in or key", rateLimit: "Rate limit", timeout: "Timeout", budget: "Budget", credits: "Provider credits used up",
+  provider: "Provider error", declined: "Declined by you", interrupted: "Interrupted by a restart", other: "Other",
+};
 export interface FailureSlice { key: FailureClass; label: string; count: number; share: number }
 export interface Bucket { startMs: number; label: string; value: number; failed: number; today: boolean }
 export interface HeatCell { startMs: number; count: number; level: 0 | 1 | 2 | 3 | 4; future: boolean }
@@ -53,10 +56,16 @@ const runMsOf = (r: Rec<RunData>) => (r.data.endedAt !== undefined ? Math.max(0,
 
 export function failureClass(result: string | undefined): FailureClass {
   const t = (result ?? "").toLowerCase();
+  // Abnahme 22. 12. 2026: Fast alles stand unter „Other“. Was man selbst abgelehnt hat, ein Neustart mitten im Lauf,
+  // ein leeres Guthaben beim Anbieter und dessen eigene Fehler sind vier verschiedene Dinge.
+  if (/^stopped: you declined\b/.test(t)) return "declined";
+  if (/^interrupted\b/.test(t)) return "interrupted";
+  if (/credit balance|insufficient_quota|billing|payment required|\b402\b/.test(t)) return "credits";
   if (/\b(401|403|unauthori[sz]ed|forbidden|api key|sign(ed)? ?in|log ?in|credential|auth)/.test(t)) return "auth";
   if (/\b(429|rate.?limit|quota|overloaded|too many requests)/.test(t)) return "rateLimit";
   if (/\b(timed? ?out|timeout|deadline)/.test(t)) return "timeout";
   if (/\b(budget|limit of €|spending)/.test(t)) return "budget";
+  if (/\bhttp 5\d\d\b|internal server error|bad gateway|service unavailable|api_error/.test(t)) return "provider";
   return "other";
 }
 

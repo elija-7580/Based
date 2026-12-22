@@ -22,6 +22,7 @@ pnpm --filter @based/server start -- --stdio --db ./based.sqlite     # MCP für 
 | `--node` | `BASED_NODE` | `server` | HLC-Kennung der Server-Stempel; zwei Server am selben Workspace brauchen verschiedene |
 | `--public-url` | `BASED_PUBLIC_URL` | – | eigene Adresse; ihr Origin bekommt CORS-Header |
 | | `BASED_ALLOWED_ORIGINS` | – | weitere http(s)-Origins mit CORS-Headern, mit Komma getrennt. Die Based-Apps (`tauri://localhost`, `http(s)://tauri.localhost`) sind bei einem Server im Netz immer erlaubt, sonst käme die Mac- und iPhone-App nicht durch (11.12.2026); der Token bleibt Pflicht. Der lokale Server (`--local`) lässt weiter nur `BASED_APP_ORIGIN` zu |
+| `--web-url` | `BASED_WEB_URL` | – | Adresse der Based-Web-App. Erst damit öffnen Gäste und Eingeladene eine geteilte Seite in Based („Open in Based“, Gast-Modus) und können kommentieren und bearbeiten; ohne sie zeigen Teilen-Links nur die Leseansicht, und das Share-Panel sagt das (`guestApp: false` in `/share/v1/me`). Ihr Origin bekommt CORS-Header. In `deploy/docker-compose.yml` durchgereicht |
 | `--stdio` | | aus | MCP über stdin/stdout statt HTTP |
 | `--sandbox` | `BASED_SANDBOX` | aus | `docker` oder `local`: Sandbox pro Lauf, Routen `/sandbox/*` |
 | `--sandbox-dir` | `BASED_SANDBOX_DIR` | `<db>.sandbox` | Snapshot-Archive |
@@ -321,7 +322,10 @@ archivieren, viele Löschungen auf einmal → `held`) in `packages/brain/src/crm
 den fünf Feldern geändert (`contacts-vcard.ts`). Stand je Konto in `<db>.contacts.json` (Modus 600), nicht im
 Arbeitsbereich. Läuft alle 5 Minuten und 20 s nach Änderungen im Store. Routen (Besitzer): `GET /contacts/v1/sync`,
 `PUT /contacts/v1/sync/:id {enabled}`, `POST /contacts/v1/sync/:id/run {allowDeletes?}`. In der App: Customers →
-Import and export → „Contacts on your phone…“. Tests: `test/contacts-sync.test.ts`,
+Import and export → „Contacts on your phone…“. Google Contacts allein (`POST /contacts/v1/sources/google/start`)
+nimmt den Google-Client, den der Server für Gmail schon hat (`BASED_GMAIL_CLIENT_ID`/`_SECRET`), wenn das Formular
+keinen eigenen mitschickt; `GET /contacts/v1/sources/google/client` → `{configured}` sagt dem Formular, dass es nicht
+noch einmal danach fragen muss (`test/contacts-google-client.test.ts`). Tests: `test/contacts-sync.test.ts`,
 `packages/brain/test/contacts-sync.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
 ## Based-Konto: Anmelden mit E-Mail und Passwort (21.12.2026)
 
@@ -344,10 +348,19 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   abgeleitet) gilt weiter.
 - **Wiederherstellung:** acht Einmal-Codes (nur als Hash gespeichert), beim Anlegen einmal gezeigt, neu erzeugbar
   unter „Manage → New recovery codes…“. Ein Code setzt auf dem Startbildschirm („Forgot password?“) ein neues
-  Passwort. Sind Passwort und Codes weg: an der Konsole des Servers
+  Passwort; dasselbe geht in Settings → Sync & server (Adresse eintragen → „Forgot password?“). Andere angemeldete
+  Geräte bleiben dabei angemeldet. Die Codes gibt es nur einmal: der Dialog schließt allein über „I saved them“
+  (kein Esc, kein Klick daneben). Sind Passwort und Codes weg: an der Konsole des Servers
   `docker compose run --rm based --account-reset` (ohne Docker: `based-server --account-reset --db <Datei>`), dann
   den Server neu starten. Das entfernt Konto, Codes und angemeldete Geräte; Arbeitsbereich und gekoppelte Geräte
   bleiben, das Haupt-Token gilt wieder von überall.
+- **Geräte (Abnahme 22.12.2026):** Settings → Sync & server zeigt an jedem Server, den das Gerät verwalten darf
+  (Haupt-Token oder angemeldet; auch ohne HTTPS, z. B. im Tailnet), „Pair a device“ mit QR-Code und die Liste
+  „Devices“: dieses Gerät zuerst, je Gerät „Signed in“ oder „Paired“ und „last seen“, „Revoke“ mit Rückfrage (nicht
+  für das eigene Gerät). Am eigenen lokalen Server der Mac-App steht beides unter „This computer“. Ein abgemeldetes
+  oder widerrufenes Gerät liest „This device no longer has access to the server“ statt der Rohmeldung
+  (`apps/web/src/shell/syncProblem.ts`) und bekommt „Sign in again…“ (ohne Konto: trennen und neu koppeln). Die
+  lokal gespeicherten Seiten bleiben.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
   Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
   Anmeldung an (`429`). Angemeldete Geräte arbeiten weiter.
@@ -467,9 +480,9 @@ SWIFT_BIN=…/swift/usr/bin ci/server/swift-client-compat.sh [--skip-build] [--r
 
 ## Offen
 
-- **Teilen**: Universal Links (`/.well-known/apple-app-site-association`) fehlen noch; `/share/v1/resolve` und
-  „Open in Based“ (`--web-url`) gibt es (BSD-235 Teil 1), der Gast-Start im Web-Client fehlt (Teil 2) – bis dahin
-  lesen Gäste im Browser und bearbeiten mit dem Token in Based. Eine Seite, die *in* den geteilten Bereich verschoben wird, kommt bei Gästen
+- **Teilen**: Universal Links (`/.well-known/apple-app-site-association`) fehlen noch; `/share/v1/resolve`,
+  „Open in Based“ (`--web-url`) und der Gast-Start im Web-Client (BSD-235) sind da. Ohne `--web-url` lesen Gäste nur
+  im Browser. Eine Seite, die *in* den geteilten Bereich verschoben wird, kommt bei Gästen
   ohne ihren (unveränderten) Inhalt an, bis der sich ändert oder der Gast `/share/v1/snapshot` lädt (wie Swift).
 - **Deploy** (`deploy/`) startet seit BSD-168 diesen Server (`deploy/Dockerfile`, `deploy/docker-compose.yml`); der
   Swift-Server liegt eingefroren in `legacy/deploy/`. Umschalten = Swift-Container stoppen, TS-Container auf derselben
@@ -490,7 +503,9 @@ Die Verbindung ist optional. Unter `GET /github/v1/status` sieht der Besitzer di
 3. Wenn ein öffentlicher HTTPS-Zugang für Webhooks existiert, nur `POST /github/v1/webhook` an das Freigabetor auf 127.0.0.1:8788 weiterleiten. In GitHub unter Settings → Webhooks → Add webhook diese URL, application/json und nur Issues auswählen. Dasselbe zufällige Geheimnis dort und als `BASED_GITHUB_WEBHOOK_SECRET` hinterlegen. Eine reine Tailnet-Adresse ist für GitHub unerreichbar. Dann genügt der Token zum Abgleich.
 4. Alle genutzten Werte gehören in die geschützte Serverkonfiguration. Bei einer bestehenden Installation im Dienst `based.environment` der eigenen docker-compose.yml die drei Zeilen für `BASED_GITHUB_*` aus der Vorlage übernehmen. Das Update ersetzt die eigene Compose-Datei nicht. Dienst mit aktualisierten Einstellungen neu erstellen. Status und Projektzuordnung prüfen.
 
-Unter `GET /github/v1/status` stehen `enabled`, `webhookEnabled`, `pullEnabled`, optional `fix` und `reconcileMs`. In `repositories[]` sind `repo`, `projectID`, `count`, `truncated`, `closeOnDone`, optionale `error`, `closeError`, `lastIssue`, `lastPullAt` und `lastDeliveryAt` (Zeiten in ms). `pending` enthält nur die Auftrags-IDs laufender Bestätigungen. Bei `needsReview` fehlt die Bestätigung nach einem Fehler oder Abbruch. Vor erneutem Bestätigen auf GitHub nachsehen. `task.complete` als Besitzer erledigt nur die Aufgabe vor Ort.
+Unter `GET /github/v1/status` stehen `enabled`, `webhookEnabled`, `pullEnabled`, optional `fix` und `reconcileMs`. In `repositories[]` sind `repo`, `projectID`, `count`, `truncated`, `closeOnDone`, `tasks`, optionale `error`, `closeError`, `lastIssue`, `lastPullAt` und `lastDeliveryAt` (Zeiten in ms). `pending` enthält nur die Auftrags-IDs laufender Bestätigungen. Bei `needsReview` fehlt die Bestätigung nach einem Fehler oder Abbruch. Vor erneutem Bestätigen auf GitHub nachsehen. `task.complete` als Besitzer erledigt nur die Aufgabe vor Ort.
+
+**Issues als Aufgaben im Bereich Tasks (BSD-678, 22. 12. 2026).** Jedes offene Issue steht zusätzlich als Zeile im Aufgaben-Tracker: Titel `#<Nummer> <Titel>`, Projekt-Option des zugeordneten Projekts (mit dem Projekt verbunden, damit die Projektseite und ihre „Roadmap“ es zeigen), der Link zum Issue als erste Zeile in der Aufgabe. Von GitHub nach Based folgen Titel (solange er in Based nicht von Hand geändert wurde), Schließen (Status „Completed“) und Wiederöffnen (zurück auf „Not started“, „Canceled“ bleibt). Eine in Based gelöschte Aufgabe kommt nicht wieder; geschlossene Issues werden nicht nachträglich angelegt. Von Based nach GitHub schreibt nur das bestätigte Schließen (unten); ein Status in Based schließt kein Issue. Abschalten je Repository: `{"org/repo":{"projectID":"Projekt-ID","tasks":false}}`; im Status steht `tasks`. Nicht enthalten: Kommentare, Labels, Zuständige, Pull Requests und CI-Status.
 
 Die Aufgabe enthält aus dem Issue Titel, Nummer, Repository, Status und Zeitpunkt. Inhalt und Kommentare bleiben bei GitHub. Die Zuweisung startet eine Prüfung. Das Besitzergerät lädt mit `GET /github/v1/issues/:id` die aktuelle Fassung und sendet nach ausdrücklicher Bestätigung `POST /github/v1/complete` mit `{taskID,revision}` aus dieser Antwort. Bei einer Änderung vor dem Schreiben die neue Version prüfen. `pending` meldet die ausstehende Bestätigung durch GitHub. Ein unsicherer Schreibversuch wird nicht blind wiederholt. Den Stand bei GitHub ansehen und abgleichen. Zwischen dem letzten Lesen und dem Schreiben ist bei GitHub eine gleichzeitige Änderung möglich.
 

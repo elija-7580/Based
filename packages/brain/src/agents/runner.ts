@@ -70,6 +70,10 @@ export interface TaskRunnerOptions {
   onError?: (e: unknown) => void;
 }
 
+/** Lease am Auftrag, solange ein Prozess ihn bearbeitet, und der Abstand ihrer Verlängerung (auch bei gedrosselten Timern im Hintergrund-Tab unter der Dauer). */
+export const TASK_LEASE_SECONDS = 120;
+export const TASK_LEASE_RENEW_MS = 40_000;
+
 export const YES_OPTION = "Yes, do it";
 export const NOTE_OPTION = "File as note";
 
@@ -249,7 +253,10 @@ export class TaskRunner {
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
     if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
-    if (!(await b.claim(id, this.owner))) return;
+    if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
+    // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
+    // Minuten ab (früher fünf, ohne Verlängerung), und der Server übernimmt den Auftrag von Home entsprechend früher.
+    const renew = setInterval(() => { void b.claim(id, this.owner, TASK_LEASE_SECONDS).catch(() => undefined); }, TASK_LEASE_RENEW_MS);
     try {
       for (let guard = 0; guard < 10; guard++) {
         const t = await b.task(id);
@@ -334,6 +341,7 @@ export class TaskRunner {
         }
       }
     } finally {
+      clearInterval(renew);
       await b.release(id, this.owner).catch(() => undefined);
     }
   }

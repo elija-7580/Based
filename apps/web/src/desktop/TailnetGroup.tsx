@@ -69,6 +69,7 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
 }
 
 type Access = () => Promise<SyncConfig | undefined>;
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "this address"; } };
 
 async function ownerRequest(access: Access, path: string, init: RequestInit = {}) {
   const server = await access();
@@ -79,11 +80,33 @@ async function ownerRequest(access: Access, path: string, init: RequestInit = {}
   }).catch(() => { throw new Error("Could not reach the server. Check the connection and try again."); });
 }
 
-interface Device { id: string; name: string; createdAt: number; lastSeenAt?: number }
+interface Device { id: string; name: string; createdAt: number; lastSeenAt?: number; signedIn?: boolean }
 
-/** Hosted workspaces have the same device controls as the local desktop server. */
+/** Zeile unter dem Namen: wie das Gerät hereinkam (Konto oder Kopplung) und wann es zuletzt da war. */
+export function deviceLine(device: Device, current: boolean, ago: (at: number) => string = (at) => relative(new Date(at))): string {
+  const how = device.signedIn ? "Signed in" : "Paired";
+  if (current) return `This device · ${how.toLowerCase()}`;
+  return device.lastSeenAt ? `${how} · last seen ${ago(device.lastSeenAt)}` : `${how} ${ago(device.createdAt)} · not seen yet`;
+}
+
+/** Reihenfolge der Liste: dieses Gerät zuerst, dann die zuletzt gesehenen (nie gesehene nach Anlagedatum). */
+export function orderDevices<T extends Device>(devices: readonly T[], current: string | undefined): T[] {
+  const at = (d: Device) => d.lastSeenAt ?? d.createdAt;
+  return [...devices].sort((a, b) => Number(b.id === current) - Number(a.id === current) || at(b) - at(a));
+}
+
+/** Zeigt die Adresse nur auf diesen Rechner? Dann erreicht ein anderes Gerät sie mit dem Link nicht. */
+export function loopbackAddress(url: string): boolean {
+  try { return /^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(new URL(url).hostname); } catch { return false; }
+}
+
+/**
+ * Geräte koppeln und verwalten an einem Server, mit dem dieses Gerät als Verwalter verbunden ist (Haupt-Token oder
+ * über das Konto angemeldet). Dieselben Bedienelemente wie am lokalen Server der Mac-App.
+ */
 export function WebDevices({ server }: { server: SyncConfig }) {
   const [devices, setDevices] = useState<Device[]>();
+  const [current, setCurrent] = useState<string>();
   const [revoke, setRevoke] = useState<Device>();
   const [error, setError] = useState("");
   const access = useCallback(async () => server, [server]);
@@ -92,11 +115,13 @@ export function WebDevices({ server }: { server: SyncConfig }) {
       setError("");
       const response = await ownerRequest(access, "/devices");
       if (!response.ok) throw new Error();
-      const data = await response.json();
-      const list: Device[] = data.devices.filter((d: Device & { scope?: string }) => !d.scope && !d.id.startsWith("mcp-"));
-      setDevices(list);
-    } catch { setError("Could not load paired devices. Try again."); }
+      const data = await response.json() as { devices: (Device & { scope?: string })[]; current?: string };
+      setDevices(data.devices.filter((d) => !d.scope && !d.id.startsWith("mcp-")));
+      setCurrent(typeof data.current === "string" ? data.current : undefined);
+    } catch { setError("Could not load devices. Check the connection and try again."); }
   }, [access]);
+  // Die Liste steht gleich da: wer ein Gerät verloren hat, soll nicht erst einen Knopf suchen müssen.
+  useEffect(() => { void load(); }, [load]);
   const remove = async (device: Device) => {
     try {
       const response = await ownerRequest(access, "/devices/" + encodeURIComponent(device.id), { method: "DELETE" });
@@ -106,14 +131,13 @@ export function WebDevices({ server }: { server: SyncConfig }) {
   };
   return <VStack gap={2}>
     <PairDevice address={server.url} access={access} onChange={load} />
-    <Row label="Paired devices" hint="Each device has its own key. Revoke a key if a device is lost.">
-      <BasedButton label={devices ? "Refresh" : "View devices"} onClick={() => void load()} />
+    <Row label="Devices" hint="Every signed-in or paired device has its own key. Revoke a key if a device is lost.">
+      <BasedButton label="Refresh" onClick={() => void load()} />
     </Row>
-    {devices?.length ? <List aria-label="Paired devices">
-      {devices.map((device) => <ListItem key={device.id} label={device.name}
-        description={device.lastSeenAt ? "Last seen " + relative(new Date(device.lastSeenAt)) : "Paired " + relative(new Date(device.createdAt))}
-        endContent={<BasedButton label="Revoke" variant="ghost" onClick={() => setRevoke(device)} />} />)}
-    </List> : devices ? <Text type="supporting">No paired devices.</Text> : null}
+    {devices?.length ? <List aria-label="Devices" data-testid="server-devices">
+      {orderDevices(devices, current).map((device) => <ListItem key={device.id} label={device.name} description={deviceLine(device, device.id === current)}
+        {...(device.id === current ? {} : { endContent: <BasedButton label="Revoke" ariaLabel={"Revoke " + device.name} variant="ghost" onClick={() => setRevoke(device)} /> })} />)}
+    </List> : devices ? <Text type="supporting">No other devices yet.</Text> : null}
     {error ? <Text type="supporting" role="alert">{error}</Text> : null}
     <BasedConfirm open={!!revoke} title="Revoke device access?" actionLabel="Revoke"
       description={(revoke?.name ?? "This device") + " will lose server access. Files already stored on it will remain."}
@@ -230,7 +254,7 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
     finally { setBusy(false); }
   };
   return <VStack gap={2}>
-    <BasedField label="Device name" value={name} onChange={setName} disabled={busy || !!ticket} />
+    <BasedField label="Name of the new device" value={name} onChange={setName} disabled={busy || !!ticket} />
     {!ticket ? <Row label="Pair a device" hint="Create a single-use link valid for two minutes.">
       <span data-testid="pair-device-start"><BasedButton label="Pair…" busy={busy} onClick={() => void run("start")} /></span>
     </Row> : <div ref={invitation} role="group" aria-label="Pair a device" tabIndex={-1} data-testid="tailnet-pairing"><VStack gap={2}>
@@ -240,6 +264,7 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
       {!claimed ? <>
         {qr ? <img className="tailnet-qr" src={qr} alt="Pairing code for your phone" width={224} height={224} /> : null}
         <Text type="supporting">{web && browserLink ? "Scan to open Based in your browser. For an installed web app, paste the link inside that app." : "Scan with the Based app or paste the link in Sync & server on the new device."}</Text>
+        {loopbackAddress(address) ? <Text type="supporting" data-testid="pair-loopback">This link points to {hostOf(address)}, which only works on this computer. To pair a phone, connect this device through the server’s network address first.</Text> : null}
         <BasedButton label="Copy pairing link" onClick={async () => {
           setNote(await copyText(link) ? "Pairing link copied." : "Could not copy the link. Scan the code instead.");
         }} />

@@ -15,7 +15,7 @@ import {
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
 import { mayAppend } from "./agents/writeScope.js";
-import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
+import { AGENT_TYPE, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
 import type { ToolSpec } from "./messages.js";
 import { AgentBrain } from "./agentbrain/store.js";
@@ -108,6 +108,8 @@ export interface WorkspaceToolsOptions {
   requestPlace?: string;
 }
 
+/** So viele Teile gibt die Leitung eines Squads in einem Lauf höchstens weiter (Schutz vor Schleifen und Kosten). */
+export const SQUAD_HANDOFFS_MAX = 24;
 const OUTSIDE_SCOPE_ROW = "Outside this agent's write scope. Return the answer for Based to attach to the assigned row.";
 const OUTSIDE_SCOPE = "Outside this agent's write scope. Nothing was written. Put the full content in your answer and say that it is not saved as a page.";
 
@@ -199,6 +201,18 @@ export class WorkspaceTools implements ToolHost {
   /** Re-read both lease and profile at dispatch, after any approval. Never trust a model-supplied actor. */
   async callForRun(runID: string, name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
     const def = this.def(name);
+    // Squads auf dem Server (22. 12. 2026): Die Leitung verteilt mit `delegate_task`. Nur sie darf das, die Weitergabe
+    // hängt immer an ihrem eigenen Lauf (Modelle lassen `parent_run` weg oder nennen einen fremden), und es gibt eine
+    // Obergrenze. Sonst könnte jeder Lauf, auch einer, der fremde Mail liest, Läufe anderer Agenten starten.
+    if (name === "delegate_task") {
+      const lead = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
+      if (signal?.aborted || lead?.status !== "running" || typeof lead.squadID !== "string" || lead.parentID)
+        return { text: "Only the lead of a squad can hand out parts of its task. Do this part yourself.", isError: true };
+      const handed = listRecords<RunData>(this.store, RUN_TYPE).filter(r => r.data.parentID === runID).length;
+      if (handed >= SQUAD_HANDOFFS_MAX) return { text: `This run already handed out ${handed} parts. Finish with what is there.`, isError: true };
+      const args = input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
+      return this.call(name, { ...args, parent_run: runID }, signal);
+    }
     if (!def?.write) return this.call(name, input, signal);
     const run = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
     if (signal?.aborted || run?.status !== "running" || !run.lease || run.lease.until <= this.store.now())

@@ -10,7 +10,7 @@ import { listenForVoiceNote } from "../desktop.js";
 import { meetingHost } from "../editorSlot.js";
 import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
-import { prepareCapture } from "./capture.js";
+import { prepareCapture, transcribeCapture } from "./capture.js";
 import "./voiceNote.css";
 
 export const VOICE_NOTE = "based:voice-note";
@@ -67,8 +67,7 @@ export function VoiceNote({ client, enabled, onSaved }: {
       return;
     }
     // Neither navigation nor transcription can make a receipt unconfirmed.
-    const assetID = draft.item.asset?.id;
-    if (assetID) void meetingHost()?.finishVoiceNote(page, assetID).catch(() => undefined);
+    transcribeCapture(page, draft.item);
     change(undefined);
     try { onSaved(page); }
     catch { change({ kind: "error", message: "Saved to Inbox. Open the recording there." }); }

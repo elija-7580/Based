@@ -32,6 +32,18 @@ async function request<T>(server: Server, path: string, method = "GET", payload?
   return await response.json() as T;
 }
 
+/** Hat der Server schon einen Google-Client hinterlegt (BASED_GMAIL_CLIENT_ID, derselbe wie für Gmail)? */
+export async function sharedGoogleClient(server: Pick<Server, "url" | "token">, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
+  try {
+    const response = await fetcher(server.url.replace(/\/+$/, "") + source + "google/client",
+      { headers: { Authorization: "Bearer " + server.token }, redirect: "error", cache: "no-store" });
+    return response.ok && ((await response.json()) as { configured?: unknown }).configured === true;
+  } catch { return false; }
+}
+
+/** Client-ID und Secret nur abfragen, wenn der Server keinen Client hat oder ein anderer gewünscht ist. */
+export const needsGoogleClient = (google: boolean, configured: boolean, manual: boolean): boolean => google && (manual || !configured);
+
 function ContactForm({ provider, onDone, onCancel }: {
   provider: Provider; onDone(message?: string): void; onCancel(): void;
 }) {
@@ -45,15 +57,21 @@ function ContactForm({ provider, onDone, onCancel }: {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const abort = useRef<AbortController | undefined>(undefined);
+  /** Der Server hat schon einen Google-Client (derselbe wie für Gmail): dann hier nicht noch einmal eintragen. */
+  const [configured, setConfigured] = useState(false);
+  const [manual, setManual] = useState(false);
   useEffect(() => {
     void serverAccess().then((s) => {
-      if (s) setServer(s);
-      else setFailure("Connect a Based server in Settings → Sync before adding an address book.");
+      if (!s) return setFailure("Connect a Based server in Settings → Sync before adding an address book.");
+      setServer(s);
+      // Ältere Server kennen die Frage nicht (404): dann bleibt es beim Formular mit Client-ID und Secret.
+      if (google) void sharedGoogleClient(s).then(setConfigured);
     });
     return () => abort.current?.abort();
-  }, []);
+  }, [google]);
+  const ask = needsGoogleClient(google, configured, manual);
   const redirect = server ? server.url.replace(/\/+$/, "") + "/oauth/callback" : "";
-  const problem = google ? googleClientProblem(user) : undefined;
+  const problem = ask ? googleClientProblem(user) : undefined;
   const save = async () => {
     if (!server || busy) return;
     setFailure(undefined);
@@ -69,7 +87,7 @@ function ContactForm({ provider, onDone, onCancel }: {
           popup.opener = null;
         }
         const grant = await request<{ url: string; state: string }>(server, source + "google/start", "POST",
-          { clientID: user, clientSecret: secret, redirect });
+          ask ? { clientID: user, clientSecret: secret, redirect } : { redirect });
         if (stop.signal.aborted) return;
         if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
         if (popup) popup.location.replace(grant.url);
@@ -93,12 +111,16 @@ function ContactForm({ provider, onDone, onCancel }: {
   };
   return (
     <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
-      disabled={!server || !secret || !user.trim() || (google ? !!problem : !user.includes("@"))}
+      disabled={!server || (google && !ask ? false : !secret || !user.trim() || (google ? !!problem : !user.includes("@")))}
       onSubmit={() => void save()} onCancel={onCancel}>
       {google ? <p className="t-desc">For Gmail and Contacts together, choose Google → Gmail in Based Mail and include Contacts.</p>
         : provider === "icloud" ? <p className="t-desc">Already connected your iCloud calendar? Use Apple → Enable contact sync without entering another password.</p> : null}
       <p className="t-desc">Contacts only. Sync starts paused. Your Based server stores credentials encrypted.</p>
-      {google ? <>
+      {google && !ask ? <>
+        <p className="t-desc" data-testid="contacts-google-shared">Your Based server already has a Google client, the one Gmail uses. Sign in once; no client ID or secret needed here.</p>
+        <BasedButton variant="ghost" disabled={busy} label="Use a different Google client" onClick={() => setManual(true)} />
+      </> : google ? <>
+        {configured ? <BasedButton variant="ghost" disabled={busy} label="Use configured client" onClick={() => { setManual(false); setUser(""); setSecret(""); }} /> : null}
         <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
         {redirect ? <div>
           <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
@@ -107,11 +129,13 @@ function ContactForm({ provider, onDone, onCancel }: {
       </> : <p className="t-desc">Use your account email and an app password from {provider === "icloud" ?
         <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a> :
         <a href="https://manager.infomaniak.com/" target="_blank" rel="noopener noreferrer">Infomaniak Manager</a>}.</p>}
-      <BasedField label={google ? "Web client ID" : "Account email"} type={google ? "text" : "email"} value={user}
-        onChange={(value) => { setUser(value); setFailure(undefined); setBooks(undefined); setBook(""); }}
-        autoFocus autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
-      <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
-        onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />
+      {google && !ask ? null : <>
+        <BasedField label={google ? "Web client ID" : "Account email"} type={google ? "text" : "email"} value={user}
+          onChange={(value) => { setUser(value); setFailure(undefined); setBooks(undefined); setBook(""); }}
+          autoFocus autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+        <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
+          onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />
+      </>}
       {books ? <BasedPicker label="Address book" value={book} onChange={setBook} options={books.map((b) => ({ id: b.id, label: b.name }))} /> : null}
       {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
     </ConnectionForm>

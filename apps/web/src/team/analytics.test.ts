@@ -63,6 +63,14 @@ describe("Analytics: Verlauf, Fehler, Aktivität", () => {
     expect([metricText(3, "runs"), metricText(0.5, "cost"), metricText(1500, "tokens"), metricText(90_000, "time"), duration(5_400_000), duration(12_000)]).toEqual(["3", "€0.50", "1.5k", "2 min", "1.5 h", "12 s"]);
     expect(metricOf(a.byAgent[0]!, "tokens")).toBe(3600);
     expect([failureClass("Rate limit reached (429)"), failureClass("Over budget"), failureClass(undefined)]).toEqual(["rateLimit", "budget", "other"]);
+    // Abnahme 22. 12. 2026: weniger „Other“.
+    expect([
+      failureClass("Stopped: you declined create_page."), failureClass("Interrupted — Based was closed while this ran."),
+      failureClass("HTTP 400: Your credit balance is too low to access the Anthropic API. (invalid_request_error)"),
+      failureClass("HTTP 429: You exceeded your current quota. (insufficient_quota)"),
+      failureClass("HTTP 500: Internal server error (api_error)"), failureClass("HTTP 529: Overloaded (overloaded_error)"),
+      failureClass("HTTP 401: invalid x-api-key (authentication_error)"), failureClass("The model returned nothing."),
+    ]).toEqual(["declined", "interrupted", "credits", "credits", "provider", "rateLimit", "auth", "other"]);
   });
 
   it("ab 31 Tagen Wochenbalken, der letzte endet heute", () => {

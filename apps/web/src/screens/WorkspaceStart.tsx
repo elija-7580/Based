@@ -118,7 +118,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
           </div>
         </>}
         {pairing.code ? <PairingCode {...pairing} /> : null}
-        {error ? <p role="alert" className="t-desc">{error}</p> : null}
+        {error ? <p role="alert" className="t-desc dialog-error">{error}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); changeAddress(""); setMode("token"); setChosen(false); setPassword(""); setCode(""); }} />
           <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={!url.trim() || !ready} />

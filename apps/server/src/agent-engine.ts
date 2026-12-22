@@ -44,8 +44,9 @@ export function serverModelFor(ref: string | undefined, fallback: string): strin
 export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOptions): AgentRunnerOptions["engine"] {
   const provider = new AnthropicProvider({ apiKey: o.apiKey, ...(o.baseURL ? { baseURL: o.baseURL } : {}), ...(o.fetch ? { fetch: o.fetch } : {}) });
   // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten und gibt
-  // sich nichts selbst frei).
-  const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }); // kurze Liste für das Modell, alles aufrufbar
+  // sich nichts selbst frei). „team“ gehört dazu, damit die Leitung eines Squads mit `delegate_task` verteilen kann;
+  // `WorkspaceTools.callForRun` lässt das nur der Leitung zu.
+  const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] }); // kurze Liste für das Modell, alles aufrufbar
   const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
@@ -229,8 +230,9 @@ export class ServerAgents {
 
   /** Engine-Fabrik für den AgentRunner. */
   engine(): AgentRunnerOptions["engine"] {
-    // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
-    const workspaceTools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] });
+    // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten). Mit „team“:
+    // die Leitung eines Squads verteilt mit `delegate_task` (nur sie, siehe `WorkspaceTools.callForRun`).
+    const workspaceTools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] });
     return async (req) => {
       const workspace = workspaceTools.host(req.runID);
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);

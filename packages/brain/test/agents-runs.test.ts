@@ -352,3 +352,35 @@ it("an expired claim from the same process can be closed, a renewed one survives
   expect(agents.updateRun(run.id, { abandonedLease: old, status: "failed" })).toBeUndefined();
   expect(agents.run(run.id)!.data.status).toBe("running");
 });
+
+// Abnahme 22. 12. 2026: Nach einem harten Absturz des Servers standen seine Läufe bis zum Ablauf der Lease (5 min) als
+// „Working“ da. Der neue Start kennt die Kennungen seiner Vorgänger (`deadOwner`) und übernimmt sofort.
+it("a lease of this server's own crashed predecessor is taken over at once, a foreign live lease is left alone", async () => {
+  const { agents, store, now } = setup();
+  agents.saveMain((d) => { d.permissions.mode = "free"; });
+  const crashed = agents.assign({ agentID: MAIN_AGENT_ID }, "Ran while the server died");
+  const foreign = agents.assign({ agentID: MAIN_AGENT_ID }, "Runs on another device");
+  const asking = agents.assign({ agentID: MAIN_AGENT_ID }, "Waited for an approval");
+  agents.claimRun(crashed.id, "server:old");
+  agents.claimRun(foreign.id, "server:elsewhere");
+  agents.claimRun(asking.id, "server:old");
+  agents.updateRun(asking.id, { status: "needsYou", approval: { callID: "c1", name: "create_page", input: "{}", arguments: {}, server: "run:x" } as never });
+  let started = 0;
+  const runner = new AgentRunner({
+    backend: backend(agents, store), now, owner: "server:new", autoRetry: true, approvals: "defer", deadOwner: (o) => o === "server:old",
+    engine: () => { started++; return new ScriptedEngine({ script: [{ text: "Finished after the restart." }] }); },
+  });
+  await runner.tick();
+  // Ohne Wartezeit wieder eingereiht (erster Versuch nach einer Unterbrechung) …
+  expect(agents.run(crashed.id)!.data).toMatchObject({ status: "queued", autoRetries: 1 });
+  expect(agents.run(crashed.id)!.data.lease).toBeUndefined();
+  // … die Freigabe bleibt offen und wartet ohne Lease auf die Antwort …
+  expect(agents.run(asking.id)!.data).toMatchObject({ status: "needsYou" });
+  expect(agents.run(asking.id)!.data.lease).toBeUndefined();
+  // … und die noch gültige Lease eines anderen Servers bleibt, wie sie ist.
+  expect(agents.run(foreign.id)!.data).toMatchObject({ status: "running", lease: { owner: "server:elsewhere" } });
+  await runner.tick();
+  for (let i = 0; i < 100 && agents.run(crashed.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
+  expect(agents.run(crashed.id)!.data).toMatchObject({ status: "done", result: "Finished after the restart." });
+  expect(started).toBe(1);
+});

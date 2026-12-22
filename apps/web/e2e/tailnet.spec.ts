@@ -54,7 +54,7 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   // mit Tailscale-Adresse
   await patch({ tailnetUrls: ["http://100.101.102.103:47821"] });
   await expect(page.getByTestId("tailnet-address")).toHaveText("http://100.101.102.103:47821");
-  await page.getByLabel("Device name").fill("Elija's iPhone");
+  await page.getByLabel("Name of the new device").fill("Elija's iPhone");
   await page.getByRole("button", { name: "Pair…" }).click();
   const pairing = page.getByTestId("tailnet-pairing");
   await expect(pairing.getByRole("img", { name: "Pairing code for your phone" })).toBeVisible();

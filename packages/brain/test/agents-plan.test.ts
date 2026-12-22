@@ -1,6 +1,6 @@
 // BSD-196: Plan-Schema (Zod), Validierung ungültiger Modellausgaben, Golden-Set (Eingabe → erwartete Aktionen) gegen
 // die Scripted-Engine (Regeln), Sicherheitsstufen, Ausführer atomar (eine Transaktion, ein Undo-Schritt) + Undo.
-import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
+import { ensureWorkspaceTasks, MemoryPersistence, rowsOf, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   actionLabel, AgentStore, assess, assignTargets, executePlan, extractJSON, graphWaves, INBOX_PAGE_ID, localBackend, parsePlan, planOnce, Permissions, RulesPlannerEngine, TaskRunner,
@@ -124,10 +124,21 @@ describe("Ausführer", () => {
       { type: "answer", text: "Done." },
     ] }));
     const targets = assignTargets(p);
+    // Der Tracker des Bereichs „Tasks“ gehört nicht zum Plan (Undo nimmt die Aufgabe zurück, nie den Tracker).
+    ensureWorkspaceTasks(s);
     const before = s.revision;
     const r = executePlan(s, { taskID: "t1", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: Date.UTC(2026, 10, 10) });
     expect(s.revision).toBe(before + 1);
     expect(r.applied).toHaveLength(6);
+    // Abnahme C1: „create_task“ ist eine Zeile im Tracker (Status „Not started“, Fälligkeit als Kalendertag), kein Kästchen in der Inbox.
+    const row = s.blocks.get(targets.a2!)!;
+    expect(row.parent).toBe("d:" + WORKSPACE_TASKS_DATABASE_ID);
+    expect(plainText(row.text)).toBe("Buy milk");
+    const db = s.databases.get(WORKSPACE_TASKS_DATABASE_ID)!;
+    const due = db.properties.find((x) => x.name === "Due")!, status = db.properties.find((x) => x.type === "status")!;
+    expect((row.values?.[due.id] as { date: { _0: { day?: string; includeTime: boolean } } }).date._0).toMatchObject({ day: "2026-11-11", includeTime: false });
+    expect((row.values?.[status.id] as { status: { _0: string } }).status._0).toBe(status.options![0]!.id);
+    expect(s.blocks.get(INBOX_PAGE_ID)).toBeUndefined();
     expect(r.answer).toBe("Done.");
     expect(plainText(s.blocks.get(targets.a1!)!.text)).toBe("Launch post");
     expect(agents.projects().map((x) => x.name)).toEqual(["Based", "Publit"]);
@@ -138,7 +149,38 @@ describe("Ausführer", () => {
     expect(agents.projects().map((x) => x.name)).toEqual(["Based"]);
     expect(agents.runs()).toHaveLength(0);
     expect(agents.schedules()).toHaveLength(0);
-    expect(s.blocks.get(INBOX_PAGE_ID)).toBeUndefined();
+    expect(s.blocks.get(targets.a2!)).toBeUndefined();
+    expect(s.databases.has(WORKSPACE_TASKS_DATABASE_ID)).toBe(true);
+  });
+
+  it("create_task mit Projekt: die Zeile trägt die Option „Project“, verbunden mit dem Agenten-Projekt; Undo an der Karte lässt den Tracker stehen", () => {
+    const s = store();
+    const agents = new AgentStore(s);
+    const proj = agents.createProject("Publit");
+    const p = ok(JSON.stringify({ actions: [{ type: "create_task", title: "Update the imprint", projectID: proj.id }] }));
+    const targets = assignTargets(p);
+    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
+    expect(r).toMatchObject({ result: "Task “Update the imprint”", projectID: proj.id });
+    const db = s.databases.get(WORKSPACE_TASKS_DATABASE_ID)!;
+    const project = db.properties.find((x) => x.name === "Project")!;
+    const option = project.options!.find((o) => o.name === "Publit")!;
+    expect((s.blocks.get(targets.a1!)!.values?.[project.id] as { select: { _0: string } }).select._0).toBe(option.id);
+    expect(agents.projects()[0]!.data.trackerOptions).toEqual([{ databaseID: db.id, optionID: option.id }]);
+    // Die Karte zeigt auf die Aufgabe („Open task“)
+    expect(rowsOf(s, db.id).map((b) => b.id)).toEqual([targets.a1]);
+    expect(undoChanges(s, r.undo)).toMatchObject({ kept: 0 });
+    expect(s.blocks.get(targets.a1!)).toBeUndefined();
+    expect(s.databases.has(WORKSPACE_TASKS_DATABASE_ID)).toBe(true);
+  });
+
+  it("Tracker im Papierkorb: create_task scheitert mit einem Satz, der sagt, was zu tun ist; nichts bleibt halb", () => {
+    const s = store();
+    const tracker = ensureWorkspaceTasks(s)!;
+    s.transact("Trash", (tx) => tx.update(tracker.blockID, (b) => { b.trashedAt = s.now(); }));
+    const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "A" }, { type: "create_task", title: "B" }] }));
+    const targets = assignTargets(p);
+    expect(() => executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 })).toThrow("Restore or unlock the Tasks database first.");
+    expect(s.blocks.get(targets.a1!)).toBeUndefined();
   });
 
   it("wirft eine Aktion, bleibt nichts halb (Rollback)", () => {
@@ -155,7 +197,7 @@ describe("Ausführer", () => {
     const targets = assignTargets(p);
     executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
     executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
-    expect(s.children("b:" + INBOX_PAGE_ID)).toHaveLength(1);
+    expect(rowsOf(s, WORKSPACE_TASKS_DATABASE_ID).map((b) => plainText(b.text))).toEqual(["Once"]);
   });
 
   it("propose läuft erst nach Bestätigung, deny nie", () => {
