@@ -4,9 +4,21 @@
 import { isTrashed, titleOf } from "../query/engine.js";
 import type { Block, RichText } from "../model/records.js";
 import { pageIDFromLink } from "../interop/html.js";
-import { parseObjectLink } from "../model/objectLink.js";
+import { objectLink, parseObjectLink } from "../model/objectLink.js";
+import { readMentions } from "../model/mentionText.js";
 import { isPageLike } from "./pages.js";
 import { parseKey, type RecordKeyString, type WorkspaceStore } from "./store.js";
+
+/** Ziel einer Adresse `based:…` in die Menge legen. */
+function addLinked(link: string, into: Set<string>): void {
+  // Seiten-Links wie bisher (alte Formen, Notion-IDs ohne Striche); andere Arten mit ihrer ID
+  const obj = parseObjectLink(link);
+  const id = obj && obj.type !== "page" ? obj.id : pageIDFromLink(link);
+  if (id) into.add(id);
+  // Abnahme G-3: `pageIDFromLink` schreibt eine UUID klein (Notion), eigene Seiten tragen sie groß. Die Kennung, wie
+  // sie in der Adresse steht, zählt deshalb auch – sonst fände eine Seite ihre Erwähnung nicht.
+  if (obj?.type === "page" && obj.id !== id) into.add(obj.id);
+}
 
 /**
  * Seiten und Dinge, die ein Text erwähnt: Seiten-Erwähnungen, `based://page/<id>`-Links und (Objekt-Vertrag, Etappe 3,
@@ -19,11 +31,7 @@ export function mentionedPages(t: RichText | undefined, into: Set<string> = new 
     const m = run.mention as { page?: { _0?: unknown }; link?: { _0?: unknown } } | undefined;
     if (m?.page && typeof m.page._0 === "string") into.add(m.page._0);
     for (const link of [run.m?.link, m?.link?._0]) {
-      if (typeof link !== "string" || !link.startsWith("based:")) continue;
-      // Seiten-Links wie bisher (alte Formen, Notion-IDs ohne Striche); andere Arten mit ihrer ID
-      const obj = parseObjectLink(link);
-      const id = obj && obj.type !== "page" ? obj.id : pageIDFromLink(link);
-      if (id) into.add(id);
+      if (typeof link === "string" && link.startsWith("based:")) addLinked(link, into);
     }
   }
   return into;
@@ -38,7 +46,11 @@ export function linkedPages(b: Block): Set<string> {
   if (b.props?.caption !== undefined) mentionedPages(b.props.caption as RichText, out);
   for (const v of Object.values(b.values ?? {})) {
     const text = (v as { text?: { _0?: RichText } } | undefined)?.text;
-    if (text && text._0 !== undefined) mentionedPages(text._0, out);
+    if (!text || text._0 === undefined) continue;
+    // Abnahme G-3: Eine Textzelle nennt ein Ding auch in der Klartextform `[Titel](based://<art>/<id>)` (Wert als
+    // String, z. B. von einem Agenten geschrieben); die Zelle selbst schreibt Läufe mit Link.
+    if (typeof text._0 === "string") { for (const m of readMentions(text._0)) addLinked(objectLink(m.ref), out); }
+    else mentionedPages(text._0, out);
   }
   return out;
 }
