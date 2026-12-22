@@ -145,9 +145,10 @@ test("Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das näch
     window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
   });
   for (const [ymd, shown] of [["2026-11-24", /Nov 24/], ["2027-02-13", /Feb 13/], ["2026-12-31", /Dec 31/]] as const) {
-    // Enter öffnet die Zelle; die nächsten Tasten kommen ohne Pause
+    // Rücktaste an der Tabelle leert die Zelle, Enter öffnet sie; die nächsten Tasten kommen ohne Pause
+    await page.keyboard.press("Backspace");
+    await expect(cell).not.toContainText(/\d/);
     await page.keyboard.press("Enter");
-    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type(ymd);
     await expect(day).toHaveValue(ymd);
     await page.keyboard.press("Enter");
