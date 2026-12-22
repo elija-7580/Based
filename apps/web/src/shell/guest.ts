@@ -173,18 +173,51 @@ export function guestMayEdit(pageID: string, parentOf: (id: string) => string | 
 export const mayDeleteForever = (): boolean => deleteForeverAllowed;
 
 /**
+ * Hat der Besitzer die Rolle geändert, während der Gast die Seite offen hat? Vergleicht die Antwort von `/share/v1/me`
+ * mit dem Stand dieses Tabs und liefert den Satz für den Gast („The owner changed your access to “Can view”.“), sonst
+ * `undefined`. Der Tab lädt dann neu: ein Gast-Store lebt nur im Speicher, und was der Server nach dem Wechsel nicht
+ * mehr annimmt, soll nicht weiter wie gespeichert aussehen.
+ */
+export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefined {
+  if (!guestRoles) return undefined;
+  const same = me.pages.length === guestRoles.size && me.pages.every((p) => guestRoles?.get(p.id) === p.role);
+  if (same) return undefined;
+  const roles = new Set(me.pages.map((p) => p.role));
+  const label = roles.size === 1 ? ROLE_LABEL[me.pages[0]?.role ?? ""] : undefined;
+  return label ? `The owner changed your access to “${label}”.` : "The owner changed what this link can do.";
+}
+
+const NOTICE_KEY = "based.guest.notice";
+
+/** Hinweis, der das Neuladen des Gast-Tabs überlebt (nur diese Sitzung); `takeGuestNotice` liest ihn genau einmal. */
+export function keepGuestNotice(message: string, kv: Pick<Storage, "setItem"> = sessionStorage) {
+  try { kv.setItem(NOTICE_KEY, message); } catch { /* ohne Ablage lädt der Tab eben ohne Hinweis neu */ }
+}
+
+export function takeGuestNotice(kv: Pick<Storage, "getItem" | "removeItem"> = sessionStorage): string | undefined {
+  try {
+    const message = kv.getItem(NOTICE_KEY) ?? undefined;
+    if (message) kv.removeItem(NOTICE_KEY);
+    return message;
+  } catch { return undefined; }
+}
+
+/**
  * BSD-235 Teil 3: Widerruf wirkt, während der Gast die Seite offen hat. Prüft `/share/v1/me` alle `intervalMs`, beim
  * Zurückkommen ins Fenster und wenn `poke()` gerufen wird (z. B. bei einem Sync-Fehler); ist der Link widerrufen oder
  * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf.
  */
-export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener"> } = {}): { stop(): void; poke(): void } {
+export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
   let stopped = false;
   let busy = false;
   const check = async () => {
     if (stopped || busy) return;
     busy = true;
     try {
-      if ((await fetchGuestMe(cfg, o.fetcher)) === "revoked" && !stopped) { stop(); onRevoked(); }
+      const me = await fetchGuestMe(cfg, o.fetcher);
+      if (stopped) return;
+      if (me === "revoked") { stop(); onRevoked(); }
+      else if (me) o.onAccess?.(me);
     } finally { busy = false; }
   };
   const timer = setInterval(() => void check(), o.intervalMs ?? 15_000);

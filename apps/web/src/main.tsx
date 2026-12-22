@@ -14,7 +14,7 @@ import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
-import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { fetchGuestMe, guestAccessChange, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
@@ -284,7 +284,18 @@ function start(guest: GuestBoot | undefined) {
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
-  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }) : undefined;
+  // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
+  // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
+  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }, {
+    onAccess(me) {
+      const changed = guestAccessChange(me);
+      if (!changed) return;
+      diagnosticsLog.add("info", "guest role changed while open");
+      keepGuestNotice(changed);
+      location.reload();
+    },
+  }) : undefined;
+  if (guest) { const kept = takeGuestNotice(); if (kept) client.showNotice(kept); }
   // BSD-227: Wechsel des Sync-/Speicherzustands ins Diagnose-Log (Zustand und Fehlertext, geschwärzt).
   {
     let last = "";
