@@ -18,6 +18,7 @@ import type { Route } from "../shell/router.js";
 import { useNow } from "../home/hooks.js";
 import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
+import { addGoogleCalendar } from "./googleCalendar.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
@@ -74,9 +75,12 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
     return ()=>{active=false;};
   },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,key]);
   const current=result?.key===key?result:undefined;
-  const incomplete=!current || current.failed || s.loading || !s.loaded || !remote.loaded || !!remote.failed ||
+  const incomplete=!current || current.failed || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
     s.calendars.some(c=>!!c.error || c.paused || !c.fetchedAt);
-  return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete};
+  // Ein Konto, das der Server nicht lesen kann, nennt seinen Grund (Google: „Sign in again“) statt nur „Retry“.
+  const problem=remote.problems[0];
+  const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
+  return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete,problem,mailbox};
 }
 
 export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
@@ -91,7 +95,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const [reload,refresh]=useState(0);
   const {from,to}=range(day,view,first,rolling);
   const offerStart=view==="week"||view==="list"?from:day;
-  const {s,events,loading,incomplete}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload);
+  const {s,events,loading,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload);
+  const [signInError,setSignInError]=useState<string>();
   const [panel,setPanel]=useState<"filters"|"booking"|"files">();
   const [tasks,setTasks]=useState<Task[]>();
   const [showTasks,setShowTasks]=useState(false);
@@ -352,8 +357,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </div>
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
-      {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
-        <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
+      {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
+        {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={()=>{setSignInError(undefined);void addGoogleCalendar(mailbox).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});}} />
+          :<BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} />}</div>:null}
       <div className="cal-body" ref={body} tabIndex={-1}
         onKeyDown={e => { if (e.target === e.currentTarget) arrow(e.nativeEvent); }}
         onTouchStart={e=>{

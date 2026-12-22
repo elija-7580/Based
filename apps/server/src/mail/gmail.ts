@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { createHash, randomBytes } from "node:crypto";
+import { GOOGLE_CALENDAR_SCOPE as calendarScope } from "@based/brain/calendar";
 import { MailError } from "@based/brain/mail";
 import { workspaceScopes, type WorkspaceSelection } from "./workspace.js";
 import type { AccountRow, MailVault } from "./store.js";
@@ -19,10 +20,15 @@ export interface GmailGrant extends GoogleClient {
   /** Only for explicit, verified joint consent. A fresh grant starts with sync off. */
   contactsID?: string;
   workspace?: WorkspaceSelection;
+  /** Google Calendar gehört zu dieser Anmeldung (Scope `auth/calendar`): die Kalender-Ansicht liest und schreibt über CalDAV. */
+  calendar?: true;
 }
 export interface GmailStart {
   workspace?: WorkspaceSelection | undefined;
   includeContacts?: boolean | undefined;
+  includeCalendar?: boolean | undefined;
+  /** Erneut anmelden und nur das Genannte ändern: was nicht genannt ist (Kontakte, Kalender, Werkzeuge), bleibt, wie es ist. */
+  keep?: boolean | undefined;
   redirect: string;
   clientID?: string | undefined;
   clientSecret?: string | undefined;
@@ -32,6 +38,7 @@ export interface GmailStart {
 interface Pending {
   workspace: WorkspaceSelection;
   includeContacts: boolean;
+  includeCalendar: boolean;
   client: GoogleClient;
   email?: string | undefined;
   accountID?: string | undefined;
@@ -106,17 +113,17 @@ export class GmailOAuth {
     // Clear abandoned sign-ins even if the user never starts another sign-in.
     const cleanup = setTimeout(() => this.forget(state), 600_000);
     cleanup.unref();
-    const includeContacts = input.includeContacts === true;
-    this.pending.set(state, { cleanup, workspace, includeContacts, client: { client_id, client_secret }, email: input.email,
+    const includeContacts = input.includeContacts === true, includeCalendar = input.includeCalendar === true;
+    this.pending.set(state, { cleanup, workspace, includeContacts, includeCalendar, client: { client_id, client_secret }, email: input.email,
       accountID: input.accountID, redirect_uri: input.redirect, code_verifier, expiry: this.now() + 600_000 });
     const params = new URLSearchParams({ client_id, redirect_uri: input.redirect, state, response_type: "code",
-      scope: ["openid", "email", scope, ...(includeContacts ? [contactsScope] : []), ...extra].join(" "), access_type: "offline", prompt: "consent select_account",
+      scope: ["openid", "email", scope, ...(includeContacts ? [contactsScope] : []), ...(includeCalendar ? [calendarScope] : []), ...extra].join(" "), access_type: "offline", prompt: "consent select_account",
       ...(input.email ? { login_hint: input.email } : {}),
       code_challenge_method: "S256", code_challenge: createHash("sha256").update(code_verifier).digest("base64url") });
     return { state, url: "https://accounts.google.com/o/oauth2/v2/auth?" + params };
   }
 
-  private async token(params: Record<string, string>, contacts = false, workspace: WorkspaceSelection = []): Promise<GmailAccess> {
+  private async token(params: Record<string, string>, contacts = false, workspace: WorkspaceSelection = [], calendar = false): Promise<GmailAccess> {
     try {
       const res = await this.request("https://oauth2.googleapis.com/token", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(25_000),
@@ -129,7 +136,8 @@ export class GmailOAuth {
       // The initial exchange must confirm both scopes. Refresh responses can omit unchanged scopes.
       if (!data.access_token || (granted && !granted.includes(scope))
         || ((granted || params.grant_type === "authorization_code") && workspaceScopes(workspace).some(s => !granted?.includes(s)))
-        || (contacts && (granted || params.grant_type === "authorization_code") && !granted?.includes(contactsScope)))
+        || (contacts && (granted || params.grant_type === "authorization_code") && !granted?.includes(contactsScope))
+        || (calendar && (granted || params.grant_type === "authorization_code") && !granted?.includes(calendarScope)))
         throw new MailTransportError("auth", "imap");
       const seconds = Number.isFinite(data.expires_in) ? Math.min(3600, data.expires_in!) : 300;
       return { token: data.access_token, refresh: data.refresh_token, expiry: this.now() + seconds * 1000 };
@@ -144,9 +152,11 @@ export class GmailOAuth {
     this.forget(state);
     if (!p || p.expiry <= this.now() || !code) throw invalid("The Google sign-in expired. Start again.");
     const access = await this.token({ ...p.client, code, code_verifier: p.code_verifier, redirect_uri: p.redirect_uri,
-      grant_type: "authorization_code" }, p.includeContacts, p.workspace).catch((e: MailTransportError) => {
-      throw e.kind === "auth" ? invalid(p.workspace.length ? "Grant Gmail and all selected Google services, or deselect them and retry." : p.includeContacts
-        ? "Grant both Gmail and Contacts access, or turn off Contacts and try again."
+      grant_type: "authorization_code" }, p.includeContacts, p.workspace, p.includeCalendar).catch((e: MailTransportError) => {
+      throw e.kind === "auth" ? invalid(p.workspace.length ? "Grant Gmail and all selected Google services, or deselect them and retry."
+        : p.includeContacts && p.includeCalendar ? "Grant Gmail, Contacts and Calendar access, or turn one of them off and try again."
+        : p.includeCalendar ? "Grant both Gmail and Calendar access, or turn off Calendar and try again."
+        : p.includeContacts ? "Grant both Gmail and Contacts access, or turn off Contacts and try again."
         : "Grant Gmail access and verify the web client and redirect address.")
         : new MailError("Google is unavailable. Try again.", 502);
     });
@@ -158,18 +168,19 @@ export class GmailOAuth {
     if (!user?.email || user.email_verified !== true || user.email.length > 254 || !/^[^\s@<>,;:\p{Cc}]+@[^\s@<>,;:\p{Cc}]+$/u.test(user.email))
       throw invalid("Google could not verify this email address.");
     if (p.email && p.email.toLowerCase() !== user.email.toLowerCase()) throw invalid("Sign in with the selected email address.");
-    return { email: user.email, accountID: p.accountID, access, includeContacts: p.includeContacts, grant: { ...p.client, refresh_token: access.refresh, ...(p.workspace.length ? { workspace: p.workspace } : {}) } };
+    return { email: user.email, accountID: p.accountID, access, includeContacts: p.includeContacts, includeCalendar: p.includeCalendar, grant: { ...p.client, refresh_token: access.refresh, ...(p.workspace.length ? { workspace: p.workspace } : {}) } };
   }
 
   /** One in-flight refresh per mailbox for SMTP, IMAP and the separate IDLE connection. */
   credentials(email: string, grant: GmailGrant, active: () => boolean, rotate: (next: GmailGrant) => void, first?: GmailAccess): MailCredentials {
     let cached = first;
     let next: Promise<GmailAccess> | undefined;
-    const accessToken = async () => {
+    // `fresh`: Google hat das gemerkte Token abgelehnt, obwohl es nach der Uhr noch galt (Kalender, 401) – neu holen.
+    const accessToken = async (fresh = false) => {
       if (!active()) throw new MailTransportError("auth", "imap");
-      if (cached && cached.expiry > this.now() + 60_000) return cached.token;
+      if (!fresh && cached && cached.expiry > this.now() + 60_000) return cached.token;
       const { client_id, client_secret, refresh_token } = grant;
-      next ??= this.token({ client_id, client_secret, refresh_token, grant_type: "refresh_token" }, !!grant.contactsID, grant.workspace).then((token) => {
+      next ??= this.token({ client_id, client_secret, refresh_token, grant_type: "refresh_token" }, !!grant.contactsID, grant.workspace, !!grant.calendar).then((token) => {
         if (!active()) throw new MailTransportError("auth", "imap");
         if (token.refresh && token.refresh !== grant.refresh_token) {
           const replacement = { ...grant, refresh_token: token.refresh };

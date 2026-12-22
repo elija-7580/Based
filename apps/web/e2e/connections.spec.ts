@@ -209,7 +209,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await expect(page.getByTestId("connections-keys")).toContainText("move");
 
   // Bis zur Kalender-Verbindung muss jede sichtbare Konto- und Adressbuchzeile genau einmal erreichbar sein.
-  const sequence = ["Gmail", "Google Contacts", "Google Workspace tools", "Google calendar link"];
+  const sequence = ["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link"];
   for (const name of sequence) {
     await page.keyboard.press("j");
     await expect(current).toHaveAttribute("aria-label", name);

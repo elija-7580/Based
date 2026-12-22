@@ -13,6 +13,20 @@ Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwende
 
 Für ein bereits verbundenes Postfach den Kontoeditor öffnen. Dort führt **Sign in to Gmail again** erneut durch die Anmeldung. Google muss die hinterlegte Adresse als Adresse des ausgewählten Kontos bestätigen. Ein Alias kann bei dieser Prüfung abweichen. Die erneute Anmeldung mit gesetztem Haken behält die Zuordnung zu People und den bisherigen Abgleichstatus. Ohne Haken endet der Kontaktzugriff über das Postfach. Eine spätere neue Verbindung startet wieder pausiert.
 
+## Google Calendar mit derselben Anmeldung
+
+**Include Google Calendar** im Anmeldeformular (oder **Settings → Connections → Google → Google Calendar**) nimmt den
+Kalender in dieselbe Anmeldung auf: die Kalender des Kontos stehen dann in Calendar und auf Home und lassen sich dort
+ändern. Besteht die Anmeldung schon, fragt Google genau einmal neu; Postfach, Kontakte und Werkzeuge bleiben. Der
+Server spricht Googles CalDAV-Schnittstelle mit dem Zugriffstoken der Anmeldung an, ein Passwort gibt es nicht.
+
+Im Google-Cloud-Projekt des Clients muss dafür die **CalDAV API** aktiviert sein
+([API-Bibliothek](https://console.cloud.google.com/apis/library/caldav.googleapis.com)), und der
+Zustimmungsbildschirm braucht den Bereich `https://www.googleapis.com/auth/calendar`. Chat und Agenten nutzen diese
+Verbindung nicht; für sie gibt es **Include Workspace chat tools** (Googles MCP-Server). **Manage → Disconnect
+calendar** trennt nur den Kalender. Nimmt jemand Based im Google-Konto den Zugriff, steht an der Zeile und im Kalender
+ein Satz mit **Sign in again**.
+
 ## Chatwerkzeuge mit derselben Anmeldung
 
 Mit eingeschalteter KI und aktualisiertem Server beim Anmelden **Include Workspace chat tools** auswählen.

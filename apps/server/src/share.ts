@@ -100,6 +100,15 @@ export class ShareService {
   private readonly viewBlocks = new Map<string, string>();
   /** BSD-30: Property-Record → Datenbank (auch für eben gelöschte Records, BSD-285). */
   private readonly propertyDatabases = new Map<string, string>();
+  /** Blöcke, die gerade ein `trashedAt` tragen (um zu erkennen, dass einer aus dem Papierkorb zurückkommt). */
+  private readonly trashed = new Set<string>();
+  /**
+   * Wer einen Block in den Papierkorb gelegt hat, wenn es ein Gast war: Block → Gast (`link:<id>` / `user:<id>`) und
+   * das `trashedAt`, das sein Push gesetzt hat. Gilt nur, solange der Block genau dieses `trashedAt` trägt – holt ihn
+   * jemand zurück oder löscht ihn neu, ist der Eintrag hinfällig. Steht in der Server-Datei (`share_trashed`), nie
+   * im Record: was ein Gerät über den Löschenden schreibt (`updatedBy`), kann es sich aussuchen.
+   */
+  private readonly trashedBy = new Map<string, { who: string; at: number }>();
   private deletedSincePrune = 0;
   private readonly unobserve: () => void;
   /** BSD-284: Long-Polls wecken, wenn eine Freigabe neuen Inhalt sichtbar macht (setzt die App). */
@@ -113,7 +122,17 @@ export class ShareService {
     this.state = ShareService.load(persistence);
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_moves (id TEXT PRIMARY KEY, seq INTEGER NOT NULL)");
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_deleted (key TEXT PRIMARY KEY, chain TEXT NOT NULL, seq INTEGER NOT NULL)");
-    for (const [id, b] of store.blocks) this.parents.set(id, b.parent);
+    persistence.db.exec("CREATE TABLE IF NOT EXISTS share_trashed (id TEXT PRIMARY KEY, who TEXT NOT NULL, at REAL NOT NULL)");
+    for (const [id, b] of store.blocks) {
+      this.parents.set(id, b.parent);
+      if (b.trashedAt !== undefined) this.trashed.add(id);
+    }
+    for (const row of persistence.db.all("SELECT id, who, at FROM share_trashed")) {
+      const id = asText(row.id) ?? "";
+      const at = Number(row.at);
+      if (store.blocks.get(id)?.trashedAt === at) this.trashedBy.set(id, { who: asText(row.who) ?? "", at });
+      else persistence.db.run("DELETE FROM share_trashed WHERE id = ?", [id]);
+    }
     for (const [id, d] of store.databases) this.dbBlocks.set(id, d.blockID);
     for (const [id, v] of store.views) this.viewBlocks.set(id, v.blockID);
     for (const [id, p] of store.properties) this.propertyDatabases.set(id, p.databaseID);
@@ -159,9 +178,16 @@ export class ShareService {
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
       const old = this.parents.get(id);
+      const mark = this.trashedBy.get(id);
+      if (mark && b?.trashedAt !== mark.at) this.forgetTrashed(id);
+      const wasTrashed = this.trashed.has(id);
+      if (b?.trashedAt !== undefined) this.trashed.add(id); else this.trashed.delete(id);
       if (!b) { this.parents.delete(id); continue; }
       this.parents.set(id, b.parent);
-      if (old === undefined || old === b.parent) continue;
+      // Aus dem Papierkorb zurück: für Gäste, die ihn dort nicht sahen, ist das wie „hineingewandert“ – der Inhalt
+      // steht nicht im Change-Log, wenn nur der Seiten-Record geändert wurde (Undo am Gerät des Besitzers).
+      const back = wasTrashed && b.trashedAt === undefined;
+      if (!back && (old === undefined || old === b.parent)) continue;
       seq ??= this.persistence.maxSeq();
       this.persistence.db.run("INSERT OR REPLACE INTO share_moves(id, seq) VALUES(?, ?)", [id, seq]);
     }
@@ -345,10 +371,69 @@ export class ShareService {
     return b ? this.role(p, { kind: "block", data: b }) : undefined;
   }
 
+  /**
+   * Darf der Principal den Record sehen (Sync, Dateien)? Im geteilten Bereich ja – außer er liegt im Papierkorb. Dort
+   * sieht ein Gast nur, was er selbst hineingelegt hat (`trashOf`), und nur, solange er bearbeiten darf: so kann er es
+   * zurückholen. Fremd Gelöschtes und der Papierkorb des Besitzers bleiben für ihn unsichtbar. Die Leseansicht im
+   * Browser (publish.ts) und Kommentare zeigen nie etwas aus dem Papierkorb.
+   */
   canRead(p: SharePrincipal, r: WireRecord): boolean {
     if (p.kind === "owner") return true;
-    if (r.kind === "block" && isTrashed(this.store, r.data.id)) return false;
-    return this.role(p, r) !== undefined;
+    if (r.kind === "workspace") return false;
+    const direct = this.directRoles(p);
+    if (direct.size === 0) return false;
+    const chain = this.chainOf(r);
+    let role: ShareRole | undefined;
+    for (const id of chain) role = maxRole(role, direct.get(id));
+    if (role === undefined) return false;
+    const trash = this.trashOf(p, chain);
+    // Ein Block ohne Weg nach oben (Elternteil fehlt) zählt wie bisher als gelöscht.
+    if (trash === "none") return !(r.kind === "block" && isTrashed(this.store, r.data.id));
+    return trash === "own" && canEdit(role);
+  }
+
+  // MARK: Papierkorb der Gäste
+
+  private static who(p: SharePrincipal): string | undefined {
+    return p.kind === "link" ? "link:" + p.link.id : p.kind === "user" ? "user:" + p.user.id : undefined;
+  }
+
+  /**
+   * Liegt auf dem Weg nach oben etwas im Papierkorb? `own`: alles davon hat dieser Gast selbst hineingelegt;
+   * `foreign`: mindestens eines jemand anders (der Besitzer, ein anderer Gast) – dann ist nichts darunter für ihn da.
+   */
+  private trashOf(p: SharePrincipal, chain: readonly string[]): "none" | "own" | "foreign" {
+    const who = ShareService.who(p);
+    let state: "none" | "own" = "none";
+    for (const id of chain) {
+      const at = this.store.blocks.get(id)?.trashedAt;
+      if (at === undefined) continue;
+      const mark = this.trashedBy.get(id);
+      if (!mark || mark.who !== who || mark.at !== at) return "foreign";
+      state = "own";
+    }
+    return state;
+  }
+
+  private markTrashed(id: string, who: string, at: number) {
+    this.trashedBy.set(id, { who, at });
+    this.persistence.db.run("INSERT OR REPLACE INTO share_trashed(id, who, at) VALUES(?, ?, ?)", [id, who, at]);
+  }
+
+  private forgetTrashed(id: string) {
+    this.trashedBy.delete(id);
+    this.persistence.db.run("DELETE FROM share_trashed WHERE id = ?", [id]);
+  }
+
+  /** Seiten, die dieser Gast selbst in den Papierkorb gelegt hat und noch zurückholen kann (für Tests und Diagnose). */
+  ownTrash(p: SharePrincipal): string[] {
+    const who = ShareService.who(p);
+    const out: string[] = [];
+    for (const [id, mark] of this.trashedBy) {
+      const b = this.store.blocks.get(id);
+      if (mark.who === who && b && this.canRead(p, { kind: "block", data: b } as WireRecord)) out.push(id);
+    }
+    return out.sort();
   }
 
   // MARK: Verwalten
@@ -562,7 +647,11 @@ export class ShareService {
       }
       const existing = this.store.record(key);
       const current = existing ? this.role(p, existing) : destination;
-      if (canEdit(destination) && canEdit(current)) allowed.push(r);
+      // Papierkorb: was der Gast nicht sieht (fremd gelöscht), ändert er auch nicht – sonst holte er mit einem Record
+      // ohne `trashedAt` Fremdes zurück, zöge es heraus oder machte es mit einem neuen `trashedAt` zu „seinem“.
+      const into = r.kind === "block" ? this.chainOfParent(r.data.parent, pending) : this.chainOf(r, pending);
+      const hidden = (existing !== undefined && !this.canRead(p, existing)) || this.trashOf(p, into) === "foreign";
+      if (!hidden && canEdit(destination) && canEdit(current)) allowed.push(r);
       else rejected.push(key);
     }
     const deletions: RecordKeyString[] = [];
@@ -576,7 +665,7 @@ export class ShareService {
     for (const k of body.deletions) {
       const r = this.store.record(k);
       const role = r ? this.role(p, r) : undefined;
-      if (!r || !canEdit(role)) { rejected.push(k); continue; }
+      if (!r || !canEdit(role) || !this.canRead(p, r)) { rejected.push(k); continue; }
       wanted.push({ key: k, record: r, role });
       if (canShare(role)) continue;
       if (r.kind === "block" && this.store.isTrashable(r.data)) kept.add(r.data.id);
@@ -591,6 +680,14 @@ export class ShareService {
     }
     const stamps = new Map([...body.stamps].filter(([k]) => deletions.includes(k)));
     const reply = sync.pushDecoded({ records: allowed, deletions, stamps });
+    // Was dieser Push in den Papierkorb gelegt hat, merkt sich der Server als „von diesem Gast gelöscht“: nur das
+    // sieht er dort weiter und kann es zurückholen. Maßgeblich ist, was jetzt im Store steht (ein älterer Stand des
+    // Gastes verliert gegen einen neueren und zählt nicht).
+    const who = ShareService.who(p);
+    if (who) for (const r of allowed) {
+      if (r.kind !== "block" || r.data.trashedAt === undefined) continue;
+      if (this.store.blocks.get(r.data.id)?.trashedAt === r.data.trashedAt && this.trashedBy.get(r.data.id)?.at !== r.data.trashedAt) this.markTrashed(r.data.id, who, r.data.trashedAt);
+    }
     for (const k of rejected) {
       const r = this.store.record(k);
       if (r && this.canRead(p, r)) reply.newer.push(r);
