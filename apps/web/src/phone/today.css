@@ -84,3 +84,60 @@ html[data-phone] .home .home-notes .based-action-strip > :first-child {
 .shell[data-phone] .area-topbar:has(~ .home) .history-buttons :is(:disabled, [aria-disabled="true"]),
 .shell[data-phone] .area-topbar:has(~ .home) .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
 .shell[data-phone] .area-topbar:has(~ .home):not(:has(button:enabled:not([aria-disabled="true"]), a)) { display: none; }
+
+/* Start am Telefon (Elija, 22.12.2026): Karten zum Weitermachen, Projekte, Heute; die Eingabe steht unten über der Leiste.
+   Rückmeldung 15:42: „zu flach und zu eckig“. Darum: getönter Grund, weiße Karten mit weichem Schatten statt Rahmen,
+   große Rundungen (doppeltes --radius-xl), runde Zeichen, Eingabe als schwebende Kapsel. */
+.shell[data-phone]:has(.panel > .home), .shell[data-phone] .panel:has(> .home), .shell[data-phone]:has(.panel > .home) .topbar { background: var(--canvas); }
+.shell[data-phone]:has(.panel > .home) .topbar { border-block-end-color: transparent; }
+.shell[data-phone] .home { --phone-soft: calc(var(--radius-xl) * 2); --shadow-card: 0 var(--space-half) var(--space-2) color-mix(in srgb, var(--ink) 6%, transparent), 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--ink) 7%, transparent); }
+.phone-start { display: flex; flex-direction: column; gap: var(--space-1); margin-block-start: var(--space-3); }
+.phone-start > header { display: flex; align-items: center; justify-content: space-between; min-height: var(--phone-hit); }
+.phone-start h2 { margin: 0; color: var(--ink); font-size: var(--type-section-size, var(--type-ui-size)); font-weight: var(--type-heading-weight, 600); }
+.phone-start > h2 { display: flex; align-items: center; min-height: var(--phone-hit); }
+.phone-jump { display: flex; gap: var(--space-3); margin-inline: calc(-1 * var(--phone-gutter)); padding: var(--space-1) var(--phone-gutter) var(--space-5); margin-block-end: calc(-1 * var(--space-4)); overflow-x: auto; scrollbar-width: none; }
+.phone-jump::-webkit-scrollbar { display: none; }
+.phone-rows { display: flex; flex-direction: column; padding: var(--space-1) var(--space-4); border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
+/* Die Eingabe für den Main Agent bleibt am Start unten stehen, direkt über der Leiste (Elija, 21.12.: „Main Agent unten“). */
+.shell[data-phone] .home .home-bottom { position: sticky; inset-block-end: 0; z-index: 2; margin: var(--space-4) 0 0; padding: var(--space-2) 0 0; border: 0; box-shadow: none; background: none; }
+.shell[data-phone] .home:has(.phone-start) { padding-block-end: var(--space-2); }
+/* Näher an iOS (Elija, 22.12., 15:50: „wirkt nicht nativ“): Zeichen in getönten runden Feldern, Leiste und Eingabe als
+   durchscheinendes Material über dem Inhalt. */
+.phone-lead { display: grid; place-items: center; width: var(--phone-hit); height: var(--phone-hit); border-radius: var(--radius-pill); background: var(--selected); color: var(--ink); }
+.phone-lead[data-tone="needs"] { background: var(--block-orange); color: var(--block-orange-text); }
+.phone-lead[data-tone="accent"] { background: var(--accent-soft); color: var(--accent); }
+.phone-home { display: flex; flex-direction: column; }
+/* Umschalter am Start wie ein iOS-Segment: weiche Spur, die Wahl als weißes, leicht erhabenes Feld. */
+.shell[data-phone] .home [data-testid="phone-sections"] { margin-block-start: var(--space-2); }
+.shell[data-phone] .home [data-testid="phone-sections"] .astryx-segmented-control { padding: var(--space-half); border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: none; }
+.shell[data-phone] .home [data-testid="phone-sections"] .astryx-segmented-control-item { border-radius: var(--radius-pill); }
+.shell[data-phone] .home [data-testid="phone-sections"] .astryx-segmented-control-item[aria-checked="true"] { background: var(--surface-card); box-shadow: var(--shadow-control); }
+/* Kräftiger (Elija, 22.12., 15:55: „wirkt alles so dünn, so fragil“): größere, fettere Schrift, dickere Striche,
+   volle Farbflächen statt blasser Töne, Karten mit klarer Kante, die gewählte Stelle der Leiste als volle Fläche. */
+.shell[data-phone] .home { --shadow-card: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent), 0 var(--space-half) var(--space-1) color-mix(in srgb, var(--ink) 8%, transparent), 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--ink) 10%, transparent); }
+.shell[data-phone]:has(.panel > .home), .shell[data-phone] .panel:has(> .home), .shell[data-phone]:has(.panel > .home) .topbar { background: color-mix(in srgb, var(--ink) 4%, var(--canvas)); }
+.phone-home svg path, .shell[data-phone] .phone-dock svg path { stroke-width: 2.5; }
+.phone-start h2 { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); letter-spacing: -0.01em; }
+.phone-start > header .astryx-button { color: var(--accent); font-weight: var(--type-heading-weight); }
+.phone-home .based-phone-row-title, .phone-home .based-jump-title { font-size: 1rem; font-weight: var(--type-heading-weight); }
+.phone-home .based-phone-row .t-desc, .phone-home .based-jump-meta { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
+.phone-home .based-phone-row-end { font-size: var(--type-ui-size); font-weight: var(--type-heading-weight); }
+.phone-home .based-phone-row { min-height: calc(var(--space-8) + var(--space-4)); }
+.phone-home .based-phone-row-go { opacity: 1; color: var(--muted); }
+.phone-home .based-ring { background: conic-gradient(var(--accent) var(--part), color-mix(in srgb, var(--ink) 16%, transparent) 0); font-size: var(--type-description-size); font-weight: var(--type-title-weight); }
+.phone-home .based-ring::before { inset: calc(var(--space-1) + var(--space-half)); }
+.phone-home .based-jump { width: 9.5rem; padding: var(--space-4); }
+.phone-home .based-jump-tile { justify-items: start; background: none; border-radius: 0; }
+.phone-home .based-jump-tile > * { transform: scale(1.7); transform-origin: left center; }
+.phone-lead { background: var(--ink); color: var(--bg); }
+.phone-lead[data-tone="needs"] { background: var(--block-orange-text); color: var(--button-ink); }
+.phone-lead[data-tone="accent"] { background: var(--accent); color: var(--button-ink); }
+.shell[data-phone] .phone-tabs { background: var(--surface-card); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), var(--shadow-float); }
+.shell[data-phone] .phone-tabs .nav-row { color: var(--ink); }
+.shell[data-phone] .phone-tabs .nav-row[aria-current] { background: var(--ink); color: var(--bg); }
+.shell[data-phone] .home [data-testid="phone-sections"] .astryx-segmented-control { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.shell[data-phone] .home [data-testid="phone-sections"] .astryx-segmented-control-item { font-weight: var(--type-heading-weight); }
+.shell[data-phone] .phone-tabs .nav-row[aria-current] svg { color: var(--surface-card); --bg: var(--ink); }
+/* Die Kartenreihe rollt in sich; ohne diese Grenzen wächst sie mit ihrem Inhalt und die Seite schneidet sie ab. */
+.phone-home, .phone-start { min-width: 0; max-width: 100%; }
+.phone-jump { box-sizing: border-box; width: calc(100% + 2 * var(--phone-gutter)); }

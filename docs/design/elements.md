@@ -132,6 +132,35 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Zeichen** `BasedStepMark`: fertig grün mit Haken, läuft blau halb gefüllt, wartet auf dich orange, Nächstes leer,
   gescheitert rot. Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
+### Telefon: kräftig, rund, nativ (seit 22. 12. 2026)
+
+Elija, 22. 12. 2026, zur iPhone-App an Bildern aus der laufenden App: erst „zu flach und zu eckig“, dann zur weichen
+Fassung „wirkt alles so dünn, so fragil“ und „nicht nativ“, zum losen Satz unter der Begrüßung „nicht so integrated“,
+zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things, Notion und Linear. Gilt nur unter
+`[data-phone]`; der Desktop bleibt bei den Regeln oben. Umsetzung: `apps/web/src/phone/skin.css` (alle Bereiche),
+`phone/today.css` (Start), Leiste in `phone/phone.css`.
+
+1. **Grund und Karten.** Der Grund ist getönt (`--phone-ground`), Inhalte stehen auf weißen Karten mit Kante und
+   weichem Schatten (`--shadow-card`) und doppelter Rundung (`--phone-soft` = 2 × `--radius-xl`). Seiten im Editor
+   bleiben weiß. Keine Haarlinien-Rahmen als einzige Abgrenzung, keine farbigen Linien am linken Rand.
+2. **Kräftig.** Zeilentitel 1rem in `--type-heading-weight`, Überschriften der Abschnitte `--type-heading-size`,
+   Striche der Zeichen 2,4 bis 2,5, Zeichen in vollen Farbflächen statt blasser Töne, Zeilen mindestens 60 px hoch.
+3. **Nichts steht lose.** Zustände und Sätze stehen in einer Karte mit Zeichen und Pfeil zum Antippen, nie als
+   einzelne Textzeile zwischen den Karten.
+4. **Wie iOS.** Umschalter als Segment (Spur, gewählte Stelle als weißes erhabenes Feld), Pfeil rechts an Zeilen, die
+   weiterführen, Blätter von unten mit großer Rundung und Knöpfen als volle runde Flächen in Daumenhöhe, Karten und
+   Zeilen geben beim Drücken nach (`--duration-fast`, keine neuen `@keyframes`).
+5. **Leiste.** Die Orte stehen als Zeichen in einer schwebenden Kapsel, der gewählte Ort als volle dunkle Fläche;
+   rechts daneben rund „Create“ und das Mikrofon als die eine blaue Aktion (`phone-speak`, nimmt sofort auf).
+   Namen der Orte bleiben für Screenreader. Alle Ziele mindestens 44 px.
+6. **Start.** Reihenfolge: Begrüßung, Segment Start/Agenda/Ask, Karte „Right now“ (was auf dich wartet, was läuft),
+   „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
+   Main Agent steht als Kapsel fest über der Leiste.
+
+Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
+(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
+`@based/ui/astryx` (`phone.tsx`).
+
 ## Warum es diese Datei gibt
 
 Rückmeldung von Elija (17. 11.): Elemente sind oft zu klein (Reiter „Pages · Graph · Meetings“ in der Library),
