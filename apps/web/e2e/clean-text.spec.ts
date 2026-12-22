@@ -85,3 +85,39 @@ test("Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war,
   await page.locator(".settings-leave").getByRole("button", { name: "Back" }).click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#tasks");
 });
+
+test("Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await go(page, "tasks");
+  await page.getByRole("button", { name: /^New task/ }).first().click();
+  // Sofort lostippen: nichts geht verloren, auch wenn die Liste noch lädt
+  await page.keyboard.type("Pay the invoice");
+  const db = page.locator(".dbui-root").first();
+  const row = db.locator(".dbui-vrow[data-row-id]", { hasText: "Pay the invoice" });
+  await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value ?? "")).toBe("Pay the invoice");
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  const col = await db.getByRole("columnheader", { name: /^Due/ }).first().evaluate((h) => [...h.parentElement!.children].indexOf(h));
+  const cell = row.locator(".dbui-cell").nth(col - 1);
+  await cell.dblclick();
+  const editor = page.locator(".dbui-date-editor");
+  const day = editor.getByRole("textbox", { name: "Due start" });
+  await day.fill("2026-11-24");
+  await expect(editor.locator(".nf-cal-title")).toHaveText("November 2026");
+  await editor.getByRole("button", { name: /November 26, 2026/ }).click();
+  await expect(day).toHaveValue("2026-11-26");
+  // Mit Endtag und Uhrzeit wächst das Feld und bleibt im Fenster; der Kalender setzt das Feld, in dem man steht
+  await editor.getByText("End date", { exact: true }).click();
+  await editor.getByText("Include time", { exact: true }).click();
+  const box = (await editor.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  await editor.getByText("Include time", { exact: true }).click();
+  const end = editor.getByRole("textbox", { name: "Due end" });
+  await end.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveCount(0);
+  await expect(cell).toContainText(/Nov 26.*Dec 3/);
+});

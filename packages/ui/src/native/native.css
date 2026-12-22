@@ -33,6 +33,7 @@
 
 /* Kalender */
 .nf-cal { padding: var(--space-3); }
+.nf-cal-inline { padding: 0; width: max-content; margin-inline: auto; cursor: default; user-select: none; -webkit-user-select: none; }
 .nf-cal-head { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
 .nf-cal-title { flex: 1; font-weight: 600; padding-left: var(--space-2); }
 .nf-cal-nav { display: inline-flex; align-items: center; justify-content: center; min-width: var(--space-6); height: var(--space-6); padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--muted); font-size: var(--type-description-size); }

@@ -342,17 +342,17 @@ export class AgentHost {
       case "retryRun": return this.checked(() => {
         const run = s.run(a.id);
         if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || !["failed", "cancelled"].includes(run.data.status))
-          throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
+          throw new Error("This run has changed. Open it again.");
         const info = s.activity(run);
         if (!info.retry) throw new Error(info.blocked ?? "This run cannot be restarted.");
         if (run.data.kind === "main" && run.data.taskID) {
           const task = s.task(run.data.taskID);
-          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("Auftrag hat sich geändert.");
+          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("This task has changed. Open it again.");
           s.apply(task.id, { type: "retry" });
           return s.run(run.id);
         }
         const result = s.retryRun(a.id);
-        if (result?.data.status === "failed") throw new Error("Dieser Lauf kann nicht neu gestartet werden. Bitte den Plan prüfen.");
+        if (result?.data.status === "failed") throw new Error("This run can't be restarted. Check the plan.");
         return result;
       });
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));

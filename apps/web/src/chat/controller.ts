@@ -221,9 +221,9 @@ export class ChatController {
   }
 
   private modelHint(): string {
-    if (!this.o.config) return "Based-Server unter „Sync & server“ verbinden.";
+    if (!this.o.config) return "Connect a Based server in Sync & server.";
     const model = resolveModel(this.o.config);
-    return model.ready ? "Erneut versuchen." : model.checking ? "Verbindung wird geprüft…" : model.fix;
+    return model.ready ? "Try again." : model.checking ? "Checking the connection…" : model.fix;
   }
 
   /** Engine für Tests/E2E/Vorführungen (ScriptedEngine); `undefined` = wieder das eingestellte Modell. */

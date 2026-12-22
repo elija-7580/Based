@@ -28,12 +28,12 @@ type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: Serve
 
 function loginHint(body: Providers) {
   return body.providers?.some(p => p?.id === "chatgpt") ?
-    "Auf dem Server anmelden mit docker compose exec based codex login --device-auth." :
-    "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+    "On the server: docker compose exec based codex login --device-auth" :
+    "On the server: docker compose exec based claude, then /login";
 }
 
 function resolveResponse(body?: Providers): ServerModel {
-  if (!body) return { fix: "Server nicht erreichbar. Verbindung unter „Sync & server“ prüfen." };
+  if (!body) return { fix: "Can't reach the server. Check Sync & server." };
   const m = body.model;
   if (m?.ready === false) return { fix: typeof m.fix === "string" && m.fix || loginHint(body) };
   if (m?.ready === true && typeof m.ref === "string" && /^[-\w]+\/.+/.test(m.ref)) {

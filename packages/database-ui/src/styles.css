@@ -534,7 +534,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-prop-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); }
 .dbui-prop-line .dbui-hint { margin: 0; }
 .dbui-hidden-groups { display: flex; flex-direction: column; }
-.dbui-date-editor { gap: var(--space-2); }
+.dbui-date-form { width: 17rem; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); }
 .dbui-files-editor { gap: var(--space-2); }
 @media (max-width: 720px) {
   .dbui-head { padding: var(--space-4) var(--space-4) 0; }
@@ -670,6 +670,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-bar.dragging { box-shadow: var(--shadow-float); z-index: 2; }
 .dbui-tl-bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-bar.narrow { padding: 0; }
+.dbui-tl-bar.away .dbui-tl-bar-title { visibility: hidden; }
 .dbui-tl-bar.narrow .dbui-tl-bar-title { position: absolute; left: calc(100% + var(--space-2)); overflow: visible; color: var(--ink-2); }
 /* Punkt unter dem Balkenende: von hier zieht man eine Abhängigkeit auf einen anderen Balken (Fläche 14 px, Punkt 10 px). */
 .dbui-tl-connect { position: absolute; right: 0; top: calc(100% - var(--space-1)); width: calc(var(--space-3) + var(--space-half)); height: calc(var(--space-3) + var(--space-half)); cursor: crosshair; touch-action: none; opacity: 0; z-index: 2; }
@@ -687,7 +688,8 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-handle.end::before { left: 100%; }
 .dbui-tl-handle:hover { background: var(--control-border); }
 .dbui-tl-empty { position: sticky; left: 0; }
-.dbui-tl-side { flex: none; width: calc(var(--space-8) * 4); display: flex; flex-direction: column; min-height: 0; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-2); }
+.dbui-tl-side { flex: none; width: calc(var(--space-8) * 4); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); padding: var(--space-2) 0 var(--space-2) var(--space-2); }
+.dbui-tl-side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-side-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-1) var(--space-2); }
 .dbui-tl-side .dbui-hint { padding: 0 var(--space-2); }
 .dbui-tl-side-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -696,7 +698,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
 .dbui-tl-side-item.movable { cursor: grab; touch-action: none; }
-.dbui-tl-side-item:hover { background: var(--bg); }
+.dbui-tl-side-item:hover { background: var(--surface-raised); }
 .dbui-tl-jump {
   position: sticky; z-index: 1; align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); max-width: calc(var(--space-8) * 3);
   height: calc(var(--space-5) - var(--space-1)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: var(--bg); color: var(--muted);

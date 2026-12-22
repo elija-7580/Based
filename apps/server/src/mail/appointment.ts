@@ -32,7 +32,7 @@ export async function* reviewAppointment(
   const id = "appointment-" + run.id;
   const resume = run.data.resume;
   if (resume && (resume.callID !== id || resume.name !== write || !isDeepStrictEqual(resume.arguments, input))) {
-    throw new Error("Der Terminvorschlag stimmt nicht mehr mit der Freigabe überein.");
+    throw new Error("The proposed time no longer matches what you approved. Check the task.");
   }
   // Sync can sort object keys. Preserve the approved order for AgentRunner's byte-wise replay check.
   const call = { id, name: write, arguments: resume ? resume.arguments as typeof input : input };
@@ -42,13 +42,13 @@ export async function* reviewAppointment(
   const checkSlot = () => {
     signal.throwIfAborted();
     check();
-    if (blocked) throw new Error("Kalenderzugriff für diese Routine gesperrt.");
-    if (startMs <= Date.now()) throw new Error("Der vorgeschlagene Termin hat bereits begonnen.");
+    if (blocked) throw new Error("This routine can't use the calendar. Check its permissions.");
+    if (startMs <= Date.now()) throw new Error("The proposed time has already started. Agree on a new one.");
     const events = workspaceEvents(store, { fromMs: startMs, toMs: endMs });
-    if (events.some(e => !e.free)) throw new Error("Zeitraum im Based-Kalender belegt. Termin in der Aufgabe neu abstimmen.");
+    if (events.some(e => !e.free)) throw new Error("That time is taken in the Based calendar. Agree on a new one in the task.");
   };
   // An interrupted, already attempted write must never become a second approval or appointment.
-  if (run.data.writeAttempt) throw new Error("Kalendereintrag bereits begonnen. Bitte den Based-Kalender prüfen.");
+  if (run.data.writeAttempt) throw new Error("Based may have already added this event. Check the Based calendar.");
   checkSlot();
   yield { type: "toolUse", id, name: write, input };
   if (!await policy.approve?.(call)) return;
@@ -58,5 +58,5 @@ export async function* reviewAppointment(
     kind: "create", fields: { title, startMs, endMs, allDay: false, taskID },
   }));
   yield { type: "toolResult", id, output: "Created in the Based calendar. No invitations sent.", isError: false };
-  yield { type: "text", text: "Termin im Based-Kalender gespeichert. Keine Einladung verschickt." };
+  yield { type: "text", text: "Event saved in the Based calendar. No invitation was sent." };
 }

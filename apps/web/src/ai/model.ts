@@ -12,13 +12,13 @@ export function resolveModel(config: AiConfig = aiConfig()) {
   } as const;
   if (config.needsDeviceModel()) return {
     ready: false, checking: false, settings: "connections",
-    fix: "Gewähltes Modell auf diesem Gerät prüfen oder ein anderes Modell wählen.",
+    fix: "Selected model on this device isn't ready. Pick another.",
   } as const;
   const status = config.serverModel();
   return {
     ready: false, checking: status?.checking === true,
     settings: status?.fix && config.serverReachable() ? "connections" : "sync",
-    fix: status?.fix ?? "Based-Server unter „Sync & server“ verbinden.",
+    fix: status?.fix ?? "Connect a Based server in Sync & server.",
   } as const;
 }
 

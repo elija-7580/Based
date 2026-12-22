@@ -95,7 +95,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
       const panel = await context.newPage();
       await panel.setViewportSize({ width: 660, height: 180 });
       await panel.goto("/?window=page&capture=idea");
-      const field = panel.getByRole("textbox", { name: "Idee", exact: true });
+      const field = panel.getByRole("textbox", { name: "Idea", exact: true });
       await expect(field).toBeFocused();
       if (!voice) {
         await field.fill("Prototyp im Laden testen");
@@ -136,17 +136,17 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
         window.close = () => undefined;
       }, { voice, base64: tone(), interrupted });
       if (voice) {
-        await panel.getByRole("button", { name: "Aufnehmen" }).click();
+        await panel.getByRole("button", { name: "Record" }).click();
         await panel.getByRole("button", { name: "Pause", exact: true }).click();
         await panel.getByRole("button", { name: "Resume" }).click();
         await panel.getByRole("button", { name: "Stop", exact: true }).click();
-        await expect(panel.getByRole("alert")).toContainText("nicht bestätigt");
-        if (!interrupted) await panel.getByRole("button", { name: "Erneut speichern" }).click();
+        await expect(panel.getByRole("alert")).toContainText("Couldn't confirm");
+        if (!interrupted) await panel.getByRole("button", { name: "Save again" }).click();
       } else await field.press("Enter");
       if (interrupted) {
-        await expect(panel.getByRole("alert")).toContainText("nicht bestätigt");
+        await expect(panel.getByRole("alert")).toContainText("Couldn't confirm");
         if (!voice) await expect(field).toBeDisabled();
-      } else await expect(panel.getByRole("status").filter({ hasText: "Auf diesem Gerät gespeichert" })).toBeVisible();
+      } else await expect(panel.getByRole("status").filter({ hasText: "Saved on this device" })).toBeVisible();
       ids.unshift(await panel.evaluate(() => localStorage.getItem("test-last-id")!));
       await panel.close();
     }

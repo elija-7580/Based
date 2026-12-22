@@ -261,7 +261,7 @@ export class Scheduler {
     try {
       const run = this.agents.fireRoutine(fire.routineID, fire.cause, this.now(), { recordSkipped: true });
       if (!this.executes && fire.cause.mailTriage && run?.data.status === "queued") {
-        this.agents.updateRun(run.id, { result: "Wartet auf eine Abo-Engine auf dem Server." });
+        this.agents.updateRun(run.id, { result: "Waiting for an AI subscription on the server." });
       }
       return run;
     } catch (error) {
