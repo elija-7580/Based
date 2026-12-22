@@ -1635,3 +1635,17 @@ test("adding a local attachment waits for Save draft, then .eml exports an origi
   const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download .eml" }).click()]);
   expect(result.suggestedFilename()).toMatch(/\.eml$/);
 });
+
+test("j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der ersten Zeile, der Fokus verlässt die Leiste", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  // Ab jetzt antwortet der Server langsam: die Taste kommt, bevor die Zeilen da sind.
+  await page.evaluate(() => { (globalThis as unknown as { __mailFake: { delay: number } }).__mailFake.delay = 600; });
+  await page.getByTestId("mail-view-archive").click();
+  await expect(page.getByTestId("mail-row")).toHaveCount(0);
+  await page.keyboard.press("j");
+  const first = page.getByTestId("mail-row").first();
+  await expect(first).toBeVisible();
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+});

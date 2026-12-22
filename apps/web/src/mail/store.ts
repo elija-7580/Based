@@ -288,7 +288,10 @@ export class MailStore {
       const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
       const write = () => keeper.put(server, key, draft && draftHasText(draft) ? { draft, open } : undefined, files);
       // Ohne Platz oder im privaten Modus gilt der Entwurf wie bisher nur für diese Sitzung.
-      this.keeping = this.keeping.then(write).catch(() => undefined);
+      // Sofort beginnen, nicht hinter dem vorigen Schreiben anstellen: wer gleich danach neu lädt, verlöre sonst den
+      // letzten Stand (Fund 22.12.2026). Die Reihenfolge bleibt, weil jeder Aufruf seine Transaktion der Reihe nach öffnet.
+      const earlier = this.keeping, writing = write().catch(() => undefined);
+      this.keeping = earlier.then(() => writing);
     }
     return this.keeping;
   }
