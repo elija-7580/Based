@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Gemeinsamer Eingang (docs/architecture/inbox-contract.md): ein InboxItem je Ereignis, Deduplizierung über Quell-IDs,
 // gelesen/erledigt/archiviert getrennt, und vor allem: erledigt entscheidet nie über eine Freigabe.
-import { addRow, agentPerson, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
+import { addRow, agentPerson, createPage, createTaskTracker, trashPages, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
+import { postPageComment, addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
 import { createToolRequest } from "../src/tools/requests.js";
 
 const { inboxItems, inboxTargets, queryInbox } = domain;
@@ -114,6 +114,28 @@ describe("Deduplizierung und Quellen", () => {
     expect(mention).toMatchObject({ title: "Researcher replied", body: "Because it is open.", target: { type: "row", id: row } });
     expect(items.filter((x) => x.kind === "done")).toEqual([]);
     expect(queryInbox(inboxItems(s.store, s.now()), { target: { type: "row", id: row } }).items.map((x) => x.kind).sort()).toEqual(["mention", "review"]);
+  });
+});
+
+describe("Kommentare an Seiten", () => {
+  it("ein Gast kommentiert: eine Meldung zur Seite; eigene Kommentare und gelöschte Seiten melden sich nicht", () => {
+    const s = setup();
+    const page = createPage(s.store, { title: "Offer" });
+    postPageComment(s.store, page, { author: "owner", name: "Owner" }, "My own note");
+    const root = postPageComment(s.store, page, { author: "link", name: "Guest" }, "Price is missing")!;
+    s.inbox.sync();
+    s.inbox.sync();
+    expect(list(s).items).toMatchObject([{ kind: "comment", title: "Guest commented", body: "Price is missing", target: { type: "page", id: page } }]);
+    s.inbox.done(s.inbox.notifications().map((n) => n.id));
+    postPageComment(s.store, page, { author: "user", name: "Lea" }, "Added", root.id);
+    s.inbox.sync();
+    expect(list(s).items.map((x) => x.title)).toEqual(["Lea replied"]);
+
+    const gone = createPage(s.store, { title: "Old" });
+    postPageComment(s.store, gone, { author: "link", name: "Guest" }, "Hello");
+    trashPages(s.store, [gone]);
+    s.inbox.sync();
+    expect(s.inbox.notifications().some((n) => n.data.target?.id === gone)).toBe(false);
   });
 });
 
