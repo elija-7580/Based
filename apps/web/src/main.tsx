@@ -175,7 +175,7 @@ async function startOwner() {
 
 async function showMeetingPrompt() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.documentElement.classList.add("meeting-prompt-window");
   const { MeetingPrompt } = await import("./meeting/MeetingPrompt.js");
   const app = new URLSearchParams(location.search).get("app") ?? ANY_APP;
@@ -191,7 +191,7 @@ async function showMeetingPrompt() {
 
 async function showAnywherePanel() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.documentElement.classList.add("anywhere-window");
   const { AnywherePanel, tauriBridge } = await import("./desktop/AnywherePanel.js");
   // E2E ohne Hülle: eine Brücke aus dem Test (`__basedAnywhereBridge`) statt der Tauri-Befehle.
@@ -208,7 +208,7 @@ async function showAnywherePanel() {
 
 function showGuestRevoked() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.title = "Link no longer works · Based";
   const appearance = appearanceStore.get();
   createRoot(root).render(
@@ -365,7 +365,7 @@ function start(guest: GuestBoot | undefined) {
   }
 
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
   void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint]).finally(() => {

@@ -117,7 +117,7 @@ export const EnvContext = createContext<EditorEnv | null>(null);
 
 export function useEnv(): EditorEnv {
   const env = useContext(EnvContext);
-  if (!env) throw new Error("Based-Block ohne PageEditor");
+  if (!env) throw new Error("Based block without PageEditor");
   return env;
 }
 

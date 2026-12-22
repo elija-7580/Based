@@ -45,36 +45,36 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
 
   const available = status?.persistent && status.state !== "readonly" && !error;
   const blocked = !available || !!busy || saved;
-  const message = error || status?.state === "readonly" ? "Speichern gesperrt. Prüfe den Speicherplatz in Based."
-    : status.state === "starting" ? "Öffne den lokalen Speicher…" : !available ? "Kein dauerhafter Speicher. Öffne Based im normalen Fenster."
-    : status.state === "local" ? "Bleibt auf diesem Gerät." : status.state === "offline" || status.state === "error"
-      ? "Offline. Based synchronisiert später." : "Wird zuerst auf diesem Gerät gesichert.";
+  const message = error || status?.state === "readonly" ? "Saving is blocked. Check storage in Based."
+    : status.state === "starting" ? "Opening local storage…" : !available ? "No permanent storage. Open Based in a regular window."
+    : status.state === "local" ? "Stays on this device." : status.state === "offline" || status.state === "error"
+      ? "Offline. Based syncs later." : "Saved on this device first.";
 
   function edit(text: string) {
     const next = { ...item, id: crypto.randomUUID(), text };
     setItem(next);
     setProblem("");
     try { localStorage.setItem(key, JSON.stringify(next)); }
-    catch { setProblem("Entwurf nicht gesichert. Speichere die Idee vor dem Schließen."); }
+    catch { setProblem("Draft not backed up. Save the idea before you close."); }
   }
 
   async function start() {
     if (blocked || locked.current || mic || item.text.trim()) return;
     locked.current = true;
     setProblem("");
-    setBusy("Warte auf die Mikrofonfreigabe…");
+    setBusy("Waiting for microphone access…");
     try {
       const capture = await startBrowserCapture({ systemAudio: false, onChunk() {} });
       setMic(capture);
       setItem({ id: crypto.randomUUID(), at: Date.now(), text: "" });
-    } catch { setProblem("Mikrofon nicht verfügbar. Erlaube Based den Zugriff und versuche es erneut."); }
+    } catch { setProblem("Microphone unavailable. Allow access for Based and try again."); }
     finally { locked.current = false; setBusy(""); }
   }
 
   async function save() {
     if (locked.current || saved || (!mic && (blocked || (!audio && !item.text.trim())))) return;
     locked.current = true;
-    setBusy("Speichere auf diesem Gerät…");
+    setBusy("Saving on this device…");
     setProblem("");
     let recording = audio;
     try {
@@ -100,8 +100,8 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
       setAudio(undefined);
       setTimeout(() => { void closePanel().catch(() => undefined); }, 400);
     } catch {
-      setProblem(mic && !recording ? "Aufnahme leer. Prüfe das Mikrofon und versuche es erneut."
-        : "Speichern nicht bestätigt. Lass das Fenster offen und versuche es erneut.");
+      setProblem(mic && !recording ? "The recording is empty. Check the microphone and try again."
+        : "Not confirmed as saved. Keep this window open and try again.");
       locked.current = false;
     } finally { setBusy(""); }
   }
@@ -134,28 +134,28 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     };
   });
 
-  return <section className="idea-window" aria-label="Idee festhalten" onKeyDown={e => e.stopPropagation()}>
-    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Auf diesem Gerät gespeichert. Du findest die Idee im Eingang.</p> : <>
-      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Speichern nicht bestätigt. Versuche es erneut." : message)}</p>
+  return <section className="idea-window" aria-label="Capture idea" onKeyDown={e => e.stopPropagation()}>
+    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Saved on this device. Find the idea in Inbox.</p> : <>
+      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Not confirmed as saved. Try again." : message)}</p>
       {mic ? <RecordingBlock recording compact status="recording">
-        <span className="t-desc">{paused ? "Pausiert" : "Mikrofon läuft"}</span>
+        <span className="t-desc">{paused ? "Paused" : "Microphone on"}</span>
         <span className="t-meta">{timecode(seconds)} / 5:00</span>
         <RecordingControls paused={paused} stop={() => void save()} toggle={() => {
           if (paused) mic.resume(); else mic.pause();
           setPaused(!paused);
         }} />
-      </RecordingBlock> : audio ? <BasedButton label="Erneut speichern" disabled={blocked} variant="primary" onClick={() => void save()} />
+      </RecordingBlock> : audio ? <BasedButton label="Save again" disabled={blocked} variant="primary" onClick={() => void save()} />
         : <>
-          <BasedField label="Idee" labelHidden placeholder="Idee eingeben oder aufnehmen"
+          <BasedField label="Idea" labelHidden placeholder="Type or record an idea"
             value={item.text} onChange={edit} autoFocus disabled={!!busy || item.submitted}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) { e.preventDefault(); void save(); }
             }} />
           <footer>
-            <BasedButton label="Aufnehmen" onClick={() => void start()} disabled={blocked || !!item.text.trim()} />
-            <BasedButton label="Ablage" variant="ghost" disabled={!!busy} onClick={() => setFiling(true)} />
-            <BasedButton label="Schließen" keys="Esc" variant="ghost" disabled={!!busy} onClick={() => void closePanel().catch(() => undefined)} />
-            <BasedButton label={item.submitted ? "Erneut speichern" : "Speichern"} keys={item.submitted ? undefined : "Enter"} variant="primary" disabled={blocked || !item.text.trim()} onClick={() => void save()} />
+            <BasedButton label="Record" onClick={() => void start()} disabled={blocked || !!item.text.trim()} />
+            <BasedButton label="Filing" variant="ghost" disabled={!!busy} onClick={() => setFiling(true)} />
+            <BasedButton label="Close" keys="Esc" variant="ghost" disabled={!!busy} onClick={() => void closePanel().catch(() => undefined)} />
+            <BasedButton label={item.submitted ? "Save again" : "Save"} keys={item.submitted ? undefined : "Enter"} variant="primary" disabled={blocked || !item.text.trim()} onClick={() => void save()} />
           </footer>
         </>}
     </>}
