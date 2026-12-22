@@ -34,6 +34,7 @@ const SIDE_ITEM_H = 34;
 const MIN_TITLE_W = 72;
 /** Rand links/rechts des sichtbaren Fensters, in dem trotzdem gerendert wird (px). */
 const X_OVERSCAN = 400;
+const EDGE_STEP = 16;
 const X_STEP = 160;
 
 const isScale = (s: unknown): s is TimelineScale => typeof s === "string" && (TIMELINE_SCALES as readonly string[]).includes(s);
@@ -194,6 +195,8 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
 
   // Sichtbares Zeitfenster (in Schritten, damit nicht jedes Scroll-Ereignis neu rendert)
   const [win, setWin] = useState({ left: 0, w: 1200 });
+  // Feiner als `win`: danach richtet sich, ob ein Balken im Bild ist oder die Zeile einen Pfeil dorthin zeigt.
+  const [edge, setEdge] = useState(0);
   const center = useRef<number | null>(null);
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -202,6 +205,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     center.current = range.from + (el.scrollLeft + w / 2) / px;
     const left = Math.floor(el.scrollLeft / X_STEP) * X_STEP;
     setWin((o) => (o.left === left && o.w === el.clientWidth ? o : { left, w: el.clientWidth }));
+    setEdge(Math.floor(el.scrollLeft / EDGE_STEP) * EDGE_STEP);
   }, [tableW, range.from, px]);
   // Beim Start heute ins Bild; beim Wechsel der Skala bleibt der Tag in der Mitte stehen.
   useLayoutEffect(() => {
@@ -212,6 +216,14 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     el.scrollLeft = (c - range.from) * px - w / 2;
     onScroll();
   }, [scale, range.from, tableW]);
+  // Fenster oder Leiste ändern die Breite: ohne Scrollen neu messen, sonst zeigen Pfeile auf sichtbare Balken.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(onScroll);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [onScroll]);
 
   // Abhängigkeiten: Pfeile zwischen den Balken der Zeilen, die beide in der Ansicht stehen (auch außerhalb des
   // gezeichneten Fensters – die Lage ergibt sich aus der Reihenfolge, nicht aus dem DOM).
@@ -229,8 +241,8 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   const visTo = range.from + Math.ceil((win.left + win.w - tableW + X_OVERSCAN) / px);
   const ticks = useMemo(() => timelineTicks(scale, Math.max(range.from, visFrom), Math.min(range.to, visTo), weekStart), [scale, range, visFrom, visTo, weekStart]);
   // Genau sichtbares Fenster (ohne Rand): außerhalb zeigt die Zeile einen Pfeil zum Balken.
-  const winFrom = range.from + Math.floor(win.left / px) + 1;
-  const winTo = range.from + Math.floor((win.left + win.w - tableW) / px) - 1;
+  const winFrom = range.from + Math.floor(edge / px);
+  const winTo = range.from + Math.floor((edge + win.w - tableW) / px);
   const scrollToDay = useCallback((day: number) => {
     const el = scrollRef.current;
     if (el) el.scrollLeft = (day - range.from) * px - Math.min(80, (el.clientWidth - tableW) / 4);
@@ -353,18 +365,20 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   return (
     <div className={"dbui-timeline" + (drag ? " dragging" : "")} data-testid="timeline" data-scale={scale}>
       <div className="dbui-cal-bar">
+        <span className="dbui-cal-spacer" />
+        {!locked && <button type="button" className="dbui-chip ghost" aria-pressed={showTable} onClick={() => updateView(store, view.id, (x) => { if (showTable) delete x.timelineShowTable; else x.timelineShowTable = true; }, "Timeline table")}>
+          <Icon name="table" size={14} />Table</button>}
+        <button type="button" className="dbui-chip ghost" aria-pressed={sideOpen} onClick={() => setSideOpen(!sideOpen)}>No date ({v.undated.length.toLocaleString("en-US")})</button>
         <div className="dbui-seg" role="radiogroup" aria-label="Zoom">
           {TIMELINE_SCALES.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={scale === s} className="dbui-seg-item" onClick={() => setScale(s)}>{SCALE_LABELS[s]}</button>
           ))}
         </div>
-        <button type="button" className="dbui-icon-btn" aria-label="Earlier" onClick={() => scrollByView(-1)}><Icon name="chevronLeft" size={14} /></button>
-        <button type="button" className="dbui-chip" onClick={goToday}>Today</button>
-        <button type="button" className="dbui-icon-btn" aria-label="Later" onClick={() => scrollByView(1)}><Icon name="chevronRight" size={14} /></button>
-        <span className="dbui-cal-spacer" />
-        {!locked && <button type="button" className="dbui-chip ghost" aria-pressed={showTable} onClick={() => updateView(store, view.id, (x) => { if (showTable) delete x.timelineShowTable; else x.timelineShowTable = true; }, "Timeline table")}>
-          <Icon name="table" size={14} />Table</button>}
-        <button type="button" className="dbui-chip ghost" aria-pressed={sideOpen} onClick={() => setSideOpen(!sideOpen)}>No date ({v.undated.length.toLocaleString("en-US")})</button>
+        <span className="dbui-cal-nav">
+          <button type="button" className="dbui-icon-btn" aria-label="Earlier" onClick={() => scrollByView(-1)}><Icon name="chevronLeft" size={14} /></button>
+          <button type="button" className="dbui-chip" onClick={goToday}>Today</button>
+          <button type="button" className="dbui-icon-btn" aria-label="Later" onClick={() => scrollByView(1)}><Icon name="chevronRight" size={14} /></button>
+        </span>
       </div>
       <div className="dbui-tl-main">
         <div className="dbui-tl-scroll" ref={scrollRef} onScroll={onScroll} data-testid="timeline-scroll" role="grid" aria-label={`Timeline by ${SCALE_LABELS[scale].toLowerCase()}`}

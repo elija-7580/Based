@@ -50,12 +50,12 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       <span className="dbui-list-props">
         {props.map((p) => onEdit && isEditable(p.type) ? (
           // Ein Klick oder Enter auf ein Feld öffnet dessen Editor, ohne die Seite zu öffnen.
-          <span key={p.id} className="dbui-list-prop editable" title={`Edit ${p.name}`} role="button" tabIndex={0} aria-label={`Edit ${p.name}`} data-prop-id={p.id}
+          <span key={p.id} className="dbui-list-prop editable" data-type={p.type} title={`Edit ${p.name}`} role="button" tabIndex={0} aria-label={`Edit ${p.name}`} data-prop-id={p.id}
             onClick={(e) => { e.stopPropagation(); onEdit(row, p, e.currentTarget); }}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onEdit(row, p, e.currentTarget); } }}>
             <CellView row={row} prop={p} compact />
           </span>
-        ) : <span key={p.id} className="dbui-list-prop" title={p.name}><CellView row={row} prop={p} compact /></span>)}
+        ) : <span key={p.id} className="dbui-list-prop" data-type={p.type} title={p.name}><CellView row={row} prop={p} compact /></span>)}
       </span>
       {/* Aktionen direkt an der Zeile wie in der Tabelle (15.12.2026): blenden beim Überfahren und mit Fokus ein. */}
       {onTool && (

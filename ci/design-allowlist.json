@@ -2,7 +2,7 @@
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
     "px": 124,
-    "button": 237,
+    "button": 235,
     "astryx": 146
   },
   "files": {
@@ -238,7 +238,7 @@
       "button": 4
     },
     "packages/database-ui/src/menus/ViewSettings.tsx": {
-      "button": 10
+      "button": 8
     },
     "packages/database-ui/src/styles.css": {
       "px": 15
