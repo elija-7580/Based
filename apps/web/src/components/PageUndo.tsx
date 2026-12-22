@@ -28,7 +28,7 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
     const t = takeStep();
     setShown(undefined);
     if (!t) return;
-    void client.command(t.undo).then(() => { if (t.reopen) onOpenPage(t.reopen); });
+    void (typeof t.undo === "function" ? t.undo() : client.command(t.undo)).then(() => { if (t.reopen) onOpenPage(t.reopen); t.after?.(); }, () => undefined);
   }, [client, onOpenPage]);
 
   useEffect(() => {

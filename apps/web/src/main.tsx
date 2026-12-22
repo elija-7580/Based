@@ -48,6 +48,7 @@ import { installNativeFree } from "@based/ui/native";
 import { iconElement } from "./icons.js";
 import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
+import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
@@ -175,7 +176,7 @@ async function startOwner() {
 
 async function showMeetingPrompt() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.documentElement.classList.add("meeting-prompt-window");
   const { MeetingPrompt } = await import("./meeting/MeetingPrompt.js");
   const app = new URLSearchParams(location.search).get("app") ?? ANY_APP;
@@ -191,7 +192,7 @@ async function showMeetingPrompt() {
 
 async function showAnywherePanel() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.documentElement.classList.add("anywhere-window");
   const { AnywherePanel, tauriBridge } = await import("./desktop/AnywherePanel.js");
   // E2E ohne Hülle: eine Brücke aus dem Test (`__basedAnywhereBridge`) statt der Tauri-Befehle.
@@ -208,7 +209,7 @@ async function showAnywherePanel() {
 
 function showGuestRevoked() {
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   document.title = "Link no longer works · Based";
   const appearance = appearanceStore.get();
   createRoot(root).render(
@@ -267,7 +268,8 @@ function start(guest: GuestBoot | undefined) {
     });
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
-  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0));
+  // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
+  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0));
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
@@ -275,6 +277,7 @@ function start(guest: GuestBoot | undefined) {
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);
+  guardFileDrops(window);
   addEventListener("pagehide", (e: PageTransitionEvent) => {
     // BSD-416: noch unbestätigte Editor-Änderungen sichern (der nächste Start holt sie nach, nur wo neuer)
     if (!guest) client.journalUnsaved(journalStorage());
@@ -365,7 +368,7 @@ function start(guest: GuestBoot | undefined) {
   }
 
   const root = document.getElementById("root");
-  if (!root) throw new Error("#root fehlt");
+  if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
   void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint]).finally(() => {

@@ -293,7 +293,7 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
           <CheckboxInput label="Properties as YAML front matter" description="Title, dates and properties at the top of each file — for Obsidian and other Markdown tools." value={frontmatter} onChange={setFrontmatter} />
         </div>
       ) : null}
-      {result ? <p role={result.ok ? "status" : "alert"} className={result.ok ? "t-desc" : "dialog-error"} data-testid="export-result">{result.text}</p> : null}
+      {result ? <p ref={showResult} role={result.ok ? "status" : "alert"} className={result.ok ? "t-desc" : "dialog-error"} data-testid="export-result">{result.text}</p> : null}
       <div className="dialog-actions">
         <BasedButton label={result?.ok ? "Done" : "Cancel"} variant="ghost" onClick={onClose} />
         {partial ? <BasedButton label="Download incomplete archive" onClick={() => {
@@ -305,6 +305,9 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
     </Dialog>
   );
 }
+
+/** Die Meldung nach dem Export steht unter allen Formaten: ins Bild holen, wenn der Dialog scrollt. */
+const showResult = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 /** Abschnitt in den Einstellungen. */
 export function ImportExportSettings({ client, onOpenPage }: { client: StoreClient; onOpenPage?: (id: string) => void }) {

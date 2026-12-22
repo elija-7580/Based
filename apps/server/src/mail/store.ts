@@ -361,6 +361,14 @@ export class MailStore {
     }
     return out;
   }
+  /** Mit wem laut Posteingang (Absender) und „Gesendet“ (Empfänger) wann gemailt wurde; ohne Mails nach `until`. */
+  contacts(accountId: string, until: number): { email: string; atMs: number }[] {
+    const rows = this.db.all(`SELECT f.role, m.sender, m.recipients, m.cc, m.date FROM mail_messages m
+      JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder
+      WHERE m.account_id = ? AND f.role IN ('inbox', 'sent') AND m.date <= ?`, [accountId, until]);
+    return rows.flatMap((r) => (r.role === "inbox" ? [parse<MailAddress>(r.sender, { address: "" })] : [...parse<MailAddress[]>(r.recipients, []), ...parse<MailAddress[]>(r.cc, [])])
+      .map((a) => ({ email: a.address, atMs: num(r.date) })));
+  }
   /** UID → (Kennung, Flags) eines Ordners, für den Abgleich. */
   folderIndex(accountId: string, folder: string): Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }> {
     const out = new Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }>();

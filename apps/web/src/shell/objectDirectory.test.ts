@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { OBJECT_TYPES } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchScore, objectDirectory, objectSourceTypes, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
+import { contactRows, matchScore, objectDirectory, objectSourceTypes, objectsChanged, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
 import { OBJECTS_WITHOUT_SOURCE, registerBuiltinObjectSources } from "./objectSources.js";
 import { readObjectAttr } from "./objects.js";
 import type { StoreClient } from "../worker/client.js";
@@ -11,7 +11,7 @@ afterEach(() => resetObjectDirectory());
 
 describe("object contract (Etappe 3)", () => {
   it("every kind of thing is either findable with @ or says why not", () => {
-    const off = registerBuiltinObjectSources({} as StoreClient);
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined } as unknown as StoreClient);
     const covered = new Set([...objectSourceTypes(), ...Object.keys(OBJECTS_WITHOUT_SOURCE)]);
     expect(OBJECT_TYPES.filter((t) => !covered.has(t))).toEqual([]);
     expect(objectSourceTypes().filter((t) => t in OBJECTS_WITHOUT_SOURCE)).toEqual([]);
@@ -26,6 +26,25 @@ describe("object contract (Etappe 3)", () => {
     expect(hits.map((h) => h.link)).toEqual(["based://person/c1", "based://call/k1"]);
     expect(hits[0]).toMatchObject({ title: "Anna Berg", noun: "Person", detail: "Acme" });
     expect(dir.get("based://person/c1")?.title).toBe("Anna Berg");
+  });
+
+  it("archived people and companies are not suggested, but mentions of them keep their name and home", async () => {
+    const overview = {
+      people: [{ id: "p1", name: "Anna Archived", archived: true }, { id: "p2", name: "Anna Active", archived: false }],
+      companies: [{ id: "c1", name: "Anna Inc", domains: [], archived: true }], pipelines: [],
+    };
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
+      customers: async () => overview, calls: async () => [], chatList: async () => [], agentSnapshot: async () => ({ projects: [], runs: [] }), driveSnapshot: async () => ({ files: [], folders: [] }),
+    } as unknown as StoreClient);
+    const dir = objectDirectory(() => undefined);
+    const people = async (q: string) => (await dir.search(q)).map((h) => h.link).filter((l) => /person|company/.test(l));
+    expect(await people("")).toEqual(["based://person/p2"]);
+    expect(await people("a")).toEqual(["based://person/p2"]);
+    // sie sind auch Datenbankzeilen: die Seitensuche darf sie nicht durch die Hintertür anbieten
+    expect(["p1", "p2", "c1"].filter((id) => dir.hidden!(id))).toEqual(["p1", "c1"]);
+    expect(dir.get("based://person/p1")?.title).toBe("Anna Archived");
+    expect([...(await contactRows(new Set(["p1", "c1"]), 0)).keys()].sort()).toEqual(["c1", "p1"]);
+    off();
   });
 
   it("shows one thing of each kind before typing", async () => {
@@ -47,6 +66,24 @@ describe("object contract (Etappe 3)", () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
+  it("after a change the next search reads again and mentions on screen get the new name", async () => {
+    let people = [{ id: "c1", title: "Ben" }];
+    registerObjectSource({ type: "person", list: async () => people });
+    const dir = objectDirectory(() => undefined);
+    await dir.search("ben");
+    people = [{ id: "c1", title: "Benjamin" }, { id: "c2", title: "Lena" }];
+    expect(await dir.search("lena")).toEqual([]);
+    objectsChanged(["person"]);
+    expect((await dir.search("lena")).map((h) => h.link)).toEqual(["based://person/c2"]);
+    people = [{ id: "c1", title: "Benny" }];
+    objectsChanged(["person"]);
+    const changed = vi.fn();
+    dir.subscribe!(changed);
+    expect(dir.get("based://person/c1")?.title).toBe("Benjamin");
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(dir.get("based://person/c1")?.title).toBe("Benny");
+  });
+
   it("large sources search themselves and only from two letters", async () => {
     const search = vi.fn(async (q: string) => [{ id: "<m1>", title: `Re: ${q}` }]);
     registerObjectSource({ type: "mail", search });
@@ -66,6 +103,20 @@ describe("object contract (Etappe 3)", () => {
     expect(matchScore({ id: "1", title: "Call with Anna" }, "an")).toBe(3);
     expect(matchScore({ id: "1", title: "Joanna" }, "an")).toBe(2);
     expect(matchScore({ id: "1", title: "X", detail: "Acme Anna" }, "an")).toBe(1);
+  });
+
+  it("findet wie bei Seiten ohne Umlaute, in anderer Reihenfolge und mit einem Tippfehler", async () => {
+    registerObjectSource({ type: "folder", list: async () => [{ id: "1", title: "Verträge" }, { id: "2", title: "Straßenplan" }] });
+    registerObjectSource({ type: "file", list: async () => [{ id: "3", title: "Übergabe Protokoll.md" }] });
+    const dir = objectDirectory(() => undefined);
+    const find = async (q: string) => (await dir.search(q)).map((h) => h.title);
+    expect(await find("vertrage")).toEqual(["Verträge"]);
+    expect(await find("Vertraege")).toEqual(["Verträge"]);
+    expect(await find("strasse")).toEqual(["Straßenplan"]);
+    expect(await find("protokoll ubergabe")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("protokol")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("protkoll")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("xyz")).toEqual([]);
   });
 
   it("a mention chip carries the full address and gets the menu of its kind", () => {

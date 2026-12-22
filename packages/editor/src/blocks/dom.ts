@@ -104,8 +104,8 @@ export function formatDateValue(v: { start: number; end?: number; includeTime?: 
 
 /** Linien-Icon je Art einer Adresse `based://<art>/…`. */
 const OBJECT_ICON: Record<string, MenuIconName> = {
-  task: "todo", project: "board", person: "person", company: "person", call: "phone", mail: "mail", event: "calendar",
-  file: "file", folder: "file", agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "board", chat: "text",
+  task: "todo", project: "board", person: "person", company: "company", call: "phone", mail: "mail", event: "calendar",
+  file: "file", folder: "folder", agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "board", chat: "text",
 };
 
 /** Icon im @-Menü für eine Adresse (dieselbe Zuordnung wie in der Erwähnung). */

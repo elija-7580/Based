@@ -888,6 +888,19 @@ export class MailStore {
     this.set({ drafts: { ...this.state.drafts, [thread.id]: draft }, composing: thread.id, sendError: undefined });
   }
 
+  /** Neue Mail an diese Adressen, aus einem anderen Bereich. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
+  async writeTo(addresses: readonly string[]): Promise<boolean> {
+    await this.ready();
+    if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
+    const busy = draftHasText(this.state.drafts[NEW_DRAFT]);
+    // Eine früher gelesene Unterhaltung ist noch offen: `#mail` schlösse sie beim Anzeigen, und das Schreibfeld gleich mit.
+    if (this.state.openId) this.close();
+    this.compose("new");
+    if (busy) this.notify("Finish the current message first.");
+    else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });
+    return true;
+  }
+
   updateDraft(key: string, patch: Partial<MailDraft>) {
     const d = this.state.drafts[key];
     if (this.state.sending) return;
@@ -1098,8 +1111,12 @@ export class MailStore {
 
   /** Solange jemand verbunden ist (Bildschirm, Seitenleiste), läuft der Long-Poll. Rückgabe: trennen. */
   connect(): () => void {
+    // Schon verbunden (Mail wieder geöffnet): was der Server inzwischen getan hat, meldet der Long-Poll nicht mehr – sein
+    // erster Stand ist nur der Ausgangspunkt, und ohne offene Mail holt er nichts nach. „Scheduled 1“ blieb so stehen.
+    const again = this.holders === 0 && !!this.api && this.state.availability === "ready" && this.state.accounts.length > 0;
     this.holders++;
     void this.init();
+    if (again) void this.refresh();
     this.runLoop();
     let done = false;
     return () => {

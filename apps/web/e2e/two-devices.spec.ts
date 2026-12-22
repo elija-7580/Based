@@ -73,6 +73,7 @@ async function records(page: Page): Promise<Map<string, string>> {
   const read = readArchive(new TextDecoder().decode(zipEntryData(zip, entry)));
   return new Map(read.records.map((r) => [`${r.kind}:${r.data.id}`, JSON.stringify(r.data)]));
 }
+const welcomeIDs = async (page: Page) => [...(await records(page)).values()].map((r) => JSON.parse(r) as { id: string; text?: unknown }).filter((r) => r.text === "Welcome to Based").map((r) => r.id);
 const differences = (a: Map<string, string>, b: Map<string, string>) =>
   [...new Set([...a.keys(), ...b.keys()])].filter((k) => content(a.get(k)) !== content(b.get(k))).map((k) => `${k}\n  A ${a.get(k)?.slice(0, 300)}\n  B ${b.get(k)?.slice(0, 300)}`);
 async function same(a: Page, b: Page) {
@@ -281,6 +282,33 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await b.keyboard.type(" restore");
     await expect(await open(a)).toHaveText("Before after restore", { timeout: 20_000 });
     await same(a, b);
+  });
+  await test.step("Drittes Gerät, erst lokal gestartet und dann verbunden: keine zweite Willkommensseite", async () => {
+    const C = await device(type, "c", baseURL!, true);
+    const c = C.page;
+    await c.getByRole("button", { name: "Start on this device" }).click();
+    await ready(c);
+    await expect(c.getByTestId("welcome")).toBeVisible();
+    await c.evaluate(() => localStorage.setItem("based.ai", "false")); // ohne AI ist Home eine Seite
+    await c.reload();
+    await ready(c);
+    const welcome = (p: Page) => p.getByRole("treeitem", { name: "Welcome to Based", exact: true });
+    await expect(welcome(c)).toHaveCount(1);
+    const own = (await welcomeIDs(c))[0]!;
+    await c.goto("/#prefs-sync");
+    await c.getByLabel("Server URL").fill(url);
+    await c.getByLabel("Token", { exact: true }).fill(TOKEN);
+    await c.getByRole("button", { name: "Connect", exact: true }).click();
+    await synced(c);
+    await same(a, c);
+    expect(await welcomeIDs(c)).toHaveLength(1);
+    expect(await welcomeIDs(c)).not.toContain(own);
+    expect(await welcomeIDs(a)).toEqual(await welcomeIDs(c));
+    await c.goto("/#home");
+    await expect(welcome(c)).toHaveCount(1);
+    await expect(c.getByTestId("welcome")).toHaveCount(0);
+    await expect(c.getByTestId("block-editor").first()).toBeVisible();
+    await C.ctx.close();
   });
   await A.ctx.close(); await B.ctx.close();
 });

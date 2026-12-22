@@ -231,6 +231,11 @@ Each sync round:
 2. **Pull:** call `pull?after=pulled` until `more` is false. Apply records (last writer wins) and deletions,
    logging them as *not local* so they are never pushed back. Set `pulled = next` after every page.
 
+Before the very first push of a device that started locally, the app removes its own "Welcome to Based" page if
+the server already holds a page and nobody has touched the local one (`apps/web/src/worker/welcomePage.ts`).
+Otherwise every device would add another copy. Any edit, tick, subpage, favorite or mention keeps it, and so does a
+failed check.
+
 Besides the rounds, the client runs `wait` in a loop and syncs when it reports a change. It also pushes
 about 1.5 s after a local edit pauses, so it doesn't wait for the next timer tick (20 s).
 

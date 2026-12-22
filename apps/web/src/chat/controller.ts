@@ -23,7 +23,8 @@ export interface ChatBackend {
   chatCreate(title?: string): Promise<ChatInfo>;
   chatLoad(id: string): Promise<ChatLoaded>;
   chatSave(id: string, base: number, events: StoredChatEvent[], meta?: undefined, expectedEvents?: number): Promise<{ events: number }>;
-  chatDelete(id: string): Promise<void>;
+  /** Mit `step` lässt sich das Löschen zurücknehmen (Worker-Befehl `undoStep`). */
+  chatDelete(id: string): Promise<{ step: string } | void>;
   chatToolSpecs(): Promise<ToolCatalog>;
   chatPreview?(name: string, input: JSONValue): Promise<string | undefined>;
   chatTool(name: string, input: JSONValue): Promise<{ text: string; isError: boolean }>;
@@ -221,9 +222,9 @@ export class ChatController {
   }
 
   private modelHint(): string {
-    if (!this.o.config) return "Based-Server unter „Sync & server“ verbinden.";
+    if (!this.o.config) return "Connect a Based server in Sync & server.";
     const model = resolveModel(this.o.config);
-    return model.ready ? "Erneut versuchen." : model.checking ? "Verbindung wird geprüft…" : model.fix;
+    return model.ready ? "Try again." : model.checking ? "Checking the connection…" : model.fix;
   }
 
   /** Engine für Tests/E2E/Vorführungen (ScriptedEngine); `undefined` = wieder das eingestellte Modell. */
@@ -258,9 +259,21 @@ export class ChatController {
     this.set({ chatID: undefined, events: [], loading: false, lastRoute: undefined, error: undefined, approvals: [], running: false, editing: undefined });
   }
 
-  async remove(id: string): Promise<void> {
-    await this.o.backend.chatDelete(id);
+  /**
+   * Chat löschen. Eine laufende Antwort darin endet vorher: sie schriebe sonst in einen Chat, den es nicht mehr gibt.
+   * Gibt die Kennung für „Undo“ zurück und ob der Chat offen war.
+   */
+  async remove(id: string): Promise<{ step?: string | undefined; open: boolean }> {
+    const open = this.state.chatID === id;
+    if (open && this.state.running) {
+      this.queue.clear();
+      this.stop();
+      await this.saving;
+    }
+    const r = await this.o.backend.chatDelete(id);
     if (this.state.chatID === id) this.newChat();
+    this.stored.delete(id);
+    return { step: r?.step, open };
   }
 
   // MARK: Senden
@@ -310,12 +323,26 @@ export class ChatController {
     return next < 0 ? this.state.events.length : next;
   }
 
+  /**
+   * Der Index im gespeicherten Verlauf zu `index` im offenen: beim Speichern werden gestreamte Textstücke
+   * zusammengefasst, der offene Verlauf behält sie bis zum Neuladen. Gezählt wird deshalb nach Turn-Grenzen – mit dem
+   * offenen Index schnitte „Regenerate“ ab der zweiten Frage hinter dem Ende, und die alte Antwort bliebe gespeichert.
+   */
+  private async storedIndex(id: string, index: number): Promise<number> {
+    const edge = (e: StoredChatEvent) => e.type === "userMessage" || e.type === "compacted";
+    const saved = (await this.o.backend.chatLoad(id)).events;
+    if (index >= this.state.events.length) return saved.length;
+    let n = this.state.events.slice(0, index).filter(edge).length;
+    const at = saved.findIndex((e) => edge(e) && n-- === 0);
+    return at < 0 ? saved.length : at;
+  }
+
   /** Transkript ab Index `index` verwerfen (gespeichert). Nur ohne laufende Antwort. */
   private async rewindTo(index: number): Promise<void> {
     const id = this.state.chatID;
     if (!id || index < 0 || this.state.running) throw new Error("Can't change the chat while Based is answering.");
     await this.saving;
-    const r = await this.o.backend.chatSave(id, index, [], undefined, this.stored.get(id));
+    const r = await this.o.backend.chatSave(id, await this.storedIndex(id, index), [], undefined, this.stored.get(id));
     this.stored.set(id, r.events);
     if (this.state.chatID === id) this.set({ events: this.state.events.slice(0, index), plan: undefined });
   }
@@ -389,7 +416,7 @@ export class ChatController {
     const fork = this.o.backend.chatFork;
     if (!id || !fork || this.state.running) return;
     await this.saving;
-    const upTo = ordinal === undefined ? this.state.events.length : this.turnEnd(ordinal);
+    const upTo = await this.storedIndex(id, ordinal === undefined ? this.state.events.length : this.turnEnd(ordinal));
     const info = await fork.call(this.o.backend, id, upTo);
     this.stored.set(info.id, info.events);
     await this.open(info.id);
@@ -448,10 +475,26 @@ export class ChatController {
     this.queue.sendNow(id);
   }
 
-  /** Die letzte Nachricht nach einem Fehler noch einmal schicken. */
-  retry() {
-    const last = [...this.state.events].reverse().find((e) => e.type === "userMessage") as Extract<ChatEvent, { type: "userMessage" }> | undefined;
-    if (last) this.queue.submit(last.text, { text: last.text });
+  /**
+   * Die letzte Nachricht nach einem Fehler noch einmal schicken: an derselben Stelle, der gescheiterte Versuch weicht
+   * (sonst stünde die Frage doppelt da und ginge doppelt ans Modell). Hat der Versuch schon Werkzeuge ausgeführt, bleibt
+   * er stehen – das Modell muss wissen, was es getan hat, sonst legt es dieselbe Seite noch einmal an.
+   */
+  async retry(): Promise<void> {
+    const asked = () => this.state.events.filter((e) => e.type === "userMessage").length;
+    const id = this.state.chatID;
+    const ordinal = asked();
+    // Der Fehler steht schon da, während der Turn noch gespeichert wird: kurz warten, statt den Klick zu verschlucken.
+    if (this.state.running) {
+      await new Promise<void>((done) => {
+        const off = this.subscribe(() => { if (!this.state.running) { off(); done(); } });
+      });
+    }
+    const text = this.userText(ordinal);
+    if (text === undefined || this.state.chatID !== id || asked() !== ordinal) return;
+    const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolResult");
+    if (acted) this.queue.submit(text, { text });
+    else await this.rewrite(ordinal, "again");
   }
 
   /**

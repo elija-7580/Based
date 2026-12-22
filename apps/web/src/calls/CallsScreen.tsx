@@ -22,6 +22,7 @@ import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speake
 import { useListKeys } from "../shell/areaKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./calls.css";
 
@@ -33,8 +34,14 @@ function audioDuration(file: Blob): Promise<number> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const el = new Audio();
-    const done = (s: number) => { URL.revokeObjectURL(url); resolve(Number.isFinite(s) ? s : 0); };
-    el.addEventListener("loadedmetadata", () => done(el.duration), { once: true });
+    const done = (s: number) => { clearTimeout(limit); URL.revokeObjectURL(url); resolve(Number.isFinite(s) ? s : 0); };
+    const limit = setTimeout(() => done(0), 15_000);
+    el.addEventListener("loadedmetadata", () => {
+      if (el.duration !== Infinity) { done(el.duration); return; }
+      // Aufnahmen aus dem Browser (WebM, auch die eigenen aus „Download recording“) nennen ihre Länge erst am Ende.
+      el.addEventListener("durationchange", () => { if (Number.isFinite(el.duration)) done(el.duration); });
+      el.currentTime = Number.MAX_SAFE_INTEGER;
+    }, { once: true });
     el.addEventListener("error", () => done(0), { once: true });
     el.src = url;
   });
@@ -56,13 +63,14 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
+  const revision = useObjectRevision(client);
 
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setCalls(c); }, () => { if (live) setCalls([]); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, state.outline]);
+  }, [client, state.ready, state.titles, state.outline, revision]);
 
   const q = query.trim();
   useEffect(() => {
@@ -118,10 +126,16 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
     setError(undefined);
     try {
       const duration = await audioDuration(file);
+      // Vor dem Anlegen prüfen: sonst öffnet sich eine leere Notiz und niemand sagt, dass die Datei nicht lesbar war.
+      if (duration <= 0) { setError(`“${file.name}” can’t be read as audio. Choose another file.`); return; }
       const made = await client.calls<{ id: string; pageID: string } | undefined>({ op: "create" });
       if (!made) return;
       const ok = await meetingHost()?.importOnPage(made.pageID, { data: file, mime: file.type || "audio/mpeg", duration, name: file.name });
-      if (!ok) setError("The recording could not be saved.");
+      if (!ok) {
+        await client.calls({ op: "delete", id: made.id });
+        setError("The recording could not be saved.");
+        return;
+      }
       onNavigate({ name: "call", id: made.id });
     } catch (e) {
       setError(message(e));
@@ -145,7 +159,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
           // Meetings, Calls und Voice notes sind Filter derselben Liste: das Anlegen heißt überall gleich.
           main={{ label: "New meeting", items: [
             { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
-            { label: "Record a meeting", description: "Transcript and summary when you stop", onSelect: () => void create(false, true), disabled: !canRecord },
+            { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
             { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord },
             { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
           ] }} />

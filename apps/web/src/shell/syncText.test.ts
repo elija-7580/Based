@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, vi } from "vitest";
+import { connectionRefused, NO_BASED_SERVER, syncText, TOKEN_REFUSED } from "./syncText.js";
+
+test("der Zustand steht einmal da und ohne Protokolltext", () => {
+  expect(syncText({ state: "synced", detail: "Synced · live (protocol v3) · 4 changes" })).toBe("Synced");
+  expect(syncText({ state: "local" })).toBe("On this device");
+  expect(syncText({ state: "error", detail: 'HTTP 401 on sync/v2/push: {"error":"unauthorized"}' })).toBe("Sync error · " + TOKEN_REFUSED);
+  expect(syncText({ state: "error", detail: "HTTP 404 on sync/v2/push" })).toBe("Sync error · " + NO_BASED_SERVER);
+  expect(syncText({ state: "error", detail: "HTTP 500 on sync/v2/push: boom" })).toBe("Sync error · The server reported a problem (HTTP 500).");
+  expect(syncText({ state: "offline", detail: "Failed to fetch" })).toBe(syncText({ state: "offline", detail: "Load failed" }));
+  // Sätze, die der Worker schon für Menschen schreibt, und „nur im Speicher“ bleiben stehen
+  expect(syncText({ state: "error", detail: "The server can't save changes. Check its free disk space." })).toContain("free disk space");
+  expect(syncText({ state: "offline", detail: "Failed to fetch · In memory only" })).toContain("In memory only");
+});
+
+test("nur eine klare Ablehnung verhindert das Verbinden, ein Server ohne Antwort nicht", async () => {
+  const config = { url: "http://localhost:1", token: "t" };
+  const answer = (r: Response | Error) => vi.fn(async () => { if (r instanceof Error) throw r; return r; }) as unknown as typeof fetch;
+  expect(await connectionRefused(config, answer(new Response("{}", { status: 401 })))).toMatch(/token/);
+  expect(await connectionRefused(config, answer(new Response("", { status: 404 })))).toContain(NO_BASED_SERVER);
+  expect(await connectionRefused(config, answer(new Response("<html>", { headers: { "content-type": "text/html" } })))).toContain(NO_BASED_SERVER);
+  expect(await connectionRefused(config, answer(Response.json({ seq: 0 })))).toBeUndefined();
+  expect(await connectionRefused(config, answer(new Response("", { status: 503 })))).toBeUndefined();
+  expect(await connectionRefused(config, answer(new TypeError("Failed to fetch")))).toBeUndefined();
+});

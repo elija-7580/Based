@@ -33,6 +33,7 @@ describe("transcript interchange", () => {
     expect(() => exportTranscript("vtt", [{ id: "1", s: 0, e: 0, t: "Text" }])).toThrow(/timing/);
     expect(() => parseTranscript("broken.srt", "1\n00:00:10,000 --> 00:00:09,000\nNo")).toThrow();
     expect(() => parseTranscript("broken.vtt", "WEBVTT")).toThrow();
+    expect(() => parseTranscript("empty.txt", " \n")).toThrow(/empty/);
     expect(() => parseTranscript("broken.json", '{"version":1,"segments":[{"start":-1,"end":2,"text":"x"}]}')).toThrow();
   });
 

@@ -6,6 +6,7 @@ import { isTrashed } from "../query/engine.js";
 import type { Block, Workspace } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { unlinkRemovedRows, valuesMatchingSchema } from "./database-ops.js";
+import { renameOnlyMeeting } from "./meeting-ops.js";
 import { keyOf, type Tx, type WorkspaceStore } from "./store.js";
 
 /** Seitenleisten-Abschnitt einer Seite oben: ein Teamspace oder „Private“. */
@@ -155,10 +156,13 @@ export function renamePage(store: WorkspaceStore, id: string, title: string) {
     return;
   }
   if ((typeof b.text === "string" ? b.text : undefined) === title || (title === "" && b.text === undefined)) return;
-  store.transact("Rename", (tx) => tx.update(id, (x) => {
-    if (title === "") delete x.text;
-    else x.text = title;
-  }), { coalesce: "rename:" + id });
+  store.transact("Rename", (tx) => {
+    renameOnlyMeeting(store, tx, id, title);
+    tx.update(id, (x) => {
+      if (title === "") delete x.text;
+      else x.text = title;
+    });
+  }, { coalesce: "rename:" + id });
 }
 
 /** Seiten in den Papierkorb (darin liegende verschwinden mit). Gibt die verschobenen Wurzeln zurück. */
@@ -201,9 +205,18 @@ function restampSubtree(store: WorkspaceStore, id: string, tx: Tx, views = views
   }
 }
 
+function ancestorCount(store: WorkspaceStore, id: string): number {
+  let n = 0;
+  for (let p = parentPage(store, id); p && n < 10_000; p = parentPage(store, p)) n++;
+  return n;
+}
+
 /** Aus dem Papierkorb holen. Ist die Elternseite weg oder selbst im Papierkorb, kommt die Seite nach oben (Private). */
 export function restorePages(store: WorkspaceStore, ids: string[]) {
-  const roots = ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined);
+  // Äußere zuerst: kommen Eltern- und Unterseite zusammen zurück, liegt die Elternseite schon wieder da – egal in welcher
+  // Reihenfolge sie ausgewählt waren (sonst landete die Unterseite oben in Private).
+  const depth = new Map(ids.map((id) => [id, ancestorCount(store, id)]));
+  const roots = [...depth.keys()].filter((id) => store.blocks.get(id)?.trashedAt !== undefined).sort((a, b) => depth.get(a)! - depth.get(b)!);
   if (roots.length === 0) return;
   store.transact(roots.length === 1 ? "Restore" : `Restore ${roots.length} pages`, (tx) => {
     const views = viewsByBlock(store);
