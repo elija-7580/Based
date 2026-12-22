@@ -258,11 +258,69 @@ export function addMeetingTrack(store: WorkspaceStore, id: string, track: Meetin
   }, { name: "Add recording", undoable: false });
 }
 
+/** Die Seite heißt mit, solange sie nur diese Aufnahme trägt und noch so heißt wie sie (Gegenstück: `renameOnlyMeeting`). */
 export function setMeetingTitle(store: WorkspaceStore, id: string, title: string) {
-  store.transact("Rename meeting", (tx) => tx.update(id, (b) => {
+  const b = store.blocks.get(id);
+  if (b?.type !== "meeting") return;
+  const page = store.containingPage(id);
+  const both = page !== undefined && plainText(store.blocks.get(page)?.text) === plainText(b.text) && pageHoldsOnly(store, page, id);
+  store.transact("Rename meeting", (tx) => {
+    retitle(tx, id, title);
+    if (both) tx.update(page, (x) => { if (title === "") delete x.text; else x.text = title; });
+  }, { coalesce: "meeting-title-" + id });
+}
+
+/** Titel, den Based einem Meeting beim Anlegen gibt (`meetingTitleFor`), oder keiner. */
+const isGeneratedMeetingTitle = (title: string) => /^(?:meeting notes(?: — .*)?)?$/i.test(title.trim());
+
+/**
+ * Dateiname einer importierten Aufnahme als Titel: ohne Pfad und Endung, Unterstriche (und ohne Leerzeichen auch
+ * Bindestriche zwischen Wörtern) werden Leerzeichen; Datumsangaben bleiben. Sagt der Name nichts („audio.m4a“, eine
+ * Kennung), gibt es keinen Titel.
+ */
+export function titleFromFileName(name: string): string | undefined {
+  let t = (name.split(/[\\/]/).pop() ?? "").replace(/\.[a-z0-9]{1,5}$/i, "").trim();
+  if (/^[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}$/i.test(t)) return undefined;
+  t = t.replace(/_+/g, " ");
+  if (!/\s/.test(t.trim()) || name.includes("_")) t = t.replace(/(?<=\p{L})-+(?=[\p{L}\d])|(?<=\d)-+(?=\p{L})/gu, " ");
+  t = t.replace(/\s+/g, " ").trim();
+  if (!/[\p{L}\d]/u.test(t) || /^(?:audio|recording|new recording|untitled|unknown|file|sound|track)$/i.test(t)) return undefined;
+  // „client call“ → „Client call“; Eigennamen wie „iPhone“ bleiben.
+  return /^\p{Ll}+(?:\s|$)/u.test(t) ? t[0]!.toUpperCase() + t.slice(1) : t;
+}
+
+/** Eine importierte Aufnahme heißt nach ihrer Datei, solange sie noch den Titel vom Anlegen trägt. Eigene Titel bleiben. */
+export function nameImportedMeeting(store: WorkspaceStore, id: string, file: string) {
+  const b = store.blocks.get(id);
+  const title = titleFromFileName(file);
+  if (b?.type !== "meeting" || !title || !isGeneratedMeetingTitle(plainText(b.text))) return;
+  setMeetingTitle(store, id, title);
+}
+
+/** Ältere Sprachnotizen sind nur am Titel „Voice note …“ zu erkennen: vor dem neuen Namen als solche merken. */
+function retitle(tx: Tx, id: string, title: string) {
+  tx.update(id, (b) => {
+    if (!b.props?.meeting?.voiceNote && /^voice note\b/i.test(plainText(b.text))) b.props = { ...(b.props ?? {}), meeting: { ...(b.props?.meeting ?? { status: "ready" as const }), voiceNote: true } };
     if (title === "") delete b.text;
     else b.text = title;
-  }), { coalesce: "meeting-title-" + id });
+  });
+}
+
+/** Steht auf der Seite nichts außer dieser Aufnahme (leere Absätze zählen nicht)? */
+export function pageHoldsOnly(store: WorkspaceStore, pageID: string, meetingID: string): boolean {
+  return store.children("b:" + pageID).every((id) => {
+    if (id === meetingID) return true;
+    const b = store.blocks.get(id);
+    return !b || (b.type === "text" && plainText(b.text).trim() === "" && store.children("b:" + id).length === 0);
+  });
+}
+
+/** Eine Seite, die nur ihre Aufnahme trägt und so heißt wie sie, wird mit ihr zusammen umbenannt (in `renamePage`). */
+export function renameOnlyMeeting(store: WorkspaceStore, tx: Tx, pageID: string, title: string) {
+  const id = store.children("b:" + pageID).find((x) => store.blocks.get(x)?.type === "meeting");
+  const meeting = id === undefined ? undefined : store.blocks.get(id);
+  if (!meeting || plainText(meeting.text) !== plainText(store.blocks.get(pageID)?.text) || !pageHoldsOnly(store, pageID, meeting.id)) return;
+  retitle(tx, meeting.id, title);
 }
 
 // MARK: Transkript
@@ -436,9 +494,19 @@ export function applySpeakerTurns(store: WorkspaceStore, meeting: string, turns:
   });
 }
 
-export function renameSpeaker(store: WorkspaceStore, meeting: string, speaker: string, name: string) {
+/** `speaker` undefined: alles, was noch niemandem zugeordnet ist („Unknown“), bekommt einen neuen Sprecher mit diesem Namen. */
+export function renameSpeaker(store: WorkspaceStore, meeting: string, speaker: string | undefined, name: string) {
   const clean = name.trim();
   if (clean === "") return;
+  if (speaker === undefined) {
+    if (!meetingTranscript(store, meeting).some((s) => s.sp === undefined)) return;
+    const known = meetingInfo(store, meeting)?.speakers ?? [];
+    const same = known.find((s) => s.name.toLowerCase() === clean.toLowerCase());
+    const id = same?.id ?? "sp-" + newID();
+    const made = mergedSpeakers(known, [id]).map((s) => (s.id === id && !same ? { ...s, name: clean } : s));
+    moveSpeaker(store, meeting, undefined, id, "Rename speaker", (m) => { m.speakers = made; });
+    return;
+  }
   updateMeeting(store, meeting, (m) => {
     const list = [...(m.speakers ?? [])];
     const i = list.findIndex((s) => s.id === speaker);
@@ -448,10 +516,14 @@ export function renameSpeaker(store: WorkspaceStore, meeting: string, speaker: s
   }, { name: "Rename speaker" });
 }
 
-/** Zwei Bezeichnungen sind dieselbe Person: `from` wird überall zu `into`. */
-export function mergeSpeakers(store: WorkspaceStore, meeting: string, from: string, into: string) {
+/** Zwei Bezeichnungen sind dieselbe Person: `from` (undefined: „Unknown“) wird überall zu `into`. */
+export function mergeSpeakers(store: WorkspaceStore, meeting: string, from: string | undefined, into: string) {
   if (from === into) return;
-  store.transact("Merge speakers", (tx) => {
+  moveSpeaker(store, meeting, from, into, "Merge speakers", (m) => { if (m.speakers) m.speakers = m.speakers.filter((s) => s.id !== from); });
+}
+
+function moveSpeaker(store: WorkspaceStore, meeting: string, from: string | undefined, into: string, name: string, edit: (m: MeetingInfo) => void) {
+  store.transact(name, (tx) => {
     for (const c of transcriptChunks(store, meeting)) {
       const old = c.props?.segments ?? [];
       if (!old.some((s) => s.sp === from)) continue;
@@ -459,7 +531,7 @@ export function mergeSpeakers(store: WorkspaceStore, meeting: string, from: stri
     }
     tx.update(meeting, (b) => {
       const m = structuredClone(b.props?.meeting ?? { status: "ready" as const });
-      if (m.speakers) m.speakers = m.speakers.filter((s) => s.id !== from);
+      edit(m);
       b.props = { ...(b.props ?? {}), meeting: m };
     });
   });

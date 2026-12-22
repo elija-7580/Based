@@ -32,7 +32,7 @@ export function portableServer(dist, control) {
     }
   }
   index(dist, "/");
-  if (!files.has("/index.html")) throw new Error("Based ist unvollständig. Bitte das gesamte ZIP entpacken.");
+  if (!files.has("/index.html")) throw new Error("Based is incomplete. Unpack the entire ZIP file.");
   files.set("/", files.get("/index.html"));
   return createServer((request, response) => {
     const stop = (code) => response.writeHead(code).end();

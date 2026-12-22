@@ -19,6 +19,8 @@ import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { idleFocus } from "../shell/idleFocus.js";
+import { changeEventUndoable } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
@@ -76,7 +78,8 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete};
 }
 
-export function CalendarScreen({ client, onNavigate }: { client: StoreClient; onNavigate: (r: Route) => void }) {
+export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
+  /** Termin aus der Adresse (Meldung, ⌘K, Link): wird gezeigt und geöffnet, danach steht wieder #calendar da. */ eventID?: string | undefined; onSettle?: (r: Route) => void }) {
   const now=useNow(60_000);
   const today=startOfDay(now);
   const [day,setDay]=useState(today);
@@ -164,15 +167,33 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     setSel(eventKey(event));
     setDialog({event,readOnly:!event.ref || !!event.locked || !s.writable.some(c=>c.id===event.calendarID&&!c.readOnly)});
   };
+  const [wanted,setWanted]=useState(eventID);
+  useEffect(()=>{if(eventID) setWanted(eventID);},[eventID]);
+  const own=!!wanted?.startsWith("workspace:");
+  // Based-Termine kennt der Workspace zu jedem Datum; verbundene Kalender nur im geladenen Zeitraum.
+  const remoteLoaded=useSyncExternalStore(caldavStore().subscribe,()=>caldavStore().getState().loaded);
+  const settled=own?hasLocal||readOnly:s.loaded&&!s.loading&&remoteLoaded;
+  useEffect(()=>{
+    if(!wanted || !settled) return;
+    let active=true;
+    void (own?client.agents<CalendarEvent|null>({op:"calendarEvent",id:wanted}):Promise.resolve(s.events.find(e=>e.id===wanted))).catch(()=>undefined).then(event=>{
+      if(!active) return;
+      setWanted(undefined);
+      onSettle?.({name:"calendar"});
+      if(!event) {showToast("This event is no longer on your calendar.");return;}
+      go(startOfDay(event.startMs),view==="year"?"day":view);
+      pick(event);
+    });
+    return ()=>{active=false;};
+  },[wanted,settled]);
   const move=async(item:CalendarEvent,a:number,b:number)=>{
     if(moving || !hasLocal) return;
     setMoving(true);
     setDraft(undefined);
     try {
-      await client.agents({op:"calendarChange",change:changeTime(item,a,b)});
+      await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
       if (a < from || a >= to) go(startOfDay(a), view);
       refresh(n=>n+1);
-      showToast(item.seriesID?"Occurrence moved":"Event updated");
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
     finally {setMoving(false);}
   };
@@ -226,7 +247,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       const k=e.key.toLowerCase();
       const target = e.target as HTMLElement;
       // Keep arrow navigation in the sidebar, view selector and form controls native.
-      const onGrid = target === document.body || target === body.current ||
+      // Nach dem Öffnen steht der Fokus auf der Hälfte selbst, nicht auf body: auch dort blättern die Pfeile.
+      const onGrid = idleFocus(target) || target === body.current ||
         (!!body.current?.contains(target) && !!target.closest(".cal-scroll,.cal-month,.cal-list,.cal-year") &&
           !target.closest("button,input,select,a,[role=button]"));
       if (onGrid && e.shiftKey && k.startsWith("arrow") && current && canNudge && !moving) {
@@ -248,6 +270,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         return;
       }
       if (onGrid && k.startsWith("arrow")) { arrow(e); return; }
+      // Shift+Buchstabe steht nirgends und schaltet nichts um; mit Feststelltaste ist shiftKey aus.
+      if (e.shiftKey && /^[a-z]$/.test(k)) return;
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);

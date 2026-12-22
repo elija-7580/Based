@@ -13,6 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   filterGraph,
+  fold,
   libraryItems, libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch, previewRowMatch,
   renameTeamspace,
@@ -68,6 +69,7 @@ import {
   type RecordKeyString,
   type StoreChange,
   type WireRecord,
+  mergeBlockEdit,
   WorkspaceStore,
   assetIDsInStore,
   commitHybridContent,
@@ -96,15 +98,17 @@ import { commitImportPayload, exportPage, exportWorkspace, printPage, type Impor
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
 import { addWelcomeGuides } from "./welcomeGuides.js";
+import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems, openTasks, openTodos } from "@based/brain/home";
+import { doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
 import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
+import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
-import { customersRequest } from "./customers.js";
+import { LINKS_DB_ID, customersRequest } from "./customers.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -150,7 +154,20 @@ export interface HostOptions {
   modelCatalog?: readonly localModels.LocalModelSpec[];
 }
 
-const WELCOME = "Welcome to Based";
+/** Beziehungen zwischen Personen sind Zeilen ohne Titel; in Suche und @-Menü stünden sie als „Untitled“. */
+const isRelationRow = (store: WorkspaceStore, id: string) => store.blocks.get(id)?.parent === "d:" + LINKS_DB_ID;
+
+/**
+ * Wo eine Seite liegt (Titel der Seiten über ihr). Zeilen einer Pipeline haben keine Seite über sich: Dort steht der
+ * Name der Pipeline, sonst sieht der Deal „Berger“ in Suche und @-Menü aus wie eine lose Seite neben der Firma „Berger“.
+ */
+function placeOf(store: WorkspaceStore, id: string): string[] {
+  const above = pageAncestors(store, id).map((x) => titleOf(store, x));
+  if (above.length) return above;
+  const parent = store.blocks.get(id)?.parent;
+  const db = parent?.startsWith("d:") ? store.databases.get(parent.slice(2)) : undefined;
+  return db ? [titleOf(store, db.blockID)] : above;
+}
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
@@ -189,6 +206,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Zeile, Aufnahme, Verbindung von Hand oder private Notiz geändert, ohne dass sich Titel oder Baum ändern müssen (`objects`-Ereignis). */
+  private objectsDirty = false;
   private titleDelta = new Map<string, string>();
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
@@ -202,6 +221,9 @@ export class StoreHost {
   private links: LinkIndex | undefined;
   private relations: domain.RelationIndex | undefined;
   private linksDirty = new Set<RecordKeyString>();
+  /** Offene Kästchen für Home (BSD-686): beim ersten Gebrauch gesucht, danach inkrementell (wie der Backlink-Index). */
+  private todos: OpenTodoIndex | undefined;
+  private todosDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
    * Je offener Seite, was ihre Replik außer dem eigenen Teilbaum führt. `related`: Ziel-Datenbanken von Relationen
@@ -232,7 +254,7 @@ export class StoreHost {
   }
 
   private get chat(): ChatHost {
-    return (this.chatHost ??= new ChatHost(this.store, () => this.searchIndex(), () => this.history));
+    return (this.chatHost ??= new ChatHost(this.store, () => this.searchIndex(), () => this.history, this.stepScope));
   }
 
   private get agents(): AgentHost {
@@ -289,7 +311,7 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(openTodos(this.store)); break;
+        case "openTodos": reply(this.todoIndex().list(this.store)); break;
         case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           const made = todoToTask(this.store, msg.blockID);
@@ -450,7 +472,7 @@ export class StoreHost {
     let homePageID: string | undefined;
     // Erststart ohne Daten und ohne Server: leerer Workspace mit einer Willkommensseite.
     const created = store.blocks.size === 0 && !sync?.url && !store.isReadOnly;
-    if (created) homePageID = this.createWelcome();
+    if (created) homePageID = createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
     // Einmal je Datei (ADR 0017 Stufe B: der Durchlauf über alle Blöcke lüde sonst bei jedem Start den ganzen Workspace).
@@ -492,28 +514,6 @@ export class StoreHost {
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
     if (homePageID) out.homePageID = homePageID;
     return out;
-  }
-
-  private createWelcome(): string {
-    const store = this.store;
-    return store.transact("Welcome", (tx) => {
-      const id = insertPage(store, tx, { title: WELCOME });
-      const lines: [string, string, boolean?][] = [
-        ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
-        ["heading2", "Start here"],
-        ["todo", "Create a page with + next to Private in the sidebar"],
-        ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-        ["todo", "Drag pages in the sidebar to reorder or nest them"],
-        ["todo", "Pages you delete wait in the Trash"],
-      ];
-      const keys = keysBetween(lines.length, undefined, undefined);
-      const now = store.now();
-      lines.forEach(([type, text], i) => {
-        const b: Block = { id: crypto.randomUUID().toUpperCase(), type, parent: "b:" + id, sk: keys[i]!, text, createdAt: now, updatedAt: now };
-        tx.put({ kind: "block", data: b });
-      });
-      return id;
-    }, { undoable: false });
   }
 
   // MARK: Befehle
@@ -635,11 +635,14 @@ export class StoreHost {
       case "linkMention": return linkUnlinkedMention(store, c.blockID, c.start, c.length, c.pageID);
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
+      case "crm": return customersRequest(store, c.q);
+      case "call": return callsRequest(store, c.q) !== undefined;
+      case "calendar": return changeWorkspaceEvent(store, c.change);
       case "undoable": {
         const before = store.lastUndoStep;
-        const ok = this.command(c.command) !== false;
+        const value = this.command(c.command);
         const step = store.lastUndoStep;
-        return { ok, ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
+        return { ok: value !== false, ...(typeof value === "object" ? { value } : {}), ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
       }
       case "undoStep": {
         // Schrittnummern zählen je Worker: übernimmt ein anderer Tab, darf dieselbe Nummer dort nichts Fremdes treffen.
@@ -839,6 +842,11 @@ export class StoreHost {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (this.links && kind === "block") this.linksDirty.add(key);
+      if (this.todos && kind === "block") this.todosDirty.add(key);
+      if (kind === "block" && !this.objectsDirty) {
+        const b = store.blocks.get(id);
+        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
+      }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
       else if (kind === "database") {
@@ -919,6 +927,10 @@ export class StoreHost {
     if (this.titleDelta.size) {
       this.opts.post({ type: "titles", titles: Object.fromEntries(this.titleDelta), full: false });
       this.titleDelta.clear();
+    }
+    if (this.objectsDirty) {
+      this.objectsDirty = false;
+      this.opts.post({ type: "objects" });
     }
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
@@ -1385,12 +1397,28 @@ export class StoreHost {
     const out: PageInfo[] = [];
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
-      if (!info || info.trashed) continue;
-      const path = pageAncestors(store, h.pageID).map((id) => titleOf(store, id)).join(" / ");
+      if (!info || info.trashed || isRelationRow(store, h.pageID)) continue;
+      const path = placeOf(store, h.pageID).join(" / ");
       if (path) info.path = path;
       out.push(info);
     }
     return out;
+  }
+
+  /**
+   * BSD-686: offene Kästchen für Home – einmal gesucht (mit Fast start aus der Datei, ohne den Workspace zu laden,
+   * ADR 0017 Stufe B), danach wie der Link-Index mit den Änderungen nachgeführt.
+   */
+  private todoIndex(): OpenTodoIndex {
+    const store = this.store;
+    if (!this.todos) {
+      this.todos = OpenTodoIndex.fromStore(store);
+      this.todosDirty.clear();
+    } else if (this.todosDirty.size) {
+      this.todos.apply(store, this.todosDirty);
+      this.todosDirty.clear();
+    }
+    return this.todos;
   }
 
   private linkIndex(): LinkIndex {
@@ -1459,10 +1487,30 @@ export class StoreHost {
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
     // Validate the entire edit before committing any of its records.
-    if (msg.expected?.some(before => !WorkspaceStore.sameContent(this.store.record(recordKey(before)), before))) {
+    const merged = new Map<RecordKeyString, WireRecord>();
+    const conflict = msg.expected?.some(before => {
+      const key = recordKey(before), now = this.store.record(key);
+      if (WorkspaceStore.sameContent(now, before)) return false;
+      // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
+      const ours = msg.upserts.find(r => recordKey(r) === key);
+      const both = now && ours ? mergeBlockEdit(before, ours, now) : undefined;
+      if (both) merged.set(key, both);
+      return !both;
+    });
+    if (conflict) {
       const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
       this.opts.post({ type: "notice", message });
       throw new Error(message);
+    }
+    if (merged.size) {
+      // Neuer als beide Stände, damit das Zusammengeführte in jedem Fenster gewinnt
+      for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
+      const upserts = msg.upserts.map(r => {
+        const both = merged.get(recordKey(r));
+        return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
+      });
+      this.applyLocal(upserts, msg.deletions, msg.derived === true);
+      return !this.store.isReadOnly;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true);
     return !this.store.isReadOnly;
@@ -1697,9 +1745,10 @@ export class StoreHost {
       found = this.searchIndex().run(query, opts);
       if (!found) return undefined;
     }
-    const hits = found.map((h) => {
+    const terms = fold(query.trim()).split(" ").filter(Boolean);
+    const hits = found.filter((h) => !isRelationRow(store, h.pageID)).map((h) => {
       const b = store.blocks.get(h.pageID);
-      const path = pageAncestors(store, h.pageID).map((id) => titleOf(store, id));
+      const path = placeOf(store, h.pageID);
       if (b?.parent === "w" && b.props?.teamspace) {
         const t = store.workspace.teamspaces?.find((x) => x.id === b.props?.teamspace);
         if (t) path.unshift(t.name);
@@ -1715,6 +1764,10 @@ export class StoreHost {
       if (hit.kind === "row" && isTaskTracker(store.blocks.get(store.databases.get(b?.parent.slice(2) ?? "")?.blockID ?? ""))) hit.task = true;
       if (h.snippet) hit.snippet = h.snippet;
       if (h.approx) hit.approx = true;
+      if (h.blockID && h.blockID !== h.pageID && store.blocks.has(h.blockID)) {
+        const title = fold(hit.title);
+        if (!terms.every((t) => title.includes(t))) hit.blockID = h.blockID;
+      }
       return hit;
     });
     return { query, hits, took: performance.now() - t0 };
@@ -1770,6 +1823,10 @@ export class StoreHost {
         if (this.assetsOnHold) {
           this.assets?.configure(this.assetsOnHold);
           this.assetsOnHold = undefined;
+        }
+        if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
+          await dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch).catch(() => undefined);
+          if (this.sync !== sync) return;
         }
         if (everything) await this.assets?.enqueueAll();
         await this.assets?.flush();

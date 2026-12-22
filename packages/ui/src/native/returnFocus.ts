@@ -8,6 +8,10 @@ import { useEffect } from "react";
 /** Menüs, Listen und Dialoge sind „Überlagerungen“: dorthin wird nie zurückgegeben (sie sind beim Schließen weg). */
 const inMenu = (el: Element) => !!el.closest("[role=menu], [role=listbox], [role=menuitem], .nf-layer, .menu, .menu-item, [role=dialog], [role=alertdialog], dialog");
 let lastOutsideMenu: HTMLElement | null = null;
+/** Schreibmarke des zuletzt benutzten Textfelds: ein bloßes focus() setzte sie an den Anfang, und das nächste
+ *  getippte Wort landete dort. */
+interface Caret { el: HTMLElement; anchor: Node; anchorOffset: number; focus: Node; focusOffset: number }
+let lastCaret: Caret | undefined;
 let tracking = false;
 function track(doc: Document) {
   if (tracking) return;
@@ -16,9 +20,71 @@ function track(doc: Document) {
     const t = e.target;
     if (t instanceof HTMLElement && t !== doc.body && !inMenu(t)) lastOutsideMenu = t;
   }, true);
+  doc.addEventListener("selectionchange", () => { lastCaret = caretIn(doc) ?? lastCaret; });
+  // `selectionchange` kommt erst nach schnellem Tippen: beim Verlassen des Felds gilt, was dann wirklich dasteht.
+  doc.addEventListener("focusout", (e) => { lastCaret = caretIn(doc, e.target) ?? lastCaret; }, true);
+}
+
+function caretIn(doc: Document, el: EventTarget | null = doc.activeElement): Caret | undefined {
+  const sel = doc.getSelection();
+  if (!(el instanceof HTMLElement) || !el.isContentEditable || inMenu(el) || !sel?.anchorNode || !sel.focusNode || !el.contains(sel.anchorNode)) return undefined;
+  return { el, anchor: sel.anchorNode, anchorOffset: sel.anchorOffset, focus: sel.focusNode, focusOffset: sel.focusOffset };
+}
+
+/** Steht die Marke dort, wo der Browser sie nach focus() hinsetzt (ganz am Anfang)? */
+function atStart(el: HTMLElement): boolean {
+  const sel = el.ownerDocument.getSelection();
+  if (!sel?.rangeCount) return true;
+  if (!sel.isCollapsed || !el.contains(sel.anchorNode)) return !el.contains(sel.anchorNode);
+  const r = el.ownerDocument.createRange();
+  r.selectNodeContents(el);
+  r.setEnd(sel.anchorNode!, sel.anchorOffset);
+  return r.toString() === "";
+}
+
+function putCaret(c: Caret) {
+  if (!c.anchor.isConnected || !c.focus.isConnected || !atStart(c.el)) return;
+  const len = (n: Node) => (n.nodeType === Node.TEXT_NODE ? (n as Text).data.length : n.childNodes.length);
+  c.el.ownerDocument.getSelection()?.setBaseAndExtent(c.anchor, Math.min(c.anchorOffset, len(c.anchor)), c.focus, Math.min(c.focusOffset, len(c.focus)));
 }
 // Schon beim Laden mitlesen: sonst kennt der erste Dialog, der aus einem Menü kommt, den Menüknopf noch nicht.
 if (globalThis.document) track(globalThis.document);
+
+/**
+ * Nach dem Schließen: sofort und nach dem Ausblenden (Astryx-Dialog setzt den Fokus erst dann zurück) `restore`, danach
+ * die Schreibmarke. Wer inzwischen tippt oder klickt, hat seine Stelle schon.
+ */
+function afterClose(doc: Document, caret: Caret | undefined, restore: () => void) {
+  let busy = false;
+  const used = () => { busy = true; };
+  doc.addEventListener("keydown", used, true);
+  doc.addEventListener("pointerdown", used, true);
+  const run = () => {
+    restore();
+    if (caret && !busy && doc.activeElement === caret.el) putCaret(caret);
+  };
+  // `<dialog>` gibt den Fokus irgendwann beim Ausblenden zurück: genau dann nachsetzen, nicht erst am Ende
+  const back = (e: Event) => { if (e.target === caret?.el) queueMicrotask(run); };
+  doc.addEventListener("focusin", back, true);
+  queueMicrotask(run);
+  setTimeout(() => {
+    run();
+    doc.removeEventListener("focusin", back, true);
+    doc.removeEventListener("keydown", used, true);
+    doc.removeEventListener("pointerdown", used, true);
+  }, 250);
+}
+
+/** Für Dialoge, die den Fokus selbst zurückgeben (`<dialog>`): nur die Schreibmarke wieder an ihre Stelle setzen. */
+export function useReturnCaret(open: boolean): void {
+  useEffect(() => {
+    const doc = globalThis.document;
+    if (!open || !doc) return;
+    track(doc);
+    const caret = caretIn(doc) ?? (lastCaret && lastCaret.el === lastOutsideMenu ? lastCaret : undefined);
+    return () => { if (caret) afterClose(doc, caret, () => undefined); };
+  }, [open]);
+}
 
 /** Merkt sich den Fokus beim Einhängen und gibt ihn beim Aushängen zurück. */
 export function useReturnFocus(): void {
@@ -28,17 +94,13 @@ export function useReturnFocus(): void {
     track(doc);
     const active = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
     const before = active && !inMenu(active) ? active : lastOutsideMenu;
-    return () => {
+    const caret = caretIn(doc) ?? (lastCaret?.el === before ? lastCaret : undefined);
+    return () => afterClose(doc, caret, () => {
       // erst nach dem Aushängen prüfen (der Dialog ist dann aus dem DOM)
-      const restore = () => {
-        const target = before?.isConnected ? before : null;
-        if (!target) return;
-        const now = doc.activeElement;
-        if (now === null || now === doc.body || !now.isConnected) target.focus({ preventScroll: true });
-      };
-      queueMicrotask(restore);
-      // Hüllen mit Ausblend-Animation (Astryx-Dialog) setzen den Fokus erst danach auf <body> – dann noch einmal.
-      setTimeout(restore, 250);
-    };
+      const target = before?.isConnected ? before : null;
+      if (!target) return;
+      const now = doc.activeElement;
+      if (now === null || now === doc.body || !now.isConnected) target.focus({ preventScroll: true });
+    });
   }, []);
 }

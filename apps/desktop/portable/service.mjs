@@ -12,7 +12,7 @@ const xml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 const quote = (value) => '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%").replaceAll("$", "$$") + '"';
 
 export function serviceConfig(platform, home, executable, script, uid) {
-  if ([home, executable, script].some((value) => /[\r\n\0]/.test(value))) throw new Error("Ungültiger Installationspfad.");
+  if ([home, executable, script].some((value) => /[\r\n\0]/.test(value))) throw new Error("Invalid installation path.");
   const args = [executable, script, "serve", "--no-open"];
   if (platform === "darwin") {
     const path = join(home, "Library/LaunchAgents", label + ".plist");
@@ -27,7 +27,7 @@ export function serviceConfig(platform, home, executable, script, uid) {
       disable: [["/bin/launchctl", "bootout", "gui/" + uid, path]],
     };
   }
-  if (platform !== "linux") throw new Error("Autostart unterstützt macOS und Linux mit systemd.");
+  if (platform !== "linux") throw new Error("Autostart needs macOS or Linux with systemd.");
   return {
     path: join(home, ".config/systemd/user", unit),
     text: ["[Unit]", "Description=Based Portable (local only)", "", "[Service]", "Type=simple",
@@ -45,7 +45,7 @@ export function configureService(install, run = (file, args) => execFileSync(fil
   const saved = exists ? readFileSync(path, "utf8") : "";
   const version = saved.match(/runtime-[a-zA-Z0-9]{6}\/based-local\.mjs/)?.[0].split("/")[0];
   if (exists && (!version || saved !== describe(join(data, version)).text)) {
-    throw new Error("Andere Dienstkonfiguration gefunden. Sie bleibt unverändert: " + path);
+    throw new Error("Found a different service configuration. It stays unchanged: " + path);
   }
   if (!install) {
     if (!exists) return;

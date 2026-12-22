@@ -143,7 +143,7 @@ test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ pag
   await dialog.getByRole("button", { name: "Prepare mail triage" }).click();
   await expect(dialog.getByLabel("From contains")).toBeVisible();
   await expect(dialog.getByLabel("Subject contains")).toBeVisible();
-  await expect(dialog.getByLabel("What to do")).toHaveValue(/^Fasse die Mail/);
+  await expect(dialog.getByLabel("What to do")).toHaveValue(/^Summarize the email/);
   await expect(dialog).toContainText("read mail, draft replies and add task rows");
   await expect(dialog.getByRole("button", { name: "Prepare mail triage" })).toHaveCount(0);
   const events = dialog.getByRole("checkbox", { name: /Suggest calendar events/ });

@@ -447,8 +447,8 @@ export function BlockEditor(props: PageEditorProps) {
       // BSD-407: „based-sync:<id>“ (Copy and sync) → synchronisierte Kopie hinter dem Block (leere Zeile: an ihrer Stelle)
       const syncSrc = !based ? syncSourceFromClipboard(text) : undefined;
       if (syncSrc) { void pasteSynced(anchor, syncSrc); return; }
-      const image = !html && !based ? Array.from(data.files ?? []).find((f) => f.type.startsWith("image/")) : undefined;
-      if (image && props.uploadFile) { insertImage(anchor, image); return; }
+      const files = !html && !based ? Array.from(data.files ?? []) : [];
+      if (files.length && props.uploadFile) { insertFiles(anchor, files); return; }
       const content: cmd.PasteContent = plainOnly ? { text: text || undefined, plainOnly: true } : { based, text: text || undefined, html: html || undefined };
       const opts = { pageExists: (x: string) => store.blocks.has(x) || props.pages?.get(x) !== undefined };
       const c = id ? ctrl.readCaret(id) : undefined;
@@ -469,6 +469,11 @@ export function BlockEditor(props: PageEditorProps) {
         const f = cmd.convertEmptyBlock(store, c.id, "bookmark", { url: text.trim() });
         if (f) { run(f); return; }
       }
+      // Nackte URL mitten im Text: ein Link, kein toter Text (außer in Code und bei „Paste as plain text“)
+      if (!based && !plainOnly && blk && blk.type !== "code" && /^https?:\/\/\S+$/.test(text.trim())) {
+        run(cmd.replaceText(store, R(c), [{ t: text.trim(), m: { link: text.trim() } }], { coalesce: null }));
+        return;
+      }
       run(cmd.insertContent(store, R(c), content, opts));
     };
 
@@ -483,14 +488,21 @@ export function BlockEditor(props: PageEditorProps) {
       if (f) run(f);
     };
 
-    // Bild einfügen (Zwischenablage, Ablegen): Bildblock sofort, Hochladen danach
-    const insertImage = (anchor: string, file: File) => {
-      const a = store.blocks.get(anchor);
-      const empty = a?.type === "text" && plainText(a.text).length === 0;
-      const f = empty ? cmd.convertEmptyBlock(store, anchor, "image") : cmd.insertBlock(store, { after: anchor }, "image");
-      if (!f) return;
-      run(f);
-      void props.uploadFile?.(file, f.blockId).then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), "Add image")).catch(() => undefined);
+    // Dateien einfügen (Zwischenablage, Ablegen): je Datei ein Block ihrer Art sofort, Hochladen danach
+    const insertFiles = (anchor: string, files: readonly File[]) => {
+      let after = anchor;
+      for (const file of files) {
+        const type = fileBlockType(file);
+        const a = store.blocks.get(after);
+        const empty = after === anchor && a?.type === "text" && plainText(a.text).length === 0;
+        const f = empty ? cmd.convertEmptyBlock(store, after, type) : cmd.insertBlock(store, { after }, type);
+        if (!f) return;
+        run(f);
+        after = f.blockId;
+        void props.uploadFile?.(file, f.blockId)
+          .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
+          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`));
+      }
     };
     const onDrop = (e: DragEvent) => {
       // BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein HTML-Block mit dem Ergebnis
@@ -509,13 +521,14 @@ export function BlockEditor(props: PageEditorProps) {
           return;
         }
       }
-      const file = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type.startsWith("image/"));
-      if (!file || !editable || !props.uploadFile || (e.target instanceof Element && e.target.closest(".bx2-image"))) return;
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      // Ein Bild auf einem Bildblock ersetzt oder füllt ihn (ImageBlock)
+      if (!files.length || !editable || !props.uploadFile || (files[0]!.type.startsWith("image/") && e.target instanceof Element && e.target.closest("figure.bx2-image"))) return;
       const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId : undefined;
       const anchor = at ?? ctrl.order()[ctrl.order().length - 1];
       if (!anchor) return;
       e.preventDefault();
-      insertImage(anchor, file);
+      insertFiles(anchor, files);
     };
     const onDragOver = (e: DragEvent) => {
       if (!editable || !e.dataTransfer?.types.includes("Files")) return;
@@ -564,6 +577,13 @@ export function BlockEditor(props: PageEditorProps) {
       root.removeEventListener("dragover", onDragOver);
     };
   }, [ctrl, store, pageID, editable]);
+
+  // Schreibt ein anderes Fenster im selben Block, wandert die eigene Schreibmarke mit ihrem Wort mit
+  useEffect(() => store.observe((c) => {
+    const id = ctrl.caret?.id;
+    if (c.origin !== "remote" || !id || !c.keys.includes(`block:${id}` as (typeof c.keys)[number])) return;
+    ctrl.textArrived(id, plainText(store.blocks.get(id)?.text));
+  }), [store, ctrl]);
 
   // Nach Undo/Redo bleibt die Schreibmarke, wo sie war; ist ihr Block weg (z. B. Einfügen zurückgenommen), kommt sie
   // ans Ende des letzten Textblocks – der Fokus bleibt im Editor, das nächste ⌘⇧Z/⌘Z kommt an (BSD-407 Teil 3)
@@ -646,6 +666,8 @@ export function BlockEditor(props: PageEditorProps) {
     if (item.create) {
       const created = item.create(store, s.id, empty);
       if (created && item.caret) ctrl.setCaret({ id: created, from: 0, to: 0 });
+      // Tabelle: gleich in die erste Zelle, sonst ginge das Getippte an ihr vorbei
+      else if (created && item.type === "table") requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${created}"] [data-cell="0:0"]`)?.focus());
       else if (created) ctrl.select([created]);
       // Neue Datenbank: gleich benennen. Ohne das gingen die nächsten Tasten ins Leere (der Block war nur markiert).
       if (created && item.type === "databaseInline") focusEmbedField(created);
@@ -693,9 +715,10 @@ export function BlockEditor(props: PageEditorProps) {
       st.trigger === "@" && props.objects ? props.objects.search(st.query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
     ]);
     // wie im alten Editor: die eigene Seite, Papierkorb und gelöschte Seiten werden nicht vorgeschlagen
-    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet
+    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet.
+    // Eine archivierte ist kein Vorschlag, auch nicht als ihre Datenbankzeile
     const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
-    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id)).slice(0, 8);
+    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id) && !props.objects?.hidden?.(p.id)).slice(0, 8);
     const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
     // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
     const title = st.query.trim();
@@ -831,6 +854,15 @@ export function BlockEditor(props: PageEditorProps) {
     const id = target.dataset.editableId;
     if (id) return onFieldKey(e, id, mod);
     if (ctrl.selected.length) return onSelectionKey(e, mod);
+    // Weder Schreibmarke noch Auswahl, der Fokus aber im Editor (alles rückgängig gemacht, die Seite ist leer):
+    // ohne das nähme niemand ⌘⇧Z an, und der gelöschte Text käme nicht zurück.
+    const key = e.key.toLowerCase();
+    if (mod && !e.altKey && editable && target === rootRef.current && (key === "z" || (key === "y" && !e.metaKey))) {
+      e.preventDefault();
+      if (e.shiftKey || key === "y") redo(); else undo();
+      const last = ctrl.order().filter((x) => cmd.isTextBlock(store.blocks.get(x))).at(-1);
+      if (last) ctrl.setCaret(endCaret(store, last));
+    }
   };
 
   /** ⌘/ (wie Notion): Blockmenü per Tastatur – am Block, an dem man steht bzw. an den ausgewählten Blöcken. */
@@ -1011,6 +1043,8 @@ export function BlockEditor(props: PageEditorProps) {
       e.preventDefault();
       const first = sel.find((x) => cmd.isTextBlock(store.blocks.get(x)));
       if (first) ctrl.setCaret(endCaret(store, first));
+      // Bild, Trennlinie, Inhaltsverzeichnis … haben keinen Text: Enter schreibt darunter weiter
+      else if (editable && sel.length) run(cmd.insertBlock(store, { after: sel[sel.length - 1]! }, "text"));
       return;
     }
     if (key === "Tab" && editable) {
@@ -1029,7 +1063,19 @@ export function BlockEditor(props: PageEditorProps) {
       ctrl.select(sel);
       return;
     }
-    if (mod && key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
+    if (mod && key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) store.redo(); else store.undo();
+      // Verschwinden dabei die ausgewählten Blöcke (Duplizieren zurückgenommen), geht die Auswahl zum Block davor:
+      // sonst wäre nichts mehr ausgewählt, und die nächste Taste ginge ins Leere.
+      const now = ctrl.order(), left = sel.filter((x) => now.includes(x));
+      if (left.length === sel.length) return;
+      const before = order.slice(0, order.indexOf(sel[0]!)).reverse().find((x) => now.includes(x)) ?? now[0];
+      if (left.length) ctrl.select(left);
+      else if (before) ctrl.select([before]);
+      else ctrl.clearSelection();
+      return;
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       e.preventDefault();
       const dir = key === "ArrowUp" ? -1 : 1;
@@ -2155,7 +2201,7 @@ function ImageBlock({ block: b }: { block: Block }) {
   const src = useFileURL(raw);
   const width = typeof b.props?.width === "number" ? b.props.width : undefined;
   const align = imageAlign(b.props?.align);
-  const { store, props, editable, ctrl } = useLiveCtx();
+  const { store, props, editable, ctrl, notify } = useLiveCtx();
   // nach einer Aktion am Bild ist es gewählt und der Editor hat den Fokus: ⌘Z/⇧⌘Z, Entf und Pfeile wirken (wie Notion)
   const selectSelf = () => { ctrl.select([b.id]); ctrl.root?.focus({ preventScroll: true }); };
   const input = useRef<HTMLInputElement>(null);
@@ -2174,6 +2220,7 @@ function ImageBlock({ block: b }: { block: Block }) {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
       cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
+    } catch { notify(`“${f.name}” couldn’t be added. Try again.`);
     } finally { setBusy(false); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
@@ -2302,10 +2349,16 @@ export function uploadedProps(url: string, f: { name: string; type: string; size
   return { asset: { id: url.slice(ASSET_URL_PREFIX.length), name: f.name, ...(f.type ? { mime: f.type } : {}), size: Math.round(f.size) }, url: undefined };
 }
 
+/** Welcher Block eine eingefügte oder abgelegte Datei zeigt. */
+export function fileBlockType(f: { type: string; name: string }): "image" | "video" | "audio" | "pdf" | "file" {
+  for (const kind of ["image", "video", "audio"] as const) if (f.type.startsWith(kind + "/")) return kind;
+  return f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : "file";
+}
+
 function FileBlock({ block: b }: { block: Block }) {
   const raw = b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : b.props?.url;
   const src = useFileURL(raw);
-  const { store, props, editable } = useLiveCtx();
+  const { store, props, editable, notify } = useLiveCtx();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   if (!raw) {
@@ -2313,7 +2366,9 @@ function FileBlock({ block: b }: { block: Block }) {
     const upload = async (f: File | undefined) => {
       if (!f || !props.uploadFile) return;
       setBusy(true);
-      try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); } finally { setBusy(false); }
+      try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); }
+      catch { notify(`“${f.name}” couldn’t be added. Try again.`); }
+      finally { setBusy(false); }
     };
     return (
       <div className="bx2-embed bx2-image" data-embed="" contentEditable={false}>
@@ -2377,6 +2432,26 @@ function FilePreviewView({ name, mime, src }: { name: string; mime: string | und
   return null;
 }
 
+/**
+ * Eine Zelle. Sie speichert beim Tippen (wie jedes Textfeld), nicht erst beim Verlassen: sonst war das zuletzt
+ * Getippte nach einem Neuladen weg. Das DOM schreibt sie nur neu, wenn der Text von außen kommt, damit die
+ * Schreibmarke stehen bleibt.
+ */
+function TableCell({ text, label, at, onFocus, onText, onKeyDown }: { text: string; label: string; at: string; onFocus: () => void; onText: (text: string) => void; onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && (el.textContent ?? "") !== text) el.textContent = text;
+  }, [text]);
+  const save = (e: { currentTarget: HTMLElement; nativeEvent?: Event }) => {
+    if (!(e.nativeEvent as InputEvent | undefined)?.isComposing) onText(e.currentTarget.textContent ?? "");
+  };
+  return (
+    <span ref={ref} className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
+      onFocus={onFocus} onInput={save} onBlur={(e) => onText(e.currentTarget.textContent ?? "")} onKeyDown={onKeyDown} />
+  );
+}
+
 function TableBlock({ block: b }: { block: Block }) {
   const { store, editable, ctrl } = useLiveCtx();
   // BSD-407 Teil 3: gemeinsames Format – Zeilen sind Kind-Blöcke `tableRow` mit `cells` (Kern `tableModel`); neu zeichnen,
@@ -2397,9 +2472,9 @@ function TableBlock({ block: b }: { block: Block }) {
   // ↑/↓ eine Zeile, ←/→ am Textrand in die Nachbarzelle, Enter eine Zeile tiefer, Escape wählt den Tabellenblock.
   const tableRef = useRef<HTMLTableElement>(null);
   const focusCell = (i: number, j: number, where: "start" | "end") => {
-    requestAnimationFrame(() => {
+    const go = (): boolean => {
       const el = tableRef.current?.querySelector<HTMLElement>(`[data-cell="${i}:${j}"]`);
-      if (!el) return;
+      if (!el) return false;
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       const doc = el.ownerDocument;
@@ -2408,7 +2483,16 @@ function TableBlock({ block: b }: { block: Block }) {
       r.collapse(where === "start");
       doc.getSelection()?.removeAllRanges();
       doc.getSelection()?.addRange(r);
-    });
+      return true;
+    };
+    // Sofort, damit schnell Getipptes nicht noch in der alten Zelle landet; nur eine neue Zeile muss erst gezeichnet sein.
+    if (!go()) requestAnimationFrame(go);
+  };
+  /** Über den Rand der Tabelle hinaus in den Text davor oder dahinter. */
+  const leave = (dir: -1 | 1): boolean => {
+    const next = ctrl.neighbourText(b.id, dir);
+    if (next) ctrl.setCaret(dir < 0 ? endCaret(store, next) : { id: next, from: 0, to: 0 });
+    return !!next;
   };
   const cellKey = (e: React.KeyboardEvent<HTMLElement>, i: number, j: number) => {
     const el = e.currentTarget;
@@ -2437,10 +2521,11 @@ function TableBlock({ block: b }: { block: Block }) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (i < last) focusCell(i + 1, j, "end");
-      else el.blur();
+      else if (!leave(1)) ctrl.apply(cmd.insertBlock(store, { after: b.id }, "text"));
       return;
     }
     if (e.shiftKey || e.altKey || mod) return;
+    if ((e.key === "ArrowUp" && i === 0) || (e.key === "ArrowDown" && i === last)) { if (leave(i === 0 && e.key === "ArrowUp" ? -1 : 1)) e.preventDefault(); return; }
     if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); focusCell(i - 1, j, "end"); return; }
     if (e.key === "ArrowDown" && i < last) { e.preventDefault(); focusCell(i + 1, j, "end"); return; }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -2456,9 +2541,8 @@ function TableBlock({ block: b }: { block: Block }) {
   };
   const cell = (c: RichText | undefined, i: number, j: number) => {
     const content = editable ? (
-      <span className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={`Row ${i + 1}, column ${j + 1}`} data-cell={`${i}:${j}`}
-        onFocus={() => setAt({ i, j })} onBlur={(e) => setCell(i, j, e.currentTarget.textContent ?? "")}
-        onKeyDown={(e) => cellKey(e, i, j)}>{plainText(c)}</span>
+      <TableCell text={plainText(c)} label={`Row ${i + 1}, column ${j + 1}`} at={`${i}:${j}`}
+        onFocus={() => setAt({ i, j })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
     ) : plainText(c);
     return m.header && i === 0 ? <th key={j}>{content}</th> : <td key={j}>{content}</td>;
   };
@@ -3174,12 +3258,13 @@ const TextField = memo(function TextField({ block }: { block: Block }) {
   useLayoutEffect(() => {
     const el = ref.current;
     ctrl.register(block.id, el);
-    return () => ctrl.register(block.id, null);
+    return () => { ctrl.register(block.id, null); ctrl.shown.delete(block.id); };
   }, [ctrl, block.id]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || ctrl.composing === block.id) return;
     renderRich(el, block.text, atomRenderer(propsRef.current));
+    ctrl.shown.set(block.id, plainText(block.text));
     if (plainText(block.text).length === 0) el.setAttribute("data-empty", "");
     else el.removeAttribute("data-empty");
     ctrl.restore(block.id);
@@ -3708,6 +3793,8 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
             <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.detail || it.ref.title} link={it.ref.link} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
+              {/* Unterscheidet gleiche Namen (zwei „Max Muster“): Firma, Adresse oder Datum */}
+              {it.ref.detail ? <span className="bx2-menu-hint bx2-menu-path">{it.ref.detail}</span> : null}
             </BasedMenuOption>
           ) : it.kind === "page" ? (
             <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.title} onHover={onHover} onClick={() => onChoose(it)}>

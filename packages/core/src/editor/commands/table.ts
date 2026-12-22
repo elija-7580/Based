@@ -65,16 +65,16 @@ function writeRows(store: WorkspaceStore, tx: Tx, tableId: string, rows: RichTex
   });
 }
 
-function change(store: WorkspaceStore, tableId: string, name: string, f: (m: TableModel) => { rows: RichText[][]; cols: number } | undefined): boolean {
+function change(store: WorkspaceStore, tableId: string, name: string, f: (m: TableModel) => { rows: RichText[][]; cols: number } | undefined, coalesce?: string): boolean {
   const m = tableModel(store, tableId);
   if (!m) return false;
   const next = f(m);
   if (!next) return false;
-  store.transact(name, (tx) => writeRows(store, tx, tableId, next.rows, next.cols));
+  store.transact(name, (tx) => writeRows(store, tx, tableId, next.rows, next.cols), coalesce ? { coalesce } : {});
   return true;
 }
 
-/** Zelle (Zeile, Spalte) als Klartext setzen; Formatierung außerhalb der Änderung bleibt. Ein Undo-Schritt. */
+/** Zelle (Zeile, Spalte) als Klartext setzen; Formatierung außerhalb der Änderung bleibt. Tippen in einer Zelle ist ein Undo-Schritt. */
 export function setTableCell(store: WorkspaceStore, tableId: string, row: number, col: number, text: string): boolean {
   return change(store, tableId, "Edit table", (m) => {
     const r = m.rows[row];
@@ -84,7 +84,7 @@ export function setTableCell(store: WorkspaceStore, tableId: string, row: number
     const rows = m.rows.map((x) => [...x.cells]);
     rows[row]![col] = blockText(editPlainText(old, text)) ?? "";
     return { rows, cols: m.cols };
-  });
+  }, `cell:${tableId}:${row}:${col}`);
 }
 
 export function addTableRow(store: WorkspaceStore, tableId: string): boolean {

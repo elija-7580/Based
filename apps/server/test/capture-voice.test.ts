@@ -48,7 +48,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
     expect((await post(app.url + route, { ...rule, voiceParentID })).status).toBe(200);
     const input = item("one");
     const page = saveQuickCapture(app.sync.store, input);
-    await vi.waitFor(() => expect(receipt("one")).toMatchObject({ stage: "synced", reason: expect.stringContaining("Audiodatei") }));
+    await vi.waitFor(() => expect(receipt("one")).toMatchObject({ stage: "synced", reason: expect.stringContaining("audio file") }));
     await app.close();
     app = await open();
     expect((await get(app.url + route)).body).toMatchObject({ parentID, voiceParentID });

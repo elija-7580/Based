@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { WorkspaceTools } from "../src/index.js";
 import {
-  changeWorkspaceEvent, eventsInWindow, fromWall, wallAt, workspaceCalendarRevision, workspaceEventByRef, workspaceEvents,
+  changeWorkspaceEvent, eventsInWindow, fromWall, wallAt, workspaceCalendarRevision, workspaceEventByID, workspaceEventByRef, workspaceEventIndex, workspaceEvents,
   type CalendarEventFields, type EventRecurrence,
 } from "../src/calendar/index.js";
 import { memoryStore } from "./helpers.js";
@@ -155,5 +155,28 @@ describe("Workspace recurrence", () => {
     expect(tools.callSync("workspace_calendar_update_event", { ref, free: true }).isError).toBe(true);
     expect(tools.callSync("workspace_calendar_update_event", { ref, free: true, scope: "occurrence" }).isError).toBe(false);
     expect(slots()).toHaveLength(2);
+  });
+});
+
+describe("Finding a saved event", () => {
+  it("lists a series once, by its next date, and opens it far outside the agenda", () => {
+    const { store } = weekly();
+    changeWorkspaceEvent(store, { kind: "create", fields: { title: "Long ago", startMs: time("2019-05-02T10:00"), endMs: time("2019-05-02T11:00"), allDay: false, zone } });
+    const now = time("2027-03-25T12:00");
+    const index = workspaceEventIndex(store, now);
+    expect(index.map((e) => [e.title, e.startMs]).sort()).toEqual([["Long ago", time("2019-05-02T10:00")], ["Weekly review", time("2027-03-31T09:00")]]);
+    for (const e of index) expect(workspaceEventByID(store, e.id, now)).toMatchObject({ title: e.title, startMs: e.startMs });
+    // After the last date the series still opens, on its latest occurrence.
+    expect(workspaceEventIndex(store, time("2027-09-01T09:00")).find((e) => e.title === "Weekly review")!.startMs).toBe(time("2027-04-07T09:00"));
+  });
+
+  it("opens exactly the occurrence an ID names, and nothing for a deleted event", () => {
+    const { store, list } = weekly();
+    const second = list()[1]!;
+    expect(workspaceEventByID(store, second.id)).toEqual(second);
+    changeWorkspaceEvent(store, { kind: "delete", ref: second.ref!, scope: "occurrence" });
+    expect(workspaceEventByID(store, second.id)).toBeUndefined();
+    expect(workspaceEventByID(store, "workspace:gone")).toBeUndefined();
+    expect(workspaceEventByID(store, "someone@example.org")).toBeUndefined();
   });
 });

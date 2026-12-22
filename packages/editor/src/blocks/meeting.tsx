@@ -6,7 +6,7 @@
 import {
   addMeetingContext, citations, findMeetingSection, meetingInfo, meetingSection, meetingSummaryTexts, meetingTranscript, mergeSpeakers,
   noteBreadcrumb, plainText, removeMeetingContext, renameSpeaker, setMeetingTitle, speakerName, speakerOf, stampedNotes, timecode,
-  transcriptChunks, transcriptParagraphs, updateMeeting, type MeetingInfo, type TranscriptParagraph, type WorkspaceStore,
+  transcriptChunks, transcriptParagraphs, updateMeeting, type MeetingInfo, type MeetingSpeaker, type TranscriptParagraph, type WorkspaceStore,
 } from "@based/core";
 import { BasedButton, BasedField, BasedMenu, BasedTabs, BasedToken, tokenColor } from "@based/ui/astryx";
 import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -492,7 +492,7 @@ function TranscriptTab(props: {
   }
   return (
     <>
-      <SpeakerLegend store={store} id={props.id} info={info} editable={props.editable} />
+      <SpeakerLegend store={store} id={props.id} info={info} editable={props.editable} unnamed={!props.recording && !props.processing && segments.some((s) => s.sp === undefined)} />
       <div className="bx-meet-transcript" data-testid="meeting-transcript">
         {transcriptParagraphs(segments).map((p) => (
           <Paragraph key={p.id} p={p} info={info} disabled={props.disabled} onPlay={props.onPlay} active={props.playingFrom !== undefined && props.playingFrom >= p.start && props.playingFrom < p.end + 0.01} />
@@ -528,32 +528,38 @@ function Paragraph(props: { p: TranscriptParagraph; info: MeetingInfo; disabled:
   );
 }
 
-function SpeakerLegend(props: { store: WorkspaceStore; id: string; info: MeetingInfo; editable: boolean }) {
+/** Platzhalter für Absätze ohne Sprecher (`speakerName(info, undefined)`); wird nie gespeichert. */
+const UNNAMED: MeetingSpeaker = { id: "", name: "Unknown" };
+
+function SpeakerLegend(props: { store: WorkspaceStore; id: string; info: MeetingInfo; editable: boolean; unnamed: boolean }) {
   const [editing, setEditing] = useState<string | undefined>();
   const [name, setName] = useState("");
-  const list = props.info.speakers ?? [];
-  if (list.length === 0) return null;
+  const known = props.info.speakers ?? [];
   const { store, editable } = props;
+  // Ohne Sprechertrennung (importierte Datei, nur Mikrofon) gehört der Text niemandem: „Unknown“ lässt sich genauso benennen.
+  const list = props.unnamed && editable ? [...known, UNNAMED] : known;
+  if (list.length === 0) return null;
+  const idOf = (s: { id: string }) => (s.id === UNNAMED.id ? undefined : s.id);
   const nodes: ReactNode[] = list.map((s) => {
     if (editing === s.id) {
-      const others = list.filter((o) => o.id !== s.id);
+      const others = known.filter((o) => o.id !== s.id);
       return (
         <span key={s.id} className="bx-meet-chip bx2-meet-speaker-edit" onKeyDownCapture={noTextInput} onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Escape") setEditing(undefined);
         }}>
           <BasedField label="Speaker name" labelHidden autoFocus value={name} onChange={setName} onEnter={() => {
-            if (name.trim()) renameSpeaker(store, props.id, s.id, name.trim());
+            if (name.trim()) renameSpeaker(store, props.id, idOf(s), name.trim());
             setEditing(undefined);
           }} />
           {others.length ? (
             <BasedMenu label="Same person as…" variant="ghost" items={others.map((o) => ({ label: o.name, onSelect: () => {
-              mergeSpeakers(store, props.id, s.id, o.id);
+              mergeSpeakers(store, props.id, idOf(s), o.id);
               setEditing(undefined);
             } }))} />
           ) : null}
           <BasedButton label="Done" variant="ghost" onClick={() => {
-            if (name.trim() && name.trim() !== s.name) renameSpeaker(store, props.id, s.id, name.trim());
+            if (name.trim() && name.trim() !== s.name) renameSpeaker(store, props.id, idOf(s), name.trim());
             setEditing(undefined);
           }} />
         </span>
@@ -561,7 +567,7 @@ function SpeakerLegend(props: { store: WorkspaceStore; id: string; info: Meeting
     }
     return (
       <BasedToken key={s.id} label={s.name} color={tokenColor(s.color)} testID="meeting-speaker" {...(editable ? { description: "Rename or merge", onClick: () => {
-        setName(s.name);
+        setName(s === UNNAMED ? "" : s.name);
         setEditing(s.id);
       } } : {})} />
     );
