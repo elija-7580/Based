@@ -72,3 +72,35 @@ entsprechend später gemeldet werden. Test: `apps/web/e2e/buchung-abnahme.spec.t
 
 **Wochenbeginn:** Vorgabe ist die rollende Woche: die Wochenansicht beginnt am gewählten Tag. Wer „Start the week on the selected
 day“ (More → Calendars) abschaltet, bekommt die Woche ab dem eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach Sprache).
+
+## Bedienung nach BusyCal (22.12.2026)
+
+Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind BusyCals öffentliche Hilfeseiten
+(busymac.com/docs/busycal), der Stil bleibt Based. Gebaut:
+
+- **Quick Entry** (Taste `Q` oder der Stift in der Leiste): eine Zeile unter der Leiste, kein Fenster. Der Termin wird
+  als Satz getippt, darunter steht, was Based liest; Enter legt an, der neue Termin ist danach gewählt. Gelesen wird in
+  `apps/web/src/calendar/quickEntry.ts` (rein, Englisch und Deutsch, Tests in `quickEntry.test.ts`), die Zeile ist
+  `QuickEntryLine.tsx`.
+  - Datum: `today`, `tomorrow`, `Friday`, `next Tuesday`, `in 3 days`, `next week`, `Nov 7`, `7. November 2027`,
+    `24.12.`, `2027-03-31`, `5/1` (Tag/Monat wie überall in Based). Ohne Datum gilt der gewählte Tag der Ansicht.
+  - Zeit: `at 2` (1 bis 6 ohne Zusatz meint den Nachmittag), `09:00`, `3pm`, `14 Uhr`, `9:00-17:00`, `2-3pm`, `noon`.
+    Ohne Zeit oder mit `allday` wird der Termin ganztägig. Dauer: `[45m]`, `[1h 30m]`, sonst eine Stunde.
+  - Ort: `@ Room 2`, `at Cafe Blue`, `in Library` (bei `in` nur mit großem Anfang). Link: `<example.com>`.
+  - Kalender: `/work`, es reicht der Anfang oder die Buchstaben in Reihenfolge (`/pjt` = „Project Titan“).
+  - Wiederholung (nur Kalender „Based“): `every day`, `every weekday`, `every 2 weeks`, `every Friday and Saturday`,
+    `monthly`, `yearly`, dazu `until 2.2.2027`. Text in geraden Anführungszeichen bleibt wörtlich im Titel.
+  - Steht nur ein Datum da (`next week`, `3 days`, `2m`, `dec 2027`, `friday`), springt Enter dorthin (BusyCals „Go To Date“).
+- **Tage und Wochen**: „Week view shows“ (eine Woche oder 2 bis 14 Tage) und „Month view shows“ (ein Monat oder 1 bis
+  12 Wochen) unter „Calendars and display…“. Mit eigener Länge beginnt die Woche am gewählten Tag, der Monat in dessen
+  Woche, und die Pfeile blättern um diese Länge. `⌘⌥←/→` blättert um einen Tag (Woche) bzw. eine Woche (Monat);
+  `Alt+←/→` allein gehört dem Verlauf. Gespeichert je Gerät (`based.calendar.days`, `based.calendar.weeks`).
+- **Verschieben in verbundenen Kalendern**: Ziehen, Größe ändern und `Umschalt+Pfeile` gehen jetzt auch für Termine aus
+  iCloud, CalDAV und Google (`calendar_update_event` mit der gesehenen Fassung). Termine mit Gästen oder Wiederholung
+  bleiben stehen, das lehnt der Server ab. Dort gibt es kein Undo, im Kalender „Based“ weiterhin.
+- **Duplizieren**: `⌘D` am gewählten Termin, oder beim Ziehen die Alt-Taste halten.
+
+Noch nicht gebaut (Reihenfolge): Tasks mit Häkchen am Fälligkeitstag samt Übertrag auf heute, gespeicherte
+Kalender-Sets (Smart Filters), Erinnerungen, Wochenenden ausblenden und Arbeitszeiten, Vorschläge aus früheren Terminen,
+Mehrfachauswahl, Tags, Reisezeit, Menüleisten-App am Mac. Der Termin neben dem Raster (BusyCals Info Panel) kommt aus dem
+Durchgang „Weniger Popups“.

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kalender mit der Bedienung von BusyCal (Elija 22.12.2026): Quick Entry als Zeile mit Vorschau, Sprung zu einem Datum,
+// eigene Zahl von Tagen und Wochen, Blättern um einen Tag, Duplizieren mit ⌘D.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-calendar-quick-<zustand>-<theme>-<breite>.png.
+import { expect, type Page } from "@playwright/test";
+import { test } from "./replay/fixture.js";
+
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+
+async function openCalendar(page: Page) {
+  await page.goto("/#calendar");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event" })).toBeEnabled();
+  return page.getByTestId("calendar-screen");
+}
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Quick Entry reads a sentence, shows what it understood and creates the event (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    const screen = await openCalendar(page);
+    await screen.getByTestId("calendar-quick-toggle").click();
+    const quick = screen.getByTestId("calendar-quick");
+    const field = quick.getByRole("textbox", { name: "Quick entry" });
+    const preview = screen.getByTestId("calendar-quick-preview");
+    await expect(field).toBeFocused();
+    await expect(quick.getByRole("button", { name: /^Add/ })).toBeDisabled();
+    // Ein paar Termine, damit die Fotos den Kalender in Gebrauch zeigen.
+    for (const line of ["Standup every weekday 9:30 [15m]", "Design review tomorrow 14:00-15:30 @ Studio", "Offsite in 3 days allday", "Dentist in 2 days 8:30 [45m]"]) {
+      await field.fill(line);
+      await field.press("Enter");
+      await expect(field).toHaveValue("");
+    }
+    await expect(screen.locator(".cal-event", { hasText: "Design review" })).toHaveCount(1);
+    await field.fill("Lunch with Joe tomorrow 12:00 [45m] at Cafe Blue");
+    await expect(preview).toContainText("Lunch with Joe");
+    await expect(preview).toContainText("12:00 – 12:45");
+    await expect(preview).toContainText("Cafe Blue");
+    await expect(preview).toContainText("Based");
+    // Kein Fenster: die Zeile steht in der Seite.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      await expect(quick.getByRole("button", { name: /^Add/ })).toBeInViewport();
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+        await page.screenshot({ path: `../../docs/design/screens/web-calendar-quick-preview-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize(SIZES[0]!);
+    await field.press("Enter");
+    await expect(field).toHaveValue("");
+    const made = screen.locator(".cal-event", { hasText: "Lunch with Joe" });
+    await expect(made).toHaveCount(1);
+    await expect(made).toHaveAttribute("data-selected", "true");
+    await expect(made).toContainText("12:00 – 12:45");
+    await expect(made).toContainText("Cafe Blue");
+
+    // Nur ein Datum: Enter springt dorthin, es entsteht kein Termin.
+    const period = screen.locator(".cal-period");
+    const before = await period.textContent();
+    await field.fill("in 3 weeks");
+    await expect(preview).toContainText("Go to");
+    await expect(quick.getByRole("button", { name: /^Go/ })).toBeEnabled();
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+      await page.screenshot({ path: `../../docs/design/screens/web-calendar-quick-jump-${theme}-1280.png` });
+    await field.press("Enter");
+    await expect(period).not.toHaveText(before!);
+    await expect(made).toHaveCount(0);
+
+    // Ein Kalender, den es nicht gibt, wird gesagt und nichts angelegt.
+    await field.fill("Call Tuesday 10:00 /nowhere");
+    await expect(preview.getByRole("alert")).toContainText("No calendar matches");
+    await expect(quick.getByRole("button", { name: /^Add/ })).toBeDisabled();
+    await field.press("Escape");
+    await expect(quick).toHaveCount(0);
+  });
+}
+
+test("Week shows a chosen number of days, Mod+Alt+Arrow moves one day, month shows a chosen number of weeks", async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("based.calendar.days", "3");
+    localStorage.setItem("based.calendar.weeks", "2");
+    localStorage.setItem("based.calendar.view", JSON.stringify("week"));
+  });
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await expect(screen.locator(".cal-hours")).toHaveCount(3);
+  const first = screen.locator(".cal-day").first();
+  const today = await first.textContent();
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("ControlOrMeta+Alt+ArrowRight");
+  await expect(first).not.toHaveText(today!);
+  await page.keyboard.press("ControlOrMeta+Alt+ArrowLeft");
+  await expect(first).toHaveText(today!);
+  // Die Pfeile der Leiste blättern um die ganze Länge.
+  await screen.getByRole("button", { name: "Next 3 days" }).click();
+  await expect(first).not.toHaveText(today!);
+  await page.keyboard.press("t");
+  await expect(first).toHaveText(today!);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+    await page.screenshot({ path: "../../docs/design/screens/web-calendar-three-days-light-1280.png" });
+
+  await page.keyboard.press("m");
+  await expect(screen.locator(".cal-date")).toHaveCount(14);
+  await expect(screen.getByRole("button", { name: "Next 2 weeks" })).toBeVisible();
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+    await page.screenshot({ path: "../../docs/design/screens/web-calendar-two-weeks-light-1280.png" });
+});
+
+test("Mod+D duplicates the selected event and Q opens Quick Entry", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  await expect(field).toBeFocused();
+  await field.fill("Review tomorrow 15:00");
+  await field.press("Enter");
+  const chips = screen.locator(".cal-event", { hasText: "Review" });
+  await expect(chips).toHaveCount(1);
+  await field.press("Escape");
+  await expect(screen.locator(".cal-body")).toBeFocused();
+  await expect(chips).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(chips).toHaveCount(2);
+  await expect(page.getByTestId("calendar-toast")).toContainText("Event duplicated");
+});

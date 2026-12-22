@@ -397,6 +397,10 @@ export const hiddenCalendarIDs = devicePref<string[]>("based.calendar.hidden", [
 export const calendarViewPref = devicePref<string>("based.calendar.view", "", (v): v is string =>
   typeof v === "string" && ["day","week","month","year","list"].includes(v));
 export const calendarRolling = devicePref<boolean>("based.calendar.rolling", true, isBool);
+/** Wie BusyCal: Tage in der Wochenansicht (0 = eine Woche, sonst 2 bis 14) und Wochen in der Monatsansicht (0 = ein Monat, sonst 1 bis 12). */
+const isCount = (max: number) => (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && (v === 0 || (v >= 1 && v <= max));
+export const calendarDays = devicePref<number>("based.calendar.days", 0, (v): v is number => isCount(14)(v) && v !== 1);
+export const calendarWeeks = devicePref<number>("based.calendar.weeks", 0, isCount(12));
 export const calendarExtraZone = devicePref<string>("based.calendar.extraZone", "", (v): v is string => {
   if (typeof v !== "string") return false;
   try { if (v) new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }
