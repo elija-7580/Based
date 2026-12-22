@@ -182,7 +182,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     const settings = page.getByTestId("settings-page");
     await settings.getByRole("button", { name: "Connect Google calendar link" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
     await expect(page.getByTestId("connections-message")).toContainText("Connected Work");

@@ -1340,7 +1340,7 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   await page.goto("/#settings");
   const side = page.getByRole("navigation", { name: "Settings pages" });
   await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
-  await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
+  await expect(side.getByText("Preferences", { exact: true })).toBeVisible();
   await expect(page.locator(".sidebar .tree")).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
   await expect(page.locator(".panel .settings-nav")).toHaveCount(1);
