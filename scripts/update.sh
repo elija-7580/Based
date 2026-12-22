@@ -15,6 +15,7 @@
 #   BASED_UPDATE_HOST=mein-server         # ssh-Ziel, root oder ein Nutzer mit sudo ohne Passwort
 #   BASED_UPDATE_DIR=/opt/based-server    # Ordner mit docker-compose.yml, .env und src/
 #   BASED_UPDATE_WEB_URL=https://…        # Adresse der Web-App, wird nach dem Update abgerufen
+#   BASED_UPDATE_SIGN_IDENTITY=…          # Zertifikat für die Mac-App; sonst das erste passende im Schlüsselbund
 #
 # Gebaut wird in einer eigenen Kopie des Repos (~/Library/Caches/based-update/src), nie im Arbeitsordner.
 # Vor dem Austausch: Server sichert seine Daten (deploy/update-server.sh), der Mac klont die App-Daten (APFS, kostet
@@ -92,15 +93,32 @@ next_version() {
   case "$cur" in fehlt) echo 0.1.1 ;; *) echo "0.1.$(( ${cur##*.} + 1 ))" ;; esac
 }
 
+# Zertifikat zum Signieren (Fingerabdruck) oder „-“ für ad hoc. Ohne feste Signatur hält macOS jeden Bau für eine
+# fremde App: Der Schlüsselbund fragt nach jedem Update nach dem Passwort („WebCrypto Master Key“), und Freigaben wie
+# das Mikrofon gelten nicht weiter. Developer ID zuerst, sonst Apple Development.
+sign_identity() {
+  local all kind id
+  if [ -n "${BASED_UPDATE_SIGN_IDENTITY:-}" ]; then echo "$BASED_UPDATE_SIGN_IDENTITY"; return; fi
+  all=$(security find-identity -v -p codesigning 2>/dev/null || true)
+  for kind in "Developer ID Application" "Apple Development"; do
+    id=$(awk -v kind="\"$kind: " 'index($0, kind) && !found {print $2; found=1}' <<< "$all")
+    if [ -n "$id" ]; then echo "$id"; return; fi
+  done
+  echo "-"
+}
+
 build_mac() {
-  local commit=$1 conf v
+  local commit=$1 conf v id
   v=$(next_version)
+  id=$(sign_identity)
+  [ "$id" != "-" ] || say "kein Zertifikat zum Signieren gefunden – macOS fragt nach diesem Update wieder nach dem Schlüsselbund"
   say "baue $APP_NAME $v (${commit:0:8}) – dauert einige Minuten, Protokoll: $CACHE/build-mac.log"
   conf="$CACHE/tauri.local.json"
-  printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false}}\n' "$v" > "$conf"
+  printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"%s"}}}\n' "$v" "$id" > "$conf"
   # Gestrippte Proc-Macro-Bibliotheken lädt dyld auf neuem macOS nicht („mis-aligned LINKEDIT string pool“).
   # /usr/bin zuerst: ein xattr aus pip kennt das „-cr“ nicht, mit dem Tauri das Bundle säubert.
   (cd "$SRC/apps/desktop" && PATH="/usr/bin:$PATH" CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false \
+    BASED_SIGN_NODE=1 APPLE_SIGNING_IDENTITY="$id" \
     pnpm exec tauri build --bundles app --config "$conf") > "$CACHE/build-mac.log" 2>&1 \
     || { tail -n 30 "$CACHE/build-mac.log" >&2; die "Build der Mac-App fehlgeschlagen"; }
 }
