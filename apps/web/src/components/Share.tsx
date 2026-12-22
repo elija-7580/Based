@@ -19,7 +19,7 @@ import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
-import { shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import "./share.css";
 
@@ -108,7 +108,11 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   useEffect(() => void load(), [load]);
   // Etappe 6: hat der Server ein öffentliches Tor, gehen Links über dessen Adresse – für alle, auch ohne Tailscale
   const [publicURL, setPublicURL] = useState<string>();
-  useEffect(() => { if (api) void api.me().then((m) => setPublicURL(m.shareURL), () => undefined); }, [api]);
+  /** Kennt der Server die Adresse seiner Web-App? Nur dann können Gäste kommentieren und bearbeiten. */
+  const [guestApp, setGuestApp] = useState<boolean>();
+  useEffect(() => {
+    if (api) void api.me().then((m) => { setPublicURL(m.shareURL); setGuestApp((m as { guestApp?: boolean }).guestApp); }, () => undefined);
+  }, [api]);
 
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -169,9 +173,20 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     });
   };
 
-  /** Jeder mit dem Link: alte eigene Links widerrufen, einen mit der neuen Rolle anlegen (oder keinen). */
+  /**
+   * Jeder mit dem Link. Nur die Rolle ändern lässt den Link bestehen (wer ihn schon hat, behält ihn, wie bei Notion
+   * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link den alten. Ein-/Ausschalten legt
+   * einen Link an oder widerruft alle.
+   */
   const setGeneral = (role: ShareRole | null) => void act(async () => {
-    for (const l of ownAccessLinks(access)) await api.revoke(l.id);
+    const own = ownAccessLinks(access);
+    if (role && own.length === 1 && await changeLinkRole({ url: server, token: token ?? "" }, own[0]!.id, role)) {
+      const path = paths[own[0]!.id];
+      const copied = path ? await copy(full(path)) : false;
+      setStatus(`Anyone with the link ${SHARE_ROLE_LABEL[role].toLowerCase()} now. The link stays the same${copied ? " and is copied" : ""}.`);
+      return;
+    }
+    for (const l of own) await api.revoke(l.id);
     if (role) {
       const link = await create("access", role);
       setStatus((await copy(link)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
@@ -218,6 +233,9 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     : local
       ? "This server runs on this computer only, so links won't open anywhere else."
       : tailnet ? "Your server is only in your Tailscale network. Links open only on devices in that network. To share with anyone, turn on the public share gate (see the server guide)." : undefined;
+
+  // Nur sagen, wenn es zählt: ein Link mit mehr als Lesen, eine offene Einladung oder schon eingeladene Personen.
+  const guestHint = (general.mode === "link" && general.role !== "view") || invites.length > 0 || (access?.people.length ?? 0) > 0 ? guestAppHint(guestApp) : undefined;
 
   const roleItems = (set: (r: ShareRole) => void, roles: readonly ShareRole[] = ["full", ...LINK_ROLES]) =>
     roles.map((r) => ({ label: SHARE_ROLE_LABEL[r], description: ROLE_HINT[r], onSelect: () => set(r) }));
@@ -331,6 +349,7 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
         <BasedSwitcher label="Share or publish" items={[{ id: "share", label: "Share" }, { id: "publish", label: published ? "Publish · live" : "Publish" }]} value={tab} onChange={(id) => setTab(id as "share" | "publish")} />
         {error ? <Banner status="error" title="Couldn't update sharing" description={error} endContent={<BasedButton label="Try again" onClick={() => void load()} />} /> : null}
         {reach ? <Text type="supporting" color="secondary" display="block" data-testid="share-reach">{reach}</Text> : null}
+        {guestHint ? <Text type="supporting" color="secondary" display="block" data-testid="share-guest-app">{guestHint}</Text> : null}
         {tab === "share" ? shareTab : publishTab}
       </VStack>
     </BasedDialog>
