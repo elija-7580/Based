@@ -236,3 +236,9 @@ export function serverLabel(url?: string): string {
     return ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) ? "This computer" : target.host;
   } catch { return "Unknown server"; }
 }
+
+/** Dasselbe mitten im Satz („stored on this computer“ statt „stored on This computer“). */
+export function serverPlace(url?: string): string {
+  const label = serverLabel(url);
+  return label === "This computer" ? "this computer" : label === "No server" ? "no server" : label === "Unknown server" ? "an unknown server" : label;
+}

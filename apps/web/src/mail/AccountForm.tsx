@@ -9,7 +9,7 @@ import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPre
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
 import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
-import { serverLabel } from "../connections/model.js";
+import { serverPlace } from "../connections/model.js";
 import { GoogleMailForm } from "./GoogleMailForm.js";
 import { supportsGmailLabels } from "./gmail.js";
 import { errorField, mailStore } from "./store.js";
@@ -144,7 +144,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
-      {target ? <p className="t-desc">Mail and credentials are stored on {serverLabel(target)}.</p> : null}
+      {target ? <p className="t-desc">Mail and credentials are stored on {serverPlace(target)}.</p> : null}
       {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."}{google ? "" : " Check the password and the server settings."}</p> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
       <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>

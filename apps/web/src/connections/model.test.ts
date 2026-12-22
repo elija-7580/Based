@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { serverLabel, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -141,6 +141,10 @@ it("shows only the service host, never credentials or URL parameters", () => {
   expect(serverLabel("https://a:b@sync.example:8080/private?secret=x#key")).toBe("sync.example:8080");
   expect(serverLabel("http://127.0.0.1:8080")).toBe("This computer");
   expect(serverLabel("secret")).toBe("Unknown server");
+  // Mitten im Satz klein: „stored on this computer“
+  expect(serverPlace("http://127.0.0.1:8080")).toBe("this computer");
+  expect(serverPlace("https://a:b@sync.example:8080/private")).toBe("sync.example:8080");
+  expect(serverPlace(undefined)).toBe("no server");
 });
 
 describe("Ein Konto je Anbieter (Etappe 2)", () => {
