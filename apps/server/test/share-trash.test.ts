@@ -161,6 +161,11 @@ describe("Gast legt eine Unterseite in den Papierkorb und holt sie zurück", () 
     expect(again.sync.store.blocks.get(first.sub)?.trashedAt).toBeUndefined();
   });
 
+  it("/share/v1/me sagt der Gast-Ansicht, dass dieser Server ihr den eigenen Papierkorb lässt", async () => {
+    const { app, guest } = await setup();
+    expect((await get(`${app.url}/share/v1/me`, guest)).body).toMatchObject({ kind: "link", ownTrash: true });
+  });
+
   it("endgültig löschen darf er auch die eigene gelöschte Seite nicht (BSD-282)", async () => {
     const { store, sub, push, trash } = await setup();
     await trash(sub);

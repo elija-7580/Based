@@ -21,7 +21,7 @@ import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
-import { guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
+import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
@@ -133,6 +133,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Gast-Tab (shell/guestScope.ts): es gibt keine Bereiche, also keine Icon-Leiste. Eingeklappt (⌘\, schmales Fenster)
   // ist die Leiste dann ganz weg wie am Handy, „Show sidebar“ steht oben links über der Seite.
   const guest = isGuest();
+  // Was das Seitenmenü einem Gast anbietet: ohne Bearbeiten-Rolle nur Öffnen, Link und Export (der Server lehnte
+  // alles andere ab, die Seite spränge zurück); Favoriten und „Home“ gehören zum Workspace des Besitzers.
+  const guestAccess = (id: string): "edit" | "read" | undefined => !guest ? undefined : guestMayEdit(id, (x) => outline?.nodes[x]?.parent) ? "edit" : "read";
   const tiny = tinyWindow || (guest && (hidden || narrowDesktop));
   // „Schmal“ meint das Fenster: dort schwebt die Leiste nur. Hat ein Gast sie im breiten Fenster selbst eingeklappt,
   // stellt „Show sidebar“ (und ⌘\) sie wieder hin.
@@ -429,6 +432,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         onOpen={open}
         onToggle={toggle}
         onAdd={addInside}
+        canAdd={guestAccess(row.id) !== "read"}
         onMenu={(id, x, y) => {
           // Rechtsklick außerhalb der Auswahl: nur diese Seite.
           if (picked.size && !picked.has(id)) clearPicked();
@@ -729,11 +733,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace. Kein Papierkorb: was
-          ein Gast dort hinlegt, nimmt der Server nach dem nächsten Sync aus dem geteilten Bereich (es liegt dann im
-          Papierkorb des Besitzers) – die Zeile blitzte nur kurz auf und führte in eine leere Liste. */}
+      {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace – und der Papierkorb,
+          sobald der Gast selbst etwas gelöscht hat (Runde 3): der Server lässt ihm genau das, er holt es dort zurück.
+          An älteren Servern verschwindet Gelöschtes nach dem nächsten Sync; dort bleibt die Zeile weg, sie blitzte nur
+          kurz auf und führte in eine leere Liste. */}
       {guest ? (
         <div className="area-section sidebar-files" role="group" aria-label="Shared view">
+          {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} count={outline.trash.length} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
         </div>
       ) : areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || featureVisible("meetings")) ? null : (
@@ -774,6 +780,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <BulkMenu
           menu={menu}
           count={picked.size}
+          guest={!guest ? undefined : [...picked].every((id) => guestAccess(id) === "edit") ? "edit" : "read"}
           allFavorite={[...picked].every((id) => outline?.favorites.includes(id))}
           onClose={() => setMenu(undefined)}
           onFavorite={(on) => void client.command({ op: "favorite", ids: [...picked], on })}
@@ -792,6 +799,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       ) : menu ? (
         <PageMenu
           menu={menu}
+          guest={guestAccess(menu.id)}
           favorite={outline?.favorites.includes(menu.id) ?? false}
           canNest={outline?.nodes[menu.id]?.kind === "page"}
           onClose={() => setMenu(undefined)}
@@ -885,6 +893,8 @@ interface RowProps {
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
   onAdd: (id: string) => void;
+  /** Gast ohne Bearbeiten-Rolle: kein „Add a page inside“. */
+  canAdd: boolean;
   onMenu: (id: string, x: number, y: number) => void;
   onRename: (id: string, title: string) => void;
   onCancelRename: () => void;
@@ -969,7 +979,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
           type="button"
           className="tree-action"
           aria-label={`Actions for ${p.title}`}
-          title="Delete, rename, favorite…"
+          title={p.canAdd ? "Delete, rename, favorite…" : "Open, copy link, export…"}
           tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation();
@@ -979,7 +989,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         >
           <Icon name="more" size={16} />
         </button>
-        {!row.database ? (
+        {!row.database && p.canAdd ? (
           <button
             type="button"
             className="tree-action"
@@ -1005,8 +1015,8 @@ function HeadAction({ id, className, size, title, testID, onClick, children }: {
   return <button type="button" className={className} data-size={size} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
 }
 
-function BulkMenu({ menu, count, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {
-  menu: Menu; count: number; allFavorite: boolean; onClose: () => void;
+function BulkMenu({ menu, count, guest, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {
+  menu: Menu; count: number; guest: "edit" | "read" | undefined; allFavorite: boolean; onClose: () => void;
   onFavorite: (on: boolean) => void; onDuplicate: () => void; onMove: () => void; onOpenTabs: () => void; onCopyLinks: () => void; onTrash: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1032,12 +1042,12 @@ function BulkMenu({ menu, count, allFavorite, onClose, onFavorite, onDuplicate, 
   return (
     <div ref={ref} role="menu" aria-label={`Actions for ${count} pages`} className="menu" style={pos}>
       <p className="menu-foot t-meta">{count} pages selected</p>
-      {item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!allFavorite))}
-      {item("Duplicate", "duplicate", onDuplicate)}
+      {guest ? null : item(allFavorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!allFavorite))}
+      {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
       {item("Open in new tabs", "expand", onOpenTabs)}
       {item("Copy links", "link", onCopyLinks)}
-      {item("Move to…", "move", onMove)}
-      {item("Move to Trash", "trash", onTrash)}
+      {guest === "read" ? null : item("Move to…", "move", onMove)}
+      {guest === "read" ? null : item("Move to Trash", "trash", onTrash)}
     </div>
   );
 }
@@ -1191,8 +1201,10 @@ function copyPageLinks(ids: string[]): Promise<void> {
   return copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`).then(() => undefined);
 }
 
-function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
+function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
   menu: Menu;
+  /** Gast-Tab: `edit` darf ändern und löschen, `read` nur öffnen, verlinken, exportieren; `undefined` = Besitzer. */
+  guest: "edit" | "read" | undefined;
   favorite: boolean;
   canNest: boolean;
   onClose: () => void;
@@ -1249,20 +1261,20 @@ function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAd
   const pos = useMenuInWindow(ref, menu);
   return (
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
-      {item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
-      {item(isHome ? (dashboard ? "Use dashboard as Home" : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
-      {item("Rename", "page", onRename)}
-      {canNest ? item("Add a page inside", "plus", onAdd) : null}
-      {item("Duplicate", "duplicate", onDuplicate)}
+      {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
+      {guest ? null : item(isHome ? (dashboard ? "Use dashboard as Home" : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
+      {guest === "read" ? null : item("Rename", "page", onRename)}
+      {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
+      {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
       {item("Open in new tab", "expand", onOpenTab)}
       {item("Open in split view", "split", onOpenSplit)}
       {item("Open in new window", "expand", onOpenWindow)}
       {item("Copy link", "link", onCopyLink)}
-      {item("Move to…", "move", onMove)}
-      {quickMoves.slice(0, 4).map((q) => <span key={q.id} style={{ display: "contents" }}>{item(q.label, q.id === PRIVATE ? "lock" : "teamspace", () => onQuickMove(q.id))}</span>)}
+      {guest === "read" ? null : item("Move to…", "move", onMove)}
+      {guest ? null : quickMoves.slice(0, 4).map((q) => <span key={q.id} style={{ display: "contents" }}>{item(q.label, q.id === PRIVATE ? "lock" : "teamspace", () => onQuickMove(q.id))}</span>)}
       {item("Export as Markdown", "export", () => onExport("markdown"))}
       {item("Export as HTML", "export", () => onExport("html"))}
-      {item("Move to Trash", "trash", onTrash)}
+      {guest === "read" ? null : item("Move to Trash", "trash", onTrash)}
     </div>
   );
 }
