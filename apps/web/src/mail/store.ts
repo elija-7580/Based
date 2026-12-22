@@ -730,6 +730,8 @@ export class MailStore {
     await this.ready();
     if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
     const busy = draftHasText(this.state.drafts[NEW_DRAFT]);
+    // Eine früher gelesene Unterhaltung ist noch offen: `#mail` schlösse sie beim Anzeigen, und das Schreibfeld gleich mit.
+    if (this.state.openId) this.close();
     this.compose("new");
     if (busy) this.notify("Finish the current message first.");
     else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });

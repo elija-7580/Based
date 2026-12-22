@@ -417,6 +417,16 @@ describe("MailStore", () => {
   });
 });
 
+describe("writeTo from another area", () => {
+  it("closes a conversation that is still open, so its closing does not take the new message with it", async () => {
+    const store = await ready(fake());
+    await store.open("t2");
+    expect(await store.writeTo(["anna@berger.example"])).toBe(true);
+    const s = store.getState();
+    expect([s.openId, s.composing, s.drafts[NEW_DRAFT]?.to]).toEqual([undefined, NEW_DRAFT, "anna@berger.example"]);
+  });
+});
+
 describe("Call follow-up from a draft", () => {
   it("keeps the original and never overwrites existing work or drops attachments", async () => {
     const f = fake();
