@@ -385,10 +385,12 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
           </p>
           {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
         </section>
-      ) : (
+      ) : info?.error ? null : (
         <p className="t-desc" data-testid="call-no-recording">This call has no recording on this device.</p>
       )}
-      {hs?.meetingID === id && hs.error ? <p className="t-desc" role="alert">{hs.error}</p> : null}
+      {/* Der Grund steht am Meeting (unterbrochene Aufnahme, Transkript oder Zusammenfassung fehlgeschlagen), wie im Block auf der Seite. */}
+      {!recordingHere && !processing && info?.error && info.error !== error && info.error !== transcriptionError ? <p className="t-desc" role="alert" data-testid="call-error">{info.error}</p>
+        : hs?.meetingID === id && hs.error ? <p className="t-desc" role="alert">{hs.error}</p> : null}
 
       {wide || notesOnly ? null : (
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "transcript" ? "transcript" : "summary")} items={[{ id: "summary", label: "Summary" }, { id: "transcript", label: "Transcript" }]} />

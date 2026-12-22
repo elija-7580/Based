@@ -267,7 +267,8 @@ function start(guest: GuestBoot | undefined) {
     });
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
-  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0));
+  // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
+  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0));
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
