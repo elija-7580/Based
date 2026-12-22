@@ -333,10 +333,9 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
   await page.keyboard.press("Home");
   await expect(selected).toHaveText(/sync engines/);
   await expect(page.getByTestId("home-approval")).toBeVisible();
-  await page.getByTestId("home-approval").getByRole("button", { name: /^Allow( A)?$/ }).focus();
-  await page.keyboard.press("a");
-  await expect(page.getByTestId("home-approval")).toBeVisible();
-  await page.getByTestId("home-list").focus();
+  // Abnahme A9 (22.12.2026): A gilt für die gezeigte Freigabe, egal wo der Fokus steht (hier auf einem Knopf der
+  // Vorschau; vorher nur mit Fokus in der Liste). Alle Fokus-Zustände: home-assign-approve.spec.ts.
+  await page.getByTestId("home-approval").getByRole("button", { name: /^Deny/ }).focus();
   await page.keyboard.press("a");
   await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
   await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });

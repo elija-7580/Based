@@ -18,9 +18,10 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
-import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
+import { BasedButton, BasedLinkRow, BasedMenu, BasedShowMore } from "@based/ui/astryx";
 import { showTasksOfProject } from "../tasks/projectIntent.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
+import { ProjectRoadmap } from "./ProjectRoadmap.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import "./home.css";
@@ -60,8 +61,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
 
-  // Aufgaben des Projekts aus dem Tracker (verbundene Option „Project“). Neu geholt, wenn sich Seiten, Zeilen oder
-  // das Projekt selbst ändern; `tasksRev` nach „Connect“.
+  // Aufgaben des Projekts aus dem Tracker: seine Option „Project“ – ausdrücklich verbunden oder mit eindeutig gleichem
+  // Namen, ohne „Connect“ (22.12.2026, ein Projekt). Neu geholt, wenn sich Seiten, Zeilen oder das Projekt selbst
+  // ändern; `tasksRev` nach „Choose…“ (nur bei mehreren Kandidaten).
   const [tasks, setTasks] = useState<domain.ProjectTasks>();
   const [tasksRev, setTasksRev] = useState(0);
   const [linkError, setLinkError] = useState<string>();
@@ -95,13 +97,14 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     showTasksOfProject({ optionID: option.optionID, ...(view ? { view } : {}) });
     onNavigate({ name: "tasks" });
   };
-  const connect = () => {
-    const s = tasks?.suggestion;
-    if (!s) return;
+  // Nur bei Mehrdeutigkeit (mehrere Projekte dieses Namens in Tasks oder hier): der Mensch wählt, was dazugehört.
+  const candidates = tasks?.candidates ?? [];
+  const choose = (s: domain.ProjectTasks["candidates"][number]) => {
     setLinkError(undefined);
     client.agents({ op: "linkProjectOption", id: p.id, databaseID: s.databaseID, optionID: s.optionID })
       .then(() => setTasksRev((n) => n + 1), (e: unknown) => setLinkError(e instanceof Error ? e.message : String(e)));
   };
+  const sameTitles = new Set(candidates.map((c) => c.trackerTitle)).size < candidates.length;
   const taskMeta = (t: domain.ProjectTaskRow) => [t.status, t.dueMs !== undefined ? `due ${fmtDay(t.dueMs)}` : undefined, t.assignees.join(", ") || undefined].filter(Boolean).join(" · ");
 
   return (
@@ -145,13 +148,15 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 <h2 className="t-section" style={{ flex: 1, minWidth: 0 }}>Tasks</h2>
                 {option ? <>
                   <span className="t-meta">{`${tasks.open} open · ${tasks.done} done`}</span>
-                  <BasedButton variant="ghost" label="Roadmap" onClick={() => toTasks("timeline")} />
                   <BasedButton variant="ghost" label="Open in Tasks" onClick={() => toTasks()} />
-                </> : tasks.suggestion && writable ? <BasedButton label="Connect" onClick={connect} /> : null}
+                </> : null}
+                {candidates.length && writable ? <BasedMenu label="Choose…" align="end" items={candidates.map((c, i) => ({
+                  label: sameTitles ? `${c.name} · ${c.trackerTitle} (${i + 1})` : `${c.name} · ${c.trackerTitle}`, description: "Show its tasks in this project", onSelect: () => choose(c),
+                }))} /> : null}
               </span>
-              {option ? null : tasks.suggestion
-                ? <p className="t-desc" style={{ margin: 0 }}>{`Tasks has a project named “${tasks.suggestion.name}”. Connect it to see its tasks and roadmap here.`}</p>
-                : <p className="t-desc" style={{ margin: 0 }}>{`No tasks yet. A task you give ${p.name} from Home, or a task in Tasks with this project, shows up here.`}</p>}
+              {candidates.length
+                ? <p className="t-desc" style={{ margin: 0 }}>{`More than one project is named “${candidates[0]!.name}”, so Based can't tell which tasks belong here. Choose the one in Tasks that is this project.`}</p>
+                : option ? null : <p className="t-desc" style={{ margin: 0 }}>{`No tasks yet. A task you give ${p.name} from Home, or a task in Tasks whose project is named “${p.name}”, shows up here.`}</p>}
               {linkError ? <p className="t-desc" role="alert" style={{ margin: 0 }}>{linkError}</p> : null}
               {option && tasks.tasks.length === 0 ? <p className="t-desc" style={{ margin: 0 }}>{`No tasks in “${option.name}” yet.`}</p> : null}
               <BasedShowMore items={tasks.tasks} limit={10} noun="tasks">{(shown) => shown.map((t) => (
@@ -159,6 +164,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                   icon={<Icon name={t.phase === "done" ? "check" : "tasks"} size={14} />} />
               ))}</BasedShowMore>
             </section> : null}
+            {tasks ? <ProjectRoadmap client={client} projectID={p.id} projectName={p.name} writable={writable} refresh={tasks} hasTasks={tasks.tasks.length > 0}
+              onOpenTask={onOpenPage} onOpenTimeline={option ? () => toTasks("timeline") : undefined} /> : null}
             <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Updates from the main agent">
               <h2 className="t-section">Updates from the main agent</h2>
               {d.updates.length === 0 ? <p className="t-desc" style={{ margin: 0 }}>No updates yet. When the main agent files something into {p.name} or an agent finishes here, it shows up here and on the project page.</p> : null}

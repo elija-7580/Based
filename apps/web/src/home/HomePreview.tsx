@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { BasedButton, BasedEmbed, BasedIconButton } from "@based/ui/astryx";
+import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
@@ -55,6 +55,20 @@ function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; page
   );
 }
 
+/** Taste, die in der Vorschau einer Aufgabe das Menü „Assign“ öffnet (shell/keymap.ts, `home.assign`). */
+export const ASSIGN_KEY = "W";
+
+/** Zuweisen in der Vorschau (Abnahme B4, 22.12.2026): wer an der Aufgabe arbeitet und wem man sie geben kann. */
+export interface PreviewAssign {
+  /** Namen der Agenten und Squads, die im Feld der Aufgabe stehen. */
+  assigned: readonly string[];
+  /** Stand des Laufs dazu („Queued“, „Running“ …), wenn es einen gibt. */
+  status?: string | undefined;
+  options: readonly { value: string; name: string; kind: "agent" | "squad"; assigned: boolean }[];
+  onAssign: (value: string) => void;
+  onUnassign: () => void;
+}
+
 export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
@@ -78,6 +92,8 @@ export interface PreviewHandlers {
   following?: boolean;
   /** Fertiger Lauf an einer Aufgabe: die Aufgabe öffnen. */
   onOpenTask?: (() => void) | undefined;
+  /** Aufgabe aus dem Tracker: einem Agenten oder Squad geben, oder wieder nehmen (Taste W). */
+  assign?: PreviewAssign | undefined;
   /** Offenes Kästchen aus einer Seite (BSD-686): daraus eine Aufgabe im Bereich Tasks machen. */
   onTodoToTask?: (() => void) | undefined;
   /** Handler der Auftragskarte für eine Rückfrage aus der Liste. */
@@ -94,6 +110,10 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
     : item.kind === "question" ? undefined : item.context;
+  // Eine Zeile für das, was als Nächstes geht: Lauf anhalten, nachfassen, zuweisen, Aufgabe öffnen.
+  const next = (item.kind === "finished" && !!h.onFollowUp) || !!h.onOpenTask || !!h.assign;
+  const stop = (item.kind === "running" || item.kind === "queued") && item.runID
+    ? <BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /> : null;
   return (
     <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
       <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
@@ -115,6 +135,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {h.sourceTask?.data.githubIssue && <IssueReview task={h.sourceTask} writable={!!h.writable} />}
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+      {h.assign?.assigned.length ? (
+        <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
+      ) : null}
 
       {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
       {item.event && h.writable ? <section className="home-preview-actions">
@@ -126,11 +149,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>
           {h.reviewInInbox ? null : <ApprovalDetails input={h.approvalInput} />}
           <div className="home-preview-actions" data-testid="home-approval">
-            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
-            <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
-            {h.canRemember ? <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} /> : null}
-            <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
-            </>}
+            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
+              : <BasedApproval key={n.callID} always={!!h.canRemember} text={`${n.title} wants to use ${n.tool.replace(/_/g, " ")}.`}
+                onAnswer={(c) => h.onApprove(n, c === "deny" ? "no" : c)} />}
           </div>
         </BasedEmbed>
       ) : null}
@@ -141,17 +162,28 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <div className="home-preview-actions"><BasedButton label="Stop run" onClick={() => h.onStopRun(n.runID)} /></div>
         </>
       ) : null}
-      {(item.kind === "running" || item.kind === "queued") && item.runID ? (
-        <div className="home-preview-actions"><BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /></div>
-      ) : null}
+      {stop && !next ? <div className="home-preview-actions">{stop}</div> : null}
       {h.onTodoToTask ? (
         <div className="home-preview-actions" data-testid="home-preview-todo">
           <BasedButton label="Turn into task" icon={<Icon name="tasks" size={16} />} onClick={h.onTodoToTask} />
         </div>
       ) : null}
-      {(item.kind === "finished" && h.onFollowUp) || h.onOpenTask ? (
+      {next ? (
         <div className="home-preview-actions" data-testid="home-preview-next">
+          {stop}
           {item.kind === "finished" && h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
+          {h.assign ? (
+            <span data-testid="home-preview-assign">
+              <BasedMenu label="Assign" keys={ASSIGN_KEY} items={[
+                ...h.assign.options.map((o) => ({
+                  label: o.name, onSelect: () => h.assign!.onAssign(o.value),
+                  ...(o.assigned ? { description: "Assigned" } : o.kind === "squad" ? { description: "Squad" } : {}),
+                })),
+                {},
+                ...(h.assign.assigned.length ? [{ label: "Unassign", onSelect: h.assign.onUnassign }] : []),
+              ]} />
+            </span>
+          ) : null}
           {h.onOpenTask ? <BasedButton label="Open task" variant="ghost" onClick={h.onOpenTask} /> : null}
         </div>
       ) : null}

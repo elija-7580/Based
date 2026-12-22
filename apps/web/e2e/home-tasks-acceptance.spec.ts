@@ -289,7 +289,7 @@ test("Home mit Fast start: offene Kästchen stehen in der Liste, abhakbar, neue 
   expect(used.fullLoads, "Abhaken und neue Kästchen laden nicht alles").toEqual([]);
 });
 
-test("Projektseite: Aufgaben des Projekts, verbinden, zur Roadmap im Bereich Tasks", async ({ page }) => {
+test("Projektseite: Aufgaben des Projekts, zur Zeitachse im Bereich Tasks", async ({ page }) => {
   await openHome(page);
   await hook(page, "useRules", 0);
   const project = await agents<{ id: string }>(page, { op: "createProject", name: "Publit launch", goal: "Launch post and pricing page" });
@@ -304,8 +304,8 @@ test("Projektseite: Aufgaben des Projekts, verbinden, zur Roadmap im Bereich Tas
   const tasks = page.getByTestId("project-tasks");
   await expect(tasks).toContainText("Write the launch post");
   await expect(tasks).toContainText("1 open · 0 done");
-  // „Roadmap“ öffnet Tasks, gefiltert auf das Projekt, im Gantt
-  await tasks.getByRole("button", { name: "Roadmap" }).click();
+  // „Open timeline“ (Abschnitt Roadmap) öffnet Tasks, gefiltert auf das Projekt, im Gantt
+  await page.getByTestId("project-roadmap").getByRole("button", { name: "Open timeline" }).click();
   await expect(tracker(page)).toBeVisible();
   await expect(page.getByTestId("tasks-count")).toContainText("Publit launch");
   await expect(tracker(page).getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
