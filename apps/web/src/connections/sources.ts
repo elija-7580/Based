@@ -11,7 +11,7 @@
 // (ConnectionsScreen.tsx) zeichnet Liste, Suche, Zustand und die Dialoghülle; Formulare bringt die Quelle mit.
 import type { ComponentType } from "react";
 import type { IconName } from "../icons.js";
-import { listOffer } from "./providers.js";
+import { listingRank, listOffer } from "./providers.js";
 
 /** Die drei Abschnitte der Seite. */
 export type ConnectionGroup = "accounts" | "tools" | "models";
@@ -130,8 +130,12 @@ export const connectionSources = {
   getVersion: (): number => version,
   list: (): ConnectionSource[] => [...sources.values()],
   items: (): ConnectionItem[] => [...sources.values()].flatMap((s) => safe(() => s.items())),
-  /** Jedes Angebot so benannt und einsortiert, wie ./providers.ts es für alle festlegt (eine Regel, nicht je Quelle). */
-  offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())).map(listOffer),
+  /**
+   * Jedes Angebot so benannt und einsortiert, wie ./providers.ts es für alle festlegt (eine Regel, nicht je Quelle):
+   * dieselbe Reihenfolge im Marktplatz und in der geführten Einrichtung. Was die Regel nicht kennt, behält seinen Platz.
+   */
+  offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())).map(listOffer)
+    .sort((a, b) => listingRank(a.id) - listingRank(b.id)),
   refresh: (): void => { for (const s of sources.values()) safe(() => { s.refresh?.(); return []; }); },
 };
 

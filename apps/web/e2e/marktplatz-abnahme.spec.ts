@@ -159,6 +159,20 @@ test("Orte stehen unter „More“, nicht als vier Knöpfe im Inhalt", async ({ 
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
 });
 
+test("Geführte Einrichtung: dieselben Namen und dieselbe Reihenfolge wie im Marktplatz", async ({ page }) => {
+  await open(page);
+  await areaMore(page, /^Guided setup/);
+  const setup = page.getByTestId("connections-setup");
+  await expect(setup).toContainText("Mail · 1 of 3");
+  const options = () => setup.getByRole("button", { name: /^Set up / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace(/^Set up /, "")));
+  await expect.poll(options).toEqual(["Gmail", "iCloud Mail and Calendar", "Infomaniak Mail", "Fastmail Mail and Calendar", "Other email account"]);
+  await setup.getByRole("button", { name: "Skip" }).click();
+  await expect(setup).toContainText("Calendar · 2 of 3");
+  // Der Link zum Abonnieren heißt auch hier Link und sagt, dass Based nur liest.
+  await expect.poll(options).toEqual(["Google calendar link", "iCloud calendar link", "Infomaniak Calendar", "Other calendar account", "Calendar link"]);
+  await expect(setup.getByRole("listitem").filter({ hasText: "Google calendar link" })).toContainText("cannot change them");
+});
+
 test("Leere Bereiche führen mit einem Klick zum Passenden: People → Kontakte, Calendar → Kalender", async ({ page }) => {
   await page.goto("/#customers");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -186,7 +200,7 @@ test("Ohne Server sagt ein Kalenderkonto, was fehlt, und führt dorthin", async 
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
 });
 
-test("K3: hat der Server schon eine Google-Anmeldung, nennt der Dialog der Workspace-Werkzeuge sie", async ({ page }) => {
+test("K3: der Dialog der Workspace-Werkzeuge nennt die Google-Anmeldung des Servers; ein Schlüssel am Gerät sagt, was dem Server fehlt", async ({ page }) => {
   test.setTimeout(150_000);
   const url = "http://127.0.0.1:47998";
   await page.addInitScript((server) => {
@@ -200,6 +214,7 @@ test("K3: hat der Server schon eine Google-Anmeldung, nennt der Dialog der Works
     await route.fulfill({ headers: { "access-control-allow-origin": "*" },
       json: path.endsWith("/sources/google/client") ? { configured: true }
         : path.endsWith("/gmail/config") ? { configured: true, contactsAvailable: true, includeContacts: false, workspaceServices: [] }
+        : path.endsWith("/agents/v1/providers") ? { providers: [{ id: "anthropic", name: "Anthropic", ready: false, summary: "No API key on this server", fix: "ANTHROPIC_API_KEY" }] }
         : path.endsWith("/sync/v2/pull") ? { records: [], deletions: [], more: false, next: 0 }
         : path.includes("/wait") ? { seq: 1, events: [] } : { accounts: [] } });
   });
@@ -211,6 +226,18 @@ test("K3: hat der Server schon eine Google-Anmeldung, nennt der Dialog der Works
   await expect(hint).toContainText("Only Drive signs in on this device.");
   await hint.getByRole("button", { name: "Use the server sign-in" }).click();
   await expect(dialog(page).getByTestId("mail-google-form")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Ein API-Schlüssel liegt am Gerät: die Zeile sagt, dass die Agenten am Server ihren eigenen brauchen.
+  await page.getByRole("button", { name: "Connect Anthropic" }).click();
+  await dialog(page).getByRole("button", { name: "Edit server or enter model IDs" }).click();
+  await dialog(page).getByLabel("API key").fill("sk-test-key");
+  await dialog(page).getByLabel("Models").fill("model-a");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  const row = page.getByTestId("connections-models").getByRole("listitem", { name: "Anthropic" });
+  await expect(row.getByTestId("connection-detail")).toContainText("this device only, agents on your server need their own key");
+  await expect(page.getByTestId("connections")).not.toContainText("sk-test-key");
 });
 
 for (const theme of ["light", "dark"] as const) {
