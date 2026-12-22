@@ -267,6 +267,11 @@ export function App({ client, history }: { client: StoreClient; history: History
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
   }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
+  // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
+  // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
+  useEffect(() => {
+    if (welcome && state.ready && state.outline && !state.outline.nodes[welcome.page]) firstRun.done();
+  }, [welcome, state.ready, state.outline]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);

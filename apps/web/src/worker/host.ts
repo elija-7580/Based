@@ -95,6 +95,7 @@ import { commitImportPayload, exportPage, exportWorkspace, printPage, type Impor
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
 import { addWelcomeGuides } from "./welcomeGuides.js";
+import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
@@ -149,7 +150,6 @@ export interface HostOptions {
   modelCatalog?: readonly localModels.LocalModelSpec[];
 }
 
-const WELCOME = "Welcome to Based";
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
@@ -449,7 +449,7 @@ export class StoreHost {
     let homePageID: string | undefined;
     // Erststart ohne Daten und ohne Server: leerer Workspace mit einer Willkommensseite.
     const created = store.blocks.size === 0 && !sync?.url && !store.isReadOnly;
-    if (created) homePageID = this.createWelcome();
+    if (created) homePageID = createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
     // Einmal je Datei (ADR 0017 Stufe B: der Durchlauf über alle Blöcke lüde sonst bei jedem Start den ganzen Workspace).
@@ -491,28 +491,6 @@ export class StoreHost {
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
     if (homePageID) out.homePageID = homePageID;
     return out;
-  }
-
-  private createWelcome(): string {
-    const store = this.store;
-    return store.transact("Welcome", (tx) => {
-      const id = insertPage(store, tx, { title: WELCOME });
-      const lines: [string, string, boolean?][] = [
-        ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
-        ["heading2", "Start here"],
-        ["todo", "Create a page with + next to Private in the sidebar"],
-        ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-        ["todo", "Drag pages in the sidebar to reorder or nest them"],
-        ["todo", "Pages you delete wait in the Trash"],
-      ];
-      const keys = keysBetween(lines.length, undefined, undefined);
-      const now = store.now();
-      lines.forEach(([type, text], i) => {
-        const b: Block = { id: crypto.randomUUID().toUpperCase(), type, parent: "b:" + id, sk: keys[i]!, text, createdAt: now, updatedAt: now };
-        tx.put({ kind: "block", data: b });
-      });
-      return id;
-    }, { undoable: false });
   }
 
   // MARK: Befehle
@@ -1765,6 +1743,10 @@ export class StoreHost {
         if (this.assetsOnHold) {
           this.assets?.configure(this.assetsOnHold);
           this.assetsOnHold = undefined;
+        }
+        if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
+          await dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch).catch(() => undefined);
+          if (this.sync !== sync) return;
         }
         if (everything) await this.assets?.enqueueAll();
         await this.assets?.flush();
