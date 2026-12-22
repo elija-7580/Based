@@ -7,7 +7,7 @@ import type { RunData } from "@based/brain";
 import { useEffect, useSyncExternalStore } from "react";
 import { serverRuntime } from "../chat/serverRuntime.js";
 import { syncConfig } from "../shell/storage.js";
-import { waitReason } from "./runWait.js";
+import { waitReason } from "./waitReason.js";
 
 export function RunWait({ run, now, running }: { run: RunData; now: number; running?: number }) {
   const rt = serverRuntime();

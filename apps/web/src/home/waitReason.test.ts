@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { BUDGET_BUSY, fromMs } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { waitReason, type ServerSeen } from "./runWait.js";
+import { waitReason, type ServerSeen } from "./waitReason.js";
 
 const now = Date.UTC(2026, 11, 22, 12, 0);
 const ok: ServerSeen = { configured: true, checked: true, reachable: true, executes: true, ready: true };

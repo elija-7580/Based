@@ -64,5 +64,5 @@ und Löschen als `ifVersion` mit; hat inzwischen ein anderes Programm den Termin
 meldet „This event was changed in another app since it was opened …“. Die Ansicht lädt danach neu. Ohne `ifVersion`
 (Agenten) gilt die gerade gelesene Fassung (`If-Match`).
 
-**Wochenbeginn:** Die Wochenansicht beginnt am eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach
-Sprache). „Start the week on the selected day“ (More → Calendars) schaltet die rollende Woche ein; sie ist nicht mehr die Vorgabe.
+**Wochenbeginn:** Vorgabe ist die rollende Woche: die Wochenansicht beginnt am gewählten Tag. Wer „Start the week on the selected
+day“ (More → Calendars) abschaltet, bekommt die Woche ab dem eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach Sprache).

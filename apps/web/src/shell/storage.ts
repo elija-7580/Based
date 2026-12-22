@@ -387,9 +387,7 @@ export const hiddenCalendarIDs = devicePref<string[]>("based.calendar.hidden", [
 
 export const calendarViewPref = devicePref<string>("based.calendar.view", "", (v): v is string =>
   typeof v === "string" && ["day","week","month","year","list"].includes(v));
-// Abnahme E2: ohne eigene Wahl beginnt die Woche am eingestellten Wochenbeginn (Montag oder Sonntag), nicht am
-// heutigen Tag. Wer die rollende Woche will, schaltet sie in den Kalender-Einstellungen ein.
-export const calendarRolling = devicePref<boolean>("based.calendar.rolling", false, isBool);
+export const calendarRolling = devicePref<boolean>("based.calendar.rolling", true, isBool);
 export const calendarExtraZone = devicePref<string>("based.calendar.extraZone", "", (v): v is string => {
   if (typeof v !== "string") return false;
   try { if (v) new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }

@@ -159,10 +159,11 @@ test("Kalender gegen echten CalDAV: eine Änderung überschreibt nicht, was inzw
   await expect.poll(async () => (await state(page)).caldav.find((f) => f.ics.includes("Conflict check"))!.ics).toContain("LOCATION:Room 9");
 });
 
-test("Die Woche beginnt am eingestellten Wochenbeginn, nicht am heutigen Tag", async ({ page }) => {
-  // Mittwoch, 23. 12. 2026, Wochenbeginn Montag: vorher zeigte die Wochenansicht Mi–Di (rollende Woche als Vorgabe).
+test("Ohne rollende Woche beginnt die Wochenansicht am eingestellten Wochenbeginn", async ({ page }) => {
+  // Mittwoch, 23. 12. 2026, Wochenbeginn Montag. Die rollende Woche bleibt Vorgabe (Elijá, 22.12.: „Der Kalender passt schon“);
+  // wer sie abschaltet, bekommt Mo–So.
   await page.clock.setFixedTime(new Date(2026, 11, 23, 10, 0, 0));
-  await page.addInitScript(() => localStorage.setItem("based.weekStart", "1"));
+  await page.addInitScript(() => { localStorage.setItem("based.weekStart", "1"); if (!localStorage.getItem("based.calendar.rolling")) localStorage.setItem("based.calendar.rolling", "false"); });
   await page.goto("/#calendar");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
@@ -170,7 +171,7 @@ test("Die Woche beginnt am eingestellten Wochenbeginn, nicht am heutigen Tag", a
   await expect(days).toHaveCount(7);
   await expect(days.first()).toHaveAttribute("aria-label", /^Monday,.*\b21\b/);
   await expect(days.last()).toHaveAttribute("aria-label", /^Sunday,.*\b27\b/);
-  // Die rollende Woche bleibt wählbar (More → Calendars): dann beginnt die Ansicht am gewählten Tag.
+  // Mit rollender Woche (Vorgabe) beginnt die Ansicht am heutigen Tag.
   await page.evaluate(() => localStorage.setItem("based.calendar.rolling", "true"));
   await page.reload();
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
