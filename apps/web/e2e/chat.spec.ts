@@ -174,8 +174,18 @@ test("Einstellungen: Schlüssel nie im Klartext im localStorage", async ({ page 
   await page.keyboard.press(`${mod}+j`);
   await panel(page).getByRole("button", { name: "Set up a model" }).click();
   const settings = panel(page).getByTestId("ai-settings");
+  await expect(settings.getByLabel("API key", { exact: true })).toHaveCount(0);
+  await settings.getByTestId("ai-provider").getByRole("button").click();
+  await page.getByRole("menuitem", { name: /Anthropic/ }).click();
+  await expect(settings.getByLabel("Server", { exact: true })).toHaveCount(0);
   await settings.getByLabel("API key").fill("sk-ant-test-secret-123");
-  await settings.getByLabel("Models").fill("my-model-a, my-model-b");
+  await page.route("https://api.anthropic.com/**", route => route.fulfill({
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    json: { data: [{ id: "my-model-a" }, { id: "my-model-b" }] },
+  }));
+  await settings.getByRole("button", { name: "Load models" }).click();
+  await settings.getByRole("button", { name: "my-model-a", exact: true }).click();
+  await expect(settings.getByLabel("Models", { exact: true })).toHaveCount(0);
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(settings.getByText("Saved", { exact: true })).toBeVisible();
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));

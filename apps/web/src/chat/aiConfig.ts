@@ -87,7 +87,7 @@ export interface AiState {
   loaded: boolean;
 }
 
-const STORAGE_KEY = "based.ai";
+const STORAGE_KEY = "based.ai.models";
 const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
@@ -188,7 +188,7 @@ export class AiConfig {
     this.server = opts.server ?? syncServer;
     let raw: unknown;
     try {
-      raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? "null");
+      raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? this.storage?.getItem("based.ai") ?? "null");
     } catch {
       raw = undefined;
     }
