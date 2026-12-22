@@ -182,3 +182,24 @@ describe("Kosten", () => {
     expect([formatCost(0), formatCost(0.0042), formatCost(0.129), formatCost(2.4)]).toEqual(["$0", "$0.0042", "$0.13", "$2.40"]);
   });
 });
+
+describe("httpErrorText (lesbare Anbieterfehler)", () => {
+  it("nennt die Meldung des Anbieters statt des rohen JSON und behält Status und Fehlerart", async () => {
+    const { httpErrorText } = await import("../src/messages.js");
+    const { failureKind } = await import("../src/agents/recovery.js");
+    const credit = httpErrorText(400, JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } }));
+    expect(credit).toBe("HTTP 400: Your credit balance is too low to access the Anthropic API. (invalid_request_error)");
+    expect(failureKind(credit)).toBe("permanent");
+    const overloaded = httpErrorText(529, JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }));
+    expect(overloaded).toBe("HTTP 529: Overloaded (overloaded_error)");
+    expect(failureKind(overloaded)).toBe("temporary");
+    // OpenAI: das Kontingent ist aufgebraucht – bleibt dauerhaft, obwohl die Meldung „quota“ nennt
+    const quota = httpErrorText(429, JSON.stringify({ error: { message: "You exceeded your current quota.", type: "insufficient_quota", code: "insufficient_quota" } }));
+    expect(quota).toBe("HTTP 429: You exceeded your current quota. (insufficient_quota)");
+    expect(failureKind(quota)).toBe("permanent");
+    expect(httpErrorText(502, "<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1></body></html>")).toBe("HTTP 502: 502 Bad Gateway 502 Bad Gateway");
+    expect(httpErrorText(500, "")).toBe("HTTP 500");
+    expect(httpErrorText(401, "invalid key")).toBe("HTTP 401: invalid key");
+    expect(httpErrorText(400, '{"error":{"message":"cut off')).toBe('HTTP 400: {"error":{"message":"cut off');
+  });
+});

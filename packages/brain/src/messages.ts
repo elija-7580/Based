@@ -51,6 +51,34 @@ export interface AIResponse {
 /** Die Antwort lief ins Längenlimit (Anthropic `max_tokens`, OpenAI `length`). */
 export const isTruncated = (r: AIResponse): boolean => r.stopReason === "max_tokens" || r.stopReason === "length";
 
+/**
+ * Lesbare Meldung für eine gescheiterte HTTP-Antwort eines Anbieters: „HTTP 400: Your credit balance is too low
+ * (invalid_request_error)“ statt des rohen JSON. Status und Fehlerart bleiben im Text, weil die Wiederholungsregeln
+ * (`agents/recovery.ts`) und die Kontextgrenze daran erkennen, was vorübergehend ist. HTML-Fehlerseiten werden zu
+ * ihrem Text gekürzt.
+ */
+export function httpErrorText(status: number, body: string): string {
+  const text = body.trim();
+  let said = "", kind = "";
+  if (text.startsWith("{") || text.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(text) as JSONValue;
+      const root = Array.isArray(parsed) ? parsed[0] : parsed;
+      const obj = root !== null && typeof root === "object" && !Array.isArray(root) ? root : {};
+      const inner = obj.error !== null && typeof obj.error === "object" && !Array.isArray(obj.error) ? obj.error : obj;
+      const pick = (v: JSONValue | undefined) => (typeof v === "string" ? v.trim() : "");
+      said = pick(inner.message) || pick(obj.message) || pick(obj.detail) || pick(obj.error);
+      kind = [pick(inner.type), pick(inner.code), pick(inner.status)].find((k) => k && k !== "error") ?? "";
+    } catch {
+      // kein vollständiges JSON (abgeschnitten): unten als Text behandeln
+    }
+  }
+  if (!said) said = text.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (!said) return `HTTP ${status}`;
+  const tail = kind && !said.toLowerCase().includes(kind.toLowerCase()) ? ` (${kind})` : "";
+  return `HTTP ${status}: ${said.slice(0, 400)}${tail}`;
+}
+
 export type AIErrorKind = "missingKey" | "http" | "badResponse" | "unavailable" | "network";
 
 /** Fehler eines Anbieters. Die Meldung enthält nie den Schlüssel (nur Status und den Antworttext des Servers). */
@@ -65,7 +93,7 @@ export class AIError extends Error {
     this.name = "AIError";
   }
   static missingKey(provider: string) { return new AIError("missingKey", `No API key configured for ${provider}.`); }
-  static http(status: number, body: string) { return new AIError("http", `HTTP ${status}: ${body.slice(0, 400)}`, status, body); }
+  static http(status: number, body: string) { return new AIError("http", httpErrorText(status, body), status, body); }
   static badResponse(m: string) { return new AIError("badResponse", `Unexpected response: ${m}`); }
   static unavailable(m: string) { return new AIError("unavailable", m); }
   static network(m: string) { return new AIError("network", m); }

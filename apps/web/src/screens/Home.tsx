@@ -21,7 +21,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { inboxRows, toMs, type AgentSnapshot } from "@based/brain";
+import { githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot } from "@based/brain";
 import { idleFocus } from "../shell/idleFocus.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
@@ -166,6 +166,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [dueRev, setDueRev] = useState(0);
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
+  // BSD-686: offene Kästchen aus allen Seiten (Gruppe „To-dos in pages“), mit denselben Auslösern neu geholt
+  const [openTodos, setOpenTodos] = useState<readonly DueItem[]>([]);
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
@@ -177,10 +179,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks()]).then(([a, b, o]) => {
+    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos()]).then(([a, b, o, t]) => {
       if (!live) return;
       setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
       setOpenTasks(o);
+      setOpenTodos(t.items);
     }, () => undefined);
     return () => { live = false; };
   }, [state.ready, client, minute, state.titles, state.outline, dueRev]);
@@ -226,8 +229,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, events, inbox, held, hidden }),
-    [now, model, briefDue, openTasks, events, inbox, held, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos, events, inbox, held, hidden }),
+    [now, model, briefDue, openTasks, openTodos, events, inbox, held, hidden],
   );
 
   const [focusDay, setFocusDay] = useState<number>();
@@ -253,9 +256,18 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   }, []);
 
   // F26: der Entwurf bleibt im Feld, bis die Karte geschrieben ist; scheitert es, sagt das Feld warum
+  const followTarget = useRef<string | undefined>(undefined);
   const submit = async (text: string) => {
     if (!state.ready) return false;
     setError(undefined);
+    const follow = followTarget.current;
+    if (follow) {
+      // Folgeauftrag an den Agenten des gewählten Laufs; der neue Lauf steht danach gewählt in der Liste.
+      const next = await client.agents<{ id: string }>({ op: "followUp", id: follow, text });
+      setFollowRun(undefined);
+      setWantRun(next.id);
+      return true;
+    }
     if (!available || savingModel) return false;
     await rt.submit(text, projectID ? { projectID } : {});
     if (!phone) { setSelectedKey(undefined); setStage("request"); }
@@ -333,11 +345,36 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [selectedKey, selectKey] = useState<string>();
   // Ein Schritt aus dem Projektbaum, der nicht in der Liste steht (z. B. fertig seit Tagen), öffnet an Ort und Stelle
   const [step, setStep] = useState<MapStep>();
-  const setSelectedKey: typeof selectKey = (next) => { setStep(undefined); selectKey(next); };
+  // Nachfassen von Home aus (Abnahme 22.12.2026): „Follow up“ in der Vorschau eines fertigen Laufs richtet das
+  // Eingabefeld auf diesen Lauf; die nächste Eingabe geht als Folgeauftrag an denselben Agenten. Jede andere Auswahl
+  // hebt das wieder auf.
+  const [followRun, setFollowRun] = useState<string>();
+  // Der Folgeauftrag bleibt gewählt, während er von „Queued“ über „Running“ nach „Finished“ wandert (der Schlüssel
+  // des Eintrags wechselt dabei), bis man selbst etwas anderes wählt.
+  const [wantRun, setWantRun] = useState<string>();
+  const setSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
   const [stage, setStage] = useState<StageView | "request">(prefs.stage);
   const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
   const selectedTask = selected?.kind === "finished" && selected.taskID ? snap?.tasks.find(t => t.id === selected.taskID) : undefined;
   const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
+  useEffect(() => {
+    if (!wantRun) return;
+    const it = list.items.find(x => x.runID === wantRun);
+    if (!it) return;
+    if (it.key !== selectedKey) { setStep(undefined); selectKey(it.key); }
+    if (it.kind === "finished") setWantRun(undefined);
+  }, [wantRun, list, selectedKey]);
+  const selectedRun = selected?.kind === "finished" && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined;
+  // Dieselbe Regel wie auf der Lauf-Seite: Folgeaufträge für beendete Läufe eines Agenten oder einer Routine.
+  const followable = selectedRun && state.status.state !== "readonly" && isRunFinished(selectedRun.data.status)
+    && (selectedRun.data.kind === "subagent" || selectedRun.data.kind === "schedule") ? selectedRun : undefined;
+  const following = followable && followRun === followable.id ? followable : undefined;
+  const runTaskRow = typeof selectedRun?.data.taskRowID === "string" && selectedRun.data.taskRowID !== selected?.pageID ? selectedRun.data.taskRowID : undefined;
+  followTarget.current = following?.id;
+  const startFollowUp = followable ? () => {
+    flushSync(() => setFollowRun(followable.id));
+    homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
+  } : undefined;
   const [toast, setToast] = useState<{ text: string; undo: () => void }>();
   const closeToast = useCallback(() => setToast(undefined), []);
 
@@ -395,10 +432,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     };
     if (it.kind !== "due" || !it.pageID) return hide();
     const row = it.pageID;
-    // sofort aus der Liste (lokal zuerst), dann in der Datenbank abhaken; kennt sie keinen Erledigt-Wert, bleibt es dabei
+    const todo = it.due?.todoID;
+    // sofort aus der Liste (lokal zuerst), dann in der Datenbank abhaken; kennt sie keinen Erledigt-Wert, bleibt es dabei.
+    // Ein Kästchen aus einer Seite (BSD-686) wird in seiner Seite abgehakt.
     doneItems.add(it.key);
     act(async () => {
-      const marked = await client.completeDue(row).catch((error: unknown) => {
+      const marked = await (todo ? client.completeTodo(todo) : client.completeDue(row)).catch((error: unknown) => {
         doneItems.remove(it.key);
         restore();
         throw error;
@@ -413,6 +452,18 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           setDueRev((n) => n + 1);
         }),
       });
+    });
+  };
+
+  // BSD-686: aus einem Kästchen eine Aufgabe machen. Sie steht danach unter „No date“ und im Bereich Tasks.
+  const todoToTask = (it: HomeItem) => {
+    const todo = it.due?.todoID;
+    if (!todo) return;
+    act(async () => {
+      const rowID = await client.todoToTask(todo);
+      setDueRev((n) => n + 1);
+      setSelectedKey("open:" + rowID);
+      setToast({ text: "Task created", undo: () => act(async () => { await client.command({ op: "undo" }); setDueRev((n) => n + 1); }) });
     });
   };
 
@@ -444,8 +495,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       finally { setRetrying(undefined); }
     });
   } : undefined;
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step };
+  // BSD-678: ein GitHub-Issue steht auch als Aufgabe im Tracker (abgeleitete Kennung); die Vorschau öffnet sie.
+  const gh = sourceTask?.data.githubIssue;
+  const issueRowID = gh && sourceTask?.data.projectID ? githubIssueRowID(sourceTask.data.projectID, gh.repo, gh.number) : undefined;
+  const issueRow = issueRowID && state.titles.has(issueRowID) ? issueRowID : undefined;
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -507,6 +562,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (e.key === "r" && k.retry && free && !e.repeat) {
         e.preventDefault();
         k.retry();
+      } else if (e.key === "f" && k.startFollowUp && free && !e.repeat) {
+        e.preventDefault();
+        k.startFollowUp();
       } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
         e.preventDefault();
         k.snooze(k.selected);
@@ -583,6 +641,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
     ...(retry ? [{ keys: "R", label: "retry" }] : []),
     ...(selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
+    ...(startFollowUp ? [{ keys: "F", label: "follow up" }] : []),
     ...(toast ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
   ];
   const sentence = prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
@@ -689,8 +748,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const dock = (
     <div className="home-dock">
               {cardSlot}
-              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
-                placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Give the main agent a task…"}
+              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
+                placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Give the main agent a task…"}
                 {...(phone ? {} : { modelPicker: planner })}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
               {phone && planner}
@@ -778,7 +837,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <aside className="home-side" aria-label={selected || step ? "Preview" : "Projects"}>
       {selected ? (
         <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
-          onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
+          onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
+          onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined}
+          onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined} />
       ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
             {projects}
@@ -798,7 +859,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const bottom = (
     <div className="home-bottom">
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
-      {phone && selected ? null : dock}
+      {phone && selected && !following ? null : dock}
     </div>
   );
   return (

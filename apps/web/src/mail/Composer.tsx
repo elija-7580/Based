@@ -117,6 +117,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
   const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
+  // In der Einfangphase: steht der Fokus auf dem Knopf „Delivery“, öffnete ⌘Enter sonst zugleich dessen Menü.
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!s.sending) send(); }
   };
@@ -125,7 +126,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   return (
     <>
     {mention.dialog}
-    <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDown={onKey}>
+    <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDownCapture={onKey}>
       <div className="mail-form-fields">
         {/* Ein Blatt statt eines Formulars: Empfänger und Betreff als Zeilen mit leiser Beschriftung, darunter der Text. */}
         <div className="mail-sheet">

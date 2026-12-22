@@ -242,7 +242,9 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       const t = e.target instanceof Element ? e.target : null;
       if (!el || e.defaultPrevented || e.isComposing || e.altKey) return;
       // Die Mail-Leiste der Hülle (Ordner, Konten) zählt mit: nach einem Klick auf „Archive“ gelten j, e und / weiter.
-      if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
+      // Auch der Kopf der Mail-Fläche (Compose, Scheduled, More): nach dem Schließen eines Dialogs steht der Fokus
+      // wieder auf seinem Knopf, und j, e, c und / müssen weiter gelten – sonst ist die Tastatur dort tot.
+      if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]") && !el.closest(".panel")?.contains(t)) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
@@ -278,14 +280,17 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // Zeile; die Buchstaben j, k und e auch in der Lesefläche. x nimmt die Zeile in die Mehrfachauswahl (nur in der Liste).
       const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));
       const shared = e.key === "Escape" ? undefined : listKeyAction(e, index, st.threads.length);
+      // Steht der Fokus außerhalb der Liste (Ordner in der Leiste, Knopf im Kopf), holt die erste Listen-Taste ihn auf
+      // die Zeile: sonst bewegt j den Zeiger, aber Enter drückt weiter den Ordner oder den Knopf.
+      const toList = () => { if (!st.openId && t && !idleFocus(t) && !t.closest(".mail-main")) focusRow(store.getState().cursor); };
       if (shared?.kind === "toggle") {
         if (st.openId) return;
-        done(); act.pick(); return;
+        done(); act.pick(); toList(); return;
       }
       if (shared) {
         if (e.key.length > 1 && (inReader || !onRow)) return;
         done();
-        if (shared.kind === "move") { const d = shared.index - index; if (index >= 0 && (d === 1 || d === -1)) act.step(d); else if (d !== 0) act.go(shared.index); }
+        if (shared.kind === "move") { const d = shared.index - index; if (index >= 0 && (d === 1 || d === -1)) act.step(d); else if (d !== 0) act.go(shared.index); toList(); }
         else if (shared.kind === "open") act.open();
         else if (shared.kind === "done") act.archive();
         return;
@@ -305,7 +310,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         case "a": done(); act.compose("replyAll"); return;
         case "f": done(); act.compose("forward"); return;
         // In Mail heißt „Create“ eine neue Nachricht und „Suche“ das Suchfeld der Mail: die Taste ist verbraucht, die Hülle schweigt.
-        case "c": done(); act.compose("new"); return;
+        // „N“ steht am Knopf „Compose“ im Kopf; auf einer Zeile der Liste hört die Hülle es nicht (Zeilen besitzen ihre Buchstaben).
+        case "c": case "n": done(); act.compose("new"); return;
         case "/": done(); act.search(); return;
         case "Escape":
           if (st.picked?.length && !st.openId) { done(); store.clearPicks(); }
@@ -492,7 +498,12 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
   const items = useMemo(() => groupByDate(s.threads, new Date()), [s.threads, day]);
   const sel = s.selection;
   const label = viewLabel(s);
-  const unread = s.threads.filter((t) => t.unread).length;
+  // Dieselbe Zahl wie in der Leiste (Abnahme D2: Kopf „9 unread“, Leiste „30“): der Ordner zählt, nicht nur die
+  // geladenen 50 Zeilen. In der Suche, bei „Flagged“ und „Drafts“ nennt der Server keine passende Zahl.
+  const loadedUnread = s.threads.filter((t) => t.unread).length;
+  const folderUnread = sel.q || sel.unreadOnly || sel.view === "flagged" || sel.view === "drafts" ? 0
+    : s.folders.filter((f) => (!sel.accountId || f.accountId === sel.accountId) && (f.role === sel.view || f.path === sel.view)).reduce((n, f) => n + f.unread, 0);
+  const unread = Math.max(loadedUnread, folderUnread);
   const tabStop = s.cursor ?? s.threads[0]?.id;
   const picked = useMemo(() => new Set(s.picked ?? []), [s.picked]);
   const pickedRows = s.threads.filter((t) => picked.has(t.id));

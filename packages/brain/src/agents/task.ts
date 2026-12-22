@@ -126,6 +126,14 @@ export function readTask(raw: unknown): TaskData | undefined {
   return r.success ? (r.data as unknown as TaskData) : undefined;
 }
 
+/**
+ * Was als Titel einer Anfrage gezeigt wird. Bei einem GitHub-Issue ist `input` die Anweisung an das Planungsmodell
+ * (samt JSON); lesbar ist „repo #12 · Titel“. Sonst das, was eingegeben wurde.
+ */
+export function requestTitle(d: Pick<TaskData, "input" | "githubIssue">): string {
+  return d.githubIssue ? `${d.githubIssue.repo} #${d.githubIssue.number} · ${d.githubIssue.title}` : d.input;
+}
+
 export function newTask(input: string, at: number, source?: string): TaskData {
   const t: TaskData = { v: 1, state: "received", input, createdAt: at, updatedAt: at, attempts: 0, log: [{ at, text: "Received" }] };
   if (source) t.source = source;

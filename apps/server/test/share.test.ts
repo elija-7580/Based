@@ -261,6 +261,54 @@ describe("Geheimnisse, Widerruf, Einladungen, Zugriff auf Owner-Routen", () => {
   });
 });
 
+describe("Rechte eines Links ändern, Beitritt mit Web-Client (Abnahme G-4)", () => {
+  it("Rolle ändern lässt den Link bestehen: dasselbe Geheimnis, neue Rolle; Regeln wie beim Anlegen", async () => {
+    const { app, shared } = await setup();
+    const { body } = await createLink(app.url, shared, "access", "view");
+    const secret = body.secret!;
+    const changed = await post(`${app.url}/share/v1/links/${body.id}/role`, { role: "comment" });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({ id: body.id, role: "comment", active: true });
+    // Wer den Link schon hat, behält ihn – mit der neuen Rolle
+    expect((await text(`${app.url}/s/${secret}`)).status).toBe(200);
+    expect((await get(`${app.url}/share/v1/me`, bearer(secret))).body).toMatchObject({ pages: [{ id: shared, role: "comment" }] });
+    expect(JSON.stringify(app.sync.persistence.meta(META_KEY))).not.toContain(secret);
+    // Regeln: anonym nie „full“, unbekannte Rolle, Gäste dürfen es nicht, Publish bleibt lesend, widerrufen bleibt tot
+    expect((await post(`${app.url}/share/v1/links/${body.id}/role`, { role: "full" })).status).toBe(400);
+    expect((await post(`${app.url}/share/v1/links/${body.id}/role`, { role: "owner" })).status).toBe(400);
+    expect((await post(`${app.url}/share/v1/links/${body.id}/role`, { role: "edit" }, bearer(secret))).status).toBe(403);
+    expect((await get(`${app.url}/share/v1/me`, bearer(secret))).body).toMatchObject({ pages: [{ role: "comment" }] });
+    const pub = await createLink(app.url, shared, "publish", "view");
+    expect((await post(`${app.url}/share/v1/links/${pub.body.id}/role`, { role: "edit" })).status).toBe(400);
+    await post(`${app.url}/share/v1/links/${body.id}/revoke`, {});
+    expect((await post(`${app.url}/share/v1/links/${body.id}/role`, { role: "view" })).status).toBe(404);
+    expect((await text(`${app.url}/s/${secret}`)).status).toBe(404);
+  });
+
+  it("Beitritt: mit Web-Client ein Knopf „Open in Based“ mit dem Personen-Token im Fragment; ohne ehrlich, was fehlt", async () => {
+    const { app, shared } = await setup();
+    expect((await get(`${app.url}/share/v1/me`)).body).toMatchObject({ guestApp: false });
+    const plain = await createLink(app.url, shared, "invite", "edit");
+    const without = await (await fetch(`${app.url}/s/${plain.body.secret}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "name=Ada" })).text();
+    expect(without).not.toContain("data-based-open");
+    expect(without).not.toContain("Sync &amp; server");
+    expect(without).toContain("doesn't know the address of its Based web app");
+    const web = await startApp({ webURL: "https://web.example/" });
+    apps.push(web);
+    expect((await get(`${web.url}/share/v1/me`)).body).toMatchObject({ guestApp: true });
+    const page = web.pages.create({ title: "Shared", markdown: "Hi" });
+    const invite = await createLink(web.url, page, "invite", "edit");
+    const html = await (await fetch(`${web.url}/s/${invite.body.secret}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "name=Grace" })).text();
+    const href = /href="([^"]+)" data-based-open/.exec(html)?.[1]?.replace(/&amp;/g, "&");
+    expect(href?.startsWith("https://web.example/#/share/")).toBe(true);
+    const target = decodeURIComponent(href!.slice("https://web.example/#/share/".length));
+    expect(target.startsWith(`${web.url}/s/bdu_`)).toBe(true);
+    // Der Token aus dem Link ist der der eingeladenen Person
+    const me = await get(`${web.url}/share/v1/me`, bearer(target.slice(`${web.url}/s/`.length)));
+    expect(me.body).toMatchObject({ kind: "user", name: "Grace", pages: [{ id: page, role: "edit" }] });
+  });
+});
+
 describe("Publish to web", () => {
   it("ohne Token lesbar, Unterseiten inklusive; privater Bereich 404; Widerruf → 404", async () => {
     const { app, shared, sub, priv } = await setup();

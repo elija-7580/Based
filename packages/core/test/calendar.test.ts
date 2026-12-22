@@ -150,6 +150,15 @@ describe("Zeiträume", () => {
     expect(all.undated.map((b) => b.id)).toEqual(["none"]);
   });
 
+  it("nur ein Ende (Fälligkeit ohne Beginn): eintägig am Ende-Tag, nicht „ohne Datum“", () => {
+    const { engine, db, store } = fixture({ due: { until: dv(at(2026, 12, 21)) }, none: {} });
+    const p = db.properties.find((x) => x.id === "when")!, e = db.properties.find((x) => x.id === "until")!;
+    const s = rowSpan(engine, db, store.blocks.get("due")!, p, e)!;
+    expect([s.start, s.end, s.includeTime]).toEqual([D(2026, 12, 21), D(2026, 12, 21), false]);
+    expect(rowSpan(engine, db, store.blocks.get("due")!, p)).toBeUndefined(); // ohne Ende-Property bleibt es dabei
+    expect(rowSpan(engine, db, store.blocks.get("none")!, p, e)).toBeUndefined();
+  });
+
   it("berechnete Datums-Properties (Formel, Zeitstempel)", () => {
     const { engine, db, store } = fixture({ a: { when: dv(at(2026, 2, 27)) } });
     const f = db.properties.find((x) => x.id === "f")!, made = db.properties.find((x) => x.id === "made")!;
@@ -283,6 +292,20 @@ describe("Schreib-Operationen", () => {
     resizeRowSpan(store, "s", { dateID: "when", endID: "until" }, "end", D(2026, 5, 10));
     expect(local(val(store, "s", "until")!.start)).toBe("2026-05-10 00:00");
     expect(local(val(store, "s", "when")!.start)).toBe("2026-05-01 00:00");
+  });
+
+  it("nur ein Ende: Verschieben bewegt die Fälligkeit ohne Beginn anzulegen, Ziehen am Anfang legt ihn an", () => {
+    const { store } = fixture({ due: { until: dv(at(2026, 12, 21)) }, other: { until: dv(at(2026, 12, 21)) } });
+    const props = { dateID: "when", endID: "until" };
+    expect(moveRowSpan(store, "due", props, 2)).toBe(true);
+    expect(local(val(store, "due", "until")!.start)).toBe("2026-12-23 00:00");
+    expect(val(store, "due", "when")).toBeUndefined();
+    store.undo();
+    expect(local(val(store, "due", "until")!.start)).toBe("2026-12-21 00:00");
+    expect(moveRowSpan(store, "due", { dateID: "when" }, 2)).toBe(false); // ohne Ende-Property gibt es nichts zu bewegen
+    expect(resizeRowSpan(store, "other", props, "start", D(2026, 12, 18))).toBe(true);
+    expect(local(val(store, "other", "when")!.start)).toBe("2026-12-18 00:00");
+    expect(local(val(store, "other", "until")!.start)).toBe("2026-12-21 00:00");
   });
 
   it("addRowOnDay legt eine Zeile mit ganztägigem Datum an; canWriteSpan nur für echte Datums-Properties", () => {

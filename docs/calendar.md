@@ -53,3 +53,16 @@ Based-Server (`POST /calendar/v1/accounts`, geprüft durch Lesen der Kalender) u
 `calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event` (nicht bei Gästen oder Wiederholungen),
 `calendar_invite` und `calendar_delete_event` – die beiden letzten fragen immer (`mustAsk`); Server-Läufe lehnen sie ab. Über MCP (`POST /mcp`) gibt es dieselben Werkzeuge, sobald ein Konto verbunden ist; Einladen und Löschen werden dort eine Rückfrage im Eingang (docs/mcp.md).
 Google Calendar kommt über Googles MCP-Server auf der Verbindungen-Seite, nicht hierüber.
+
+**Infomaniak:** Connections → „Infomaniak Calendar“ (`CALDAV_PRESETS.infomaniak`, `https://sync.infomaniak.com/`): Benutzer ist
+die Infomaniak-Kennung (z. B. `AB12345`), nicht die Mailadresse; dazu ein Anwendungspasswort. Mail hat bei Infomaniak ein
+eigenes Passwort je Adresse, deshalb gibt es „Infomaniak Mail“ als zweiten Eintrag (`mail.infomaniak.com`, 993 TLS / 587
+STARTTLS, auch für eigene Domains) und kein gemeinsames Konto wie bei iCloud. Kontakte: „Infomaniak Contacts“ (CardDAV).
+
+**Gleichzeitige Änderung:** `/calendar/v1/events` liefert je Termin die Fassung (`etag`). Der Dialog gibt sie beim Ändern
+und Löschen als `ifVersion` mit; hat inzwischen ein anderes Programm den Termin geändert, schreibt der Server nichts und
+meldet „This event was changed in another app since it was opened …“. Die Ansicht lädt danach neu. Ohne `ifVersion`
+(Agenten) gilt die gerade gelesene Fassung (`If-Match`).
+
+**Wochenbeginn:** Vorgabe ist die rollende Woche: die Wochenansicht beginnt am gewählten Tag. Wer „Start the week on the selected
+day“ (More → Calendars) abschaltet, bekommt die Woche ab dem eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach Sprache).

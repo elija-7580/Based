@@ -19,12 +19,27 @@ export interface MailCredentials {
 /** Warum eine Verbindung scheiterte; der Dienst macht daraus eine Meldung für den Menschen. */
 export type MailFailure = "auth" | "host" | "refused" | "tls" | "timeout" | "network" | "rejected" | "oversize" | "other";
 
+/**
+ * Was der Server ausdrücklich abgelehnt hat (Abnahme D1/D2: „Postfach voll“ muss dastehen, nicht „Check the recipients“):
+ * `temporary` – gerade nicht (4xx), `mailbox-full` – Postfach des Empfängers voll, `unknown-recipient` – Adresse gibt es
+ * nicht, `too-large` – Nachricht zu groß, `own-quota` – das eigene Postfach ist voll (IMAP).
+ */
+export type MailRejection = "temporary" | "mailbox-full" | "unknown-recipient" | "too-large" | "own-quota";
+
 export class MailTransportError extends Error {
+  /** Genauerer Grund einer Ablehnung, wenn der Server ihn nennt. */
+  reason?: MailRejection;
+  /** Abgelehnte Empfänger (nur Adressen, höchstens drei), für die Meldung. */
+  recipients?: string[];
   constructor(readonly kind: MailFailure, readonly side: "imap" | "smtp", message = `${side} ${kind}`) {
     super(message);
     this.name = "MailTransportError";
   }
 }
+
+/** Vor dem Übertragen gescheitert oder vom Server ausdrücklich abgelehnt: sicher nicht gesendet. */
+export const definitelyNotSent = (e: unknown): boolean =>
+  e instanceof MailTransportError && e.side === "smtp" && ["auth", "host", "refused", "tls", "rejected"].includes(e.kind);
 
 export interface RemoteFolder {
   /** IMAP-Pfad. */

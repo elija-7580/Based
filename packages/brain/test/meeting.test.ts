@@ -261,6 +261,34 @@ describe("MeetingRecorder", () => {
     expect(meetingInfo(s2.store, s2.m)?.error).toBe("Summary failed: HTTP 401");
   });
 
+  it("Transkription scheitert: eine Meldung ohne doppelten Vorsatz, die Aufnahme bleibt, der zweite Versuch räumt auf", async () => {
+    let now = 1000, fail = true;
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t", now: () => now++ });
+    const m = createMeeting(store, { parent: "w", title: "Voice note — Dec 22, 2026, 12:42 PM", info: { status: "done", voiceNote: true,
+      tracks: [{ role: "upload", asset: { id: "asset", name: "Voice note.webm", mime: "audio/webm" }, offset: 0, duration: 3 }] } });
+    const good = new FixedTranscriber([{ start: 0, end: 2, text: "Abo-Kiste anbieten." }]);
+    const rec = new MeetingRecorder({
+      capture: async () => { throw new Error("unused"); },
+      saveAudio: async () => ({ id: "asset", name: "x" }),
+      loadAudio: async () => "bytes",
+      transcriber: () => ({ id: "whisper.cpp (server)", final: async (...a: Parameters<typeof good.final>) => {
+        if (fail) throw new Error("Transcription failed: whisper failed: error: failed");
+        return good.final(...a);
+      } }),
+    });
+    await rec.finalize(store, m);
+    expect(meetingInfo(store, m)).toMatchObject({ status: "failed", error: "Transcription failed: whisper failed: error: failed" });
+    expect(rec.errorFor(m)).toBe("Transcription failed: whisper failed: error: failed");
+    expect(meetingInfo(store, m)?.tracks).toHaveLength(1);
+    fail = false;
+    await rec.finalize(store, m, { force: true });
+    expect(rec.errorFor(m)).toBeUndefined();
+    expect(meetingInfo(store, m)).toMatchObject({ status: "done" });
+    expect(meetingInfo(store, m)?.error).toBeUndefined();
+    expect(meetingTranscript(store, m).map((x) => x.t)).toEqual(["Abo-Kiste anbieten."]);
+    expect(store.blocks.get(m)?.text).toBe("Abo-Kiste anbieten");
+  });
+
   it("stripFence", () => {
     expect(stripFence("```markdown\n# A\n```")).toBe("# A");
     expect(stripFence("plain")).toBe("plain");

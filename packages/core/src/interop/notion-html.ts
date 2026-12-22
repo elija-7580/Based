@@ -18,6 +18,8 @@ import { ENUMS } from "../model/schema.js";
 import { basename, comparePaths, dirname, extname, type ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { collapse, HTMLNode, parseHTML, trimSpaces, trimWS } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
+import { decodeCSV } from "./markdown.js";
+import { plainText } from "../richtext.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
 import { ImportCancelled } from "./zip.js";
 
@@ -268,7 +270,10 @@ export class NotionHTMLImporter {
   private readonly dbAliases = new Map<string, string>();
   private readonly databaseByBlock = new Map<string, string>();
   private readonly relationTitles = new Map<string, Map<string, string[]>>();
-  private readonly linkedCandidates: { blockID: string; folder: string; table: HTMLNode; dir: string; title: Run[]; parent: string; inline: boolean }[] = [];
+  private readonly linkedCandidates: { blockID: string; folder: string | undefined; csv: CSVTwin | undefined; table: HTMLNode; dir: string; title: Run[]; parent: string; inline: boolean }[] = [];
+  /** Abnahme F3: Ordner einer Seite → ihre Datei (auch für Ordner ohne Notion-ID, „Seite/“ neben „Seite <id>.html“). */
+  private readonly folderOwner = new Map<string, string>();
+  private linkedViews = 0;
   private fallbackCount = 0;
   private dataURIs = 0;
 
@@ -297,10 +302,10 @@ export class NotionHTMLImporter {
     const at = normalizePath(path);
     if (!this.files.exists(at)) return;
     const isDir = this.files.isDirectory(at) && !this.files.isFile(at);
-    const files = isDir ? this.htmlFiles(at) : [at, ...this.htmlFiles(stripExtension(at))];
+    const files = isDir ? this.htmlFiles(at) : [at, ...this.htmlFiles(this.ownFolder(at))];
     for (const f of files) this.registerFile(f);
     this.total = Math.max(1, files.length);
-    this.flat = !files.some((f) => this.files.isFile(dirname(f) + ".html"));
+    this.flat = !files.some((f) => this.files.isFile(dirname(f) + ".html") || this.folderOwner.has(dirname(f)));
     if (isDir) {
       for (const item of this.topLevelItems(at, true)) this.importItem(item, undefined);
     } else {
@@ -311,7 +316,7 @@ export class NotionHTMLImporter {
     const withID = (f: string) => notionIDInName(basename(f)) !== undefined;
     for (const f of [...files.filter(withID), ...files.filter((f) => !withID(f))]) {
       if (this.consumed.has(f) || basename(f).toLowerCase() === "index.html") continue;
-      const owner = dirname(f) + ".html";
+      const owner = this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html";
       const dbBlock = this.dbBlockByFolder.get(dirname(f));
       const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
       const pid = this.pageFiles.get(owner);
@@ -332,7 +337,7 @@ export class NotionHTMLImporter {
   /** BSD-317: eine Seite mit allem darunter lesen (Seiten, die nur im ZIP stehen). */
   importSubtree(file: string, parent: string | undefined): string | undefined {
     const k = normalizePath(file);
-    const files = [k, ...this.htmlFiles(stripExtension(k))];
+    const files = [k, ...this.htmlFiles(this.ownFolder(k))];
     for (const f of files) this.registerFile(f);
     this.total = Math.max(1, files.length);
     const id = this.importPage(k, parent);
@@ -340,7 +345,7 @@ export class NotionHTMLImporter {
       if (this.consumed.has(f)) continue;
       const dbBlock = this.dbBlockByFolder.get(dirname(f));
       const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
-      const pid = this.pageFiles.get(dirname(f) + ".html");
+      const pid = this.pageFiles.get(this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html");
       if (dbID !== undefined) this.importPage(f, "d:" + dbID);
       else if (pid !== undefined && this.builder.contains(pid) && this.builder.block(pid)?.type === "page") this.importPage(f, "b:" + pid);
       else if (id !== undefined) this.importPage(f, "b:" + id);
@@ -354,10 +359,24 @@ export class NotionHTMLImporter {
     return this.files.match(u) ?? u;
   }
 
+  /**
+   * Ordner mit den Unterseiten und Dateien einer Seite: „Titel <id>/“ neben „Titel <id>.html“; manche Exporte
+   * schreiben ihn ohne die Notion-ID („Titel/“). Gibt es keinen, bleibt es beim Namen mit ID.
+   */
+  private ownFolder(file: string): string {
+    const withID = stripExtension(file);
+    if (this.files.isDirectory(withID) && !this.files.isFile(withID)) return withID;
+    if (notionIDInName(basename(withID)) === undefined) return withID;
+    const bare = joinPath(dirname(file), cleanTitle(basename(withID)));
+    return bare !== withID && this.files.isDirectory(bare) && !this.files.isFile(bare) ? bare : withID;
+  }
+
   private registerFile(f: string) {
     if (this.pageFiles.has(f)) return;
     const id = notionIDInName(basename(f)) ?? derivedID("html-file", basename(f), basename(dirname(f)));
     this.pageFiles.set(f, id);
+    const folder = this.ownFolder(f);
+    if (!this.folderOwner.has(folder)) this.folderOwner.set(folder, f);
     this.titles.set(id, cleanTitle(basename(stripExtension(f))));
   }
 
@@ -370,7 +389,7 @@ export class NotionHTMLImporter {
       if (isRoot && basename(u).toLowerCase() === "index.html") continue;
       out.push(u);
     }
-    for (const u of all) if (this.files.isDirectory(u) && !names.has(basename(u) + ".html")) out.push(u);
+    for (const u of all) if (this.files.isDirectory(u) && !names.has(basename(u) + ".html") && !this.folderOwner.has(u)) out.push(u);
     return out;
   }
 
@@ -505,7 +524,7 @@ export class NotionHTMLImporter {
   /** Unterseiten im Ordner der Seite, die der Inhalt nicht verlinkt hat (am Ende angehängt). */
   private importRemainingChildren(file: string, id: string) {
     if (this.shallow) return;
-    const folder = stripExtension(file);
+    const folder = this.ownFolder(file);
     if (!this.files.isDirectory(folder) || this.files.isFile(folder)) return;
     for (const item of this.topLevelItems(folder, false)) {
       if (this.consumed.has(item)) continue;
@@ -1014,7 +1033,7 @@ export class NotionHTMLImporter {
       return this.append("text", parent, id, applyMarks(text, (m) => { m.link = href; }));
     }
     if (target.file !== undefined && !this.consumed.has(target.file)) {
-      const ownFolder = stripExtension(ctx.file);
+      const ownFolder = this.ownFolder(ctx.file);
       const isChild = dirname(target.file) === ownFolder || (this.flat && dirname(target.file) === ctx.dir);
       if (isChild && parent.startsWith("b:") && this.shallow) return this.append("page", parent, target.id);
       if (isChild && parent.startsWith("b:")) {
@@ -1112,7 +1131,7 @@ export class NotionHTMLImporter {
             return;
           }
           if (n.has("user")) {
-            const name = n.textContent;
+            const name = userName(n);
             runs.push({ t: name.startsWith("@") ? name : "@" + name, m, mention: { user: { _0: name.startsWith("@") ? name.slice(1) : name } } });
             return;
           }
@@ -1181,25 +1200,77 @@ export class NotionHTMLImporter {
     }
     // Zeilen, die in den Ordner einer anderen Datenbank zeigen: eine verknüpfte Ansicht dieser Datenbank.
     const folder = this.rowFolder(table, ctx);
-    const own = stripExtension(ctx.file);
+    const own = this.ownFolder(ctx.file);
     if (folder !== undefined && !folder.startsWith(own + "/") && folder !== own) {
       if (!this.dbBlockByFolder.has(folder)) {
         // Später auflösen (`finish`): die Quelle kann noch kommen.
         const id = this.append("databaseInline", parent, blockID);
-        this.linkedCandidates.push({ blockID: id, folder, table, dir: ctx.dir, title, parent, inline: true });
+        this.linkedCandidates.push({ blockID: id, folder, csv: undefined, table, dir: ctx.dir, title, parent, inline: true });
         return id;
       }
-      return this.linkedView(blockID, folder, table, parent, false);
+      return this.linkedView(blockID, this.dbBlockByFolder.get(folder), table, parent, false);
+    }
+    // Abnahme F3: eine Tabelle ohne Zeilen ist entweder wirklich leer oder eine verknüpfte Ansicht, deren Filter
+    // gerade nichts zeigt. Die CSV daneben („… <id>_all.csv“) trägt dann alle Zeilen der Quelle.
+    if (folder === undefined) {
+      const csv = this.csvTwin(blockID, own, ctx.dir);
+      if (csv && csv.titles.length > 0) {
+        const id = this.append("databaseInline", parent, blockID);
+        this.linkedCandidates.push({ blockID: id, folder: undefined, csv, table, dir: ctx.dir, title, parent, inline: true });
+        return id;
+      }
+      // Ohne Namen in Notion: der Name der Ansicht aus der CSV daneben („Untitled <id>_Lab Journal.csv“), wie der Markdown-Weg.
+      if (isEmptyRuns(title) && csv?.view !== undefined) title = textRuns(csv.view);
     }
     this.importDatabase(table, title, undefined, blockID, parent, true, ctx, {});
     return blockID;
   }
 
-  private linkedView(blockID: string, folder: string, table: HTMLNode, parent: string, existing: boolean): string | undefined {
-    const srcBlock = this.dbBlockByFolder.get(folder);
+  /** CSV-Dateien, die Notion einer Datenbank im HTML-Export danebenlegt: Kopf und Zeilentitel aus „…_all.csv“, Name der Ansicht. */
+  private csvTwin(blockID: string, ...dirs: string[]): CSVTwin | undefined {
+    const hex = blockID.replaceAll("-", "").toLowerCase();
+    let out: CSVTwin | undefined;
+    for (const dir of new Set(dirs)) {
+      if (!this.files.isDirectory(dir) && dir !== "") continue;
+      for (const f of this.files.list(dir)) {
+        const name = basename(f);
+        if (extname(f).toLowerCase() !== "csv" || !name.toLowerCase().includes(hex)) continue;
+        out ??= { header: [], titles: [], view: undefined };
+        const suffix = /[0-9a-f]{32}_(.+)\.csv$/i.exec(name)?.[1];
+        if (suffix !== undefined && suffix.toLowerCase() !== "all") out.view ??= suffix;
+        if (suffix === undefined || suffix.toLowerCase() === "all" || out.header.length === 0) {
+          const table = decodeCSV(this.files.readText(f) ?? "");
+          if (table[0] && (suffix?.toLowerCase() === "all" || out.header.length === 0)) {
+            out.header = table[0].map((h) => h.replace(/^\uFEFF/, ""));
+            out.titles = table.slice(1).map((r) => trimSpaces(r[0] ?? ""));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Datenbank des Exports mit denselben Zeilentiteln und (mindestens) den Spalten der CSV: die Quelle der verknüpften Ansicht. */
+  private sourceByCSV(csv: CSVTwin): string | undefined {
+    const want = [...csv.titles].sort().join("\u001f");
+    const hits: string[] = [];
+    const rows = new Map<string, string[]>();
+    for (const b of this.builder.blocks) if (b.parent.startsWith("d:")) { const k = b.parent.slice(2); rows.set(k, [...(rows.get(k) ?? []), plainText(b.text)]); }
+    for (const db of this.builder.databases) {
+      const titles = (rows.get(db.id) ?? []).map((t) => (t === "Untitled" ? "" : trimSpaces(t))).sort().join("\u001f");
+      const wantTitles = csv.titles.map((t) => (t === "Untitled" ? "" : t)).sort().join("\u001f");
+      if (titles !== wantTitles && titles !== want) continue;
+      if (!csv.header.slice(1).every((h) => h === "" || propertyNamed(db, h) !== undefined)) continue;
+      hits.push(db.blockID);
+    }
+    return hits.length === 1 ? hits[0] : undefined;
+  }
+
+  private linkedView(blockID: string, srcBlock: string | undefined, table: HTMLNode, parent: string, existing: boolean): string | undefined {
     const dbID = srcBlock !== undefined ? this.databaseByBlock.get(srcBlock) : undefined;
     const db = dbID !== undefined ? this.builder.database(dbID) : undefined;
     if (!db || dbID === undefined) return undefined;
+    this.linkedViews += 1;
     const viewID = derivedID(blockID, "view");
     const now = this.builder.now();
     const props: { id: string; visible: boolean }[] = [];
@@ -1560,7 +1631,8 @@ export class NotionHTMLImporter {
   private finish() {
     // Verknüpfte Ansichten, deren Quelle später kam.
     for (const c of this.linkedCandidates) {
-      if (this.linkedView(c.blockID, c.folder, c.table, c.parent, true) === undefined) {
+      const src = c.folder !== undefined ? this.dbBlockByFolder.get(c.folder) : c.csv ? this.sourceByCSV(c.csv) : undefined;
+      if (this.linkedView(c.blockID, src, c.table, c.parent, true) === undefined) {
         const ctx = newCtx(c.dir, joinPath(c.dir, "linked.html"), c.blockID);
         this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {});
       }
@@ -1597,6 +1669,7 @@ export class NotionHTMLImporter {
       }
     }
     this.resolveDatabaseAliases();
+    if (this.linkedViews > 0) this.builder.notes.push(`${this.linkedViews} linked database view${this.linkedViews === 1 ? " shows" : "s show"} all rows of the source database — filters and sorting of a view aren't part of the export`);
     if (this.fallbackCount > 0) this.builder.notes.push(`${this.fallbackCount} block(s) without a native equivalent were kept as HTML blocks.`);
   }
 }
@@ -1617,6 +1690,9 @@ function split(nodes: HTMLNode[]): { inline: HTMLNode[]; blocks: HTMLNode[] } {
   }
   return { inline, blocks };
 }
+
+/** Was die CSV neben einer Datenbank im HTML-Export über sie sagt. */
+interface CSVTwin { header: string[]; titles: string[]; view: string | undefined }
 
 const headerNames = (table: HTMLNode) => (table.first((n) => n.tag === "thead")?.all((n) => n.tag === "th") ?? []).map((th) => th.textContent);
 
@@ -1662,8 +1738,18 @@ export function rowType(notion: string): string | undefined {
 
 const stripAt = (s: string) => (s.startsWith("@") ? s.slice(1) : s);
 
+/** Name einer Person ohne das Bildchen davor: ohne Profilbild steht dort der Anfangsbuchstabe als Text („E“ + „Elija“). */
+function userName(node: HTMLNode): string {
+  let s = "";
+  const walk = (n: HTMLNode) => {
+    if (n.tag === "") s += n.text; else if (n.tag === "br") s += " "; else if (!n.has("icon") && !n.has("user-icon")) n.children.forEach(walk);
+  };
+  node.children.forEach(walk);
+  return trimWS(collapse(s));
+}
+
 function people(node: HTMLNode): string[] {
-  const users = node.all((n) => n.has("user")).map((n) => stripAt(n.textContent)).filter((s) => s !== "");
+  const users = node.all((n) => n.has("user")).map((n) => stripAt(userName(n))).filter((s) => s !== "");
   if (users.length > 0) return users;
   const t = node.textContent;
   return t === "" ? [] : t.split(",").filter((s) => s.length > 0).map((s) => stripAt(trimSpaces(s)));

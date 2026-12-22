@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { CalDavClient, caldavApiOf, caldavToolHost, eventICS, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, type CalDavFetch } from "../src/calendar/index.js";
+import { CALDAV_PRESETS, CalDavClient, caldavApiOf, caldavToolHost, eventICS, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, type CalDavFetch } from "../src/calendar/index.js";
 import { mustAsk } from "../src/index.js";
 
 /** Ein kleiner CalDAV-Server im Speicher (Verhalten wie iCloud: Principal → Home → Kalender). */
@@ -68,6 +68,12 @@ describe("CalDAV", () => {
     const s = fakeServer();
     const client = new CalDavClient({ server: s.base, user: "ann@icloud.com", password: "nope" }, s.fetch);
     await expect(client.calendars()).rejects.toThrow(/app-specific password/);
+    // Der Hinweis passt zum Anbieter: kein iCloud-Satz bei einem anderen Server (Abnahme E1).
+    const other = new CalDavClient({ server: s.base, user: "ann", password: "wrong" }, s.fetch);
+    await expect(other.calendars()).rejects.toThrow("The calendar server did not accept the name or password. Check both. Many providers need an app password here instead of the account password.");
+    const ik = new CalDavClient({ server: CALDAV_PRESETS.infomaniak.server, user: "ann@ik.me", password: "wrong" }, async () => ({ status: 401, headers: { get: () => null }, text: async () => "" }));
+    await expect(ik.calendars()).rejects.toThrow(/Infomaniak ID \(for example AB12345\) as the user name and an application password/);
+    expect(CALDAV_PRESETS.infomaniak.server).toBe("https://sync.infomaniak.com/");
   });
 
   it("Multistatus ohne Präfixe und mit Fehler-Propstat", () => {
@@ -188,4 +194,31 @@ it("rejects invalid dates and timestamps that would rely on the server's time zo
     expect((await host.call("calendar_create_event", { title: "Call", start })).isError).toBe(true);
   }
   expect(s.files.size).toBe(0);
+});
+
+// Abnahme E2: Dialog offen, Termin inzwischen auf einem anderen Gerät geändert – vorher gewann still der letzte Schreiber.
+it("does not overwrite or delete an event that changed elsewhere since it was read (ifVersion)", async () => {
+  const { host, s } = setup();
+  const created = await host.call("calendar_create_event", { title: "Budget review", start: "2026-12-14T09:00:00+01:00" });
+  const id = /id: (\S+)/.exec(created.text)![1]!;
+  const seen = s.files.get(id)!.etag;
+  // Ein anderes Gerät ändert den Titel: neue Fassung auf dem Server.
+  s.files.set(id, { ics: s.files.get(id)!.ics.replace("SUMMARY:Budget review", "SUMMARY:Budget review (moved)"), etag: `"other"` });
+
+  const stale = await host.call("calendar_update_event", { id, location: "Room 4", ifVersion: seen });
+  expect(stale.isError).toBe(true);
+  expect(stale.text).toMatch(/changed in another app since it was opened\. Nothing was saved\./);
+  expect(s.files.get(id)!.ics).toContain("SUMMARY:Budget review (moved)");
+  expect(s.files.get(id)!.ics).not.toContain("Room 4");
+  const gone = await host.call("calendar_delete_event", { id, ifVersion: seen });
+  expect(gone.isError).toBe(true);
+  expect(s.files.has(id)).toBe(true);
+
+  // Mit der aktuellen Fassung (auch schwach oder ohne Anführungszeichen geschrieben) geht die Änderung durch.
+  const fresh = await host.call("calendar_update_event", { id, location: "Room 4", ifVersion: `W/"other"` });
+  expect(fresh.isError).toBe(false);
+  expect(s.files.get(id)!.ics).toContain("SUMMARY:Budget review (moved)");
+  expect(s.files.get(id)!.ics).toContain("LOCATION:Room 4");
+  // Ohne ifVersion (Agent): wie bisher die gerade gelesene Fassung.
+  expect((await host.call("calendar_update_event", { id, title: "Budget" })).isError).toBe(false);
 });
