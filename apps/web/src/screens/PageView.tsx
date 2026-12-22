@@ -521,7 +521,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
-            <VoiceStatus data={voiceReceipt(state.agents, pageID)} />
+            <VoiceStatus data={voiceReceipt(state.agents, pageID)} onOpen={onOpenPage} />
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>

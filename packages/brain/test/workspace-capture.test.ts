@@ -63,4 +63,17 @@ describe("Inbox transfers", () => {
     expect(() => saveQuickCapture(store, { ...common, id: "empty", source: "share" })).toThrow();
     expect(receipts(store)).toHaveLength(2);
   });
+  it("names a Watch recording like a voice note, so the transcript can rename it", () => {
+    const store = open("phone");
+    const asset = { id: "b".repeat(64), size: 4800, mime: "audio/mp4", name: "Watch recording.m4a" };
+    const page = saveQuickCapture(store, { id: "watch-audio", at, source: "watch", duration: 3, asset });
+    const title = store.blocks.get(page)?.text;
+    expect(title).toMatch(/^Voice note — /);
+    const [meeting] = store.children("b:" + page);
+    expect(store.blocks.get(meeting!)).toMatchObject({ type: "meeting", text: title, props: { meeting: { voiceNote: true, status: "done" } } });
+    expect(receipts(store).at(-1)).toMatchObject({ data: { title, captureFile: asset, body: "Voice note · Apple Watch" } });
+    // Eine geteilte Audiodatei mit eigenem Namen behält ihn.
+    const shared = saveQuickCapture(store, { id: "memo", at, source: "share", duration: 3, asset: { ...asset, id: "c".repeat(64), name: "Interview Anna.m4a" } });
+    expect(store.blocks.get(shared)?.text).toBe("Interview Anna.m4a");
+  });
 });

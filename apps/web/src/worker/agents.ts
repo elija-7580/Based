@@ -456,6 +456,11 @@ export class AgentHost {
         this.scheduleInboxSync();
         continue;
       }
+      // Eine Sprachnotiz wurde nach dem Gesagten benannt: ihre Quittung im Eingang zeigt den neuen Titel.
+      if (b && this.inbox.showsTitleOf(id)) {
+        this.dirty = true;
+        continue;
+      }
       if (!b || AGENT_RECORD_TYPES.has(b.type) || b.type === CONNECTION_TYPE) {
         this.dirty = true;
         // Ein Lauf, Auftrag oder Zeitplan hat sich geändert: der Eingang zieht nach.

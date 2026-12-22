@@ -188,7 +188,9 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
   const subtitle = company
     ? detail.company.domains.join(", ")
-    : [detail.person.title, detail.person.email, detail.person.companyName].filter(Boolean).join(" · ");
+    : [detail.person.title, detail.person.email, detail.person.phone, detail.person.companyName].filter(Boolean).join(" · ");
+  // Abnahme 22.12. (am Handy nachschauen): die Nummer steht oben und lässt sich antippen, nicht erst im Formular unten.
+  const callNumber = company ? "" : (detail.person.phone ?? "").replace(/[^\d+]/g, "");
   // In Kontakt bleiben: fällig = letzter Kontakt (sonst der älteste Eintrag im Verlauf, also das Anlegen) + Abstand.
   const rhythm = company ? undefined : RHYTHMS.find((r) => r.id === detail.person.rhythm);
   const since = item.lastMs ?? extras?.timeline.at(-1)?.atMs;
@@ -238,6 +240,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
         <div className="cust-actions" aria-label="Actions" role="group">
           {person && <JobMenu key={recordID} type="person" id={recordID} client={client} />}
           {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" />}
+          {callNumber ? <BasedButton label="Call" ariaLabel={`Call ${title}`} onClick={() => { window.location.href = "tel:" + callNumber; }} /> : null}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
           {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}

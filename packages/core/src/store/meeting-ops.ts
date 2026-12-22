@@ -40,8 +40,11 @@ export function voiceNoteTitleFor(date: Date): string {
   return `Voice note — ${d}, ${t}`;
 }
 
-/** Titel, den Based einer Sprachnotiz selbst gibt: „Voice note — …“, früher der Dateiname („Voice note 12-58-57.webm“). */
-export const isGeneratedVoiceTitle = (title: string) => /^voice note(?:$| — | · |\s\d{1,2}[-:]\d{2})/i.test(title.trim());
+/**
+ * Titel, den Based einer Sprachnotiz selbst gibt: „Voice note — …“, früher der Dateiname („Voice note 12-58-57.webm“),
+ * und der feste Dateiname, unter dem die iPhone-Hülle eine Aufnahme der Apple Watch übergibt („Watch recording.m4a“).
+ */
+export const isGeneratedVoiceTitle = (title: string) => /^(?:voice note(?:$| — | · |\s\d{1,2}[-:]\d{2})|watch recording\.m4a$)/i.test(title.trim());
 
 /** Längster Seitentitel aus einer diktierten Notiz; der Rest steht als Absatz auf der Seite. */
 export const CAPTURE_TITLE_CHARS = 60;

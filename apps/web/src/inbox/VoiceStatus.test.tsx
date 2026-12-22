@@ -26,3 +26,21 @@ it("distinguishes the local original, file copy and failure for the matching rec
   expect(render("copied")).toContain("Waiting for filing · File copied · Notes / idea.m4a");
   expect(renderToStaticMarkup(<VoiceStatus data={{ ...data, captureFile: { ...asset, mime: "image/png" } }} />)).toBe("");
 });
+
+it("says what happened to the idea instead of waiting forever", () => {
+  const asset = { id: "d".repeat(64), name: "Voice note.webm", size: 90, mime: "audio/webm" };
+  const base: NotificationData = { v: 1, kind: "capture", captureID: "n", state: "unseen", at: 0, key: "page:p", title: "Voice note", actor: { kind: "system", name: "Inbox" },
+    target: { type: "page", id: "p" }, captureFile: asset };
+  const show = (captureIdea: NonNullable<NotificationData["captureIdea"]>, open = true) =>
+    renderToStaticMarkup(<VoiceStatus data={{ ...base, captureIdea }} {...(open ? { onOpen: () => undefined } : {})} />);
+  expect(show({ status: "waiting", reason: "Original saved." })).toContain("Waiting for filing");
+  expect(show({ status: "running", runID: "r" })).toContain("Filing in progress");
+  expect(show({ status: "failed", runID: "r", reason: "No complete answer." })).toContain("Filing failed · No complete answer.");
+  const filed = show({ status: "filed", runID: "r", pageID: "idea" });
+  expect(filed).toContain("Filed as idea");
+  expect(filed).toContain("Open idea");
+  expect(filed).not.toContain("Waiting");
+  expect(show({ status: "filed", runID: "r", pageID: "idea" }, false)).not.toContain("Open idea");
+  // Eine Quittung, die auf das Original selbst zeigt, ist keine Ablage.
+  expect(show({ status: "filed", runID: "r", pageID: "p" })).toContain("Waiting for filing");
+});

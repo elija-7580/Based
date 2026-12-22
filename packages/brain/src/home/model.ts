@@ -358,7 +358,8 @@ export function homeModel(i: HomeInput): HomeModel {
       continue;
     }
     if (isRunFinished(d.status)) continue;
-    if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
+    // Eine Idee, die auf ihr Transkript oder das Modell wartet, braucht niemanden: ihre Quittung im Eingang nennt den Grund.
+    if (d.status === "needsYou" && !d.captureIdea && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
       needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
     } else if (d.status === "queued" && !asking(r)) {
       const card = ringCard(r);

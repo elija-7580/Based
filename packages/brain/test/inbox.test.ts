@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Eingang (Elija 11.12.2026): Benachrichtigungen aus Läufen, Aufträgen, fälligen Zeilen und Terminen; Zeilen je
 // Entität; gelesen/erledigt/Undo; Vorschläge („For you“) aus Regeln und von Agenten.
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { MemoryPersistence, plainText, replaceTranscript, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   AgentStore, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
@@ -11,6 +11,7 @@ import {
 import type { CalendarEvent } from "../src/calendar/index.js";
 import type { DueItem } from "../src/home/index.js";
 import { WorkspaceTools } from "../src/tools.js";
+import { saveQuickCapture } from "../src/inbox/capture.js";
 
 const T0 = Date.UTC(2026, 11, 11, 9);
 
@@ -342,5 +343,38 @@ describe("Vorschläge („For you“)", () => {
       ["entity", "Due today: Call Sam", 60],
       ["prompt", "Prepare for Board meeting", 50],
     ]);
+  });
+});
+
+describe("Sprachnotiz im Eingang", () => {
+  it("eine abgelegte Idee steht einmal im Eingang: der Lauf dahinter meldet sich nur, wenn er scheitert", () => {
+    const { agents, inbox } = setup();
+    const idea = { receiptID: "receipt", sourceID: "source", pageID: "idea" };
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Abo-Kiste", agentID: MAIN_AGENT_ID, status: "done", captureIdea: idea, startedAt: fromMs(T0), endedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Filed." });
+    expect(inbox.sync().created).toEqual([]);
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Hofladen", agentID: MAIN_AGENT_ID, status: "failed", captureIdea: { receiptID: "r2", sourceID: "s2" }, startedAt: fromMs(T0), endedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Model unavailable." });
+    expect(inbox.sync().created.map((n) => [n.data.kind, n.data.subject])).toEqual([["runFailed", "Develop idea · Hofladen"]]);
+    // Wartet die Idee auf ihr Transkript, steht der Lauf auf „needsYou“ – zu genehmigen gibt es dabei nichts.
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Voice note", agentID: MAIN_AGENT_ID, status: "needsYou", captureIdea: { receiptID: "r3", sourceID: "s3" }, startedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Waiting for the recording transcript." });
+    expect(inbox.sync().created).toEqual([]);
+  });
+
+  it("zeigt den Titel, den die Seite nach der Spracherkennung trägt; ein eigener Titel der Quittung bleibt", () => {
+    const { store, inbox } = setup();
+    const audio = { id: "a".repeat(64), name: "Voice note 12-58-57.webm", mime: "audio/webm", size: 900 };
+    const page = saveQuickCapture(store, { id: "voice", source: "inbox", at: T0, duration: 3, asset: audio });
+    const titled = saveQuickCapture(store, { id: "text", source: "inbox", at: T0 + 1, text: "Voice note ideas for the newsletter" });
+    const titles = () => inbox.snapshot().notifications.map((n) => n.data.title).sort();
+    expect(titles()).toEqual(["Voice note ideas for the newsletter", expect.stringMatching(/^Voice note — /)]);
+    // Der Eingang weiß, wessen Titel er zeigt: ändert sich diese Seite, geht ein neuer Stand an die Oberfläche.
+    expect([inbox.showsTitleOf(page), inbox.showsTitleOf(titled)]).toEqual([true, false]);
+    const [meeting] = store.children("b:" + page);
+    replaceTranscript(store, meeting!, [{ id: "1", s: 0, e: 2, t: "Newsletter jeden Freitag." }]);
+    expect(plainText(store.blocks.get(page)?.text)).toBe("Newsletter jeden Freitag");
+    expect(titles()).toEqual(["Newsletter jeden Freitag", "Voice note ideas for the newsletter"]);
+    // Nur die Anzeige folgt der Seite: der gespeicherte Record ist unverändert.
+    expect(inbox.notifications().map((n) => n.data.title).sort()).toEqual(["Voice note ideas for the newsletter", expect.stringMatching(/^Voice note — /)]);
+    store.transact("Rename", (tx) => tx.update(titled, (b) => { b.text = "Etwas anderes"; }));
+    expect(titles()).toContain("Voice note ideas for the newsletter");
   });
 });

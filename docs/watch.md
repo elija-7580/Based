@@ -8,7 +8,9 @@ Die native Watch-App ab watchOS 10 erfasst Gedanken per Mikrofon, Diktat oder Ta
 2. Auf dem iPhone übernimmt `apps/mobile/ios/App/NativeInbox.swift` die Datei direkt im Empfangs-Callback in die App Group. Ein fertiger Datensatz wird durch eine atomare Umbenennung sichtbar. Die frühere Tauri-App legte solche Dateien in `Application Support/watch-inbox` ab. Offene Einträge aus diesem Ordner importiert die App unter derselben UUID.
 3. Beim Öffnen der App und nach dem Ereignis `based:capture-inbox` liest `apps/web/src/mobile/nativeInbox.ts` die Warteschlange aus. Erst wenn der Workspace den Eintrag gespeichert hat, bestätigt die Oberfläche mit `done`. Fehler lassen den Eintrag für den nächsten Versuch stehen.
 
-Die Watch braucht ein gekoppeltes iPhone mit installierter Based-App. Die Aufnahme gelangt über den Workspace-Sync auf weitere Geräte. Für die Transkription wird ein verfügbarer Transkriptionsdienst benötigt.
+4. Jede gespeicherte Aufnahme geht danach zur Spracherkennung (`saveCapture` in `apps/web/src/inbox/capture.ts`, derselbe Weg wie „Record“ am Handy und die Sprachnotiz am Mac). Die Notiz heißt zuerst „Voice note — Datum“ und nach dem Transkript nach dem Gesagten. Ist kein Server erreichbar, der transkribieren kann, bleibt die Aufnahme abspielbar und vorgemerkt („Recording saved · transcript comes later“); beim nächsten Öffnen, bei wieder vorhandenem Netz oder nach einer geänderten Serververbindung wird sie nachgeholt. Scheitert die Spracherkennung, steht die Meldung mit „Try again“ an der Aufnahme.
+
+Die Watch braucht ein gekoppeltes iPhone mit installierter Based-App. Die Aufnahme gelangt über den Workspace-Sync auf weitere Geräte. Für die Transkription wird ein verfügbarer Transkriptionsdienst benötigt: whisper.cpp auf dem verbundenen `based-server` (`/local/transcribe`) oder der lokale Server der Mac-App.
 
 ## Inbox und Freigaben
 

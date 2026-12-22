@@ -158,4 +158,47 @@ test.describe("Kontakte auf dem Telefon", () => {
       await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
     }
   });
+
+  // Abnahme 22.12.2026 (I2, I4): am Handy nachschauen heißt auch anrufen. Die Zeilen der Liste waren 32 px hoch,
+  // die Nummer stand erst unten im Formular, und einen Weg zum Wählen gab es nicht.
+  test("Person nachschlagen: Zeile für den Daumen, Nummer oben, „Call“ wählt sie", async ({ page }) => {
+    await page.addInitScript(([url, token]) => localStorage.setItem("based.sync", JSON.stringify({ url, token })), [serverURL, TOKEN] as const);
+    await page.goto("/#customers-people");
+    const people = page.getByTestId("customers-screen");
+    await expect(people).toHaveAttribute("data-loaded", "");
+    await page.evaluate(async () => {
+      const client = (globalThis as unknown as { __based: { client: { customers: (q: unknown) => Promise<unknown> } } }).__based.client;
+      await client.customers({ op: "createContact", name: "Lena Hofer", email: "lena@hofer.at", phone: "+43 (664) 555 01-23" });
+      await client.customers({ op: "createContact", name: "Ohne Nummer", email: "ohne@nummer.at" });
+    });
+    await page.reload();
+    await expect(people).toHaveAttribute("data-loaded", "");
+    const row = people.getByRole("button", { name: /Lena Hofer/ }).or(people.getByRole("link", { name: /Lena Hofer/ })).first();
+    await expect(row).toBeVisible();
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await row.tap();
+    const head = page.getByTestId("customer-screen");
+    await expect(head).toContainText("+43 (664) 555 01-23");
+    const call = head.getByRole("button", { name: "Call Lena Hofer" });
+    await expect(call).toBeInViewport({ ratio: 1 });
+    // Der Knopf wählt über tel: – Leerzeichen, Klammern und Striche gehören nicht in die Nummer.
+    // Mitlesen lässt sich das Ziel nur, wo der Browser die Navigation API hat (Chromium); der Knopf ist überall derselbe.
+    const watched = await page.evaluate(() => {
+      const w = window as unknown as { __dialed?: string };
+      const nav = (globalThis as unknown as { navigation?: EventTarget }).navigation;
+      nav?.addEventListener("navigate", (e) => { const ev = e as Event & { destination: { url: string } }; if (ev.destination.url.startsWith("tel:")) { w.__dialed = ev.destination.url; e.preventDefault(); } });
+      return !!nav;
+    });
+    if (watched) {
+      await call.tap();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __dialed?: string }).__dialed)).toBe("tel:+436645550123");
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    // Ohne Nummer gibt es nichts zu wählen.
+    await page.goto("/#customers-people");
+    await expect(people).toHaveAttribute("data-loaded", "");
+    await people.getByRole("button", { name: /Ohne Nummer/ }).or(people.getByRole("link", { name: /Ohne Nummer/ })).first().tap();
+    await expect(head).toContainText("ohne@nummer.at");
+    await expect(head.getByRole("button", { name: /^Call / })).toHaveCount(0);
+  });
 });
