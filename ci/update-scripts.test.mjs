@@ -96,3 +96,16 @@ test("Web-Prüfung: ein alter Stand unter der Adresse fällt auf", (t) => {
   check(page("neu_1-a"));
   assert.throws(() => check(page("alt")), { status: 7 });
 });
+
+test("Signatur: Developer ID vor Apple Development, eigene Angabe zuerst, ohne Zertifikat ad hoc", () => {
+  const dev = '  1) AAAA "Apple Development: a@example.com (T1)"';
+  const id = '  2) BBBB "Developer ID Application: Example (T2)"';
+  const pick = (list, own = "") => bash(
+    `security() { printf '%s\\n' "$LIST"; }\n${fn("scripts/update.sh", "sign_identity")}\nsign_identity`,
+    { LIST: list, BASED_UPDATE_SIGN_IDENTITY: own },
+  ).trim();
+  assert.equal(pick(`${dev}\n${id}\n     2 valid identities found`), "BBBB");
+  assert.equal(pick(`${dev}\n     1 valid identities found`), "AAAA");
+  assert.equal(pick("     0 valid identities found"), "-");
+  assert.equal(pick(`${dev}\n${id}`, "CCCC"), "CCCC");
+});
