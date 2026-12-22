@@ -139,18 +139,23 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
+  const marking = useRef<Promise<void> | undefined>(undefined);
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    void client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
+    const job = client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
       if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => { if (marking.current === job) marking.current = undefined; });
+    marking.current = job;
   }, [client, keys]);
 
   const undo = useCallback(() => {
-    setToast((t) => {
+    const back = () => setToast((t) => {
       if (t) void client.agents({ op: "inboxUndo", ids: t.ids }).catch(() => undefined);
       return undefined;
     });
+    // U direkt nach E: die Zeile ist schon weg, der Hinweis kommt erst mit der Antwort. Der Druck geht nicht verloren.
+    if (marking.current) void marking.current.then(back);
+    else back();
   }, [client]);
 
   const clear = (scope: { sinceMs?: number }) => {
@@ -213,7 +218,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
-      case "undo": if (toast) undo(); else return; break;
+      case "undo": if (toast || marking.current) undo(); else return; break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
       case "view": setView(k.view); break;
       case "clearSelection": if (selected) setSelected(undefined); else return; break;
