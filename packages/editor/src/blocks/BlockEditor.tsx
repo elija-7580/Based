@@ -447,8 +447,8 @@ export function BlockEditor(props: PageEditorProps) {
       // BSD-407: „based-sync:<id>“ (Copy and sync) → synchronisierte Kopie hinter dem Block (leere Zeile: an ihrer Stelle)
       const syncSrc = !based ? syncSourceFromClipboard(text) : undefined;
       if (syncSrc) { void pasteSynced(anchor, syncSrc); return; }
-      const image = !html && !based ? Array.from(data.files ?? []).find((f) => f.type.startsWith("image/")) : undefined;
-      if (image && props.uploadFile) { insertImage(anchor, image); return; }
+      const files = !html && !based ? Array.from(data.files ?? []) : [];
+      if (files.length && props.uploadFile) { insertFiles(anchor, files); return; }
       const content: cmd.PasteContent = plainOnly ? { text: text || undefined, plainOnly: true } : { based, text: text || undefined, html: html || undefined };
       const opts = { pageExists: (x: string) => store.blocks.has(x) || props.pages?.get(x) !== undefined };
       const c = id ? ctrl.readCaret(id) : undefined;
@@ -469,6 +469,11 @@ export function BlockEditor(props: PageEditorProps) {
         const f = cmd.convertEmptyBlock(store, c.id, "bookmark", { url: text.trim() });
         if (f) { run(f); return; }
       }
+      // Nackte URL mitten im Text: ein Link, kein toter Text (außer in Code und bei „Paste as plain text“)
+      if (!based && !plainOnly && blk && blk.type !== "code" && /^https?:\/\/\S+$/.test(text.trim())) {
+        run(cmd.replaceText(store, R(c), [{ t: text.trim(), m: { link: text.trim() } }], { coalesce: null }));
+        return;
+      }
       run(cmd.insertContent(store, R(c), content, opts));
     };
 
@@ -483,14 +488,21 @@ export function BlockEditor(props: PageEditorProps) {
       if (f) run(f);
     };
 
-    // Bild einfügen (Zwischenablage, Ablegen): Bildblock sofort, Hochladen danach
-    const insertImage = (anchor: string, file: File) => {
-      const a = store.blocks.get(anchor);
-      const empty = a?.type === "text" && plainText(a.text).length === 0;
-      const f = empty ? cmd.convertEmptyBlock(store, anchor, "image") : cmd.insertBlock(store, { after: anchor }, "image");
-      if (!f) return;
-      run(f);
-      void props.uploadFile?.(file, f.blockId).then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), "Add image")).catch(() => undefined);
+    // Dateien einfügen (Zwischenablage, Ablegen): je Datei ein Block ihrer Art sofort, Hochladen danach
+    const insertFiles = (anchor: string, files: readonly File[]) => {
+      let after = anchor;
+      for (const file of files) {
+        const type = fileBlockType(file);
+        const a = store.blocks.get(after);
+        const empty = after === anchor && a?.type === "text" && plainText(a.text).length === 0;
+        const f = empty ? cmd.convertEmptyBlock(store, after, type) : cmd.insertBlock(store, { after }, type);
+        if (!f) return;
+        run(f);
+        after = f.blockId;
+        void props.uploadFile?.(file, f.blockId)
+          .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
+          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`));
+      }
     };
     const onDrop = (e: DragEvent) => {
       // BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein HTML-Block mit dem Ergebnis
@@ -509,13 +521,14 @@ export function BlockEditor(props: PageEditorProps) {
           return;
         }
       }
-      const file = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type.startsWith("image/"));
-      if (!file || !editable || !props.uploadFile || (e.target instanceof Element && e.target.closest(".bx2-image"))) return;
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      // Ein Bild auf einem Bildblock ersetzt oder füllt ihn (ImageBlock)
+      if (!files.length || !editable || !props.uploadFile || (files[0]!.type.startsWith("image/") && e.target instanceof Element && e.target.closest("figure.bx2-image"))) return;
       const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId : undefined;
       const anchor = at ?? ctrl.order()[ctrl.order().length - 1];
       if (!anchor) return;
       e.preventDefault();
-      insertImage(anchor, file);
+      insertFiles(anchor, files);
     };
     const onDragOver = (e: DragEvent) => {
       if (!editable || !e.dataTransfer?.types.includes("Files")) return;
@@ -825,6 +838,15 @@ export function BlockEditor(props: PageEditorProps) {
     const id = target.dataset.editableId;
     if (id) return onFieldKey(e, id, mod);
     if (ctrl.selected.length) return onSelectionKey(e, mod);
+    // Weder Schreibmarke noch Auswahl, der Fokus aber im Editor (alles rückgängig gemacht, die Seite ist leer):
+    // ohne das nähme niemand ⌘⇧Z an, und der gelöschte Text käme nicht zurück.
+    const key = e.key.toLowerCase();
+    if (mod && !e.altKey && editable && target === rootRef.current && (key === "z" || (key === "y" && !e.metaKey))) {
+      e.preventDefault();
+      if (e.shiftKey || key === "y") redo(); else undo();
+      const last = ctrl.order().filter((x) => cmd.isTextBlock(store.blocks.get(x))).at(-1);
+      if (last) ctrl.setCaret(endCaret(store, last));
+    }
   };
 
   /** ⌘/ (wie Notion): Blockmenü per Tastatur – am Block, an dem man steht bzw. an den ausgewählten Blöcken. */
@@ -2151,7 +2173,7 @@ function ImageBlock({ block: b }: { block: Block }) {
   const src = useFileURL(raw);
   const width = typeof b.props?.width === "number" ? b.props.width : undefined;
   const align = imageAlign(b.props?.align);
-  const { store, props, editable, ctrl } = useLiveCtx();
+  const { store, props, editable, ctrl, notify } = useLiveCtx();
   // nach einer Aktion am Bild ist es gewählt und der Editor hat den Fokus: ⌘Z/⇧⌘Z, Entf und Pfeile wirken (wie Notion)
   const selectSelf = () => { ctrl.select([b.id]); ctrl.root?.focus({ preventScroll: true }); };
   const input = useRef<HTMLInputElement>(null);
@@ -2170,6 +2192,7 @@ function ImageBlock({ block: b }: { block: Block }) {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
       cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
+    } catch { notify(`“${f.name}” couldn’t be added. Try again.`);
     } finally { setBusy(false); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
@@ -2298,10 +2321,16 @@ export function uploadedProps(url: string, f: { name: string; type: string; size
   return { asset: { id: url.slice(ASSET_URL_PREFIX.length), name: f.name, ...(f.type ? { mime: f.type } : {}), size: Math.round(f.size) }, url: undefined };
 }
 
+/** Welcher Block eine eingefügte oder abgelegte Datei zeigt. */
+export function fileBlockType(f: { type: string; name: string }): "image" | "video" | "audio" | "pdf" | "file" {
+  for (const kind of ["image", "video", "audio"] as const) if (f.type.startsWith(kind + "/")) return kind;
+  return f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : "file";
+}
+
 function FileBlock({ block: b }: { block: Block }) {
   const raw = b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : b.props?.url;
   const src = useFileURL(raw);
-  const { store, props, editable } = useLiveCtx();
+  const { store, props, editable, notify } = useLiveCtx();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   if (!raw) {
@@ -2309,7 +2338,9 @@ function FileBlock({ block: b }: { block: Block }) {
     const upload = async (f: File | undefined) => {
       if (!f || !props.uploadFile) return;
       setBusy(true);
-      try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); } finally { setBusy(false); }
+      try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); }
+      catch { notify(`“${f.name}” couldn’t be added. Try again.`); }
+      finally { setBusy(false); }
     };
     return (
       <div className="bx2-embed bx2-image" data-embed="" contentEditable={false}>

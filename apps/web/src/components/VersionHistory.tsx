@@ -197,7 +197,8 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
               </div>
             ) : (
               <div className="vh-actions">
-                {list?.stats ? <span className="t-desc" title="All pages. Unchanged blocks are stored once and shared between versions.">{list.stats.versions} {list.stats.versions === 1 ? "version" : "versions"}</span> : null}
+                {/* Zählt die Liste darüber, nicht alle Versionen des Workspaces */}
+                {list && versions.length ? <span className="t-desc" title="Unchanged blocks are stored once and shared between versions.">{versions.length} {versions.length === 1 ? "version" : "versions"}</span> : null}
                 <span className="spacer" />
                 <BasedButton label="Restore" variant="primary" disabled={!version || (isLatest && changed === 0) || Boolean(blocks?.missing.length)} onClick={() => setConfirm(true)} />
               </div>

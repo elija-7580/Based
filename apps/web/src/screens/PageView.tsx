@@ -405,7 +405,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             run: setJob,
             copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
-            duplicate: guestReadOnly ? undefined : () => void client.command({ op: "duplicate", ids: [pageID] }),
+            // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
+            duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
             move: guestReadOnly ? undefined : () => setMoving(true),
             favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
             exportPage: () => setExporting(true),
