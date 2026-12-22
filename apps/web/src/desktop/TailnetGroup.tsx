@@ -1,6 +1,7 @@
 // BSD-315: „Reachable from my other devices (Tailscale)“ – der lokale Server lauscht zusätzlich nur auf den
 // Tailscale-Adressen dieses Rechners. Geräte koppeln per QR-Code mit eigenem, widerrufbarem Token (nie das
 // Haupt-Token), Liste der Geräte mit „Revoke“. Feedback 20. 11.: Karte „Reachable from your phone“ in LocalServerSection.
+import { copyText } from "../shell/copyText.js";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
@@ -240,8 +241,7 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
         {qr ? <img className="tailnet-qr" src={qr} alt="Pairing code for your phone" width={224} height={224} /> : null}
         <Text type="supporting">{web && browserLink ? "Scan to open Based in your browser. For an installed web app, paste the link inside that app." : "Scan with the Based app or paste the link in Sync & server on the new device."}</Text>
         <BasedButton label="Copy pairing link" onClick={async () => {
-          try { await navigator.clipboard.writeText(link); setNote("Pairing link copied."); }
-          catch { setNote("Could not copy the link. Scan the code instead."); }
+          setNote(await copyText(link) ? "Pairing link copied." : "Could not copy the link. Scan the code instead.");
         }} />
         {browserLink ? <BasedButton label={web ? "Use native app code" : "Use browser code"} variant="ghost" onClick={() => setWeb(!web)} /> : null}
       </> : null}

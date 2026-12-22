@@ -85,6 +85,14 @@ const UNREADABLE: Record<string, string> = {
 };
 /** Dateiname ohne Endung und ohne „_all“ (für die Notion-ID im Namen einer CSV). */
 const cleanTitleSource = (f: string) => basename(stripExtension(f)).replace(/_all$/i, "");
+/**
+ * Neuere Exporte hängen den Namen der Ansicht an: „Untitled <32 hex>_Lab Journal.csv“ enthält nur die Zeilen dieser
+ * Ansicht (mit ihrem Filter), „Untitled <32 hex>_all.csv“ daneben alle. `stem` = der gemeinsame Teil davor.
+ */
+function viewCSV(f: string): { stem: string; view: string } | undefined {
+  const m = extname(f).toLowerCase() === "csv" ? /^(.*\s[0-9a-f]{32})_(.+)$/i.exec(basename(stripExtension(f))) : null;
+  return m && m[2]!.toLowerCase() !== "all" ? { stem: m[1]!, view: m[2]! } : undefined;
+}
 const swiftNow = () => (Date.now() - 978_307_200_000) / 1000;
 const isDir = (files: ImportFiles, p: string) => files.isDirectory(p) && !files.isFile(p);
 const containsExt = (files: ImportFiles, dir: string, exts: string[]) => files.walk(dir).some((f) => exts.includes(extname(f).toLowerCase()));
@@ -369,9 +377,21 @@ class MarkdownNotionImporter {
 
   private put(r: WireRecord) { this.records.push(r); }
 
+  /** Die CSV mit allen Zeilen neben `u` („X_all.csv“), auch wenn `u` nur eine Ansicht davon ist. */
+  private allCSV(u: string): string | undefined {
+    const all = this.local(joinPath(dirname(u), (viewCSV(u)?.stem ?? basename(stripExtension(u))) + "_all.csv"));
+    return this.files.isFile(all) ? all : undefined;
+  }
+
+  /** Schlüssel einer CSV-Datenbank; eine Ansicht neben „X_all.csv“ gehört zu X, ohne sie steht sie für sich. */
+  private dbKey(csv: string): string {
+    const v = viewCSV(csv);
+    return v && this.allCSV(csv) !== undefined ? joinPath(dirname(csv), v.stem) : dbKey(csv);
+  }
+
   /** BSD-611: Notion-ID aus „Titel <32 hex>.md“ bzw. „Titel <32 hex>(_all).csv“; nur so geschriebene Namen zählen. */
   private notionID(p: string): string | undefined {
-    const stem = cleanTitleSource(p);
+    const stem = viewCSV(p)?.stem ?? cleanTitleSource(p);
     return isNotionName(stem) ? notionUUID(stem.slice(-32)) : undefined;
   }
 
@@ -425,7 +445,7 @@ class MarkdownNotionImporter {
       if (extname(p).toLowerCase() === "csv") {
         // BSD-611: „X <id>.csv“ und „X <id>_all.csv“ sind dieselbe Datenbank – ein Container, IDs wie im HTML-Weg
         // (Container = Notion-ID, Datenbank = derivedID(Container, "database")).
-        const k = dbKey(p);
+        const k = this.dbKey(p);
         let block = this.dbBlocks.get(k);
         if (block === undefined) { block = this.claim(this.notionID(p)); this.dbBlocks.set(k, block); }
         this.ids.set(p, block);
@@ -492,7 +512,7 @@ class MarkdownNotionImporter {
       // HTML-Exporte verlinken Seiten, die Datenbanken wurden („.md“ → „.csv“).
       if (extname(u) === "md") { const id = this.ids.get(this.local(stripExtension(u) + ".csv")); if (id !== undefined) return id; }
       // CSV-Links neuerer Exporte zeigen auf „X.csv“, die Zeilen liegen in „X_all.csv“.
-      if (extname(u) === "csv") return this.ids.get(this.local(joinPath(dirname(u), basename(stripExtension(u)) + "_all.csv")));
+      if (extname(u) === "csv") { const all = this.allCSV(u); return all !== undefined ? this.ids.get(all) : undefined; }
       return undefined;
     };
   }
@@ -533,7 +553,7 @@ class MarkdownNotionImporter {
       if (ext === "md" || (!this.notionExport && NOTE_EXT.has(ext))) out.push(u);
       if (ext === "csv") {
         const base = basename(stripExtension(u));
-        if (!base.endsWith("_all") && names.has(base + "_all.csv")) continue;
+        if (!base.endsWith("_all") && names.has((viewCSV(u)?.stem ?? base) + "_all.csv")) continue;
         out.push(u);
       }
     }
@@ -552,7 +572,7 @@ class MarkdownNotionImporter {
   }
 
   private childFolder(file: string): string | undefined {
-    let base = basename(stripExtension(file));
+    let base = viewCSV(file)?.stem ?? basename(stripExtension(file));
     if (base.endsWith("_all")) base = base.slice(0, -4);
     const dir = joinPath(dirname(file), base);
     return isDir(this.files, dir) ? dir : undefined;
@@ -650,9 +670,8 @@ class MarkdownNotionImporter {
         const own = folder !== undefined && dirname(u) === folder;
         if (ext === "md" && own && this.files.isFile(u) && !this.consumed.has(u)) { this.importPage(u, "b:" + id, k); return; }
         if (ext === "csv" && own) {
-          const all = this.local(joinPath(dirname(u), basename(stripExtension(u)) + "_all.csv"));
-          const pick = this.files.isFile(all) ? all : u;
-          if (this.files.isFile(pick) && !this.consumed.has(pick)) { this.importDatabase(pick, "b:" + id, k, true); return; }
+          const pick = this.allCSV(u) ?? u;
+          if (this.files.isFile(pick) && !this.consumed.has(pick)) { this.importDatabase(pick, "b:" + id, k, true, viewCSV(u)?.view); return; }
         }
         // Prüfung Pass 37: ein Absatz, der nur auf eine Datei im Import zeigt (so schreibt der Markdown-Export PDF- und
         // Datei-Blöcke), wird wieder ein Datei-Block mit der Datei – vorher blieb ein Link ins Leere.
@@ -679,7 +698,8 @@ class MarkdownNotionImporter {
     return d === undefined ? undefined : decodeTextBytes(d)?.text;
   }
 
-  private importDatabase(p: string, parent: string, sortKey: string, inline: boolean): string | undefined {
+  /** `view`: Name der Ansicht, über die die Seite auf die Datenbank zeigt. */
+  private importDatabase(p: string, parent: string, sortKey: string, inline: boolean, view = viewCSV(p)?.view): string | undefined {
     if (this.consumed.has(p)) return undefined;
     // BSD-260 Teil 13: CSV aus Excel unter Windows ist oft Windows-1252 (oder UTF-16) – vorher fiel die Datei still weg.
     const raw = this.files.readStrictText(p) ?? this.legacyText(p);
@@ -716,7 +736,7 @@ class MarkdownNotionImporter {
     const blockID = this.ids.get(p) ?? makeRecordID();
     const now = this.now();
     // BSD-611: Datenbank mit Notion-ID – Eigenschaften, Optionen, Ansicht und Zeilen ohne Datei wie im HTML-Weg.
-    const stableDB = this.stable.has(blockID) ? this.dbIDs.get(dbKey(p)) : undefined;
+    const stableDB = this.stable.has(blockID) ? this.dbIDs.get(this.dbKey(p)) : undefined;
 
     const props: PropertySchema[] = [{ id: "title", name: header[0] === "" ? "Name" : header[0]!, type: "title" }];
     header.forEach((name, ci) => {
@@ -744,7 +764,11 @@ class MarkdownNotionImporter {
       if (prop.type === "uniqueID") prop.idPrefix = uniqueIDPrefix(column.map(trimSpaces).filter((v) => v !== ""))!;
       props.push(prop);
     });
-    const db: Database = { id: this.dbIDs.get(dbKey(p)) ?? makeRecordID(), blockID, title: cleanTitle(basename(p)), properties: props, createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
+    // Eine Datenbank ohne Namen heißt in der Datei „Untitled“: dann zählt der Name ihrer Ansicht („Lab Journal“), und
+    // ohne einen bleibt sie namenlos wie in Notion (BSD-375), statt „Untitled“ als echten Titel zu bekommen.
+    const named = cleanTitle(viewCSV(p)?.stem ?? basename(p));
+    const title = named === "Untitled" ? view ?? "" : named;
+    const db: Database = { id: this.dbIDs.get(this.dbKey(p)) ?? makeRecordID(), blockID, title, properties: props, createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
     // BSD-487: neue Zeilen zählen nach der höchsten importierten Unique-ID weiter (wie der Notion-HTML-Import).
     props.forEach((prop, ci) => {
       if (prop.type !== "uniqueID") return;
@@ -753,9 +777,9 @@ class MarkdownNotionImporter {
     });
     this.put({ kind: "database", data: db });
     if (stableDB !== undefined) this.complete.push("d:" + db.id);
-    const view: DatabaseView = { id: stableDB !== undefined ? derivedID(blockID, "view") : makeRecordID(), databaseID: db.id, blockID, name: "Table", type: "table", sortKey: keyBetween(undefined, undefined), createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
-    this.put({ kind: "view", data: view });
-    this.put({ kind: "block", data: makeBlock({ id: blockID, type: inline ? "databaseInline" : "databasePage", parent, sk: sortKey, props: { databaseID: db.id, viewIDs: [view.id] }, createdBy: this.userID }, now) });
+    const tableView: DatabaseView = { id: stableDB !== undefined ? derivedID(blockID, "view") : makeRecordID(), databaseID: db.id, blockID, name: "Table", type: "table", sortKey: keyBetween(undefined, undefined), createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
+    this.put({ kind: "view", data: tableView });
+    this.put({ kind: "block", data: makeBlock({ id: blockID, type: inline ? "databaseInline" : "databasePage", parent, sk: sortKey, props: { databaseID: db.id, viewIDs: [tableView.id] }, createdBy: this.userID }, now) });
     this.report.databases += 1;
 
     // Zeilenseiten mit Inhalt liegen im Ordner neben der CSV.

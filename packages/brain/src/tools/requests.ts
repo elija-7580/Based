@@ -4,7 +4,7 @@
 // löschen, Papierkorb leeren –, läuft nicht, sondern wird als Lauf „Needs you“ abgelegt. Der Aufruf (Name,
 // Argumente, Urheber) steht im Record; ausgeführt wird er erst, wenn ein Mensch in Based „Allow“ klickt.
 // Von außen (resolve_inbox) lässt sich so eine Rückfrage nicht beantworten, auch nicht mit einer allow-Regel.
-import { makeRecordID, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, makeRecordID, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, RUN_TYPE, toMs } from "../agents/records.js";
 import type { AgentData, Rec, RunData } from "../agents/records.js";
@@ -129,7 +129,7 @@ export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolH
     if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !names.has(res.name)) continue;
     if (!gate) continue;
     const fresh = getRecord<RunData>(store, RUN_TYPE, r.id)?.data;
-    if (!fresh || fresh.status !== "queued" || !isToolRequest(fresh) || JSON.stringify(fresh.resume) !== JSON.stringify(res)) continue;
+    if (!fresh || fresh.status !== "queued" || !isToolRequest(fresh) || !canonicalEqual(fresh.resume, res)) continue;
     if (gate && (res.server !== r.id || res.callID !== "request" || !gate.claim(r.id, res.name, res.arguments))) {
       agents.updateRun(r.id, { status: "failed", result: "Approval invalid, expired or already used. Check the outcome before requesting again.", resume: null });
       continue;

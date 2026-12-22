@@ -552,7 +552,7 @@ export class StoreHost {
         }
         const title = voiceNoteTitleFor(new Date(c.at));
         const id = createPage(store, { title });
-        createMeeting(store, { parent: "b:" + id, title });
+        createMeeting(store, { parent: "b:" + id, title, info: { status: "ready", voiceNote: true } });
         return store.blocks.has(id) ? id : undefined;
       }
       case "createBoard": {
@@ -1746,12 +1746,13 @@ export class StoreHost {
         this.postStatus();
       },
       // Dateien vor den Records, die sie nennen (soweit das Netz mitspielt).
-      beforePush: async () => {
+      beforePush: async (everything) => {
         if (this.sync !== sync) return;
         if (this.assetsOnHold) {
           this.assets?.configure(this.assetsOnHold);
           this.assetsOnHold = undefined;
         }
+        if (everything) await this.assets?.enqueueAll();
         await this.assets?.flush();
       },
     });
@@ -1974,7 +1975,7 @@ export class StoreHost {
     if (state !== syncState) s.sync = syncState;
     if (this.sync?.serverChange) {
       s.serverChange = { ...this.sync.serverChange };
-      s.changePreview = { records: this.ws?.persistence.localChangeCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
+      s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;

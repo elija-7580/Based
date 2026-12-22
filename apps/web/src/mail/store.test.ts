@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { describe, expect, it } from "vitest";
+import type { DraftKeeper, KeptDraft } from "./draftKeeper.js";
 import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor } from "./store.js";
 
 const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
@@ -437,6 +438,19 @@ describe("Call follow-up from a draft", () => {
     store.reviewCopy(draft);
     expect(store.getState().drafts[NEW_DRAFT]?.text).toBe("My edits");
     expect(f.calls).not.toContain("send");
+    // Der alte Stand im Postfach bleibt, bis der neue gesichert ist.
+    expect(f.calls).not.toContain("move");
+    expect(await store.saveDraft(NEW_DRAFT, { accountId: "a", to: [{ address: "dana@example.org" }], subject: "s", text: "My edits" })).toBe(true);
+    expect(f.calls).toContain("move");
+  });
+  it("continues a draft from another device with every recipient, attachment and the answered message", async () => {
+    const f = fake();
+    f.api.folders = async () => [{ accountId: "a", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }];
+    const store = await ready(f);
+    await store.open("t1");
+    const file = { id: "f1", filename: "offer.pdf", contentType: "application/pdf", size: 3, inline: false };
+    store.reviewCopy(message(9, { date: 2_000_000, from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }, { address: "kim@example.org" }], cc: [{ address: "lee@example.org" }], hasAttachments: true, attachments: [file] }));
+    expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "dana@example.org, kim@example.org", cc: "lee@example.org", showCc: true, included: ["f1"], original: { id: "m9" }, replyTo: "m1", savedAs: "m9" });
   });
   it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {
     const f = fake(), store = await ready(f);
@@ -549,5 +563,52 @@ describe("scheduled delivery", () => {
     expect(store.getState().drafts.new?.restoredHTML).toBe("<p>Hello</p>");
     store.updateDraft(NEW_DRAFT, { text: "Edited" });
     expect(store.getState().drafts.new?.restoredHTML).toBeUndefined();
+  });
+});
+
+describe("Angefangene Mails bleiben auf dem Gerät", () => {
+  const keeper = () => {
+    const rows = new Map<string, KeptDraft>();
+    const puts: { key: string; files: number | undefined }[] = [];
+    const drafts: DraftKeeper = {
+      load: async () => Object.fromEntries(rows),
+      put: async (_server, key, kept, files) => {
+        puts.push({ key, files: files?.length });
+        if (kept) rows.set(key, { open: kept.open, draft: { ...kept.draft, ...(files ? { files } : rows.get(key)?.draft.files ? { files: rows.get(key)!.draft.files! } : {}) } }); else rows.delete(key);
+      },
+    };
+    return { drafts, rows, puts };
+  };
+
+  it("nach einem Neustart steht der Text samt Anhang wieder im offenen Schreibfeld", async () => {
+    const k = keeper();
+    const first = new MailStore({ api: fake().api, drafts: k.drafts });
+    await first.init();
+    await first.compose("new");
+    first.updateDraft(NEW_DRAFT, { to: "p1@x.example", text: "Half a", files: [new File(["x"], "a.txt")] });
+    await first.flushDrafts();
+    first.updateDraft(NEW_DRAFT, { text: "Half a message" });
+    await first.flushDrafts();
+    expect(k.puts).toEqual([{ key: NEW_DRAFT, files: 1 }, { key: NEW_DRAFT, files: undefined }]);
+    first.dispose();
+    const second = new MailStore({ api: fake().api, drafts: k.drafts });
+    await second.init();
+    expect(second.getState().composing).toBe(NEW_DRAFT);
+    expect(second.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "p1@x.example", text: "Half a message", files: [{ name: "a.txt" }] });
+    second.dispose();
+  });
+
+  it("gesendet oder verworfen ist sofort weg", async () => {
+    const k = keeper();
+    const store = new MailStore({ api: fake().api, drafts: k.drafts });
+    await store.init();
+    await store.compose("new");
+    store.updateDraft(NEW_DRAFT, { text: "Never mind" });
+    await store.flushDrafts();
+    expect(k.rows.size).toBe(1);
+    store.closeComposer(true);
+    await new Promise((r) => setTimeout(r));
+    expect(k.rows.size).toBe(0);
+    store.dispose();
   });
 });

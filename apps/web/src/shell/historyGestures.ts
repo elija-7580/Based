@@ -1,6 +1,8 @@
 // BSD-244: Zurück/Vor wie im Browser – Maustasten 4/5, ⌘←/⌘→ (Alt+←/→ unter Windows/Linux) außerhalb von Textfeldern und
 // waagrechtes Wischen mit zwei Fingern. Die Entscheidung „ist das ein Wisch?“ ist eine reine Zustandsmaschine (getestet).
 
+import { openOverlay } from "@based/ui/native";
+
 export interface SwipeState {
   /** Aufgelaufener waagrechter Weg der laufenden Geste (px, rechts positiv). */
   dx: number;
@@ -8,11 +10,19 @@ export interface SwipeState {
   last: number;
   /** In dieser Geste wurde schon navigiert (oder sie gehört einem scrollbaren Element). */
   spent: boolean;
+  /** Bis dahin (ms) gehört alles noch zum Nachlauf der Geste, die zuletzt navigiert hat. */
+  settle?: number;
 }
 
 export const SWIPE_DISTANCE = 240;
 /** Pause, nach der eine neue Geste beginnt. */
 export const SWIPE_IDLE = 220;
+
+/**
+ * Nach einem Schritt so lange keinen zweiten: Baut die neue Ansicht länger als SWIPE_IDLE auf, kommt der Schwung des
+ * Trackpads danach als scheinbar neue Geste an und ging zwei Schritte zurück statt einen (22.12.2026).
+ */
+export const SWIPE_SETTLE = 600;
 
 export const newSwipe = (): SwipeState => ({ dx: 0, last: -Infinity, spent: false });
 
@@ -23,7 +33,8 @@ export interface WheelLike { deltaX: number; deltaY: number; time: number; ctrlK
  * dann gehört die ganze Geste dem Element. Ergebnis `go`: -1 zurück (Wisch nach rechts), 1 vor.
  */
 export function swipeStep(s: SwipeState, e: WheelLike): { state: SwipeState; go?: -1 | 1; progress: number } {
-  let state = e.time - s.last > SWIPE_IDLE ? newSwipe() : { ...s };
+  const settling = s.settle !== undefined && e.time < s.settle;
+  let state: SwipeState = e.time - s.last > SWIPE_IDLE && !settling ? newSwipe() : { ...s };
   state.last = e.time;
   if (e.ctrlKey) return { state: { ...state, spent: true }, progress: 0 }; // Zoomen
   const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 2;
@@ -39,7 +50,7 @@ export function swipeStep(s: SwipeState, e: WheelLike): { state: SwipeState; go?
   state.dx -= e.deltaX; // Finger nach rechts = deltaX negativ = zurück
   if (Math.abs(state.dx) >= SWIPE_DISTANCE) {
     const go = state.dx > 0 ? -1 : 1;
-    return { state: { ...state, dx: 0, spent: true }, go, progress: 0 };
+    return { state: { ...state, dx: 0, spent: true, settle: e.time + SWIPE_SETTLE }, go, progress: 0 };
   }
   return { state, progress: state.dx / SWIPE_DISTANCE };
 }
@@ -60,6 +71,15 @@ const inText = (t: EventTarget | null) => {
   return !!el?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']");
 };
 
+/**
+ * Liegt ein Dialog oder Menü über der Ansicht? Dann wechselt Wischen nicht unbemerkt die Ansicht dahinter. Eine Zeile
+ * im Peek zählt nicht: sie schließt Zurück selbst (shell/backSteps.ts).
+ */
+const covered = (doc: Document | undefined) => {
+  const own = ":not(:has(.row-peek-body))";
+  return !!doc && !!openOverlay(doc, `[aria-modal=true]${own}, [role=menu]`, `dialog[open]${own}`);
+};
+
 export interface HistoryLike { back(): void; forward(): void; readonly canBack: boolean; readonly canForward: boolean }
 
 /** Hängt alles an `win`; Rückgabe räumt auf. `onProgress` (−1…1) treibt den Hinweis am Rand. */
@@ -69,7 +89,7 @@ export function installHistoryGestures(win: Window, history: HistoryLike, onProg
   const mouse = (e: MouseEvent) => {
     if (e.button !== 3 && e.button !== 4) return;
     e.preventDefault();
-    if (e.type === "mouseup") go(e.button === 3 ? -1 : 1);
+    if (e.type === "mouseup" && !covered(win.document)) go(e.button === 3 ? -1 : 1);
   };
   const key = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -84,7 +104,7 @@ export function installHistoryGestures(win: Window, history: HistoryLike, onProg
   let clear: ReturnType<typeof setTimeout> | undefined;
   const wheel = (e: WheelEvent) => {
     if (e.deltaMode !== 0) return; // Mausrad mit Zeilen: kein Wischen
-    const blocked = Math.abs(e.deltaX) > Math.abs(e.deltaY) && canScrollX(e.target as Element | null, null, e.deltaX);
+    const blocked = Math.abs(e.deltaX) > Math.abs(e.deltaY) && (canScrollX(e.target as Element | null, null, e.deltaX) || covered(win.document));
     const r = swipeStep(state, { deltaX: e.deltaX, deltaY: e.deltaY, time: e.timeStamp, ctrlKey: e.ctrlKey, blocked });
     state = r.state;
     const possible = r.progress > 0 ? history.canBack : r.progress < 0 ? history.canForward : false;

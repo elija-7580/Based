@@ -30,6 +30,8 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
   };
   const proposal = card.phase === "proposal";
   const question = card.phase === "question" ? card.question : undefined;
+  // Die Frage nennt das Ergebnis meist schon („… Does this meet the goal?“); dann steht es nicht zweimal da.
+  const said = card.answer ?? card.error ?? card.result;
   return (
     <div className="agent-request" data-testid="agent-request">
       <p>{card.input}</p>
@@ -39,12 +41,12 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
       </div>)}
       {proposal ? card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>) : null}
       {question ? <strong>{question.text}</strong> : null}
-      {card.result || card.error || card.answer ? <p>{card.answer ?? card.error ?? card.result}</p> : null}
+      {said && !question?.text.includes(said) ? <p>{said}</p> : null}
       {readOnly ? <p className="t-desc">Read-only workspace</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       <div className="agent-request-actions">
         {!readOnly && proposal && card.canConfirm ? <BasedButton label="Go ahead" variant="primary" disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}
-        {!readOnly && question ? question.options.map((o) => <BasedButton key={o} label={o} disabled={busy} onClick={() => void decide(() => runner.answer(task.id, o))} />) : null}
+        {!readOnly && question ? question.options.filter((o) => o !== "File as note").map((o) => <BasedButton key={o} label={o} disabled={busy} onClick={() => void decide(() => runner.answer(task.id, o))} />) : null}
         {card.waiting === "no model set up" || (proposal && card.aboutBudget) ? <BasedButton label="Agents & AI" onClick={onSettings} /> : null}
         {!readOnly && (proposal || question) ? <BasedButton label="File as note" variant="ghost" disabled={busy} onClick={() => void decide(() => runner.dismiss(task.id))} /> : null}
       </div>

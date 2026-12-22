@@ -566,3 +566,29 @@ describe("BSD-611: Notion „Markdown & CSV“ ein zweites Mal importiert", () =
     expect(live(s).length).toBe(2 * n);
   });
 });
+
+describe("Notion-CSV einer Ansicht („Titel <ID>_Ansicht.csv“, 22.12.2026)", () => {
+  const P = "a".repeat(32), D = "2f4618c1167e817096f9d2421f255a4b";
+  const page = `# Project\n\n## Lab Journal\n\n[Untitled](Project%20${P}/Untitled%20${D}_Lab%20Journal.csv)\n`;
+
+  it("liest alle Zeilen aus „_all“, nicht nur die der Ansicht, und genau einmal", () => {
+    const { s } = load({ "Export.zip": zipSync({
+      [`Project ${P}.md`]: enc.encode(page),
+      [`Project ${P}/Untitled ${D}_Lab Journal.csv`]: enc.encode("Name,Day\n"),
+      [`Project ${P}/Untitled ${D}_all.csv`]: enc.encode("Name,Day\nPCR,Monday\nGel,Tuesday\n"),
+    }) }, ["Export.zip"]);
+    expect([...s.databases.values()].map((d) => d.title)).toEqual(["Lab Journal"]);
+    const db = dbNamed(s, "Lab Journal");
+    expect(kids(s, "d:" + db.id).map((b) => plainText(b.text))).toEqual(["PCR", "Gel"]);
+    expect(db.blockID.replace(/-/g, "").toLowerCase()).toBe(D);
+  });
+
+  it("ohne „_all“ bleibt die Notion-ID aus dem Titel; ein echter Name gewinnt über den der Ansicht", () => {
+    const { s } = load({ "Export.zip": zipSync({
+      [`Project ${P}.md`]: enc.encode(`# Project\n\n[a](Project%20${P}/Untitled%20${D}_Lab%20Journal.csv)\n\n[b](Project%20${P}/Tasks%20${"b".repeat(32)}_Board.csv)\n`),
+      [`Project ${P}/Untitled ${D}_Lab Journal.csv`]: enc.encode("Name\nPCR\n"),
+      [`Project ${P}/Tasks ${"b".repeat(32)}_Board.csv`]: enc.encode("Name\nWrite\n"),
+    }) }, ["Export.zip"]);
+    expect([...s.databases.values()].map((d) => d.title).sort()).toEqual(["Lab Journal", "Tasks"]);
+  });
+});

@@ -321,15 +321,18 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Sync v2 (docs/sync-protocol.md). Gäste (Geräte-Token, Access-Link) sehen nur ihren Bereich (docs/sharing.md).
   // BSD-243: `agents.runsOnServer` – Zeitpläne laufen auch bei geschlossener App (Modell auf dem Server eingerichtet).
-  router.add("GET", "/sync/v2/info", () => json({ ...sync.info(), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
+  router.add("GET", "/sync/v2/info", ({ url }) => json({ ...sync.info(), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
+  /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
+  const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
-    handle(() => (sameProtocol(req), json(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined)))), { access: "shared" });
-  router.add("POST", "/sync/v2/push", ({ body, caller, req }) =>
+    handle(() => (sameProtocol(req), json({ ...share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), ...bootFor(url) }))), { access: "shared" });
+  router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
       if (!sync.writes.check()) throw new StoreReadOnlyError("push");
       const p = principalOf(caller);
-      const { rejected, ...reply } = share.push(p, sync, decodePush(parseJSON(body)));
+      const { rejected, ...merged } = share.push(p, sync, decodePush(parseJSON(body)));
+      const reply = { ...merged, ...bootFor(url) };
       if (rejected.length > 0) log.info("share: rejected records from a shared principal", { count: rejected.length });
       // BSD-285: abgelehnte Records eigens nennen – das Gerät übernimmt die Server-Kopie dann trotz eigenem Stempel.
       return json(rejected.length > 0 ? { ...reply, rejected: rejected.map((k) => parseKey(k)) } : reply);
