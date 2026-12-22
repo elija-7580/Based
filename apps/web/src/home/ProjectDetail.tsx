@@ -6,7 +6,7 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { toMs } from "@based/brain";
+import { toMs, type domain } from "@based/brain";
 import { projectDetail } from "@based/brain/home";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -17,7 +17,8 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
-import { BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
+import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
+import { showTasksOfProject } from "../tasks/projectIntent.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
@@ -60,6 +61,19 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
 
+  // Aufgaben des Projekts aus dem Tracker (verbundene Option „Project“). Neu geholt, wenn sich Seiten, Zeilen oder
+  // das Projekt selbst ändern; `tasksRev` nach „Connect“.
+  const [tasks, setTasks] = useState<domain.ProjectTasks>();
+  const [tasksRev, setTasksRev] = useState(0);
+  const [linkError, setLinkError] = useState<string>();
+  const projectRecord = snap?.projects.find((x) => x.id === projectID);
+  useEffect(() => {
+    if (!state.ready) return;
+    let live = true;
+    client.agents<domain.ProjectTasks | undefined>({ op: "projectTasks", id: projectID }).then((t) => { if (live) setTasks(t); }, () => undefined);
+    return () => { live = false; };
+  }, [state.ready, client, projectID, state.titles, state.outline, projectRecord, tasksRev]);
+
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
   const d = projectDetail(projectID, snap, now);
   if (!d) {
@@ -76,6 +90,20 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const pending = d.running.length > 0 || d.upNext.length > 0;
   const pages = p.data.pageID ? (state.outline?.children[p.data.pageID] ?? []).filter((id) => state.titles.has(id)) : [];
   const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const option = tasks?.linked[0];
+  const toTasks = (view?: "timeline") => {
+    if (!option) return;
+    showTasksOfProject({ optionID: option.optionID, ...(view ? { view } : {}) });
+    onNavigate({ name: "tasks" });
+  };
+  const connect = () => {
+    const s = tasks?.suggestion;
+    if (!s) return;
+    setLinkError(undefined);
+    client.agents({ op: "linkProjectOption", id: p.id, databaseID: s.databaseID, optionID: s.optionID })
+      .then(() => setTasksRev((n) => n + 1), (e: unknown) => setLinkError(e instanceof Error ? e.message : String(e)));
+  };
+  const taskMeta = (t: domain.ProjectTaskRow) => [t.status, t.dueMs !== undefined ? `due ${fmtDay(t.dueMs)}` : undefined, t.assignees.join(", ") || undefined].filter(Boolean).join(" · ");
 
   return (
     <div className="detail project-overview" data-testid="project-detail">
@@ -110,6 +138,25 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             {hasTimeline ? <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
               <h2 className="t-section">Two weeks back, one ahead</h2>
               <Timeline data={d.timeline} axis={[fmtDay(d.timeline.fromMs), "today", fmtDay(d.timeline.toMs)]} />
+            </section> : null}
+            {tasks ? <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Tasks" data-testid="project-tasks">
+              <span style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                <h2 className="t-section" style={{ flex: 1, minWidth: 0 }}>Tasks</h2>
+                {option ? <>
+                  <span className="t-meta">{`${tasks.open} open · ${tasks.done} done`}</span>
+                  <BasedButton variant="ghost" label="Roadmap" onClick={() => toTasks("timeline")} />
+                  <BasedButton variant="ghost" label="Open in Tasks" onClick={() => toTasks()} />
+                </> : tasks.suggestion && writable ? <BasedButton label="Connect" onClick={connect} /> : null}
+              </span>
+              {option ? null : tasks.suggestion
+                ? <p className="t-desc" style={{ margin: 0 }}>{`Tasks has a project named “${tasks.suggestion.name}”. Connect it to see its tasks and roadmap here.`}</p>
+                : <p className="t-desc" style={{ margin: 0 }}>{`No tasks yet. A task you give ${p.name} from Home, or a task in Tasks with this project, shows up here.`}</p>}
+              {linkError ? <p className="t-desc" role="alert" style={{ margin: 0 }}>{linkError}</p> : null}
+              {option && tasks.tasks.length === 0 ? <p className="t-desc" style={{ margin: 0 }}>{`No tasks in “${option.name}” yet.`}</p> : null}
+              <BasedShowMore items={tasks.tasks} limit={10} noun="tasks">{(shown) => shown.map((t) => (
+                <BasedLinkRow key={t.id} label={t.title} meta={taskMeta(t)} onClick={() => onOpenPage(t.id)}
+                  icon={<Icon name={t.phase === "done" ? "check" : "tasks"} size={14} />} />
+              ))}</BasedShowMore>
             </section> : null}
             <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Updates from the main agent">
               <h2 className="t-section">Updates from the main agent</h2>

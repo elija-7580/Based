@@ -30,6 +30,7 @@ import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSide
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
+import { useTasksProjectIntent, type TasksProjectIntent } from "./projectIntent.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
@@ -76,6 +77,19 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
     setTab(next);
     try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
   };
+  // Von der Projektseite: dieses Projekt filtern und, falls gewünscht, gleich den Gantt zeigen (projectIntent.ts).
+  const [wantView, setWantView] = useState<TasksProjectIntent["view"]>();
+  useTasksProjectIntent((intent) => {
+    pick("tasks");
+    setProject(intent.optionID);
+    setWantView(intent.view);
+  });
+  useEffect(() => {
+    if (!wantView || !nav) return;
+    const v = nav.views.find((x) => x.type === wantView);
+    if (v) nav.show(v.id);
+    setWantView(undefined);
+  }, [wantView, nav]);
   const [creating, setCreating] = useState(false);
   useCreateIntent("task", () => {
     if (state.status.state === "readonly") return;
