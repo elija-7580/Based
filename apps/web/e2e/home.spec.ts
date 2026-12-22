@@ -80,8 +80,10 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "swipe view for tasks" })).toBeVisible({ timeout: 10_000 });
     await expect(card(page)).toContainText("Buy milk tomorrow");
     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-    // nach der Haltezeit landet sie von selbst
-    await expect(row(page, "Buy milk tomorrow")).toBeVisible({ timeout: 15_000 });
+    // Die Aufgabe selbst ist eine Zeile im Bereich Tasks und steht sofort unter „Tomorrow“ (Abnahme 22.12.2026);
+    // nach der Haltezeit landet die Karte von selbst unter „Finished“
+    await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
+    await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible({ timeout: 15_000 });
     await expect(card(page)).toHaveCount(0);
     await expect(page.getByTestId("home-empty")).toHaveCount(0);
     await expect(page.getByTestId("home-sentence")).toContainText("Based finished");
@@ -103,7 +105,8 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     // Neuladen: Liste und Karte sind noch da
     await page.reload();
     await expect(page.getByTestId("home")).toBeVisible();
-    await expect(row(page, "Buy milk tomorrow")).toBeVisible();
+    await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
+    await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
     // Home beginnt mit dem Überblick; die offene Anfrage steht als Reiter daneben
     await page.getByRole("tab", { name: "Some thought #invalid" }).click();
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
