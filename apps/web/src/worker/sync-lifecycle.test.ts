@@ -211,3 +211,75 @@ describe("Sync settings and worker consent", () => {
     expect(serverLabel("not a url")).toBe("Unknown server");
   });
 });
+
+describe("Startseite beim ersten Verbinden", () => {
+  /** Server mit dem Stand eines anderen Geräts: dessen „Welcome to Based“ von `createdAt`. */
+  const withWelcome = (createdAt: number, text = "Welcome to Based") => {
+    const pushed: { deletions: { id: string }[] }[] = [];
+    const record = { kind: "block", data: { id: "THEIRS", type: "page", parent: "w", sk: "a0", text, createdAt, updatedAt: createdAt, stamp: { millis: 5, counter: 0, node: "old" } } };
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      switch (url.pathname) {
+        case "/sync/v2/info": return json({ protocol: 2, seq: 1, oldestSeq: 0 });
+        case "/sync/v2/push": pushed.push(JSON.parse(String(init?.body)) as never); return json({ newer: [], seq: 1, deleted: [] });
+        case "/sync/v2/wait": return new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+        case "/sync/v2/pull": return json(Number(url.searchParams.get("since") ?? url.searchParams.get("after") ?? 0) >= 1 ? { records: [], deletions: [], next: 1, more: false } : { records: [record], deletions: [], next: 1, more: false });
+        default: return json({ error: "not found" }, 404);
+      }
+    };
+    return { fetcher, pushed };
+  };
+  const connect = async (server: ReturnType<typeof withWelcome>, before?: (d: ReturnType<typeof device>, own: string) => Promise<unknown>) => {
+    const d = device(server.fetcher);
+    const own = (await d.client.init()).homePageID!;
+    await before?.(d, own);
+    await d.client.setSync({ url: "https://new.example", token: "t" });
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    const pages = () => [...d.ws().store.blocks.values()].filter((b) => b.type === "page" && b.parent === "w").map((b) => b.id).sort();
+    return { d, own, pages };
+  };
+
+  it("die eigene unveränderte Startseite weicht der älteren vom Server, auch dort", async () => {
+    const server = withWelcome(1);
+    const { d, own, pages } = await connect(server);
+    expect(pages()).toEqual(["THEIRS"]);
+    expect([...d.ws().store.blocks.values()].some((b) => b.parent === "b:" + own)).toBe(false);
+    await expect.poll(() => server.pushed.some((p) => p.deletions.some((x) => x.id === own))).toBe(true);
+  });
+
+  it("auch mit den Anleitungen darunter", async () => {
+    const { pages } = await connect(withWelcome(1), (d, own) => d.client.command({ op: "addWelcomeGuides", parent: own }));
+    expect(pages()).toEqual(["THEIRS"]);
+  });
+
+  it("bleibt, wenn etwas daran geändert ist, wenn sie älter ist oder der Server keine hat", async () => {
+    const both = async (server: ReturnType<typeof withWelcome>, before?: Parameters<typeof connect>[1]) => {
+      const { own, pages } = await connect(server, before);
+      expect(pages()).toEqual([own, "THEIRS"].sort());
+    };
+    await both(withWelcome(1), (d, own) => d.client.command({ op: "createPage", parent: own, title: "My notes" }));
+    await both(withWelcome(1), async (d, own) => {
+      const { store } = d.ws();
+      const todo = store.children("b:" + own).find((id) => store.blocks.get(id)?.type === "todo")!;
+      store.transact("x", (tx) => tx.update(todo, (b) => { b.props = { ...(b.props ?? {}), checked: true }; }));
+    });
+    await both(withWelcome(1), async (d, own) => {
+      const { store } = d.ws();
+      store.transact("x", (tx) => tx.update(store.children("b:" + own)[0]!, (b) => { b.text = "Mine"; }));
+    });
+    await both(withWelcome(1), (d, own) => d.client.openPage(own));
+    await both(withWelcome(9e9));
+    await both(withWelcome(1, "Home"));
+  });
+
+  it("ein Gerät, das schon verbunden war, räumt nichts auf", async () => {
+    const { d } = await connect(withWelcome(1, "Home"));
+    const { store } = d.ws();
+    const old = store.children("w").find((id) => id !== "THEIRS")!;
+    store.transact("x", (tx) => tx.update("THEIRS", (b) => { b.text = "Welcome to Based"; }));
+    await d.client.setSync({ url: "https://new.example", token: "t2" });
+    await settle();
+    expect(d.host.status().state).toBe("synced");
+    expect(store.blocks.has(old)).toBe(true);
+  });
+});

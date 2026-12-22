@@ -94,13 +94,14 @@ import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
-import { addWelcomeGuides } from "./welcomeGuides.js";
+import { addWelcomeGuides, untouchedWelcomePages, WELCOME, WELCOME_LINES, yieldWelcomePages } from "./welcomeGuides.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
 import { doneValue, dueItems, openTasks } from "@based/brain/home";
 import { domain, localModels } from "@based/brain";
+import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { LINKS_DB_ID, customersRequest } from "./customers.js";
@@ -148,8 +149,6 @@ export interface HostOptions {
   /** BSD-231: Modell-Katalog (Tests: eigener); Standard LOCAL_MODEL_CATALOG. */
   modelCatalog?: readonly localModels.LocalModelSpec[];
 }
-
-const WELCOME = "Welcome to Based";
 
 /** Beziehungen zwischen Personen sind Zeilen ohne Titel; in Suche und @-Menü stünden sie als „Untitled“. */
 const isRelationRow = (store: WorkspaceStore, id: string) => store.blocks.get(id)?.parent === "d:" + LINKS_DB_ID;
@@ -321,6 +320,7 @@ export class StoreHost {
           if (msg.decline && this.ws?.persistence.meta(SERVER_CONSENT_KEY) === msg.decline) {
             this.ws.persistence.setMeta(SERVER_CONSENT_KEY, undefined);
           }
+          this.ownWelcome = msg.sync && this.neverSynced() ? untouchedWelcomePages(this.store) : [];
           this.startSync(msg.sync);
           // The acknowledgement must also work across tabs where status broadcasts can arrive later.
           reply(!this.sync?.serverChange);
@@ -506,14 +506,7 @@ export class StoreHost {
     const store = this.store;
     return store.transact("Welcome", (tx) => {
       const id = insertPage(store, tx, { title: WELCOME });
-      const lines: [string, string, boolean?][] = [
-        ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
-        ["heading2", "Start here"],
-        ["todo", "Create a page with + next to Private in the sidebar"],
-        ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-        ["todo", "Drag pages in the sidebar to reorder or nest them"],
-        ["todo", "Pages you delete wait in the Trash"],
-      ];
+      const lines = WELCOME_LINES;
       const keys = keysBetween(lines.length, undefined, undefined);
       const now = store.now();
       lines.forEach(([type, text], i) => {
@@ -643,6 +636,7 @@ export class StoreHost {
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
       case "crm": return customersRequest(store, c.q);
       case "call": return callsRequest(store, c.q) !== undefined;
+      case "calendar": return changeWorkspaceEvent(store, c.change);
       case "undoable": {
         const before = store.lastUndoStep;
         const ok = this.command(c.command) !== false;
@@ -1957,11 +1951,31 @@ export class StoreHost {
     this.historyTimer = undefined;
   }
 
+  /** Eigene, unveränderte Startseite vor der ersten Verbindung mit einem Server (nur für deren erste Runde). */
+  private ownWelcome: string[] = [];
+
+  private neverSynced(): boolean {
+    const p = this.ws?.persistence;
+    return !!p && p.metaInt(PULLED_KEY) === 0 && p.metaInt(PUSHED_KEY) === 0;
+  }
+
+  /**
+   * Ein neues Gerät hat seine Startseite angelegt, bevor es verbunden wurde; der Workspace vom Server bringt seine mit.
+   * Dann stünde „Welcome to Based“ zweimal da. Nur die eigene, noch unveränderte und nirgends offene Seite weicht, und
+   * nur einer älteren – so können sich zwei Geräte nie gegenseitig die letzte nehmen. Sonst bleiben beide stehen.
+   */
+  private yieldWelcome() {
+    const own = this.ownWelcome;
+    this.ownWelcome = [];
+    if (own.length && !this.store.isReadOnly) yieldWelcomePages(this.store, own.filter((id) => !this.openPages.has(id)));
+  }
+
   private onSyncStatus(s: string) {
     const online = this.opts.online?.() ?? true;
     if (s.startsWith("Synced")) {
       this.syncState = "synced";
       this.syncDetail = s;
+      this.yieldWelcome();
     } else if (s === SERVER_CHANGE_PAUSED) {
       // Kein Fehler des Speichers („readonly“): der Sync wartet auf eine Entscheidung, `status().serverChange` sagt welche.
       this.syncState = "error";
