@@ -3,9 +3,11 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
 export const PHONE_LAYOUT_QUERY = "(max-width: 40rem), (pointer: coarse) and (max-width: 60rem) and (max-height: 32rem)";
-const matches = () => window.matchMedia(PHONE_LAYOUT_QUERY).matches;
+// Ohne matchMedia (Unit-Tests in jsdom) ist es kein Handy.
+const matches = () => window.matchMedia?.(PHONE_LAYOUT_QUERY).matches ?? false;
 function subscribe(change: () => void) {
-  const media = window.matchMedia(PHONE_LAYOUT_QUERY);
+  const media = window.matchMedia?.(PHONE_LAYOUT_QUERY);
+  if (!media) return () => undefined;
   media.addEventListener("change", change);
   return () => media.removeEventListener("change", change);
 }
