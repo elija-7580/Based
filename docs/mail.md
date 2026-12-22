@@ -142,6 +142,15 @@ nicht aufgefrischt: Ihre Markierungen stimmen erst wieder, wenn die Mail geöffn
 `threads()` meldet `more: true`, solange der Mailserver unterhalb noch Mails hat. Mit den Filtern „Unread“ und
 „Flagged“ wird nicht nachgeladen.
 
+### Adressvorschläge
+
+`GET /mail/v1/correspondents?q=&limit=` (`MailService.correspondents`) liefert Adressen aus den Köpfen des
+Zwischenspeichers (neueste 20 000): wem geschrieben wurde, zählt zehnfach vor dem, der nur geschrieben hat;
+automatische Absender (no-reply, Mailer-Daemon) nur, wenn ihnen geschrieben wurde; eigene Adressen nie. Treffer sind
+Wortanfänge in Name oder Adresse. In der App ist jede Empfängerzeile ein `RecipientField` (`BasedTokenField`): Chips,
+Vorschläge aus den Personen des Workspace (bleiben auf dem Gerät) und vom Server; der Wert des Entwurfs bleibt die
+Adresszeile als Text.
+
 ### Empfänger, gescheiterte Zustellung, Verbinden
 
 - `MailThreadSummary.recipients` (additiv): An und Cc der neuesten Nachricht; Sent und Drafts zeigen „To: …“.
@@ -365,6 +374,7 @@ pnpm --filter @based/server exec vitest run test/mail
 | `apps/server/test/mail-units.test.ts` | HTML bereinigen, Ordnerrollen, Unterhaltungen, Nachricht lesen/schreiben, Fehlermeldungen, Tresor, Zwischenspeicher |
 | `apps/server/test/mail-service.test.ts` | Dienst mit Postfach im Arbeitsspeicher: Abgleich, Ereignisse, Long-Poll, Aktionen, Fehler, Pause, Entfernen, Dateien auf der Platte |
 | `apps/server/test/mail-routes.test.ts` | Routen: Zugriff (401/403), Eingaben, Grenzen – und `httpMailApi` gegen den echten Server |
+| `apps/server/test/mail-correspondents.test.ts` | Adressvorschläge: Reihenfolge, Wortanfänge, ohne eigene und automatische Adressen |
 | `apps/server/test/mail-older.test.ts` | Ältere Mails: Nachladen, Suche auf dem Mailserver, Verfall der `extra_at`-Zeilen, Empfänger |
 | `apps/web/e2e/mail-apple.spec.ts` | Im Browser gegen `real-stack.ts`: ältere Mails, Sent mit Empfängern, gescheiterte Zustellung, Retry am Banner, Verbinden und Aufgabe, drei Größen hell und dunkel |
 | `apps/server/test/mail-imap.test.ts` | Echter Transport gegen hoodiecrow-imap und smtp-server auf 127.0.0.1: TLS, STARTTLS, IDLE, UIDPLUS, Fehlerarten |

@@ -446,6 +446,13 @@ export class MailStore {
     this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder]);
     return true;
   }
+  /** Köpfe für die Adressvorschläge: neueste zuerst, mit der Rolle des Ordners (an Sent hängt das Gewicht). */
+  addressRows(limit: number): { from: MailAddress; to: MailAddress[]; cc: MailAddress[]; date: number; role: string; accountId: string }[] {
+    return this.db.all(`SELECT m.sender, m.recipients, m.cc, m.date, m.account_id, f.role FROM mail_messages m
+      LEFT JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder ORDER BY m.date DESC LIMIT ?`, [limit])
+      .map((r) => ({ from: parse<MailAddress>(r.sender, { address: "" }), to: parse<MailAddress[]>(r.recipients, []), cc: parse<MailAddress[]>(r.cc, []),
+        date: num(r.date), role: str(r.role) || "other", accountId: str(r.account_id) }));
+  }
   countMessages(accountId?: string): number {
     return num((accountId === undefined ? this.db.all("SELECT COUNT(*) AS n FROM mail_messages") : this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ?", [accountId]))[0]?.n);
   }

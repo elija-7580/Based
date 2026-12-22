@@ -149,7 +149,7 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   // Antworten: vorbelegt, Einfügemarke über dem Zitat, ⌘↵ sendet
   await reader.getByRole("button", { name: "Reply", exact: true }).click();
   const composer = page.getByTestId("mail-composer");
-  await expect(composer.getByLabel("To")).toHaveValue("Lena Hoffmann <lena@northwind.example>");
+  await expect(composer.getByRole("group", { name: "To", exact: true })).toContainText("Lena Hoffmann");
   await expect(composer.getByLabel("Subject")).toHaveValue("Re: Quarterly numbers are in");
   const body = composer.getByLabel("Message");
   await expect(body).toBeFocused();
@@ -289,7 +289,7 @@ test("Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt
   // c: neue Mail als Dialog; Esc ohne Text schließt einfach
   await page.keyboard.press("c");
   await expect(page.getByTestId("mail-compose-dialog")).toBeVisible();
-  await expect(page.getByTestId("mail-compose-dialog").getByLabel("To")).toBeFocused();
+  await expect(page.getByTestId("mail-compose-dialog").getByRole("combobox", { name: "To", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("mail-compose-dialog")).toBeHidden();
   await expect(page.getByTestId("new-palette")).toHaveCount(0);
@@ -566,7 +566,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await expect(rows(page).first()).toBeVisible();
   await page.getByRole("button", { name: "Compose" }).click();
   const dialog = page.getByTestId("mail-compose-dialog");
-  const to = dialog.getByLabel("To");
+  const to = dialog.getByRole("combobox", { name: "To", exact: true });
   await expect(to).toBeFocused();
   // zwei Konten: Absender wählbar
   await expect(page.getByTestId("mail-composer-from")).toContainText("From: ann@work.example");
@@ -579,7 +579,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   expect(await control(page, ({ c }) => c.sent.length, null)).toBe(0);
   await to.fill("Lena Hoffmann <lena@northwind.example>");
   await dialog.getByRole("button", { name: "Add Cc/Bcc" }).click();
-  await dialog.getByLabel("Cc", { exact: true }).fill("tomas@northwind.example");
+  await dialog.getByRole("combobox", { name: "Cc", exact: true }).fill("tomas@northwind.example");
   await dialog.getByLabel("Subject").fill("Dinner on the first evening");
   await dialog.getByLabel("Message").fill("Shall we cook together?\n\nAnn");
 
@@ -604,7 +604,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
 
   // Save draft legt in Drafts ab
   await page.keyboard.press("c");
-  await dialog.getByLabel("To").fill("mara@northwind.example");
+  await dialog.getByRole("combobox", { name: "To", exact: true }).fill("mara@northwind.example");
   await dialog.getByLabel("Subject").fill("Room plan");
   await dialog.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByTestId("mail-toast")).toHaveText("Saved to Drafts");
@@ -619,8 +619,8 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await row(page, "Contract draft v3").click();
   await page.getByTestId("mail-reader").getByRole("button", { name: "Forward" }).click();
   const inline = page.getByTestId("mail-composer");
-  await expect(inline.getByLabel("To")).toBeFocused();
-  await expect(inline.getByLabel("To")).toHaveValue("");
+  await expect(inline.getByRole("combobox", { name: "To", exact: true })).toBeFocused();
+  await expect(inline.getByRole("combobox", { name: "To", exact: true })).toHaveValue("");
   await expect(inline.getByLabel("Subject")).toHaveValue("Fwd: Contract draft v3");
   await expect(inline.getByLabel("Message")).toHaveValue(/Forwarded message[\s\S]*Clause 7/);
   // Discard wirft den Entwurf weg
@@ -708,7 +708,7 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await page.getByTestId("mail-composer-from").getByRole("button").click();
   await page.getByRole("menuitem", { name: "ann@work.example" }).click();
   await expect(page.getByTestId("mail-composer-signature-frame")).toBeVisible();
-  await compose.getByLabel("To").fill("lena@northwind.example");
+  await compose.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example");
   await compose.getByLabel("Subject").fill("Room plan");
   await compose.getByLabel("Message").fill("Hi Lena,\n\nplan is attached & <final>.");
   await page.keyboard.press(`${MOD}+Enter`);
@@ -742,7 +742,7 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await page.keyboard.press("Space");
   await expect(toggle).not.toBeChecked();
   await expect(page.getByTestId("mail-composer-signature-frame")).toHaveCount(0);
-  await compose.getByLabel("To").fill("lena@northwind.example");
+  await compose.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example");
   await compose.getByLabel("Subject").fill("Short");
   await compose.getByLabel("Message").fill("No signature here.");
   await page.keyboard.press(`${MOD}+Enter`);
@@ -1035,8 +1035,8 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await page.keyboard.press("a");
   const composer = page.getByTestId("mail-composer");
   await expect(composer).toHaveAttribute("data-mode", "replyAll");
-  await expect(composer.getByLabel("To")).toHaveValue("Tomás Ortega <tomas@northwind.example>, Mara Lindqvist <mara@northwind.example>, Lena Hoffmann <lena@northwind.example>");
-  const toField = await box(".mail-composer-to .astryx-text-input"), cc = (await composer.getByRole("button", { name: "Add Cc/Bcc" }).boundingBox())!;
+  await expect(composer.getByRole("group", { name: "To", exact: true })).toContainText(/Tomás Ortega.*Mara Lindqvist.*Lena Hoffmann/);
+  const toField = await box(".mail-composer-to .astryx-token"), cc = (await composer.getByRole("button", { name: "Add Cc/Bcc" }).boundingBox())!;
   expect(Math.abs(toField.y + toField.height / 2 - (cc.y + cc.height / 2))).toBeLessThanOrEqual(2);
   // Die Einfügemarke steht am Anfang, über dem Zitat
   expect(await composer.getByLabel("Message").evaluate((e) => (e as HTMLTextAreaElement).selectionStart)).toBe(0);
@@ -1053,14 +1053,14 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   // Schreiben als Blatt: eine Fläche, „To“ und „Subject“ als Zeilen mit leiser Beschriftung davor, ohne eigene Fläche und ohne Rahmen
   const sheet = await box(".mail-sheet");
   for (const name of ["To", "Subject"]) {
-    const input = composer.getByLabel(name, { exact: true });
+    const input = composer.getByRole(name === "To" ? "combobox" : "textbox", { name, exact: true });
     const label = composer.locator(".mail-line label", { hasText: name });
     const ib = (await input.boundingBox())!, lb = (await label.boundingBox())!;
     expect(lb.x + lb.width).toBeLessThanOrEqual(ib.x);
     expect(Math.abs(lb.y + lb.height / 2 - (ib.y + ib.height / 2))).toBeLessThanOrEqual(2);
     expect(ib.x).toBeGreaterThan(sheet.x);
     await input.focus();
-    expect(await input.evaluate((e) => { const w = e.closest(".astryx-text-input")!; const cs = getComputedStyle(w); return [cs.backgroundColor, cs.boxShadow]; })).toEqual(["rgba(0, 0, 0, 0)", "none"]);
+    expect(await input.evaluate((e) => { const w = e.closest(".astryx-text-input, .astryx-tokenizer")!; const cs = getComputedStyle(w); return [cs.backgroundColor, cs.boxShadow]; })).toEqual(["rgba(0, 0, 0, 0)", "none"]);
   }
   await expect(composer.locator(".mail-composer-send .keycap")).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -1548,14 +1548,14 @@ const SHOTS: readonly Shot[] = [
   { name: "long-word", sizes: [1280, 900], run: async (page) => { await row(page, "Donaudampf").click(); await expect(page.getByTestId("mail-text")).toBeVisible(); } },
   { name: "html", sizes: [1280, 900, 1728], run: async (page) => { await row(page, "The Weekly Brief").click(); await expect(page.frameLocator("[data-testid=mail-frame]").getByRole("heading")).toBeVisible(); } },
   { name: "reply", sizes: [1280, 900, 1728], run: reply },
-  { name: "compose", sizes: [1280, 900, 1728], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>, not an address"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?\n\nAnn"); await d.getByRole("button", { name: "Send" }).click(); await expect(d.getByTestId("mail-composer").getByText(/Not an email address/)).toBeVisible(); } },
+  { name: "compose", sizes: [1280, 900, 1728], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>, not an address"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?\n\nAnn"); await d.getByRole("button", { name: "Send" }).click(); await expect(d.getByTestId("mail-composer").getByText(/Not an email address/)).toBeVisible(); } },
   { name: "account", sizes: [1280, 900, 1728], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("ann@gmail.com"); await page.keyboard.press("Enter"); await d.getByLabel("App password").fill("wrong"); await d.getByRole("button", { name: "Connect" }).click(); await expect(d.getByTestId("mail-account-form").getByText(/password was rejected/)).toBeVisible(); } },
   { name: "account-settings", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("me@example.org"); await page.keyboard.press("Enter"); await expect(page.getByTestId("mail-server-settings")).toBeVisible(); } },
   { name: "signature-empty", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-empty")).toBeVisible(); } },
   { name: "signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-dialog").getByLabel("Signature", { exact: true })).toHaveValue(/Northwind/); } },
   { name: "signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.frameLocator("[data-testid=mail-signature-preview]").getByRole("img", { name: "Northwind" })).toBeVisible(); } },
-  { name: "compose-signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.getByTestId("mail-composer-signature-text")).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
-  { name: "compose-signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
+  { name: "compose-signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.getByTestId("mail-composer-signature-text")).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
+  { name: "compose-signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "compose-signature-reply", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await reply(page); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
   { name: "offline", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake"); }, null); await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 }); } },

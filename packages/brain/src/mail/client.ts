@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -52,6 +52,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     updateAccount: async (a: string, patch: MailAccountPatch) => (await call<{ account: MailAccount }>("PATCH", `/mail/v1/accounts/${id(a)}`, patch)).account,
     removeAccount: async (a: string) => { await call("DELETE", `/mail/v1/accounts/${id(a)}`); },
     syncAccount: async (a: string) => { await call("POST", `/mail/v1/accounts/${id(a)}/sync`, {}); },
+    correspondents: async (q: string, limit?: number) => (await call<{ people: MailAddress[] }>("GET", `/mail/v1/correspondents${query({ q, limit })}`)).people,
     folders: async (accountId?: string) => (await call<{ folders: MailFolder[] }>("GET", `/mail/v1/folders${query({ account: accountId })}`)).folders,
     threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit })}`),
     thread: async (t: string) => (await call<{ thread: MailThread }>("GET", `/mail/v1/threads/${id(t)}`)).thread,

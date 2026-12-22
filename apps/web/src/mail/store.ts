@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -937,6 +937,12 @@ export class MailStore {
     return attachFiles(input, files);
   }
 
+  /** Adressvorschläge: frühere Empfänger vom Server des Kontos. Ohne Server oder bei einem älteren: keine. */
+  async correspondents(q: string): Promise<MailAddress[]> {
+    const api = this.api;
+    if (!api?.correspondents || !q.trim()) return [];
+    try { return await api.correspondents(q, 8); } catch { return []; }
+  }
   deliveryApi() { return this.api?.delivery; }
 
   async restoreDelivery(id: string): Promise<void> {

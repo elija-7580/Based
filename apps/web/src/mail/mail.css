@@ -174,7 +174,7 @@
 /* Im Dialog ist der Dialog schon das Blatt: kein zweiter Rahmen. */
 .mail-composer[data-mode="new"] .mail-sheet { padding: 0; border: 0; }
 .mail-sheet > .mail-line { border-bottom: 1px solid var(--line); }
-.mail-sheet :is(.astryx-text-input, .astryx-text-area), .mail-sheet :is(.astryx-text-input, .astryx-text-area):focus-within { background: transparent; box-shadow: none; padding-inline: 0; border-radius: 0; }
+.mail-sheet :is(.astryx-text-input, .astryx-text-area, .astryx-tokenizer), .mail-sheet :is(.astryx-text-input, .astryx-text-area, .astryx-tokenizer):is(:hover, :focus-within) { background: transparent; box-shadow: none; padding-inline: 0; border-radius: 0; }
 .mail-composer-title { margin: 0 0 var(--space-1); }
 .mail-composer-from { display: flex; margin-bottom: var(--space-1); }
 /* Der Absender liest sich wie eine Zeile des Blatts: ohne eigene Fläche, solange man ihn nicht überfährt. */

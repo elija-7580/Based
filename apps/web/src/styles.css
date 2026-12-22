@@ -1015,6 +1015,14 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 :is(.astryx-text-input, .astryx-text-area):focus-within { outline: none; box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
 /* Den Rahmen zeichnet die Fläche des Feldes – das <input> darin bekommt keinen zweiten. */
 :is(.astryx-text-input, .astryx-text-area) :is(input, textarea):focus-visible { outline: none; }
+/* Feld mit Einträgen (BasedTokenField, elements.md): dieselbe feine Kante und derselbe eine Fokusrahmen wie das einzeilige Feld. */
+.based-token-field { display: block; min-width: 0; }
+.astryx-tokenizer { background: var(--bg); border-color: transparent; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--control-edge); }
+.astryx-tokenizer:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--control-border); }
+.astryx-tokenizer:focus-within { outline: none; box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
+.astryx-tokenizer input:focus-visible { outline: none; }
+/* Der Platzhalter für „sucht …“ bleibt unsichtbar im Feld stehen, sobald Einträge da sind; er soll dabei nicht weiterlaufen. */
+.astryx-tokenizer .astryx-spinner[aria-hidden="true"] > * { animation: none !important; }
 /* Feedback 20. 11.: Home ohne Home-Seite (screens/HomePlain.tsx) */
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }

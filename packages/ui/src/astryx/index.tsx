@@ -32,6 +32,7 @@ export { BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
+export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from "./tokenField.js";
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";

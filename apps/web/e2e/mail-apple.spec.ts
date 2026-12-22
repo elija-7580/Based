@@ -114,7 +114,7 @@ test("Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit d
   await issue.getByRole("button", { name: "Edit" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Subject")).toHaveValue("Does this reach you?");
-  await expect(dialog.getByLabel("To", { exact: true })).toHaveValue(/full@northwind\.test/);
+  await expect(dialog.getByRole("group", { name: "To", exact: true })).toContainText("full@northwind.test");
   await expect(issue).toHaveCount(0, { timeout: 15_000 });
 });
 
@@ -163,6 +163,45 @@ test("Unterhaltung sichtbar verbinden und zur Aufgabe machen", async ({ page }) 
   // Die Aufgabe steht im Bereich Tasks und zeigt zurück auf die Unterhaltung.
   await page.goto("/#tasks");
   await expect(page.getByText("Review clause 7").first()).toBeVisible({ timeout: 20_000 });
+});
+
+test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernimmt", async ({ page }) => {
+  test.setTimeout(150_000);
+  await withAccount(page);
+  await page.getByRole("button", { name: "Compose" }).click();
+  const dialog = page.getByRole("dialog");
+  const to = dialog.getByRole("combobox", { name: "To" });
+  await expect(to).toBeFocused();
+  // Wem schon geschrieben wurde oder wer geschrieben hat, wird nach Namensanfang vorgeschlagen.
+  await page.keyboard.type("jon");
+  const option = page.getByRole("option").filter({ hasText: "Jonas Weber" });
+  await expect(option).toBeVisible({ timeout: 15_000 });
+  await expect(option).toContainText("jonas.weber@atelier.test");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-suggest-light-1280.png" });
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText("Jonas Weber", { exact: true })).toBeVisible();
+  await expect(to).toHaveValue("");
+  // Die Zeile sieht aus wie „Subject“ darunter: keine eigene Kante im Formular, kein zweiter Fokusrahmen.
+  expect(await to.evaluate((el) => { const box = el.closest(".astryx-tokenizer")!; const cs = getComputedStyle(box); return [cs.boxShadow, cs.borderTopWidth === "0px" || cs.borderTopColor === "rgba(0, 0, 0, 0)"]; })).toEqual(["none", true]);
+  // Eine neue Adresse: das Komma macht sie zum Chip.
+  await page.keyboard.type("new.person@harbour.test,");
+  await expect(dialog.getByText("new.person@harbour.test", { exact: true })).toBeVisible();
+  await expect(to).toHaveValue("");
+  // Rücktaste im leeren Feld nimmt den letzten Chip wieder weg.
+  await page.keyboard.press("Backspace");
+  await expect(dialog.getByText("new.person@harbour.test", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Jonas Weber", { exact: true })).toBeVisible();
+  // Getipptes ohne Komma geht beim Senden trotzdem mit.
+  await page.keyboard.type("mara@northwind.test");
+  await dialog.getByLabel("Subject").fill("Chips and suggestions");
+  await dialog.getByLabel("Message").fill("Hello both.");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-chips-light-1280.png" });
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(async () => {
+    const state = await (await page.request.get(stack.control + "/state")).json() as { sent?: { to: string[]; subject: string }[] };
+    return state.sent?.find((m) => m.subject === "Chips and suggestions")?.to?.slice().sort();
+  }, { timeout: 40_000 }).toEqual(["jonas.weber@atelier.test", "mara@northwind.test"]);
 });
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];

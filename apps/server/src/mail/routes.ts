@@ -166,6 +166,11 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("GET", "/mail/v1/folders", async ({ url }) => {
     try { return json({ folders: await mail.folders(url.searchParams.get("account") || undefined) }); } catch (e) { return failed(e); }
   });
+  router.add("GET", "/mail/v1/correspondents", async ({ url }) => {
+    const limit = int(url, "limit", 1, 20);
+    if (limit === null) return bad("limit must be a number from 1 to 20");
+    try { return { status: 200, headers: noStore, json: { people: await mail.correspondents((url.searchParams.get("q") ?? "").slice(0, 200), limit ?? 8) } }; } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/threads", async ({ url }) => {
     const limit = int(url, "limit", 1, 100), before = int(url, "before", 0, Number.MAX_SAFE_INTEGER);
     if (limit === null) return bad("limit must be a number from 1 to 100");

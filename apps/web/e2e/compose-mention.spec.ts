@@ -61,7 +61,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(page.getByTestId("mail-row").first()).toBeVisible();
       await page.keyboard.press("c");
       const form = page.getByTestId("mail-composer");
-      await form.getByLabel("To").pressSequentially("test@example.org");
+      await form.getByRole("combobox", { name: "To", exact: true }).pressSequentially("test@example.org");
       await expect(page.getByRole("dialog", { name: "Mention" })).toHaveCount(0);
       await form.getByLabel("Subject").fill("Test");
       const body = form.getByLabel("Message");

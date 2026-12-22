@@ -244,6 +244,7 @@ export class MailError extends Error {
  *   DELETE /mail/v1/accounts/:id                     → {ok: true}           (Konto und alle zwischengespeicherten Mails)
  *   POST   /mail/v1/accounts/:id/sync                → {ok: true}
  *   GET    /mail/v1/folders?account=                 → {folders}
+ *   GET    /mail/v1/correspondents?q=&limit=          → {people: MailAddress[]} (Adressvorschläge)
  *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&beforeId=&limit= → {threads, more, searching?}
  *                                                    (mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
  *                                                     Zwischenspeichers werden ältere Köpfe nachgeladen)
@@ -268,6 +269,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   removeAccount(id: string): Promise<void>;
   syncAccount(id: string): Promise<void>;
   folders(accountId?: string): Promise<MailFolder[]>;
+  /** Adressvorschläge beim Schreiben: frühere Empfänger zuerst, dann Absender. Fehlt bei älteren Servern. */
+  correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */
   threads(query?: MailThreadQuery): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
   thread(id: string): Promise<MailThread>;

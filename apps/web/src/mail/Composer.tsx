@@ -10,7 +10,8 @@ import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, in
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { RecipientField } from "./RecipientField.js";
 import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
 import { DeliveryPicker } from "./ScheduledMail.js";
 import { MailFiles } from "./MailFiles.js";
@@ -60,6 +61,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   }));
   const [problems, setProblems] = useState<Problems>({});
   const root = useRef<HTMLDivElement>(null);
+  const known = useMemo(() => (q: string) => store.correspondents(q), [store]);
   const mode = d?.mode;
   const recipients = d && !d.cc && !d.bcc ? parseAddressList(d.to) : [];
   const email = recipients.length === 1 ? recipients[0]!.address.toLowerCase() : "";
@@ -137,13 +139,13 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             </div>
           ) : null}
           <div className="mail-line mail-composer-to">
-            <BasedField label="To" value={d.to} onChange={(to) => set({ to })} placeholder="name@example.com" autoComplete="off" disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} {...(problems.to ? { error: problems.to } : {})} />
+            <RecipientField label="To" value={d.to} onChange={(to) => set({ to })} placeholder="name@example.com" known={known} client={client} disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} error={problems.to} />
             {!d.showCc ? <BasedButton label="Cc/Bcc" variant="ghost" ariaLabel="Add Cc/Bcc" onClick={() => set({ showCc: true })} /> : null}
           </div>
           {d.showCc ? (
             <>
-              <div className="mail-line"><BasedField label="Cc" value={d.cc} onChange={(cc) => set({ cc })} autoComplete="off" disabled={s.sending} {...(problems.cc ? { error: problems.cc } : {})} /></div>
-              <div className="mail-line"><BasedField label="Bcc" value={d.bcc} onChange={(bcc) => set({ bcc })} autoComplete="off" disabled={s.sending} {...(problems.bcc ? { error: problems.bcc } : {})} /></div>
+              <div className="mail-line"><RecipientField label="Cc" value={d.cc} onChange={(cc) => set({ cc })} known={known} client={client} disabled={s.sending} error={problems.cc} /></div>
+              <div className="mail-line"><RecipientField label="Bcc" value={d.bcc} onChange={(bcc) => set({ bcc })} known={known} client={client} disabled={s.sending} error={problems.bcc} /></div>
             </>
           ) : null}
           <div className="mail-line"><BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} /></div>

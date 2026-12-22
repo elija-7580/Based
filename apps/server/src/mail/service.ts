@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { GoogleContactsBook } from "../google-contacts.js";
 import { googleWorkspace, type WorkspaceRequest } from "./workspace.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
-import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
+import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
 import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
@@ -66,6 +66,10 @@ const OLDER_PAGE = 200, REMOTE_HITS = 200;
 const REMOTE_WAIT_MS = 8_000;
 /** So lange gilt eine Server-Suche als frisch (dieselbe Frage fragt den Mailserver nicht noch einmal). */
 const REMOTE_SEARCH_FRESH_MS = 60_000;
+/** Adressvorschläge: so lange gilt die Auswertung der Köpfe, so viele neueste Köpfe zählen. */
+const CORRESPONDENTS_FRESH_MS = 30_000;
+const CORRESPONDENTS_ROWS = 20_000;
+const AUTOMATIC_SENDER = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster|bounces?|notifications?|newsletter)\b|[+=]bounce|^bounce/i;
 
 /** Suchwörter der Liste als Bedingungen für den Mailserver; `words`: freie Wörter, die im Text stehen müssen. */
 export function remoteCriteria(terms: readonly string[]): { criteria: RemoteSearch[]; words: string[] } {
@@ -981,6 +985,43 @@ export class MailService implements MailApi {
   }
 
   // MARK: Lesen
+
+  private known: { at: number; list: { name?: string | undefined; address: string; score: number; last: number }[] } | undefined;
+
+  /**
+   * Adressvorschläge beim Schreiben (Maßstab Apple Mail: „frühere Empfänger“): alle Adressen aus den Köpfen des
+   * Zwischenspeichers. An wen geschrieben wurde, steht vor dem, der nur geschrieben hat; automatische Absender
+   * (no-reply, Mailer-Daemon) erscheinen nur, wenn ihnen schon geschrieben wurde. Eigene Adressen fehlen.
+   */
+  async correspondents(q: string, limit = 8): Promise<MailAddress[]> {
+    if (!this.known || this.now() - this.known.at > CORRESPONDENTS_FRESH_MS) {
+      const own = new Set(this.store.accounts().map((a) => a.email.toLowerCase()));
+      const all = new Map<string, { name?: string | undefined; address: string; score: number; last: number }>();
+      const note = (a: MailAddress, weight: number, date: number) => {
+        const key = a.address.trim().toLowerCase();
+        if (!key.includes("@") || own.has(key)) return;
+        const have = all.get(key);
+        if (!have) all.set(key, { address: a.address.trim(), name: a.name?.trim() || undefined, score: weight, last: date });
+        else { have.score += weight; if (!have.name && a.name?.trim()) have.name = a.name.trim(); }
+      };
+      for (const row of this.store.addressRows(CORRESPONDENTS_ROWS)) {
+        const mine = row.role === "sent" || row.role === "drafts" || own.has(row.from.address.toLowerCase());
+        if (mine) for (const a of [...row.to, ...row.cc]) note(a, 10, row.date);
+        else {
+          if (!AUTOMATIC_SENDER.test(row.from.address)) note(row.from, 1, row.date);
+          for (const a of row.cc) note(a, 0.5, row.date);
+        }
+      }
+      this.known = { at: this.now(), list: [...all.values()].sort((a, b) => b.score - a.score || b.last - a.last) };
+    }
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const starts = (text: string, w: string) => text.split(/[\s.@_+-]+/).some((part) => part.startsWith(w)) || text.startsWith(w);
+    return this.known.list
+      .filter((c) => words.every((w) => starts(c.address.toLowerCase(), w) || starts((c.name ?? "").toLowerCase(), w)))
+      .slice(0, Math.max(1, Math.min(20, limit)))
+      .map((c) => ({ ...(c.name ? { name: c.name } : {}), address: c.address }));
+  }
 
   async folders(accountId?: string): Promise<MailFolder[]> {
     if (accountId !== undefined) this.requireAccount(accountId);
