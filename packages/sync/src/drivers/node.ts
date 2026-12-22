@@ -10,6 +10,8 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof
 
 export function openNodeDatabase(path = ":memory:"): SqlDatabase {
   const db: DatabaseSyncType = new DatabaseSync(path);
+  // Hält ein anderer Prozess die Datei kurz (Backup, sqlite3 von Hand), warten statt sofort mit „locked“ zu scheitern.
+  db.exec("PRAGMA busy_timeout = 5000");
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   const statements = new Map<string, ReturnType<DatabaseSyncType["prepare"]>>();
   const prepare = (sql: string) => {

@@ -384,6 +384,15 @@ weiter ein Geräte-Token), mehrere Konten.
   (einmal je Stunde und Adresse), `access denied` und `client locked` (Warnung). Mit Adresse, Routenmuster und
   Geräte-Kennung, nie mit Token, auch nicht gekürzt. Unbekannte Pfade stehen als `(unmatched)` im Log.
   Ansehen: `docker compose logs based | grep -E '"access|client locked'`; Docker behält höchstens 50 MB.
+- Protokoll über Updates hinweg (22.12.2026): dieselben Zeilen stehen zusätzlich in `<Ordner der Datenbank>/logs/based.log`
+  (im Container `/data/logs`), höchstens 4 Dateien zu 5 MB. `docker compose logs` beginnt nach jedem Update von vorn,
+  weil der Container neu entsteht. Anderer Ordner: `BASED_LOG_DIR`, aus: `BASED_LOG_DIR=off`. Die Mac-App schreibt keins.
+- Volle Platte oder gesperrte Datei: Der Server liest weiter, lehnt Pushes mit `507` ab (Geräte behalten ihre Änderungen
+  und schicken sie wieder), meldet `readOnly: true` unter `/health` und nimmt von selbst wieder an, sobald Schreiben geht.
+  Kein Neustart nötig. Eine beschädigte Datei bleibt schreibgeschützt.
+- Ende: `SIGTERM` übergibt zuerst laufende Agentenläufe und schließt dann alles; nach 8 s endet der Prozess in jedem
+  Fall (`lifecycle.ts`). Ein vergessenes Promise wird protokolliert und der Server läuft weiter, eine unbehandelte
+  Ausnahme beendet ihn geordnet mit Code 1, und Docker startet ihn neu. Im Log stehen Fehlerart und Codestelle, nie die Meldung.
 - Docker: `deploy/Dockerfile` + `deploy/docker-compose.yml` – läuft als Nutzer `node`, Dateisystem
   schreibgeschützt bis auf `/data` und `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `HEALTHCHECK` auf `/health`,
   Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage; Dateien aus
