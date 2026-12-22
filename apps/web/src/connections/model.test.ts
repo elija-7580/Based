@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -25,7 +25,7 @@ describe("Verbindungen: Zustand je Art", () => {
     expect(toolState(false, { status: "ready", tools: 2 }, true)).toEqual({ state: "paused" });
     expect(toolState(true, { status: "ready", tools: 2 }, true)).toEqual({ state: "connected", stateText: "2 tools" });
     expect(toolState(true, { status: "ready", tools: 1 }, false)).toEqual({ state: "connected", stateText: "1 tool · chat only" });
-    expect(toolState(true, { status: "failed", tools: 0, error: "HTTP 401" }, true)).toEqual({ state: "reconnect", stateText: "HTTP 401" });
+    expect(toolState(true, { status: "failed", tools: 0, error: "HTTP 401" }, true)).toEqual({ state: "reconnect", stateText: "The server did not accept the token. Check it and try again." });
     expect(toolState(true, { status: "unsupported", tools: 0 }, true).state).toBe("unavailable");
     expect(toolState(true, undefined, true)).toEqual({ state: "connecting" });
   });
@@ -173,4 +173,16 @@ describe("Ein Konto je Anbieter (Etappe 2)", () => {
     ]);
     expect(m).toMatchObject({ state: "reconnect", stateText: "Password rejected" });
   });
+});
+
+it("ein MCP-Fehler steht als Satz da, nicht als Rohmeldung des Transports", () => {
+  const raw = 'Streamable HTTP error: Error POSTing to endpoint: {"error":"unauthorized"}';
+  expect(toolProblem(raw)).toBe("The server did not accept the token. Check it and try again.");
+  expect(toolState(true, { status: "failed", tools: 0, error: raw }, false)).toEqual({ state: "reconnect", stateText: "The server did not accept the token. Check it and try again." });
+  expect(toolProblem("Error POSTing to endpoint (HTTP 403): forbidden")).toContain("refused access");
+  expect(toolProblem("Streamable HTTP error: Error POSTing to endpoint (HTTP 404): not found")).toContain("Check the address");
+  expect(toolProblem("TypeError: Failed to fetch")).toContain("Could not reach the server");
+  expect(toolProblem("Streamable HTTP error: The server is busy")).toBe("The server is busy");
+  expect(toolProblem("Unknown connection.")).toBe("Unknown connection.");
+  expect(toolState(true, { status: "failed", tools: 0 }, false).stateText).toBe("The server did not answer.");
 });
