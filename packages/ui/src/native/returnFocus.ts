@@ -21,10 +21,12 @@ function track(doc: Document) {
     if (t instanceof HTMLElement && t !== doc.body && !inMenu(t)) lastOutsideMenu = t;
   }, true);
   doc.addEventListener("selectionchange", () => { lastCaret = caretIn(doc) ?? lastCaret; });
+  // `selectionchange` kommt erst nach schnellem Tippen: beim Verlassen des Felds gilt, was dann wirklich dasteht.
+  doc.addEventListener("focusout", (e) => { lastCaret = caretIn(doc, e.target) ?? lastCaret; }, true);
 }
 
-function caretIn(doc: Document): Caret | undefined {
-  const el = doc.activeElement, sel = doc.getSelection();
+function caretIn(doc: Document, el: EventTarget | null = doc.activeElement): Caret | undefined {
+  const sel = doc.getSelection();
   if (!(el instanceof HTMLElement) || !el.isContentEditable || inMenu(el) || !sel?.anchorNode || !sel.focusNode || !el.contains(sel.anchorNode)) return undefined;
   return { el, anchor: sel.anchorNode, anchorOffset: sel.anchorOffset, focus: sel.focusNode, focusOffset: sel.focusOffset };
 }

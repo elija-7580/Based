@@ -218,3 +218,147 @@ test("„Email“ an einer Person schreibt mit dem Mailkonto in Based, ein angef
   await expect(page.getByText("Finish the current message first.")).toBeVisible();
   await expect(composer.getByLabel("Message", { exact: true })).toHaveValue("Hello Anna");
 });
+
+// MARK: Suchen, Schreiben, zwei Fenster (22.12.2026)
+
+const field = (page: Page, n = 0) => page.getByTestId("block-editor").locator("[data-editable-id]").nth(n);
+async function writePage(page: Page, title: string) {
+  const id = await create(page, title);
+  await go(page, "#page-" + id);
+  await expect(page.getByLabel("Page title")).toHaveValue(title);
+  await page.getByTestId("block-editor-tail").click({ position: { x: 40, y: 12 } });
+  await expect(field(page)).toBeFocused();
+  return id;
+}
+
+test("Strg-Klick auf eine Person in Quick Find öffnet einen Tab, und der trägt ihren Namen", async ({ page }) => {
+  await start(page);
+  await objects(page, "customers", { op: "createContact", name: "Jürgen Müller", email: "jm@gmail.com" });
+  await go(page, "#home");
+  await page.keyboard.press("ControlOrMeta+k");
+  // Umlaut weggelassen und vertippt
+  await page.keyboard.type("jurgen muler");
+  const hit = page.getByRole("dialog", { name: "Quick Find" }).getByRole("option", { name: /Jürgen Müller/ }).first();
+  await expect(hit).toBeVisible();
+  await hit.click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByRole("tab", { name: /Jürgen Müller/ })).toBeVisible();
+  await expect(page.locator(".home")).toBeVisible();
+});
+
+test("Alles rückgängig bis zur leeren Seite lässt sich wiederholen; eine eingefügte Adresse wird ein Link", async ({ page }) => {
+  await start(page);
+  await writePage(page, "Redo");
+  await page.keyboard.type("one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  await expect(field(page, 1)).toHaveText("two");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ControlOrMeta+z");
+  await expect(field(page)).toHaveCount(0);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(field(page, 1)).toHaveText("two");
+  await field(page, 1).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" see ");
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "https://example.com/a");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(field(page, 1).locator('[href="https://example.com/a"], [data-link="https://example.com/a"], [data-href="https://example.com/a"]')).toHaveText("https://example.com/a");
+});
+
+test("Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand", async ({ page }) => {
+  await start(page);
+  await writePage(page, "Caret");
+  await page.keyboard.type("hallo welt");
+  for (const keys of ["ControlOrMeta+Shift+/", "ControlOrMeta+k"]) {
+    await page.keyboard.press(keys);
+    await expect(page.getByRole("dialog").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("!");
+  }
+  await expect(field(page)).toHaveText("hallo welt!!");
+});
+
+test("Einfache Tabelle: erste Zelle bereit, Tab ohne Verlust, gespeichert ohne Verlassen, mit Enter hinaus", async ({ page }) => {
+  await start(page);
+  await writePage(page, "Table");
+  await page.keyboard.type("/simple table");
+  await expect(page.getByTestId("slash-menu")).toBeVisible();
+  await page.keyboard.press("Enter");
+  const table = page.locator('.bx2-block[data-type="table"]');
+  await expect(table).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-type="table"]'))).toBe(true);
+  await page.keyboard.type("eins");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("zwei");
+  await expect(table).toContainText("zwei");
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(table).toContainText("eins");
+  await expect(table).toContainText("zwei");
+  await table.locator("[contenteditable]").last().click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("danach");
+  await expect(field(page)).toHaveText("danach");
+});
+
+test("Mehrere Dateien einfügen: jede bekommt ihren Block; neben der Seite abgelegt passiert nichts", async ({ page }) => {
+  await start(page);
+  await writePage(page, "Files");
+  const prevented = await page.evaluate(() => {
+    const data = new DataTransfer();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    data.items.add(new File([png], "dot.png", { type: "image/png" }));
+    data.items.add(new File(["hallo"], "Rechnung.txt", { type: "text/plain" }));
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    const drop = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
+    document.querySelector("nav")!.dispatchEvent(drop);
+    return drop.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+  await expect(page.locator('.bx2-block[data-type="image"] img')).toBeVisible();
+  await expect(page.locator('.bx2-block[data-type="file"]')).toContainText("Rechnung.txt");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("darunter");
+  await expect(field(page)).toHaveText("darunter");
+});
+
+test("Seite duplizieren öffnet die Kopie; beim Export stehen die Knöpfe im Bild", async ({ page }) => {
+  await start(page);
+  await writePage(page, "Plan");
+  await page.keyboard.type("Inhalt");
+  await page.getByRole("button", { name: "Page menu" }).click();
+  await page.getByRole("menuitem", { name: "Export…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export page" });
+  await expect(dialog.getByRole("button", { name: "Export", exact: true })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByTestId("export-result")).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Page menu" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Plan (1)");
+  await expect(field(page)).toHaveText("Inhalt");
+});
+
+test("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht offline", async ({ page, context }) => {
+  await start(page);
+  const id = await writePage(page, "Two windows");
+  await page.keyboard.type("mitte");
+  const other = await context.newPage();
+  await other.goto("/#page-" + id);
+  await expect(field(other)).toHaveText("mitte");
+  await field(other).click();
+  await other.keyboard.press("End");
+  await field(page).click();
+  await page.keyboard.press("Home");
+  await Promise.all([page.keyboard.type("AAAA ", { delay: 40 }), other.keyboard.type(" BBBB", { delay: 40 })]);
+  for (const p of [page, other]) await expect(field(p)).toHaveText("AAAA mitte BBBB");
+  await context.setOffline(true);
+  await other.keyboard.type(" weiter", { delay: 20 });
+  await context.setOffline(false);
+  for (const p of [page, other]) await expect(field(p)).toHaveText("AAAA mitte BBBB weiter");
+  await page.reload();
+  await expect(field(page)).toHaveText("AAAA mitte BBBB weiter");
+});
