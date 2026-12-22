@@ -838,7 +838,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           {commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
           <PhoneStart now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
-              tile: <IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} /> }))}
+              tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => {

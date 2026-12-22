@@ -16,6 +16,7 @@ import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { clock, useRunEvents } from "../home/hooks.js";
 import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import type { Route } from "../shell/router.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
@@ -57,6 +58,7 @@ const STATUS = { danger: "needsYou", active: "running", queued: "queued", done: 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function AgentsView(p: Props) {
+  const phone = useIsPhone();
   const { client, snap, now, agents, ui, readOnly, target, request, onAssign, onAssignDone, onNavigate } = p;
   const [agentID, setAgentID] = useState<string | undefined>(target);
   const [closed, setClosed] = useState<readonly WorkGroupID[]>([]);
@@ -201,7 +203,7 @@ export function AgentsView(p: Props) {
                       {g.items.map((x) => (
                         <BasedListRow key={x.id} option selected={x.id === item?.id && !composing} title={x.title} ariaLabel={x.title}
                           data={{ status: STATUS[x.tone], object: x.kind === "run" ? `run:${x.runID}` : undefined }}
-                          icon={<Mark tone={x.tone} />} description={x.note || undefined} {...(agent ? {} : { owner: x.agent })} meta={since(now - x.at)}
+                          icon={<Mark tone={x.tone} />} {...(phone ? { lines: 2 as const, description: [agent ? "" : x.agent, x.note].filter(Boolean).join(" · ") || undefined } : { description: x.note || undefined, ...(agent ? {} : { owner: x.agent }) })} meta={since(now - x.at)}
                           onClick={() => pick(x, true)} onDoubleClick={() => open(x)} />
                       ))}
                     </div>
