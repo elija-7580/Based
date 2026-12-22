@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { OBJECT_TYPES } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchScore, objectDirectory, objectSourceTypes, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
+import { matchScore, objectDirectory, objectSourceTypes, objectsChanged, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
 import { OBJECTS_WITHOUT_SOURCE, registerBuiltinObjectSources } from "./objectSources.js";
 import { readObjectAttr } from "./objects.js";
 import type { StoreClient } from "../worker/client.js";
@@ -11,7 +11,7 @@ afterEach(() => resetObjectDirectory());
 
 describe("object contract (Etappe 3)", () => {
   it("every kind of thing is either findable with @ or says why not", () => {
-    const off = registerBuiltinObjectSources({} as StoreClient);
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined } as unknown as StoreClient);
     const covered = new Set([...objectSourceTypes(), ...Object.keys(OBJECTS_WITHOUT_SOURCE)]);
     expect(OBJECT_TYPES.filter((t) => !covered.has(t))).toEqual([]);
     expect(objectSourceTypes().filter((t) => t in OBJECTS_WITHOUT_SOURCE)).toEqual([]);
@@ -45,6 +45,24 @@ describe("object contract (Etappe 3)", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalled());
     expect(dir.get("based://call/k1")?.title).toBe("Kickoff");
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("after a change the next search reads again and mentions on screen get the new name", async () => {
+    let people = [{ id: "c1", title: "Ben" }];
+    registerObjectSource({ type: "person", list: async () => people });
+    const dir = objectDirectory(() => undefined);
+    await dir.search("ben");
+    people = [{ id: "c1", title: "Benjamin" }, { id: "c2", title: "Lena" }];
+    expect(await dir.search("lena")).toEqual([]);
+    objectsChanged(["person"]);
+    expect((await dir.search("lena")).map((h) => h.link)).toEqual(["based://person/c2"]);
+    people = [{ id: "c1", title: "Benny" }];
+    objectsChanged(["person"]);
+    const changed = vi.fn();
+    dir.subscribe!(changed);
+    expect(dir.get("based://person/c1")?.title).toBe("Benjamin");
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(dir.get("based://person/c1")?.title).toBe("Benny");
   });
 
   it("large sources search themselves and only from two letters", async () => {

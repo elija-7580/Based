@@ -89,5 +89,10 @@ describe("People und Meetings: zurücknehmen", () => {
     await client.customers({ op: "addEntry", pipelineID: pipeline.id, recordID: company.id });
     const found = (await client.findPages("Berger")).find((p) => p.kind === "row" && p.path);
     expect(found?.path).toBe("Sales");
+    // Eine Beziehung („Max knows Ben“) ist eine Zeile ohne Titel und kein Suchtreffer
+    const a = await client.customers<{ id: string }>({ op: "createContact", name: "Max", email: "max@gmail.com" });
+    const b = await client.customers<{ id: string }>({ op: "createContact", name: "Ben", email: "ben@gmail.com" });
+    await client.customers({ op: "link", fromID: a.id, toID: b.id, type: "Knows" });
+    expect((await client.search("Knows"))?.hits.map((h) => h.title)).not.toContain("Untitled");
   });
 });

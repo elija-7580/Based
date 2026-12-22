@@ -103,7 +103,7 @@ import { doneValue, dueItems, openTasks } from "@based/brain/home";
 import { domain, localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
-import { customersRequest } from "./customers.js";
+import { LINKS_DB_ID, customersRequest } from "./customers.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -150,6 +150,9 @@ export interface HostOptions {
 }
 
 const WELCOME = "Welcome to Based";
+
+/** Beziehungen zwischen Personen sind Zeilen ohne Titel; in Suche und @-Menü stünden sie als „Untitled“. */
+const isRelationRow = (store: WorkspaceStore, id: string) => store.blocks.get(id)?.parent === "d:" + LINKS_DB_ID;
 
 /**
  * Wo eine Seite liegt (Titel der Seiten über ihr). Zeilen einer Pipeline haben keine Seite über sich: Dort steht der
@@ -1398,7 +1401,7 @@ export class StoreHost {
     const out: PageInfo[] = [];
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
-      if (!info || info.trashed) continue;
+      if (!info || info.trashed || isRelationRow(store, h.pageID)) continue;
       const path = placeOf(store, h.pageID).join(" / ");
       if (path) info.path = path;
       out.push(info);
@@ -1702,7 +1705,7 @@ export class StoreHost {
       found = this.searchIndex().run(query, opts);
       if (!found) return undefined;
     }
-    const hits = found.map((h) => {
+    const hits = found.filter((h) => !isRelationRow(store, h.pageID)).map((h) => {
       const b = store.blocks.get(h.pageID);
       const path = placeOf(store, h.pageID);
       if (b?.parent === "w" && b.props?.teamspace) {
