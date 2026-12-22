@@ -193,6 +193,15 @@ export class StoreClient {
 
   getState = (): ShellState => this.state;
 
+  /** Zählt hoch, wenn sich eine Zeile oder Aufnahme geändert hat – bewusst nicht im `ShellState`, damit nicht
+   * jeder Zellwert die ganze App neu zeichnet (shell/useObjectRevision.ts). */
+  objectRevision = 0;
+  private readonly objectListeners = new Set<() => void>();
+  subscribeObjects = (fn: () => void): (() => void) => {
+    this.objectListeners.add(fn);
+    return () => { this.objectListeners.delete(fn); };
+  };
+
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -246,6 +255,7 @@ export class StoreClient {
       case "status": this.set({ status: ev.status }); return;
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
       case "agents": this.set({ agents: ev.snapshot }); return;
       case "drive": this.set({ drive: ev.snapshot }); return;

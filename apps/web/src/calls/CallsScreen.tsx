@@ -22,6 +22,7 @@ import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speake
 import { useListKeys } from "../shell/areaKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./calls.css";
 
@@ -56,13 +57,14 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
+  const revision = useObjectRevision(client);
 
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setCalls(c); }, () => { if (live) setCalls([]); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, state.outline]);
+  }, [client, state.ready, state.titles, state.outline, revision]);
 
   const q = query.trim();
   useEffect(() => {

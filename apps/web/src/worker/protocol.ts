@@ -83,7 +83,7 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" }>;
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "crm" | "call" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -131,6 +131,9 @@ export type Command =
   | { op: "linkMention"; blockID: string; start: number; length: number; pageID: string }
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
+  /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "remove" | "merge" | "unlink" }> }
+  | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
   | { op: "undoable"; command: UndoableCommand }
   | { op: "undoStep"; step: string }
@@ -439,6 +442,8 @@ export type Event =
   | { type: "drive"; snapshot: DriveSnapshot }
   /** BSD-163: kurzer Hinweis für die Oberfläche (z. B. verweigertes Löschen des Agent Brain). */
   | { type: "notice"; message: string }
+  /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
+  | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
   | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[] }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */

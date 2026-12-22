@@ -4,13 +4,15 @@
 // und ⌘Z außerhalb eines Textfelds holen die Seiten zurück (Worker-Op `restore`) und öffnen die Seite wieder, wenn sie
 // beim Löschen offen war. Seit 22.12.2026 gilt dasselbe für Verschieben und Umbenennen in Seitenleiste und Bibliothek
 // (eine Seite rutscht beim Ziehen leicht in eine andere) und ⌘Z geht mehrere Schritte zurück, den letzten zuerst.
+// Personen, Firmen, Aufnahmen und Dateien benutzen dieselbe Liste: ⌘Z nimmt sonst das Falsche zurück (eine früher
+// gelöschte Seite statt der eben gelöschten Datei) oder tut nichts, obwohl die Rückfrage „You can undo this“ sagt.
 import type { StoreClient } from "../worker/client.js";
 import type { UndoableCommand } from "../worker/protocol.js";
 
 export interface PageStep {
   /** Satz im Hinweis; ohne ihn bleibt der Schritt still und nur ⌘Z nimmt ihn zurück (Umsortieren, Umbenennen). */
   text?: string | undefined;
-  undo: { op: "restore"; ids: string[] } | { op: "undoStep"; step: string };
+  undo: { op: "restore"; ids: string[] } | { op: "undoStep"; step: string } | (() => Promise<unknown>);
   /** Diese Seite war offen und wird nach dem Zurückholen wieder geöffnet. */
   reopen?: string | undefined;
   /** Zählt hoch, damit derselbe Hinweis bei erneutem Löschen neu startet. */
@@ -27,6 +29,20 @@ const add = (s: Omit<PageStep, "seq">) => set([...steps, { ...s, seq: ++seq }].s
 /** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
 export function movedToTrash(ids: readonly string[], reopen?: string): void {
   if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen });
+}
+
+/**
+ * Eine Änderung, die ihr Bereich selbst zurücknimmt (Drive schreibt ohne Undo-Schritte im Store). Antwort: genau diesen
+ * Schritt zurücknehmen, einmal – für einen eigenen Hinweis mit „Undo“; dann ohne `text`.
+ */
+export function offerUndo(text: string | undefined, undo: () => Promise<unknown>): () => void {
+  add({ text, undo });
+  const mine = seq;
+  return () => {
+    if (!steps.some((s) => s.seq === mine)) return;
+    set(steps.filter((s) => s.seq !== mine));
+    void undo().catch(() => undefined);
+  };
 }
 
 /** Befehl ausführen und merken, wie er zurückgeht. `false`: es gab nichts zu tun (Seite in sich selbst). */

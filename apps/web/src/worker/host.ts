@@ -151,6 +151,18 @@ export interface HostOptions {
 
 const WELCOME = "Welcome to Based";
 
+/**
+ * Wo eine Seite liegt (Titel der Seiten über ihr). Zeilen einer Pipeline haben keine Seite über sich: Dort steht der
+ * Name der Pipeline, sonst sieht der Deal „Berger“ in Suche und @-Menü aus wie eine lose Seite neben der Firma „Berger“.
+ */
+function placeOf(store: WorkspaceStore, id: string): string[] {
+  const above = pageAncestors(store, id).map((x) => titleOf(store, x));
+  if (above.length) return above;
+  const parent = store.blocks.get(id)?.parent;
+  const db = parent?.startsWith("d:") ? store.databases.get(parent.slice(2)) : undefined;
+  return db ? [titleOf(store, db.blockID)] : above;
+}
+
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
@@ -188,6 +200,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Zeile oder Aufnahme geändert, ohne dass sich Titel oder Baum ändern müssen (`objects`-Ereignis). */
+  private objectsDirty = false;
   private titleDelta = new Map<string, string>();
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
@@ -624,6 +638,8 @@ export class StoreHost {
       case "linkMention": return linkUnlinkedMention(store, c.blockID, c.start, c.length, c.pageID);
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
+      case "crm": return customersRequest(store, c.q);
+      case "call": return callsRequest(store, c.q) !== undefined;
       case "undoable": {
         const before = store.lastUndoStep;
         const ok = this.command(c.command) !== false;
@@ -828,6 +844,10 @@ export class StoreHost {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (this.links && kind === "block") this.linksDirty.add(key);
+      if (kind === "block" && !this.objectsDirty) {
+        const b = store.blocks.get(id);
+        this.objectsDirty = !b || b.parent.startsWith("d:") || b.type === "meeting";
+      }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
       else if (kind === "database") {
@@ -908,6 +928,10 @@ export class StoreHost {
     if (this.titleDelta.size) {
       this.opts.post({ type: "titles", titles: Object.fromEntries(this.titleDelta), full: false });
       this.titleDelta.clear();
+    }
+    if (this.objectsDirty) {
+      this.objectsDirty = false;
+      this.opts.post({ type: "objects" });
     }
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
@@ -1375,7 +1399,7 @@ export class StoreHost {
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
       if (!info || info.trashed) continue;
-      const path = pageAncestors(store, h.pageID).map((id) => titleOf(store, id)).join(" / ");
+      const path = placeOf(store, h.pageID).join(" / ");
       if (path) info.path = path;
       out.push(info);
     }
@@ -1680,7 +1704,7 @@ export class StoreHost {
     }
     const hits = found.map((h) => {
       const b = store.blocks.get(h.pageID);
-      const path = pageAncestors(store, h.pageID).map((id) => titleOf(store, id));
+      const path = placeOf(store, h.pageID);
       if (b?.parent === "w" && b.props?.teamspace) {
         const t = store.workspace.teamspaces?.find((x) => x.id === b.props?.teamspace);
         if (t) path.unshift(t.name);

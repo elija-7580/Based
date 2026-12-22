@@ -26,6 +26,8 @@ import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
+import { runUndoable } from "../shell/pageUndo.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import "./calls.css";
 
@@ -68,12 +70,13 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 export const CallScreen = guarded("CallScreen", CallScreenContent);
 function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
+  const revision = useObjectRevision(client);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     client.calls<{ pageID: string } | undefined>({ op: "get", id: callID }).then((r) => { if (live) setFound(r ?? "missing"); }, () => { if (live) setFound("missing"); });
     return () => { live = false; };
-  }, [client, callID, state.ready, state.titles]);
+  }, [client, callID, state.ready, state.titles, revision]);
   const pageID = typeof found === "object" ? found.pageID : undefined;
   const store = useReplica(client, pageID);
   const [ref, wide] = useWide();
@@ -218,7 +221,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   };
   const remove = async () => {
     player.pause();
-    await client.calls({ op: "delete", id });
+    await runUndoable(client, { op: "call", q: { op: "delete", id } }, `Deleted “${title}”`);
     setDeleting(false);
     onBack();
   };
