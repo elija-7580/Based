@@ -150,7 +150,8 @@ it("locks a client after many wrong passwords", async () => {
   expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "203.0.113.99")).status).toBe(201);
 });
 
-it("slows guessing from many addresses down and recovers after the window", async () => {
+// This integration test runs over 30 real password checks. The lockout window uses the injected clock.
+it("slows guessing from many addresses down and recovers after the window", { timeout: 20_000 }, async () => {
   let now = 1_000_000;
   const { call } = server(() => now);
   await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD });

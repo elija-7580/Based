@@ -182,6 +182,11 @@ The check reads the local owner endpoints. It prints counts and flags only. A nu
 did not complete. Exit code 1 means the server or owner configuration was unavailable. Code 2 means partial results.
 Exit code 0 means the checks ran, even if no account or model is configured.
 
+With a server configured, `scripts/update.sh status` forwards these results. An older image
+without the checker returns 2. A stopped or unhealthy container or a failed health check
+returns 1. The status output shows the health result without printing the response body.
+Without `BASED_UPDATE_HOST` the command checks only the Mac.
+
 - Compare the deployed commit with the intended revision. Check the previous version and backup before updating.
 - For Google, pass the optional `BASED_GMAIL_CLIENT_ID` and `BASED_GMAIL_CLIENT_SECRET` through the protected
   server environment or use the account form. Keep these out of source control. See [Google setup](../docs/mail-google.md).

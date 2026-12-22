@@ -15,6 +15,9 @@ export function loadChatRuntime(): Promise<ChatRuntime> {
   return (pending ??= import("./runtime.js").then((m) => (loaded = m)));
 }
 
+/** Only consult an already loaded runtime. Opening settings must never start AI. */
+export const needsModelSetup = () => loaded?.needsModelSetup() ?? false;
+
 /** Der ChatController, sobald geladen; sonst `undefined` (und das Laden beginnt). */
 export function loadedChatController(client: StoreClient): ChatController | undefined {
   if (loaded) return loaded.chatController(client);

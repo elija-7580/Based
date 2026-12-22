@@ -46,7 +46,7 @@ import { dockHandlers } from "./shell/docking.js";
 import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
-import { loadChatRuntime } from "./chat/load.js";
+import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
 import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
@@ -214,7 +214,14 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   // ⌘-Klick / Mittelklick: in einem neuen Tab im Hintergrund (shell/newTabIntent.ts)
   // ⌥-Klick: daneben, in der geteilten Ansicht (wie Macro; ⇧-Klick wählt in der Seitenleiste schon mehrere Seiten)
-  const navigate = useCallback((r: Route) => (wantsNewTab() ? void history.openTab(r, { background: true }) : wantsSplit() ? history.openBeside(r) : history.navigate(r)), [history]);
+  const navigate = useCallback((target: Route) => {
+    const r = target.name === "settings" && !target.page && history.route.name !== "settings"
+      && isTauri() && ai && !isGuest() && needsModelSetup()
+      ? { name: "settings", page: "agents" } as const : target;
+    if (wantsNewTab()) history.openTab(r, { background: true });
+    else if (wantsSplit()) history.openBeside(r);
+    else history.navigate(r);
+  }, [history, ai]);
   const desktopSplit = useSyncExternalStore(history.subscribe, () => history.split);
   const split = phone ? undefined : desktopSplit;
   const activeTab = useSyncExternalStore(history.subscribe, () => history.activeID);
@@ -437,7 +444,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         case "newPage": void newPage(); break;
         // BSD-421: ⌘, in den Einstellungen geht zurück, wo man war
         case "settings":
-          if (history.route.name !== "settings") history.navigate({ name: "settings" });
+          if (history.route.name !== "settings") navigate({ name: "settings" });
           else history.leaveSettings();
           break;
         case "toggleTheme": {

@@ -15,7 +15,7 @@ import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
 import { SYNC_LABEL } from "../../components/Sidebar.js";
-import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
@@ -61,6 +61,9 @@ const CHOICES: Choice[] = [
   },
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
 ];
+
+const nativeStorage = () => isTauri() || isMobileShell();
+const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -242,7 +245,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   }
   return (
     <Group>
-      <Row label="Status" hint={status.persistent ? "Saved in this browser." : "Closing this tab will erase your changes."}>
+      <Row label="Status" hint={status.persistent ? localStorageLabel() + "." : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
         <Value testID="sync-settings-status">{SYNC_LABEL[status.state]}{status.detail && status.state !== "synced" ? ` · ${status.detail}` : ""}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
@@ -459,9 +462,9 @@ function MeetingsSection(_: SettingsSectionProps) {
 function DeviceSection({ state }: SettingsSectionProps) {
   return (
     <Group>
-      <Row label="Device ID" hint="Identifies this browser when it syncs"><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
+      <Row label="Device ID" hint={nativeStorage() ? "Identifies this device when it syncs" : "Identifies this browser when it syncs"}><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
       <Row label="Storage">
-        <Value>{state.status.persistent ? "Saved in this browser" : "Memory only — not saved"}</Value>
+        <Value>{state.status.persistent ? localStorageLabel() : "Memory only — not saved"}</Value>
       </Row>
     </Group>
   );

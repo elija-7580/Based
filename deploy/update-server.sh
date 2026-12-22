@@ -334,18 +334,40 @@ cmd_rollback() {
 }
 
 cmd_status() {
+  local available state rc=0
   echo "Stand:     $(deployed_commit)"
-  if dc exec -T based test -f /app/apps/server/scripts/check-personal.mjs 2>/dev/null; then
-    echo "Konten, Modell und Geräte (nur Zähler und Zustände)"
-    dc exec -T based node /app/apps/server/scripts/check-personal.mjs || echo "Nicht alle Betriebsdaten verfügbar"
+  state=$(container_state 2>/dev/null) || state=unbekannt
+  echo "Zustand:   $state"
+  if [[ "$state" != healthy && "$state" != running ]]; then
+    echo "Betriebsprüfung nicht möglich, Dienst nicht bereit"
+    echo "Health:    nicht geprüft"
+    rc=1
+  else
+    if dc exec -T based test -f /app/apps/server/scripts/check-personal.mjs 2>/dev/null; then
+      echo "Konten, Modell und Geräte (nur Zähler und Zustände)"
+      dc exec -T based node /app/apps/server/scripts/check-personal.mjs 2>/dev/null || rc=$?
+      case "$rc" in
+        0) ;;
+        2) echo "Nicht alle Betriebsdaten verfügbar" ;;
+        *) echo "Betriebsprüfung fehlgeschlagen, Server und Zugang prüfen"; rc=1 ;;
+      esac
+    else
+      echo "Betriebsprüfung im laufenden Image nicht verfügbar"
+      rc=2
+    fi
+    # Keine Antworttexte ausgeben. Auf dem Port könnte ein anderer Dienst laufen.
+    if curl -fsS --max-time 5 "$(health_url)/health" 2>/dev/null | grep -Eq '^[[:space:]]*\{[[:space:]]*"ok"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]'; then
+      echo "Health:    ok"
+    else
+      echo "Health:    keine gültige Antwort"
+      rc=1
+    fi
   fi
-  echo "Zustand:   $(container_state)"
-  echo "Health:    $(curl -fsS --max-time 5 "$(health_url)/health" 2>/dev/null || echo 'keine Antwort')"
-  local available
   available=$(free_gb) || die "freier Platz nicht bestimmbar"
   echo "Platz:     $available GB frei (mindestens $MIN_FREE_GB GB)"
   echo "Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
   echo "Rückweg:   $(find "$DIR" -maxdepth 1 -name 'src.old-*' -printf '%f ' 2>/dev/null)"
+  return "$rc"
 }
 
 case "$CMD" in
