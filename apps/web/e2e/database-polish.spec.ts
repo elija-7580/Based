@@ -241,4 +241,15 @@ test("Filterzeile ohne Umbruch, Datumsauswahl mit einem Fokusrahmen und Based-Fe
   await day.fill("2026-11-24");
   await page.keyboard.press("Tab");
   await expect(cell).toContainText(/Nov 24(, 2026)?/);
+
+  // Ins offene Feld klicken und tippen: Enter nimmt den getippten Tag, nicht heute (Befund aus PR 323, 22.12.2026)
+  await page.keyboard.press("Escape");
+  await cell.dblclick();
+  await expect(day).toBeFocused();
+  await day.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("2027-03-17");
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveCount(0);
+  await expect(cell).toContainText(/Mar 17(, 2027)?/);
 });

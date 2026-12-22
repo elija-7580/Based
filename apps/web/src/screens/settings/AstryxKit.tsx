@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedInlineForm, BasedInlineName, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -210,6 +210,13 @@ export function AstryxKit() {
             <span className="bx2-menu-text">{label}</span>
           </BasedMenuOption>)}
         </div>
+        <Heading level={2}>Fill in on the page</Heading>
+        <BasedInlineForm title="New routine" subtitle="Takes the place of the list. Escape closes it." onClose={() => undefined} testID="kit-inline-form"
+          actions={<><BasedButton label="Cancel" variant="ghost" /><BasedButton label="Create routine" /></>}>
+          <BasedField label="Name" value={draft} onChange={setDraft} />
+          <BasedTextArea label="What to do" value="" onChange={() => undefined} rows={2} />
+        </BasedInlineForm>
+        <BasedInlineName label="Name in a row" value="Launch plan.pdf" select={11} onSave={() => undefined} onClose={() => undefined} testID="kit-inline-name" />
         <Heading level={2}>Media</Heading>
         <Card>
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />

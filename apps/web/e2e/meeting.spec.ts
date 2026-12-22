@@ -504,18 +504,105 @@ test("Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte b
 });
 
 // 22.12.2026: Nach dem Neuladen stand der Block für immer auf „Recording“, ohne Weg zurück.
-test("Neuladen während der Aufnahme: Based fragt nach, danach steht der Grund da und die Notizen bleiben", async ({ page, browserName }) => {
+// Seit PR „Meeting-Aufnahmen laufend sichern“ geht der Ton schon während der Aufnahme auf das Gerät und kommt zurück.
+const journalLeft = (page: Page) => page.evaluate(() => new Promise<number>((resolve, reject) => {
+  const open = indexedDB.open("based-recording-journal-v1", 1);
+  open.onupgradeneeded = () => { open.result.createObjectStore("meta", { keyPath: "id" }); open.result.createObjectStore("chunks", { keyPath: ["id", "seq"] }); };
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction(["meta", "chunks"]);
+    const meta = tx.objectStore("meta").count(), chunks = tx.objectStore("chunks").count();
+    tx.oncomplete = () => { open.result.close(); resolve(meta.result + chunks.result); };
+  };
+}));
+
+test("Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis dahin da und die Notizen bleiben", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright-WebKit hat kein Fake-Mikrofon; Aufnahme nur in Chromium geprüft.");
   await fresh(page);
   await newPageWithMeeting(page, "Reloaded while recording");
   await block(page).getByRole("button", { name: "Start recording" }).click();
   await expect(block(page)).toHaveAttribute("data-recording", "true", { timeout: 15_000 });
+  await typeNote(page, "Ask about the budget");
+  await page.waitForTimeout(3200);
+  expect(await journalLeft(page)).toBeGreaterThan(2);
   let asked = 0;
   page.on("dialog", (d) => { asked++; void d.accept(); });
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   expect(asked).toBe(1);
-  await expect(block(page)).not.toHaveAttribute("data-status", "recording", { timeout: 15_000 });
-  await expect(block(page)).toContainText("interrupted");
-  await expect(block(page).getByRole("button", { name: /(Start|Continue) recording/ })).toBeEnabled();
+  await expect(block(page)).toHaveAttribute("data-status", "done", { timeout: 15_000 });
+  await expect(block(page)).toContainText(/Based closed during this recording\. Everything up to 0:0[2-9] is saved\./);
+  await expect(block(page)).toContainText("Ask about the budget");
+  await expect(block(page).getByRole("button", { name: "Continue recording" })).toBeEnabled();
+  await block(page).getByRole("button", { name: "Play recording" }).click();
+  await expect(block(page).getByTestId("meeting-playback")).toContainText("Playing");
+  // Der Mitschnitt ist aufgeräumt, der nächste Start legt keine zweite Spur an.
+  await expect.poll(() => journalLeft(page)).toBe(0);
+  await page.reload();
+  await expect(block(page)).toContainText("Everything up to");
+  // Danach geht es normal weiter: eine zweite Aufnahme hinter der ersten, auch sie wird nach dem Stop aufgeräumt.
+  await block(page).getByRole("button", { name: "Continue recording" }).click();
+  await expect(block(page)).toHaveAttribute("data-recording", "true", { timeout: 15_000 });
+  await page.waitForTimeout(1300);
+  await block(page).getByRole("button", { name: "Stop" }).click();
+  await expect(block(page)).toHaveAttribute("data-status", "done", { timeout: 15_000 });
+  await expect(block(page)).not.toContainText("Based closed during this recording");
+  await expect.poll(() => journalLeft(page)).toBe(0);
+});
+
+// Der Systemton der Mac-App kommt als je eine WAV-Datei pro Sekunde. Mitschnitt von Hand, damit der Fall auch in WebKit läuft.
+test("Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start in den Block, WAV mit einem Kopf", async ({ page }) => {
+  await fresh(page);
+  await newPageWithMeeting(page, "Mac call");
+  const pageID = await page.evaluate(() => location.hash.replace("#page-", ""));
+  await journalLeft(page);
+  await page.evaluate(async (pageID) => {
+    type Store = { descendants(id: string): string[]; blocks: { get(id: string): { type: string } | undefined } };
+    const client = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<{ store: Store; close(): void }> } } }).__based.client;
+    const r = await client.openPage(pageID);
+    const meeting = r.store.descendants(pageID).find((id) => r.store.blocks.get(id)?.type === "meeting")!;
+    r.close();
+    const wav = (value: number) => {
+      const v = new DataView(new ArrayBuffer(44 + 32_000));
+      [..."RIFF"].forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
+      [..."WAVEfmt "].forEach((c, i) => v.setUint8(8 + i, c.charCodeAt(0)));
+      [..."data"].forEach((c, i) => v.setUint8(36 + i, c.charCodeAt(0)));
+      v.setUint32(4, 36 + 32_000, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 16_000, true); v.setUint32(28, 32_000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, 32_000, true);
+      for (let i = 0; i < 16_000; i++) v.setInt16(44 + i * 2, value, true);
+      return v.buffer;
+    };
+    const device = JSON.parse(localStorage.getItem("based.device")!) as string;
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("based-recording-journal-v1", 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction(["meta", "chunks"], "readwrite");
+        for (const role of ["microphone", "system"]) {
+          tx.objectStore("meta").put({ id: role, device, at: Date.now(), mime: "audio/wav", meeting: { page: pageID, meeting, role, offset: 0 } });
+          for (let seq = 0; seq < 3; seq++) tx.objectStore("chunks").put({ id: role, seq, data: wav(seq + 1), seconds: seq + 1 });
+        }
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }, pageID);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => journalLeft(page)).toBe(0);
+  const tracks = await page.evaluate(async (pageID) => {
+    type Track = { role: string; duration: number; asset: { id: string; name: string } };
+    type Block = { type: string; props?: { meeting?: { tracks?: Track[] } } };
+    type Client = { openPage(id: string): Promise<{ store: { descendants(id: string): string[]; blocks: { get(id: string): Block | undefined } } }>; assetGet(id: string): Promise<{ bytes: ArrayBuffer }> };
+    const client = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+    const { store } = await client.openPage(pageID);
+    const m = store.descendants(pageID).map((id) => store.blocks.get(id)).find((b) => b?.type === "meeting");
+    return Promise.all((m?.props?.meeting?.tracks ?? []).map(async (t) => {
+      const v = new DataView(new Uint8Array((await client.assetGet(t.asset.id)).bytes).slice().buffer);
+      return { role: t.role, name: t.asset.name, duration: t.duration, size: v.byteLength, data: v.getUint32(40, true), last: v.getInt16(v.byteLength - 2, true) };
+    }));
+  }, pageID);
+  const file = { duration: 3, size: 44 + 96_000, data: 96_000, last: 3 };
+  expect(tracks).toEqual([{ role: "microphone", name: "microphone.wav", ...file }, { role: "system", name: "system.wav", ...file }]);
 });

@@ -17,6 +17,10 @@ export type MeetingContextItem = NonNullable<MeetingInfo["context"]>[number];
 export type AudioTrackRole = MeetingTrack["role"];
 export type MeetingSectionKind = "notes" | "summary";
 
+/** Steht in `meeting.error`, wenn Based mitten in der Aufnahme zuging und der Ton bis dahin gesichert ist: ein Hinweis, kein Fehler. */
+export const recordingCutNote = (upTo: string) => `Based closed during this recording. Everything up to ${upTo} is saved.`;
+export const isRecordingCutNote = (error: string | undefined) => error?.startsWith("Based closed during this recording.") === true;
+
 /** Sprecher-ID der Mikrofonspur. */
 export const ME_SPEAKER = "me";
 /** Sprecher-ID der Systemaudio-Spur, bevor Sprecher getrennt wurden. */

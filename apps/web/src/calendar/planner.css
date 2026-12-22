@@ -18,6 +18,7 @@
 .cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
 .cal-layout[data-days="7"] { min-width:calc(47rem + var(--labels)); }
 .cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
+.cal-body:has(.cal-side) .cal-layout[data-days="7"] { min-width:calc(32rem + var(--labels)); }
 .cal-layout[data-wide] { --labels:8rem; }
 .cal-grid-head {
   grid-column:1/-1; display:grid; grid-template-columns:var(--labels) repeat(var(--cal-columns),minmax(0,1fr));
@@ -90,11 +91,23 @@
 .cal-list section { padding-block:var(--space-3); }
 .cal-list-item { display:grid; grid-template-columns:minmax(6.8rem,auto) 1fr auto; align-items:center; gap:var(--space-3); padding:var(--space-3); cursor:pointer; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .cal-tasks { width:16rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-3); overflow:auto; }
+.cal-side { flex:none; box-sizing:border-box; width:24rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-4); overflow:auto; }
+/* Speichern bleibt in Sicht, die Felder rollen darunter. */
+.cal-side .based-form > .based-dialog-footer { position:sticky; bottom:calc(-1 * var(--space-4)); background:var(--bg); padding-block-end:var(--space-4); margin-block-end:calc(-1 * var(--space-4)); z-index:1; }
 .cal-tasks > .t-meta { display:block; margin:var(--space-2) 0 var(--space-3); }
+/* Neben dem Raster, solange die Tage lesbar bleiben; erst im schmalen Fenster liegt die Spalte darüber. */
 @container planner (max-width:62rem) {
+  .cal-side { width:20rem; }
   .cal-tasks { position:absolute; z-index:5; inset-block:0; right:0; box-shadow:var(--shadow-float); }
 }
+@container planner (max-width:48rem) {
+  .cal-side { position:absolute; z-index:5; inset-block:0; right:0; box-shadow:var(--shadow-float); }
+}
 @container planner (max-width:40rem) {
+  /* Am Telefon ist die Spalte die Fläche: kein schwebender Rest, durch den das Raster scheint. */
+  .cal-side { width:100%; border-left:0; box-shadow:none; padding-inline:0; }
+  .cal-side .based-form { box-sizing:border-box; padding-inline:var(--space-1); }
+  .cal-side .based-form > .based-dialog-footer { margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
   .cal-heading { flex-basis:100%; }
   .cal-toolbar { gap:var(--space-1); }
   .cal-actions { flex:1; justify-content:flex-end; }

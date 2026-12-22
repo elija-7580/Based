@@ -1,7 +1,7 @@
 // BSD-226: Aufnahmedienst der Meeting-Notizen mit Fake-Aufnahme, festem Transkript und ScriptedEngine.
 import { describe, expect, it } from "vitest";
 import {
-  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, MemoryPersistence, citations, WorkspaceStore,
+  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, MemoryPersistence, citations, recordingCutNote, updateMeeting, WorkspaceStore,
   type AudioTrackRole,
 } from "@based/core";
 import {
@@ -12,6 +12,7 @@ import {
 class FakeCapture implements AudioCapture {
   t = 0;
   paused = false;
+  get target() { return this.opts.meeting; }
   constructor(readonly roles: AudioTrackRole[], private readonly opts: CaptureOptions, readonly warning?: string) {}
   advance(seconds: number) {
     const start = this.t;
@@ -292,5 +293,33 @@ describe("MeetingRecorder", () => {
   it("stripFence", () => {
     expect(stripFence("```markdown\n# A\n```")).toBe("# A");
     expect(stripFence("plain")).toBe("plain");
+  });
+});
+
+describe("Abgerissene Aufnahme", () => {
+  it("die Aufnahme sagt dem Host, zu welchem Meeting und ab wann ihre Stücke gehören", async () => {
+    const { store, m, rec, cap } = setup({ transcriber: false });
+    await rec.start(store, m);
+    expect(cap().target).toEqual({ id: m, offset: 0 });
+    cap().advance(4);
+    await rec.stop();
+    await rec.start(store, m);
+    expect(cap().target).toEqual({ id: m, offset: 4 });
+    await rec.stop();
+  });
+
+  it("der Hinweis, bis wohin sie reicht, bleibt nach dem Transkribieren stehen", async () => {
+    const { store, m, rec, cap } = setup();
+    await rec.start(store, m);
+    cap().advance(6);
+    await rec.stop();
+    updateMeeting(store, m, (i) => { i.error = recordingCutNote("0:06"); i.transcribePending = true; });
+    await rec.finalize(store, m, { force: true });
+    expect(meetingInfo(store, m)).toMatchObject({ status: "done", error: recordingCutNote("0:06") });
+    expect(meetingInfo(store, m)!.transcribePending).toBeUndefined();
+    // Eine neue Aufnahme räumt ihn weg
+    await rec.start(store, m);
+    expect(meetingInfo(store, m)!.error).toBeUndefined();
+    await rec.stop();
   });
 });

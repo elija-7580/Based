@@ -24,6 +24,12 @@ im Browser: `apps/web/e2e/interop.spec.ts`. Für den großen Notion-Import über
 
 Nicht lesbar, mit Hinweis im Bericht: OneNote (.one, .onepkg), Pages, verschlüsselte Standard-Notes-Sicherungen.
 
+Notion, Markdown & CSV: Eigenschaftszeilen („Name: Wert“) am Anfang einer Seite, die stehen bleiben, weil die Seite
+ohne ihre Datenbank exportiert wurde (einzelne Seite, Vorlage) oder die Tabelle die Spalte nicht kennt, behalten ihren
+Text. Ein Verweis darin („Titel (../Ordner/Titel%20<id>.md)“) wird die Verknüpfung zur Seite; liegt das Ziel nicht im
+Export, bleibt der Titel ohne den Pfad (`linkPropertyLines`, Test `notion-page-property-links.test.ts`). Das gilt für
+neue Importe und für denselben Export ein zweites Mal; schon importierte Seiten schreibt kein Update um.
+
 ## Derselbe Notion-Export ein zweites Mal (BSD-32, BSD-611)
 
 Beide Notion-Formate aktualisieren beim zweiten Import an Ort und Stelle statt doppelt anzulegen („Updated N existing
