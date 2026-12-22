@@ -20,7 +20,7 @@ test("Large graph keeps the controls clear, groups leaves and reveals search hit
       return { graph, totalNodes: graph.nodes.length, totalEdges: graph.edges.length, took: 0 };
     };
   });
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   const graph = page.getByTestId("graph");
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toHaveAttribute("data-nodes", "20000");

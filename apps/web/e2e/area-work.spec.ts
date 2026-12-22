@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 
@@ -122,7 +123,7 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
   await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
   const detail = page.getByTestId("agent-detail");
   await expect(detail.getByRole("button", { name: "Review account replies" })).toBeVisible();
-  await detail.getByRole("button", { name: "Open task", exact: true }).click();
+  await areaMore(page, /^Open task/);
   await expect(page).toHaveURL(new RegExp(ids.task));
   await page.goBack();
   await detail.getByRole("button", { name: "Review account replies" }).click();

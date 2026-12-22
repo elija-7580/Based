@@ -154,7 +154,7 @@ test("Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte", async (
   await pane(page, "right").getByRole("heading", { name: "Agents", exact: true }).click();
   await expect(pane(page, "right")).toHaveAttribute("data-active", "");
   await page.locator("body").press("2");
-  await expect(pane(page, "right").getByRole("button", { name: /New squad/ })).toBeVisible();
+  await expect(pane(page, "right").getByTestId("team-squads-empty")).toBeVisible();
 });
 
 test("drag Tasks beside Home, resize, close and pair the existing tabs again", async ({ page }) => {

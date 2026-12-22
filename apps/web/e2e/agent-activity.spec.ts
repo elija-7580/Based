@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMain } from "./area-more.js";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator } from "@playwright/test";
@@ -66,14 +67,14 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await page.goto("/#agent-" + data.retry);
     const detail = page.getByTestId("agent-detail");
     await expect(detail).toContainText("Fixture source is missing");
-    await detail.getByRole("button", { name: /^Retry\b/ }).click();
+    await areaMain(page, "Retry").click();
     await expect.poll(() => mcp(data.retry), { timeout: 20000 }).toContain("Recovered on server 2");
     await expect(detail).toContainText("Recovered on server 2", { timeout: 20000 });
     await expect(query({ op: "retryRun", id: data.retry })).rejects.toThrow(/Stand geändert/);
     expect(await mcp(data.blocked)).toContain("Retry blocked");
     await page.goto("/#agent-" + data.blocked);
     await expect(detail).toContainText("Retry blocked");
-    await expect(detail.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+    await expect(areaMain(page, "Retry")).toHaveCount(0);
     await page.goto("/#agent-" + data.review);
     const issue = detail.getByRole("region", { name: "GitHub issue" });
     await expect(issue).toContainText("fixture/site #42");
