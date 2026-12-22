@@ -173,3 +173,12 @@ describe("Einstellungen: Suche", () => {
     expect(searchSettings("agents", beta, reg()).some((h) => h.page === "agents")).toBe(false);
   });
 });
+
+it("Suchwörter für AI-Teile gelten nur mit eingeschalteter AI", () => {
+  const r = new SettingsRegistry();
+  r.register({ id: "links", page: "connections", title: "Accounts", keywords: ["Mail"], aiKeywords: ["ChatGPT"], component: undefined });
+  const labels = (q: string, ai: boolean) => searchSettings(q, SETTINGS_PAGES, r, { ai }).map((h) => h.label);
+  expect(labels("chatgpt", true)).toContain("ChatGPT");
+  expect(labels("chatgpt", false)).toEqual([]);
+  expect(labels("mail", false)).toContain("Mail");
+});

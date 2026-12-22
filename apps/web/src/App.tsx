@@ -96,6 +96,7 @@ const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m
 const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
 const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
 import { MAIN_AGENT_ID, type DelegateResult } from "@based/brain";
+import { parseQuickCommand, requestSettingsSection } from "./shell/quickCommands.js";
 import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
 import { setDynamicCommands } from "./shell/sidebarNav.js";
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
@@ -679,7 +680,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <TrashUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx}
+      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);
@@ -693,6 +694,12 @@ export function App({ client, history }: { client: StoreClient; history: History
               }, () => setAssignmentError({ id: Date.now(), message: "Couldn’t assign the task. Check your workspace." }));
             } else if (team.kind === "hand") setAssignmentError({ id: Date.now(), message: "Assignment is unavailable in this workspace." });
             else { requestAssign(team); navigate({ name: "team" }); }
+            return;
+          }
+          const quick = parseQuickCommand(id);
+          if (quick) {
+            if ("create" in quick) commands.find((c) => c.id === quick.create)?.run();
+            else { requestSettingsSection(quick.section); navigate(quick.route); }
             return;
           }
           if (id.startsWith(OPEN_LINK)) {

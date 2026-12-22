@@ -45,8 +45,10 @@ Der **Marker ist nicht abgebildet** – er ist nie Akzent-, Button- oder Statusf
 Notifications), *Workspace* (General … Billing), *System* (This device, Updates, Diagnostics,
 About). Über der Seitenliste steht ein Suchfeld; es findet Seiten, Abschnitte und einzelne Einstellungen über die
 `keywords` der Abschnitte (`registerSettingsSection`), verzeiht einen Tippfehler und zeigt nur, was Kanal und
-AI-Schalter gerade zeigen. Wer eine Einstellung baut, trägt ihren Namen in `keywords` ein. ⌘K findet bewusst keine
-Einstellungen. Seiten ohne eigenen Abschnitt („Not yet“) stehen nicht in der Liste (`listedSettingsPages`); nur die Entwickler-Ansicht zeigt sie. Auf beta fehlen zusätzlich die Seiten aus `BETA_HIDDEN_SETTINGS`.
+AI-Schalter gerade zeigen. Wer eine Einstellung baut, trägt ihren Namen in `keywords` ein. Was der Abschnitt nur
+mit AI zeigt, steht in `aiKeywords`. ⌘K sucht seit 22. 12. 2026 dieselben Einstellungen, dazu alles, was „New“ anlegt, und
+die Reiter innerhalb der Bereiche (`shell/quickCommands.ts`; ein neuer Reiter kommt dort in `PLACES`). Gefundene Seiten
+stehen davor. Seiten ohne eigenen Abschnitt („Not yet“) stehen nicht in der Liste (`listedSettingsPages`); nur die Entwickler-Ansicht zeigt sie. Auf beta fehlen zusätzlich die Seiten aus `BETA_HIDDEN_SETTINGS`.
 
 Schalter aus Einstellungen → Appearance:
 

@@ -20,6 +20,9 @@ import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObj
 import { keyHints } from "../shell/keyHints.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
+import { settingsRegistry } from "../screens/settings/registry.js";
+import { quickCommands, type QuickCommand } from "../shell/quickCommands.js";
+import type { PaletteCommand } from "./NewPalette.js";
 import { contactRows, objectDirectory, objectNoun } from "../shell/objectDirectory.js";
 
 interface Props {
@@ -33,6 +36,8 @@ interface Props {
   onClose: () => void;
   /** BSD-281: Befehle („All tasks“, „Graph“, „Settings“ …) – alles bleibt über ⌘K erreichbar. */
   onCommand?: (id: string) => void;
+  /** Was „New“ anlegen kann (App.tsx), damit ⌘K dasselbe findet. */
+  create?: readonly PaletteCommand[];
   /**
    * Elijá 13.12.2026 („Art und Aktionen“): ⌘K findet jede Art (Personen, Firmen, Calls, Dateien, Projekte, Läufe,
    * Mails – das Objekt-Verzeichnis) und zeigt bei jedem Treffer die Art. → zeigt die Aktionen des Treffers (dieselben
@@ -52,8 +57,10 @@ export function enterWaits(cur: number, commandCount: number, hitsCurrent: boole
   return cur >= commandCount && !hitsCurrent;
 }
 
-type Item = QuickFindHit | { command: NavCommand } | { object: ObjectMentionRef; libraryType?: QuickFindHit["libraryType"] };
+type Item = QuickFindHit | { command: NavCommand | QuickCommand } | { object: ObjectMentionRef; libraryType?: QuickFindHit["libraryType"] };
 type Entry = ObjectAction | { separator: true };
+
+const filtered = (f: QuickFindFilters) => f.titleOnly || f.inPage || f.date !== "any";
 
 const KIND_NOUN: Record<QuickFindHit["kind"], string> = { page: "Page", database: "Database", row: "Row" };
 const OBJECT_ICON: Record<string, IconName> = {
@@ -69,7 +76,10 @@ export function refOfItem(it: Item): ObjectRef | undefined {
 }
 
 export const QuickFind = guarded("QuickFind", QuickFindContent);
-function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
+function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen, onClose, onCommand, objects, create }: Props) {
+  // Die Abschnitte der Einstellungen melden sich erst mit deren Modul an.
+  useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
+  useEffect(() => { if (onCommand) void import("../screens/Settings.js").catch(() => undefined); }, [onCommand !== undefined]);
   const showKeys = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const { retry, attempt, failed, setFailed } = useRetry();
@@ -209,8 +219,16 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   if (desktop) commands.sort((a, b) => Number(fold(b.label) === fold(q)) - Number(fold(a.label) === fold(q)));
   const jumps: Item[] = desktop && !q && onCommand ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
     .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
+  // Funktionen, Reiter und Einstellungen: nach den ersten Seiten, damit Enter weiter die gefundene Seite öffnet. Nur wer
+  // „new …“ tippt, will anlegen und bekommt das zuerst.
+  const quick = onCommand && create && !linked && !filtered(filters) ? quickCommands(query, { ai, create }) : { create: [], more: [] };
+  // „routines“ heißt genau ein Reiter: er steht vor „Agents“, das nur über ein Stichwort passt. Ohne Bereich davor
+  // bleibt die Reihenfolge, dann zählt eine gleichnamige Seite mehr.
+  const named = commands.length > 0 && !commands.some((c) => fold(c.label) === fold(q)) ? quick.more.filter((c) => c.noun === "Go to" && fold(c.label) === fold(q)) : [];
+  const functions = quick.more.filter((c) => !named.includes(c));
+  const first = [...quick.create, ...named, ...commands];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
-  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pageItems, ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
+  const items: Item[] = [...first.map((c) => ({ command: c })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => {
     if ("command" in it) return "command:" + it.command.id;
@@ -228,7 +246,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   useEffect(() => {
     (actions ? actionList : list).current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
   }, [cur, items.length, actions?.at, searchKey]);
-  const filtered = filters.titleOnly || filters.inPage || filters.date !== "any";
+  const narrowed = filtered(filters);
   const change = (next: Partial<QuickFindFilters>) => {
     pendingEnter.current = undefined;
     setActions(undefined);
@@ -283,7 +301,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     return { ...a, at };
   });
   const enter = (how?: "tab" | "split") => {
-    if ((!items.length && waiting) || (!selected && enterWaits(cur, commands.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    if ((!items.length && waiting) || (!selected && enterWaits(cur, first.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
@@ -411,7 +429,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
         </div>
         {/* Elija 22.11.2026: Filter gelten nur für die Suche – sie erscheinen mit dem ersten Zeichen (oder solange einer
             gesetzt ist). Das leere Feld zeigt nur „Recent“ und die Befehle. */}
-        {!actions && (query.trim() || filtered || filters.sort !== "bestMatch") ? <div className="qf-filters" role="group" aria-label="Filters">
+        {!actions && (query.trim() || narrowed || filters.sort !== "bestMatch") ? <div className="qf-filters" role="group" aria-label="Filters">
           <BasedChip label="Title only" pressed={filters.titleOnly} onChange={(on) => change({ titleOnly: on })} />
           {currentPage ? (
             <BasedChip label="In this page" pressed={filters.inPage} tooltip={`Only “${currentPage.title}” and its sub-pages`} onChange={(on) => change({ inPage: on })} />
@@ -450,9 +468,11 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             {"command" in h ? (
               <li id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"
                 onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
-                <span className="tile"><Icon name={COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
-                <span className="grow" title={h.command.label}><strong>{h.command.label}</strong></span>
-                {q && <span className="t-desc qf-kind">{isDestination(h.command.id) ? "Go to" : "Command"}</span>}
+                <span className="tile"><Icon name={"icon" in h.command ? h.command.icon : COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
+                <span className="grow" title={h.command.label}><strong>{h.command.label}</strong>
+                  {"where" in h.command && h.command.where ? <span className="t-desc qf-path"> — {h.command.where}</span> : null}
+                </span>
+                {q && <span className="t-desc qf-kind">{"noun" in h.command ? h.command.noun : isDestination(h.command.id) ? "Go to" : "Command"}</span>}
                 {hint(i)}
               </li>
             ) : "object" in h ? (
@@ -487,11 +507,11 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
               </li>
             )}
           </Fragment>)}
-          {!incomplete && !waiting && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
+          {!incomplete && !waiting && hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
-              <span className="t-desc">{filtered ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
-              {filtered ? <BasedButton label="Clear filters" onClick={() => setFilter({ titleOnly: false, inPage: false, date: "any" })} /> : null}
+              <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
+              {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ titleOnly: false, inPage: false, date: "any" })} /> : null}
             </li>
           ) : null}
         </ul>

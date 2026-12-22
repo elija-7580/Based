@@ -95,14 +95,13 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
 
 // Dass AI-Abschnitte ohne AI und Beta-ausgeblendete Seiten nicht gefunden werden, prüfen shell/settings.test.ts und
 // beta-build.spec.ts.
-test("⌘K findet keine Einstellungen", async ({ page }) => {
+test("⌘K findet auch Einstellungen und nennt ihre Seite", async ({ page }) => {
   await open(page);
   await page.keyboard.press("ControlOrMeta+KeyK");
   const quick = page.getByRole("combobox", { name: "Search pages" });
   await expect(quick).toBeVisible();
   await quick.fill("Spell-check");
-  await page.waitForTimeout(400);
-  await expect(page.getByRole("dialog").getByText("Home & pages · New pages")).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByText("Home & pages · New pages")).toBeVisible();
 });
 
 test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal", async ({ page }) => {

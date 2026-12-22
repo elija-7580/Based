@@ -12,4 +12,6 @@ function ConnectionsSection({ client, navigate }: SettingsSectionProps) {
 
 registerSettingsSection({ id: "connections", page: "connections", title: "Connections", order: 10, component: ConnectionsSection,
   provides: ["MCP connections", "Connected accounts"],
-  keywords: ["Calendar", "Google Calendar", "iCloud", "iCal", "ics", "webcal", "Events", "Agenda", "MCP servers", "Add a server", "GitHub", "Linear", "API key", "Anthropic", "OpenAI", "Claude plan", "ChatGPT", "Ollama", "Mail", "Accounts", "Connected accounts"] });
+  keywords: ["Calendar", "Google Calendar", "iCloud", "iCal", "ics", "webcal", "Events", "Agenda", "Mail", "Accounts", "Connected accounts"],
+  // Ohne AI zeigt die Seite keine Werkzeuge und keine Modelle.
+  aiKeywords: ["MCP servers", "Add a server", "GitHub", "Linear", "API key", "Anthropic", "OpenAI", "Claude plan", "ChatGPT", "Ollama"] });
