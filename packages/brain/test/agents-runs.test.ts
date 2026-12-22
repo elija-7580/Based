@@ -295,6 +295,31 @@ describe("Unteragenten", () => {
     expect(after.pendingApprovals).toEqual([]);
   });
 
+  // Abnahme Runde 2 (22. 12. 2026), Fund aus der Mail-Kette: `web_fetch` lief nach gelesener Mail ohne Rückfrage.
+  it("nach fremdem Text (Mail, GitHub) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const verdicts = async (trigger?: Record<string, unknown>) => {
+      const seen: unknown[] = [];
+      const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
+      const runner = new AgentRunner({
+        backend: backend(agents, store), owner: "tab-" + run.id,
+        engine: ({ policy }) => {
+          const scripted = new ScriptedEngine({ tools, policy, script: [{ text: "Done." }] });
+          const ask = (name: string) => policy.rules!({ id: name, name, arguments: {} });
+          return { label: scripted.label, run: async function* (request, signal) {
+            seen.push(await ask("web_fetch"), await ask("mail_read"), await ask("web_fetch"), await ask("web_search"), await ask("search"));
+            yield* scripted.run(request, signal);
+          } };
+        },
+      });
+      await runner.start(run.id);
+      return seen;
+    };
+    expect(await verdicts()).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
+  });
+
   // Abnahme Runde 2 (22. 12. 2026): `remember` fragte mit „Ask before edits“ je Merksatz. Jetzt eine Freigabe am Ende.
   it("Merksätze eines Laufs: gesammelt in einer Freigabe am Ende, Erlauben speichert genau diese, Ergebnis bleibt", async () => {
     const { agents, store } = setup();

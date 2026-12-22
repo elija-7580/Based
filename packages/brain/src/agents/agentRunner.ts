@@ -13,7 +13,7 @@ import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
-import { causeOf, routineInstructions } from "./routines.js";
+import { causeOf, MAIL_EVENT, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
@@ -28,6 +28,10 @@ import type { NewRun, RunPatch } from "./store.js";
 
 
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
+
+/** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue"]);
+const WEB_READS = new Set(["web_fetch", "web_search"]);
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
@@ -369,11 +373,17 @@ export class AgentRunner {
       let uncertain = false;
       /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
       let approvedCallID: string | undefined;
+      let readForeign = (run.data.trigger as { event?: unknown } | undefined)?.event === MAIL_EVENT
+        || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && FOREIGN_READS.has(e.name));
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
+          // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub), fragt vor jedem Abruf im Web. Sonst
+          // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
+          if (FOREIGN_READS.has(call.name)) readForeign = true;
+          else if (readForeign && WEB_READS.has(call.name)) return "ask";
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
           const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;

@@ -137,11 +137,8 @@ describe("Kette A3: Mail-Routine am laufenden Server", () => {
     expect(box.sent).toHaveLength(1);
   }, 60_000);
 
-  // Offen (Bericht Runde 2): `web_fetch`/`web_search` gelten als Lesen und laufen in „Ask before edits“ und im freien
-  // Modus ohne Rückfrage – auch nachdem der Lauf fremden Mailtext gelesen hat. Ein Modell, das der Mail folgt, könnte
-  // so Inhalte in einer Adresse nach außen tragen. Behebung gehört in engine.ts/permissions.ts (Rückfrage nach
-  // fremdem Inhalt), nicht in diese Kette.
-  it.todo("nach gelesener Mail fragt ein Abruf im Web (web_fetch) vor dem Ausführen");
+  // Fund dieser Kette: `web_fetch`/`web_search` gelten als Lesen und liefen auch nach gelesener Mail ohne Rückfrage.
+  // Behoben im Runner (`FOREIGN_READS` in agentRunner.ts), Test in packages/brain/test/agents-runs.test.ts.
 
   it("eine Anweisung im Mailtext löst nichts aus: sie steht als fremder Text da, und selbst ein Modell, das ihr folgt, sendet nicht ohne Freigabe", async () => {
     const { box, model, app, runs, waiting } = await stack(gullible, { filter: "" });
