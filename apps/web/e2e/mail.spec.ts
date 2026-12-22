@@ -15,6 +15,9 @@ const MOD = "ControlOrMeta";
 
 /** `side: false`: die Seitenleiste ist ausgeblendet (wie nach ⌘\) – Mail zeigt dann Reiter und Konto-Menü statt der eigenen Leiste. */
 async function start(page: Page, opts: MailFakeOptions | undefined, o: { theme?: Theme; hash?: string; side?: false } = {}) {
+  // Diese Datei prüft die Liste über die ganze Fläche („Show list only“). Die Spalte neben der Lesefläche, seit
+  // 22.12.2026 der Standard in breiten Fenstern, prüft mail-apple.spec.ts.
+  await page.addInitScript(() => { try { localStorage.setItem("based.mail.layout", "list"); } catch { /* Rahmen */ } });
   if (o.side === false) await page.addInitScript(() => { try { localStorage.setItem("based.sidebarHidden", "1"); } catch { /* Rahmen */ } });
   // try: das Skript läuft auch im abgeschotteten Rahmen einer HTML-Mail, dort gibt es kein localStorage.
   if (o.theme) await page.addInitScript((t) => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* Rahmen */ } }, o.theme);

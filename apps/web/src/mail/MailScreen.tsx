@@ -78,8 +78,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   const [compact, setCompact] = useState(false);
-  // Liste neben der Lesefläche (wie in Apple Mail): eine Wahl dieses Geräts; greift erst ab einer Breite, in der beides Platz hat.
-  const [layout, setLayout] = useState<"list" | "split">(() => { try { return localStorage.getItem(LAYOUT_KEY) === "split" ? "split" : "list"; } catch { return "list"; } });
+  // Liste neben der Lesefläche (wie in Apple Mail) ist der Standard; „Show list only“ unter More stellt je Gerät um. Greift erst ab einer Breite, in der beides Platz hat.
+  const [layout, setLayout] = useState<"list" | "split">(() => { try { return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "split"; } catch { return "split"; } });
   const [wide, setWide] = useState(false);
   const split = layout === "split" && wide;
   const chooseLayout = useCallback((next: "list" | "split") => { setLayout(next); try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* privater Modus: gilt bis zum Neuladen */ } }, []);

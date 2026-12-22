@@ -8,6 +8,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { areaMore } from "./area-more.js";
 
 interface Stack { server: string; token: string; imap: number; smtp: number; control: string; user: string; password: string }
@@ -270,6 +271,9 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   await page.setViewportSize({ width: 1728, height: 1000 });
   await withAccount(page);
   const screen = page.getByTestId("mail-screen");
+  // Standard in breiten Fenstern; „Show list only“ stellt um, „Show list next to message“ zurück.
+  await expect(screen).toHaveAttribute("data-layout", "split");
+  await areaMore(page, /Show list only/);
   await expect(screen).toHaveAttribute("data-layout", "list");
   await areaMore(page, /Show list next to message/);
   await expect(screen).toHaveAttribute("data-layout", "split");
@@ -285,6 +289,10 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   expect(lb.x + lb.width).toBeLessThanOrEqual(rb.x + 1);
   expect(lb.width).toBeLessThanOrEqual(400);
   await fits(page, "[data-testid=mail-screen]");
+  await page.mouse.move(1, 1);
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  const axe = await new AxeBuilder({ page }).include("[data-testid=mail-screen]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
     for (const size of [{ width: 1728, height: 1000 }, { width: 1280, height: 820 }]) {
       await page.setViewportSize(size);
@@ -304,7 +312,8 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   await expect(screen).toHaveAttribute("data-layout", "split");
   await page.reload();
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "split", { timeout: 30_000 });
-  await page.keyboard.press("Escape");
   await areaMore(page, /Show list only/);
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list");
+  await page.reload();
+  await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list", { timeout: 30_000 });
 });
