@@ -21,7 +21,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { inboxRows, isRunFinished, toMs, type AgentSnapshot } from "@based/brain";
+import { githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -494,6 +494,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       finally { setRetrying(undefined); }
     });
   } : undefined;
+  // BSD-678: ein GitHub-Issue steht auch als Aufgabe im Tracker (abgeleitete Kennung); die Vorschau öffnet sie.
+  const gh = sourceTask?.data.githubIssue;
+  const issueRowID = gh && sourceTask?.data.projectID ? githubIssueRowID(sourceTask.data.projectID, gh.repo, gh.number) : undefined;
+  const issueRow = issueRowID && state.titles.has(issueRowID) ? issueRowID : undefined;
   const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp });
   keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp };
   const homeRef = useRef<HTMLDivElement>(null);
@@ -831,7 +835,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {selected ? (
         <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
-          onFollowUp={startFollowUp} following={!!following} onOpenTask={runTaskRow ? () => onOpenPage(runTaskRow) : undefined}
+          onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined} />
       ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>

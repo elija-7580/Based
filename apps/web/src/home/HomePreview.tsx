@@ -149,9 +149,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <BasedButton label="Turn into task" icon={<Icon name="tasks" size={16} />} onClick={h.onTodoToTask} />
         </div>
       ) : null}
-      {item.kind === "finished" && (h.onFollowUp || h.onOpenTask) ? (
+      {(item.kind === "finished" && h.onFollowUp) || h.onOpenTask ? (
         <div className="home-preview-actions" data-testid="home-preview-next">
-          {h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
+          {item.kind === "finished" && h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
           {h.onOpenTask ? <BasedButton label="Open task" variant="ghost" onClick={h.onOpenTask} /> : null}
         </div>
       ) : null}

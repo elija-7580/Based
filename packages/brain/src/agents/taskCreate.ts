@@ -10,11 +10,11 @@
 //
 // Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon.
 import {
-  addOption, addRow, containingPage, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, values,
+  addOption, addRow, containingPage, databaseOfRow, derivedID, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
   type Database, type WorkspaceStore,
 } from "@based/core";
 import { linkObjects } from "../domain/links.js";
-import { dueRule } from "../home/due.js";
+import { doneValue, dueRule } from "../home/due.js";
 import { linkProjectOption, trackerLinks } from "../domain/projects.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
 
@@ -119,4 +119,55 @@ export function todoToTask(store: WorkspaceStore, blockID: string): NewTaskResul
     checkTodo(store, blockID);
   });
   return out;
+}
+
+// MARK: GitHub-Issues als Aufgaben (BSD-678)
+
+/** Kennung der Aufgabe, die ein GitHub-Issue spiegelt: stabil je Projekt, Repository und Nummer. */
+export const githubIssueRowID = (projectID: string, repo: string, number: number): string => derivedID("github-issue-row", projectID, repo.toLowerCase(), String(number));
+
+export interface IssueMirror {
+  projectID: string;
+  repo: string;
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  /** Stand, den Based zuletzt von GitHub kannte (für „hat sich der Titel dort geändert?“ und Wiederöffnen). */
+  previous?: { title: string; state: "open" | "closed" } | undefined;
+}
+
+const issueRowTitle = (number: number, title: string) => `#${number} ${title}`;
+
+/**
+ * BSD-678 (Elija: „GitHub issues … should be integrated as well like in Multica“): ein Issue steht als Zeile im
+ * Aufgaben-Tracker – in Board, Gantt und unter dem Projekt –, nicht nur als Anfrage an den Hauptagenten. Richtung
+ * GitHub → Based: neu (nur offene), Titel und geschlossen/wieder geöffnet. Was der Mensch an der Aufgabe selbst
+ * geändert hat, bleibt: ein eigener Titel wird nicht überschrieben, eine gelöschte Aufgabe kommt nicht wieder, und
+ * „Canceled“ wird beim Wiederöffnen nicht angefasst. Zurück nach GitHub schreibt diese Funktion nichts.
+ *
+ * Datenformat: gewöhnliche Tracker-Zeile mit abgeleiteter Kennung; kein neues Feld.
+ */
+export function mirrorIssueTask(store: WorkspaceStore, i: IssueMirror): string | undefined {
+  if (store.isReadOnly) return undefined;
+  const id = githubIssueRowID(i.projectID, i.repo, i.number);
+  const row = store.blocks.get(id);
+  if (!row) {
+    if (store.persistence?.tombstone(`block:${id}`) || i.state === "closed") return undefined;
+    const made = createTask(store, { id, title: issueRowTitle(i.number, i.title), projectID: i.projectID, notes: `https://github.com/${i.repo}/issues/${i.number}` });
+    return made.ok ? made.rowID : undefined;
+  }
+  const db = databaseOfRow(store, id);
+  if (!db || isTrashed(store, id)) return undefined;
+  if (i.previous && i.previous.title !== i.title && plainText(row.text) === issueRowTitle(i.number, i.previous.title)) store.setText(id, issueRowTitle(i.number, i.title));
+  const done = doneValue(db);
+  const rule = dueRule(db);
+  if (done && rule) {
+    const isDone = rule.isDone(store.blocks.get(id)!);
+    if (i.state === "closed" && !isDone) setValue(store, id, done.propertyID, pv(done.kind, done.value));
+    else if (i.state === "open" && i.previous?.state === "closed" && done.kind === "status" && valueCase(row.values?.[done.propertyID])?.[1] === done.value) {
+      const first = db.properties.find((p) => p.id === done.propertyID)?.options?.[0]?.id;
+      if (first) setValue(store, id, done.propertyID, pv("status", first));
+    }
+  }
+  return id;
 }
