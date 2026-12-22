@@ -598,6 +598,24 @@ describe("Angefangene Mails bleiben auf dem Gerät", () => {
     second.dispose();
   });
 
+  // Abnahme D2: wer in dieser Sitzung sein erstes Konto anlegt, dessen Entwürfe wurden bis zum nächsten Start nicht behalten.
+  it("behält Entwürfe auch, wenn das erste Konto erst nach dem Start dazukommt", async () => {
+    const k = keeper();
+    const f = fake();
+    const list = f.api.accounts;
+    f.api.accounts = async () => [];
+    const store = new MailStore({ api: f.api, drafts: k.drafts });
+    await store.init();
+    f.api.accounts = list;
+    await store.addAccount({ email: account.email, password: "x" } as Parameters<MailStore["addAccount"]>[0]);
+    await new Promise((r) => setTimeout(r));
+    await store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "p1@x.example", text: "Kept from the first minute" });
+    await store.flushDrafts();
+    expect(k.rows.get(NEW_DRAFT)?.draft.text).toBe("Kept from the first minute");
+    store.dispose();
+  });
+
   it("gesendet oder verworfen ist sofort weg", async () => {
     const k = keeper();
     const store = new MailStore({ api: fake().api, drafts: k.drafts });

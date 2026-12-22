@@ -85,6 +85,10 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   if (new URL(page.url()).hash !== thread) await page.goto("/" + thread);
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-pane", "thread", { timeout: 30_000 });
+  // Die angefangene Antwort liegt auf dem Gerät (mail/draftKeeper.ts) und wartet an der Unterhaltung.
+  const again = page.getByRole("button", { name: "Continue reply" });
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await again.click();
   await expect(composer.locator("textarea").first()).toHaveValue(/Sounds good, see you there\./, { timeout: 15_000 });
 
   // ⌘Enter sendet auch, wenn der Fokus auf einem Knopf des Schreibfelds steht – ohne dessen Menü zu öffnen.

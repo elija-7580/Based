@@ -224,7 +224,11 @@ export class MailStore {
   private set(patch: Partial<MailState>) {
     const before = this.state;
     this.state = { ...before, ...patch };
-    if (before.drafts !== this.state.drafts || before.composing !== this.state.composing) this.keepSoon();
+    // Wer das Schreibfeld schließt, ist oft im Begriff zu gehen: dann sofort schreiben, nicht erst nach der Tipp-Pause.
+    if (before.composing && !this.state.composing && this.keptFor) this.keepNow();
+    else if (before.drafts !== this.state.drafts || before.composing !== this.state.composing) this.keepSoon();
+    // Das erste Konto dieser Sitzung (eben angelegt oder beim Auffrischen gefunden): ab jetzt Entwürfe behalten.
+    if (!before.accounts.length && this.state.accounts.length && !this.keptFor) void this.restoreDrafts(this.generation);
     for (const fn of this.listeners) fn();
   }
 
@@ -263,11 +267,21 @@ export class MailStore {
     return this.keeping;
   }
 
-  private async restoreDrafts(generation: number) {
+  private restoring: { server: string; done: Promise<void> } | undefined;
+
+  /** Einmal je Server; ein zweiter Aufruf während des Ladens wartet auf den ersten. */
+  private restoreDrafts(generation: number): Promise<void> {
     const server = this.server?.url ?? "local";
-    if (!this.keeper || this.keptFor === server) return;
+    if (!this.keeper || this.keptFor === server) return Promise.resolve();
+    if (this.restoring?.server === server) return this.restoring.done;
+    const done: Promise<void> = this.loadKept(server, this.keeper, generation).finally(() => { if (this.restoring?.done === done) this.restoring = undefined; });
+    this.restoring = { server, done };
+    return done;
+  }
+
+  private async loadKept(server: string, keeper: DraftKeeper, generation: number) {
     await this.keeping;
-    const kept = await this.keeper.load(server).catch(() => ({} as Record<string, KeptDraft>));
+    const kept = await keeper.load(server).catch(() => ({} as Record<string, KeptDraft>));
     if (generation !== this.generation) return;
     const known = (d: MailDraft) => this.state.accounts.some((a) => a.id === d.accountId) ? d : { ...d, accountId: this.defaultAccount() };
     const drafts = Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, known(k.draft)]));
