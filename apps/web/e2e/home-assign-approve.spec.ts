@@ -253,7 +253,10 @@ test("Assign mit der Taste W, aus jedem Fokus außer beim Schreiben; Unassign be
   await page.getByTestId("home-list").focus();
   await page.keyboard.press("w");
   await expect(page.getByRole("menuitem", { name: /^Main agent/ })).toBeVisible();
-  await page.keyboard.press("ArrowDown");
+  // Erst wenn der Fokus im Menü steht, gehören ihm die Tasten (WebKit braucht dafür ein Bild länger).
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[role=menu]"))).toBe(true);
+  if (!(await page.getByRole("menuitem", { name: /^Main agent/ }).evaluate((el) => el === document.activeElement))) await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: /^Main agent/ })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(toast(page)).toContainText("Assigned to Main agent");
   await expect(preview(page).getByTestId("home-preview-assignee")).toContainText("Assigned to Main agent");
