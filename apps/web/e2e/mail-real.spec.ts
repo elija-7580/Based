@@ -116,7 +116,7 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   await page.keyboard.press("n");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("mail-composer")).toBeVisible();
-  await dialog.getByLabel("To", { exact: true }).fill("full@northwind.test");
+  await dialog.getByRole("combobox", { name: "To", exact: true }).fill("full@northwind.test");
   await dialog.getByLabel("Subject").fill("Does this reach you?");
   await dialog.locator("textarea").first().fill("Your mailbox seems to be full.");
   await page.keyboard.press("ControlOrMeta+Enter");

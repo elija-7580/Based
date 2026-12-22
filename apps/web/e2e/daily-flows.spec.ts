@@ -214,7 +214,7 @@ test("„Email“ an einer Person schreibt mit dem Mailkonto in Based, ein angef
   await go(page, "#customer-" + id);
   await email.click();
   const composer = page.getByTestId("mail-composer");
-  await expect(composer.getByLabel("To", { exact: true })).toHaveValue("anna@berger.example");
+  await expect(composer.getByRole("group", { name: "To", exact: true })).toContainText("anna@berger.example");
   await composer.getByLabel("Message", { exact: true }).fill("Hello Anna");
   await go(page, "#customer-" + id);
   await email.click();

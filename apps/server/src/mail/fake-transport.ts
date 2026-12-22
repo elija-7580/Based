@@ -6,7 +6,7 @@
 // IMAP-Server mit UIDPLUS: Ordner, UIDs, Flags, Verschieben, Anhängen, „neue Mail“ für wartende Sitzungen.
 import PostalMime from "postal-mime";
 import { composeMail, messageIds, newMessageId } from "./message.js";
-import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./transport.js";
+import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus, type EnvelopeRange, type RemoteSearch } from "./transport.js";
 
 interface FakeMessage { uid: number; flags: Set<string>; raw: Buffer; envelope: Omit<RemoteEnvelope, "uid" | "flags">; }
 interface FakeFolder { path: string; specialUse?: string | undefined; uidValidity: number; uidNext: number; messages: FakeMessage[] }
@@ -118,7 +118,7 @@ export class FakeMailbox {
 }
 
 /** Was eine Probe scheitern lassen soll: Name des Schritts → Fehler (oder nichts). */
-export type FakeFailure = (step: "connect" | "smtp" | "send" | "list" | "status" | "envelopes" | "flags" | "source" | "setFlags" | "move" | "append" | "create", user: string, path?: string) => MailTransportError | undefined;
+export type FakeFailure = (step: "connect" | "smtp" | "send" | "list" | "status" | "envelopes" | "search" | "flags" | "source" | "setFlags" | "move" | "append" | "create" | "rename" | "delete", user: string, path?: string) => MailTransportError | undefined;
 
 export class FakeMailTransport implements MailTransport {
   readonly mailboxes = new Map<string, FakeMailbox>();
@@ -212,10 +212,22 @@ class FakeSession implements MailSession {
     return { uidValidity: String(f.uidValidity), uidNext: f.uidNext, total: f.messages.length, unread: f.messages.filter((m) => !m.flags.has("\\Seen")).length };
   }
 
-  async fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]> {
+  async search(path: string, criteria: readonly RemoteSearch[]): Promise<number[]> {
+    this.step("search", path);
+    const has = (hay: string, needle: string | undefined) => needle === undefined || hay.toLowerCase().includes(needle.toLowerCase());
+    const people = (l: readonly RemoteAddress[]) => l.map((a) => `${a.name ?? ""} ${a.address}`).join(" ");
+    return this.box.folder(path).messages.filter((m) => criteria.every((c) =>
+      has(m.raw.toString("utf8"), c.text) && has(people(m.envelope.from ? [m.envelope.from] : []), c.from) && has(people([...m.envelope.to, ...m.envelope.cc]), c.to)
+      && has(m.envelope.subject, c.subject) && (c.before === undefined || m.envelope.date < c.before) && (c.since === undefined || m.envelope.date >= c.since)
+      && (c.unread === undefined || c.unread === !m.flags.has("\\Seen")) && (c.flagged === undefined || c.flagged === m.flags.has("\\Flagged"))
+      && (c.answered === undefined || c.answered === m.flags.has("\\Answered")))).map((m) => m.uid);
+  }
+
+  async fetchEnvelopes(path: string, range: EnvelopeRange): Promise<RemoteEnvelope[]> {
     this.step("envelopes", path);
     const all = this.box.folder(path).messages;
-    const picked = "newest" in range ? all.slice(-range.newest) : all.filter((m) => m.uid >= range.fromUid);
+    const picked = "newest" in range ? all.slice(-range.newest) : "fromUid" in range ? all.filter((m) => m.uid >= range.fromUid)
+      : "uids" in range ? all.filter((m) => range.uids.includes(m.uid)) : all.filter((m) => m.uid < range.beforeUid).slice(-range.count);
     return picked.map((m) => ({ uid: m.uid, flags: [...m.flags], ...m.envelope }));
   }
 
@@ -265,6 +277,17 @@ class FakeSession implements MailSession {
   async createFolder(path: string): Promise<void> {
     this.step("create", path);
     if (!this.box.folders.has(path)) this.box.addFolder(path);
+  }
+  async renameFolder(path: string, to: string): Promise<void> {
+    this.step("rename", path);
+    const f = this.box.folders.get(path);
+    if (!f || this.box.folders.has(to)) throw new MailTransportError("other", "imap");
+    this.box.folders.delete(path);
+    this.box.folders.set(to, f);
+  }
+  async deleteFolder(path: string): Promise<void> {
+    this.step("delete", path);
+    if (!this.box.folders.delete(path)) throw new MailTransportError("other", "imap");
   }
 
   async watch(path: string, onChange: () => void): Promise<() => void> {

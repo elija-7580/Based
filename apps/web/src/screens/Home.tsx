@@ -60,7 +60,7 @@ import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
 import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
-import { PhoneToday } from "../phone/PhoneToday.js";
+import { PhoneStart } from "../phone/PhoneStart.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -828,23 +828,28 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         {phone && !selected && (
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
-              { id: "pages", label: "Pages" },
+              { id: "pages", label: "Start" },
               { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
               { id: "ask", label: "Ask" },
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
-        {phone && state.ready && section === "pages" && !selected && <PhoneToday now={now} items={list.items}
-          writable={!isGuest() && state.status.state !== "readonly"} recent={resume?.title}
-          onResume={() => { if (resume) onOpenPage(resume.id); }} onStart={onNewPage}
-          onReview={item => {
-            if (item.kind === "approval" && isRequest(item.runID)) open(item);
-            else {
-              flushSync(() => setSelectedKey(item.key));
-              homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
-            }
-          }} />}
-          {phone && !selected && section === "pages" && state.ready && commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
+        {phone && state.ready && section === "pages" && !selected && <>
+          {commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
+          <PhoneStart now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+            pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
+              tile: <IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} /> }))}
+            onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
+            onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
+            onItem={(item) => {
+              if (item.group !== "needs") { open(item); return; }
+              if (item.kind === "approval" && isRequest(item.runID)) open(item);
+              else {
+                flushSync(() => setSelectedKey(item.key));
+                homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+              }
+            }} />
+        </>}
       {showAgenda && <>
       {agenda}
       <div className="work-heading work-views">
@@ -882,20 +887,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         </>
       )}
       </>}
-      {phone && !selected && section === "pages" ? (
-            <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-                {!!favorites.length && <BasedActionStrip label="Favorites" testID="home-favorites">
-                  {favorites.map(pageButton)}
-                </BasedActionStrip>}
-                {!!otherPages.length && <BasedActionStrip label="Recent" testID="home-recent">
-                  {otherPages.map(pageButton)}
-                </BasedActionStrip>}
-                {phone && <div className="home-notes-row">
-                  <BasedButton label="All pages" variant="ghost" icon={<Icon name="library" size={18} />} onClick={() => onNavigate({ name: "library" })} />
-                  {resume && !isGuest() && state.status.state !== "readonly" && <BasedButton label="New page" variant="ghost" icon={<Icon name="plus" size={18} />} onClick={onNewPage} />}
-                </div>}
-            </section>
-      ) : null}
     </div>
   );
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
@@ -948,7 +939,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           if (id !== "request") updateLayout({ stage: id as StageView });
         }} tabs={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} /> : null}
       </div>}
-      {phone && beside ? beside : phone ? <>{dayColumn}{(selected || step || section === "ask" || error) && <>{stageArea}{bottom}</>}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
+      {phone && beside ? beside : phone ? <>{dayColumn}{selected || step || section === "ask" || error ? <>{stageArea}{bottom}</> : section === "pages" ? bottom : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
      </div>
 
       {capture && <CaptureDialog client={client} onClose={id => {
