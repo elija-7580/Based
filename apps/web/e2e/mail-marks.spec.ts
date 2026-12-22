@@ -80,7 +80,8 @@ test("Mail: Anhänge auf der Seite ansehen, blättern und zurück", async ({ pag
   await page.keyboard.press("e");
   await expect(preview).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent("download"), preview.getByRole("button", { name: "Download" }).click()]);
-  expect(file.suggestedFilename()).toBe("House contract.pdf");
+  // WebKit ersetzt das Leerzeichen durch „_“
+  expect(file.suggestedFilename().replaceAll("_", " ")).toBe("House contract.pdf");
   await preview.getByRole("button", { name: "Save to Drive" }).click();
   await expect(page.getByTestId("mail-toast")).toContainText("Saved “House contract.pdf” to Drive");
   await page.keyboard.press("Escape");
