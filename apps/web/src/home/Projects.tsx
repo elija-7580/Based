@@ -5,7 +5,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
 import { homeList, homeModel } from "@based/brain/home";
-import { BasedButton, BasedField, BasedIconButton, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -66,10 +66,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
     && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail)].some((v) => v?.toLocaleLowerCase().includes(needle))));
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
-  const newButton = writable && <BasedButton label="New project" variant="secondary" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} />;
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
-      <AreaActions>{newButton}</AreaActions>
+      <AreaActions main={writable ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
       <p className="t-desc portfolio-summary">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?
@@ -80,7 +79,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
         <div className="portfolio-tools">
           <BasedSwitcher label="Project status" items={views} value={filter} onChange={setFilter} />
           <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} /></div>
-          <BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} />
+          <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} /></span>
         </div>
         {rows && !rows.length ? <section className="portfolio-start">
           <p className="t-desc">No matching projects.</p>
@@ -91,7 +90,12 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
             <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row">
               <div className="portfolio-title">
                 <BasedLinkRow label={p.name} meta={status} icon={<Icon name={needs ? "ask" : "folder"} size={18} />} onClick={() => onNavigate({ name: "project", id: p.id })} />
-                {writable ? <BasedIconButton label={"Edit " + p.name} tooltip="Edit project and permissions" icon={<Icon name="settings" size={16} />} onClick={() => setEdit(p.id)} /> : null}
+                {/* Weiteres an einer Zeile steht überall im Menü rechts, geöffnet wird mit einem Klick auf den Namen. */}
+                <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
+                  { label: "Open", onSelect: () => onNavigate({ name: "project", id: p.id }) },
+                  { label: "Open chat", onSelect: () => chat(p) },
+                  ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", onSelect: () => setEdit(p.id) }] : []),
+                ]} />
               </div>
               <p className="t-desc portfolio-goal">{p.data.goal || "No goal set"}</p>
               {steps.length ? <div className="portfolio-work">
@@ -111,7 +115,6 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                   {p.data.budgetEUR === 0 ? "Paid runs off" : money.format(spent) + (p.data.budgetEUR !== undefined ? " of " + money.format(p.data.budgetEUR) : "") + " this month"}
                 </span>
                 <span className="t-meta">{p.data.autoReview ? "Auto review" : "Manual review"}</span>
-                <BasedButton label="Chat" variant="ghost" ariaLabel={"Open chat for " + p.name} icon={<Icon name="chat" size={16} />} onClick={() => chat(p)} />
               </div>
             </li>)}</ol>}
         </BasedShowMore>

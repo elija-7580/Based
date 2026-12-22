@@ -18,7 +18,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink } from "@based/core";
-import { BasedButton, BasedIconButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton, BasedMenu, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -115,9 +115,9 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
-        {!postsOnly && !readOnly && <BasedButton label="Create linked task…" variant="ghost" onClick={() => setAddingTask(true)} />}
         {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} />}
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
+        {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>
       {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>

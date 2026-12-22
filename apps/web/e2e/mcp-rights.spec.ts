@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -80,7 +81,7 @@ test("MCP client needs a separate personal decision for each deletion", async ({
   expect(await mcp("trash_page", { id }, token)).toContain("Asked the user");
   expect(await mcp("list_trash")).not.toContain("Review me");
   await start(page);
-  await page.getByRole("button", { name: "AI requests" }).click();
+  await areaMore(page, /^AI requests/);
   const dialog = page.getByTestId("inbox-requests");
   await dialog.getByRole("button", { name: /Review: Move to Trash/ }).click({ timeout: 20_000 });
   await expect(dialog).toContainText(id);

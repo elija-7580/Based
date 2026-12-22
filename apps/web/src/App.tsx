@@ -606,7 +606,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "project") {
     screen = <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "library") {
-    screen = <Library client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
+    screen = <Library onNewPage={() => void newPage()} client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "graph") {
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "meetings" && commandVisible("calls")) {

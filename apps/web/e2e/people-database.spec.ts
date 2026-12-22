@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Etappe 4b (entschieden von Elijá am 13.12.2026): eigene Personen-Datenbank verknüpfen. Customers → Import and
@@ -41,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
-    await page.getByRole("button", { name: "Import and export" }).click();
+    await areaMore(page);
     await page.getByRole("menuitem", { name: /Your people database/ }).click();
     const dialog = page.getByTestId("people-db-dialog");
     await expect(dialog).toBeVisible();

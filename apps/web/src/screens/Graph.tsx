@@ -8,6 +8,7 @@
 import { type Box, fitGraph, overviewOf, placeLabel, projectOverview } from "./graphOverview.js";
 import { BasedButton, BasedCheck, BasedField, BasedIconButton, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { graphStep } from "./graphKeys.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { Switch } from "@astryxdesign/core/Switch";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
@@ -437,6 +438,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     }
     return { in: i, out: o };
   }, [graph, shown]);
+  const sideShown = useAreaSidebarShown();
   const focusNode = focus ? nodeByID.get(focus) : undefined;
   const sectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? "Private";
   const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
@@ -454,12 +456,10 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     <div className="gx" data-testid="graph">
       <section className="gx-stage" aria-label="Page graph">
         <div className="gx-title">
-          <AreaActions>
-            <span className="t-meta area-count" role="status" data-testid="graph-stats" data-head-count="">
+          <AreaActions count={<span className="t-meta area-count" role="status" data-testid="graph-stats" data-head-count="">
               {failed ? `Couldn't build the graph: ${failed}` : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
-            </span>
-          </AreaActions>
-          {onSwitch ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
+            </span>} />
+          {onSwitch && !sideShown ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
         </div>
         <div className="gx-zoom" role="group" aria-label="Zoom">
           <BasedIconButton label="Zoom in" icon={<Icon name="plus" size={16} />} onClick={() => zoomBy(1.4)} />

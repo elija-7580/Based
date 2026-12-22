@@ -70,7 +70,7 @@ test("Long task titles leave both link actions inside the run panel", async ({ p
   await page.getByTestId("agents-preview").getByRole("button", { name: /^Open run/ }).click();
   const connected = page.getByTestId("connected");
   await expect(connected.getByText(title, { exact: true })).toBeVisible();
-  await expect(connected.getByRole("button", { name: /^Create linked task/ })).toBeVisible();
+  await expect(connected.getByRole("button", { name: "Link options" })).toBeVisible();
   await expect(connected.getByRole("button", { name: /^Link…/ })).toBeVisible();
   await connected.evaluate(el => el.scrollIntoView({ block: "center" }));
   await shots(page, "run-connected");

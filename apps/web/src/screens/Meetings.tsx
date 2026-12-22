@@ -47,10 +47,8 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
-      <AreaActions>
-        <p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
-        <Button variant="secondary" label="New meeting" onClick={onNewMeeting} />
-      </AreaActions>
+      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
+        main={{ label: "New meeting", onClick: onNewMeeting }} />
       <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>
       {items && items.length > 0 ? (
         <div className="meet-find" role="group" aria-label="Find meetings">

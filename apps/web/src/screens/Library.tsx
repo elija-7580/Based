@@ -10,18 +10,18 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTypeBadge } from "../components/LibraryTypeBadge.js";
 import { LibraryTypes } from "./LibraryTypes.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedEmpty } from "@based/ui/astryx";
+import { BasedEmpty, BasedField } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
@@ -64,11 +64,14 @@ interface Props {
   state: ShellState;
   onOpenPage: (id: string) => void;
   /** BSD-281: Reiter Pages/Graph. */
+  /** Legt eine Seite in „Private“ an und öffnet sie (Kopfzeile, Taste N). */
+  onNewPage?: () => void;
   onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings") => void;
 }
 
 export const Library = guarded("Library", LibraryContent);
-function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
+function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Props) {
+  const sideShown = useAreaSidebarShown();
   const [items, setItems] = useState<LibraryItem[] | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");
@@ -249,37 +252,34 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const total = filtered ? items?.length ?? 0 : rows.length;
   return (
     <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
-      <AreaActions>
-        <p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
+      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
           {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}
           {notice ? ` · ${notice}` : ""}
-        </p>
-        <BasedButton label="Manage types" icon={<Icon name="database" size={16} />} onClick={() => setManaging(true)} />
-      </AreaActions>
+        </p>}
+        main={onNewPage && state.status.state !== "readonly" ? { label: "New page", onClick: onNewPage } : undefined}
+        more={[
+          { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once` : "No title is used more than once", onSelect: () => setSameTitle(!sameTitle) },
+          { label: "Manage types…", description: "Types like Task or Person, and their databases", onSelect: () => setManaging(true) },
+        ]} />
 
       <div className="lib-switch">
-        {onSwitch ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null}
-        <div className="lib-type-controls lib-manage">
-          {custom ? <BasedButton label="Clear type" variant="ghost" onClick={() => setType(DEFAULT_TYPE)} />
-            : types.slice(0, 6).map(t => <LibraryTypeBadge key={t.name} type={t} onClick={() => filterType(t)} />)}
-        </div>
-        <TextInput type="search" label="Search the library" isLabelHidden placeholder="Search titles, locations or types" value={text} onChange={setText} hasClear width={280} />
-      </div>
-
       <Toolbar
         label="Library filters"
-       
         className="lib-toolbar"
         startContent={
           <>
+            {onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null}
             <DropdownMenu button={{ label: `Type: ${typeLabel}`, variant: "secondary" }} items={typeItems} menuWidth={240} alignment="start" />
             <DropdownMenu button={{ label: `In: ${locationLabel}`, variant: "secondary" }} items={locationItems} menuWidth={240} alignment="start" />
             <ToggleButton label="Favorites" icon={<Icon name="star" size={16} />} isPressed={favoritesOnly} onPressedChange={setFavoritesOnly} />
-            <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed={sameTitle} onPressedChange={setSameTitle} tooltip={duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once` : "No title is used more than once"} />
             <DropdownMenu button={{ label: `Sort: ${sortLabel}`, variant: "secondary" }} items={sortItems} menuWidth={240} alignment="start" />
+            {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
           </>
         }
       />
+      {/* Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten). */}
+      <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search titles, locations or types" value={text} onChange={setText} /></span>
+      </div>
 
       {n > 0 ? (
         <Toolbar

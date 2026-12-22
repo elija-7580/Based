@@ -7,7 +7,7 @@ type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
 const command = <T,>(page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c) as Promise<T>;
 const openGraph = async (page: Page) => {
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
 };
 const pos = (page: Page, id: string) => page.getByTestId("graph-canvas").evaluate((el, i) => (el as unknown as { __basedGraph: { layoutPosition(id: string): { x: number; y: number } | undefined } }).__basedGraph.layoutPosition(i), id);
 
