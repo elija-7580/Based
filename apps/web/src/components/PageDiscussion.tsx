@@ -12,6 +12,9 @@ import { syncConfig } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import { ago } from "../team/routines.js";
 import { shareHost } from "./shareModel.js";
+import { mentionPlain } from "@based/core";
+import { MentionText } from "./MentionText.js";
+import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
 
 /** Womit das Fenster aufgeht: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
@@ -114,6 +117,11 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
   const sending = useRef(false);
   const composer = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
+  // Abnahme G-3: „@“ im Kommentar öffnet dieselbe Auswahl wie an Aufgaben; gespeichert wird der Text mit
+  // `[Titel](based://<art>/<id>)`. Gäste haben nur ihre Kopie der Seite, dort gibt es nichts zu wählen.
+  const mentionClient = isGuest() ? undefined : client;
+  const mention = useComposeMention(mentionClient, setDraft);
+  const editMention = useComposeMention(mentionClient, (body) => setEditing((e) => e && { id: e.id, body }));
   const writes = anchor !== undefined && feed?.canComment === true;
   useEffect(() => { if (writes) composer.current?.querySelector("textarea")?.focus(); }, [writes]);
   // Das Menü gibt den Fokus beim Schließen an seinen Knopf zurück; das Feld bekommt ihn danach.
@@ -197,13 +205,13 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
           {actions.length > 0 && <BasedMenu label={`Actions for comment by ${c.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={actions} />}
         </span>}
       </header>
-      {editing?.id === c.id ? <div ref={editor}>
+      {editing?.id === c.id ? <div ref={editor} onInput={editMention.onInput}>
         <BasedTextArea label="Edit comment" rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => setEditing({ id: c.id, body })} />
         <span className="discussion-edit">
           <BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={() => setEditing(undefined)} />
           <BasedButton variant="primary" label="Save" disabled={busy || !editing.body.trim()} onClick={save} />
         </span>
-      </div> : <p>{c.body}</p>}
+      </div> : <p><MentionText text={c.body} /></p>}
     </article>;
   };
   const quote = (words: string, show?: () => void, missing = false) => <blockquote className="discussion-quote t-desc" data-testid="comment-quote">
@@ -239,15 +247,16 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
           {showResolved && resolved.map(thread)}
           {here && roots.length > open.length && <BasedButton variant="ghost" label="Show all comments" onClick={() => setOnly(undefined)} />}
         </section>}
-        {editing ? null : feed.canComment ? <div ref={composer}>
+        {editing ? null : feed.canComment ? <div ref={composer} onInput={mention.onInput}>
           {reply && <BasedButton variant="ghost" label="Start a new thread" onClick={() => setReply(undefined)} />}
           <BasedTextArea rows={3} value={draft} maxLength={8000} disabled={busy} onChange={setDraft}
-            label={reply ? "Reply to " + reply.name + " · " + reply.body.slice(0, 48) : anchor ? "Comment on this text" : here ? "New comment on the page" : "New comment"} />
+            label={reply ? "Reply to " + reply.name + " · " + mentionPlain(reply.body).slice(0, 48) : anchor ? "Comment on this text" : here ? "New comment on the page" : "New comment"} />
           {anchor && <BasedButton variant="ghost" label="Comment on the whole page instead" onClick={() => setAnchor(undefined)} />}
           <p className="t-desc">Anyone with access to this page can read comments.</p>
         </div> : <p className="t-desc">You can read comments on this page.</p>}
       </>}
     </BasedDialog>
+    {mention.dialog}{editMention.dialog}
     <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title={removingReplies ? "Delete this thread?" : "Delete this comment?"}
       description={removingReplies ? `The comment and ${removingReplies === 1 ? "its reply" : `its ${removingReplies} replies`} are deleted for everyone. This can't be undone.` : "It is deleted for everyone. This can't be undone."}
       actionLabel="Delete" busy={busy} onConfirm={async () => {

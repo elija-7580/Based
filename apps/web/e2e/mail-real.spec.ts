@@ -66,6 +66,11 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
 
   // Klick auf den Ordner lässt den Fokus in der Leiste: j holt ihn auf die Zeile, Enter öffnet (vorher drückte Enter den Ordner).
   await page.getByTestId("mail-view-inbox").click();
+  // Der Klick lädt die Liste neu; solange sie leer ist, hat j keine Zeile, auf die es gehen könnte (WebKit in der
+  // CI war hier langsamer als der Tastendruck). Erst wenn die Zeilen wieder dastehen, gilt die Taste.
+  await expect(page.getByTestId("mail-list-loading")).toHaveCount(0);
+  await expect(rows.first()).toBeVisible();
+  expect(await focused(page)).toBe("mail-view-inbox");
   await page.keyboard.press("j");
   await expect.poll(() => focused(page)).toBe("mail-row");
   await page.keyboard.press("k");
