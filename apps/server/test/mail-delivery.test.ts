@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { httpMailApi, type DeliveryRequest } from "@based/brain/mail";
 import { openNodeDatabase } from "@based/sync/node";
+import { classifyError } from "../src/mail/imap-transport.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { parseMail } from "../src/mail/message.js";
@@ -135,6 +136,23 @@ describe("Owner scheduled mail", () => {
     expect(box.sent).toHaveLength(1);
   });
 
+  // Abnahme D2: vorher stand nach einer ausdrücklichen Ablehnung (Postfach voll) „Delivery is uncertain“ da.
+  it("marks an explicit SMTP rejection as failed with the reason and keeps the message editable", async () => {
+    const { service, box, job, advance, transport } = await fixture();
+    const q = service.delivery;
+    vi.spyOn(transport, "sendMail").mockImplementation(async () => {
+      throw classifyError(Object.assign(new Error("Can't send mail - all recipients were rejected: 552 5.2.2 Mailbox full"), { code: "EENVELOPE", responseCode: 552, response: "552 5.2.2 Mailbox full", rejected: ["ann@example.org"] }), "smtp");
+    });
+    await q.enqueue(job);
+    advance(10_000);
+    await q.flush();
+    const [entry] = await q.list();
+    expect(entry).toMatchObject({ state: "failed" });
+    expect(entry!.reason).toBe("The mailbox of ann@example.org is full, so the message was not accepted. Nothing was sent. Reach them another way or try again later.");
+    expect(box.sent).toHaveLength(0);
+    // Die unversendete Nachricht lässt sich als Kopie zurückholen und ändern.
+    expect((await q.copy(job.id)).subject).toBe("Private subject");
+  });
   it("never reclaims interrupted jobs or sends stale messages", async () => {
     const { service, db, box, job, advance, restart } = await fixture();
     await service.delivery.enqueue(job);

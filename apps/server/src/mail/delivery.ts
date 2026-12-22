@@ -226,9 +226,13 @@ export class DeliveryQueue implements MailDeliveryApi {
           accepted = true;
           finish("sent", null);
         });
-      } catch {
+      } catch (e) {
         if (accepted) { this.hooks.unavailable(); continue; }
-        finish(started ? "uncertain" : "failed", started ? retryWarning : "Not sent. Check the account, connection and message before rescheduling.");
+        // Hat der Mailserver ausdrücklich abgelehnt (Postfach voll, Adresse unbekannt, Passwort falsch), ist nichts
+        // ungewiss: der Grund steht an der Nachricht, und sie lässt sich ändern und neu planen.
+        const told = e instanceof Error && (e as { notSent?: unknown }).notSent === true && e.message ? e.message : undefined;
+        if (told) finish("failed", /Nothing was sent/.test(told) ? told : `Not sent. ${told}`);
+        else finish(started ? "uncertain" : "failed", started ? retryWarning : "Not sent. Check the account, connection and message before rescheduling.");
       }
     }
   }
