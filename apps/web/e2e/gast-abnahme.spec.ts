@@ -130,6 +130,26 @@ test("Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hi
     await expect(guest.getByTestId("guest-notice")).toHaveText("Shared by Northwind Studio · Can edit");
     await expect(guest.locator(".page-topbar")).not.toContainText("Private");
 
+    // In der schmalen Kopfzeile (900 × 600) bleibt stehen, was der Gast darf; wessen Seite es ist, steht in der Leiste.
+    await guest.setViewportSize({ width: 900, height: 600 });
+    await expect(guest.getByTestId("guest-notice")).toBeVisible();
+    await expect(guest.getByTestId("guest-notice").getByText("Can edit")).toBeVisible();
+    await expect(guest.getByTestId("guest-notice").locator(".guest-from")).toBeHidden();
+    await expect(guest.getByTestId("guest-workspace")).toBeVisible();
+    await guest.setViewportSize({ width: 1280, height: 820 });
+    await expect(guest.getByTestId("guest-notice").locator(".guest-from")).toBeVisible();
+
+    // Leiste eingeklappt (ein Gast hat keine Icon-Leiste): „Show sidebar“ steht vor den Pfeilen, nicht auf ihnen.
+    await guest.getByTestId("sidebar-hide").click();
+    const show = await guest.getByTestId("sidebar-show").boundingBox();
+    const back = await guest.locator('.topbar button[aria-label="Back"]').boundingBox();
+    expect(show!.x + show!.width).toBeLessThanOrEqual(back!.x);
+    expect(Math.abs((show!.y + show!.height / 2) - (back!.y + back!.height / 2))).toBeLessThanOrEqual(2);
+    // … und ein Klick stellt die Leiste wieder hin.
+    await guest.getByTestId("sidebar-show").click();
+    await expect(guest.getByTestId("sidebar-show")).toHaveCount(0);
+    await expect(nav.getByRole("treeitem", { name: "Offer for Acme" })).toBeVisible();
+
     // Kürzel in fremde Bereiche tun nichts: G-Kürzel, „C“ (Create), neue Seite, Einstellungen.
     await blur(guest);
     for (const keys of [["g", "t"], ["g", "h"], ["g", "m"], ["g", ","], ["c"], ["ControlOrMeta+n"], ["ControlOrMeta+,"]]) {

@@ -33,7 +33,7 @@ import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
-import { guestMayEdit, guestNotice, guestRole, isGuest, mayDeleteForever } from "../shell/guest.js";
+import { guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever } from "../shell/guest.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
@@ -242,7 +242,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const readOnly = storeReadOnly || format.locked || pendingImport || guestReadOnly;
   const guest = isGuest();
   // Gast-Tab: der Kopf sagt, wessen Seite das ist und was der Gast darf („Shared by Acme · Can edit“).
-  const sharedNotice = guest ? guestNotice(guestRole(pageID, parentOf)) : undefined;
+  const sharedNotice = guest ? guestNoticeParts(guestRole(pageID, parentOf)) : undefined;
 
   // Breadcrumb: Abschnitt und Elternseiten aus der Seitenleisten-Struktur.
   const crumbs: { id?: string; section?: string; label: string }[] = [];
@@ -368,7 +368,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span data-testid="guest-notice">{sharedNotice}</span> : SYNC_LABEL[state.status.state]}</span>
+        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
         {board ? assign : null}
         {page && !trashed ? (
           <>

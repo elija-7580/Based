@@ -146,7 +146,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // ist die Leiste dann ganz weg wie am Handy, „Show sidebar“ steht oben links über der Seite.
   const guest = isGuest();
   const tiny = tinyWindow || (guest && (hidden || narrowDesktop));
-  const narrow = narrowDesktop || tiny;
+  // „Schmal“ meint das Fenster: dort schwebt die Leiste nur. Hat ein Gast sie im breiten Fenster selbst eingeklappt,
+  // stellt „Show sidebar“ (und ⌘\) sie wieder hin.
+  const narrow = narrowDesktop || tinyWindow;
   const [pinned, setPinned] = useState(false);
   // Ein Ziel in der schwebenden Leiste gewählt: sie schließt – auch wenn es die schon offene Seite ist (die Route
   // ändert sich dann nicht, am Handy bliebe die Leiste über der Seite stehen).

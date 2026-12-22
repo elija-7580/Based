@@ -153,10 +153,19 @@ export function guestRole(pageID: string, parentOf: (id: string) => string | und
   return undefined;
 }
 
-/** Der Satz für den Seitenkopf: wessen Seite der Gast ansieht und was er darf („Shared by Acme · Can edit“). */
-export function guestNotice(role: string | undefined, workspace: string | undefined = guestWorkspace): string {
+/**
+ * Der Satz für den Seitenkopf in zwei Teilen: wessen Seite der Gast ansieht (`from`) und was er darf (`may`). In der
+ * schmalen Kopfzeile bleibt nur `may` stehen.
+ */
+export function guestNoticeParts(role: string | undefined, workspace: string | undefined = guestWorkspace): { from: string; may?: string } {
   const from = workspace ? `Shared by ${workspace}` : "Shared with you";
   const may = role === undefined ? undefined : ROLE_LABEL[role];
+  return may ? { from, may } : { from };
+}
+
+/** Derselbe Satz am Stück („Shared by Acme · Can edit“). */
+export function guestNotice(role: string | undefined, workspace: string | undefined = guestWorkspace): string {
+  const { from, may } = guestNoticeParts(role, workspace);
   return may ? `${from} · ${may}` : from;
 }
 
