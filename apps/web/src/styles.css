@@ -622,6 +622,9 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 /* BSD-306: Titel, Text der Tabs und Text der ersten Spalte auf einer linken Kante. Dafür rückt die Seite um die
    Kästchen-Spalte ein (48 + 8), die – wie der Block-Griff im Editor – links in den Rand hängt. */
 .page.page-database { padding-inline-start: calc(var(--space-7) + var(--space-7) + var(--space-2) + var(--space-2)); }
+/* Die Karte um die Seite nimmt an beiden Seiten `space-2`. Der Innenabstand gibt sie zurück: die Tabelle behält ihre
+   Breite, und eine neue Aufgabenliste passt bei 1280 px ohne seitliches Rollen. */
+.shell:not([data-phone]) .page.page-database { padding-inline: calc(var(--space-7) * 2 + var(--space-2)) calc(var(--space-7) - var(--space-2)); }
 .page.page-database .dbui-root:not(.inline) .dbui-head { padding-inline: 0; }
 /* 22. 11. 2026: jede Ansicht (Board, Liste, Galerie, Kalender, Timeline, Chart) steht auf der Kante von Titel und Pillen
    und reicht bis zur rechten Kante der Werkzeugleiste – die Seite rückt schon selbst ein. */
