@@ -166,6 +166,36 @@ export class DeliveryQueue implements MailDeliveryApi {
     this.arm();
   }
 
+  /**
+   * Abnahme D2: scheitert das Senden nach den Sekunden zum Abbrechen, steht ein Hinweis mit „Retry“ in der Liste.
+   * Dieselbe Nachricht geht noch einmal in die Warteschlange. Nur für `failed` (sicher nicht gesendet); eine ungewisse
+   * Zustellung wird nie von selbst wiederholt. Der Schlüssel der Verschlüsselung hängt an der Zeit: neu versiegeln.
+   */
+  async retry(id: string): Promise<DeliveryEntry> {
+    if (!this.running || !this.vault) throw unavailable();
+    const row = this.find(id, true);
+    if (!row || row.state !== "failed") throw new MailError("Only messages that were not sent can be sent again.", 409);
+    const snap = this.read(row);
+    const summary = row.summary instanceof Uint8Array ? this.vault.open(key(row) + ":summary", row.summary) : undefined;
+    if (!summary) throw new MailError("The saved message could not be opened.", 409);
+    this.hooks.checkRoute(String(row.account_id), snap.route);
+    const now = this.now(), due = now + 5000;
+    const aad = key({ ...row, due });
+    const done = this.db.all("UPDATE mail_delivery SET state='queued', due=?, updated=?, reason=NULL, summary=?, payload=? WHERE id=? AND state='failed' RETURNING id",
+      [due, now, this.vault.seal(aad + ":summary", summary), this.vault.seal(aad, JSON.stringify(snap)), id]);
+    if (!done.length) throw new MailError("This message changed in the meantime. Check Scheduled.", 409);
+    this.hooks.changed();
+    this.arm();
+    return this.entry(this.find(id)!);
+  }
+
+  async dismiss(id: string) {
+    if (!this.running) throw unavailable();
+    const done = this.db.all("UPDATE mail_delivery SET state='cancelled', updated=? WHERE id=? AND state IN ('failed','uncertain') RETURNING id", [this.now(), id]);
+    if (!done.length && this.find(id)?.state !== "cancelled") throw new MailError("This message is not waiting for you.", 409);
+    this.hooks.changed();
+  }
+
   private arm() {
     clearTimeout(this.timer);
     if (!this.running || this.draining) return;

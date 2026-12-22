@@ -63,6 +63,8 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
       list: async () => (await call<{ entries: import("./delivery.js").DeliveryEntry[] }>("GET", "/mail/v1/delivery")).entries,
       cancel: async key => { await call("DELETE", "/mail/v1/delivery/" + id(key)); },
       copy: key => call("GET", "/mail/v1/delivery/" + id(key) + "/copy"),
+      retry: key => call("POST", "/mail/v1/delivery/" + id(key) + "/retry", {}),
+      dismiss: async key => { await call("POST", "/mail/v1/delivery/" + id(key) + "/dismiss", {}); },
     },
     send: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/send" : "/mail/v1/send", input); },
     saveDraft: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/drafts" : "/mail/v1/drafts", input); },

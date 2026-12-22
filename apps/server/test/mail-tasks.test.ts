@@ -95,3 +95,45 @@ it("resolves both task and run back to the original page or person after restart
     }
   } finally { await app.close(); }
 });
+
+it("links a conversation to a person or page by hand and makes a plain task from it, without copying mail content", async () => {
+  const transport = new FakeMailTransport();
+  const db = join(mkdtempSync(join(tmpdir(), "based-maillink-")), "workspace.sqlite");
+  await transport.mailbox(ME).deliver({ from: "anna@example.org", subject: "Private subject", text: "Confidential details." });
+  const app = await startApp({ db, scheduleEvery: false, mail: { transport } });
+  try {
+    await app.mail.addAccount(accountInput());
+    await until(async () => (await app.mail.accounts())[0]?.state === "connected");
+    const thread = (await app.mail.threads()).threads[0]!;
+    const store = app.sync.store;
+    const page = { id: createPage(store, { title: "Offer" }) };
+    const at = { accountID: thread.accountId, threadID: thread.id };
+    const link = app.url + "/mail/v1/link";
+    expect((await post(link, { ...at, targetID: page.id }, {})).status).toBe(401);
+    expect((await post(link, { ...at, accountID: "other", targetID: page.id })).status).toBe(404);
+    expect((await post(link, { ...at, targetID: "gone" })).status).toBe(404);
+    const first = await post(link, { ...at, targetID: page.id });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ existed: false, type: "page" });
+    const sourceID = String(first.body!.sourceID);
+    expect(sourceID).toMatch(/^mail:/);
+    expect((await post(link, { ...at, targetID: page.id })).body).toMatchObject({ existed: true, sourceID });
+    expect(domain.objectLinks(store).map(l => [l.data.a, l.data.b])).toEqual([[{ type: "mail", id: sourceID }, { type: "page", id: page.id }]]);
+    expect((await get(app.url + "/mail/v1/task-links?sourceID=" + encodeURIComponent(sourceID))).body).toEqual({ links: [{ ...at, sourceID, targetID: page.id }] });
+
+    expect((await post(app.url + "/mail/v1/task", { ...at, title: " " })).status).toBe(400);
+    const task = await post(app.url + "/mail/v1/task", { ...at, title: "Answer Anna", due: "2026-12-24" });
+    expect(task.status).toBe(200);
+    expect(task.body!.sourceID).toBe(sourceID);
+    const rowID = String(task.body!.rowID);
+    expect(domain.objectRefOf(store, rowID)).toEqual({ type: "task", id: rowID });
+    expect(domain.objectLinks(store)).toHaveLength(2);
+    expect(new AgentStore(store).runs()).toHaveLength(0);
+    expect(JSON.stringify([...store.blocks.values()])).not.toMatch(/Private subject|Confidential details|anna@example/);
+
+    // Gelöste Verbindung: die Kennung führt nicht mehr zur Unterhaltung.
+    domain.unlinkObjects(store, sourceID, page.id);
+    domain.unlinkObjects(store, sourceID, rowID);
+    expect((await get(app.url + "/mail/v1/task-links?sourceID=" + encodeURIComponent(sourceID))).body).toEqual({ links: [] });
+  } finally { await app.close(); }
+});

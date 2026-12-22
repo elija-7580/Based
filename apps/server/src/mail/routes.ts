@@ -279,6 +279,12 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("DELETE", "/mail/v1/delivery/:id", async ({ params }) => {
     try { await mail.delivery.cancel(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/delivery/:id/retry", async ({ params }) => {
+    try { return json(await mail.delivery.retry(params.id!)); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/delivery/:id/dismiss", async ({ params }) => {
+    try { await mail.delivery.dismiss(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/delivery/:id/copy", async ({ params }) => {
     try { return { status: 200, headers: noStore, json: await mail.delivery.copy(params.id!) }; } catch (e) { return failed(e); }
   });
