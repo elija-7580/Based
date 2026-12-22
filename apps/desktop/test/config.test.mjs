@@ -45,7 +45,8 @@ test("BSD-467: Opener darf nur mailto (Problem melden → Mail), Sponsors, GitHu
   assert.deepEqual(urls.slice(0, 2), ["mailto:*", "https://github.com/sponsors/elija-7580*"]);
   // Anmeldungen (Marktplatz, 11. 12. 2026): je Anbieter ein Host, nie ein Platzhalter für beliebige Hosts.
   assert.deepEqual(urls.slice(2, 4), ["https://github.com/*/*/pull/*", "https://github.com/*/*/issues/*"]);
-  for (const u of urls.slice(4)) assert.match(u, /^https:\/\/[a-z0-9.-]+\.[a-z]+\/\*$/);
+  assert.equal(urls[4], "https://auth.openai.com/codex/device");
+  for (const u of urls.slice(5)) assert.match(u, /^https:\/\/[a-z0-9.-]+\.[a-z]+\/\*$/);
   assert.ok(urls.includes("https://accounts.google.com/*"));
   assert.ok(!cap.permissions.includes("opener:default"));
 });

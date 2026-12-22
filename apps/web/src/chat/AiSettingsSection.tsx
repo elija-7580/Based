@@ -5,11 +5,12 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { copyText } from "../shell/copyText.js";
 import { routeToHash } from "../shell/router.js";
 import { isChatPanelOpen, toggleChatPanel } from "./panel.js";
+import { ChatGPTLogin } from "./ChatGPTLogin.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { ProviderEditor } from "./ProviderEditor.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "./aiConfig.js";
+import { aiConfig, PROVIDERS, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import "./chat.css";
 import { BasedButton, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 
@@ -32,27 +33,28 @@ export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) 
 
 export function AiSettingsSection({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
-  const [kind, setKind] = useState<ProviderKind>(() => initialKind ?? config.activeModel()?.kind ?? "anthropic");
-  const info = providerInfo(kind);
-  const p = state.settings.providers[kind];
+  const [kind, setKind] = useState<ProviderKind | undefined>(initialKind);
   const active = config.activeModel();
+  const selected = kind ?? active?.kind;
+  const connected = (id: Plan) => config.providers().some(p => p.id === id && p.ready);
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   const permissions = PERMISSIONS.map((x) => ({ id: x.mode, label: x.name }));
   return (
     <section className="ai-settings" aria-label="AI models" data-testid="ai-settings">
       <div>
         <h2 className="t-heading">AI models</h2>
-        <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Use a subscription, an API key or a local model."}</p>
+        <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Choose a subscription or use Ollama. No API key needed."}</p>
       </div>
       {(active || config.models().some(m => m.usable)) && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
-      {!active && <QuickModelSetup onChoose={setKind} />}
-      <BasedPicker label="Provider" value={kind} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
-        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name }))} />
-      {info.viaServer ? <>
-        <p className="t-desc">{info.hint} No API key required.</p>
-        <p className="t-desc">{kind === "chatgpt" ? "Thinking levels change reasoning effort. Standard uses medium effort." : "Claude Code selects the model automatically."}</p>
-        {kind === "claude" ? <ClaudePlanPanel config={config} on={p.models.length > 0} /> : <ChatGPTPanel config={config} on={p.models.length > 0} />}
-      </> : <ProviderEditor key={kind} config={config} kind={kind} />}
+      <QuickModelSetup onChoose={setKind} />
+      <BasedPicker label={selected ? "Provider" : "API keys and other providers"} value={selected ?? ""} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
+        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name,
+          ...(x.needsKey ? { description: "API key" } : {}) }))} />
+      {selected === "claude" || selected === "chatgpt" ? <>
+        {config.codingClient() && <p className="t-desc">{config.executionLocation()}{connected(selected) && " · Connected"}</p>}
+        {selected === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} /> :
+          <ChatGPTPanel config={config} on={state.settings.providers.chatgpt.models.length > 0} />}
+      </> : selected && <ProviderEditor key={selected} config={config} kind={selected} />}
       <div className="fields">
         <span className="setting-label">What Based may do alone</span>
         {compact ? <BasedPicker label="Permission" value={state.settings.permission} options={permissions}
@@ -76,6 +78,7 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
   const [status, setStatus] = useState<ChatGPTStatus | ClaudePlanStatus>();
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState<string>();
+  const [details, setDetails] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const client = config.codingClient();
   const name = kind === "claude" ? "Claude subscription" : "ChatGPT";
@@ -84,6 +87,7 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
   const enable = (enabled: boolean) => kind === "claude" ? config.setClaudePlan(enabled) : config.setChatGPT(enabled);
   const check = () => setAttempt((x) => x + 1);
   useEffect(() => {
+    setDetails(false);
     setStatus(undefined);
     setError(undefined);
     setCopied(undefined);
@@ -93,20 +97,21 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
     const timeout = setTimeout(() => {
       if (alive) { alive = false; setError("Server check timed out. Check your connection and try again."); }
     }, 15_000);
-    pending.then((s) => { if (alive) setStatus(s); }, (e: unknown) => { if (alive) setError(codingErrorMessage(e)); })
+    pending.then((s) => { if (alive) { setStatus(s); if (attempt && s.ready) void config.refreshProviders(); } }, (e: unknown) => { if (alive) setError(codingErrorMessage(e)); })
       .finally(() => clearTimeout(timeout));
     return () => { alive = false; clearTimeout(timeout); };
   }, [attempt, kind, client?.opts.url, client?.opts.token]);
+  const canLogin = kind === "chatgpt" && status && "login" in status && status.login === "none" && status.installed && status.fix === "codex login";
   useEffect(() => {
-    if (!status?.fix) return;
+    if (!status?.fix || canLogin) return;
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
-  }, [status]);
+  }, [status, canLogin]);
   const state = !client ? "no-server" : status?.ready ? "ready" : status ? "needs-setup" : error ? "error" : "checking";
   return (
     <div className="fields" data-testid={kind === "claude" ? "claude-plan-status" : "chatgpt-status"} data-state={state}>
       {!client ? <>
-        <p className="t-desc">Connect the Mac or Based server where you use {tool}. Sign in to {tool} on that computer. Based cannot sign in to your subscription in this browser.</p>
+        <p className="t-desc">Connect the Mac or server that uses your {name} account. Based will check it automatically.</p>
         <div className="ai-actions">
           <BasedButton label="Open Sync & server" onClick={() => {
             if (isChatPanelOpen()) toggleChatPanel();
@@ -114,8 +119,16 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
           }} />
         </div>
       </> : <>
-        <p className="t-desc" role="status">{status?.summary ?? error ?? "Checking " + tool + "…"}</p>
-        {status?.fix && <>
+        {canLogin && <ChatGPTLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />}
+        {(!canLogin || details) && <p className="t-desc" role="status">{status?.fix && !details
+          ? (!status.installed ? tool + " needs to be installed." : "login" in status && status.login === "apiKey"
+            ? "Codex is using an API key. Switching accounts affects everyone using this server."
+            : "Finish setting up " + name + " on the connected computer.")
+          : status?.summary ?? error ?? "Checking " + tool + "…"}</p>}
+        {status?.fix && !details && <div className="ai-actions">
+          <BasedButton variant="ghost" label={canLogin ? "Manual setup" : "Show setup instructions"} onClick={() => setDetails(true)} />
+        </div>}
+        {status?.fix && details && <>
           <p className="t-desc">Run this in Terminal on the connected computer, then return here.</p>
           <code className="ai-command">{status.fix}</code>
           <div className="ai-actions">

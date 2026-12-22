@@ -15,6 +15,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   const hasKey = state.hasKey[kind];
   const [key, setKey] = useState("");
   const [baseURL, setBaseURL] = useState(provider.baseURL);
+  const [advanced, setAdvanced] = useState(false);
   const [models, setModels] = useState(provider.models.join(", "));
   const [busy, setBusy] = useState<"saving" | "reading" | "removing">();
   const [error, setError] = useState<string>();
@@ -25,6 +26,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   useEffect(() => () => request.current?.abort(), []);
   const list = parseModelList(models);
   const base = modelServer(baseURL);
+  const showServer = advanced || !info.needsKey || baseURL !== info.defaultBaseURL;
   const fresh = needsFreshKey(provider.baseURL, baseURL, hasKey);
   const missing = (!hasKey && info.needsKey || fresh) && !key.trim();
   const blocked = !!busy || !base || missing;
@@ -44,6 +46,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
       const items = await loadModels({ kind, server: base, key: token, signal: controller.signal });
       setCatalog(items);
     } catch (e) {
+      setAdvanced(true);
       setError(e instanceof Error ? e.message : "Could not load the list. You can still enter a model ID.");
     } finally {
       clearTimeout(timeout);
@@ -67,15 +70,15 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   };
 
   const filtered = catalog.filter((m) => m.toLowerCase().includes(query.trim().toLowerCase()));
-  return <form className={onDone ? "conn-form" : "fields"} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+  return <form className={onDone ? "conn-form" : "fields"} onSubmit={(e) => { e.preventDefault(); if (list.length) void save(); else void read(); }}>
     <p className="t-desc">{info.hint}</p>
     {(info.needsKey || info.optionalKey) && <BasedField type="password" label="API key" value={key} disabled={!!busy}
       autoComplete="off" onChange={(v) => { setKey(v); clearList(); }}
       placeholder={hasKey && !fresh ? "Saved. Enter a new key to replace it" : info.optionalKey && !fresh ? "Optional" : "Paste your key"}
       hint="Stored encrypted on this device. Loading models and sending messages use this key." />}
-    <BasedField type="url" label="Server" value={baseURL} autoComplete="off" required disabled={!!busy}
+    {showServer && <BasedField type="url" label="Server" value={baseURL} autoComplete="off" required disabled={!!busy}
       onChange={(v) => { setBaseURL(v); clearList(); }} placeholder="https://…"
-      {...(baseURL && !base ? { error: "Enter an HTTP or HTTPS API address without credentials, query or fragment." } : {})} />
+      {...(baseURL && !base ? { error: "Enter an HTTP or HTTPS API address without credentials, query or fragment." } : {})} />}
     {fresh && !key.trim() && <p className="t-desc" role="status">Enter a new key for this server. Based will not forward the stored key to a different address.</p>}
     <div className="ai-actions">
       <BasedButton label="Load models" disabled={blocked} busy={busy === "reading"} onClick={() => void read()} />
@@ -90,12 +93,16 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
           onChange={(on) => { setModels((on ? [...list, model] : list.filter((m) => m !== model)).join(", ")); reset(); }} />)}</div>}
       </BasedShowMore>
     </section>}
-    <BasedTextArea label="Models" value={models} onChange={(v) => { setModels(v); reset(); }} rows={2} disabled={!!busy}
-      placeholder={info.modelsPlaceholder} hint="Choose above or enter IDs separated by commas. The first is the default for a new connection." required />
+    {!advanced && <div className="ai-actions">
+      <BasedButton variant="ghost" label={showServer ? "Enter model IDs" : "Edit server or enter model IDs"} onClick={() => setAdvanced(true)} />
+    </div>}
+    {!advanced && list.length > 0 && <p className="t-desc" role="status">Selected models · {list.join(", ")}</p>}
+    {advanced && <BasedTextArea label="Models" value={models} onChange={(v) => { setModels(v); reset(); }} rows={2} disabled={!!busy}
+      placeholder={info.modelsPlaceholder} hint="Choose above or enter IDs separated by commas. The first is the default for a new connection." required />}
     {error && <p className="chat-error t-desc" role="alert">{error}</p>}
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
       {onCancel && <BasedButton variant="ghost" label="Cancel" disabled={busy === "saving"} onClick={onCancel} />}
-      <BasedButton type="submit" label="Save" variant="primary" busy={busy === "saving"} disabled={blocked || !list.length} />
+      {list.length > 0 && <BasedButton type="submit" label="Save" variant="primary" busy={busy === "saving"} disabled={blocked} />}
       {!onDone && hasKey && <BasedButton variant="ghost" label="Remove key" busy={busy === "removing"} disabled={!!busy} onClick={async () => {
         clearList();
         setBusy("removing");
