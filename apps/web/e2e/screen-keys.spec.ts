@@ -277,6 +277,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(status).toContainText("Pick what waits for “Design the page”");
     await page.keyboard.press("ArrowDown");
     await expect(page.getByTestId("timeline-links").locator(".pending")).toHaveCount(1);
+    await expect(page.getByRole("tooltip")).toHaveCount(0); // verdeckte sonst den nächsten Balken
     await shots(page, "gantt-link", theme, browserName);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("timeline-links").locator(".dbui-tl-link")).toHaveCount(1);

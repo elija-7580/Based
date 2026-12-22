@@ -89,7 +89,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, away, a }: { span: 
   return (
     <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "") + (away ? " away" : "")}
       data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
-      title={a.picking ? undefined : `${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
+      title={a.picking ? "" : `${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
       onClick={() => a.open(span.row.id)} onKeyDown={onKey}
