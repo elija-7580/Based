@@ -9,8 +9,9 @@ import { guarded } from "../shell/ViewBoundary.js";
 import type { StoreClient } from "../worker/client.js";
 
 export const LinkedTask = guarded("LinkedTask", LinkedTaskDialog);
-function LinkedTaskDialog({ client, id, close }: { client: StoreClient; id: string; close: () => void }) {
-  const [title, setTitle] = useState("");
+/** `create`: eigener Weg zur Aufgabe (Mail: der Server legt sie an und verbindet sie); `suggest`: Vorschlag für den Titel. */
+function LinkedTaskDialog({ client, id, close, create, suggest }: { client: StoreClient; id: string; close: () => void; create?: ((title: string) => Promise<string>) | undefined; suggest?: string | undefined }) {
+  const [title, setTitle] = useState(suggest ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState("");
@@ -18,7 +19,7 @@ function LinkedTaskDialog({ client, id, close }: { client: StoreClient; id: stri
     if (!title.trim() || busy || created) return;
     setBusy(true);
     try {
-      const row = await client.command<string>({ op: "linkedTask", from: id, title });
+      const row = create ? await create(title.trim()) : await client.command<string>({ op: "linkedTask", from: id, title });
       setCreated(row);
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn’t save. Try again."); }

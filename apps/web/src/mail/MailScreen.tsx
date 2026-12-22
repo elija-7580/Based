@@ -13,7 +13,9 @@
 import { AssignSource } from "../components/AssignSource.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
+import { displayName, formatAddress, mailSourceID, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
+import { Connected } from "../components/Connected.js";
+import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
@@ -445,7 +447,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
 function ListEmpty({ s, label }: { s: MailState; label: string }) {
   const q = s.selection.q.trim();
   let icon: IconName = "mail", title = `Nothing in ${label}`, text = "";
-  if (q) { icon = "search"; title = "No matches"; text = `No conversation in ${label} matches “${q}”.`; }
+  if (q) { icon = "search"; title = "No matches"; text = s.searching ? `Still searching older mail in ${label}…` : `No conversation in ${label} matches “${q}”, on the mail server either.`; }
   else if (s.selection.unreadOnly) { icon = "check"; title = "Nothing unread"; }
   else if (s.selection.view === "inbox") { icon = "check"; title = "You're all caught up"; text = "New mail shows up here by itself."; }
   else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
@@ -503,6 +505,8 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
   ];
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
+  const issue = s.deliveryIssues?.[0];
+  const moreIssues = (s.deliveryIssues?.length ?? 1) - 1;
   const onRange = useCallback((r: { end: number }) => { const st = store.getState(); if (st.more && r.end >= st.threads.length - 4) void store.loadMore(); }, [store]);
 
   // Reiter: sechs Ansichten; ist es eng, die ersten drei und der Rest im Menü „More“ – dort stehen auch die übrigen
@@ -535,8 +539,10 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
     ...accountItems,
   ];
 
+  // Sent und Drafts: der Absender ist immer man selbst, also stehen dort die Empfänger (Abnahme D, Runde 2).
+  const outgoing = s.folders.some((f) => (f.role === "sent" || f.role === "drafts") && (f.role === sel.view || (f.path === sel.view && f.accountId === sel.accountId)));
   const row = (t: MailThreadSummary) => {
-    const from = senderLine(t.participants, self);
+    const from = outgoing && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
     const time = listTime(t.date, now);
     const subject = t.subject.trim() || "(no subject)";
     const tools = hover === t.id || s.cursor === t.id;
@@ -621,14 +627,29 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
       ) : null}
       {importing && <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} />}
       {sel.q && <div className="mail-search-help">
-        <span className="t-meta">from: · to: · subject: · has:attachment · is:unread · is:flagged</span>
+        <span className="t-meta">Searches all of {label}, older mail too · from: · to: · subject: · has:attachment · is:unread · before:2026-01-31</span>
       </div>}
       {broken ? (
         <p className="t-desc mail-note" data-testid="mail-reconnect">
           <span className="mail-note-text">{broken.name} cannot connect. {broken.stateText ?? ""}</span>
+          <BasedButton label={s.retrying === broken.id ? "Connecting…" : "Retry"} ariaLabel={`Retry ${broken.name}`} busy={s.retrying === broken.id} onClick={() => void store.retryAccount(broken.id)} />
           <BasedButton label="Fix" ariaLabel={`Fix ${broken.name}`} variant="ghost" onClick={() => store.showAccountDialog({ mode: "edit", id: broken.id })} />
         </p>
       ) : null}
+      {issue ? (
+        // Abnahme D2: was nach den Sekunden zum Abbrechen nicht hinausging, steht hier – nicht nur als Zahl im Kopf.
+        <p className="t-desc mail-note" role="alert" data-testid="mail-delivery-issue" data-state={issue.state}>
+          <span className="mail-note-text">
+            {issue.state === "failed" ? "Not sent: " : "May not have been sent: "}“{issue.subject || "No subject"}”{issue.first ? ` to ${issue.first}` : ""}{issue.recipients > 1 ? ` +${issue.recipients - 1}` : ""}.
+            {" "}{issue.state === "failed" ? (issue.reason ?? "").replace(/^Not sent\. /, "") : "Check Sent before sending it again."}
+            {moreIssues ? ` ${moreIssues} more in Scheduled.` : ""}
+          </span>
+          {issue.state === "failed" ? <BasedButton label="Retry" onClick={() => void store.retryDelivery(issue.id)} /> : null}
+          {issue.state === "failed" ? <BasedButton label="Edit" variant="ghost" onClick={() => void store.editDelivery(issue.id)} /> : null}
+          <BasedButton label="Dismiss" variant="ghost" onClick={() => void store.dismissDelivery(issue.id)} />
+        </p>
+      ) : null}
+      {s.searching ? <p className="t-meta mail-searching" role="status" data-testid="mail-searching">Searching older mail on the mail server…</p> : null}
       {s.listLoading ? (
         <div className="mail-rows mail-rows-loading" role="status" aria-label="Loading conversations" data-testid="mail-list-loading"><SkeletonRows /></div>
       ) : s.error ? (
@@ -686,6 +707,26 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
   // Eine andere Unterhaltung beginnt oben.
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [s.openId]);
 
+  const [ask, setAsk] = useState({ link: 0, task: 0 });
+  // „T“ legt eine Aufgabe aus der offenen Unterhaltung an (Tastenhinweis am Knopf).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t" || isText(t) || document.documentElement.dataset.chord) return;
+      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment") || !document.querySelector("[data-testid=mail-task]")) return;
+      e.preventDefault();
+      setAsk((a) => ({ ...a, task: a.task + 1 }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Abnahme D4: verbinden und Aufgabe anlegen sind Knöpfe an der Unterhaltung, nicht nur ein Rechtsklick.
+  const canLink = !!client && !!thread && !isGuest() && client.getState().status.state !== "readonly";
+  const via = useMemo(() => (thread ? {
+    link: async (targetID: string) => { const r = await store.linkThread(thread.accountId, thread.id, targetID); return { ok: true as const, existed: r.existed }; },
+    task: (title: string) => store.taskFromThread(thread.accountId, thread.id, title),
+    taskTitle: thread.subject.trim().replace(/^((re|aw|fwd?|wg):\s*)+/i, ""),
+  } : undefined), [store, thread?.accountId, thread?.id, thread?.subject]);
   const id = s.openId;
   if (!id) return null;
   const subject = summary?.subject.trim() || "(no subject)";
@@ -702,6 +743,8 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
         <BasedIconButton label="Next conversation" tooltip="Next (J)" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={() => act.step(1)} testID="mail-next" />
         <div className="mail-reader-tools">
           {summary && <GmailLabelsButton key={id} s={s} store={store} rows={[summary]} />}
+          {canLink ? <BasedIconButton label="Link to a person, page or task" tooltip="Link to… (⌥⌘L)" icon={<Icon name="link" />} onClick={() => setAsk((a) => ({ ...a, link: a.link + 1 }))} testID="mail-link" /> : null}
+          {canLink ? <BasedIconButton label="New task from this conversation" tooltip="New task (T)" icon={<Icon name="tasks" />} onClick={() => setAsk((a) => ({ ...a, task: a.task + 1 }))} testID="mail-task" /> : null}
           <BasedIconButton label="Archive" tooltip="Archive (E)" icon={<Icon name="archive" />} onClick={() => act.archive(id)} testID="mail-archive" />
           <BasedIconButton label="Move to Trash" tooltip="Move to Trash (#)" icon={<Icon name="trash" />} onClick={() => act.trash(id)} testID="mail-trash" />
           <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
@@ -742,6 +785,12 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
                   <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                 </div>
               )}
+              {canLink && client && via ? (
+                <div className="mail-connected" data-testid="mail-connected">
+                  <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} ask={ask}
+                    empty="Nothing linked yet. Link this conversation to a person, page, task or project, or make a task from it." />
+                </div>
+              ) : null}
             </>
           )}
         </div>

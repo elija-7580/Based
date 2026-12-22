@@ -1455,7 +1455,7 @@ test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platz
   await expect(page.getByRole("searchbox", { name: "Search mail" })).toBeFocused();
   await page.keyboard.type("zzz nothing");
   await expect(empty).toContainText("No matches");
-  await expect(empty).toContainText("No conversation in Archive matches “zzz nothing”.");
+  await expect(empty).toContainText("No conversation in Archive matches “zzz nothing”, on the mail server either.");
 });
 
 for (const theme of ["light", "dark"] as const) {

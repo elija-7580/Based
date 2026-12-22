@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -70,6 +70,12 @@ export interface MailState {
   /** Die Liste wird zum ersten Mal für diese Auswahl geholt (Platzhalter zeigen). */
   listLoading: boolean;
   loadingMore: boolean;
+  /** Der Mailserver sucht noch in älteren Mails; Treffer kommen von selbst dazu. */
+  searching?: boolean | undefined;
+  /** Zustellungen, die gescheitert oder ungewiss sind und auf den Menschen warten (Hinweis über der Liste). */
+  deliveryIssues?: readonly DeliveryEntry[] | undefined;
+  /** Konto, das gerade von Hand neu verbunden wird („Retry“ am Banner). */
+  retrying?: string | undefined;
   /** Zeile mit dem Tastatur-Zeiger. */
   cursor?: string | undefined;
   /** Mehrfachauswahl (x, ⌘-Klick, ⇧-Klick): Sammelaktionen wirken auf diese Unterhaltungen. */
@@ -202,7 +208,11 @@ export class MailStore {
       headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     });
-    if (!response.ok) throw new Error("The mail server couldn’t verify this conversation or assignment.");
+    if (!response.ok) {
+      // 409: der Server nennt den Grund in Menschensprache („This can't be linked.“, „Restore the Tasks database first.“).
+      const told = response.status === 409 ? await response.json().then((b: { error?: unknown }) => (typeof b.error === "string" ? b.error : ""), () => "") : "";
+      throw new Error(told || (response.status === 404 && body && "targetID" in body ? "That item or conversation is gone." : "The mail server couldn’t verify this conversation or assignment."));
+    }
     const value = await response.json() as T;
     if (server !== this.server) throw new Error("The mail server changed.");
     return value;
@@ -210,6 +220,15 @@ export class MailStore {
 
   assignThread(accountID: string, threadID: string, input: { to: Assignee; text: string }) {
     return this.taskLink<{ rowID: string; runID: string }>("delegate", { accountID, threadID, ...input });
+  }
+
+  /** Abnahme D4: Unterhaltung mit Person, Seite, Aufgabe, Projekt oder Datei verbinden (der Server legt die Verbindung an). */
+  linkThread(accountID: string, threadID: string, targetID: string) {
+    return this.taskLink<{ sourceID: string; existed: boolean }>("link", { accountID, threadID, targetID });
+  }
+  /** Aufgabe aus einer Mail, ohne Agent: eine Zeile im Tracker (`createTask`), verbunden mit der Unterhaltung. */
+  async taskFromThread(accountID: string, threadID: string, title: string): Promise<string> {
+    return (await this.taskLink<{ rowID: string }>("task", { accountID, threadID, title })).rowID;
   }
 
   async resolveSource(sourceID: string) {
@@ -403,7 +422,65 @@ export class MailStore {
   private async loadAccounts() {
     if (!this.api) return;
     const api = this.api;
-    try { const accounts = await api.accounts(); if (api === this.api) this.set({ accounts }); } catch { /* der alte Stand bleibt stehen */ }
+    try {
+      const accounts = await api.accounts();
+      if (api !== this.api) return;
+      this.set({ accounts });
+      void this.loadDeliveryIssues(accounts);
+    } catch { /* der alte Stand bleibt stehen */ }
+  }
+
+  /** Was nach den Sekunden zum Abbrechen nicht hinausging (Abnahme D2): die Einträge für den Hinweis über der Liste. */
+  private async loadDeliveryIssues(accounts: readonly MailAccount[]) {
+    const queue = this.api?.delivery;
+    const waiting = accounts.reduce((n, a) => n + (a.delivery?.attention ?? 0), 0);
+    if (!queue || !waiting) { if (this.state.deliveryIssues?.length) this.set({ deliveryIssues: undefined }); return; }
+    try {
+      const entries = (await queue.list()).filter((e) => e.state === "failed" || e.state === "uncertain");
+      if (queue !== this.api?.delivery) return;
+      const before = this.state.deliveryIssues ?? [];
+      if (entries.length !== before.length || entries.some((e, i) => e.id !== before[i]!.id || e.state !== before[i]!.state || e.reason !== before[i]!.reason)) this.set({ deliveryIssues: entries.length ? entries : undefined });
+    } catch { /* der alte Stand bleibt stehen */ }
+  }
+
+  /** „Retry“ am Hinweis: dieselbe Nachricht geht noch einmal hinaus. */
+  async retryDelivery(id: string): Promise<void> {
+    const queue = this.api?.delivery;
+    if (!queue?.retry) { this.toast("Update your Based server to send this again from here, or use Edit.", "error"); return; }
+    try {
+      await queue.retry(id);
+      this.toast("Sending again", "info");
+    } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+  /** „Edit“ am Hinweis: der Text kommt als Entwurf zurück; der Hinweis ist damit erledigt. */
+  async editDelivery(id: string): Promise<void> {
+    try {
+      await this.restoreDelivery(id);
+      await this.api?.delivery?.dismiss?.(id).catch(() => undefined);
+    } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+  async dismissDelivery(id: string): Promise<void> {
+    const queue = this.api?.delivery;
+    if (!queue?.dismiss) { this.set({ deliveryIssues: this.state.deliveryIssues?.filter((e) => e.id !== id) }); return; }
+    try { await queue.dismiss(id); } catch (e) { this.toast(message(e), "error"); }
+    await this.loadAccounts();
+  }
+
+  /** „Retry“ am Verbindungs-Banner: jetzt neu verbinden, nicht erst beim nächsten Versuch des Servers. */
+  async retryAccount(id: string): Promise<void> {
+    const api = this.api;
+    if (!api || this.state.retrying) return;
+    this.set({ retrying: id });
+    try {
+      await api.syncAccount(id);
+      if (api === this.api) this.toast("Connected again", "info");
+    } catch (e) {
+      if (api === this.api) this.toast(message(e), "error");
+    } finally {
+      if (api === this.api) { this.set({ retrying: undefined }); await this.refresh(); }
+    }
   }
 
   private async loadFolders() {
@@ -430,7 +507,7 @@ export class MailStore {
     const run = ++this.listRun;
     // A superseded page request cannot clear its own flag after the generation changes.
     if (this.state.loadingMore) this.set({ loadingMore: false });
-    if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined }); }
+    if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined, searching: undefined }); }
     try {
       const page = await this.api.threads({ ...queryFor(this.state.selection), limit: PAGE_SIZE });
       if (run !== this.listRun) return;
@@ -439,10 +516,10 @@ export class MailStore {
         const ids = new Set(page.threads.map((t) => t.id));
         const oldest = page.threads.at(-1);
         this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (t.date < oldest.date || (t.date === oldest.date && t.id > oldest.id)) && !ids.has(t.id))];
-        this.publishThreads({ listLoading: false, error: undefined });
+        this.publishThreads({ listLoading: false, error: undefined, searching: page.searching || undefined });
       } else {
         this.serverThreads = page.threads;
-        this.publishThreads({ listLoading: false, more: page.more, error: undefined });
+        this.publishThreads({ listLoading: false, more: page.more, error: undefined, searching: page.searching || undefined });
       }
     } catch (e) {
       if (run !== this.listRun) return;

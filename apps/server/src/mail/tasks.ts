@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
-import { derivedID, isTrashed, type WorkspaceStore } from "@based/core";
+import { isTrashed, type WorkspaceStore } from "@based/core";
+import { mailSourceID } from "@based/brain/mail";
 import { AgentStore, createTask, delegateTask, domain, getRecord, putRecord } from "@based/brain";
 import { error, json, type Router } from "../router.js";
 import type { MailService } from "./service.js";
@@ -14,7 +15,7 @@ const assignment = thread.extend({
 });
 const lookup = z.union([thread, z.object({ sourceID: id.startsWith("mail:") }).strict(),
   z.object({ rowID: id }).strict(), z.object({ runID: id }).strict()]);
-const key = (account: string, thread: string) => "mail:" + derivedID("mail-thread", account, thread);
+const key = mailSourceID;
 
 function linked(store: WorkspaceStore, source: string, type: "run" | "task", target: string) {
   const id = domain.objectLinkID(source, target);

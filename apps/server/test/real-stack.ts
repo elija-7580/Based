@@ -5,7 +5,7 @@
 // gegen nachgestellte Anbieter im selben Prozess – hoodiecrow-imap (IMAP, MIT), smtp-server (SMTP, MIT-0) und ein
 // kleiner CalDAV-Server. Für Abläufe im Browser (apps/web/e2e/mail-real.spec.ts) und zum Durchspielen von Hand:
 //
-//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200]
+//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200] [--inbox-limit 30]
 //
 // Der Prozess meldet seine Adressen als JSON (über `process.send` an den Elternprozess, sonst auf stdout). Über die
 // Steuerung (`control`) stellt ein Test Mail zu, nimmt den IMAP-Server weg, füllt das Postfach oder ändert einen Termin
@@ -213,7 +213,7 @@ async function main() {
   // Der echte Based-Server. Nur hier im Test: dem selbstsignierten Zertifikat trauen und http für CalDAV erlauben.
   const app = createApp({
     token: STACK_TOKEN, log: silentLogger, db: join(dir, "based.sqlite"), allowedOrigin: web, compactEvery: false, scheduleEvery: 1000,
-    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300 },
+    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300, ...(arg("inbox-limit", "") ? { inboxLimit: Number(arg("inbox-limit", "")) } : {}) },
     caldav: { allowHttp: true },
   });
   const addr = await app.listen(port("port"), "127.0.0.1");
