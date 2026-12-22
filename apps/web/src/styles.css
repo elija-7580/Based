@@ -1031,12 +1031,10 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 /* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
 @container topbar (max-width: 30rem) { .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; } }
 .area-count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* Drei und mehr Aktionen: der Titel geht vor, die Anzahl weicht. */
-@container topbar (max-width: 42rem) { .area-actions:has(> :nth-child(4)) > .area-count { display: none; } }
 @container topbar (max-width: 30rem) {
   .area-actions > .area-count { display: none; }
 }
-.area-actions:empty { display: none; }
+.area-actions:empty, .area-more:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein
    Bedienelement und zeigt deshalb keinen Rahmen – vorher lag ein dunkler Rahmen um den ganzen Inhalt (15.12.2026). */

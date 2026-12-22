@@ -183,7 +183,7 @@ function emptyText(v: DriveView, filtered: boolean, missing: boolean, folder: st
   if (missing) return { title: "This folder is gone", text: "It was deleted or moved to the Trash." };
   if (filtered) return { title: "No matching files", text: v.tab === "drive" && folder ? `Nothing in “${folder}” matches. Clear the search to see everything.` : "Nothing matches. Clear the search and the filter to see everything." };
   switch (v.tab) {
-    case "drive": return folder ? { title: "This folder is empty", text: "Drop files here or use New to add some." } : { title: "Your Drive is ready", text: "Keep PDFs, documents and images next to your notes. Drop files here or use New." };
+    case "drive": return folder ? { title: "This folder is empty", text: "Drop files here or upload some." } : { title: "Your Drive is ready", text: "Keep PDFs, documents and images next to your notes. Drop files here or upload some." };
     case "recent": return { title: "No recent files yet", text: "Files you add show up here, newest first." };
     case "starred": return { title: "No starred items yet", text: "Star a file or folder to find it here." };
     case "trash": return { title: "Trash is empty", text: "Deleted files stay here until you delete them forever." };

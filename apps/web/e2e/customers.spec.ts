@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMain } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Bereich „Customers“ (Elija 11.12.2026): Firmen, Personen, Pipelines. Leer, anlegen, E-Mail-Regel (Arbeitsadresse →
@@ -67,8 +68,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
     await page.getByTestId("customers-nav-companies").click();
     await expect(page.getByTestId("customers-count")).toHaveText("0 companies");
-    await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");
-    await expect(page.getByTestId("customers-empty").getByRole("button", { name: "Add company" })).toBeVisible();
+    await expect(page.getByTestId("customers-empty")).toContainText("No companies yet");
+    await expect(page.getByTestId("customers-empty").getByRole("button", { name: /^New company/ })).toBeVisible();
     await shots(page, "empty", theme, browserName);
     await page.getByTestId("customers-nav-people").click();
     await expect(page).toHaveURL(/#customers-people$/);
@@ -79,8 +80,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("customers-nav-companies").click();
 
     // Firma anlegen: ungültige Domain wird abgelehnt
-    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Company/ }).click();
+    await areaMain(page, "New company").click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
     await dialog.getByLabel("Company name").fill("Acme");
@@ -111,10 +111,10 @@ for (const theme of ["light", "dark"] as const) {
     // Person an der Firma
     await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
     await expect(page.getByTestId("customer-people")).toContainText("No contacts yet");
-    await page.getByTestId("customer-people").getByRole("button", { name: "Add contact" }).click();
+    await page.getByTestId("customer-people").getByRole("button", { name: "Add person" }).click();
     await page.getByRole("dialog").getByLabel("Name").fill("Jane Doe");
     await page.getByRole("dialog").getByLabel("Email").fill("jane@acme.com");
-    await page.getByRole("dialog").getByRole("button", { name: "Create contact" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Create person" }).click();
     await expect(page.getByTestId("customer-people").getByRole("link", { name: "Jane Doe" })).toContainText("jane@acme.com");
     await expect(record(page).getByRole("button", { name: /^Email/ })).toBeEnabled();
     await shots(page, "company-people", theme, browserName);
@@ -123,11 +123,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-people");
     await expect(screen(page)).toHaveAttribute("data-loaded", "");
     for (const [name, email] of [["Omar Haddad", "omar@acme.io"], ["Sam Private", "sam@gmail.com"], ["Mei Chen", "mei@globex.com"]]) {
-      await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-      await page.getByRole("menuitem", { name: /^Contact/ }).click();
+      await areaMain(page, "New person").click();
       await page.getByRole("dialog").getByLabel("Name").fill(name!);
       await page.getByRole("dialog").getByLabel("Email").fill(email!);
-      await page.getByRole("dialog").getByRole("button", { name: "Create contact" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Create person" }).click();
       await expect(page.getByTestId("customer-name")).toHaveText(name!);
       await page.goto("/#customers-people");
       await expect(screen(page)).toHaveAttribute("data-loaded", "");
@@ -141,21 +140,21 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page, "customers-screen");
 
     // Pipeline: anlegen, Deal hinzufügen (bekannte Firma wird genommen, unbekannte angelegt), Board zeigt die Karten
-    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Pipeline/ }).click();
+    await page.getByTestId("customers-nav-pipelines").click();
+    await areaMain(page, "New pipeline").click();
     await page.getByRole("dialog").getByLabel("Pipeline name").fill("Sales");
     await page.getByRole("dialog").getByRole("button", { name: "Create pipeline" }).click();
     await expect(page).toHaveURL(/#customers-pipeline-/);
     const pipeline = page.getByTestId("customers-pipeline");
     await expect(pipeline).toContainText("Lead");
     await expect(pipeline).toContainText("Churned");
-    await screen(page).getByRole("button", { name: "Add deal" }).click();
+    await areaMain(page, "New deal").click();
     const entry = page.getByTestId("customers-add-entry");
     await entry.getByLabel("Company").fill("acme.io");
     await expect(page.getByTestId("customers-entry-plan")).toHaveText("Adds Acme to Sales.");
     await entry.getByRole("button", { name: "Add deal" }).click();
     await expect(page.getByTestId("customers-notice")).toContainText("Added to Sales at Lead");
-    await screen(page).getByRole("button", { name: "Add deal" }).click();
+    await areaMain(page, "New deal").click();
     await page.getByTestId("customers-add-entry").getByLabel("Company").fill("Initech");
     await expect(page.getByTestId("customers-entry-plan")).toContainText("It will be created and added to Sales.");
     await page.getByTestId("customers-add-entry").getByRole("button", { name: "Add deal" }).click();
@@ -232,9 +231,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.getByRole("listitem")).toHaveCount(800);
 
     // sortieren: Klick auf „Customer“ = A→Z, noch einmal = Z→A; bleibt beim Wechsel zu People stehen
-    await screen(page).getByRole("button", { name: /^Sort by customer/ }).click();
+    await screen(page).getByRole("button", { name: /^Sort by company/ }).click();
     await expect(list.getByRole("listitem").first()).toContainText("Acme 2");
-    await screen(page).getByRole("button", { name: "Sort by customer, A to Z" }).click();
+    await screen(page).getByRole("button", { name: "Sort by company, A to Z" }).click();
     await expect(list.getByRole("listitem").first()).toContainText("Zorg 60");
     await page.getByTestId("customers-nav-people").click();
     await expect(screen(page).getByRole("button", { name: "Sort by person, Z to A" })).toBeVisible();
@@ -282,9 +281,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(pipeline).toContainText("Globex");
     await shots(page, "pipeline", theme, browserName);
     await fits(page, "customers-screen");
-    await page.getByTestId("customers-pipeline-picker").click();
-    await page.getByRole("menuitemradio", { name: "Hiring" }).or(page.getByRole("menuitem", { name: "Hiring" })).click();
-    await expect(screen(page).getByRole("button", { name: "Add contact" })).toBeVisible();
+    await page.getByRole("button", { name: "Hiring", exact: true }).click();
+    await expect(areaMain(page, "New person")).toBeVisible();
 
     // Seite der Firma mit sehr langem Namen, zwei Domains, Deal und zwei Personen
     await open(page, "customer-" + seeded.companyID);

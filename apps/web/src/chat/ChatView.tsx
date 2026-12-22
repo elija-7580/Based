@@ -23,7 +23,7 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
-import { BasedInlineStatus, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedInlineStatus, BasedMenu, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
@@ -193,6 +193,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(0);
   const [setupKind, setSetupKind] = useState<QuickProvider>();
   const [pane, setPane] = useState<ChatPane>("chat");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
@@ -427,6 +428,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   }, [pane, historyToggle, sideShown]);
   const scope = mode === "page" && history && !showSettings && !showHistory && !cli
     ? <ChatScope snap={agents} history={history} /> : null;
+  const nothingNew = !cli && pane === "chat" && t.items.length === 0 && !s.chatID;
+  const startNew = () => { controller.newChat(); setCli(undefined); setPane("chat"); };
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
@@ -438,20 +441,24 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
         <span className="chat-head-actions">
           <ArtifactMenu />
-          {pane === "chat" && <GithubReview text={draft} launcher />}
+          {pane === "chat" && <GithubReview text={draft} request={githubOpen} />}
           {historyToggle && !showSettings ? (
             <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
           ) : null}
+          {/* Dieselbe Ordnung wie in jedem Bereich (docs/design/elements.md): anlegen, dann „More“. */}
           {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
-          {!cli && pane === "chat" && (compact ?
-            <BasedIconButton label="Compare" tooltip="Compare models" icon={<Icon name="model" size={18} />} disabled={s.loading || s.running} onClick={() => setComparing(true)} />
-            : <BasedButton label="Compare" variant="ghost" disabled={s.loading || s.running} onClick={() => setComparing(true)} />)}
-          {!showSettings && <IconButton variant="ghost" label="New chat" icon={<Icon name="plus" size={18} />} isDisabled={!cli && pane === "chat" && t.items.length === 0 && !s.chatID} onClick={() => { controller.newChat(); setCli(undefined); setPane("chat"); }} />}
-          {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} /> :
-          <IconButton variant="ghost" label="Chat settings" icon={<Icon name="settings" size={18} />} onClick={() => setPane("settings")} />}
-          {!showSettings && onToggleMode && (mode === "panel" || !compact) ? (
-            <IconButton variant="ghost" label={mode === "panel" ? "Open as page" : "Open as side panel"} icon={<Icon name={mode === "panel" ? "expand" : "collapse"} size={18} />} onClick={onToggleMode} />
-          ) : null}
+          {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} />
+            : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
+            : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} disabled={nothingNew} onClick={startNew} />}
+          {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
+            ...(!cli && pane === "chat" ? [
+              { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
+              { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => setGithubOpen((n) => n + 1) },
+            ] : []),
+            ...(onToggleMode && (mode === "panel" || !compact) ? [{ label: mode === "panel" ? "Open as page" : "Open as side panel", onSelect: onToggleMode }] : []),
+            {},
+            { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
+          ]} />}
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>

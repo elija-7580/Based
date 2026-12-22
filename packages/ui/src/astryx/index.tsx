@@ -27,6 +27,7 @@ export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGro
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
 export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
+import { BasedKeys, visibleKeys } from "./keys.js";
 export { BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
@@ -172,12 +173,14 @@ export interface BasedMenuProps {
   variant?: BasedButtonVariant;
   size?: "sm" | "md" | "lg";
   align?: "start" | "end";
+  /** Taste, die das Menü öffnet; steht als Kappe am Knopf wie bei `BasedButton`. */
+  keys?: string;
 }
 
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
-export function BasedMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start" }: BasedMenuProps) {
-  const content = icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
-  return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items)} alignment={align} />;
+export function BasedMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
+  const content = keys && !icon && !title ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
+  return <DropdownMenu button={{ label: keys ? `${label} ${visibleKeys(keys)}` : label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items)} alignment={align} />;
 }
 
 export interface BasedPopoverProps {

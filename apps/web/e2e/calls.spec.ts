@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMain } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,8 +62,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
 
-    // „New call“: drei Wege
-    await page.getByTestId("area-topbar").getByRole("button", { name: "New call" }).click();
+    // „New meeting“: vier Wege
+    await areaMain(page, "New meeting").click();
     for (const name of ["Record a meeting", "Record a voice note", "Import a recording"]) await expect(page.getByRole("menuitem", { name })).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -176,7 +177,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize(SIZES[0]!);
 
     // Export als Markdown: eine Datei mit Zusammenfassung und Transkript.
-    await call.getByRole("button", { name: "More" }).click();
+    await call.getByRole("button", { name: "More", exact: true }).click();
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export as Markdown" }).click()]);
     expect(file.suggestedFilename()).toMatch(/\.md$/);
     const md = await (await import("node:fs/promises")).readFile(await file.path(), "utf8");
@@ -184,7 +185,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(md).toMatch(/\[\d+:\d\d\] \*\*.+:\*\*/);
 
     // umbenennen
-    await call.getByRole("button", { name: "More" }).click();
+    await call.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name").fill("Northwind pilot plan");
@@ -213,7 +214,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(call.getByTestId("call-no-transcript")).toBeVisible();
 
     // löschen: zurück in die Liste, eine weniger; Undo holt sie zurück
-    await call.getByRole("button", { name: "More" }).click();
+    await call.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     const screen = page.getByTestId("calls-screen");
@@ -273,7 +274,7 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
     m.useSummaryScript([{ text: "The release ships on Friday [0:01].\n\n- Prepare the release notes" }]);
   });
   const screen = page.getByTestId("calls-screen");
-  await page.getByTestId("area-topbar").getByRole("button", { name: "New call" }).click();
+  await areaMain(page, "New meeting").click();
   await page.getByRole("menuitem", { name: "Record a meeting" }).click();
   const call = page.getByTestId("call-screen");
   await expect(call.getByTestId("call-recording")).toContainText("Recording");

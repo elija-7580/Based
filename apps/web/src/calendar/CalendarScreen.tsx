@@ -251,7 +251,6 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);
-      else if(k==="n" && canWrite) create();
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
       } else if (k === "enter" && current && onGrid) {
@@ -294,7 +293,11 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         </AreaSection>
       </AreaSidebar>
     <div className="cal-workbench">
-      {canWrite?<AreaActions><BasedButton label="New event" icon={<Icon name="plus" size={16}/>} onClick={()=>create()} /></AreaActions>:null}
+      <AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
+        more={[
+          { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
+          { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
+        ]} />
       <div className="cal-bar">
       <header className="cal-toolbar trash-head">
         <div className="cal-heading trash-title">
@@ -317,10 +320,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
         <div className="cal-actions">
           <BasedIconButton label="Search events" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");}} />
-          <BasedIconButton label="Calendars" icon={<Icon name="calendar" size={16}/>} onClick={()=>setPanel("filters")} />
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
-          <span className="cal-share-label"><BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} /></span>
-          <span className="cal-share-icon"><BasedIconButton label="Share availability" icon={<Icon name="export" size={16}/>} onClick={()=>setPanel("booking")} disabled={loading} /></span>
         </div>
       </div>
       </div>

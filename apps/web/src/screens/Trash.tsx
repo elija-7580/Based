@@ -50,8 +50,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   return (
     <div className="content">
       <div className="column">
-        <AreaActions>
-          <p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>}>
           {emptying !== undefined ? (
             <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {emptying === 1 ? "page" : "pages"} forever…</span>
           ) : items.length && forever && !query ? (

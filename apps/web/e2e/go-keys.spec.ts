@@ -216,7 +216,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("the Library link remains usable in a narrow People header without a page overflow menu", async ({ page }) => {
-  for (const width of [865, 390]) {
+  for (const width of [390, 865]) {
     await page.setViewportSize({ width, height: 600 });
     await page.goto("/#customers");
     const bar = page.getByTestId("area-topbar");
@@ -226,6 +226,13 @@ test("the Library link remains usable in a narrow People header without a page o
     await library.click();
     await expect(page).toHaveURL(/#library$/);
   }
+  // Am Telefon mit Verlauf ist neben Zurück nur für den Ort Platz: nach oben führt der Umschalter darunter.
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/#customers");
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+  await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Library" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Pages" }).or(page.getByRole("tab", { name: "Pages" })).click();
+  await expect(page).toHaveURL(/#library$/);
 });
 
 test("the title cannot take input before the page replica is ready", async ({ page }) => {
