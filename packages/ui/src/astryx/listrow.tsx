@@ -16,7 +16,9 @@ export interface BasedListRowProps {
   /** Icon 16 links (in `muted`; `iconTone="ink"`: wartet auf den Nutzer, `danger`: gescheitert). */
   icon?: ReactNode;
   iconTone?: "muted" | "ink" | "danger";
-  /** Zweite Angabe hinter dem Titel, auf derselben Zeile, gekürzt. */
+  /** 2: die zweite Angabe steht unter dem Titel statt dahinter, links ist Platz für ein größeres Zeichen (Eingang, Vorbild Linear, 22. 12. 2026). */
+  lines?: 1 | 2;
+  /** Zweite Angabe hinter dem Titel (`lines={2}`: darunter), gekürzt. */
   description?: ReactNode;
   /** Ganz rechts in `meta` (Zeit, Anzahl). */
   meta?: ReactNode;
@@ -50,21 +52,22 @@ export interface BasedListRowProps {
 }
 
 export function BasedListRow({
-  title, state, owner, icon, iconTone = "muted", description, meta, metaTone = "muted", extra, actions, actionsShown = "hover", unread, agent = false, option = false,
+  title, state, owner, icon, iconTone = "muted", description, meta, metaTone = "muted", extra, actions, actionsShown = "hover", unread, agent = false, option = false, lines = 1,
   selected = false, below, onClick, onDoubleClick, as = "div", id, className, ariaLabel, tabIndex, testID, data,
 }: BasedListRowProps) {
   const Tag = as;
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(data ?? {})) if (v !== undefined) attrs[`data-${k}`] = v;
+  const head = <span className="based-row-title" title={title}>{title}</span>;
+  const desc = description ? <span className="based-row-desc t-desc">{description}</span> : null;
   return (
     <Tag id={id} className={"based-row" + (className ? " " + className : "")} {...(option ? { role: "option", "aria-selected": selected } : {})}
-      aria-label={ariaLabel} tabIndex={tabIndex} data-testid={testID} data-unread={unread ? "" : undefined} data-agent={agent ? "" : undefined}
+      aria-label={ariaLabel} tabIndex={tabIndex} data-testid={testID} data-unread={unread ? "" : undefined} data-agent={agent ? "" : undefined} data-lines={lines === 2 ? "2" : undefined}
       data-actions={actions ? actionsShown : undefined} onClick={onClick} onDoubleClick={onDoubleClick} {...attrs}>
       <span className="based-row-line">
         {unread !== undefined ? <span className="based-row-dot" aria-hidden="true" /> : null}
         {icon ? <span className="based-row-icon" data-tone={iconTone} aria-hidden="true">{icon}</span> : null}
-        <span className="based-row-title" title={title}>{title}</span>
-        {description ? <span className="based-row-desc t-desc">{description}</span> : <span className="based-row-fill" />}
+        {lines === 2 ? <span className="based-row-text">{head}{desc}</span> : <>{head}{desc ?? <span className="based-row-fill" />}</>}
         {state && <span className="based-row-info t-desc" title={state}>{state}</span>}
         {owner && <span className="based-row-info t-desc" title={owner}>{owner}</span>}
         {extra ? <span className="based-row-extra">{extra}</span> : null}

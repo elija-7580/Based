@@ -3,14 +3,32 @@
 //
 // Funde der Abnahme vom 22.12.2026 in Datenbanken: Spalten im Kopf ziehen, Zeilenwerkzeuge verdecken keinen Wert, eine
 // neue Zeile verschwindet nicht hinter dem Filter, Werkzeuge am Handy groß genug.
-import { expect, test, type Page } from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test as base, type Page } from "@playwright/test";
+
+/** WebKit behält Daten über ein Neuladen nur mit echtem Speicher (wie in database-entry). Eigener Ordner statt
+ *  `outputPath`: der trägt den Titel des Tests, und mit Umlaut im Pfad öffnet Chromium den Speicher nicht. */
+const test = base.extend({
+  context: async ({ playwright, browserName, baseURL, viewport, hasTouch, isMobile }, use) => {
+    const profile = await mkdtemp(join(tmpdir(), "based-order-"));
+    const context = await playwright[browserName].launchPersistentContext(profile, {
+      baseURL: baseURL!, viewport, hasTouch, isMobile,
+    });
+    await use(context);
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
+  },
+});
 
 async function open(page: Page) {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const id = await page.evaluate("globalThis.__based.client.command({op:'seedDatabase',count:3})") as string;
   await page.goto("/#page-" + id);
-  await expect(page.getByRole("grid")).toBeVisible();
+  // am Handy steht dieselbe Ansicht als Liste
+  await expect(page.getByRole("grid").or(page.getByTestId("list-scroll"))).toBeVisible();
 }
 const columns = (page: Page) => page.getByRole("grid").locator(".dbui-th-btn").allTextContents();
 async function add(page: Page, type: string) {
@@ -109,4 +127,52 @@ test.describe("Handy", () => {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over).toBeLessThanOrEqual(0);
   });
+});
+
+// Elijá, 22. 12. 2026: „datenbanken wie bei notion“ – am Handy eine Liste statt der Tabelle, die Ansicht in einer Pille
+test("Handy: Tabelle steht als Liste mit Feldern unter dem Namen, die Pille wechselt Ansicht und Darstellung", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await add(page, "number");
+  await page.locator(".dbui-vrow[data-row-id]").first().locator(".dbui-cell").last().click();
+  await page.keyboard.type("42");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".dbui-vrow[data-row-id]").first()).toContainText("42");
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  const rows = page.locator(".dbui-list-row");
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByRole("grid")).toHaveCount(0);
+  await expect(rows.first().locator(".dbui-list-prop")).toHaveText("42");
+  const [name, field] = await Promise.all([rows.first().locator(".dbui-list-title").boundingBox(), rows.first().locator(".dbui-list-prop").boundingBox()]);
+  expect(field!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1);
+  expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // nichts angeschnitten: Icon und Pille beginnen auf der Kante des Titels
+  const edge = (await page.locator(".page-title").first().boundingBox())!.x;
+  for (const sel of [".dbui-list-icon", ".dbui-view-pill"]) expect((await page.locator(sel).first().boundingBox())!.x).toBeGreaterThanOrEqual(edge - 1);
+
+  const pill = page.getByTestId("view-pill").getByRole("button", { name: /^View:/ });
+  await pill.click();
+  await page.getByRole("menuitem", { name: "Show as table" }).click();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await pill.click();
+  await page.getByRole("menuitem", { name: "Show as list" }).click();
+  await expect(rows).toHaveCount(3);
+
+  // „+ New“ schreibt unten in der Liste weiter
+  await page.locator(".dbui-new-row").click();
+  await page.keyboard.type("Milk");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Bread");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.last()).toContainText("Bread");
+
+  // Tippen neben den Namen öffnet die Zeile
+  await rows.nth(1).click({ position: { x: 200, y: 8 } });
+  await expect(page.getByText("Row 2", { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId("row-peek")).toBeVisible();
 });
