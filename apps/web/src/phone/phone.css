@@ -292,6 +292,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .mail { --mail-gutter: var(--space-2); padding-inline: var(--phone-gutter); }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) { flex-wrap: wrap; }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) > * { max-width: 100%; }
+/* Listen der Shell (Personen, Firmen, Meetings, …): am Handy ist jede anklickbare Zeile ein Ziel für den Daumen. */
+.shell[data-phone] .group :is(a, button).row { min-height: var(--phone-hit); }
 /* Library am Handy: die ganze Zeile öffnet die Seite. Neben dem 20 px hohen Namen zu landen wählte sie bisher nur aus. */
 .shell[data-phone] .lib-list .lib-row .lib-title { align-self: stretch; }
 

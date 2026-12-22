@@ -354,6 +354,8 @@ describe("Sprachnotiz im Eingang", () => {
     const titled = saveQuickCapture(store, { id: "text", source: "inbox", at: T0 + 1, text: "Voice note ideas for the newsletter" });
     const titles = () => inbox.snapshot().notifications.map((n) => n.data.title).sort();
     expect(titles()).toEqual(["Voice note ideas for the newsletter", expect.stringMatching(/^Voice note — /)]);
+    // Der Eingang weiß, wessen Titel er zeigt: ändert sich diese Seite, geht ein neuer Stand an die Oberfläche.
+    expect([inbox.showsTitleOf(page), inbox.showsTitleOf(titled)]).toEqual([true, false]);
     const [meeting] = store.children("b:" + page);
     replaceTranscript(store, meeting!, [{ id: "1", s: 0, e: 2, t: "Newsletter jeden Freitag." }]);
     expect(plainText(store.blocks.get(page)?.text)).toBe("Newsletter jeden Freitag");

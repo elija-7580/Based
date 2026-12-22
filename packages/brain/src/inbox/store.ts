@@ -144,12 +144,20 @@ export class InboxStore {
   private named(n: Rec<NotificationData>): Rec<NotificationData> {
     const d = n.data;
     if (d.kind !== "capture" || d.target?.type !== "page" || !isGeneratedVoiceTitle(d.title)) return n;
+    this.lent.add(d.target.id);
     const title = plainText(this.store.blocks.get(d.target.id)?.text).trim();
     return title && title !== d.title ? { ...n, data: { ...d, title } } : n;
   }
 
+  /** Seiten, deren Titel im letzten Stand eine Quittung benannt hat (oder benennen wird). */
+  private lent = new Set<string>();
+
+  /** Ändert sich diese Seite, braucht der Eingang einen neuen Stand: ihr Titel steht auf einer Quittung. */
+  showsTitleOf(pageID: string) { return this.lent.has(pageID); }
+
   snapshot(): InboxSnapshot {
     const { notifications, suggestions } = this.scan();
+    this.lent.clear();
     const recent = fromMs(this.nowMs() - SNAPSHOT_DONE_MS);
     return {
       notifications: notifications.filter((n) => n.data.state !== "done" || (!n.data.resolved && (n.data.doneAt ?? 0) > recent)).slice(0, SNAPSHOT_MAX).map((n) => this.named(n)),
