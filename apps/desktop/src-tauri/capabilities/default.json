@@ -92,6 +92,9 @@
           "url": "https://github.com/*/*/issues/*"
         },
         {
+          "url": "https://auth.openai.com/codex/device"
+        },
+        {
           "url": "https://accounts.google.com/*"
         },
         {

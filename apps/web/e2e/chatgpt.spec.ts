@@ -25,14 +25,38 @@ test.beforeAll(async ({ browserName }) => {
   const root = realpathSync(mkdtempSync(join(dataDir, "root-")));
   const bin = join(dataDir, "bin");
   mkdirSync(bin);
-  writeFileSync(join(bin, "codex"), "#!/bin/sh\nif [ \"$1\" = \"login\" ]; then echo 'Logged in using ChatGPT' >&2; exit 0; fi\necho 'codex-cli 0.58.0'\n");
+  writeFileSync(join(bin, "codex"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const marker = process.env.HOME + "/approved";
+if (process.argv[2] === "login") {
+  if (fs.existsSync(marker)) { console.error("Logged in using ChatGPT"); process.exit(0); }
+  console.error("Not logged in"); process.exit(1);
+}
+if (process.argv[2] !== "app-server") { console.log("codex-cli 0.179.0"); process.exit(0); }
+const emit = obj => console.log(JSON.stringify(obj));
+require("node:readline").createInterface({input: process.stdin}).on("line", line => {
+  const {id, method, params} = JSON.parse(line);
+  if (method === "initialize") emit({id, result:{}});
+  if (method === "account/read") emit({id, result:{account:null}});
+  if (method === "account/login/start" && params.type === "chatgptDeviceCode") {
+    emit({id, result:{type:"chatgptDeviceCode", loginId:"fake", verificationUrl:"https://auth.openai.com/codex/device", userCode:"TEST-ONLY"}});
+    const poll = setInterval(() => {
+      if (fs.existsSync(marker)) {
+        clearInterval(poll);
+        emit({method:"account/login/completed",params:{loginId:"fake",success:true}});
+      }
+    },100);
+  }
+  if (method === "account/login/cancel") process.exit(0);
+});
+`);
   chmodSync(join(bin, "codex"), 0o755);
   const agents = join(dataDir, "agents.json");
   writeFileSync(agents, JSON.stringify([{ id: "codex", command: process.execPath, args: [FAKE] }, { id: "claude", enabled: false }, { id: "gemini", enabled: false }, { id: "opencode", enabled: false }]));
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
+  server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
     "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
     cwd: serverDir,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dataDir, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let i = 0; i < 150; i++) {
@@ -77,6 +101,18 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "ChatGPT" }).click();
   const status = section.getByTestId("chatgpt-status");
+  await expect(status).toHaveAttribute("data-state", "needs-setup", { timeout: 15_000 });
+  await expect(status.getByText("codex login", { exact: true })).toHaveCount(0);
+  const start = status.getByRole("button", { name: "Sign in on server" });
+  await start.click();
+  await expect(status.getByText("TEST-ONLY")).toBeVisible();
+  const cancel = page.waitForResponse(r => r.url().endsWith("/coding/chatgpt/login") && r.request().postData()?.includes("cancel") === true);
+  await status.getByRole("button", { name: "Cancel sign-in" }).click();
+  expect((await cancel).ok()).toBe(true);
+  await start.click();
+  await expect(status.getByText("TEST-ONLY")).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("TEST-ONLY");
+  writeFileSync(join(dataDir, "approved"), "");
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
   await expect(status).toContainText("Signed in with ChatGPT through Codex");
   await section.getByRole("button", { name: "Use ChatGPT" }).click();

@@ -11,6 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && cmake --build /build --target whisper-cli --parallel 2
 
 FROM node:22-bookworm-slim
+# Codex uses the system trust store for provider sign-in and API requests.
+COPY --from=voice /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=voice /build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=voice /src/LICENSE /usr/local/share/doc/whisper.cpp/LICENSE
 ENV BASED_WHISPER_BIN=/usr/local/bin/whisper-cli BASED_WHISPER_THREADS=2
