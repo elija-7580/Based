@@ -97,7 +97,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
       {items.length ? (
         <ol className="task-activity-list">
           {items.map((it) => it.kind === "comment" ? (
-            <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-comment" data-author={it.author === "me" ? "me" : "agent"} data-testid="task-comment">
+            <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-comment" data-author={it.author === "me" ? "me" : it.author.startsWith("github:") ? "github" : "agent"} data-testid="task-comment">
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}{it.edited ? " · edited" : ""}</span>
