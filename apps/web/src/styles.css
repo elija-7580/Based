@@ -791,6 +791,16 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 
 /* Tabs der Shell (components/TabBar.tsx): ab dem zweiten Tab über der Seite, wie die Navigation auf canvas. */
 .main { flex-direction: column; gap: var(--space-2); }
+/* Hinweis der Hülle über jeder Ansicht (shell/SyncDenied.tsx): ein Satz, eine Aktion, auf der Fläche der Hülle. */
+.shell-alert { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-3); }
+.shell-alert .based-inline-status { flex: 1; min-width: 0; }
+.shell-alert .based-inline-status > [role="status"] { color: var(--ink); }
+/* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
+   mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
+html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
+html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
+/* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
+.workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tab {
   display: flex; align-items: center; gap: var(--space-2); min-width: calc(var(--space-8) * 2); max-width: calc(var(--sidebar-width) - var(--space-6));
@@ -1071,6 +1081,12 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 @container topbar (max-width: 44rem) {
   .crumb:has(> .crumb-link:not(.crumb-more) > .crumb-icon) { display: none; }
   .topbar .spacer { visibility: hidden; }
+}
+/* Gast-Ansicht: was der Gast darf, bleibt auch in der schmalen Kopfzeile stehen („Can edit“); wessen Seite es ist,
+   steht dann nur im Kopf der Seitenleiste. */
+@container topbar (max-width: 44rem) {
+  .topbar .spacer:has(> .guest-notice) { visibility: visible; min-width: max-content; }
+  .guest-notice > .guest-from { display: none; }
 }
 /* Keep the page margin outside the editor hit area while leaving block handles in the gutter. */
 .panel > .page .shell-editor { margin-inline-start: 0; }

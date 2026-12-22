@@ -97,6 +97,7 @@ export class CalendarStore {
     this.publish({ writable: [...this.remote, { ...LOCAL_CALENDAR, readOnly: !writable }] });
   }
   private listeners = new Set<() => void>();
+  private sources = new Set<() => Promise<void>>();
   private byCalendar = new Map<string, CalendarEvent[]>();
   /** Zuletzt geholter Text je Abo (nur im Speicher): für Fenster außerhalb der Startseite (Werkzeug der Agenten). */
   private texts = new Map<string, string>();
@@ -123,6 +124,12 @@ export class CalendarStore {
     this.state = { ...this.state, ...patch, calendars, events };
     for (const fn of this.listeners) fn();
   }
+
+  /**
+   * Weitere Quelle, die `refresh` mitholt (CalDAV, calendar/caldav.tsx). Ohne das sah eine Routine „vor einem Termin“
+   * einen Termin, der woanders angelegt oder verschoben wurde, erst nach dem Öffnen des Kalenders.
+   */
+  addSource(refresh: () => Promise<void>): void { this.sources.add(refresh); }
 
   /** Termine der Kalender mit Schreibrecht (von calendar/caldav.tsx) zu den Abos legen. */
   setWritable(calendars: CalendarState["writable"], events: CalendarEvent[]): void {
@@ -224,9 +231,12 @@ export class CalendarStore {
     if (this.running) return this.running;
     this.running = (async () => {
       await this.load();
-      if (!this.active().length) return;
+      if (!this.active().length && !this.sources.size) return;
       if (!force && this.now() - this.lastRefresh < CALENDAR_MAX_AGE_MS) return;
       this.lastRefresh = this.now();
+      // Eine Quelle, die scheitert, meldet das selbst (calendar/caldav.tsx: „Could not refresh calendars“).
+      const others = Promise.all([...this.sources].map((source) => source().catch(() => undefined)));
+      if (!this.active().length) { await others; return; }
       this.publish({ loading: true });
       let failed = false;
       await Promise.all(this.active().map(async (link) => {
@@ -244,6 +254,7 @@ export class CalendarStore {
       }));
       // Nach einem Fehler (offline, Server noch nicht bereit) schon nach einer Minute wieder versuchen.
       if (failed) this.lastRefresh = this.now() - CALENDAR_MAX_AGE_MS + CALENDAR_RETRY_MS;
+      await others;
       this.publish({ loading: false });
     })().finally(() => { this.running = undefined; });
     return this.running;
@@ -251,4 +262,12 @@ export class CalendarStore {
 }
 
 let shared: CalendarStore | undefined;
-export const calendarStore = (): CalendarStore => (shared ??= new CalendarStore());
+export const calendarStore = (): CalendarStore => {
+  if (!shared) {
+    shared = new CalendarStore();
+    // Die Kalender mit Schreibrecht (CalDAV) melden sich hier selbst an (`addSource`). Ohne diesen Anstoß geschah das
+    // erst beim Öffnen des Kalenders: bis dahin fehlten ihre Termine auf Home und für Routinen „vor einem Termin“.
+    void import("./caldavStore.js").then((m) => { m.caldavStore(); }, () => undefined);
+  }
+  return shared;
+};

@@ -28,6 +28,7 @@ pnpm --filter @based/server start -- --stdio --db ./based.sqlite     # MCP für 
 | `--sandbox-dir` | `BASED_SANDBOX_DIR` | `<db>.sandbox` | Snapshot-Archive |
 | | `BASED_LOG_LEVEL` | `info` | `debug` loggt jede Anfrage |
 | | `BASED_WHISPER_BIN`, `BASED_WHISPER_MODEL` | – | BSD-231: `whisper-cli` (whisper.cpp ≥ 1.7) → Route `/local/transcribe` für Meeting Notes. Der lokale Server der Mac-App (`desktop`/`--local`) hat die Route auch ohne die Variable und sucht `whisper-cli` selbst (PATH der Login-Shell, `/opt/homebrew/bin`, `/usr/local/bin`); `GET` meldet dann `engineInstalled`. Modell: eigene Datei (`BASED_WHISPER_MODEL`) oder whisper-base aus dem Katalog, erst nach `POST /local/transcribe/model {"action":"download"}` geladen (Ordner `<db>.models`, Größe + SHA-256 geprüft); optional `BASED_WHISPER_THREADS` |
+| | `BASED_FFMPEG_BIN`, `BASED_VOICE_GRACE_MS` | – | Abnahme Runde 2: `ffmpeg`, damit der Server Sprachnotizen vom Handy (webm, m4a) und von der Uhr (m4a) selbst dekodiert und ohne geöffnete App transkribiert (im Image gesetzt; sonst wird `ffmpeg` im PATH gesucht). Nur Dateien, deren erste Bytes ein bekanntes Tonformat zeigen, mit festem Demuxer. `GET /local/transcribe` meldet `decoder`. `BASED_VOICE_GRACE_MS` (Standard 20000): so lange hat eine offene App Vorrang |
 
 Neben der Datenbank legt der Server `<db>.collab.sqlite` an (Y-Zustände für `/collab`).
 Für Mail kommen `<db>.mail.sqlite` (Konten, Ordner, Nachrichten, geplante Mails) und
@@ -360,7 +361,9 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   für das eigene Gerät). Am eigenen lokalen Server der Mac-App steht beides unter „This computer“. Ein abgemeldetes
   oder widerrufenes Gerät liest „This device no longer has access to the server“ statt der Rohmeldung
   (`apps/web/src/shell/syncProblem.ts`) und bekommt „Sign in again…“ (ohne Konto: trennen und neu koppeln). Die
-  lokal gespeicherten Seiten bleiben.
+  lokal gespeicherten Seiten bleiben. Derselbe Satz steht mit einer Aktion über jeder Ansicht
+  (`apps/web/src/shell/SyncDenied.tsx`, Baustein `BasedInlineStatus`), nicht nur in den Einstellungen: „Sign in
+  again…“ führt nach Settings → Sync & server und öffnet dort den Dialog (ohne Konto: „Reconnect…“).
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
   Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
   Anmeldung an (`429`). Angemeldete Geräte arbeiten weiter.

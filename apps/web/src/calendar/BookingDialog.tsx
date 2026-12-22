@@ -177,7 +177,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
           <BasedField label="Public meeting title" value={title} onChange={setTitle} />
           <BasedCheck label="Close after the first booking" checked={singleUse} onChange={setSingleUse} />
           <span className="t-desc">Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.</span>
-        </> : !error ? <span className="t-desc">{configured === false ? "Booking links need a reachable HTTPS share gate. Set BASED_SHARE_URL on the Based server." : "Checking booking access…"}</span> : null}
+        </> : !error ? <span className="t-desc">{configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…"}</span> : null}
     </>}
     {links.length ? <details className="booking-links">
       <summary>Manage links ({links.length})</summary>

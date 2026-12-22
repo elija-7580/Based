@@ -11,6 +11,9 @@ import { meetingHost } from "../editorSlot.js";
 import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { prepareCapture, transcribeCapture } from "./capture.js";
+import { discardRecording, journalRecording, recoverRecordings } from "../capture/recordingJournal.js";
+import { isGuest } from "../shell/guest.js";
+import { deviceNode } from "../shell/storage.js";
 import "./voiceNote.css";
 
 export const VOICE_NOTE = "based:voice-note";
@@ -22,7 +25,7 @@ export function toggleVoiceNote() {
 interface Draft { id: string; at: number; file: File; duration: number; item?: QuickCapture }
 type State =
   | { kind: "request" | "saving" }
-  | { kind: "recording"; capture: AudioCapture; paused: boolean }
+  | { kind: "recording"; capture: AudioCapture; paused: boolean; id: string; journal: ReturnType<typeof journalRecording> }
   | { kind: "error"; message: string; draft?: Draft };
 
 function Elapsed({ capture }: { capture: AudioCapture }) {
@@ -67,6 +70,7 @@ export function VoiceNote({ client, enabled, onSaved }: {
       return;
     }
     // Neither navigation nor transcription can make a receipt unconfirmed.
+    void discardRecording(draft.id);
     transcribeCapture(page, draft.item);
     change(undefined);
     try { onSaved(page); }
@@ -79,13 +83,14 @@ export function VoiceNote({ client, enabled, onSaved }: {
     change({ kind: "saving" });
     try {
       const [track] = await live.capture.stop();
-      if (!(track?.data instanceof Blob) || !track.data.size) throw new Error("Empty audio");
+      if (!(track?.data instanceof Blob) || !track.data.size) { void live.journal.discard(); throw new Error("Empty audio"); }
+      void live.journal.close();
       const at = Date.now();
       const suffix = track.name.split(".").pop();
       const date = new Date(at);
       const stamp = [date.getHours(), date.getMinutes(), date.getSeconds()].map(n => String(n).padStart(2, "0")).join("-");
       const file = new File([track.data], "Voice note " + stamp + "." + suffix, { type: track.mime });
-      return save({ id: crypto.randomUUID(), at, file, duration: Math.max(track.duration, 0.01) });
+      return save({ id: live.id, at, file, duration: Math.max(track.duration, 0.01) });
     } catch {
       change({ kind: "error", message: "No audio was saved. Check your microphone and try again." });
     }
@@ -101,9 +106,13 @@ export function VoiceNote({ client, enabled, onSaved }: {
     const request: State = { kind: "request" };
     change(request);
     try {
-      const capture = await startBrowserCapture({ systemAudio: false, onChunk() {} });
-      if (current.current !== request) { await capture.stop(); return; }
-      change({ kind: "recording", capture, paused: false });
+      // Jedes Stück geht sofort auf die Platte: wird die App vor „Stop“ beendet, ist die Aufnahme beim nächsten Start da.
+      const id = crypto.randomUUID();
+      const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now());
+      const capture = await startBrowserCapture({ systemAudio: false, onChunk: (c) => journal.append(c.data as Blob, c.end) })
+        .catch((e: unknown) => { void journal.discard(); throw e; });
+      if (current.current !== request) { await capture.stop(); void journal.discard(); return; }
+      change({ kind: "recording", capture, paused: false, id, journal });
     } catch {
       if (current.current === request) change({ kind: "error", message: "Microphone unavailable. Allow access in system or browser settings and try again." });
     }
@@ -118,6 +127,16 @@ export function VoiceNote({ client, enabled, onSaved }: {
     if (!enabled && current.current?.kind === "request") {
       change({ kind: "error", message: "Open a writable workspace to record a voice note." });
     }
+  }, [enabled]);
+  // Eine Aufnahme, die vor „Stop“ abgerissen ist (App beendet, Absturz): als ungespeicherter Entwurf anbieten.
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void recoverRecordings(isGuest() ? undefined : deviceNode.get()).then(([cut]) => {
+      if (cancelled || !cut || current.current) return;
+      change({ kind: "error", draft: cut, message: "A recording was interrupted before it was saved. Save it to Inbox or download it." });
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
   }, [enabled]);
   // Keep Stop available even if the workspace loses write access mid-recording.
   useEffect(() => {
@@ -156,7 +175,7 @@ export function VoiceNote({ client, enabled, onSaved }: {
     {draft && <>
       <Download file={draft.file} />
       {draft.file.size <= 64 * 1024 * 1024 && <BasedButton label="Retry saving" variant="primary" onClick={() => void save(draft)} />}
-      <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => change(undefined)} />
+      <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => { void discardRecording(draft.id); change(undefined); }} />
     </>}
   </BasedDialog>;
 }
