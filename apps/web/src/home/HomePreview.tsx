@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { BasedButton, BasedEmbed, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
@@ -55,6 +55,20 @@ function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; page
   );
 }
 
+/** Taste, die in der Vorschau einer Aufgabe das Menü „Assign“ öffnet (shell/keymap.ts, `home.assign`). */
+export const ASSIGN_KEY = "W";
+
+/** Zuweisen in der Vorschau (Abnahme B4, 22.12.2026): wer an der Aufgabe arbeitet und wem man sie geben kann. */
+export interface PreviewAssign {
+  /** Namen der Agenten und Squads, die im Feld der Aufgabe stehen. */
+  assigned: readonly string[];
+  /** Stand des Laufs dazu („Queued“, „Running“ …), wenn es einen gibt. */
+  status?: string | undefined;
+  options: readonly { value: string; name: string; kind: "agent" | "squad"; assigned: boolean }[];
+  onAssign: (value: string) => void;
+  onUnassign: () => void;
+}
+
 export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
@@ -78,6 +92,8 @@ export interface PreviewHandlers {
   following?: boolean;
   /** Fertiger Lauf an einer Aufgabe: die Aufgabe öffnen. */
   onOpenTask?: (() => void) | undefined;
+  /** Aufgabe aus dem Tracker: einem Agenten oder Squad geben, oder wieder nehmen (Taste W). */
+  assign?: PreviewAssign | undefined;
   /** Offenes Kästchen aus einer Seite (BSD-686): daraus eine Aufgabe im Bereich Tasks machen. */
   onTodoToTask?: (() => void) | undefined;
   /** Handler der Auftragskarte für eine Rückfrage aus der Liste. */
@@ -149,9 +165,24 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <BasedButton label="Turn into task" icon={<Icon name="tasks" size={16} />} onClick={h.onTodoToTask} />
         </div>
       ) : null}
-      {(item.kind === "finished" && h.onFollowUp) || h.onOpenTask ? (
+      {h.assign?.assigned.length ? (
+        <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
+      ) : null}
+      {(item.kind === "finished" && h.onFollowUp) || h.onOpenTask || h.assign ? (
         <div className="home-preview-actions" data-testid="home-preview-next">
           {item.kind === "finished" && h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
+          {h.assign ? (
+            <span data-testid="home-preview-assign">
+              <BasedMenu label="Assign" keys={ASSIGN_KEY} items={[
+                ...h.assign.options.map((o) => ({
+                  label: o.name, onSelect: () => h.assign!.onAssign(o.value),
+                  ...(o.assigned ? { description: "Assigned" } : o.kind === "squad" ? { description: "Squad" } : {}),
+                })),
+                {},
+                ...(h.assign.assigned.length ? [{ label: "Unassign", onSelect: h.assign.onUnassign }] : []),
+              ]} />
+            </span>
+          ) : null}
           {h.onOpenTask ? <BasedButton label="Open task" variant="ghost" onClick={h.onOpenTask} /> : null}
         </div>
       ) : null}
