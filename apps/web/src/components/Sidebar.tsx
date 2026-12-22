@@ -678,7 +678,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         {fold.shown.map((id) => railButton(entries[id], "top"))}
         {inMore.length ? (
           <span className="rail-more">
-            <BasedIconButton label="More" tooltip="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more" onClick={toggleMore} />
+            <BasedIconButton label="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more" onClick={toggleMore} />
           </span>
         ) : null}
         <span className="rail-gap" aria-hidden="true" />
@@ -1034,7 +1034,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
 /** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */
 function HeadAction({ id, className, size, title, testID, expanded, onClick, children }: { id: "create" | "search" | "more"; className: string; size?: string; title: string; testID?: string; /** Öffnet ein Menü (More): offen oder zu. */ expanded?: boolean; onClick: (el: HTMLElement) => void; children: ReactNode }) {
-  return <button type="button" className={className} data-size={size} aria-label={{ create: "Create", search: "Search", more: "More" }[id]} aria-haspopup={expanded === undefined ? undefined : "menu"} aria-expanded={expanded} title={title} data-testid={testID} data-nav-id={id === "more" ? undefined : id} onClick={(e) => onClick(e.currentTarget)}>{children}</button>;
+  return <button type="button" className={className} data-size={size} aria-label={{ create: "Create", search: "Search", more: "More areas" }[id]} aria-haspopup={expanded === undefined ? undefined : "menu"} aria-expanded={expanded} title={title} data-testid={testID} data-nav-id={id === "more" ? undefined : id} onClick={(e) => onClick(e.currentTarget)}>{children}</button>;
 }
 
 function BulkMenu({ menu, count, guest, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {

@@ -105,7 +105,7 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   await expect(page.getByTestId("home")).toBeVisible();
   const row = page.getByTestId("home-flow").getByTestId("home-project").filter({ hasText: "Launch" });
-  await expect(row).toContainText("0/1");
+  await expect(row).toContainText("0 of 1");
   await row.getByRole("button", { name: "Show steps of Launch" }).click();
   const step = row.getByTestId("map-step").filter({ hasText: "Write the press release" });
   await expect(step).toContainText("Not started");
