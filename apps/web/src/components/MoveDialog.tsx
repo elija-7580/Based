@@ -12,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { createFuzzyIndex, PRIVATE_SECTION, type Outline } from "@based/core";
 import { useMemo, useState } from "react";
 import { Icon } from "../icons.js";
+import { movedText, runUndoable } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
 export type MoveTarget = { kind: "section"; id: string; label: string; icon?: string } | { kind: "page"; id: string; label: string; path: string; icon?: string };
@@ -75,9 +76,9 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
     setError(undefined);
     try {
       const ok = t.kind === "section"
-        ? await client.command<boolean>({ op: "moveToSection", ids: [...ids], section: t.id })
-        : await client.command<boolean>({ op: "moveInto", ids: [...ids], parent: t.id });
-      if (ok === false) {
+        ? await runUndoable(client, { op: "moveToSection", ids: [...ids], section: t.id }, movedText(ids.length, t.label))
+        : await runUndoable(client, { op: "moveInto", ids: [...ids], parent: t.id }, movedText(ids.length, t.label));
+      if (!ok) {
         setError("Nothing to move there — a page can't go inside itself.");
         setBusy(false);
         return;

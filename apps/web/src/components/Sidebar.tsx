@@ -35,7 +35,7 @@ import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { SyncState } from "../worker/protocol.js";
 import { HybridImportPill } from "./NotionHybrid.js";
-import { movedToTrash } from "../shell/trashUndo.js";
+import { movedText, movedToTrash, runUndoable } from "../shell/pageUndo.js";
 import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
@@ -300,7 +300,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
 
   const commitRename = useCallback((id: string, title: string) => {
     setRenaming(undefined);
-    if (title !== (titles.get(id) ?? "")) void client.command({ op: "rename", id, title });
+    if (title !== (titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
   }, [client, titles]);
 
   const onDragOver = (e: DragEvent<HTMLElement>, row: SidebarRow) => {
@@ -329,11 +329,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         return;
       }
       if (zone === "inside") setExp((s) => s.add(row.id));
-      void client.command({ op: "drop", ids: [id], target: row.id, zone });
+      void runUndoable(client, { op: "drop", ids: [id], target: row.id, zone }, zone === "inside" ? movedText(1, titles.get(row.id) || "Untitled") : undefined);
     } else if (row.kind === "header" && row.section) {
-      void client.command({ op: "moveToSection", ids: [id], section: row.section });
+      void runUndoable(client, { op: "moveToSection", ids: [id], section: row.section }, movedText(1, row.label));
     } else if (row.kind === "teamspace") {
-      void client.command({ op: "moveToSection", ids: [id], section: row.id });
+      void runUndoable(client, { op: "moveToSection", ids: [id], section: row.id }, movedText(1, row.name));
     }
   };
 
@@ -809,7 +809,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           }}
           dashboard={ai}
           quickMoves={(outline?.nodes[menu.id]?.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
-          onQuickMove={(section) => void client.command({ op: "moveToSection", ids: [menu.id], section })}
+          onQuickMove={(section) => void runUndoable(client, { op: "moveToSection", ids: [menu.id], section }, movedText(1, outline?.sections.find((x) => x.id === section)?.name ?? "Private"))}
           onTrash={() => {
             trashPages([menu.id]);
             movedToTrash([menu.id], activeID === menu.id ? menu.id : undefined);

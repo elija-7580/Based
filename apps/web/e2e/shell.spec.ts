@@ -258,6 +258,57 @@ test("Sync-Server in den Einstellungen: Status in der Seitenleiste", async ({ pa
   await expect(page.getByTestId("sync-status")).toHaveText(/On this device|Not saved/);
 });
 
+test("Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await newTopLevelPage(page, "Alpha");
+  await newTopLevelPage(page, "Beta");
+  const names = () => page.locator('[role="treeitem"][aria-level="1"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  const row = (name: string) => page.locator(".tree-row").filter({ hasText: name });
+  const toast = page.getByTestId("trash-toast");
+  await expect.poll(names).toEqual(["Welcome to Based", "Alpha", "Beta"]);
+
+  // aus Versehen in eine andere Seite gezogen
+  await row("Beta").dragTo(row("Alpha"));
+  await expect.poll(names).toEqual(["Welcome to Based", "Alpha"]);
+  await expect(toast).toContainText("Moved to Alpha");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(names).toEqual(["Welcome to Based", "Alpha", "Beta"]);
+  await expect(toast).toHaveCount(0);
+
+  // umsortiert und umbenannt: ohne Hinweis, ⌘Z geht Schritt für Schritt zurück
+  await row("Beta").dragTo(row("Welcome to Based"), { targetPosition: { x: 40, y: 2 } });
+  await expect.poll(names).toEqual(["Beta", "Welcome to Based", "Alpha"]);
+  await row("Alpha").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Alfa");
+  await page.keyboard.press("Enter");
+  await expect.poll(names).toEqual(["Beta", "Welcome to Based", "Alfa"]);
+  await expect(toast).toHaveCount(0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual(["Beta", "Welcome to Based", "Alpha"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual(["Welcome to Based", "Alpha", "Beta"]);
+});
+
+test("Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await newTopLevelPage(page, "A very long name that goes on and on, with the agenda for the whole second quarter of next year");
+  await newTopLevelPage(page, "Beta");
+  await page.locator(".tree-row").filter({ hasText: "Beta" }).dragTo(page.locator(".tree-row").filter({ hasText: "A very long" }));
+  const undo = page.getByTestId("trash-toast").getByRole("button", { name: "Undo" });
+  for (const width of [900, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(undo).toBeVisible();
+    expect(await undo.evaluate((el) => [el, ...el.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === "inline"))).toBe(true);
+    const box = (await page.getByTestId("trash-toast").boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.height).toBeLessThan(80);
+  }
+});
+
 // BSD-619 (Elija 20.11.): Nach „Move to Trash“ der Hinweis „Moved to Trash · Undo“ (4 s); Undo holt die Seite zurück
 // und öffnet sie wieder. ⌘Z außerhalb eines Textfelds tut dasselbe – auch nachdem der Hinweis gegangen ist. Im Text
 // einer Seite bleibt ⌘Z das Undo des Editors.

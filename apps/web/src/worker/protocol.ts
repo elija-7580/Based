@@ -83,6 +83,8 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" }>;
+
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
   | { op: "createDatabase"; libraryType?: import("@based/core").LibraryType; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks"; /** Leere Zeilen zum Start (Standard 0, Tests). */ rows?: number }
@@ -129,6 +131,9 @@ export type Command =
   | { op: "linkMention"; blockID: string; start: number; length: number; pageID: string }
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
+  /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
+  | { op: "undoable"; command: UndoableCommand }
+  | { op: "undoStep"; step: string }
   | { op: "undo" }
   | { op: "redo" }
   /** Testdaten: `count` Seiten mit je einem Absatz (E2E, Messungen). */

@@ -189,6 +189,7 @@ export class StoreHost {
   private titles = new Map<string, string>();
   private structureDirty = false;
   private titleDelta = new Map<string, string>();
+  private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
   private openPages = new Map<string, Set<RecordKeyString>>();
   private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString> }>();
@@ -623,6 +624,17 @@ export class StoreHost {
       case "linkMention": return linkUnlinkedMention(store, c.blockID, c.start, c.length, c.pageID);
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
+      case "undoable": {
+        const before = store.lastUndoStep;
+        const ok = this.command(c.command) !== false;
+        const step = store.lastUndoStep;
+        return { ok, ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
+      }
+      case "undoStep": {
+        // Schrittnummern zählen je Worker: übernimmt ein anderer Tab, darf dieselbe Nummer dort nichts Fremdes treffen.
+        const [scope, step] = c.step.split(":");
+        return scope === this.stepScope && store.undoStep(Number(step)).applied > 0;
+      }
       case "undo": return store.undo().name;
       case "redo": return store.redo().name;
       case "seed": return this.seed(c.count, c.prefix ?? "Page");
