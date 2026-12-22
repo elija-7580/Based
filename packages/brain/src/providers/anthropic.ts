@@ -106,8 +106,9 @@ export class AnthropicProvider implements AIProvider {
     if (this.browser) headers["anthropic-dangerous-direct-browser-access"] = "true";
     if (AnthropicProvider.supportsAdaptiveThinking(model)) {
       body.thinking = { type: "adaptive", display: "summarized" };
-      // Thinking teilt sich max_tokens mit der Antwort: Platz für beides lassen.
-      body.max_tokens = Math.max(maxTokens, 16_000);
+      // Thinking teilt sich max_tokens mit der Antwort: Platz für beides lassen. Ab `xhigh` denkt das Modell so
+      // lange, dass 16 000 die Antwort abschneiden (Leitfaden Opus 5.6: dort mindestens 64 000, gestreamt).
+      body.max_tokens = Math.max(maxTokens, this.effort === "xhigh" || this.effort === "max" ? 64_000 : 16_000);
       if (this.effort) body.output_config = { effort: this.effort };
     }
     if (this.fallbackModels.includes(model)) {
@@ -138,8 +139,16 @@ export class AnthropicProvider implements AIProvider {
     const stop = str(root.stop_reason);
     if (stop === "refusal") {
       const details = isObj(root.stop_details) ? root.stop_details : {};
-      const why = str(details.explanation) ?? str(details.category);
-      if (!text) text = "Claude declined this request" + (why ? ` (${why})` : "") + ".";
+      const category = str(details.category);
+      // Leitfaden Opus 5.6: Die Sicherheitsprüfung hat die Antwort angehalten, der Rest fehlt, und angefangene
+      // Tool-Calls sind nicht gelaufen – sie dürfen auch hier nicht laufen. Gesagt wird nur, was feststeht
+      // (die Kategorie der API), kein geratener Grund.
+      calls.length = 0;
+      const note = "An automated safety check stopped this response" + (category ? ` (${category})` : "") + ".";
+      text = text ? `${text}\n\n${note}` : note;
+      const message: ChatMessage = { role: "assistant", content: text, toolCalls: [] };
+      const u = isObj(root.usage) ? root.usage : {};
+      return { message, usage: { inputTokens: int(u.input_tokens) ?? 0, outputTokens: int(u.output_tokens) ?? 0 }, thinking, stopReason: stop };
     }
     const u = isObj(root.usage) ? root.usage : {};
     const message: ChatMessage = { role: "assistant", content: text, toolCalls: calls, rawContent: content };
