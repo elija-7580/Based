@@ -43,11 +43,23 @@ export function calendarState(c: CalendarLike, ago: (ms: number) => string): Sta
 
 export interface ToolStatusLike { status: "idle" | "connecting" | "ready" | "failed" | "closed" | "unsupported" | "disabled"; tools: number; error?: string | undefined }
 
+/**
+ * Rohmeldung eines MCP-Servers als Satz: „Streamable HTTP error: Error POSTing to endpoint: {"error":"unauthorized"}“
+ * sagt niemandem, dass der Token falsch ist. Was nicht erkannt wird, bleibt im Wortlaut (ohne den Transport-Vorspann).
+ */
+export function toolProblem(raw: string): string {
+  if (/\b401\b|unauthori[sz]ed|invalid[_ ]token/i.test(raw)) return "The server did not accept the token. Check it and try again.";
+  if (/\b403\b|forbidden/i.test(raw)) return "The server refused access. This token may not use it.";
+  if (/\b404\b|not found/i.test(raw)) return "No MCP server answers at this address. Check the address.";
+  if (/failed to fetch|networkerror|load failed|fetch failed|econnrefused|enotfound/i.test(raw)) return "Could not reach the server. Check the address and your connection.";
+  return raw.replace(/^Streamable HTTP error:\s*/i, "").replace(/^Error POSTing to endpoint:\s*/i, "") || "The server did not answer.";
+}
+
 export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean): StateOf {
   if (!enabled || s?.status === "disabled") return { state: "paused" };
   switch (s?.status) {
     case "ready": return { state: "connected", stateText: `${plural(s.tools, "tool")}${forAgents ? "" : " · chat only"}` };
-    case "failed": return { state: "reconnect", stateText: s.error ?? "The server did not answer." };
+    case "failed": return { state: "reconnect", stateText: s.error ? toolProblem(s.error) : "The server did not answer." };
     case "unsupported": return { state: "unavailable", stateText: s.error ?? "Needs the desktop app." };
     default: return { state: "connecting" };
   }
@@ -235,4 +247,10 @@ export function serverLabel(url?: string): string {
     if (!["http:", "https:"].includes(target.protocol)) return "Unknown server";
     return ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) ? "This computer" : target.host;
   } catch { return "Unknown server"; }
+}
+
+/** Dasselbe mitten im Satz („stored on this computer“ statt „stored on This computer“). */
+export function serverPlace(url?: string): string {
+  const label = serverLabel(url);
+  return label === "This computer" ? "this computer" : label === "No server" ? "no server" : label === "Unknown server" ? "an unknown server" : label;
 }

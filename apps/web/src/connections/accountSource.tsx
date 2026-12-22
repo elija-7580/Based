@@ -12,7 +12,7 @@ import { serverAccess } from "../mail/store.js";
 import { routeToHash } from "../shell/router.js";
 import { ConnectionForm } from "./builtin.js";
 import { addAccount, addedMessage } from "./linkedAccounts.js";
-import { serverLabel } from "./model.js";
+import { serverPlace } from "./model.js";
 import type { ConnectionOffer, ConnectionSource } from "./sources.js";
 
 export { addAccount, addedMessage, type AddAccountResult } from "./linkedAccounts.js";
@@ -49,7 +49,7 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
   };
   return (
     <ConnectionForm submit="Connect account" busy={busy} disabled={!email.includes("@") || !password} onSubmit={save} onCancel={onCancel}>
-      <p className="t-desc">One sign-in connects {plan.calendar ? "your mail and your calendars" : "your mail"}. The password is stored encrypted on {serverLabel(target)}. Sending mail, inviting guests and deleting events always ask you first.</p>
+      <p className="t-desc">One sign-in connects {plan.calendar ? "your mail and your calendars" : "your mail"}. The password is stored encrypted on {serverPlace(target)}. Sending mail, inviting guests and deleting events always ask you first.</p>
       {provider === "icloud" ? <p className="t-desc">No second sign-in. Allow contact sync under Apple after connecting. Choose iCloud Drive folders separately on your Mac.</p> : null}
       {plan.appPassword ? <p className="t-desc">{PRESETS[provider].name} needs an app password here, not your normal password. <a href={plan.appPassword.url} target="_blank" rel="noreferrer noopener">{plan.appPassword.label}</a></p> : null}
       <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); setError(undefined); }} placeholder={PRESETS[provider].placeholder} autoComplete="email" autoFocus required disabled={busy} />

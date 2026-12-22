@@ -5,7 +5,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { contactsConnectionSource } from "./contactSource.js";
+import { contactsConnectionSource, needsGoogleClient, sharedGoogleClient } from "./contactSource.js";
 import { mergeAccounts } from "./model.js";
 import type { ConnectionItem } from "./sources.js";
 
@@ -16,7 +16,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 test("three contact-only sign-ins open their own credential form without sending any data", async () => {
   const source = contactsConnectionSource();
-  const request = vi.fn();
+  // Das Google-Formular fragt den Server nur, ob er schon einen Google-Client hat (GET ohne Inhalt); ältere Server: 404.
+  const request = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 404 }));
   vi.stubGlobal("fetch", request);
   const host = document.createElement("div");
   document.body.append(host);
@@ -33,8 +34,40 @@ test("three contact-only sign-ins open their own credential form without sending
         expect(host.textContent).toContain("People API");
       } else expect(host.textContent).toContain("App password");
     }
-    expect(request).not.toHaveBeenCalled();
+    expect(request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET", init?.body])).toEqual([["https://based.test/contacts/v1/sources/google/client", "GET", undefined]]);
   } finally { root.unmount(); host.remove(); }
+});
+
+test("Google Contacts reuses the Google client the server already has instead of asking for it again", async () => {
+  const source = contactsConnectionSource();
+  vi.stubGlobal("fetch", async () => Response.json({ configured: true }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const google = source.offers().find((o) => o.id === "contacts:google")!;
+    flushSync(() => root.render(<google.Form onDone={() => {}} onCancel={() => {}} />));
+    await vi.waitFor(() => expect(host.querySelector("[data-testid=contacts-google-shared]")).toBeTruthy());
+    expect(host.querySelector("input")).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(false);
+    // Ein eigener Client bleibt möglich
+    const other = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Use a different Google client"))!;
+    flushSync(() => other.click());
+    await vi.waitFor(() => expect(host.querySelector("input[type=password]")).toBeTruthy());
+    expect(host.textContent).toContain("People API");
+    expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(true);
+  } finally { root.unmount(); host.remove(); }
+});
+
+test("asks for a Google client only when the server has none or another one is wanted", async () => {
+  expect(needsGoogleClient(true, false, false)).toBe(true);
+  expect(needsGoogleClient(true, true, false)).toBe(false);
+  expect(needsGoogleClient(true, true, true)).toBe(true);
+  expect(needsGoogleClient(false, true, false)).toBe(false);
+  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => Response.json({ configured: true }))).toBe(true);
+  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => Response.json({ configured: "yes" }))).toBe(false);
+  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => new Response(null, { status: 404 }))).toBe(false);
+  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => { throw new TypeError("offline"); })).toBe(false);
 });
 
 test("lists paused dedicated accounts and calls the owner server only after an action", async () => {

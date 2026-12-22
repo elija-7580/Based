@@ -8,7 +8,7 @@ import { agendaWindow, CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo, 
 import type { ToolHost } from "@based/brain";
 import { BasedField } from "@based/ui/astryx";
 import { useState } from "react";
-import { serverLabel } from "../connections/model.js";
+import { serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
@@ -145,7 +145,7 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={onCancel}>
-      <p className="t-desc">Credentials are stored on {serverLabel(target)}.</p>
+      <p className="t-desc">Credentials are stored on {serverPlace(target)}.</p>
       <p className="t-desc">{known ? known.help : "Any CalDAV server (Fastmail, Nextcloud, mailbox.org, Infomaniak …)."} The password is stored encrypted on your Based server. Inviting guests and deleting events always ask you first.</p>
       {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
       <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
