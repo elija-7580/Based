@@ -33,7 +33,7 @@ import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, pre
 import { ComposeDialog, Composer } from "./Composer.js";
 import { MailboxDialog, ownMailbox } from "./Mailbox.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel } from "./MailSidebar.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
@@ -590,6 +590,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
     const tools = hover === t.id || s.cursor === t.id;
     return (
       <div role="row" id={rowID(t.id)} aria-selected={s.cursor === t.id} tabIndex={tabStop === t.id ? 0 : -1} className="mail-row" data-testid="mail-row" data-thread={t.id} data-object={objectAttr("mail", t.id)} data-unread={t.unread ? "" : undefined} data-cursor={s.cursor === t.id ? "" : undefined} data-picked={picked.has(t.id) ? "" : undefined}
+        draggable onDragStart={(e) => { e.dataTransfer.setData(MAIL_DRAG, dragPayload(t.id, t.accountId, picked, s.threads)); e.dataTransfer.effectAllowed = "move"; }}
         onClick={(e) => {
           // ⌘-Klick nimmt in die Auswahl, ⇧-Klick wählt bis hierher; ein Klick ohne Taste öffnet (wie in Gmail und Superhuman).
           if (e.metaKey || e.ctrlKey) { e.preventDefault(); store.togglePick(t.id); store.setCursor(t.id); return; }

@@ -20,7 +20,7 @@ import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonV
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
-export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
+export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, BasedMoment, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";

@@ -151,6 +151,8 @@ input::placeholder { color: var(--muted); }
 .nav-row > * { pointer-events: none; }
 .nav-row[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: var(--type-meta-weight); }
 .nav-row[aria-current="page"] .nav-row-icon { color: var(--ink); }
+/* Ziel beim Ziehen (Mail in einen Ordner): dieselbe Fläche wie die gewählte Zeile, solange etwas darüber schwebt. */
+.nav-row[data-drop] { background: var(--accent-soft); color: var(--ink); }
 .nav-row:focus-visible { outline-offset: calc(-1 * var(--space-half, var(--marker-width))); }
 .nav-row-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
 .nav-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

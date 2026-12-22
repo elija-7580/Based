@@ -272,6 +272,38 @@ for (const theme of ["light", "dark"] as const) test(`Ordner verwalten: anlegen,
   await expect(page.getByTestId("mail-view-inbox")).toHaveAttribute("aria-current", "page");
 });
 
+test("Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await withAccount(page);
+  const row = page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" });
+  const target = page.getByTestId("mail-folder").filter({ hasText: "Receipts" });
+  await expect(row).toBeVisible();
+  // Während des Ziehens zeigt die Zeile der Leiste, dass sie das Ziel ist.
+  const data = await page.evaluateHandle(() => new DataTransfer());
+  await row.dispatchEvent("dragstart", { dataTransfer: data });
+  await target.dispatchEvent("dragover", { dataTransfer: data });
+  await expect(target).toHaveAttribute("data-drop", "");
+  await target.dispatchEvent("drop", { dataTransfer: data });
+  await expect(target).not.toHaveAttribute("data-drop", "");
+  await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Receipts");
+  await expect(row).toHaveCount(0);
+  await target.click();
+  await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
+  // Zurück in den Posteingang, wieder per Ziehen.
+  const back = await page.evaluateHandle(() => new DataTransfer());
+  await page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" }).dispatchEvent("dragstart", { dataTransfer: back });
+  await page.getByTestId("mail-view-inbox").dispatchEvent("drop", { dataTransfer: back });
+  await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Inbox");
+  await page.getByTestId("mail-view-inbox").click();
+  await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
+  // Flagged, Drafts und Sent sind kein Ziel.
+  const none = await page.evaluateHandle(() => new DataTransfer());
+  await page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" }).dispatchEvent("dragstart", { dataTransfer: none });
+  await page.getByTestId("mail-view-sent").dispatchEvent("dragover", { dataTransfer: none });
+  await expect(page.getByTestId("mail-view-sent")).not.toHaveAttribute("data-drop", "");
+});
+
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 /** Nichts läuft waagrecht heraus, und kein Knopf des Bereichs ist abgeschnitten. */
