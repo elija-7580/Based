@@ -16,7 +16,7 @@ import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailFolder, type MailFolderRole,
-  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
@@ -24,6 +24,7 @@ import type { Logger } from "../log.js";
 import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment, type ComposeInput } from "./message.js";
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
+import { invitationReply, type Invitation } from "@based/brain/calendar";
 import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
@@ -1376,6 +1377,56 @@ export class MailService implements MailApi {
     return this.unsubscribeInfo(m.accountId, list)!;
   }
 
+  /** Ein einzelnes Datum einer Reihe hat seinen eigenen Stand. */
+  private static inviteKey(i: Invitation): string { return i.occurrence ? `${i.uid}\n${i.occurrence}` : i.uid; }
+
+  private inviteInfo(accountId: string, invite: Invitation | undefined): MailInvite | undefined {
+    if (!invite) return undefined;
+    const { echo: _echo, sequence, ...rest } = invite;
+    // Die Antwort eines anderen gehört zum eigenen Termin und sagt nichts über den Stand einer Einladung.
+    if (invite.method === "reply") return { ...rest, canAnswer: false };
+    const key = MailService.inviteKey(invite), me = this.store.getAccount(accountId)?.email.toLowerCase();
+    this.marks.sawInvite(accountId, key, sequence, invite.method === "cancel");
+    const state = this.marks.invite(accountId, key)!;
+    const later = invite.method === "cancel" ? undefined : state.cancelled ? "cancelled" as const : state.sequence > sequence ? "changed" as const : undefined;
+    // Sonst gilt, was der Einladende schon weiß (Zusage von einem anderen Gerät).
+    const answer = state.answer && state.answered >= sequence ? state.answer : invite.people.find((p) => p.address.toLowerCase() === me)?.answer;
+    return {
+      ...rest, ...(answer ? { answer } : {}), ...(later ? { later } : {}), ...(state.eventId ? { eventId: state.eventId } : {}),
+      canAnswer: invite.method === "request" && !later && !!invite.organizer && invite.organizer.address.toLowerCase() !== me,
+    };
+  }
+
+  private async inviteOf(messageId: string) {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("This message does not exist (it may have been moved or deleted).", 404);
+    const invite = (m.body && !this.outdated(m) ? m.body : (await this.load(m)).body).invite;
+    if (!invite || invite.method === "reply") throw new MailError("This message is not an invitation.", 422);
+    return { m, invite, key: MailService.inviteKey(invite), info: this.inviteInfo(m.accountId, invite)! };
+  }
+
+  /** Dem Einladenden antworten. Nur auf Klick; die Antwort geht vom Konto, das die Einladung bekommen hat. */
+  async answerInvite(messageId: string, answer: MailInviteAnswer): Promise<MailInvite> {
+    const { m, invite, key, info } = await this.inviteOf(messageId);
+    if (!info.canAnswer) throw new MailError(info.later === "cancelled" ? "This event was cancelled." : info.later ? "This event has changed. Answer the newer invitation." : "This invitation does not ask for an answer.", 409);
+    const account = this.requireAccount(m.accountId);
+    if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
+    const word = { accepted: "Accepted", tentative: "Maybe", declined: "Declined" }[answer], who = account.senderName || account.email;
+    const text = { accepted: `${who} accepted this invitation.`, tentative: `${who} might come.`, declined: `${who} declined this invitation.` }[answer];
+    const { compose, recipients } = await this.outgoing({ accountId: account.id, to: [{ address: invite.organizer!.address }], subject: `${word}: ${invite.title}`, text, replyTo: m.id }, account, true);
+    await this.submit(account, { ...compose, calendarReply: invitationReply(invite, { address: account.email, name: account.senderName }, answer, this.now()) }, recipients, undefined);
+    this.marks.answerInvite(m.accountId, key, invite.sequence, answer);
+    this.bump();
+    return this.inviteInfo(m.accountId, invite)!;
+  }
+
+  async linkInvite(messageId: string, eventId: string | null): Promise<MailInvite> {
+    const { m, invite, key } = await this.inviteOf(messageId);
+    this.marks.linkInvite(m.accountId, key, eventId);
+    this.bump();
+    return this.inviteInfo(m.accountId, invite)!;
+  }
+
   private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown> }>();
 
   /** `done`: Treffer stehen im Zwischenspeicher (oder es gab nichts zu fragen); `running`: der Mailserver sucht noch. */
@@ -1417,8 +1468,8 @@ export class MailService implements MailApi {
   }
 
   private full(m: MessageRow, body: MessageBody): MailMessage {
-    const unsubscribe = this.unsubscribeInfo(m.accountId, body.list);
-    return { ...MailService.summary(m), snippet: m.snippet, bcc: body.bcc, replyTo: body.replyTo, text: body.text, ...(body.html !== undefined ? { html: body.html } : {}), remoteImages: body.remoteImages, attachments: body.attachments, ...(unsubscribe ? { unsubscribe } : {}) };
+    const unsubscribe = this.unsubscribeInfo(m.accountId, body.list), invite = this.inviteInfo(m.accountId, body.invite);
+    return { ...MailService.summary(m), snippet: m.snippet, bcc: body.bcc, replyTo: body.replyTo, text: body.text, ...(body.html !== undefined ? { html: body.html } : {}), remoteImages: body.remoteImages, attachments: body.attachments, ...(unsubscribe ? { unsubscribe } : {}), ...(invite ? { invite } : {}) };
   }
 
   /** Inhalt vom Server holen, lesen, zwischenspeichern. Gleichzeitige Anfragen teilen sich einen Abruf. */
@@ -1441,7 +1492,7 @@ export class MailService implements MailApi {
       }
       const mail = await parseMail(source);
       const attachments = mail.attachments.map(({ bytes: _bytes, ...meta }) => meta);
-      const body: MessageBody = { text: mail.text, html: mail.html, remoteImages: mail.remoteImages, bcc: mail.bcc, replyTo: mail.replyTo, attachments, ...(mail.list ? { list: mail.list } : {}), v: BODY_VERSION };
+      const body: MessageBody = { text: mail.text, html: mail.html, remoteImages: mail.remoteImages, bcc: mail.bcc, replyTo: mail.replyTo, attachments, ...(mail.list ? { list: mail.list } : {}), ...(mail.invite ? { invite: mail.invite } : {}), v: BODY_VERSION };
       const before = this.store.getMessage(m.id);
       this.store.saveBody(m, body, snippetOf(mail.text));
       if (++this.bodySaves % 50 === 0) this.store.trimBodies(m.accountId, this.host.opts.bodyCache);

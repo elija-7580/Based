@@ -27,6 +27,8 @@ export interface MailFakeOptions {
   replyReview?: boolean;
   /** Server mit Erinnerungen, VIP, Blockieren und Abbestellen; dazu eine Mail mit Bild, Tabelle und PDF zum Ansehen. */
   marks?: boolean;
+  /** Termineinladungen: eine offene, die `cancelInvite` absagt, und die Antwort eines Gasts. */
+  invites?: boolean;
   /** Das HTML dazu (die Funktion kommt ohne äußere Namen aus – der Test reicht `SIGNATURE_HTML` herein). */
   signatureHtml?: string;
 }
@@ -46,6 +48,8 @@ export interface MailFakeControl {
   receive(subject?: string): void;
   /** Eine gesetzte Erinnerung wird jetzt fällig. */
   due(threadId: string): void;
+  /** Mit `invites`: der Einladende sagt den Termin ab. */
+  cancelInvite?(): void;
   delay: number;
 }
 
@@ -54,7 +58,7 @@ export function installMailFake(opts: MailFakeOptions) {
   type Msg = {
     id: string; accountId: string; folder: string; threadId: string; from: Addr; to: Addr[]; cc: Addr[]; bcc: Addr[]; replyTo: Addr[];
     subject: string; snippet: string; date: number; unread: boolean; flagged: boolean; flagColor?: string | undefined; answered: boolean; hasAttachments: boolean;
-    text: string; html?: string; remoteImages: boolean; unsubscribe?: { how: string; to: string; url?: string; at?: number }; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
+    text: string; html?: string; remoteImages: boolean; unsubscribe?: { how: string; to: string; url?: string; at?: number }; invite?: Record<string, unknown>; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
   };
   const HOUR = 3_600_000;
   const now = Date.now();
@@ -301,6 +305,25 @@ export function installMailFake(opts: MailFakeOptions) {
     },
   };
 
+  if (opts.invites) {
+    // Übermorgen von 9 bis 10 Uhr, damit der Termin immer in der Zukunft liegt
+    const day = new Date(); day.setDate(day.getDate() + 2); day.setHours(9, 0, 0, 0);
+    const base = { uid: "kick@atelier.example", title: "Kick-off house project", startMs: day.getTime(), endMs: day.getTime() + HOUR, allDay: false, location: "Atelier Weber, Vienna", organizer: jonas, people: [me.work!, jonas, { name: "Mara Lindqvist", address: "mara@northwind.example" }] };
+    add({ threadId: "t-invite", from: jonas, subject: "Invitation: Kick-off house project", date: now - 20 * 60_000, text: "Hi Ann,\n\nlet us start the project together.\n\nJonas", invite: { ...base, method: "request", canAnswer: true } });
+    add({ threadId: "t-guest", from: { name: "Tom Becker", address: "tom@becker.example" }, subject: "Accepted: Budget review", date: now - 25 * 60_000, text: "Tom Becker accepted this invitation.", invite: { ...base, uid: "budget", title: "Budget review", method: "reply", canAnswer: false, people: [{ name: "Tom Becker", address: "tom@becker.example", answer: "accepted" }] } });
+    const both = (uid: string, patch: Record<string, unknown>) => { for (const m of messages) if ((m.invite as { uid?: string } | undefined)?.uid === uid) m.invite = { ...m.invite, ...patch }; };
+    const one = (id: string) => messages.find((m) => m.id === id)!.invite as { uid: string };
+    Object.assign(impl, {
+      answerInvite: (id: string, answer: string) => { both(one(id).uid, { answer }); bump(); return one(id); },
+      linkInvite: (id: string, eventId: string | null) => { both(one(id).uid, { eventId: eventId ?? undefined }); bump(); return one(id); },
+    });
+    control.cancelInvite = () => {
+      const was = messages.find((m) => m.threadId === "t-invite")!.invite as Record<string, unknown>;
+      both("kick@atelier.example", { later: "cancelled", canAnswer: false });
+      add({ threadId: "t-cancel", from: jonas, subject: "Cancelled: Kick-off house project", date: Date.now(), text: "Sorry, we have to move this.", invite: { ...was, method: "cancel", canAnswer: false } });
+      bump();
+    };
+  }
   if (opts.marks) Object.assign(impl, {
     mark: (ids: string[], change: { remind?: { at: number; kind: string } | null; muted?: boolean }) => {
       for (const id of ids) {

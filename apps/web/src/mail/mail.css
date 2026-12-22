@@ -177,6 +177,13 @@
 .mail-frame { display: block; width: 100%; height: min(60vh, 36rem); min-height: 8rem; border: 0; border-radius: var(--radius-md); background: var(--bg); resize: vertical; overflow: auto; }
 .mail-message-foot, .mail-form-redirect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .mail-message-view { margin-left: auto; display: flex; margin-right: calc(var(--space-2) * -1); }
+/* Einladung: Titel und Zeit zuerst, dann ruhig der Rest, darunter die Antwort */
+.mail-invite { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; user-select: text; -webkit-user-select: text; }
+.mail-invite p { margin: 0; overflow-wrap: anywhere; }
+.mail-invite-when { font-size: var(--size-body); line-height: var(--leading-body); color: var(--ink); font-variant-numeric: tabular-nums; }
+.mail-invite-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.mail-invite-actions[data-quiet] { margin-left: calc(var(--space-3) * -1); }
+.mail-invite-actions:empty { display: none; }
 /* „Redirect“: eine Zeile zwischen feinen Linien über den Antwort-Knöpfen */
 .mail-redirect { display: grid; gap: var(--space-2); margin: 0 var(--mail-inset); padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; }
 .mail-redirect + .mail-reply { margin-top: var(--space-3); }

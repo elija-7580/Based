@@ -6,6 +6,7 @@
 // `MailApi`, über die App, Werkzeuge und Server dasselbe sprechen. IMAP und SMTP laufen im Based-Server
 // (apps/server/src/mail, Routen /mail/v1/…); Konten und Mails liegen dort in `<db>.mail.sqlite`, nie im Workspace
 // und nie im Sync.
+import type { InviteAnswer, Invitation } from "../calendar/invite.js";
 
 /** `reconnect`: Anmeldung abgelehnt oder Server auf Dauer nicht erreichbar – der Mensch muss etwas tun. */
 export type MailAccountState = "connecting" | "connected" | "paused" | "reconnect";
@@ -144,6 +145,21 @@ export interface MailMessage extends MailMessageSummary {
   attachments: MailAttachment[];
   /** Die Mail kommt von einer Liste, die sich abbestellen lässt (Kopfzeile List-Unsubscribe). */
   unsubscribe?: MailUnsubscribe | undefined;
+  /** Die Mail enthält eine Termineinladung, eine Absage oder die Antwort auf eine Einladung. */
+  invite?: MailInvite | undefined;
+}
+
+export type MailInviteAnswer = InviteAnswer;
+/** Termineinladung (iTIP). Zeiten wie in `Invitation`: mit `wall` sind sie Wandzeiten, als UTC gerechnet. */
+export interface MailInvite extends Omit<Invitation, "echo" | "sequence"> {
+  /** Die eigene Antwort auf diesen Stand der Einladung. */
+  answer?: MailInviteAnswer | undefined;
+  /** Based kann dem Einladenden antworten. */
+  canAnswer: boolean;
+  /** Eine spätere Mail hat den Termin geändert oder abgesagt. */
+  later?: "changed" | "cancelled" | undefined;
+  /** Der Termin im Based-Kalender, den die App dazu angelegt hat. */
+  eventId?: string | undefined;
 }
 
 /**
@@ -318,6 +334,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?, flagColor?} → {ok: true}  (`flagColor` setzt die Flagge mit)
+ *   POST   /mail/v1/messages/:id/invite {answer?, eventId?} → {invite}  (`eventId: null` löst den Termin)
  *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
@@ -358,6 +375,10 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   setSender?(address: string, patch: MailSenderPatch): Promise<MailSender>;
   /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
   unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
+  /** Auf eine Termineinladung antworten: eine Mail an den Einladenden. */
+  answerInvite?(messageId: string, answer: MailInviteAnswer): Promise<MailInvite>;
+  /** Merken, welcher Termin im Based-Kalender zu dieser Einladung gehört; `null` vergisst ihn. */
+  linkInvite?(messageId: string, eventId: string | null): Promise<MailInvite>;
   /** Eine Mail unverändert an andere weiterreichen („Redirect“): Absender und Inhalt bleiben, Antworten gehen an den Absender. */
   redirect?(messageId: string, to: readonly MailAddress[]): Promise<void>;
   send(input: MailSendInput): Promise<void>;

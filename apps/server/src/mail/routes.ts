@@ -224,6 +224,12 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
     try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/messages/:id/invite", async ({ params, body }) => {
+    const input = read(z.union([z.object({ answer: z.enum(["accepted", "tentative", "declined"]) }).strict(), z.object({ eventId: z.string().min(1).max(200).nullable() }).strict()]), body);
+    if (!input.ok) return input.reply;
+    const v = input.value;
+    try { return json({ invite: "answer" in v ? await mail.answerInvite(params.id!, v.answer) : await mail.linkInvite(params.id!, v.eventId) }); } catch (e) { return failed(e); }
+  });
   router.add("POST", "/mail/v1/messages/:id/redirect", async ({ params, body }) => {
     const input = read(z.object({ to: z.array(address).min(1).max(50) }).strict(), body);
     if (!input.ok) return input.reply;

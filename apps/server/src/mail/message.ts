@@ -8,12 +8,16 @@ import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime from "postal-mime";
 import { htmlToText, MAIL_FILE_BYTES, MAIL_FILE_COUNT, MailError, type OutgoingAttachment, type MailAddress, type MailAttachment } from "@based/brain/mail";
 import { sanitizeMailHtml, type InlineImage } from "./sanitize.js";
+import { readInvitation, type Invitation } from "@based/brain/calendar";
 import { listInfo, type ListInfo } from "./unsubscribe.js";
 
 /** HTML über dieser Größe zeigt Based nicht (nur den Text) – solche Mails sind fast immer kaputt oder bösartig. */
 export const MAX_HTML_BYTES = 1 << 20;
 /** Text über dieser Länge wird im Zwischenspeicher gekürzt. */
 export const MAX_TEXT_CHARS = 400_000;
+
+/** Größer ist keine Einladung, sondern ein ganzer Kalender; der bleibt ein Anhang. */
+const MAX_INVITE_BYTES = 256 * 1024;
 
 export interface ParsedAttachment extends MailAttachment { bytes: Uint8Array }
 
@@ -25,6 +29,7 @@ export interface ParsedMail {
   replyTo: MailAddress[];
   attachments: ParsedAttachment[];
   list?: ListInfo | undefined;
+  invite?: Invitation | undefined;
 }
 
 type PostalAddress = { name?: string; address?: string | undefined; group?: { name: string; address: string }[] | undefined };
@@ -62,11 +67,14 @@ export async function parseMail(source: Uint8Array): Promise<ParsedMail> {
   }
   const text = ((mail.text ?? "").trim() ? mail.text! : mail.html ? htmlToText(mail.html) : "").slice(0, MAX_TEXT_CHARS);
   const list = listInfo(mail.headers);
+  const calendar = all.find((x) => /^(text\/calendar|application\/ics)$/i.test(x.a.mimeType) && x.bytes.byteLength <= MAX_INVITE_BYTES);
+  const invite = calendar && readInvitation(Buffer.from(calendar.bytes).toString("utf8"));
   return {
     text,
     html,
     remoteImages,
     ...(list ? { list } : {}),
+    ...(invite ? { invite } : {}),
     bcc: addresses(mail.bcc),
     replyTo: addresses(mail.replyTo),
     attachments: all.map(({ a, id, bytes, contentId }) => ({
@@ -97,6 +105,8 @@ export interface ComposeInput {
   date: Date;
   inReplyTo?: string | undefined;
   references?: readonly string[] | undefined;
+  /** Antwort auf eine Termineinladung (iCalendar), neben dem Text. */
+  calendarReply?: string | undefined;
 }
 
 /** `<zufällig@domain>` – die Domain der Absenderadresse, damit die Kennung zum Konto passt. */
@@ -156,6 +166,7 @@ export function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {
     text: input.text,
     ...(html ? { html: html.html } : {}),
     ...(attachments.length ? { attachments } : {}),
+    ...(input.calendarReply ? { icalEvent: { method: "REPLY", content: input.calendarReply } } : {}),
     messageId: input.messageId,
     date: input.date,
     ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),

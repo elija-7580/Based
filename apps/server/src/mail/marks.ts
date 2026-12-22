@@ -7,6 +7,7 @@
 //
 // Zurückstellen ändert auf dem Mailserver nichts: die Mail bleibt dort im Posteingang, Based blendet sie nur bis zur
 // gewählten Zeit aus. Geht der Based-Server verloren, ist also keine Mail weg.
+import type { InviteAnswer } from "@based/brain/calendar";
 import { MailError, type MailReminder, type MailReminderKind, type MailSender, type MailSenderPatch } from "@based/brain/mail";
 import type { SqlDatabase, SqlRow } from "@based/sync";
 
@@ -30,6 +31,10 @@ CREATE TABLE IF NOT EXISTS mail_muted (account_id TEXT NOT NULL, thread_id TEXT 
 CREATE TABLE IF NOT EXISTS mail_senders (
   address TEXT PRIMARY KEY, name TEXT, vip INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0, images INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS mail_unsubscribed (account_id TEXT NOT NULL, list TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (account_id, list));
+CREATE TABLE IF NOT EXISTS mail_invites (
+  account_id TEXT NOT NULL, uid TEXT NOT NULL, sequence INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0,
+  answer TEXT, answered INTEGER, event_id TEXT, PRIMARY KEY (account_id, uid));
+CREATE TRIGGER IF NOT EXISTS mail_invites_forget AFTER DELETE ON mail_accounts BEGIN DELETE FROM mail_invites WHERE account_id = OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS mail_marks_forget AFTER DELETE ON mail_accounts BEGIN
   DELETE FROM mail_reminders WHERE account_id = OLD.id;
   DELETE FROM mail_muted WHERE account_id = OLD.id;
@@ -132,6 +137,26 @@ export class MailMarks {
   }
   isMuted(accountId: string, threadId: string): boolean {
     return this.db.all("SELECT 1 AS x FROM mail_muted WHERE account_id = ? AND thread_id = ?", [accountId, threadId]).length > 0;
+  }
+
+  // MARK: Einladungen
+
+  /** Der neueste gesehene Stand eines Termins und die eigene Antwort. `answered` ist der Stand, dem sie galt. */
+  invite(accountId: string, uid: string): { sequence: number; cancelled: boolean; answer?: InviteAnswer; answered: number; eventId?: string } | undefined {
+    const r = this.db.all("SELECT * FROM mail_invites WHERE account_id = ? AND uid = ?", [accountId, uid])[0];
+    return r && { sequence: Number(r.sequence), cancelled: Number(r.cancelled) === 1, answered: Number(r.answered ?? -1), ...(r.answer ? { answer: r.answer as InviteAnswer } : {}), ...(r.event_id ? { eventId: String(r.event_id) } : {}) };
+  }
+  sawInvite(accountId: string, uid: string, sequence: number, cancelled: boolean) {
+    const old = this.invite(accountId, uid);
+    if (old && (old.sequence > sequence || (old.sequence === sequence && (old.cancelled || !cancelled)))) return;
+    this.db.run("INSERT INTO mail_invites(account_id, uid, sequence, cancelled) VALUES(?, ?, ?, ?) ON CONFLICT(account_id, uid) DO UPDATE SET sequence = excluded.sequence, cancelled = excluded.cancelled",
+      [accountId, uid, sequence, cancelled ? 1 : 0]);
+  }
+  answerInvite(accountId: string, uid: string, sequence: number, answer: InviteAnswer) {
+    this.db.run("UPDATE mail_invites SET answer = ?, answered = ? WHERE account_id = ? AND uid = ?", [answer, sequence, accountId, uid]);
+  }
+  linkInvite(accountId: string, uid: string, eventId: string | null) {
+    this.db.run("UPDATE mail_invites SET event_id = ? WHERE account_id = ? AND uid = ?", [eventId, accountId, uid]);
   }
 
   // MARK: Absender

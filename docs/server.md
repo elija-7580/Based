@@ -58,6 +58,7 @@ verweigert den Start.
 | GET | `/mail/v1/messages/:id` | Owner | | `{message}` |
 | GET | `/mail/v1/messages/:id/attachments/:att` | Owner | | Bytes des Anhangs, immer `application/octet-stream` mit `Content-Disposition: attachment` und `nosniff` (nie als HTML ausgeliefert) |
 | POST | `/mail/v1/messages/flags` | Owner | 1 MiB | `{ids, unread?, flagged?, flagColor?}` (höchstens 500 Kennungen) → `{ok: true}`. `flagColor` (`red` … `gray`) setzt die Flagge mit |
+| POST | `/mail/v1/messages/:id/invite` | Owner | 1 MiB | Auf eine Termineinladung antworten: `{answer}` (`accepted`, `tentative`, `declined`) schickt dem Einladenden eine Mail; `{eventId}` merkt den Termin im Based-Kalender dazu (`null` vergisst ihn) → `{invite}`; 409, wenn der Termin geändert oder abgesagt ist |
 | POST | `/mail/v1/messages/:id/redirect` | Owner | 1 MiB | Eine Mail unverändert weiterreichen: `{to}` mit 1 bis 50 Adressen → `{ok: true}` |
 | POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |
 | POST | `/mail/v1/send`, `/mail/v1/drafts` | Owner | 8 MiB | `MailSendInput` → `{ok: true}`. Senden über SMTP (Kopie in „Gesendet“, außer der Anbieter legt sie selbst ab); Entwurf per APPEND in „Drafts“. Betreff einzeilig, Text bis 4 MiB; mit `html` (bereinigt) als `multipart/alternative` |

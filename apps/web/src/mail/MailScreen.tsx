@@ -37,6 +37,7 @@ import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
 import { FLAG_TONE, openFlagMenu } from "./flagColors.js";
+import { InviteNote } from "./Invite.js";
 import { MessageSource, Redirect } from "./MessageExtras.js";
 import { printConversation } from "./print.js";
 import { MailboxDialog, ownMailbox } from "./Mailbox.js";
@@ -895,7 +896,7 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
             <>
               <ol className="mail-messages" aria-label={`${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}>
                 {thread.messages.map((m, i) => (
-                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} frame={frame} store={store} />
+                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} frame={frame} store={store} client={client} />
                 ))}
               </ol>
               {redirected ? <Redirect key={redirected.id} m={redirected} store={store} client={client} onClose={() => { setRedirecting(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=mail-reader-more]")?.focus()); }} /> : null}
@@ -931,7 +932,7 @@ function PlainText({ text }: { text: string }) {
 /** Langer Dateiname: Anfang und Endung bleiben lesbar. */
 const shortName = (name: string) => (name.length <= 36 ? name : `${name.slice(0, 22)}…${name.slice(-11)}`);
 
-function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage; startOpen: boolean; self: ReadonlySet<string>; images: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
+function Message({ m, startOpen, self, images, frame, store, client }: { client?: StoreClient | undefined; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>; images: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
   const [open, setOpen] = useState(startOpen);
   const [details, setDetails] = useState(false);
   const [source, setSource] = useState(false);
@@ -993,6 +994,7 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
         </dl>
       ) : null}
       {details && source ? <MessageSource m={m} store={store} /> : null}
+      <InviteNote m={m} store={store} client={client} />
       <BlockedNote m={m} store={store} />
       <ListNote m={m} store={store} />
       {m.remoteImages && !images ? (

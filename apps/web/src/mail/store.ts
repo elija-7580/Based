@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
@@ -828,6 +828,23 @@ export class MailStore {
       if (open) this.set({ open: { ...open, messages: open.messages.map((m) => (m.id === messageId ? { ...m, unsubscribe } : m)) } });
       return true;
     } catch (e) { this.toast(message(e), "error"); return false; }
+  }
+
+  private setInvite(messageId: string, invite: MailInvite) {
+    const open = this.state.open;
+    if (open) this.set({ open: { ...open, messages: open.messages.map((m) => (m.id === messageId ? { ...m, invite } : m)) } });
+  }
+  /** Auf eine Einladung antworten. `false`: es ging nicht, der Hinweis nennt den Grund. */
+  async answerInvite(messageId: string, answer: MailInviteAnswer): Promise<boolean> {
+    const api = this.api;
+    if (!api?.answerInvite) return false;
+    try { this.setInvite(messageId, await api.answerInvite(messageId, answer)); return true; }
+    catch (e) { this.toast(message(e), "error"); return false; }
+  }
+  /** Den Termin im Based-Kalender zu einer Einladung merken oder vergessen. */
+  async linkInvite(messageId: string, eventId: string | null): Promise<void> {
+    const api = this.need();
+    if (api.linkInvite) this.setInvite(messageId, await api.linkInvite(messageId, eventId));
   }
 
   /** Eine Mail unverändert weiterreichen; der Hinweis sagt, an wen. */

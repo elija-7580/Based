@@ -378,6 +378,22 @@ Ein Klick auf eine Datei zeigt sie an der Stelle der Unterhaltung (`AttachmentPr
 Tabellen mit denselben Bausteinen wie in Drive, sonst Name und Download. `←`/`→` blättern, `Esc` oder Leertaste führen
 zurück, „Save to Drive“ legt sie ab. Bilder bis 8 MiB stehen gleich unter dem Text, „Save all“ packt alles in ein ZIP.
 
+### Termineinladungen (`Invite.tsx`, `packages/brain/src/calendar/invite.ts`)
+
+Trägt eine Mail einen Termin (`text/calendar`, iTIP nach RFC 5546), steht er über dem Text: was, wann, wo, wer einlädt
+und ob man da schon etwas vorhat. **Accept**, **Maybe** und **Decline** schicken dem Einladenden eine Antwort
+(`METHOD:REPLY`) vom Konto, das die Einladung bekommen hat. Vor dem Klick geht nichts hinaus, und Agenten haben dafür
+kein Werkzeug.
+
+- Accept und Maybe tragen den Termin in den Based-Kalender ein, Decline nimmt ihn wieder heraus. Steht derselbe Termin
+  (Titel und Beginn) schon in einem verbundenen Kalender, kommt kein zweiter dazu.
+- Eine geänderte Einladung fragt neu; nach der Antwort bringt Based den eingetragenen Termin auf den neuen Stand. Bei
+  einer Absage steht „Remove from calendar“ da. Welche Mail die neueste ist (`SEQUENCE`), weiß Based nur von geöffneten.
+- Welcher Termin zu welcher Einladung gehört, steht in `<db>.mail.sqlite` (`mail_invites`), nicht im Workspace.
+- Wiederholungen, die der Based-Kalender nicht genauso kennt (etwa „jeden zweiten Dienstag im Monat“), trägt er nur mit
+  dem ersten Datum ein und sagt das. Ein einzelnes verschobenes Datum einer Reihe wird nie von selbst eingetragen.
+- Zeitzonen mit Windows-Namen (Outlook, Exchange) kennt `windowsZones.ts`; das gilt auch für Kalender-Abos.
+
 ### Flaggen in Farben (`flags.ts`)
 
 ⇧L oder More → „Flag color…“ setzt eine von sieben Farben, L setzt oder entfernt die Flagge. Die Farbe steht als
@@ -476,7 +492,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Termineinladungen und ein allgemeiner Rich-Text-Editor.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Kategorien, S/MIME und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).

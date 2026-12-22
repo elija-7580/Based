@@ -100,11 +100,13 @@ export interface MessageBody {
   attachments: MailAttachment[];
   /** Kopfzeilen zum Abbestellen (unsubscribe.ts). */
   list?: import("./unsubscribe.js").ListInfo | undefined;
+  /** Termineinladung (marks.ts merkt sich die Antwort). */
+  invite?: import("@based/brain/calendar").Invitation | undefined;
   /** Stand des Lesens: Inhalte ohne die Zahl oder mit kleinerer wurden gelesen, bevor es neue Felder gab. */
   v?: number | undefined;
 }
 /** Hochzählen, wenn `MessageBody` ein Feld bekommt, das nur im Original der Mail steht. */
-export const BODY_VERSION = 2;
+export const BODY_VERSION = 3;
 
 export interface MessageRow {
   id: string;
