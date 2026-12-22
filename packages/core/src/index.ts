@@ -8,6 +8,7 @@ export * from "./model/records.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
+export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";

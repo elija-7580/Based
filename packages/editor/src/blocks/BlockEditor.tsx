@@ -578,6 +578,13 @@ export function BlockEditor(props: PageEditorProps) {
     };
   }, [ctrl, store, pageID, editable]);
 
+  // Schreibt ein anderes Fenster im selben Block, wandert die eigene Schreibmarke mit ihrem Wort mit
+  useEffect(() => store.observe((c) => {
+    const id = ctrl.caret?.id;
+    if (c.origin !== "remote" || !id || !c.keys.includes(`block:${id}` as (typeof c.keys)[number])) return;
+    ctrl.textArrived(id, plainText(store.blocks.get(id)?.text));
+  }), [store, ctrl]);
+
   // Nach Undo/Redo bleibt die Schreibmarke, wo sie war; ist ihr Block weg (z. B. Einfügen zurückgenommen), kommt sie
   // ans Ende des letzten Textblocks – der Fokus bleibt im Editor, das nächste ⌘⇧Z/⌘Z kommt an (BSD-407 Teil 3)
   const restoreCaret = (keep: Caret | undefined) => {
@@ -3230,12 +3237,13 @@ const TextField = memo(function TextField({ block }: { block: Block }) {
   useLayoutEffect(() => {
     const el = ref.current;
     ctrl.register(block.id, el);
-    return () => ctrl.register(block.id, null);
+    return () => { ctrl.register(block.id, null); ctrl.shown.delete(block.id); };
   }, [ctrl, block.id]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || ctrl.composing === block.id) return;
     renderRich(el, block.text, atomRenderer(propsRef.current));
+    ctrl.shown.set(block.id, plainText(block.text));
     if (plainText(block.text).length === 0) el.setAttribute("data-empty", "");
     else el.removeAttribute("data-empty");
     ctrl.restore(block.id);
