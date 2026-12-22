@@ -255,3 +255,7 @@ Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angeleg
 Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.
+
+### 22.12.2026 · Papierkorb eines Gastes
+
+Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.

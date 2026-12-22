@@ -74,8 +74,11 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
   }
 }
 
-/** Antwort von GET /share/v1/me. `workspace`: Name des Workspace, aus dem geteilt wird (neuere Server). */
-export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string }
+/**
+ * Antwort von GET /share/v1/me. `workspace`: Name des Workspace, aus dem geteilt wird (neuere Server). `ownTrash`: der
+ * Server lässt dem Gast, was er selbst in den Papierkorb gelegt hat (Runde 3; fehlt bei älteren Servern).
+ */
+export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string; ownTrash?: boolean }
 
 /** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
 export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<GuestMe | "revoked" | undefined> {
@@ -105,6 +108,10 @@ let guestMode = false;
 
 let guestStart: string | undefined;
 let guestWorkspace: string | undefined;
+let guestTrash = false;
+let guestPerson = false;
+/** Zuletzt gesehene Titel der Seiten dieses Gast-Tabs (nur im Speicher): bleibt stehen, wenn eine Seite verschwindet. */
+const guestTitles = new Map<string, string>();
 
 /**
  * BSD-235: Läuft dieser Tab als Gast (geteilter Link)? Die eine Abfrage für alles, was ein Gast nicht sieht; was er
@@ -113,12 +120,51 @@ let guestWorkspace: string | undefined;
 export const isGuest = (): boolean => guestMode;
 
 /** Nur im Gast-Modus aufrufen. Unbekannte Rolle (Server nicht erreichbar) zählt als „Can edit“. */
-export function setGuestAccess(me: Pick<GuestMe, "pages" | "workspace"> | undefined, start?: string) {
+export function setGuestAccess(me: (Pick<GuestMe, "pages"> & Partial<Pick<GuestMe, "workspace" | "ownTrash" | "kind">>) | undefined, start?: string) {
   guestMode = true;
   deleteForeverAllowed = me !== undefined && me.pages.some((p) => p.role === "full");
   guestRoles = me ? new Map(me.pages.map((p) => [p.id, p.role])) : undefined;
   guestStart = start;
   guestWorkspace = me?.workspace?.trim() || undefined;
+  guestTrash = me?.ownTrash === true;
+  guestPerson = me?.kind === "user";
+  guestTitles.clear();
+  for (const p of me?.pages ?? []) if (p.title.trim()) guestTitles.set(p.id, p.title);
+}
+
+/**
+ * Hat der Gast einen Papierkorb? Nur an Servern, die ihm lassen, was er selbst gelöscht hat – sonst verschwindet es
+ * nach dem nächsten Sync, und eine Zeile „Trash“ blitzte nur kurz auf.
+ */
+export const guestKeepsTrash = (): boolean => guestMode && guestTrash;
+
+/** Der Satz über dem Papierkorb eines Gastes: was dort liegt und was er damit tun kann. */
+export function guestTrashHint(forever: boolean = deleteForeverAllowed, person: boolean = guestPerson): string {
+  const what = person ? "Pages you deleted." : "Pages deleted through this link.";
+  return forever ? `${what} They stay here until you delete them forever.` : `${what} Restore them here; only the owner can delete them forever.`;
+}
+
+/** Titel einer Seite merken, solange der Gast sie sieht (PageView). */
+export function noteGuestTitle(id: string, title: string) {
+  if (guestMode && title.trim()) guestTitles.set(id, title);
+}
+
+/** Der Titel, den diese Seite zuletzt hatte (aus dem Tab oder vom Server genannt); `undefined`: nie gesehen. */
+export const guestKnownTitle = (id: string): string | undefined => (guestMode ? guestTitles.get(id) : undefined);
+
+/**
+ * Die Seite, die der Gast offen hat, gibt es bei ihm nicht mehr. Was dort steht und wohin es weitergeht:
+ *  · `home` gibt es noch (nur eine Unterseite ist weg) → zurück zur geteilten Seite;
+ *  · sonst zeigt der Link nichts mehr → hinaus in den eigenen Workspace.
+ * `known`: der Tab hat die Seite gesehen (oder der Server nennt sie) – nur dann ist „gelöscht“ die ehrliche Auskunft.
+ */
+export function guestGone(o: { known: boolean; home?: { title: string } | undefined }): { title: string; description: string; action: "home" | "leave"; label: string } {
+  const title = o.known ? "The owner deleted this page" : "This page isn’t shared with you";
+  if (o.home) {
+    const name = o.home.title.trim() || "the shared page";
+    return { title, description: o.known ? `The rest of “${name}” is still shared with you.` : `It may have been moved or deleted. “${name}” is still shared with you.`, action: "home", label: `Back to ${o.home.title.trim() ? `“${name}”` : name}` };
+  }
+  return { title, description: o.known ? "This link has nothing to show until they restore it." : "It may have been moved or deleted. Ask the owner for a new link.", action: "leave", label: "Open Based" };
 }
 
 /**
@@ -195,6 +241,12 @@ export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefine
   const label = roles.size === 1 ? ROLE_LABEL[me.pages[0]?.role ?? ""] : undefined;
   return label ? `The owner changed your access to “${label}”.` : "The owner changed what this link can do.";
 }
+
+/**
+ * Der Zugang gilt noch, nennt aber keine Seite mehr: einer eingeladenen Person wurde der Zugriff genommen (ihr
+ * Geräte-Token bleibt gültig), oder die geteilte Seite gibt es nicht mehr. `undefined` (Server nicht erreichbar) zählt nicht.
+ */
+export const guestHasNothing = (me: Pick<GuestMe, "pages"> | undefined): boolean => me !== undefined && me.pages.length === 0;
 
 const NOTICE_KEY = "based.guest.notice";
 
