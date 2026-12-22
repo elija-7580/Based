@@ -45,7 +45,9 @@ import "./styles.css";
 import { waitForBasedFonts } from "./fonts.js";
 // Nichts vom System: eigenes Kontextmenü, eigene Auswahllisten und Tooltips im ganzen Fenster (@based/ui/native).
 import "@based/ui/native.css";
-import { installNativeFree } from "@based/ui/native";
+import { installNativeFree, setCalendarWeekStart } from "@based/ui/native";
+import { weekStartForLocale } from "@based/core";
+import { weekStartPref } from "./shell/storage.js";
 import { iconElement } from "./icons.js";
 import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
@@ -77,6 +79,7 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 {
   const clipboard = desktopClipboard();
   const spelling = desktopSpelling();
+  setCalendarWeekStart(() => weekStartPref.get() ?? weekStartForLocale());
   installNativeFree({ icon: iconElement, ...(clipboard ? { clipboard } : {}), ...(spelling ? { spelling } : {}), ...(import.meta.env.DEV ? { allowNative: (e: MouseEvent) => e.altKey && e.shiftKey } : {}) });
 }
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).

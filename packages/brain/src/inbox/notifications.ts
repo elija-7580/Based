@@ -281,7 +281,7 @@ export function eventNotifications(events: readonly CalendarEvent[], nowMs: numb
 /** Filter im Eingang, in dieser Reihenfolge. Jede Art gehört zu genau einer Gruppe; unbekannte zu „agents“. */
 export type InboxCategory = "captures" | "agents" | "approvals" | "routines" | "tasks" | "calendar" | "comments";
 export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] = [
-  { id: "captures", label: "Captures" },
+  { id: "captures", label: "Ideas" },
   { id: "approvals", label: "Needs you" },
   { id: "agents", label: "Agents" },
   { id: "routines", label: "Routines" },
