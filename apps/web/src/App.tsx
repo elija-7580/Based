@@ -28,6 +28,7 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
+import { PhoneSearchButton } from "./phone/PhoneSearch.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -409,7 +410,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
-  const [palette, setPalette] = useState(false);
+  // Keyboard shortcuts focus the search field even on phones. Tapping + keeps the software keyboard closed.
+  const [palette, setPalette] = useState<false | "keyboard" | "button">(false);
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -523,11 +525,11 @@ export function App({ client, history }: { client: StoreClient; history: History
       const command = direct && commands.find(c => c.id === direct);
       if (command) { command.run(); return; }
     }
-    flushSync(() => { setQuickFind(false); setPalette(v => !v); });
+    flushSync(() => { setQuickFind(false); setPalette(v => v ? false : "keyboard"); });
   };
 
   goKeys.current = (a) => {
-    if (a.kind === "create") { setQuickFind(false); setPalette(true); }
+    if (a.kind === "create") { setQuickFind(false); setPalette("keyboard"); }
     else if (a.kind === "search") setQuickFind(true);
     else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
@@ -542,7 +544,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
-    const splitMenu = main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
+    const headerAction = main && phone ? <PhoneSearchButton onSearch={() => setQuickFind(true)} />
+      : main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
   if (state.error) {
     screen = (
@@ -554,13 +557,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (tourOpen && main) {
     screen = <WelcomeTourScreen onClose={welcomeTour.close} onNavigate={navigate} />;
   } else if (route.name === "page") {
-    screen = <PageView splitMenu={splitMenu} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
+    screen = <PageView splitMenu={headerAction} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
   } else if (route.name === "trash") {
     screen = <Trash client={client} state={state} onOpenPage={openPage} />;
   } else if (!ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
-      ? <PageView splitMenu={splitMenu} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
+      ? <PageView splitMenu={headerAction} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
       : state.ready && (homeEmpty || ["error", "offline"].includes(state.status.sync ?? state.status.state))
         ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
         : <div className="screen-loading" role="status" aria-label="Loading" />;
@@ -615,19 +618,19 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
     screen = <Welcome client={client} pending={welcome} onOpenPage={openPage} onNavigate={navigate} onImport={() => setImporting("pick")} />;
   } else {
-    screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
+    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
     const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
-    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={splitMenu} /> : null;
+    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={headerAction} /> : null;
     return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
   };
 
   return (
     <div className="shell" data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
+      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette("button"); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
       <main className="main" {...dockHandlers(history)}>
         {!phone ? <TabBar history={history} titles={state.titles} /> : null}
         {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
@@ -660,7 +663,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {phone ? (
         <PhoneBar writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
-          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette(true); }} />
+          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette("button"); }} />
       ) : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
@@ -668,7 +671,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
-      {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
+      {palette ? <NewPalette commands={commands} quickNotes={palette === "button" && phone && inboxOn && state.ready && state.status.state !== "readonly" && !isGuest()} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
       {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
       <ShortcutHud ai={ai} commands={commands} />

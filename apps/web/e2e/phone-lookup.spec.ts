@@ -52,7 +52,15 @@ async function keyboard(page: Page, shown: boolean, fraction = .54) {
 }
 
 async function find(page: Page, title: string, shot?: string) {
-  await page.getByTestId("phone-tabs").getByTestId("phone-search").tap();
+  // Locator.tap scrolls the sticky header toward the viewport centre before dispatch.
+  // Touch the visible button in place and verify it has not moved the reading position.
+  const panel = page.locator(".panel").first();
+  const before = await panel.evaluate(n => n.scrollTop);
+  const search = page.getByTestId("phone-search");
+  await expect(search).toBeInViewport({ ratio: 1 });
+  const box = (await search.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(before);
   const input = page.getByRole("combobox", { name: "Search pages" });
   await expect(input).toBeFocused();
   await input.fill(title);
@@ -157,7 +165,7 @@ test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ 
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   const title = page.getByLabel("Page title", { exact: true });
   await expect.poll(() => title.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-  await page.getByTestId("phone-tabs").getByTestId("phone-search").tap();
+  await page.getByTestId("phone-search").tap();
   const input = page.getByRole("combobox", { name: "Search pages" });
   await input.fill("Sonnenaufgang");
   await expect(page.getByTestId("qf-none")).toBeVisible();
@@ -172,4 +180,45 @@ test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect.poll(() => page.locator(".panel").evaluate(n => n.scrollTop)).toBe(0);
+});
+
+test("Pull to search respects the editor, scroll position, other gestures and overlays", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page);
+  const field = page.getByRole("combobox", { name: "Search pages" });
+  const pull = (selector: string) => swipe(page, 155, 3, 100, selector);
+  await expect(page.getByTestId("phone-tabs").getByText("Search")).toHaveCount(0);
+  await swipe(page, 155, 0, 48, ".home");
+  await swipe(page, 155, 99, 100, ".home");
+  await swipe(page, 155, 0, 100, ".home", true);
+  await expect(field).toHaveCount(0);
+  await pull(".home");
+  await expect(field).toBeFocused();
+  await field.fill("Reiseplanung");
+  await page.getByRole("option", { name: /^Reiseplanung/ }).first().tap();
+  const editor = page.locator(".bx2-field").first();
+  await expect(editor).toBeVisible();
+  await pull(".title-input");
+  await pull(".bx2-field");
+  await expect(field).toHaveCount(0);
+  const panel = page.locator(".panel").first();
+  await panel.evaluate(n => n.scrollTop = 450);
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
+  await pull(".panel");
+  await expect(field).toHaveCount(0);
+  await page.getByTestId("phone-more").tap();
+  await pull(".panel");
+  await expect(field).toHaveCount(0);
+  await page.getByTestId("phone-menu-search").tap();
+  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "Close search" }).tap();
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
+  await swipe(page, 138, 2, -100, ".phone-tabs .nav-row");
+  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "Close search" }).tap();
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
+  await panel.evaluate(n => n.scrollTop = 0);
+  await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(0);
+  await pull(".panel");
+  await expect(field).toBeFocused();
 });

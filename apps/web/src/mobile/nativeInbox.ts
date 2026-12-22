@@ -12,7 +12,7 @@ export interface NativeCapture {
 }
 
 interface Transfer extends Omit<NativeCapture, "file"> { mime: string; name: string }
-type Request = { op: "pending" | "pair" } | { op: "read" | "done"; id: string };
+type Request = { op: "pending" | "pair" | "selection" } | { op: "read" | "done"; id: string };
 export type CapturePort = { postMessage(request: Request): Promise<unknown> };
 
 export function nativePort(): CapturePort | undefined {

@@ -247,6 +247,10 @@ html[data-phone] .based-toast {
 @container topbar (max-width: 19rem) {
   .shell[data-phone] .page-topbar .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
 }
+/* Search adds a full touch target. Keep the path readable below the controls. */
+@container topbar (max-width: 29rem) {
+  .shell[data-phone] .page-topbar:has([data-testid="phone-search"]) .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
+}
 @container topbar (max-width: 24rem) {
   .shell[data-phone] .page-topbar:has([data-testid="page-comments"]) .breadcrumb,
   .shell[data-phone] .page-topbar .breadcrumb:has(.crumb-more) { order: 1; flex-basis: 100%; }
@@ -480,7 +484,12 @@ html[data-phone] .dbui-option-field .dbui-pill-x { align-items: center; justify-
   }
 }
 
-/* Five destinations and three actions need at least eight full touch targets. */
+/* A single row of destinations and Create. Library and Meetings retain their dedicated microphone. */
+.phone-dock {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-inline: var(--phone-gutter);
+}
 .phone-bar, .phone-capture {
   display: flex;
   align-items: center;
@@ -514,16 +523,11 @@ html[data-phone-typing] dialog[data-testid="phone-note"] {
   margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
   margin-block-end: auto;
 }
-/* On the narrowest phones, keep the five destinations aligned on one row.
-   The three capture actions share a second row, without shrinking the hit areas. */
-@media (max-width: 23rem) {
-  .phone-dock:has(.phone-capture) { justify-content: center; padding-inline: var(--phone-gutter); }
-  .phone-dock:has(.phone-capture) .phone-bar { display: contents; }
-  .phone-dock:has(.phone-capture) .phone-tabs { flex-basis: 100%; }
-  .phone-dock:has(.phone-capture) .phone-create { flex: 1; }
-  .phone-dock:has(.phone-capture) button[data-testid="phone-create"] { width: 100%; }
-  .phone-capture { flex: 2; }
-  .phone-capture button { flex: 1; }
+@media (max-width: 26rem) {
+  .phone-dock:has(.phone-capture), .phone-dock:has([data-testid="voice-note"]) { padding-inline: var(--space-half); }
+  .phone-dock:has([data-testid="voice-note"]), .phone-dock:has([data-testid="voice-note"]) .phone-bar { gap: var(--space-half); }
+  .phone-dock .phone-tabs { padding-inline: 0; }
+  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
 }
 html[data-phone-typing] .phone-dock { padding: 0; }
 html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child { padding-block: 0; }
@@ -558,4 +562,97 @@ html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, 
   .phone-pending { flex-basis: min(31%, 12rem); }
   .phone-pending .nav-row-label { white-space: normal; }
   .phone-dock:has(.phone-pending) .phone-tabs .nav-row { flex-direction: column; gap: var(--space-half); }
+}
+
+.phone-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.phone-quick .nav-row {
+  background: var(--surface-raised);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2);
+  min-height: var(--phone-hit);
+}
+.phone-quick .nav-row:active { background: var(--selected); }
+.phone-quick .nav-row-icon { color: inherit; }
+.phone-quick .nav-row-label { flex: none; font-size: var(--type-ui-size); }
+.qf .phone-quick { padding: var(--space-3) var(--space-3) 0; }
+html[data-phone] [data-testid="new-palette"] { max-height: min(100%, 35rem); }
+
+html[data-phone] [data-testid="new-palette"] > .astryx-button { min-height: var(--phone-hit); margin: var(--space-2); }
+html[data-phone] [data-testid="new-palette"] .qf-field .icon-btn { min-width: var(--phone-hit); min-height: var(--phone-hit); }
+html[data-phone-typing] [data-testid="new-palette"] .phone-quick { display: none; }
+
+/* The header action slot holds workspace search on touch screens. */
+html[data-phone] .topbar :is(.area-split, .page-split):has([data-testid="phone-search"]) { display: inline-flex; }
+html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-hit); min-height: var(--phone-hit); }
+.phone-menu-search { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.phone-menu-search .nav-row { min-height: var(--phone-hit); gap: var(--space-2); }
+.phone-menu-search .t-meta { flex: 1 1 9rem; color: var(--muted); }
+.phone-guide summary {
+  cursor: pointer;
+  align-content: center;
+  min-height: var(--phone-hit);
+  padding-inline: var(--space-2);
+  font-size: var(--type-ui-size);
+  color: var(--ink);
+}
+.phone-guide dl { display: grid; gap: var(--space-1); margin: var(--space-3) 0; }
+.phone-guide dt { margin-block-start: var(--space-2); font-weight: var(--type-ui-weight); }
+.phone-guide dd, .phone-guide p { margin: 0; color: var(--muted); }
+.phone-tabs:has([data-hover-tab]) .nav-row:not([data-hover-tab]) { color: var(--muted); background: transparent; }
+.phone-tabs .nav-row[data-hover-tab] { color: var(--ink); background: var(--selected); box-shadow: var(--shadow-control); }
+.phone-tabs, .phone-writing, .phone-create { user-select: none; -webkit-user-select: none; }
+.phone-pull:not([hidden]) {
+  position: fixed;
+  pointer-events: none;
+  z-index: 32;
+  top: calc(env(safe-area-inset-top) + var(--space-3));
+  left: 50%;
+  translate: -50% 0;
+  overflow: hidden;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight);
+  padding: var(--space-3) var(--space-4);
+  max-width: calc(100% - 2 * var(--phone-gutter));
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  opacity: calc(.5 + .5 * var(--pull));
+}
+.phone-pull[data-position=dock] {
+  top: auto;
+  bottom: calc(max(env(safe-area-inset-bottom), var(--space-3)) + var(--space-8) + var(--space-5));
+}
+.phone-pull:is([data-position=middle], [data-position=back], [data-position=forward]) { top: 36%; }
+.phone-pull[data-position=back] { left: calc(env(safe-area-inset-left) + var(--phone-gutter)); translate: none; }
+.phone-pull[data-position=forward] { right: calc(env(safe-area-inset-right) + var(--phone-gutter)); left: auto; translate: none; }
+.phone-pull[data-ready] { color: var(--button-ink); background: var(--button); }
+.phone-pull:not([data-ready]) svg { visibility: hidden; }
+.phone-pull:not([data-ready])::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--space-1);
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(var(--pull));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phone-pull[data-position=top] { transform: translateY(calc((var(--pull) - 1) * var(--space-7))); }
+  .phone-pull[data-position=dock] { transform: translateY(calc((1 - var(--pull)) * var(--space-7))); }
+  .phone-pull[data-position=back] { transform: translateX(calc((var(--pull) - 1) * var(--space-7))); }
+  .phone-pull[data-position=forward] { transform: translateX(calc((1 - var(--pull)) * var(--space-7))); }
 }

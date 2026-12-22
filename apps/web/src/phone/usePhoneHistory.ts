@@ -43,64 +43,10 @@ function restore(saved: ReturnType<typeof position>) {
   return stop;
 }
 
-function edgeBack(history: History) {
-  let start: Touch | undefined;
-  let horizontal = false;
-  function reset() {
-    start = undefined;
-    horizontal = false;
-    document.removeEventListener("touchmove", move, true);
-  }
-  function begin(e: TouchEvent) {
-    reset();
-    const point = e.touches[0];
-    const target = e.target;
-    if (!history.canBack || e.touches.length !== 1 || !point || point.clientX > 20 ||
-        !(target instanceof Element) || !target.closest(".shell[data-phone] .panel") ||
-        target.closest("input, textarea, select, [contenteditable], [role=slider], [role=separator], [role=dialog], [role=menu], [role=alertdialog]") ||
-        document.querySelector('dialog[open], [aria-modal="true"], .sidebar.peek, :popover-open') ||
-        (window.visualViewport?.scale ?? 1) !== 1) return;
-    // A sideways swipe within a scrolled table first reveals the hidden columns.
-    for (let n: Element | null = target; n && !n.matches(".panel"); n = n.parentElement) {
-      if (n.scrollLeft > 0) return;
-    }
-    start = point;
-    document.addEventListener("touchmove", move, { capture: true, passive: false });
-  }
-  function move(e: TouchEvent) {
-    const point = e.touches[0];
-    if (!start || !point || e.touches.length !== 1 || !e.cancelable) return reset();
-    const dx = point.clientX - start.clientX, dy = Math.abs(point.clientY - start.clientY);
-    if (!horizontal && Math.max(Math.abs(dx), dy) < 6) return;
-    if (dx < 2 * dy || dx <= 0) return reset();
-    horizontal = true;
-    e.preventDefault();
-  }
-  function end(e: TouchEvent) {
-    const point = e.changedTouches[0];
-    const back = horizontal && start && point && !e.touches.length && point.identifier === start.identifier &&
-      point.clientX - start.clientX >= 64 && point.clientX - start.clientX > 2 * Math.abs(point.clientY - start.clientY);
-    reset();
-    if (back) history.back();
-  }
-  document.addEventListener("touchstart", begin, { capture: true, passive: true });
-  document.addEventListener("touchend", end, true);
-  document.addEventListener("touchcancel", reset, true);
-  const unsubscribe = history.subscribe(reset);
-  return () => {
-    reset();
-    unsubscribe();
-    document.removeEventListener("touchstart", begin, true);
-    document.removeEventListener("touchend", end, true);
-    document.removeEventListener("touchcancel", reset, true);
-  };
-}
-
 export function usePhoneHistory(history: History, route: Route) {
   // Identity, not URL: opening the same page again creates a fresh stop. Discarded
   // entries can be collected with their offsets. Never keep a detached editor alive.
   const saved = useRef(new WeakMap<Route, ReturnType<typeof position>>());
-  useLayoutEffect(() => edgeBack(history), [history]);
   useLayoutEffect(() => {
     const positions = saved.current;
     const offsets = positions.get(route);

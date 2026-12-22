@@ -78,7 +78,7 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
 test.describe.configure({ timeout: 180_000 });
 
 // BSD-301 Teil 4: wichtigste Bedienung je Screen – muss ohne Scrollen ganz im Fenster liegen.
-const HOME_COMPOSER = ".home-dock .composer";
+const HOME_COMPOSER = ":is(.home-dock .composer, [data-testid=phone-sections])";
 const LIBRARY_SEARCH = "[data-testid=library] input[type=search]";
 const PAGE_TITLE = "[aria-label='Page title']";
 
@@ -284,7 +284,16 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
     const tops = await page.locator(".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
-    await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
+    if (w === 640) {
+      await page.getByTestId("phone-create").click();
+      const palette = page.getByTestId("new-palette");
+      await palette.getByRole("button", { name: "All actions" }).click();
+      await expect(palette.getByRole("option", { name: "New database", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(palette).toBeHidden();
+    } else {
+      await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
+    }
     // Auf dem Telefon sitzt der Seitenbaum im Editor, Home hat stattdessen die Tab-Leiste.
     if (w === 640) {
       const other = await command(page, { op: "createPage", title: "Second page" });

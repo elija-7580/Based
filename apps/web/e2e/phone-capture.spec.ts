@@ -86,7 +86,8 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           const r = b.getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, size: Math.min(r.width, r.height) };
         }));
-        expect(targets).toHaveLength(8);
+        expect(targets).toHaveLength(5);
+        expect(Math.max(...targets.map(b => b.top)) - Math.min(...targets.map(b => b.top))).toBeLessThan(12);
         for (const [index, box] of targets.entries()) {
           expect(box.left).toBeGreaterThanOrEqual(0);
           expect(box.right).toBeLessThanOrEqual(width);
@@ -123,7 +124,8 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         }
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
-        await id("voice").tap();
+        await id("create").tap();
+        await page.getByTestId("new-voice").tap();
         await expect(action("Stop")).toBeEnabled();
         if (width === 320) {
           // Lost acknowledgement after a real write. Retry must reuse the same transfer ID.
@@ -172,7 +174,8 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
         if (width === 390) {
-          await id("text").tap();
+          await id("create").tap();
+          await page.getByTestId("new-text").tap();
           await expect(field).toHaveValue("Unsent idea");
           await action("Close").tap();
         }

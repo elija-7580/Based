@@ -17,6 +17,25 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 
+    // Live requests only. A locked or suspended iPhone never queues a decision for later.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                 replyHandler reply: @escaping ([String: Any]) -> Void) {
+        guard message["kind"] as? String == "inbox.v1", let action = message["action"] as? String,
+              ["list", "allow", "decline"].contains(action) else { reply([:]); return }
+        let ticket = message["ticket"] as? String ?? ""
+        DispatchQueue.main.async {
+            guard let inbox = NativeInbox.active, inbox.enabled, let view = inbox.webView,
+                  view.window?.windowScene?.activationState == .foregroundActive,
+                  let url = view.url, AppRoutes.isLocal(url) else { reply([:]); return }
+            view.callAsyncJavaScript("return await window.basedWatchInbox(action, ticket)",
+                                     arguments: ["action": action, "ticket": ticket], in: nil, in: .page) { result in
+                guard case .success(let value) = result, let payload = value as? String,
+                      payload.utf8.count <= 48 * 1024 else { reply([:]); return }
+                reply(["payload": payload])
+            }
+        }
+    }
+
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
         // WatchConnectivity deletes the temporary URL as soon as this method returns.
         guard let capture = Capture(watch: file.metadata ?? [:]) else { return }
@@ -32,11 +51,13 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
     }
 }
 
-/// Expose only the durable queue and one-time pairing URL, only to the bundled main frame.
+/// Expose the durable queue, one-time pairing URL and selection feedback, only to the bundled main frame.
 /// Reply values go through WebKit's serializer. No untrusted strings are interpolated into scripts.
 final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
+    @MainActor static weak var active: NativeInbox?
     private let worker = DispatchQueue(label: "based.delivery", qos: .userInitiated)
     private var link: String?
+    private var lastSelection: TimeInterval = 0
     weak var webView: WKWebView?
     var enabled = false
 
@@ -63,6 +84,15 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
               origin.host == AppRoutes.host, origin.port == Int(AppRoutes.port),
               let body = message.body as? [String: Any], let op = body["op"] as? String else {
             reply(nil, "Invalid request.")
+            return
+        }
+        if op == "selection" {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastSelection >= 0.08, UIApplication.shared.applicationState == .active {
+                lastSelection = now
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+            reply(true, nil)
             return
         }
         if op == "pair" {

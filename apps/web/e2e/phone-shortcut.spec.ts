@@ -26,7 +26,7 @@ test("Phone shortcut survives reload, opens Settings and leaves all actions reac
       const { width, height, left, top } = node.getBoundingClientRect();
       return width >= 44 && height >= 44 && left >= 0 && left + width <= innerWidth
         && document.elementFromPoint(left + width / 2, top + height / 2)?.closest("button") === node;
-    }).length)).toBe(8);
+    }).length)).toBe(5);
     await button("more").tap();
     await expect(button("connections")).toBeInViewport();
     await expect(button("menu")).toBeVisible();
@@ -39,13 +39,22 @@ test("Phone overview keeps all seven dates tappable, respects customization and 
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const sections = page.getByTestId("phone-sections");
+  await sections.getByText(/^Agenda/).tap();
   const days = page.locator(".agenda-strip button");
   await expect(days).toHaveCount(7);
-  expect(await days.evaluateAll(items => {
-    const boxes = items.map(item => item.getBoundingClientRect());
-    return boxes.every((box, i) => box.width >= 44 && box.height >= 44 && box.right <= innerWidth
-      && box.left >= (boxes[i - 1]?.right ?? 0));
-  })).toBe(true);
+  const boxes = await days.evaluateAll(items => items.map(item => {
+    const { left, right, width, height } = item.getBoundingClientRect();
+    return { left, right, width, height, viewport: innerWidth };
+  }));
+  for (const [i, box] of boxes.entries()) {
+    const detail = "Day " + (i + 1) + " " + JSON.stringify(box);
+    expect(box.width, detail).toBeGreaterThanOrEqual(44);
+    expect(box.height, detail).toBeGreaterThanOrEqual(44);
+    expect(box.right, detail).toBeLessThanOrEqual(box.viewport);
+    expect(box.left, detail).toBeGreaterThanOrEqual(boxes[i - 1]?.right ?? 0);
+  }
+  await sections.getByText("Ask").tap();
   await expect(page.getByTestId("home-sentence")).toBeVisible();
   const keyboard = (shown: boolean) => page.evaluate(open => {
     Object.defineProperty(visualViewport, "height", { configurable: true, value: open ? 320 : innerHeight });
@@ -58,10 +67,12 @@ test("Phone overview keeps all seven dates tappable, respects customization and 
   await expect.poll(() => picker.evaluate(el => el.getBoundingClientRect().bottom <= visualViewport!.height)).toBe(true);
   await keyboard(false);
   await page.keyboard.press("Escape");
+  await sections.getByText(/^Agenda/).tap();
   await page.getByRole("button", { name: "Customize overview" }).tap();
   await page.getByText("Calendar and events", { exact: true }).tap();
   await page.getByRole("button", { name: "Done", exact: true }).tap();
   await expect(days).toHaveCount(0);
+  await sections.getByText("Ask").tap();
   const ask = page.locator("#home-ask");
   await ask.tap();
   await page.keyboard.insertText("Plan my day");
@@ -77,7 +88,9 @@ test("A populated phone overview leaves the composer above navigation", async ({
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(cmd: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
+  await page.getByTestId("phone-sections").getByText(/^Agenda/).tap();
   await expect(page.getByTestId("home-row").first()).toBeVisible();
+  await page.getByTestId("phone-sections").getByText("Ask").tap();
   await expect(page.locator(".home-dock .composer")).toBeInViewport({ ratio: 0.99 });
   await expect.poll(() => page.evaluate(() => document.querySelector(".home-dock .composer")!.getBoundingClientRect().bottom
     <= document.querySelector(".phone-dock")!.getBoundingClientRect().top)).toBe(true);
