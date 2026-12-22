@@ -252,7 +252,8 @@ test("Buchungslink von Anfang bis Ende: freie Zeiten, Fremder bucht, doppelte Bu
   await expect(event.getByLabel("Date", { exact: true })).toHaveValue(ymd(7).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"));
   await event.getByRole("button", { name: "Delete event" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete event" }).click();
-  await expect(page.getByTestId("calendar-toast")).toContainText("Event deleted.");
+  // Based-Termine löscht der gemeinsame Hinweis mit „Undo“ (components/PageUndo.tsx), kein eigener des Kalenders.
+  await expect(page.getByTestId("trash-toast")).toContainText("Event deleted");
   // (Das Löschen erreicht den Server mit dem nächsten Abgleich; jede Abfrage öffnet den Link neu.)
   await expect.poll(async () => {
     const next = await openLink(strangers, url);
