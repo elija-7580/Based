@@ -95,7 +95,7 @@ export class Scheduler {
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {
@@ -218,7 +218,8 @@ export class Scheduler {
     return fired;
   }
 
-  stop() {
+  /** Warten, bevor die Datenbank schließt: laufende Läufe werden noch übergeben. */
+  async stop(): Promise<void> {
     if (this.settled) clearTimeout(this.settled);
     this.deadline = undefined;
     if (this.wake) clearImmediate(this.wake);
@@ -228,13 +229,7 @@ export class Scheduler {
     this.unobserve?.();
     this.unobserve = undefined;
     this.projects?.stop();
-    for (const id of this.runner?.activeRuns ?? []) {
-      const run = this.agents.run(id);
-      if (run?.data.status === "running" && this.opts.recover?.(run)) {
-        this.agents.updateRun(id, { requireOwner: this.owner, status: "queued", lease: null, reserveUSD: null });
-      }
-      this.runner?.cancel(id);
-    }
+    return this.runner?.shutdown().catch(() => this.opts.log?.warning("scheduler: could not hand over active runs"));
   }
 
   /** Eine Runde: fällige Zeitpläne anlegen, dann (mit Modell) wartende Läufe starten. */

@@ -239,3 +239,29 @@ describe("Event-Strom (AG-UI-Stil)", () => {
     expect(stream.update(agents.tasks())).toEqual([]);
   });
 });
+
+describe("Überlast beim Planen", () => {
+  it("wartet und fragt später wieder, statt die Anfrage als Notiz abzulegen", async () => {
+    const s = setup();
+    let calls = 0, now = 0;
+    const engine = new ScriptedEngine({ script: () => ++calls <= 2 ? [{ fail: "HTTP 529: overloaded" }] : [{ text: JSON.stringify(plan([{ type: "answer", text: "Fertig", reason: "", confidence: 1 }])) }] });
+    const r = runner(s.backend, engine, { now: () => now });
+    const { id } = await r.submit("Was steht heute an?");
+    await r.idle();
+    expect(s.agents.task(id).data).toMatchObject({ state: "received", waiting: "the model is busy", attempts: 0 });
+    await r.resume();
+    await r.idle();
+    expect(calls).toBe(1); // innerhalb der Pause keine weitere Anfrage
+    for (const pause of [61_000, 301_000]) { now += pause; await r.resume(); await r.idle(); }
+    expect(s.agents.task(id).data).toMatchObject({ state: "done", answer: "Fertig" });
+    expect(calls).toBe(3);
+  });
+
+  it("legt bei einem dauerhaften Fehler wie bisher als Notiz ab", async () => {
+    const s = setup();
+    const r = runner(s.backend, new ScriptedEngine({ script: [{ fail: "HTTP 400: insufficient_quota" }] }));
+    const { id } = await r.submit("Idee");
+    await r.idle();
+    expect(s.agents.task(id).data.state).toBe("filed");
+  });
+});

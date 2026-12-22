@@ -101,7 +101,7 @@ it("requires explicit MCP rights, validates time zones and reports the budget an
   } finally { await client.close(); }
 });
 
-it.each([true, false])("reports missed meetings and orphaned leases in Home and Inbox (checked before shutdown %s)", async (checked) => {
+it.each([true, false])("reports missed meetings and finishes orphaned runs that had written nothing (checked before shutdown %s)", async (checked) => {
   let now = Date.UTC(2026, 11, 17, 6);
   vi.spyOn(Date, "now").mockImplementation(() => now);
   const db = join(mkdtempSync(join(tmpdir(), "calendar-")), "calendar.sqlite");
@@ -122,17 +122,14 @@ it.each([true, false])("reports missed meetings and orphaned leases in Home and 
   current.updateSchedule(schedule.id, { prompt: "Updated" });
   await after.scheduler.cycle();
   await after.scheduler.cycle();
+  await vi.waitFor(() => expect(current.run(run.id)?.data.status).toBe("done"));
   const snapshot = current.snapshot();
   expect(snapshot.runs).toHaveLength(2);
   expect(scheduleActivity(schedule, current.runs()).missed).toBe(1);
   expect(homeModel({ snapshot, frame: "today", nowMs: now, approvals: [] }).done).toEqual(expect.arrayContaining([
-    expect.objectContaining({ runID: run.id, state: "failed", detail: expect.stringContaining("Interrupted") }),
     expect.objectContaining({ state: "failed", detail: expect.stringContaining("Skipped:") }),
   ]));
-  expect(runNotifications({ runs: snapshot.runs, agentName: () => "Agent" }, now).filter((n) => n.data.kind === "routineFailed")).toHaveLength(2);
-  expect(model.requests).toHaveLength(0);
-  current.retryRun(run.id);
-  await vi.waitFor(() => expect(current.run(run.id)?.data.status).toBe("done"));
+  expect(runNotifications({ runs: snapshot.runs, agentName: () => "Agent" }, now).filter((n) => n.data.kind === "routineFailed")).toHaveLength(1);
   expect(model.requests).toHaveLength(1);
 });
 

@@ -149,12 +149,12 @@ test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page
     runtime.useRules(0);
     runtime.useAgentScript([step]);
   }, step);
-  await script({ fail: "Network interrupted" });
+  await script({ fail: "The source file is missing" });
   const input = page.getByLabel("Tell Based", { exact: true });
   await input.fill("Research competitors for Publit");
   await input.press("Enter");
   const failed = list.locator('[data-failed]').filter({ hasText: "competitors" });
-  await expect(failed).toContainText("Network interrupted");
+  await expect(failed).toContainText("The source file is missing");
   await script({ hold: true });
   await list.focus();
   await page.keyboard.press("End");

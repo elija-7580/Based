@@ -30,7 +30,7 @@ const app = await startApp({
         isWrite: () => true, call: async () => ({ text: "Acknowledgement lost", isError: true }),
       },
       script: job.data.taskRowID || job.data.taskID ? [{ text: "Proposal ready" }] :
-        job.data.scheduleID ? (++attempts === 1 ? [{ fail: "Fixture temporarily unavailable" }] : [{ text: "Recovered on server " + attempts }]) :
+        job.data.scheduleID ? (++attempts === 1 ? [{ fail: "Fixture source is missing" }] : [{ text: "Recovered on server " + attempts }]) :
           [{ tool: "test_write", input: {} }, { fail: "Acknowledgement lost" }],
     });
   },
