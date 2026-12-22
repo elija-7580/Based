@@ -32,6 +32,61 @@ function setup(turns: ScriptStep[][]) {
 }
 
 describe("ChatController", () => {
+  it("Retry schreibt den gescheiterten Versuch an derselben Stelle neu, statt die Frage zu verdoppeln", async () => {
+    const { host, c, idle } = setup([[{ text: "One." }], [{ fail: "Failed to fetch" }], [{ text: "Two." }]]);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await idle();
+    expect(c.getState().events.at(-1)?.type).toBe("failed");
+    await c.retry();
+    await idle();
+    const saved = host.chats.load(c.getState().chatID!);
+    expect(saved.filter((e) => e.type === "userMessage").map((e) => (e as { text: string }).text)).toEqual(["first", "second"]);
+    expect(saved.some((e) => e.type === "failed")).toBe(false);
+    expect(c.answerText(2)).toBe("Two.");
+  });
+
+  it("Regenerate an der zweiten Frage ersetzt auch die gespeicherte Antwort", async () => {
+    const { host, c, idle } = setup([[{ text: "A fairly long first answer in pieces." }], [{ text: "Another long answer in pieces." }], [{ text: "New." }]]);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await idle();
+    await c.rewrite(2, "again");
+    await idle();
+    const saved = host.chats.load(c.getState().chatID!);
+    expect(saved.filter((e) => e.type === "userMessage")).toHaveLength(2);
+    expect(saved.filter((e) => e.type === "text").map((e) => (e as { text: string }).text)).toEqual(["A fairly long first answer in pieces.", "New."]);
+  });
+
+  it("Retry behält einen Versuch, der schon etwas getan hat", async () => {
+    const { c, idle } = setup([[{ tool: "list_trash", input: {} }, { fail: "overloaded" }], [{ text: "Done." }]]);
+    c.send("look");
+    await idle();
+    await c.retry();
+    await idle();
+    expect(c.getState().events.filter((e) => e.type === "userMessage")).toHaveLength(2);
+    expect(c.getState().events.some((e) => e.type === "toolResult")).toBe(true);
+  });
+
+  it("Löschen beendet die laufende Antwort und gibt den Schritt zurück, der den Chat zurückholt", async () => {
+    const { store, host, c, idle } = setup([[{ text: "Creating." }, { tool: "create_page", input: { title: "Trip", markdown: "- a" } }, { text: "Done." }]]);
+    c.send("make a trip page");
+    for (let i = 0; i < 100 && c.getState().approvals.length === 0; i++) await new Promise((r) => setTimeout(r, 2));
+    c.send("and then");
+    const id = c.getState().chatID!;
+    const { step, open } = await c.remove(id);
+    await idle();
+    expect(open).toBe(true);
+    expect(c.getState()).toMatchObject({ chatID: undefined, running: false, waiting: [], error: undefined, approvals: [] });
+    expect(host.chats.list()).toEqual([]);
+    expect([...store.blocks.values()].some((b) => plainText(b.text) === "Trip")).toBe(false);
+    expect(store.undoStep(Number(step!.split(":")[1])).applied).toBeGreaterThan(0);
+    await c.open(id);
+    expect(c.getState().events[0]).toMatchObject({ type: "userMessage", text: "make a trip page" });
+  });
+
   it("Turn mit Werkzeug und Freigabe: Seite entsteht, Transkript gespeichert, zweiter Turn hängt richtig an", async () => {
     const { store, host, c, idle } = setup([
       [{ text: "Creating." }, { tool: "create_page", input: { title: "Trip", markdown: "- a" } }, { text: "Done." }],

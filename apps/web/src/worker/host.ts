@@ -231,7 +231,7 @@ export class StoreHost {
   }
 
   private get chat(): ChatHost {
-    return (this.chatHost ??= new ChatHost(this.store, () => this.searchIndex(), () => this.history));
+    return (this.chatHost ??= new ChatHost(this.store, () => this.searchIndex(), () => this.history, this.stepScope));
   }
 
   private get agents(): AgentHost {

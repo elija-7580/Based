@@ -23,7 +23,7 @@ import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } f
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
-import type { ChatLoaded, ToolCatalog } from "./chat.js";
+import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
 export interface ShellState {
@@ -524,8 +524,8 @@ export class StoreClient {
     return this.request<ChatInfo>({ type: "chat", action: title ? { op: "fork", id, upTo, title } : { op: "fork", id, upTo } });
   }
 
-  chatDelete(id: string): Promise<void> {
-    return this.request<void>({ type: "chat", action: { op: "delete", id } });
+  chatDelete(id: string): Promise<ChatDeleted> {
+    return this.request<ChatDeleted>({ type: "chat", action: { op: "delete", id } });
   }
 
   chatToolSpecs(): Promise<ToolCatalog> {

@@ -13,6 +13,8 @@ export interface PageStep {
   undo: { op: "restore"; ids: string[] } | { op: "undoStep"; step: string };
   /** Diese Seite war offen und wird nach dem Zurückholen wieder geöffnet. */
   reopen?: string | undefined;
+  /** Nach dem Zurückholen (gelöschter Chat: ihn wieder öffnen). */
+  after?: (() => void) | undefined;
   /** Zählt hoch, damit derselbe Hinweis bei erneutem Löschen neu startet. */
   seq: number;
 }
@@ -27,6 +29,11 @@ const add = (s: Omit<PageStep, "seq">) => set([...steps, { ...s, seq: ++seq }].s
 /** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
 export function movedToTrash(ids: readonly string[], reopen?: string): void {
   if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen });
+}
+
+/** Ein Chat wurde gelöscht (Chats kommen nicht in den Papierkorb): `step` holt ihn zurück. */
+export function chatDeleted(step: string, after?: () => void): void {
+  add({ text: "Chat deleted", undo: { op: "undoStep", step }, after });
 }
 
 /** Befehl ausführen und merken, wie er zurückgeht. `false`: es gab nichts zu tun (Seite in sich selbst). */

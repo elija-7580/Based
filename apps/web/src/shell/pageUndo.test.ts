@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { lastStep, movedText, movedToTrash, runUndoable, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
+import { lastStep, movedText, movedToTrash, chatDeleted, runUndoable, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -28,6 +28,11 @@ describe("Schritte an Seiten zurücknehmen", () => {
     let taken = 0;
     while (takeStep()) taken += 1;
     expect(taken).toBe(20);
+  });
+  it("ein gelöschter Chat lässt sich mit derselben Taste zurückholen", () => {
+    const after = () => undefined;
+    chatDeleted("h:7", after);
+    expect(takeStep()).toMatchObject({ text: "Chat deleted", undo: { op: "undoStep", step: "h:7" }, after });
   });
   it("Text im Hinweis", () => {
     expect(trashedText(1)).toBe("Moved to Trash");

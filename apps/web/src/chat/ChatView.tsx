@@ -13,6 +13,7 @@ import { Highlight } from "../components/QuickFind.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { copyText } from "../shell/copyText.js";
 import { linkOf, objectAttr } from "../shell/objects.js";
+import { chatDeleted } from "../shell/pageUndo.js";
 import type { History } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
@@ -294,6 +295,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     if (text !== undefined) fillComposer(inputID, text);
   };
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
+  const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
+    if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined);
+  }));
   const rowActions: ChatRowActions = {
     rename: (c) => setRenaming(c),
     pin: (c) => report(controller.setPinned(!c.pinned, c.id)),
@@ -475,12 +479,12 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
           sideShown ? (
             <AreaSidebar label="Chats">
               <div className="chat-side chat-side-area" data-testid="chat-side">
-                <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+                <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
               </div>
             </AreaSidebar>
           ) : (
             <aside className="chat-side" aria-label="Chats" data-testid="chat-side">
-              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </aside>
           )
         ) : null}
@@ -489,7 +493,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
             <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(setupKind ? { initialKind: setupKind } : serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
-              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
@@ -498,7 +502,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
                     actions={{ ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
                 )}
               </div>

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { addRow, createDatabase, createPage, MarkdownImporter, makeBlock, makeRecordID, parseRecord, sortKeys, toRichText, type MarkdownBlock, type WorkspaceStore } from "@based/core";
 import {
-  ChatStore, CHAT_TYPE, CHUNK_TYPE, chunkEvents, compactEvents, findLegacyChats, foldTranscript, importLegacyChat, importLegacyChats, legacyToEvents, looksLikeLegacyTranscript,
+  ChatStore, chatTitleFrom, CHAT_TYPE, CHUNK_TYPE, chunkEvents, compactEvents, findLegacyChats, foldTranscript, importLegacyChat, importLegacyChats, legacyToEvents, looksLikeLegacyTranscript,
   parseLegacyTranscript, type ChatEvent, type StoredChatEvent,
 } from "../src/index.js";
 import { fixtureText, memoryStore } from "./helpers.js";
@@ -171,6 +171,29 @@ describe("ChatStore", () => {
     expect(chatsB.list()).toEqual([]);
     expect(b.children("b:" + chat.id)).toEqual([]);
     expect(sent.length).toBeGreaterThan(2);
+  });
+
+  it("Titel zeigt bei einer Erwähnung den Namen, nicht die Adresse – auch bei schon gekürzt gespeicherten", () => {
+    expect(chatTitleFrom("Look at [Garden \\[2\\]](based://page/9E6E9607-DE5A-4381-BED2-D71E8567959D) please")).toBe("Look at Garden [2] please");
+    expect(chatTitleFrom("[docs](https://example.org) stay")).toBe("[docs](https://example.org) stay");
+    const chats = new ChatStore(memoryStore());
+    const old = chats.create({ title: "Look at [Garden notes](based://page/9E6E9607-DE5A-4381-BED2…" });
+    expect(old.title).toBe("Look at Garden notes");
+  });
+
+  it("Löschen ist ein Undo-Schritt: der Chat kommt mit allen Nachrichten zurück", () => {
+    const store = memoryStore();
+    const chats = new ChatStore(store);
+    const keep = chats.create({ title: "keep" }), gone = chats.create({ title: "gone" });
+    chats.append(gone.id, ALL);
+    const saved = chats.load(gone.id);
+    chats.delete(gone.id);
+    const step = store.lastUndoStep!;
+    chats.append(keep.id, [{ type: "userMessage", text: "later" }]); // Schreiben ist kein Schritt
+    expect(store.lastUndoStep).toBe(step);
+    expect(store.undoStep(step).applied).toBeGreaterThan(0);
+    expect(chats.load(gone.id)).toEqual(saved);
+    expect(chats.list().map((c) => c.title).sort()).toEqual(["gone", "keep"]);
   });
 
   it("Liste: zuletzt geänderte zuerst; unbekannter Chat wirft", () => {
