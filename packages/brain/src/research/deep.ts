@@ -88,6 +88,7 @@ ${sources}
 Requirements:
 - Start with a short summary (2–4 sentences) that answers the question directly.
 - Then sections with ## headings; explain why things matter, compare, give context; include concrete numbers and dates.
+- Do not set yourself a word, page or item target. Keep each point tight, but never shorten the report by leaving points out: the reader uses it as the full record and will not re-read the sources, so anything omitted is lost to them.
 - Cite sources with their number in brackets right after the claim, like [2]. Use only the numbers listed above.
 - Note where sources disagree, and say plainly where evidence is weak or missing instead of guessing.
 - End with a short ## Conclusion.
