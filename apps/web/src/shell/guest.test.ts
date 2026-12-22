@@ -108,4 +108,32 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     expect(calls).toHaveLength(3);
     vi.useRealTimers();
   });
+
+  it("Seitenkopf des Gastes: wessen Seite, welche Rolle – die der nächsten geteilten Seite nach oben", async () => {
+    const { guestHome, guestNotice, guestRole, guestWorkspaceName, setGuestAccess } = await import("./guest.js");
+    const parents: Record<string, string> = { sub: "root", deep: "sub" };
+    const parentOf = (id: string) => parents[id];
+    setGuestAccess({ workspace: " Northwind Studio ", pages: [{ id: "root", title: "Offer", role: "comment" }, { id: "deep", title: "Deep", role: "edit" }] }, "root");
+    expect(guestHome()).toBe("root");
+    expect(guestWorkspaceName()).toBe("Northwind Studio");
+    expect(guestRole("sub", parentOf)).toBe("comment");
+    expect(guestRole("deep", parentOf)).toBe("edit");
+    expect(guestRole("elsewhere", parentOf)).toBeUndefined();
+    expect(guestNotice(guestRole("sub", parentOf))).toBe("Shared by Northwind Studio · Can comment");
+    expect(guestNotice("view")).toBe("Shared by Northwind Studio · Can view");
+    expect(guestNotice("full")).toBe("Shared by Northwind Studio · Full access");
+    // Älterer Server (nennt den Workspace nicht) oder Rolle unbekannt: kein erfundener Name, keine erfundene Rolle.
+    setGuestAccess({ pages: [{ id: "root", title: "Offer", role: "edit" }] });
+    expect(guestHome()).toBeUndefined();
+    expect(guestNotice(guestRole("root", parentOf))).toBe("Shared with you · Can edit");
+    setGuestAccess(undefined);
+    expect(guestNotice(guestRole("root", parentOf))).toBe("Shared with you");
+  });
+
+  it("der Weg hinaus lässt `?guest=` fallen", async () => {
+    const { leaveGuest } = await import("./guest.js");
+    const seen: string[] = [];
+    leaveGuest({ pathname: "/app/", replace: (to: string | URL) => { seen.push(String(to)); } });
+    expect(seen).toEqual(["/app/"]);
+  });
 });

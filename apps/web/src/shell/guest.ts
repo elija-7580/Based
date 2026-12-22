@@ -74,8 +74,8 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
   }
 }
 
-/** Antwort von GET /share/v1/me. */
-export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[] }
+/** Antwort von GET /share/v1/me. `workspace`: Name des Workspace, aus dem geteilt wird (neuere Server). */
+export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string }
 
 /** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
 export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<GuestMe | "revoked" | undefined> {
@@ -103,14 +103,61 @@ let deleteForeverAllowed = true;
 let guestRoles: ReadonlyMap<string, string> | undefined;
 let guestMode = false;
 
-/** BSD-235: Läuft dieser Tab als Gast (geteilter Link)? */
+let guestStart: string | undefined;
+let guestWorkspace: string | undefined;
+
+/**
+ * BSD-235: Läuft dieser Tab als Gast (geteilter Link)? Die eine Abfrage für alles, was ein Gast nicht sieht; was er
+ * sehen und tun darf, steht in shell/guestScope.ts (Hülle, Seitenleiste, ⌘K und Kürzel fragen dort).
+ */
 export const isGuest = (): boolean => guestMode;
 
 /** Nur im Gast-Modus aufrufen. Unbekannte Rolle (Server nicht erreichbar) zählt als „Can edit“. */
-export function setGuestAccess(me: Pick<GuestMe, "pages"> | undefined) {
+export function setGuestAccess(me: Pick<GuestMe, "pages" | "workspace"> | undefined, start?: string) {
   guestMode = true;
   deleteForeverAllowed = me !== undefined && me.pages.some((p) => p.role === "full");
   guestRoles = me ? new Map(me.pages.map((p) => [p.id, p.role])) : undefined;
+  guestStart = start;
+  guestWorkspace = me?.workspace?.trim() || undefined;
+}
+
+/**
+ * Der Weg hinaus: der eigene Workspace dieses Browsers ohne `?guest=` (wer keinen hat, bekommt den Startbildschirm).
+ * Die Gast-Sitzung liegt nur im Speicher; der Link öffnet sie wieder.
+ */
+export function leaveGuest(loc: Pick<Location, "replace" | "pathname"> = location) {
+  loc.replace(loc.pathname);
+}
+
+/** Seite, auf der der Gast landet (aus dem Link, sonst die erste geteilte); „Home“ des Gast-Tabs. */
+export const guestHome = (): string | undefined => guestStart;
+
+/** Name des Workspace, aus dem geteilt wird; `undefined`, wenn der Server ihn nicht nennt. */
+export const guestWorkspaceName = (): string | undefined => guestWorkspace;
+
+/** Rollen, wie das Share-Panel sie nennt (components/Share.tsx). */
+const ROLE_LABEL: Readonly<Record<string, string>> = { view: "Can view", comment: "Can comment", edit: "Can edit", full: "Full access" };
+
+/**
+ * Rolle des Gastes auf dieser Seite: die der nächsten geteilten Seite auf dem Weg nach oben. `undefined`: kein Gast,
+ * Rolle unbekannt (Server nicht erreichbar) oder die Seite liegt unter keiner geteilten.
+ */
+export function guestRole(pageID: string, parentOf: (id: string) => string | undefined): string | undefined {
+  if (!guestRoles) return undefined;
+  let cur: string | undefined = pageID;
+  for (let n = 0; cur && n < 1000; n++) {
+    const role = guestRoles.get(cur);
+    if (role !== undefined) return role;
+    cur = parentOf(cur);
+  }
+  return undefined;
+}
+
+/** Der Satz für den Seitenkopf: wessen Seite der Gast ansieht und was er darf („Shared by Acme · Can edit“). */
+export function guestNotice(role: string | undefined, workspace: string | undefined = guestWorkspace): string {
+  const from = workspace ? `Shared by ${workspace}` : "Shared with you";
+  const may = role === undefined ? undefined : ROLE_LABEL[role];
+  return may ? `${from} · ${may}` : from;
 }
 
 /**
@@ -119,14 +166,8 @@ export function setGuestAccess(me: Pick<GuestMe, "pages"> | undefined) {
  * unbekannt oder keine geteilte Seite gefunden → bearbeiten (der Server entscheidet ohnehin, BSD-285).
  */
 export function guestMayEdit(pageID: string, parentOf: (id: string) => string | undefined): boolean {
-  if (!guestRoles) return true;
-  let cur: string | undefined = pageID;
-  for (let n = 0; cur && n < 1000; n++) {
-    const role = guestRoles.get(cur);
-    if (role !== undefined) return role === "edit" || role === "full";
-    cur = parentOf(cur);
-  }
-  return true;
+  const role = guestRole(pageID, parentOf);
+  return role === undefined || role === "edit" || role === "full";
 }
 
 export const mayDeleteForever = (): boolean => deleteForeverAllowed;

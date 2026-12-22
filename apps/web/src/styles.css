@@ -785,6 +785,12 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 
 /* Tabs der Shell (components/TabBar.tsx): ab dem zweiten Tab über der Seite, wie die Navigation auf canvas. */
 .main { flex-direction: column; gap: var(--space-2); }
+/* Hinweis der Hülle über jeder Ansicht (shell/SyncDenied.tsx): ein Satz, eine Aktion, auf der Fläche der Hülle. */
+.shell-alert { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-inline: var(--space-3); }
+.shell-alert .based-inline-status { flex: 1; min-width: 0; }
+.shell-alert .based-inline-status > [role="status"] { color: var(--ink); }
+/* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
+.workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
 .tab {
   display: flex; align-items: center; gap: var(--space-2); min-width: calc(var(--space-8) * 2); max-width: calc(var(--sidebar-width) - var(--space-6));
