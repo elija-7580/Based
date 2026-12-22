@@ -125,9 +125,10 @@ describe("Marktplatz", () => {
   it("ordnet Kalender zuerst, dann die Kategorien in fester Reihenfolge, übrige Werkzeuge, zuletzt KI-Modelle", () => {
     const list = [o("ai", "models"), o("custom", "tools"), o("notion", "tools", "Docs & notes"), o("docs", "tools", "Google Workspace"), o("cal", "accounts"), o("x", "tools", "Unknown")];
     const s = marketplace(list, { order: ["Google Workspace", "Docs & notes"] });
-    expect(s.map((g) => g.title)).toEqual(["Mail & calendar", "Google Workspace", "Docs & notes", "Unknown", "Agent tools", "AI models"]);
+    // Konten ohne festen Anbieter (IMAP, CalDAV, Link) stehen seit der Ordnung nach Anbieter unter „Other mail & calendar“.
+    expect(s.map((g) => g.title)).toEqual(["Other mail & calendar", "Google Workspace", "Docs & notes", "Unknown", "Agent tools", "AI models"]);
     expect(marketplace(list, { order: ["Google Workspace"], category: "Google Workspace" }).map((g) => g.items.map((i) => i.id))).toEqual([["docs"]]);
-    expect(marketplace(list, { ai: false }).map((g) => g.title)).toEqual(["Mail & calendar"]);
+    expect(marketplace(list, { ai: false }).map((g) => g.title)).toEqual(["Other mail & calendar"]);
   });
   it("findet Angebote auch über Kategorie und „edit“", () => {
     const offers = [{ id: "a", group: "tools", name: "Google Docs", purpose: "Read and edit documents.", category: "Google Workspace", access: "write" }, { id: "b", group: "tools", name: "Other", purpose: "Reads.", access: "read" }] as unknown as Parameters<typeof searchOffers>[0];
@@ -160,6 +161,12 @@ describe("Ein Konto je Anbieter (Etappe 2)", () => {
     expect(items.map((i) => i.id)).toEqual(["account:me@icloud.com", "mail:2", "calendar:g"]);
     const merged = items[0]!;
     expect(merged.detail).toBe("me@icloud.com · Mail and Calendar");
+    // Beide Angebote gelten als verbunden, auch wenn die Zeile nur eines tragen kann.
+    const withOffers = mergeAccounts([
+      { id: "mail:1", group: "accounts", account: "a@b.c", name: "A", icon: "mail", state: "connected", offerID: "mail", actions: [] },
+      { id: "caldav:1", group: "accounts", account: "a@b.c", name: "A", icon: "calendar", state: "connected", offerID: "caldav:other", actions: [] },
+    ]);
+    expect(withOffers[0]!.offerIDs).toEqual(["mail", "caldav:other"]);
     expect(merged.state).toBe("connected");
     expect(merged.actions.map((a) => a.id)).toEqual(["sync", "reconnect", "remove"]);
     await merged.actions.find((a) => a.id === "remove")!.run();

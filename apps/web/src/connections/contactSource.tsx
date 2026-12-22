@@ -104,7 +104,7 @@ function ContactForm({ provider, onDone, onCancel }: {
           return;
         }
       }
-      if (!stop.signal.aborted) onDone("Address book connected. Turn on sync when you’re ready to share contacts in both directions.");
+      if (!stop.signal.aborted) onDone("Address book connected. Sync is paused: choose Manage → Enable sync in its row when you’re ready.");
     } catch (e) {
       if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Unable to connect this address book.");
     } finally { popup?.close(); setBusy(false); }
@@ -113,9 +113,9 @@ function ContactForm({ provider, onDone, onCancel }: {
     <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
       disabled={!server || (google && !ask ? false : !secret || !user.trim() || (google ? !!problem : !user.includes("@")))}
       onSubmit={() => void save()} onCancel={onCancel}>
-      {google ? <p className="t-desc">For Gmail and Contacts together, choose Google → Gmail in Based Mail and include Contacts.</p>
-        : provider === "icloud" ? <p className="t-desc">Already connected your iCloud calendar? Use Apple → Enable contact sync without entering another password.</p> : null}
-      <p className="t-desc">Contacts only. Sync starts paused. Your Based server stores credentials encrypted.</p>
+      {google ? <p className="t-desc">For Gmail and Contacts with one sign-in, connect Gmail instead and include Contacts there.</p>
+        : provider === "icloud" ? <p className="t-desc">Already connected iCloud Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p> : null}
+      <p className="t-desc">Contacts only. Sync starts paused: turn it on in the row’s menu to sync with People. Your Based server stores the sign-in encrypted.</p>
       {google && !ask ? <>
         <p className="t-desc" data-testid="contacts-google-shared">Your Based server already has a Google client, the one Gmail uses. Sign in once; no client ID or secret needed here.</p>
         <BasedButton variant="ghost" disabled={busy} label="Use a different Google client" onClick={() => setManual(true)} />

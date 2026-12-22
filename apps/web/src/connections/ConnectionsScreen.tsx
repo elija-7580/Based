@@ -5,10 +5,16 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
+//
+// Abnahme K2/K3 (22.12.2026; Elijá: „zu inkonsistent, vieles doppelt“, „Buttons oft sehr random“): der Marktplatz
+// ordnet nach Anbieter (./providers.ts), jede Zeile sagt, was sie verbindet, wo es wirkt und was schon verbunden ist.
+// Die Menüs „Apple“ und „Google“ über der Liste (derselbe Inhalt ein zweites Mal) und die vier Knöpfe im Inhalt gibt
+// es nicht mehr: Orte stehen unter „More“ im Kopf (docs/design/elements.md, „Ordnung der Knöpfe“).
 import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedSwitcher, BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedSwitcher, BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { afterConnect, offerStatus, withoutBundled, withoutBundles } from "./providers.js";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
@@ -21,11 +27,11 @@ import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, mergeAccounts, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { serverLabel, grouped, listKey, marketCategories, marketplace, mergeAccounts, moveRow, offerFacts, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import { SetupDialog } from "./SetupDialog.js";
-import { ConnectionIcon, providerCatalog, ProviderMenus, withoutAccountCards } from "./ProviderMenus.js";
+import { ConnectionIcon } from "./ConnectionIcon.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -59,9 +65,12 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
   const all = useMemo(() => sortConnections(mergeAccounts(connectionSources.items())), [version]);
   const offers = useMemo(() => connectionSources.offers(), [version]);
-  // Aus einem anderen Bereich gekommen (Drive → „Connect Google Drive“): gleich dessen Dialog öffnen.
+  const [category, setCategory] = useState("all");
+  // Aus einem anderen Bereich gekommen: ein Angebot (Drive → „Connect Google Drive“) öffnet gleich seinen Dialog; ein
+  // Teil (Calendar → „Connect a calendar“, `part:calendar`) zeigt nur, was diesen Teil verbindet.
   useEffect(() => {
     const want = connectIntent.take();
+    if (want?.startsWith("part:")) return setCategory(want);
     const offer = want ? offers.find((o) => o.id === want) : undefined;
     if (offer) setOpen({ kind: "add", offer });
   }, []);
@@ -73,14 +82,12 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const showOffers = !mcp || browse || searching;
   const custom = ai ? offers.find((o) => o.id === "tool:custom") : undefined;
   const visible = grouped(all, view).flatMap((g) => g.items).filter((i) => !mcp || i.id.startsWith("tool:"));
-  const catalog = mcp ? offers.filter((o) => o.id.startsWith("tool:") && o !== custom) : offers;
+  // „All connections“: Googles Werkzeuge als ein Eintrag; „MCP servers“: die einzelnen Server.
+  const catalog = mcp ? withoutBundles(offers.filter((o) => o.id.startsWith("tool:") && o !== custom)) : withoutBundled(offers);
   const groups = grouped(searchConnections(visible, query), view);
-  const [category, setCategory] = useState("all");
-  const sections = marketplace(catalog, { ...view, order: MARKET_ORDER });
-  // Standardansicht: Google und iCloud stehen als zwei Karten oben (ProviderMenus), ihre Einzelangebote nicht noch einmal darunter.
-  const accountCards = !!navigate && !mcp && !searching && category === "all" && !isGuest();
-  const listing = !mcp && !searching && category === "all" ? (accountCards ? withoutAccountCards(providerCatalog(catalog)) : providerCatalog(catalog)) : catalog;
-  const available = !showOffers ? [] : marketplace(searchOffers(listing, query), { ...view, order: MARKET_ORDER, ...(category !== "all" ? { category } : {}) });
+  const market = { ...view, order: MARKET_ORDER };
+  const categories = marketCategories(catalog, market);
+  const available = !showOffers ? [] : marketplace(searchOffers(catalog, query), { ...market, ...(category !== "all" ? { category } : {}) });
   const offerCount = available.reduce((n, g) => n + g.items.length, 0);
 
   // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
@@ -100,6 +107,25 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     ...item.actions.filter((a) => a.danger).map((a) => ({ label: a.label, danger: true, onSelect: () => pick(item, a) })),
   ];
   const done = (text?: string) => { setOpen(undefined); if (text) setNote(text); };
+  // Nach dem Verbinden: die Meldung sagt, wo die Verbindung jetzt wirkt, und die neue Zeile ist gewählt (dort steht
+  // „Manage“ mit Pause und Remove). `fresh` merkt sich, was vorher da war, bis die Quelle die neue Zeile meldet.
+  const fresh = useRef<Set<string> | undefined>(undefined);
+  const before = useRef<Set<string>>(new Set());
+  // Formulare rufen `onDone` aus dem Stand ihres Klicks: der aktuelle Stand der Liste kommt deshalb über eine Referenz.
+  const latest = useRef(all);
+  latest.current = all;
+  const adding = open?.kind === "add" ? open.offer.id : undefined;
+  // Stand beim Öffnen des Dialogs: manche Quelle meldet die neue Zeile schon, bevor das Formular „fertig“ sagt.
+  useEffect(() => { if (adding) before.current = new Set(latest.current.map((i) => i.id)); }, [adding]);
+  const connected = (offer: ConnectionOffer, text?: string) => {
+    setOpen(undefined);
+    if (!text) return;
+    const added = latest.current.find((i) => !before.current.has(i.id));
+    // Angelegt, aber nicht verbunden (falscher Token, Server antwortet nicht): das sagen, nicht „works in …“.
+    setNote(added?.state === "reconnect" ? `${text} ${added.stateText ?? "It is not connected yet."}` : `${text} ${afterConnect(offer)}`);
+    if (added) select(added.id);
+    else fresh.current = before.current;
+  };
 
   // Tastatur (wie Home und Notifications): j/k oder Pfeile wandern durch Verbundenes und Verbindbares, Enter öffnet,
   // p hält an oder setzt fort, r verbindet neu, ⌫ entfernt (mit Rückfrage), Esc löst die Auswahl. „/“, „c“, „g“ und „s“ gehören der Hülle.
@@ -115,6 +141,13 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   };
   const act = useRef({ run, pick, select, setOpen });
   act.current = { run, pick, select, setOpen };
+  useEffect(() => {
+    const before = fresh.current;
+    const added = before ? all.find((i) => !before.has(i.id)) : undefined;
+    if (!added) return;
+    fresh.current = undefined;
+    act.current.select(added.id);
+  }, [all]);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   useEffect(() => {
@@ -133,7 +166,6 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
       if (cmd === "open" && target?.closest?.("button, a")) return;
-      if (e.repeat && cmd !== "next" && cmd !== "prev") return;
       // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
       if (openOverlay(document, "[role=menu], [role=listbox]") || Array.from(document.querySelectorAll("dialog[open]")).some(shown)) return;
       const row = rows.find((r) => r.key === current);
@@ -184,69 +216,40 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
   const categoryPicker = (
     <BasedPicker label="Category" testID="connections-category" value={category} defaultValue="all" onChange={(v) => { setCategory(v); setCurrent(undefined); }}
-    options={[{ id: "all", label: "All" }, ...sections.map((g) => ({ id: g.id, label: g.title }))]} />
+    options={categories.some((c) => c.id === category) ? categories : [...categories, { id: category, label: category }]} />
   );
 
   const status = useSyncExternalStore(client.subscribe, () => client.getState().status);
   const target = syncConfig.get();
-  // Seltenes steht mit Namen im Menü „More“ (elements.md „Ordnung der Knöpfe“), nicht als Knopfzeile über der Liste.
-  const more: BasedMenuItem[] = navigate && !isGuest() ? [
-    { label: "Guided setup", description: "Set up mail, calendar and a model step by step", onSelect: () => navigate({ name: "connections", setup: "guided" }) },
-    { label: "Apps with access", description: "Claude, Cursor and other apps that use Based", onSelect: () => navigate({ name: "settings", page: "ai-apps" }) },
-    { label: "Sync & server", description: `Workspace · ${target ? serverLabel(target.url) : "This device"} · ${status.sync ?? status.state}`, onSelect: () => navigate({ name: "settings", page: "sync" }) },
-    { label: "Cloud storage", description: "Folders from Drive and this computer", onSelect: () => navigate({ name: "drive" }) },
-    ...(ai && custom ? [{}, { label: "Add custom MCP server", onSelect: () => setOpen({ kind: "add", offer: custom }) }] : []),
-    ...(!ai && AI_OPTION ? [{}, { label: "Turn on AI", description: "Needed for agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
+  // Orte, keine Aktionen: sie stehen unter „More“ im Kopf, mit einem Satz, was dort ist (vorher vier Knöpfe im Inhalt).
+  const places: BasedMenuItem[] = navigate && !isGuest() ? [
+    { label: "Guided setup", description: "Mail, calendar and a model, step by step", onSelect: () => navigate({ name: "connections", setup: "guided" }) },
+    { label: "Sync & server", description: `Workspace on ${target ? serverLabel(target.url) : "this device"} · ${status.sync ?? status.state}`, onSelect: () => navigate({ name: "settings", page: "sync" }) },
+    { label: "Apps with access", description: "Apps and agents that may read or change Based", onSelect: () => navigate({ name: "settings", page: "ai-apps" }) },
+    { label: "Cloud storage", description: "Drive folders and what agents may use", onSelect: () => navigate({ name: "drive" }) },
+    ...(!ai && AI_OPTION ? [{ label: "Agents & AI", description: "Enable AI to connect agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
   ] : [];
-  // Elijá, 22.12.2026: „popups reduzieren … eher so einzelne Felder“. Verbinden und Bearbeiten stehen als Felder in der
-  // Karte bzw. Zeile, kein Dialog. Nur die Rückfrage vor dem Entfernen bleibt ein Dialog.
-  const closeForm = () => setOpen(undefined);
-  const addForm = open?.kind === "add" ? (
-    <div className="conn-inline" role="group" aria-label={`Connect ${open.offer.name}`} data-testid="connection-dialog"
-      onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeForm(); } }}>
-      {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt. */}
-      <open.offer.Form onDone={(text) => {
-        if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
-        setCurrent(undefined);
-        done(text);
-      }} onCancel={closeForm} />
-    </div>
-  ) : null;
-  const editForm = open?.kind === "edit" ? (
-    <div className="conn-inline" role="group" aria-label={`Edit ${open.name}`} data-testid="connection-dialog"
-      onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeForm(); } }}>
-      <open.Edit onDone={done} />
-      <span className="conn-form-actions"><BasedButton label="Close" variant="ghost" onClick={closeForm} /></span>
-    </div>
-  ) : null;
-  const addID = open?.kind === "add" ? open.offer.id : undefined;
-  const addInCard = addID !== undefined && available.some((g) => g.items.some((o) => o.id === addID));
   const body = (
     <>
-      {!embedded ? (
-        <AreaActions more={more}><p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p></AreaActions>
-      ) : null}
+      {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p>} more={places} /> : null}
       <div className="conn-bar">
-        {search}{showOffers ? categoryPicker : null}
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
-          items={[{ id: "all", label: "All" }, { id: "mcp", label: "MCP servers" }]} /> : null}
+          items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
+        {search}{showOffers ? categoryPicker : null}
+        {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}
           onClick={() => { setBrowse(!browse); setCategory("all"); setCurrent(undefined); }} /> : null}
-        {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
-        {embedded && more.length ? <span data-testid="connections-more"><BasedMenu label="More" variant="ghost" align="end" items={more} /></span> : null}
+        {/* Zahl und „More“ bleiben zusammen am Ende der Zeile, auch wenn sie umbricht (kein Knopf allein im Inhalt). */}
+        {embedded ? <span className="conn-tail"><span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span>
+          {places.length ? <AreaActions more={places} /> : null}</span> : null}
       </div>
-      {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose “Apps with access” under More.</p> : null}
+      {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose More → Apps with access.</p>
+        : !ai && AI_OPTION && navigate && !isGuest() ? <p className="t-desc conn-explain" data-testid="connections-ai-off">Agent tools and AI models appear here once AI is enabled (More → Agents & AI).</p> : null}
       <AreaKeys testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
-      {addForm && !addInCard && open?.kind === "add" ? (
-        <section className="conn-card conn-top" data-open="" aria-label={`Connect ${open.offer.name}`} ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
-          <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={open.offer.id} fallback={open.offer.icon} /></span><strong>Connect {open.offer.name}</strong></span>
-          {addForm}
-        </section>
-      ) : null}
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
-          {mcp ? "No MCP servers yet. Add a server by address or browse integrations." : "Nothing is connected yet."}
+          {mcp ? "No MCP servers yet. Add a server by address or browse integrations." : "Nothing is connected yet. Choose an app below to get started."}
         </p>
       ) : null}
 
@@ -261,7 +264,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                 <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined} data-row={item.id} aria-current={current === item.id || undefined}
                   onClick={(e) => {
                     const el = e.target as Element;
-                    if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
+                    if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu")) return;
                     if (item.Edit) setOpen({ kind: "edit", name: item.name, Edit: item.Edit });
                     else e.currentTarget.querySelector<HTMLButtonElement>(".conn-menu button")?.click();
                   }}>
@@ -277,7 +280,6 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
                     <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" variant="ghost" align="end" items={menu(item)} /></span>
                   </span>
-                  {open?.kind === "edit" && open.name === item.name ? editForm : null}
                 </li>
               );
             })}
@@ -288,25 +290,35 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {available.length ? (
         <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
           <div className="conn-market-head">
-            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
+            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : "Marketplace"}</h2>
             <span className="t-meta" data-testid="connections-offer-count">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
           </div>
-          {available.map((g, at) => (
-            <div key={g.id} className="conn-group">
+          {available.map((g) => (
+            <div key={g.id} className="conn-group" {...(g.provider ? { "data-provider": g.provider.id, "data-testid": "connections-provider" } : {})}>
               <h3 className="t-meta conn-title">{g.title}</h3>
-              <ul className="conn-cards" aria-label={`Add to ${g.title}`}>
-                {accountCards && at === 0 ? <ProviderMenus ai={ai} offers={offers} connections={visible} navigate={navigate!}
-                  onAdd={(offer) => setOpen({ kind: "add", offer })} onAction={pick} /> : null}
-                {g.items.map((o) => (
-                  <li key={o.id} className="conn-card" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}
-                    data-open={addID === o.id || undefined}
-                    onClick={(e) => { if (addID !== o.id && !(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
-                    <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span><strong title={o.name}>{o.name}</strong>
-                      {addID === o.id ? null : <BasedButton label="Connect" ariaLabel={`Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
-                    <span className="t-desc" title={o.purpose}>{o.purpose}</span>
-                    {addID === o.id ? addForm : o.access || o.how ? <span className="t-meta conn-how" data-testid="connection-how">{[o.access ? ACCESS_LABEL[o.access] : undefined, o.how].filter(Boolean).join(" · ")}</span> : null}
-                  </li>
-                ))}
+              {/* Ein Anbieter mit mehreren Einträgen: ein Satz, wie viele Anmeldungen er braucht. */}
+              {g.provider ? <p className="t-desc conn-family-note" data-testid="provider-note">{g.provider.note}</p> : null}
+              <ul className="group lines" aria-label={`Add to ${g.title}`}>
+                {g.items.map((o) => {
+                  const facts = offerFacts(o);
+                  const has = offerStatus(o, offers, all);
+                  return (
+                    <li key={o.id} className="row conn-row conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}
+                      onClick={(e) => { if (!(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
+                      <span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span>
+                      <span className="grow conn-text">
+                        <strong title={o.name}>{o.name}</strong>
+                        <span className="conn-sub"><span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                        {facts ? <span className="t-meta conn-how" data-testid="connection-how">{facts}</span> : null}</span>
+                      </span>
+                      <span className="conn-side">
+                        {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
+                        {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
+                        <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
@@ -319,7 +331,22 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
       {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai}
         onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" })} /> : null}
-      {/* Angebot, das in keiner sichtbaren Karte steht (aus einem anderen Bereich, aus „More“, aus der Google-Karte): oben auf der Seite. */}
+      {open?.kind === "add" ? (
+        <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
+          {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt.
+              Vorher hing das an einem Esc direkt nach dem Schließen, das WebKit manchmal noch dem Dialog gab. */}
+          <open.offer.Form onDone={(text) => {
+            if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
+            setCurrent(undefined);
+            connected(open.offer, text);
+          }} onCancel={() => setOpen(undefined)} />
+        </BasedDialog>
+      ) : null}
+      {open?.kind === "edit" ? (
+        <BasedDialog open onClose={() => setOpen(undefined)} title={`Edit ${open.name}`} form width={480} testID="connection-dialog">
+          <open.Edit onDone={done} />
+        </BasedDialog>
+      ) : null}
       <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
         description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}
         onConfirm={async () => { if (open?.kind === "confirm") await Promise.resolve(open.action.run()).catch((e: unknown) => setNote(message(e))); }} />
