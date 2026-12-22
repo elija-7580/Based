@@ -21,7 +21,7 @@ export type ListAction =
   | { kind: "toggle" }
   | { kind: "clear" };
 
-export interface ListKey { key: string; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }
+export interface ListKey { key: string; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; repeat?: boolean }
 
 /** Rein: welche Aktion gehört zur Taste? `index` -1 = nichts gewählt. */
 export function listKeyAction(e: ListKey, index: number, count: number): ListAction | undefined {
@@ -36,8 +36,9 @@ export function listKeyAction(e: ListKey, index: number, count: number): ListAct
   if (k === "k" || k === "ArrowUp") return to(index < 0 ? 0 : index - 1);
   if (k === "Home") return to(0);
   if (k === "End") return to(count - 1);
-  if (index < 0) return undefined;
-  if (k === "e") return { kind: "done" };
+  // Gehalten oder mit Shift ist es nicht „E“: ein langes E räumte sonst eine Zeile nach der anderen ab.
+  if (index < 0 || e.repeat) return undefined;
+  if (k === "e" && !e.shiftKey) return { kind: "done" };
   if (k === "x") return { kind: "toggle" };
   return undefined;
 }
