@@ -1,7 +1,7 @@
 // BSD-155: Zellen-Editoren für alle bearbeitbaren Property-Typen. Jede Änderung geht über eine
 // Store-Transaktion (setValue/setRelation/addOption); Text wird beim Schließen übernommen (wie Notion).
 import { BasedField } from "@based/ui/astryx";
-import { DateField, TimeField } from "@based/ui/native";
+import { DateCalendar, DateField, TimeField, type CalendarKeys } from "@based/ui/native";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
@@ -231,6 +231,16 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   // @based/ui/native) statt <input type="date|datetime-local"> – kein System-Blau, keine Systemauswahl. Den Rahmen
   // zeigt allein das Feld mit dem Fokus; die Zelle darunter nimmt ihren zurück (styles.css).
   const time = d?.includeTime ?? false;
+  // 22.12.2026: Das Monatsblatt steht sofort da (vorher ein leeres Feld „YYYY-MM-DD“ und ein Klick mehr). Es setzt das
+  // Feld, in dem man zuletzt war; Enter nimmt den markierten Tag und schließt.
+  const [side, setSide] = useState<"start" | "end">("start");
+  const calendar = useRef<CalendarKeys>(null);
+  const editing = side === "end" && d?.end !== undefined ? "end" : "start";
+  const shown = d?.[editing] !== undefined ? toInputValue(d[editing]!, true) : "";
+  const pick = (day: string) => {
+    const s = fromInputValue(time ? `${day}T${shown.slice(11, 16) || "00:00"}` : day);
+    if (s !== undefined) save(withDate(d, editing === "start" ? { start: s } : { end: s }));
+  };
   const field = (which: "start" | "end", seconds: number | undefined, label: string) => {
     const full = seconds !== undefined ? toInputValue(seconds, true) : "";
     const day = full.slice(0, 10), clock = full.slice(11, 16);
@@ -242,23 +252,27 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       <div className="dbui-field">
         <span className="dbui-field-label">{label}</span>
         <span className="dbui-date-fields">
-          <DateField className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
+          <DateField bare onFocus={() => setSide(which)} className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
           {time ? <TimeField className="dbui-input" aria-label={`${prop.name} ${which} time`} value={clock} onChange={(v) => { if (v) put(day || toInputValue(Date.now() / 1000 - 978_307_200, false), v); }} /> : null}
         </span>
       </div>
     );
   };
   return (
-    <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" layoutKey={`${d?.end !== undefined}${time}`} label={`Edit ${prop.name}`}>
+      <div className="dbui-date-form" onKeyDown={(e) => {
+        if (!(e.target as Element).matches('[data-field="date"]') || e.nativeEvent.isComposing || !calendar.current?.key(e)) return;
+        e.preventDefault();
+        if (e.key === "Enter") onClose();
+      }}>
       {field("start", d?.start, d?.end !== undefined ? "Start" : "Date")}
       {d?.end !== undefined ? field("end", d.end, "End") : null}
+      <DateCalendar value={shown.slice(0, 10)} onPick={pick} keys={calendar} />
       <div className="dbui-toggles">
         <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => save(withDate(d, e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined }))} />End date</label>
         <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => save(withDate(d, { includeTime: e.target.checked }))} />Include time</label>
+        <button type="button" className="dbui-btn ghost" style={{ marginLeft: "auto" }} disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
-      <div className="dbui-row-actions">
-        <button type="button" className="dbui-btn ghost" onClick={() => save(withDate(undefined, { includeTime: d?.includeTime ?? false }))}>Today</button>
-        <button type="button" className="dbui-btn ghost" disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
     </Popover>
   );

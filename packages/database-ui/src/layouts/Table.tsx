@@ -19,12 +19,15 @@ import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUM
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { Icon, MenuItem, Popover, type Anchor } from "../ui.js";
+import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
 import { EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
 export const ROW_HEIGHT = 32;
 const GROUP_HEIGHT = 44;
 const GUTTER = 48; // Auswahl-Kästchen + Zeilen-Menü (BSD-213)
+/** Rechts frei: „+“ im Kopf und in den Zeilen Duplizieren/Löschen, damit sie keinen Wert der letzten Spalte verdecken. */
+const TAIL = 64;
 
 interface Active { rowID: string; col: number }
 interface Editing extends Active { anchor: Anchor; initialText?: string }
@@ -156,7 +159,7 @@ export function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
   );
 }
 
-function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: number; view: DatabaseView; onResize: (w: number, done: boolean) => void }) {
+function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; width: number; view: DatabaseView; onResize: (w: number, done: boolean) => void; drag: ColumnDrag }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [autofill, setAutofill] = useState(false);
   const { store, db } = useDB();
@@ -185,7 +188,8 @@ function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: nu
   const move = (e: RPointerEvent) => { if (start.current) onResize(Math.max(MIN_COLUMN_WIDTH, start.current.w + e.clientX - start.current.x), false); };
   const up = (e: RPointerEvent) => { if (start.current) { onResize(Math.max(MIN_COLUMN_WIDTH, start.current.w + e.clientX - start.current.x), true); start.current = null; } };
   return (
-    <div role="columnheader" className="dbui-th" style={{ width }}>
+    <div role="columnheader" className="dbui-th" style={{ width }} data-column={p.id} data-drop={drag.marker(p.id)}
+      {...drag.column(p.id, p.type !== "title", () => start.current !== null)}>
       <button type="button" className="dbui-th-btn" onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
@@ -282,13 +286,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     defaults[0] = Math.min(260, Math.max(160, room - GUTTER - 280));
   }
   const baseKey = defaults.join(",");
-  const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - 40, stored), [baseKey, room, stored]);
+  const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
   const shown = useRef<Record<string, number>>({});
   shown.current = Object.fromEntries(props.map((p, i) => [p.id, widths[i]!]));
   // Linien laufen immer über die ganze Breite, auch wenn die Spalten schmaler sind.
-  const total = Math.max(GUTTER + widths.reduce((a, b) => a + b, 0) + 40, room);
+  const total = Math.max(GUTTER + widths.reduce((a, b) => a + b, 0) + TAIL, room);
   // Horizontale Virtualisierung: nur Spalten im sichtbaren Bereich (plus Puffer) rendern.
   const offsets = useMemo(() => { const o = [GUTTER]; for (const w of widths) o.push(o[o.length - 1]! + w); return o; }, [widths]);
   const [view_, setView_] = useState({ left: 0, width: 1600 });
@@ -467,16 +471,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => {
     if (!pendingEdit) return;
     const i = rowIndex(pendingEdit);
-    if (i < 0) { setPendingEdit(null); return; }
+    if (i < 0) { typeAhead.current = null; setPendingEdit(null); return; }
     virtualizer.scrollToIndex(i, { align: "auto" });
     const id = requestAnimationFrame(() => {
       const titleCol = props.findIndex((p) => p.type === "title");
       setActive({ rowID: pendingEdit, col: Math.max(0, titleCol) });
-      beginEdit(pendingEdit, Math.max(0, titleCol));
+      // Getipptes nur in einen leeren Namen übernehmen; der Name aus einer Vorlage bleibt.
+      const blank = !plainText(store.blocks.get(pendingEdit)?.text);
+      beginEdit(pendingEdit, Math.max(0, titleCol), blank && typeAhead.current !== null ? typeAhead.current : undefined);
       setPendingEdit(null);
     });
     return () => cancelAnimationFrame(id);
-  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit]);
+  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store]);
 
   useLayoutEffect(() => {
     if (!requestEdit) return;
@@ -493,7 +499,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   const newRow = (groupID: string | null) => {
     const id = addRow(groupID);
-    if (id) setPendingEdit(id);
+    if (!id) return;
+    // Bis der Editor offen ist, vergehen ein paar Bilder. Der Fokus lag so lange auf „New“: wer gleich lostippte,
+    // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
+    typeAhead.current = "";
+    focusByPointer.current = true;
+    gridRef.current?.focus({ preventScroll: true });
+    focusByPointer.current = false;
+    setPendingEdit(id);
   };
 
   /** BSD-238: erste Zelle, wenn das Raster per Tastatur den Fokus bekommt und noch keine Zelle aktiv ist. */
@@ -836,6 +849,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   }, [rowOrder]);
   const allSelected = rowOrder.length > 0 && selected.size === rowOrder.length;
 
+  const columnDrag = useColumnDrag({ store, view, locked: locked || touchOnly(), first: props[0]?.type === "title" ? props[0].id : undefined });
+
   const editingRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editingProp = editing ? props[editing.col] : undefined;
   const menuRow = menu ? store.blocks.get(menu.row.id) : undefined;
@@ -868,7 +883,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (editing && editing.anchor instanceof HTMLElement && editing.anchor.contains(t)) return;
           if (document.activeElement !== e.currentTarget) { focusByPointer.current = true; e.currentTarget.focus({ preventScroll: true }); focusByPointer.current = false; }
         }} style={{ width: total, height: virtualizer.getTotalSize() + (inline ? 0 : rowHeight) }}>
-        <div className="dbui-thead" role="row" style={{ width: total }}>
+        <div className="dbui-thead" role="row" style={{ width: total }} {...columnDrag.container}>
           <div className="dbui-gutter" role="columnheader">
             {!locked && rowOrder.length > 0 && (
               <input type="checkbox" className={"dbui-row-check" + (selected.size ? " shown" : "")} tabIndex={-1} aria-label="Select all"
@@ -876,7 +891,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
                 onChange={() => setSelected(allSelected ? new Set() : new Set(rowOrder))} />
             )}
           </div>
-          {props.map((p, i) => <HeaderCell key={p.id} p={p} width={widths[i]!} view={view} onResize={resize(p.id)} />)}
+          {props.map((p, i) => <HeaderCell key={p.id} p={p} width={widths[i]!} view={view} onResize={resize(p.id)} drag={columnDrag} />)}
           {!locked && <div className="dbui-contents" role="columnheader"><button type="button" className="dbui-th-add" aria-label="Add property" data-tip={`Add property (${visibleKeys("Alt+C")})`} aria-keyshortcuts="Alt+C" onClick={(e) => setAddProp(e.currentTarget)}><Icon name="plus" size={14} /></button></div>}
         </div>
         {vItems.map((vi) => {

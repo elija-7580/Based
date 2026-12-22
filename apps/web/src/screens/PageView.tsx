@@ -419,8 +419,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           options={store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined}
           board={board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined}
           actions={page && !trashed ? {
-            jobs: guest || readOnly || board ? [] : ["recall", "notify_user", "add_log"],
+            jobs: guest || readOnly || board ? [] : ["recall", "add_log"],
             run: setJob,
+            assign: assign ? () => setAssignment(pageID) : undefined,
             copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
             // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
@@ -648,6 +649,8 @@ const FONTS: readonly { id: PageFont; label: string }[] = [{ id: "default", labe
 interface PageActions {
   jobs: Job[];
   run: (job: Job) => void;
+  /** Auch hier, weil der Knopf über dem Titel nur beim Überfahren erscheint und am Handy fehlt (22.12.2026). */
+  assign?: (() => void) | undefined;
   copyLink: () => void;
   openWindow: () => void;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
@@ -711,13 +714,14 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
   if (actions) {
     commands.push({ label: "Copy link", icon: "link", run: actions.copyLink }, { label: "Open in new window", icon: "expand", run: actions.openWindow });
     if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
+    if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
     if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
     for (const job of actions.jobs) {
       if (job === "recall") continue;
-      commands.push({ label: jobs[job] + "…", icon: job === "notify_user" ? "bell" : job === "update_rows" ? "database" : "history", run: () => actions.run(job) });
+      commands.push({ label: jobs[job] + "…", icon: "history", run: () => actions.run(job) });
     }
     commands.push({ label: "Export…", icon: "export", run: actions.exportPage });
   }

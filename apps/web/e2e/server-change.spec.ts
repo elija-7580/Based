@@ -32,7 +32,8 @@ test("a server switch waits for keyboard approval and Escape leaves the device d
   await expect(page.getByLabel("Server URL")).toBeEnabled();
   await connect("https://new.example");
   await expect(dialog).toBeVisible();
-  expect(requests).toEqual([]);
+  // Nach kurzer Pause fragt das Feld ohne Token, ob der Server Konten kennt; vom Workspace geht vor dem Ja nichts hin.
+  expect(requests.filter((path) => path !== "/account/v1/status")).toEqual([]);
   await dialog.getByRole("button", { name: "Merge and sync" }).press("Enter");
   await expect.poll(() => requests).toContain("/sync/v2/pull");
   await expect(dialog).toHaveCount(0);

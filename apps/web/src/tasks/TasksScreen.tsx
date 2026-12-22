@@ -37,6 +37,7 @@ import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
 import { requestCreate, useCreateIntent } from "../shell/createIntent.js";
+import { holdTyping } from "../shell/holdTyping.js";
 
 type Tab = "tasks" | "issues" | "requests";
 const TAB_KEY = "based.tasks.tab";
@@ -149,7 +150,7 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
               : tab === "issues" ? <p className="t-meta area-count" data-testid="issues-count">{openIssues(state.agents?.tasks ?? [])} open</p>
               : tab === "requests" ? <p className="t-meta area-count">Requests</p> : null}
             // Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie ⌘N → New task. Die Taste N gehört der Tabelle (TaskTracker).
-            main={tab === "tasks" && state.status.state !== "readonly" ? { label: "New task", onClick: () => requestCreate("task") } : undefined}
+            main={tab === "tasks" && state.status.state !== "readonly" ? { label: "New task", onClick: () => { holdTyping(); requestCreate("task"); } } : undefined}
             more={tab === "tasks" ? [
               ...(chosenProject ? [{ label: "Open project", description: `Goal, roadmap and agents of ${chosenProject.name}`, onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
               ...(ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : []),

@@ -1312,7 +1312,8 @@ test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page 
       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
       expect(r.height).toBe(32);
     } else {
-      expect((await row.boundingBox())!.height, hash).toBe(32);
+      // Der Eingang hat seit 22. 12. 2026 zwei Zeilen je Eintrag (nach Linear), alle anderen Listen eine.
+      expect((await row.boundingBox())!.height, hash).toBe(hash === "#notifications" ? 56 : 32);
     }
   }
 });

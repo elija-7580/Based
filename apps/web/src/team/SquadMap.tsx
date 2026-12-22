@@ -59,7 +59,9 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
   n: SquadNode; lead?: boolean; now: number; runs: AgentSnapshot["runs"];
 }) {
   const run = n.current;
-  const line = [n.state, run?.data.title || n.role, n.now && n.presence === "working" && n.now.runID === run?.id ? elapsed(now - n.now.startedAt) : ""].filter(Boolean).join(" · ");
+  const time = n.now && n.presence === "working" && n.now.runID === run?.id ? elapsed(now - n.now.startedAt) : "";
+  const task = run?.data.title || n.role;
+  const line = [n.state, run?.data.title || n.role, time].filter(Boolean).join(" · ");
   const open = () => onNavigate(run ? { name: "agent", id: run.id } : { name: "team", tab: "agents", item: n.id });
   return (
     <section className="squad-unit" aria-label={n.name}>
@@ -68,14 +70,16 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
         <span className="tile team-avatar"><Icon name="agent" /><StatusCircle state={circleOf(n.presence)} size={14} /></span>
         <span className="team-text">
           <strong>{n.name}{lead ? <small className="t-meta squad-lead-tag"> · lead</small> : null}</strong>
-          <span className="t-desc" title={line}>{line}</span>
+          <span className="t-meta squad-state" data-presence={n.presence}>{[n.state, time].filter(Boolean).join(" · ")}</span>
         </span>
         <BasedButton label="Open" variant="ghost" ariaLabel={n.name + ": " + line + (run ? ". Open run" : ". Open agent")} onClick={open} />
+        {task ? <span className="t-desc squad-task" title={task}>{task}</span> : null}
       </section>
       {run?.data.taskRowID ? <BasedButton variant="ghost" label="Open task" onClick={() => onNavigate({ name: "page", id: run.data.taskRowID! })} /> : null}
       {n.transfers.map(edge => <section key={edge.id} data-object={objectAttr("run", edge.id)}>
         <BasedButton variant="ghost" label={edge.from + " → " + n.name} ariaLabel={"Open handoff: " + edge.title} onClick={() => onNavigate({ name: "agent", id: edge.id })} />
-        <p className="t-desc">{edge.title}</p>
+        {/* Dieselbe Aufgabe steht schon auf der Karte darüber. */}
+        {edge.id === run?.id ? null : <p className="t-desc">{edge.title}</p>}
       </section>)}
       {approvals.map(a => {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");

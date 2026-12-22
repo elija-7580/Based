@@ -100,7 +100,7 @@ Web-Ansicht — offene Architekturfrage.
 - **Home (eine Liste, seit 11. 12. 2026; löst den Zeitbogen aus Mockup v10 ab):** zwei Spalten. Links die Begrüßung
   mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
   you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
-  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten trägt den Marker-Strich. j/k oder ↑/↓ wandern, „e“ erledigt
+  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten nennt den Agenten in Worten. j/k oder ↑/↓ wandern, „e“ erledigt
   (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Ganz ohne Maus: „z“ nimmt „e“ zurück, Home/End springen ans Ende,
   „a“/⇧„a“/„d“ beantworten eine Freigabe, „i“ springt in den Composer, Esc dort zurück in die Liste (Register:
   `shell/keymap.ts`, Abschnitt „Home“). Rechts

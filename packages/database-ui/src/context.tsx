@@ -135,5 +135,7 @@ export function useDatabaseContext(store: WorkspaceStore, databaseID: string, op
  * „Load more“ (wie Notion). `null` = ganze Seite oder Peek.
  */
 export const InlineView = createContext<{ pageSize: number } | null>(null);
+/** Handy: Listenzeilen mit den wichtigsten Feldern unter dem Namen statt daneben. */
+export const PhoneRows = createContext(false);
 /** Zeilen je Seite einer Inline-Tabelle (Notions Standard „Load limit“ für Inline-Datenbanken liegt bei 10–25). */
 export const INLINE_PAGE_SIZE = 25;
