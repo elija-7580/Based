@@ -647,7 +647,10 @@ export class MailService implements MailApi {
     const current = (): boolean => !this.closed && this.googleCredentials.get(a.id) === credentials;
     const credentials: MailCredentials = this.gmail.credentials(a.email, grant, current, (replacement) => {
       const row = this.requireAccount(a.id);
-      this.store.saveAccount(row, sealGrant(this.vault, row, replacement));
+      // Ob der Kalender dazugehört, steht in der gespeicherten Anmeldung (er lässt sich ohne neue Anmeldung trennen):
+      // ein erneuertes Token bringt ihn nicht zurück.
+      const { calendar: _was, ...rest } = replacement;
+      this.store.saveAccount(row, sealGrant(this.vault, row, { ...rest, ...(this.grantOf(row)?.calendar ? { calendar: true as const } : {}) }));
     }, first);
     this.googleCredentials.set(a.id, credentials);
     return credentials;
@@ -702,11 +705,18 @@ export class MailService implements MailApi {
    * einschließt, ein Token-Geber für CalDAV (caldav.ts). Das Token bleibt im Server; ein angehaltenes Postfach hält
    * den Kalender nicht an. Scheitert die Erneuerung, sagt der Fehler, ob neu angemeldet werden muss.
    */
-  gmailCalendars(): Array<{ id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string> }> {
+  gmailCalendars(): Array<{ id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string>; remove(): void }> {
     if (this.closed) return [];
     return this.store.accounts().flatMap(a => {
       if (!this.grantOf(a)?.calendar) return [];
-      return [{ id: "google-" + a.id, mailbox: a.id, user: a.email, token: async (fresh?: boolean) => {
+      // Trennen ohne neue Anmeldung: Based nutzt den Kalender nicht mehr; Postfach, Kontakte und Werkzeuge bleiben.
+      const remove = () => {
+        const row = this.store.getAccount(a.id), grant = row && this.grantOf(row);
+        if (!row || !grant?.calendar) return;
+        const { calendar: _was, ...rest } = grant;
+        this.store.saveAccount(row, sealGrant(this.vault, row, rest));
+      };
+      return [{ id: "google-" + a.id, mailbox: a.id, user: a.email, remove, token: async (fresh?: boolean) => {
         const row = this.closed ? undefined : this.store.getAccount(a.id);
         const credentials = row && this.grantOf(row)?.calendar ? this.credentials(row) : undefined;
         if (!credentials?.accessToken) throw new CalDavError(GOOGLE_CALENDAR_SIGN_IN, 401);

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CalDavFetch } from "@based/brain/calendar";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
-import { consentCode, GOOGLE_FAKE_CLIENT, startGoogleFake, type GoogleFake } from "./google-fake.js";
+import { consentCode, GOOGLE_FAKE_CLIENT, startGoogleFake } from "./google-fake.js";
 import { auth, get, post, startApp } from "./helpers.js";
 
 const EMAIL = "ann@gmail.com";
@@ -198,6 +198,14 @@ describe("Google Calendar über die Google-Anmeldung des Servers", () => {
     const old = await post(base + "start", { accountID: mailbox, includeContacts: true, redirect: app.url + "/oauth/callback" });
     expect(old.status).toBe(409);
     expect(old.body?.error).toMatch(/keep Google Calendar/);
+    // Trennen an der Zeile: ohne neue Anmeldung, das Postfach und die Kontakte bleiben; ein erneuertes Token bringt
+    // den Kalender nicht zurück.
+    expect((await fetch(`${app.url}/calendar/v1/accounts/google-${mailbox}`, { method: "DELETE", headers: auth })).status).toBe(200);
+    expect((await get(app.url + "/calendar/v1/accounts")).body?.accounts).toEqual([]);
+    expect(app.mail.gmailContacts().map((c) => c.id)).toEqual([contacts]);
+    expect((await post(base + "config", { accountID: mailbox })).body).toMatchObject({ includeCalendar: false, includeContacts: true });
+    expect((await fetch(`${app.url}/calendar/v1/accounts/google-${mailbox}`, { method: "DELETE", headers: auth })).status).toBe(404);
+    expect((await signIn({ accountID: mailbox, includeCalendar: true, keep: true })).finish.status).toBe(200);
     // Ausdrücklich ohne Kalender: er verschwindet aus der Liste, das Postfach bleibt.
     expect((await signIn({ accountID: mailbox, includeContacts: true, includeCalendar: false })).finish.status).toBe(200);
     expect((await get(app.url + "/calendar/v1/accounts")).body?.accounts).toEqual([]);

@@ -25,7 +25,7 @@ import { error, json, type Router } from "./router.js";
 interface Row { id: string; name: string; server: string; user: string; sealed: string }
 
 /** Ein Google-Konto, dessen Anmeldung am Server den Kalender einschließt; `token` erneuert selbst. */
-export interface GoogleCalendarLogin { id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string> }
+export interface GoogleCalendarLogin { id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string>; /** Based nutzt den Kalender dieser Anmeldung nicht mehr. */ remove(): void }
 
 export interface CalDavAccountsOptions {
   /** Google Calendar über die Google-Anmeldung des Servers (kein Eintrag in der Datei der Konten). */
@@ -137,6 +137,8 @@ export class CalDavAccounts {
   }
 
   remove(id: string): boolean {
+    const google = this.google().find((g) => g.id === id);
+    if (google) { google.remove(); return true; }
     const before = this.rows.length;
     this.rows = this.rows.filter((r) => r.id !== id);
     if (this.rows.length === before) return false;
