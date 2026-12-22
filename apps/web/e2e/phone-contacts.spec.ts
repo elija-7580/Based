@@ -163,15 +163,18 @@ test.describe("Kontakte auf dem Telefon", () => {
   // die Nummer stand erst unten im Formular, und einen Weg zum Wählen gab es nicht.
   test("Person nachschlagen: Zeile für den Daumen, Nummer oben, „Call“ wählt sie", async ({ page }) => {
     await page.addInitScript(([url, token]) => localStorage.setItem("based.sync", JSON.stringify({ url, token })), [serverURL, TOKEN] as const);
-    await page.goto("/#customers-people");
-    const people = page.getByTestId("customers-screen");
-    await expect(people).toHaveAttribute("data-loaded", "");
+    // Anlegen, bevor die Liste aufgeht, und nicht neu laden: WebKit hat im flüchtigen Testprofil kein OPFS, ein
+    // Neuladen gleich nach dem Anlegen verlöre dort den Workspace samt den beiden Personen.
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await page.evaluate(async () => {
       const client = (globalThis as unknown as { __based: { client: { customers: (q: unknown) => Promise<unknown> } } }).__based.client;
-      await client.customers({ op: "createContact", name: "Lena Hofer", email: "lena@hofer.at", phone: "+43 (664) 555 01-23" });
+      // Die Adresse ist so lang, dass die Nummer am Handy nicht mehr dahinter in die erste Zeile passt.
+      await client.customers({ op: "createContact", name: "Lena Hofer", email: "lena.hofer@hofladen-am-see.example", phone: "+43 (664) 555 01-23" });
       await client.customers({ op: "createContact", name: "Ohne Nummer", email: "ohne@nummer.at" });
     });
-    await page.reload();
+    await page.goto("/#customers-people");
+    const people = page.getByTestId("customers-screen");
     await expect(people).toHaveAttribute("data-loaded", "");
     const row = people.getByRole("button", { name: /Lena Hofer/ }).or(people.getByRole("link", { name: /Lena Hofer/ })).first();
     await expect(row).toBeVisible();
@@ -179,6 +182,9 @@ test.describe("Kontakte auf dem Telefon", () => {
     await row.tap();
     const head = page.getByTestId("customer-screen");
     await expect(head).toContainText("+43 (664) 555 01-23");
+    // Die Nummer bleibt beisammen: sie rückt als Ganzes in die nächste Zeile, statt nach „+43“ umzubrechen.
+    const number = await head.locator(".cust-phone").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(number.height).toBeLessThan(number.line * 1.5);
     const call = head.getByRole("button", { name: "Call Lena Hofer" });
     await expect(call).toBeInViewport({ ratio: 1 });
     // Der Knopf wählt über tel: – Leerzeichen, Klammern und Striche gehören nicht in die Nummer.
