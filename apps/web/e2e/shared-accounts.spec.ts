@@ -43,6 +43,12 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} ${theme} ${width}`).toBe(true);
+    // Die Felder stehen in der Karte: Häkchen samt Satz sind in jeder Größe erreichbar und bleiben in ihr.
+    const felder = page.getByTestId("connection-dialog");
+    if (await felder.count()) {
+      await felder.scrollIntoViewIfNeeded();
+      expect(await felder.evaluate((el) => el.scrollWidth <= el.clientWidth), `${name} ${theme} ${width}: Felder`).toBe(true);
+    }
     if (process.env.BASED_SCREENSHOTS && browserName === "chromium") {
       await page.waitForTimeout(250);
       await page.screenshot({ path: join(screens, `konto-ueberall-${name}-${theme}-${width}.png`) });
@@ -52,14 +58,14 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
 }
 const row = (page: Page, name: string) => page.getByTestId("connections").getByRole("listitem", { name });
 const manage = async (page: Page, name: string, item: string) => { await row(page, name).getByRole("button", { name: "Manage" }).click(); await page.getByRole("menuitem", { name: item }).click(); };
-const share = (page: Page) => page.getByRole("dialog").getByRole("checkbox", { name: "Use on all my devices" });
+const share = (page: Page) => page.getByTestId("connection-dialog").getByRole("checkbox", { name: "Use on all my devices" });
 
 for (const theme of ["light", "dark"] as const) {
   test(`Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server (${theme})`, async ({ browser, baseURL, browserName }) => {
     test.setTimeout(120_000);
     const mac = await device(browser, baseURL!, theme);
     await mac.page.getByRole("button", { name: "Connect Custom MCP server" }).click();
-    const form = mac.page.getByRole("dialog");
+    const form = mac.page.getByTestId("connection-dialog");
     await form.getByLabel("Name").fill("Tracker");
     await form.getByLabel("Server address").fill("https://tracker.example/mcp");
     await form.getByLabel("Token").fill("good");
@@ -84,8 +90,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(phone.page.getByText("The server did not accept the token. Check it and try again.").last()).toBeVisible();
     await shots(phone.page, "abgelaufen", theme, browserName);
     await manage(phone.page, "Tracker", "Edit…");
-    await phone.page.getByRole("dialog").getByLabel("Token").fill("newer");
-    await phone.page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await phone.page.getByTestId("connection-dialog").getByLabel("Token").fill("newer");
+    await phone.page.getByTestId("connection-dialog").getByRole("button", { name: "Save" }).click();
     await expect(row(phone.page, "Tracker").getByTestId("connection-state")).toHaveText("Connected");
     await mac.page.reload();
     await go(mac.page, "connections");
@@ -105,7 +111,7 @@ test("ohne Häkchen bleibt es am Gerät und lässt sich später freigeben", asyn
   const mac = await device(browser, baseURL!);
   await mac.page.route("https://tracker.example/**", (r) => r.fulfill({ status: 401, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: "unauthorized" }));
   await mac.page.getByRole("button", { name: "Connect Custom MCP server" }).click();
-  const form = mac.page.getByRole("dialog");
+  const form = mac.page.getByTestId("connection-dialog");
   await form.getByLabel("Name").fill("Tracker");
   await form.getByLabel("Server address").fill("https://tracker.example/mcp");
   await form.getByLabel("Token").fill("good");
@@ -124,7 +130,7 @@ for (const theme of ["light", "dark"] as const) {
     test.setTimeout(120_000);
     const mac = await device(browser, baseURL!, theme);
     await mac.page.getByRole("button", { name: /^Connect OpenAI( API)?$/ }).click();
-    const form = mac.page.getByRole("dialog");
+    const form = mac.page.getByTestId("connection-dialog");
     await form.getByLabel("API key").fill("sk-shared-secret");
     await form.getByRole("button", { name: "Edit server or enter model IDs" }).click();
     await form.getByLabel("Models").fill("gpt-test");
@@ -163,7 +169,7 @@ test("Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Ad
   // Den Kalender selbst holt sonst der Server aus dem Netz.
   for (const d of [mac, phone]) await d.page.route("**/local/calendar/fetch", (r) => r.fulfill({ body: ics, headers: { "Access-Control-Allow-Origin": "*" } }));
   await mac.page.getByRole("button", { name: "Connect Google Calendar link" }).or(mac.page.getByRole("button", { name: /^Connect .*calendar link/i })).first().click();
-  const form = mac.page.getByRole("dialog");
+  const form = mac.page.getByTestId("connection-dialog");
   await form.getByLabel("Calendar link").fill("https://calendar.google.com/calendar/ical/secret-address/basic.ics");
   await expect(share(mac.page)).toBeChecked();
   await shots(mac.page, "kalender", "light", browserName);

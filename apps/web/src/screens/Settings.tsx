@@ -4,7 +4,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Appearance } from "../appearance.js";
@@ -14,7 +14,7 @@ import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { takeSettingsSection } from "../shell/quickCommands.js";
 import { devViewPref } from "../shell/storage.js";
-import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
+import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsHome, settingsNavigation, settingsTabs, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
@@ -67,7 +67,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const page = resolveSettingsPage(pageID, pages);
   const sections = settingsRegistry.sectionsFor(page.id, view);
   const subpage = page.id === "account" && pages.some((p) => p.id === "sync");
-  const selected = subpage ? "sync" : page.id;
+  const selected = subpage ? "sync" : settingsHome(page, pages).id;
+  const tabs = settingsTabs(page, pages);
   const [developer, setDeveloper] = useState(() => devViewPref.get());
   const props = { client, state, appearance: value, setAppearance: onChange, navigate: onNavigate };
   // Schmales Fenster (Handy): Liste und Seite passen nicht nebeneinander – erst die Liste, nach der Wahl die Seite
@@ -198,7 +199,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               key={p.id}
               data-testid={"settings-link-" + p.id}
               startContent={<span className="settings-nav-icon" aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
-              label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
+              label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.navTitle ?? p.title}</Text>}
               description={phoneHints[p.id]}
               isSelected={!kit && p.id === selected}
               onClick={() => onNavigate({ name: "settings", page: p.id })}
@@ -221,6 +222,10 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
           {kit ? <AstryxKit /> : (
             <VStack key={page.id} gap={5} className="settings-page" data-testid="settings-page" data-page={page.id}>
               {narrow ? <span className="settings-back"><BasedButton label="Settings" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => onNavigate({ name: "settings" })} /></span> : null}
+              {tabs.length ? <span className="settings-tabs" data-testid="settings-tabs">
+                <BasedSwitcher label={settingsHome(page, pages).navTitle ?? settingsHome(page, pages).title} value={page.id}
+                  onChange={(id) => onNavigate({ name: "settings", page: id })} items={tabs.map((t) => ({ id: t.id, label: t.title }))} />
+              </span> : null}
               <div ref={header} className="settings-title" tabIndex={-1}>
                 <VStack gap={1}>
                   <Heading level={1}>{page.title}</Heading>

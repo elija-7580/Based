@@ -30,6 +30,36 @@ and the offer ids, which never change (deep links and `connectIntent` use them).
 
 A new provider or part gets its line in `LISTINGS` there, not a new menu.
 
+## Cards and fields on the page (22 December 2026)
+
+Offers are cards in a grid (`.conn-cards`, `.conn-card`), grouped by provider as described above. A card shows the
+mark, the name, one sentence on what the connection is for, the state, and one line of facts (where it works, what it
+may do, how you sign in). Nothing in a card is cut off: text wraps, and the line of facts only breaks between two facts.
+
+Connecting and editing never open a window. "Connect" opens the fields inside the card, which then takes the full
+width (`data-open`); editing a connected entry opens them inside its row. An offer without a card of its own (for
+example Google Drive, which is part of the Workspace tools) opens in a section at the top of the page. Escape and
+"Back" close the fields. The only window left is the question before removing a connection. The test id of the fields
+is still `connection-dialog`, so areas that register a form with `registerConnectionSource` need no change.
+
+## Logos
+
+`apps/web/src/connections/logoMarks.ts` holds every mark, and `logoFor(id)` decides what an offer shows.
+`ConnectionIcon.tsx` only draws it. The rule (decided 22 December 2026, can be changed per provider in one line):
+
+- **Original logo** only where the vendor allows it in a list of things an app connects to, unmodified and in its
+  own colour (or in the text colour for one-colour marks). Paths come from Simple Icons 16.41.0 (CC0-1.0); the
+  four-colour Google "G" follows Google's sign-in branding guidelines.
+- **Neutral sign or a letter** where the vendor does not allow it or asks for permission first: iCloud shows a plain
+  cloud (Apple does not let third parties use the Apple logo or its product icons, only the name), Slack (not in the catalogue yet) may only appear as text,
+  OpenAI and ChatGPT show a letter.
+- Read on the vendors' pages on 22 December 2026: Apple, Slack, OpenAI, Google (product icons and Drive), GitHub.
+  The other marks (Notion, Stripe, Linear, Sentry, Vercel, Supabase, Neon, Netlify, Airtable, Infomaniak, Claude,
+  Ollama, OpenRouter) follow the common practice of naming a compatible product and were not read one by one.
+- The marks are trademarks of their owners. They are not part of Based's AGPL licence and say nothing about a
+  partnership. A new provider gets a mark only after its usage rules were read; without one it shows a letter.
+- No mark is loaded from the network. Everything is an inline path in the bundle.
+
 ## Signing in with the browser (OAuth)
 
 Remote MCP servers that support MCP authorization (OAuth 2.1 with PKCE and dynamic client registration) need no app
