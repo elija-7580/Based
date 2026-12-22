@@ -29,7 +29,8 @@ async function shoot(page: Page, browserName: string, name: string) {
 }
 
 async function addCalendar(page: Page, offer: string, url: string) {
-  await page.getByRole("button", { name: `Connect ${offer}` }).click();
+  // Ein Link gilt nach seinem Host als verbunden: das Angebot heißt dann „Connect another …“.
+  await page.getByRole("button", { name: new RegExp(`^Connect (another )?${offer}$`) }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Calendar link").fill(url);
   await dialog.getByRole("button", { name: "Connect calendar" }).click();
@@ -49,14 +50,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("connections-count")).toHaveText("No connections yet");
     await expect(page.getByTestId("connections-empty")).toContainText("Nothing is connected yet.");
     const offers = page.getByTestId("connections-available");
-    for (const name of ["Google Calendar", "iCloud Calendar", "Other calendar", "GitHub", "Linear", "Custom MCP server", "Anthropic", "OpenAI", "Claude plan", "ChatGPT"]) {
+    for (const name of ["Google calendar link", "iCloud calendar link", "Calendar link", "GitHub", "Linear", "Custom MCP server", "Anthropic", "OpenAI", "Claude plan", "ChatGPT"]) {
       await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
     }
     await shoot(page, browserName, `empty-${theme}-1280`);
 
     // Zwei Kalender (einer mit sehr langem Namen) und ein KI-Anbieter mit eigenem Schlüssel
-    await addCalendar(page, "Google Calendar", "https://calendar.test/work.ics");
-    await addCalendar(page, "Other calendar", "https://calendar.test/long.ics");
+    await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
+    await addCalendar(page, "Calendar link", "https://calendar.test/long.ics");
     await page.getByRole("button", { name: "Connect Anthropic" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Load models" })).toBeDisabled();
@@ -65,7 +66,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Models").fill("model-a, model-b");
     await shoot(page, browserName, `dialog-${theme}-1280`);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic settings saved.");
+    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic settings saved. It now works in Chat and agents. Manage or remove it in its row.");
     const anthropic = page.getByTestId("connections-models").getByRole("listitem", { name: "Anthropic" });
     await expect(anthropic.getByTestId("connection-state")).toHaveText("Configured");
     await expect(anthropic.getByTestId("connection-detail")).toHaveText("api.anthropic.com · 2 models · in use");
@@ -107,9 +108,9 @@ for (const theme of ["light", "dark"] as const) {
     await search.fill("calendar");
     await expect(list.getByTestId("connection")).toHaveCount(2);
     await expect(page.getByTestId("connections-models")).toHaveCount(0);
-    // Kalender-Angebote der Gruppe „Mail & calendar“ (auch CalDAV und „Email (IMAP)“) und Googles Kalender für Agenten;
+    // Alles, was einen Kalender verbindet (Links, Konten, CalDAV) und Googles Werkzeuge für Agenten als ein Eintrag;
     // keine KI-Modelle
-    for (const name of ["Google Calendar", "iCloud Calendar", "Other calendar", "Calendar (Google Workspace)"]) await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
+    for (const name of ["Google calendar link", "iCloud calendar link", "Calendar link", "Other calendar account", "Google Workspace tools"]) await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
     await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
@@ -143,8 +144,10 @@ test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Mau
   await page.keyboard.press(tab);
   await expect(page.getByTestId("connections-category").getByRole("button")).toBeFocused();
   await page.keyboard.press(tab);
-  // Erstes Angebot seit Etappe 2: das iCloud-Konto (Mail und Kalender mit einer Anmeldung)
-  await expect(page.getByRole("button", { name: "Connect iCloud", exact: true })).toBeFocused();
+  // Orte unter „More“ (Abnahme K2), dann das erste Angebot: Gmail in der Gruppe „Google“
+  await expect(page.getByTestId("connections").getByRole("button", { name: "More", exact: true })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByRole("button", { name: "Connect Gmail", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   // Without a paired server, offer setup before requesting credentials.
@@ -171,8 +174,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
     await expect(page.getByTestId("connections-count")).toHaveText("No connections yet");
     await open(page, "#connections");
-    await addCalendar(page, "Google Calendar", "https://calendar.test/work.ics");
-    await addCalendar(page, "Other calendar", "https://calendar.test/long.ics");
+    await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
+    await addCalendar(page, "Calendar link", "https://calendar.test/long.ics");
     await expect(page.getByTestId("connections-count")).toHaveText("2 connections");
     for (const size of SIZES) {
       await page.setViewportSize(size);
@@ -206,7 +209,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await expect(page.getByTestId("connections-keys")).toContainText("move");
 
   // Bis zur Kalender-Verbindung muss jede sichtbare Konto- und Adressbuchzeile genau einmal erreichbar sein.
-  const sequence = ["iCloud", "Fastmail", "Google Contacts", "iCloud Contacts", "Infomaniak Contacts", "Google Calendar"];
+  const sequence = ["Gmail", "Google Contacts", "Google Workspace tools", "Google calendar link"];
   for (const name of sequence) {
     await page.keyboard.press("j");
     await expect(current).toHaveAttribute("aria-label", name);
@@ -237,7 +240,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
 
   // Pfeile gehen genauso; am Ende der Liste bleibt die Auswahl stehen
   await page.keyboard.press("ArrowDown");
-  await expect(current).toHaveAttribute("aria-label", "iCloud");
+  await expect(current).toHaveAttribute("aria-label", "Gmail");
   await page.keyboard.press("k");
   await expect(current).toHaveAttribute("aria-label", "Work");
   await page.keyboard.press("k");
@@ -272,7 +275,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await page.keyboard.press("End");
   await expect(current).toHaveAttribute("data-testid", "connection-offer");
   await page.keyboard.press("Home");
-  await expect(current).toHaveAttribute("aria-label", "iCloud");
+  await expect(current).toHaveAttribute("aria-label", "Gmail");
   await page.keyboard.press("Escape");
   // Esc löst die Auswahl
   await page.keyboard.press("j");
@@ -321,21 +324,26 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await open(page, "#connections");
   const market = page.getByTestId("connections-available");
   await expect(market.getByRole("heading", { name: "Marketplace" })).toBeVisible();
-  for (const name of ["Google Workspace", "Docs & notes", "Projects & code", "Developer platforms"]) await expect(market.getByRole("heading", { name, exact: true })).toBeVisible();
+  for (const name of ["Google", "Docs & notes", "Projects & code", "Developer platforms"]) await expect(market.getByRole("heading", { name, exact: true })).toBeVisible();
+  // Googles sieben Werkzeuge sind ein Eintrag (eine Anmeldung); einzeln stehen sie unter „MCP servers“.
   const docs = market.getByRole("listitem", { name: "Google Docs", exact: true });
-  await expect(market.getByRole("button", { name: "Connect Google Workspace" })).toHaveCount(1);
+  const workspace = market.getByRole("listitem", { name: "Google Workspace tools", exact: true });
+  await expect(market.getByRole("button", { name: "Connect Google Workspace tools" })).toHaveCount(1);
   await expect(docs).toHaveCount(0);
   await shoot(page, browserName, "market-light-1280");
 
   // Filter auf eine Kategorie, dann wieder alle
   await page.getByTestId("connections-category").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Google Workspace" }).click();
-  await expect(market.getByRole("heading", { level: 3 })).toHaveText(["Google Workspace"]);
-  await expect(market.getByRole("listitem", { name: "Notion", exact: true })).toHaveCount(0);
-  await expect(docs.getByTestId("connection-how")).toHaveText("Reads and edits · Sign in with Google");
+  await page.getByRole("menuitem", { name: "Docs & notes", exact: true }).click();
+  await expect(market.getByRole("heading", { level: 3 })).toHaveText(["Docs & notes"]);
+  await expect(market.getByRole("listitem", { name: "Notion", exact: true })).toBeVisible();
+  await expect(market.getByRole("listitem", { name: "GitHub", exact: true })).toHaveCount(0);
+  await page.getByTestId("connections-category").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "All", exact: true }).click();
+  await expect(workspace.getByTestId("connection-how")).toHaveText("Works in Chat, agents and Drive · Reads and edits · Sign in with Google");
 
   // Google braucht einmal den eigenen Client; eine falsche ID wird erklärt
-  await docs.getByRole("button", { name: "Connect Google Docs" }).click();
+  await workspace.getByRole("button", { name: "Connect Google Workspace tools" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("google-client-hint")).toBeVisible();
   await dialog.getByLabel("Client ID").fill("not-a-client");
@@ -343,9 +351,6 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
   await shoot(page, browserName, "google-client-light-1280");
   await dialog.getByRole("button", { name: "Cancel" }).click();
-
-  await page.getByTestId("connections-category").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "All" }).click();
 
   // Notion: Anmeldung ohne eigene App, danach verbunden mit den Werkzeugen des Servers
   await page.evaluate(() => {

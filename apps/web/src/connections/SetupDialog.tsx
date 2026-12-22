@@ -5,7 +5,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
-import { ConnectionIcon } from "./ProviderMenus.js";
+import { ConnectionIcon } from "./ConnectionIcon.js";
 import { STATE_LABEL } from "./model.js";
 import { setupStep, setupSteps, type SetupStep } from "./setup.js";
 import type { ConnectionOffer, ConnectionItem } from "./sources.js";

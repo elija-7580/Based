@@ -3,7 +3,8 @@
 //
 // Verbindungen-Seite, der Teil ohne React (getestet): aus den Ständen der Bereiche (Kalender, MCP, KI-Anbieter) wird
 // je Verbindung ein Zustand, dazu Suche, Gruppen und die Zeile unter dem Titel.
-import type { ConnectionGroup, ConnectionItem, ConnectionOffer, ConnectionState } from "./sources.js";
+import { familyOf, listingRank, PART_LABEL, PROVIDER_FAMILIES, type ProviderFamily } from "./providers.js";
+import type { ConnectionGroup, ConnectionItem, ConnectionOffer, ConnectionPart, ConnectionState } from "./sources.js";
 
 export const GROUPS: readonly { id: ConnectionGroup; title: string; ai: boolean }[] = [
   { id: "accounts", title: "Mail & calendar", ai: false },
@@ -80,6 +81,17 @@ export function providerState(p: ProviderLike): StateOf {
   return { state: "configured", stateText: `${plural(p.models.length, "model")}${p.active ? " · in use" : ""}` };
 }
 
+/**
+ * K3 (einmal anmelden, überall nutzen): ein API-Key liegt verschlüsselt am Gerät und gilt für den Chat dort. Agenten im
+ * Hintergrund laufen am Server und brauchen den Anbieter dort noch einmal. Die Zeile sagt, was davon besteht; ohne
+ * verbundenen Server (oder wenn er den Anbieter nicht kennt) sagt sie nichts dazu.
+ */
+export function keyReach(kind: string, server: readonly { id: string; ready: boolean }[]): string | undefined {
+  const p = server.find((x) => x.id === kind);
+  if (!p) return undefined;
+  return p.ready ? "also set up on your server" : "this device only, agents on your server need their own key";
+}
+
 // MARK: Suche, Gruppen, Zusammenfassung
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -96,7 +108,10 @@ export const searchConnections = (items: readonly ConnectionItem[], query: strin
   items.filter((i) => matches(query, [i.name, i.detail, i.id.startsWith("tool:") ? "MCP server" : undefined, STATE_LABEL[i.state], i.stateText, GROUPS.find((g) => g.id === i.group)?.title]));
 
 export const searchOffers = (offers: readonly ConnectionOffer[], query: string): ConnectionOffer[] =>
-  offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), GROUPS.find((g) => g.id === o.group)?.title, o.category, o.access === "write" ? "write edit" : undefined]));
+  offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), familyOf(o)?.name, o.worksIn,
+    // Ein Konto findet man über das, was es verbindet („calendar“ zeigt keine reinen Adressbücher), sonst über die Gruppe.
+    ...(o.group === "accounts" && o.connects ? o.connects.map((p) => PART_LABEL[p]) : [GROUPS.find((g) => g.id === o.group)?.title]),
+    o.category, o.access === "write" ? "write edit" : o.access === "read" ? "read only" : undefined]));
 
 /** Gruppen in fester Reihenfolge, leere fallen weg; ohne AI nur „Mail & calendar“. */
 export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[], opts: { ai?: boolean } = {}): { id: ConnectionGroup; title: string; items: T[] }[] {
@@ -142,10 +157,11 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     // Confirmation is also used to opt in to contact sync. Never run that action during removal.
     const removes = parts.flatMap((p) => p.actions.filter((a) => a.danger && a.id.startsWith("remove")));
     const offerID = parts.find(p => p.offerID)?.offerID;
+    const offerIDs = [...new Set(parts.flatMap((p) => (p.offerID ? [p.offerID] : [])))];
     const edit = parts.find((p) => p.Edit)?.Edit;
     const text = parts.filter((p) => (p.state === state || p.actions.some(a => a.id.startsWith("contacts-"))) && p.stateText).map((p) => p.stateText!);
     out.push({
-      ...(offerID ? { offerID } : {}),
+      ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
       detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
       ...(text.length ? { stateText: text.join(" · ") } : {}),
@@ -161,18 +177,19 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
 
 // MARK: Kalender-Anbieter (Hinweise im Formular)
 
+/** Name und Zweck sind die Rückfallwerte der Quelle; wie die Angebote im Marktplatz heißen, steht in ./providers.ts. */
 export interface CalendarKind { id: string; name: string; purpose: string; placeholder: string; steps: string; keywords: readonly string[] }
 
 export const CALENDAR_KINDS: readonly CalendarKind[] = [
-  { id: "google", name: "Google Calendar", purpose: "Today's events on Home and for your agents. Read only.",
+  { id: "google", name: "Google calendar link", purpose: "Subscribe to one Google calendar by its secret iCal link. Read only.",
     placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
     steps: "In Google Calendar open Settings, pick your calendar, go to “Integrate calendar” and copy the “Secret address in iCal format”.",
     keywords: ["gmail", "gcal", "events", "meetings", "agenda"] },
-  { id: "icloud", name: "iCloud Calendar", purpose: "Today's events on Home and for your agents. Read only.",
+  { id: "icloud", name: "iCloud calendar link", purpose: "Subscribe to one public iCloud calendar by its link. Read only.",
     placeholder: "webcal://p01-caldav.icloud.com/published/…",
     steps: "In the Calendar app share the calendar as “Public Calendar” and copy its link.",
     keywords: ["apple", "events", "meetings", "agenda"] },
-  { id: "ics", name: "Other calendar", purpose: "Any calendar with an iCal (.ics) link, such as Outlook or Fastmail. Read only.",
+  { id: "ics", name: "Calendar link", purpose: "Subscribe to any calendar by its iCal (.ics) link, such as Outlook. Read only.",
     placeholder: "https://…/calendar.ics",
     steps: "Copy the calendar's iCal or .ics link from its sharing settings.",
     keywords: ["ical", "ics", "webcal", "outlook", "fastmail", "events"] },
@@ -220,22 +237,64 @@ export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "
 
 /** Text zu „was darf die KI“ in einer Zeile des Marktplatzes. */
 export const ACCESS_LABEL = { read: "Reads", write: "Reads and edits" } as const;
+/** Dasselbe für Konten (Mail, Kalender, Kontakte): dort liest und schreibt Based selbst, nicht nur die KI. */
+export const ACCOUNT_ACCESS_LABEL = { read: "Read only", write: "Read and write" } as const;
 
-/** Abschnitt eines Angebots: eigene Kategorie oder der Titel seiner Gruppe. */
-export const offerCategory = (o: { group: ConnectionGroup; category?: string | undefined }): string => o.category ?? GROUPS.find((g) => g.id === o.group)!.title;
+/** Abschnitt der Angebote ohne festen Anbieter (IMAP, CalDAV, Kalender-Link). */
+export const OTHER_ACCOUNTS = "Other mail & calendar";
+
+/** Abschnitt eines Angebots: sein Anbieter („Google“), sonst die eigene Kategorie oder der Titel seiner Gruppe. */
+export const offerCategory = (o: { group: ConnectionGroup; category?: string | undefined; provider?: string | undefined }): string =>
+  familyOf(o)?.name ?? o.category ?? (o.group === "accounts" ? OTHER_ACCOUNTS : GROUPS.find((g) => g.id === o.group)!.title);
+
+/** Filter „was verbindet es“ (Mail, Calendar, Contacts): quer über alle Anbieter. Andere Bereiche springen damit hierher. */
+export const PART_FILTERS: readonly ConnectionPart[] = ["mail", "calendar", "contacts"];
+export const partCategory = (part: ConnectionPart): string => `part:${part}`;
+const inCategory = (o: MarketOffer, category: string): boolean =>
+  category.startsWith("part:") ? Boolean(o.connects?.includes(category.slice(5) as ConnectionPart)) : offerCategory(o) === category;
+
+type MarketOffer = { id?: string | undefined; group: ConnectionGroup; category?: string | undefined; provider?: string | undefined; connects?: readonly ConnectionPart[] | undefined };
+export interface MarketSection<T> { id: string; title: string; items: T[]; provider?: ProviderFamily }
 
 /**
- * Abschnitte des Marktplatzes in fester Reihenfolge: Kalender zuerst, dann die Kategorien in der Reihenfolge von
- * `order`, dann übrige Werkzeuge, zuletzt KI-Modelle. `category` filtert auf einen Abschnitt.
+ * Abschnitte des Marktplatzes in fester Reihenfolge: zuerst je Anbieter mit mehreren Einträgen eine Gruppe (Google,
+ * iCloud, Infomaniak, Fastmail), dann übrige Konten, die Kategorien in der Reihenfolge von `order`, übrige Werkzeuge,
+ * zuletzt KI-Modelle. `category` filtert auf einen Abschnitt oder (`part:calendar`) auf das, was verbunden wird.
  */
-export function marketplace<T extends { group: ConnectionGroup; category?: string | undefined }>(list: readonly T[], opts: { ai?: boolean; order?: readonly string[]; category?: string } = {}): { id: string; title: string; items: T[] }[] {
-  const visible = list.filter((o) => opts.ai !== false || !GROUPS.find((g) => g.id === o.group)!.ai);
-  const titles = [GROUPS[0]!.title, ...(opts.order ?? []), GROUPS[1]!.title, GROUPS[2]!.title];
+export function marketplace<T extends MarketOffer>(list: readonly T[], opts: { ai?: boolean; order?: readonly string[]; category?: string } = {}): MarketSection<T>[] {
+  const visible = list.filter((o) => opts.ai !== false || !GROUPS.find((g) => g.id === o.group)!.ai)
+    .filter((o) => !opts.category || inCategory(o, opts.category));
+  const titles = [...PROVIDER_FAMILIES.map((f) => f.name), OTHER_ACCOUNTS, ...(opts.order ?? []), GROUPS[1]!.title, GROUPS[2]!.title];
   for (const o of visible) if (!titles.includes(offerCategory(o))) titles.splice(titles.length - 2, 0, offerCategory(o));
   return titles
-    .filter((t) => !opts.category || opts.category === t)
-    .map((t) => ({ id: t, title: t, items: visible.filter((o) => offerCategory(o) === t) }))
+    .map((t): MarketSection<T> => {
+      const provider = PROVIDER_FAMILIES.find((f) => f.name === t);
+      // Innerhalb eines Abschnitts in der Reihenfolge von ./providers.ts (Mail, Kalender, Kontakte, Werkzeuge, zuletzt der Link).
+      const items = visible.filter((o) => offerCategory(o) === t).map((o, i) => ({ o, i })).sort((a, b) => listingRank(a.o.id) - listingRank(b.o.id) || a.i - b.i).map((x) => x.o);
+      return { id: t, title: t, items, ...(provider ? { provider } : {}) };
+    })
     .filter((g) => g.items.length > 0);
+}
+
+/** Auswahl des Filters: „All“, dann was verbunden wird (Mail, Calendar, Contacts), dann die Abschnitte ohne Anbieter. */
+export function marketCategories<T extends MarketOffer>(list: readonly T[], opts: { ai?: boolean; order?: readonly string[] } = {}): { id: string; label: string }[] {
+  const sections = marketplace(list, opts);
+  const offers = sections.flatMap((g) => g.items);
+  return [
+    { id: "all", label: "All" },
+    ...PART_FILTERS.filter((p) => offers.some((o) => o.connects?.includes(p))).map((p) => ({ id: partCategory(p), label: PART_LABEL[p] })),
+    ...sections.filter((g) => !g.provider && g.title !== OTHER_ACCOUNTS).map((g) => ({ id: g.id, label: g.title })),
+  ];
+}
+
+/** Zeile unter dem Namen eines Angebots: wo es wirkt, was Based dort darf, wie man sich anmeldet. */
+export function offerFacts(o: Pick<ConnectionOffer, "group" | "provider" | "worksIn" | "access" | "how">): string {
+  const account = o.group === "accounts";
+  return [
+    o.worksIn && (account || o.provider) ? `Works in ${o.worksIn}` : undefined,
+    o.access ? (account ? ACCOUNT_ACCESS_LABEL : ACCESS_LABEL)[o.access] : undefined,
+    o.how,
+  ].filter(Boolean).join(" · ");
 }
 
 
