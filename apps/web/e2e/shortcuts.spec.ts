@@ -110,6 +110,8 @@ test("Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen",
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: /Find in page/ })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Assign to agent…" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Find related passages…" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Duplicate" })).toBeFocused();

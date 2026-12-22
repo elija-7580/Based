@@ -65,7 +65,7 @@ test("Handy: Tipp auf den Titel einer Zeile öffnet die Zeile", async ({ page },
     (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Tasks" }));
   await page.goto(`/#page-${id}`);
   const db = page.locator(".shell-database.full");
-  await db.getByRole("row").nth(1).getByRole("gridcell").nth(1).tap();
+  await db.locator(".dbui-list-title").first().tap();
   await expect(page.getByTestId("row-peek")).toBeVisible();
   await noOverflow(page);
   if (shots && testInfo.project.name === "chromium") await page.screenshot({ path: `${screens}/web-phone-row-light.png` });
@@ -93,7 +93,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
       return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
         && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("button") === item;
     }));
-    expect(targets).toEqual([true, true, true, true, true]);
+    expect(targets).toEqual([true, true, true, true, true, true]);
   }
   await page.getByTestId("phone-notifications").tap();
   await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");
@@ -200,10 +200,10 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       await expect(field).toBeFocused();
       await page.keyboard.type("Big 20");
       await page.getByRole("option").filter({ hasText: "Big 20" }).first().tap();
-      // Wie in database-click: die virtualisierte Tabelle an eine entfernte Stelle rollen.
-      const scroll = page.getByTestId("table-scroll");
+      // Wie in database-click: die virtualisierte Liste an eine entfernte Stelle rollen.
+      const scroll = page.getByTestId("list-scroll");
       await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
-      const anchor = page.locator(".dbui-cell.title").getByText("Row 18", { exact: true });
+      const anchor = page.locator(".dbui-list-title").getByText("Row 18", { exact: true });
       await expect(anchor).toBeInViewport();
       const position = await scroll.evaluate(el => el.scrollTop);
       expect(position).toBeGreaterThan(0);
@@ -218,9 +218,13 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       await expect(page.getByTestId("row-peek")).toContainText("Morgen");
       await noOverflow(page);
       await page.getByRole("button", { name: "Close", exact: true }).last().tap();
-      await expect(page.getByRole("row").filter({ hasText: "Morgen" })).toHaveCount(1);
+      await expect(page.getByTestId("row-peek")).toHaveCount(0);
       await expect(anchor).toBeInViewport();
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
+      // die Zeile zeigt nur zwei Felder; das geänderte steht auf ihrer Seite
+      await anchor.tap();
+      await expect(page.getByTestId("row-peek")).toContainText("Morgen");
+      await page.getByRole("button", { name: "Close", exact: true }).last().tap();
       await back.tap();
       await expect(page).toHaveURL(/#home$/);
       await expect(task).toBeInViewport();

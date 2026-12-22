@@ -177,7 +177,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await a.reload();
     await areaMain(a, "Compose").click();
     const onA = a.getByTestId("mail-compose-dialog");
-    await onA.getByLabel("To", { exact: true }).fill("ann@example.org, kim@example.org");
+    await onA.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org, kim@example.org");
     await onA.getByLabel("Subject").fill("Started on A");
     await onA.locator('input[type="file"]').setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Note") });
     await onA.getByLabel("Message", { exact: true }).fill("First half.");
@@ -194,7 +194,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await b.getByText("Started on A").first().click();
     await b.getByRole("button", { name: "Continue draft" }).click();
     const onB = b.getByTestId("mail-compose-dialog");
-    await expect(onB.getByLabel("To", { exact: true })).toHaveValue("ann@example.org, kim@example.org");
+    await expect(onB.getByRole("group", { name: "To", exact: true })).toContainText(/ann@example\.org.*kim@example\.org/);
     await onB.getByLabel("Message", { exact: true }).fill("First half. Second half.");
     await onB.getByRole("button", { name: "Save draft" }).click();
     await expect(onB).toBeHidden();

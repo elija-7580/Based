@@ -9,7 +9,7 @@ test("Undo restores a message, schedule and cancel reopen the signed draft with 
   await page.goto("/#mail");
   await page.getByRole("button", { name: /^Compose/ }).click();
   const draft = page.getByTestId("mail-compose-dialog");
-  await draft.getByLabel("To", { exact: true }).fill("ann@example.org");
+  await draft.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org");
   await draft.getByLabel("Subject").fill("Weekend plans");
   await draft.getByLabel("Message", { exact: true }).fill("Meet on Saturday?");
   await draft.locator('input[type="file"]').setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Note") });
@@ -42,7 +42,7 @@ test("A server with undo defaults to ten seconds, but explicit Send now sends a 
   await delivery.click();
   await page.getByRole("menuitem", { name: /Send now/ }).click();
   await expect(delivery).toContainText("Send now");
-  await draft.getByLabel("To", { exact: true }).fill("ann@example.org");
+  await draft.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org");
   await draft.getByLabel("Subject").fill("Immediate delivery");
   const body = draft.getByLabel("Message", { exact: true });
   await body.fill("Ready.");

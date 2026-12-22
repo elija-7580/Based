@@ -5,7 +5,7 @@ import {
   MemoryPersistence, QueryEngine, WorkspaceStore, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
   calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
-  duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView,
+  duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView, placeProperty,
   pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
   setFilter, setPropertyVisible, setRelationTarget, setSorts, setValue, setViewType, valueCase, viewsForBlock, visiblePropertyIDs,
   watchDatabase, wouldCreateRollupCycle, type StoreChange, type WireRecord,
@@ -475,6 +475,48 @@ describe("Diagramm, Berechnungen, Anzeige", () => {
     expect(formatNumber(0.07, "percent")).toBe("7%");
     expect(formatNumber(1, "percent")).toBe("100%");
     expect(formatNumber(1500, "yen")).toBe("¥1,500");
+  });
+});
+
+describe("Spalten und neue Zeilen in einer Ansicht (22.12.2026)", () => {
+  const setup = () => {
+    const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "columns" });
+    const made = createDatabase(s, { parent: "w", title: "Orders", sampleRows: 0 });
+    const a = addProperty(s, made.databaseID, "A", "number")!, b = addProperty(s, made.databaseID, "B", "text")!, c = addProperty(s, made.databaseID, "C", "text")!;
+    const view = () => viewsForBlock(s, made.blockID)[0]!;
+    return { s, db: made.databaseID, a, b, c, view, shown: () => visiblePropertyIDs(view(), s.databases.get(made.databaseID)!) };
+  };
+
+  it("places a column next to another one, past hidden columns, in one undo step", () => {
+    const { s, a, b, c, view, shown } = setup();
+    setPropertyVisible(s, view().id, b, false);
+    const before = shown();
+    expect(placeProperty(s, view(), c, { before: a })).toBe(true);
+    expect(shown().indexOf(c)).toBe(shown().indexOf(a) - 1);
+    expect(shown()).not.toContain(b);
+    expect(placeProperty(s, view(), c, { before: a })).toBe(false);
+    s.undo();
+    expect(shown()).toEqual(before);
+  });
+
+  it("keeps a row created under a filter until it matched once or the filter changes", () => {
+    const { s, db, a, view } = setup();
+    const filter = (min: number) => ({ combinator: "and", items: [{ condition: { _0: { propertyID: a, op: "greater", value: { number: { _0: min } } } } }] }) as never;
+    setFilter(s, view().id, filter(5));
+    const engine = new QueryEngine(s);
+    const ids = () => (engine.reset(), engine.run(view())).rows.map((r) => r.id);
+    const row = addRow(s, db)!, other = addRow(s, db)!;
+    expect(ids()).toEqual([]);
+    engine.keep(view(), row);
+    expect(ids()).toEqual([row]);
+    setValue(s, row, a, pv("number", 9));
+    expect(ids()).toEqual([row]);
+    setValue(s, row, a, pv("number", 1));
+    expect(ids()).toEqual([]);
+    engine.keep(view(), other);
+    expect(ids()).toEqual([other]);
+    setFilter(s, view().id, filter(6));
+    expect(ids()).toEqual([]);
   });
 });
 

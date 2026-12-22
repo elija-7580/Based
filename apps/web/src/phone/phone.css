@@ -341,6 +341,16 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
     min-block-size: var(--touch-hit);
   }
   html body .astryx-checkbox-input > :first-child { align-items: center; }
+  /* Datenbank (Abnahme I2, 22.12.2026): Reiter der Ansichten und Werkzeuge waren 28 bis 32 px hoch. Zellen bleiben. */
+  html body .dbui-head :is(.dbui-tab, .dbui-chip, .dbui-icon-btn, .dbui-search, .dbui-sorted, .dbui-btn) {
+    min-block-size: var(--touch-hit);
+    touch-action: manipulation;
+  }
+  html body .dbui-head .dbui-icon-btn { min-inline-size: var(--touch-hit); justify-content: center; }
+  /* Alle Werkzeuge in einer Zeile: Filter und Sort als Symbol, die Anzahl steht am Handy nicht. */
+  html body .dbui-actions > .dbui-rowcount, html body .dbui-actions .dbui-chip-label { display: none; }
+  html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions { gap: 0; }
+  html body .dbui-actions .dbui-chip.ghost { min-inline-size: var(--touch-hit); justify-content: center; }
   html body .astryx-segmented-control { min-block-size: calc(var(--touch-hit) + var(--space-1)); }
   html body :is(.based-switcher, .based-picker, .astryx-field, .astryx-button) { max-inline-size: 100%; }
   html body .based-switcher {
@@ -402,6 +412,11 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
   max-inline-size: 35vw;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Breites Fenster in der Handy-Ansicht: Zeit neben den Knopf, sonst wird jede Zeile doppelt so hoch. */
+@media (min-width: 36rem) {
+  html[data-phone] .based-row[data-actions="hover"] .based-row-end { flex-direction: row; align-items: center; }
 }
 
 /* A database row uses the same reading surface in side and centre mode. Keep the original
@@ -673,3 +688,41 @@ html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-h
 .shell[data-phone] .area-topbar:has(> .area-actions:not(:empty)):has([aria-label="Back"]:not(:disabled, [aria-disabled="true"])) .crumb { display: none; }
 .shell[data-phone] .area-topbar .breadcrumb { flex: 1 0 auto; max-width: 100%; }
 .shell[data-phone] .area-topbar .area-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+
+/* Schwebende Leiste (Elija, 22.12.2026, Vorbild Linear): Orte als Zeichen in einer weißen Kapsel, daneben Anlegen und
+   rechts das Mikrofon als die eine blaue Aktion. Die Namen der Orte bleiben für Screenreader. */
+.phone-dock { gap: var(--space-2); padding-block-start: var(--space-2); }
+.phone-bar { gap: var(--space-2); }
+.phone-tabs {
+  height: var(--space-8);
+  box-sizing: border-box;
+  padding: var(--space-1);
+  gap: var(--space-half);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
+}
+.phone-tabs .nav-row { min-height: 0; height: 100%; padding: 0; border-radius: var(--radius-pill); }
+.phone-tabs .nav-row-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.phone-tabs .nav-row[aria-current], .phone-tabs .nav-row:active { color: var(--accent); background: var(--accent-soft); }
+.phone-tabs .nav-row-count { top: var(--space-1); background: var(--accent); color: var(--button-ink); }
+.phone-create button[data-testid="phone-create"], .phone-speak button, .phone-capture button {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+}
+.phone-create button[data-testid="phone-create"] { background: var(--bg); color: var(--ink); }
+.phone-speak button, .phone-capture button { background: var(--button); color: var(--button-ink); }
+.phone-capture { background: none; }
+.phone-speak button:active, .phone-capture button:active { opacity: .8; }
+.phone-speak { user-select: none; -webkit-user-select: none; }
+@media (max-width: 26rem) {
+  .phone-dock:has(.phone-capture), .phone-dock:has([data-testid="voice-note"]) { padding-inline: var(--phone-gutter); }
+  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--space-8); height: var(--space-8); }
+}
+@media (max-width: 23rem) {
+  .phone-dock { padding-inline: var(--space-2); }
+  .phone-bar { gap: var(--space-1); }
+  .phone-create button[data-testid="phone-create"], .phone-speak button, .phone-capture button, .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
+}

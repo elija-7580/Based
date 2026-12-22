@@ -8,7 +8,13 @@ function today(): string {
   return isoDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
+let weekStartOf: () => number | undefined = () => undefined;
+/** Wochenbeginn der App (Settings → Language & region); ohne ihn zählt die Sprache des Systems. */
+export function setCalendarWeekStart(f: () => number | undefined) { weekStartOf = f; }
+
 function weekStart(): number {
+  const chosen = weekStartOf();
+  if (chosen !== undefined) return chosen;
   try {
     const locale = new Intl.Locale(navigator.language) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
     const first = locale.getWeekInfo?.().firstDay ?? locale.weekInfo?.firstDay;
@@ -21,7 +27,10 @@ const utc = (iso: string) => { const [y, m, d] = iso.split("-").map(Number) as [
 
 export interface CalendarOptions { value: string; onPick: (iso: string) => void; onClose?: () => void }
 
-export function openCalendar(anchor: Element, opts: CalendarOptions): Layer {
+export interface CalendarBody { el: HTMLElement; act(name: string): void; key(e: { key: string; altKey: boolean; metaKey: boolean; ctrlKey: boolean }): boolean }
+
+/** Monatsblatt ohne eigene Ebene: openCalendar legt es in eine, <DateCalendar> stellt es fest in ein Popover. */
+export function calendarBody(opts: { value: string; onPick: (iso: string) => void }): CalendarBody {
   const start = weekStart();
   const now = today();
   let cursor = parseDay(opts.value) ?? now;
@@ -30,9 +39,9 @@ export function openCalendar(anchor: Element, opts: CalendarOptions): Layer {
   el.className = "nf-cal";
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "Choose a date");
-  const monthName = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
-  const dayName = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-  const full = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeZone: "UTC" });
+  const monthName = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+  const dayName = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
+  const full = new Intl.DateTimeFormat("en", { dateStyle: "full", timeZone: "UTC" });
 
   const button = (cls: string, act: string, label: string, text: string) => {
     const b = document.createElement("div");
@@ -74,19 +83,18 @@ export function openCalendar(anchor: Element, opts: CalendarOptions): Layer {
     el.append(head, grid);
   };
   const move = (iso: string) => { cursor = iso; render(); };
-  const pick = (iso: string) => { layer.close(); opts.onPick(iso); };
+  const pick = opts.onPick;
   render();
-  const layer = openLayer(el, {
-    anchor,
-    ...(opts.onClose ? { onClose: opts.onClose } : {}),
-    onAct: (act) => {
+  return {
+    el,
+    act: (act) => {
       if (act === "prev") move(shiftMonth(cursor, -1));
       else if (act === "next") move(shiftMonth(cursor, 1));
       else if (act === "today") pick(now);
       else if (act.startsWith("day:")) pick(act.slice(4));
     },
     // Links/rechts bleiben beim Textfeld (Schreibmarke); mit ⌥ wandern sie tageweise.
-    onKey: (e) => {
+    key: (e) => {
       if (e.metaKey || e.ctrlKey) return false;
       switch (e.key) {
         case "ArrowDown": move(shiftDay(cursor, 7)); return true;
@@ -99,7 +107,12 @@ export function openCalendar(anchor: Element, opts: CalendarOptions): Layer {
       }
       return false;
     },
-  });
+  };
+}
+
+export function openCalendar(anchor: Element, opts: CalendarOptions): Layer {
+  const body = calendarBody({ value: opts.value, onPick: (iso) => { layer.close(); opts.onPick(iso); } });
+  const layer = openLayer(body.el, { anchor, ...(opts.onClose ? { onClose: opts.onClose } : {}), onAct: body.act, onKey: body.key });
   return layer;
 }
 
