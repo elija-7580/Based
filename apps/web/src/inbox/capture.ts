@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import type { QuickCapture } from "@based/brain";
+import { meetingHost } from "../editorSlot.js";
 import type { StoreClient } from "../worker/client.js";
 
 type CaptureInput = Omit<QuickCapture, "asset"> & { file?: File };
@@ -24,6 +25,19 @@ export async function prepareCapture(client: StoreClient, input: CaptureInput): 
   return item;
 }
 
+/**
+ * Jede gespeicherte Aufnahme bekommt ihren Text – gleich, woher sie kommt (Handy, Uhr, Teilen, Datei): sofort, wenn
+ * ein Server transkribieren kann, sonst vorgemerkt für später. Erst danach heißt die Notiz nach dem Gesagten.
+ * Scheitert das, bleibt die Quittung gültig: die Aufnahme ist gespeichert und abspielbar.
+ */
+export function transcribeCapture(page: string, item: Pick<QuickCapture, "asset" | "duration">) {
+  if (!page || !item.asset?.mime?.startsWith("audio/") || !item.duration || item.duration <= 0) return;
+  void meetingHost()?.finishVoiceNote(page, item.asset.id).catch(() => undefined);
+}
+
 export async function saveCapture(client: StoreClient, input: CaptureInput) {
-  return client.agents<string>({ op: "saveCapture", item: await prepareCapture(client, input) });
+  const item = await prepareCapture(client, input);
+  const page = await client.agents<string>({ op: "saveCapture", item });
+  transcribeCapture(page, item);
+  return page;
 }

@@ -26,6 +26,8 @@ for (const theme of ["light", "dark"]) test(`Squad handoffs follow live work (${
   } });
   const approval = member.getByRole("region", { name: "Approval needed" });
   await expect(approval).toContainText("Draft copy");
+  // Dieselben Wörter wie überall: „Allow“ und „Deny“ (Abnahme 22. 12. 2026, vorher „Allow once“).
+  await expect(approval.getByRole("button", { name: /^Allow( A)?$/ })).toBeVisible();
   await approval.getByRole("button", { name: /^Deny/ }).press("d");
   await expect(approval).toHaveCount(0);
   await member.getByRole("button", { name: /^Writer:/ }).press("Enter");

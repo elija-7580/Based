@@ -21,7 +21,7 @@ import {
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
-import { deviceTimeZone, isTimeZone, nextFire, parseSchedule } from "./schedule.js";
+import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
 import { scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
@@ -1160,7 +1160,7 @@ export class AgentStore {
     const trigger = opts.trigger ? cleanTrigger(opts.trigger) : undefined;
     const tz = trigger ? undefined : zoneFor(opts.timeZone);
     const parsed = trigger ? undefined : parseSchedule(when, tz);
-    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
+    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)}`);
     const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = this.routineAgent(opts.agentID);
     const condition = opts.condition?.trim().slice(0, ROUTINE_CONDITION_MAX);
@@ -1194,7 +1194,7 @@ export class AgentStore {
     const retime = patch.when !== undefined || patch.trigger !== undefined || patch.timeZone !== undefined;
     const tz = trigger ? undefined : retime ? zoneFor(patch.timeZone ?? (isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined)) : isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
     const parsed = trigger ? undefined : parseSchedule(when, tz);
-    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
+    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)}`);
     const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = patch.agentID !== undefined ? this.routineAgent(patch.agentID) : undefined;
     const name = patch.name?.trim();

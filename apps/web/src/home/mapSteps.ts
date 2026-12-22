@@ -4,7 +4,7 @@
 // Home zeigt den Stand der Arbeit je Projekt statt eines Chatverlaufs (Elija, 21./22.12.2026).
 // Schritte sind Läufe der Agenten und Anfragen an den Main Agent, die ohne eigenen Lauf fertig wurden.
 
-import { agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot } from "@based/brain";
+import { agentName, MAIN_AGENT_ID, requestTitle, toMs, type AgentSnapshot } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 
 export type StepState = "done" | "running" | "needs" | "queued" | "failed";
@@ -52,7 +52,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string): M
   for (const t of snap.tasks) {
     if (t.id === omit || covered.has(t.id)) continue;
     const state = PHASE_STATE[taskCard(t, snap.runs).phase];
-    if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: t.data.input, who: "Main agent", state, atMs: toMs(t.data.updatedAt), startMs: toMs(t.data.createdAt), ...(t.data.projectID ? { projectID: t.data.projectID } : {}) });
+    if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: requestTitle(t.data), who: "Main agent", state, atMs: toMs(t.data.updatedAt), startMs: toMs(t.data.createdAt), ...(t.data.projectID ? { projectID: t.data.projectID } : {}) });
   }
   const shape = (id: string, name: string, goal: string, base: "ready" | "paused" | "done", updated: number): MapProject => {
     const steps = (byProject.get(id) ?? []).sort((a, b) => a.atMs - b.atMs);

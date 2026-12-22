@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { NotificationData } from "@based/brain";
 import { derivedID } from "@based/core";
+import { BasedButton } from "@based/ui/astryx";
 import type { ShellState } from "../worker/client.js";
 
 export function voiceReceipt(snapshot: ShellState["agents"], pageID: string) {
@@ -12,13 +13,24 @@ export function voiceReceipt(snapshot: ShellState["agents"], pageID: string) {
       && derivedID("capture-page-v1", source, data.captureID!) === pageID))?.data;
 }
 
-export function VoiceStatus({ data, withProgress }: { data: NotificationData | undefined; withProgress?: boolean }) {
+/** Stand der Ablage in Worten: erst gespeichert, dann beim Server in Arbeit, abgelegt oder gescheitert (mit Grund). */
+export function voiceFiling(data: NotificationData): { label: string; page?: string } {
+  const idea = data.captureIdea;
+  if (idea?.status === "filed" && typeof idea.pageID === "string" && idea.pageID && idea.pageID !== data.target?.id) return { label: "Filed as idea", page: idea.pageID };
+  if (idea?.status === "running") return { label: "Filing in progress" };
+  if (idea?.status === "failed") return { label: "Filing failed" + (typeof idea.reason === "string" && idea.reason ? " · " + idea.reason : "") };
+  return { label: "Waiting for filing" };
+}
+
+export function VoiceStatus({ data, withProgress, onOpen }: { data: NotificationData | undefined; withProgress?: boolean; onOpen?: (page: string) => void }) {
   if (data?.kind !== "capture" || !data.captureFile?.mime?.startsWith("audio/")) return null;
   const receipt = data.captureFiling;
+  const filing = voiceFiling(data);
   return <span className="t-desc voice-status" role="status" data-testid="voice-status">
-    {withProgress ? "Recording" : "Waiting for filing"}
+    {withProgress ? "Recording" : filing.label}
     {receipt?.status === "failed" ? " · File copy failed" + (receipt.reason ? " · " + receipt.reason : "")
       : receipt?.status === "copied" ? " · File copied · " + receipt.folder + " / " + receipt.filename
       : null}
+    {!withProgress && filing.page && onOpen ? <BasedButton variant="ghost" label="Open idea" onClick={() => onOpen(filing.page!)} /> : null}
   </span>;
 }

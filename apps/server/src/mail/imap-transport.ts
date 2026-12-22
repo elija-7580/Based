@@ -41,8 +41,25 @@ export function classifyError(e: unknown, side: "imap" | "smtp"): MailTransportE
   else if (TLS_CODES.test(code) || TLS_CODES.test(inner) || /STARTTLS|certificate|wrong version number|self.signed|SSL routines/i.test(message)) kind = "tls";
   else if (code === "ETIMEDOUT" || code === "CONNECT_TIMEOUT" || code === "GREETING_TIMEOUT" || code === "UPGRADE_TIMEOUT" || code === "ETIMEOUT" || /timed? ?out/i.test(message)) kind = "timeout";
   else if (code === "ECONNRESET" || code === "EPIPE" || code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ECONNECTION" || code === "ESOCKET" || code === "NoConnection" || code === "EConnectionClosed" || code === "StateLogout" || code === "ClosedAfterConnectText" || code === "ClosedAfterConnectTLS") kind = "network";
-  else if (side === "smtp" && (code === "EENVELOPE" || code === "EMESSAGE" || (typeof err.responseCode === "number" && err.responseCode >= 500))) kind = "rejected";
-  return new MailTransportError(kind, side);
+  else if (side === "smtp" && (code === "EENVELOPE" || code === "EMESSAGE" || (typeof err.responseCode === "number" && err.responseCode >= 400))) kind = "rejected";
+  const out = new MailTransportError(kind, side);
+  // Die Antwort des Servers bestimmt nur die Art; ihr Wortlaut wird nie übernommen (er kann Adressen enthalten).
+  const said = `${typeof (err as { response?: unknown }).response === "string" ? (err as { response: string }).response : ""} ${message}`;
+  const smtpCode = typeof err.responseCode === "number" ? err.responseCode : Number(/\b([45]\d\d)[ -]/.exec(said)?.[1] ?? 0);
+  if (kind === "rejected") {
+    if (/\b5\.3\.4\b|too (large|big)|size limit|exceeds? .*size|message size/i.test(said)) out.reason = "too-large";
+    else if (/\b[45]\.2\.2\b|mailbox (is )?full|over ?quota|quota exceeded|exceeded .*(storage|quota)|insufficient .*storage/i.test(said) || smtpCode === 552 || smtpCode === 452) out.reason = "mailbox-full";
+    else if (/\b5\.1\.[1236]\b|user unknown|unknown user|no such (user|mailbox|recipient)|does ?n[o']t exist|recipient (address )?rejected|mailbox unavailable|mailbox not found/i.test(said) || smtpCode === 550 || smtpCode === 551 || smtpCode === 553) out.reason = "unknown-recipient";
+    else if (smtpCode >= 400 && smtpCode < 500) out.reason = "temporary";
+    const rejected = (err as { rejected?: unknown }).rejected;
+    if (Array.isArray(rejected)) {
+      const list = rejected.filter((r): r is string => typeof r === "string" && /^[^\s<>]+@[^\s<>]+$/.test(r));
+      if (list.length && list.length <= 3) out.recipients = list;
+    }
+  } else if (side === "imap" && kind === "other" && (err.serverResponseCode === "OVERQUOTA" || /OVERQUOTA|quota (exceeded|limit)|over ?quota|mailbox (is )?full/i.test(`${said} ${typeof (err as { responseText?: unknown }).responseText === "string" ? (err as { responseText: string }).responseText : ""}`))) {
+    out.reason = "own-quota";
+  }
+  return out;
 }
 
 const addressList = (list: readonly MessageAddressObject[] | undefined): RemoteAddress[] =>

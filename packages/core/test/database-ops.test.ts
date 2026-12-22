@@ -179,6 +179,16 @@ describe("Zeilen", () => {
     expect(val(s, "p1", mirror)).toBeUndefined();
   });
 
+  it("addRow mit vorher vergebener Kennung: die Zeile trägt sie; ein zweiter Aufruf legt nichts an", () => {
+    const s = fixture();
+    expect(addRow(s, "db", { id: "fixed-row", title: "Einmal" })).toBe("fixed-row");
+    expect(s.blocks.get("fixed-row")).toMatchObject({ parent: "d:db", text: "Einmal" });
+    const before = s.children("d:db").length;
+    expect(addRow(s, "db", { id: "fixed-row", title: "Noch einmal" })).toBeUndefined();
+    expect(s.children("d:db").length).toBe(before);
+    expect(s.blocks.get("fixed-row")!.text).toBe("Einmal");
+  });
+
   it("addRow an Position: vor einer Zeile", () => {
     const s = fixture();
     const id = addRow(s, "db", { position: { before: "r2" } })!;

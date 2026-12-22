@@ -623,6 +623,12 @@ export function BlockEditor(props: PageEditorProps) {
     if (/\s\s/.test(query) || query.length > 24) { setSlash(undefined); return; }
     setSlash({ ...s, query, index: 0 });
   };
+  /** Erstes Textfeld eines eingebetteten Blocks (Titel der Inline-Datenbank), sobald er gezeichnet ist. */
+  const focusEmbedField = (id: string, tries = 20) => {
+    const field = rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] [data-embed] textarea, [data-block-id="${CSS.escape(id)}"] [data-embed] input[type="text"]`);
+    if (field) field.focus();
+    else if (tries > 0) setTimeout(() => focusEmbedField(id, tries - 1), 50);
+  };
   const chooseSlash = (item: SlashItem) => {
     const s = slashRef.current;
     setSlash(undefined);
@@ -663,6 +669,8 @@ export function BlockEditor(props: PageEditorProps) {
       // Tabelle: gleich in die erste Zelle, sonst ginge das Getippte an ihr vorbei
       else if (created && item.type === "table") requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${created}"] [data-cell="0:0"]`)?.focus());
       else if (created) ctrl.select([created]);
+      // Neue Datenbank: gleich benennen. Ohne das gingen die nächsten Tasten ins Leere (der Block war nur markiert).
+      if (created && item.type === "databaseInline") focusEmbedField(created);
       return;
     }
     const f = empty ? cmd.convertEmptyBlock(store, s.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: s.id }, item.type, item.props ? { props: item.props } : {});
@@ -3549,7 +3557,8 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
   type Action = { label: string; icon: string; hint?: string; run: () => void; sub?: true; danger?: true; group: "turn" | "edit" | "copy" };
   const actions: Action[] = [];
   if (targets.length) actions.push({ group: "turn", label: "Turn into", icon: "turnInto", sub: true, run: () => setView("turn") });
-  if (editable) actions.push({ group: "turn", label: "Color", icon: "palette", sub: true, run: () => setView("color") });
+  // Eine Datenbank hat keine Textfarbe: der Eintrag färbte nur die Fläche hinter Tabelle und Werkzeugen.
+  if (editable && !ids.every((x) => store.blocks.get(x)?.type === "databaseInline")) actions.push({ group: "turn", label: "Color", icon: "palette", sub: true, run: () => setView("color") });
   if (b?.type === "databaseInline" && ids.length === 1 && props.onOpenPage) actions.push({ group: "edit", label: "Open as full page", icon: "expand", run: () => props.onOpenPage?.(id) });
   // BSD-622: ohne Kürzel – ⌥⇧L war nirgends belegt. Die übrigen in der Schreibweise des Systems (keyHint).
   if (link) actions.push({ group: "edit", label: "Copy link to block", icon: "link", run: () => copyOut(link, "Link copied.") });

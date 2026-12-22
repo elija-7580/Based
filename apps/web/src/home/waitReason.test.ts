@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { BUDGET_BUSY, fromMs } from "@based/brain";
+import { describe, expect, it } from "vitest";
+import { waitReason, type ServerSeen } from "./waitReason.js";
+
+const now = Date.UTC(2026, 11, 22, 12, 0);
+const ok: ServerSeen = { configured: true, checked: true, reachable: true, executes: true, ready: true };
+
+describe("waitReason: warum ein eingereihter Lauf noch nicht läuft", () => {
+  it("nur eingereihte Läufe bekommen einen Satz", () => {
+    for (const status of ["running", "needsYou", "done", "failed", "cancelled"] as const)
+      expect(waitReason({ status, result: "x" }, now, { server: { ...ok, reachable: false } })).toBeUndefined();
+    expect(waitReason({ status: "queued" }, now, { server: ok })).toBeUndefined();
+    expect(waitReason({ status: "queued" }, now)).toBeUndefined();
+  });
+
+  it("nächster Versuch: Uhrzeit und der Grund des letzten Versuchs", () => {
+    const text = waitReason({ status: "queued", retryAt: fromMs(now) + 300, result: "HTTP 529: Overloaded (overloaded_error)\nmore" }, now, { server: ok });
+    expect(text).toMatch(/^Tries again \d\d:\d\d on its own\. Last attempt: HTTP 529: Overloaded \(overloaded_error\)$/);
+    expect(waitReason({ status: "queued", retryAt: fromMs(now) + 300 }, now)).toMatch(/^Tries again \d\d:\d\d on its own\.$/);
+    // Die Pause ist vorbei: der Lauf wartet wie jeder andere.
+    expect(waitReason({ status: "queued", retryAt: fromMs(now) - 5 }, now, { server: ok })).toBeUndefined();
+  });
+
+  it("Server nicht erreichbar oder ohne Modell", () => {
+    expect(waitReason({ status: "queued" }, now, { server: { ...ok, reachable: false, executes: false, ready: false } })).toBe("Your server is not reachable right now. This starts as soon as it answers again.");
+    expect(waitReason({ status: "queued" }, now, { server: { ...ok, ready: false } })).toMatch(/^No model is ready on your server\./);
+    // Noch keine Antwort seit dem Start, oder gar kein Server: kein Verdacht.
+    expect(waitReason({ status: "queued" }, now, { server: { ...ok, checked: false, reachable: false } })).toBeUndefined();
+    expect(waitReason({ status: "queued" }, now, { server: { configured: false, checked: true, reachable: false, executes: false, ready: false } })).toBeUndefined();
+    // Ein Server, der keine Läufe ausführt, hält nichts auf: die App führt aus.
+    expect(waitReason({ status: "queued" }, now, { server: { ...ok, executes: false, ready: false } })).toBeUndefined();
+  });
+
+  it("Budget, Schritte davor, Meldung des Servers, volle Warteschlange", () => {
+    expect(waitReason({ status: "queued", result: BUDGET_BUSY }, now, { server: ok })).toBe(BUDGET_BUSY);
+    expect(waitReason({ status: "queued", dependsOn: ["a"] }, now, { server: { ...ok, reachable: false } })).toBeUndefined();
+    expect(waitReason({ status: "queued", result: "Waiting for a plan sign-in on the server." }, now, { server: ok })).toBe("Waiting for a plan sign-in on the server.");
+    expect(waitReason({ status: "queued" }, now, { server: ok, running: 2 })).toBe("Starts when a running task finishes.");
+    expect(waitReason({ status: "queued" }, now, { server: ok, running: 1 })).toBeUndefined();
+  });
+});

@@ -8,7 +8,7 @@ import { agendaWindow, CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo, 
 import type { ToolHost } from "@based/brain";
 import { BasedField } from "@based/ui/astryx";
 import { useState } from "react";
-import { serverLabel } from "../connections/model.js";
+import { serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
@@ -86,7 +86,8 @@ class CalDavStore {
   /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
   async run(name: string, input: Record<string, string | boolean>): Promise<string> {
     const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input });
-    if (r.isError) throw new Error(r.text.replace(/^Calendar failed: /, ""));
+    // Auch nach einem Fehler neu laden: wurde der Termin woanders geändert, steht danach die neue Fassung im Kalender.
+    if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(r.text.replace(/^Calendar failed: /, "")); }
     await this.loadEvents();
     return r.text;
   }
@@ -119,9 +120,16 @@ export const caldavStore = (): CalDavStore => {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function CalDavForm({ preset, onDone, onCancel }: { preset: "icloud" | "other"; onDone(message?: string): void; onCancel(): void }) {
+/** Beschriftungen je bekanntem Anbieter; „other“ fragt nach der Adresse des Servers. */
+const KNOWN = {
+  icloud: { ...CALDAV_PRESETS.icloud, user: "Apple ID", password: "App-specific password" },
+  infomaniak: { ...CALDAV_PRESETS.infomaniak, user: "Infomaniak ID", password: "Application password" },
+} as const;
+
+function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN | "other"; onDone(message?: string): void; onCancel(): void }) {
+  const known = preset === "other" ? undefined : KNOWN[preset];
   const [target] = useState(() => caldavStore().getState().server?.url);
-  const [server, setServer] = useState(preset === "icloud" ? CALDAV_PRESETS.icloud.server : "");
+  const [server, setServer] = useState<string>(known?.server ?? "");
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,16 +140,16 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: "icloud" | "other"; 
       return;
     }
     setBusy(true); setError(undefined);
-    caldavStore().add({ server, user, password, ...(preset === "icloud" ? { name: "iCloud" } : {}) })
+    caldavStore().add({ server, user, password, ...(known ? { name: known.name } : {}) })
       .then((r) => onDone(`Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}. The AI can now add and change events.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={onCancel}>
-      <p className="t-desc">Credentials are stored on {serverLabel(target)}.</p>
-      <p className="t-desc">{preset === "icloud" ? CALDAV_PRESETS.icloud.help : "Any CalDAV server (Fastmail, Nextcloud, mailbox.org …)."} The password is stored encrypted on your Based server. Inviting guests and deleting events always ask you first.</p>
-      {preset === "icloud" ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
-      <BasedField label={preset === "icloud" ? "Apple ID" : "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
-      <BasedField label={preset === "icloud" ? "App-specific password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required {...(error ? { error } : {})} />
+      <p className="t-desc">Credentials are stored on {serverPlace(target)}.</p>
+      <p className="t-desc">{known ? known.help : "Any CalDAV server (Fastmail, Nextcloud, mailbox.org, Infomaniak …)."} The password is stored encrypted on your Based server. Inviting guests and deleting events always ask you first.</p>
+      {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
+      <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
+      <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required {...(error ? { error } : {})} />
     </ConnectionForm>
   );
 }
@@ -163,6 +171,9 @@ export function caldavConnectionSource(): ConnectionSource {
     offers: () => [
       // iCloud mit Mail und Kalender in einem: connections/accountSource.tsx (Etappe 2)
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
+      // Infomaniak (gewünscht in der Abnahme E1): Kalender über CalDAV mit der Infomaniak-Kennung. Mail hat dort ein
+      // eigenes Passwort je Adresse, deshalb zwei Einträge statt eines gemeinsamen Kontos wie bei iCloud.
+      { id: "caldav:infomaniak", group: "accounts", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write, over CalDAV.", icon: "calendar", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me"], Form: (p) => <CalDavForm preset="infomaniak" {...p} /> },
     ] satisfies ConnectionOffer[],
     refresh: () => void store.load(true),
   };

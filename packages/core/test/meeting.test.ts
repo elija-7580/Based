@@ -124,6 +124,9 @@ describe("Meeting-Block", () => {
     expect(make("Voice note 12-58-57.webm", "Voice note 12-58-57.webm")).toEqual([named, named, true]);
     expect(make("Newsletter", "Voice note — Dec 22, 2026, 12:58 PM")).toEqual(["Newsletter", named, true]);
     expect(make("Voice note ideas", "Voice note ideas")).toEqual(["Voice note ideas", "Voice note ideas", undefined]);
+    // Apple Watch: die iPhone-Hülle übergibt jede Aufnahme unter demselben Dateinamen; ältere Seiten heißen noch so.
+    expect(make("Watch recording.m4a", "Watch recording.m4a")).toEqual([named, named, true]);
+    expect(make("Watch recording.m4a ideas", "Watch recordings")).toEqual(["Watch recording.m4a ideas", "Watch recordings", undefined]);
     expect(make("Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM")).toEqual(["Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM", undefined]);
   });
 

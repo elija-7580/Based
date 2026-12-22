@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import type { PageAccess, ShareLinkInfo } from "@based/sync";
-import { shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { ShareAPIError, type PageAccess, type ShareLinkInfo } from "@based/sync";
+import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
 import { isShareShortcut } from "./Share.js";
 
 const link = (id: string, kind: ShareLinkInfo["kind"], extra: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind, role: "view", pageID: "p", label: null, active: true, ...extra });
@@ -49,4 +49,37 @@ it("keeps malformed local and public addresses out of the Share dialog", () => {
     expect(shareHost(raw)).toBeUndefined();
   }
   expect(shareHost("http://localhost:3000/base")).toBe("localhost:3000");
+});
+
+describe("Rechte eines Links ändern (Abnahme G-4)", () => {
+  const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("ändert die Rolle am bestehenden Link, mit dem Token des Geräts", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const ok = await changeLinkRole({ url: "https://based.example.com/", token: "bdo_x" }, "L 1", "comment", async (url, init) => {
+      calls.push({ url: String(url), init: init! });
+      return answer(200, { id: "L 1", role: "comment" });
+    });
+    expect(ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://based.example.com/share/v1/links/L%201/role");
+    expect(calls[0]!.init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ role: "comment" });
+    expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe("Bearer bdo_x");
+  });
+
+  it("älterer Server (404/405): false, das Panel ersetzt den Link dann wie früher; andere Antworten sind Fehler", async () => {
+    expect(await changeLinkRole({ url: "https://s", token: "t" }, "l", "edit", async () => answer(404, { error: "not found" }))).toBe(false);
+    expect(await changeLinkRole({ url: "https://s", token: "t" }, "l", "edit", async () => answer(405))).toBe(false);
+    const denied = changeLinkRole({ url: "https://s", token: "t" }, "l", "edit", async () => answer(403, { error: "Needs full access." }));
+    await expect(denied).rejects.toBeInstanceOf(ShareAPIError);
+    await expect(denied).rejects.toMatchObject({ status: 403, message: "Needs full access." });
+  });
+
+  it("sagt nur dann, dass Gäste bloß lesen können, wenn der Server es so meldet", () => {
+    expect(guestAppHint(false)).toContain("only read");
+    expect(guestAppHint(false)).toContain("BASED_WEB_URL");
+    expect(guestAppHint(true)).toBeUndefined();
+    expect(guestAppHint(undefined)).toBeUndefined();
+  });
 });

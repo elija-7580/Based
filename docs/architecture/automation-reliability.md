@@ -43,6 +43,27 @@ und danach auf jemanden warteten, der „Try again“ drückt.
 - **Anfragen an den Hauptagenten** (`TaskRunner`) warten bei Überlast und Limits mit denselben Pausen, statt nach zwei
   Fehlern als Notiz abgelegt zu werden. Die Pause steht nur im Speicher.
 
+### Abnahme 22. 12. 2026: Kette „zuweisen → Ergebnis sehen“ am laufenden Server geprüft
+
+Gespielt mit einem echten lokalen Server und einem Testmodell (Anthropic-Schnittstelle, `BASED_ANTHROPIC_BASE_URL`):
+App geschlossen, Neustart mit SIGTERM und `kill -9`, Freigabe mitten im Lauf, Fehler 500/400, hängendes Modell, drei
+Läufe gleichzeitig, Server aus beim Zuweisen. Was dabei geändert wurde:
+
+- **Harter Absturz:** Der Server merkt sich lokal die Kennungen früherer Starts (`apps/server/src/run-owners.ts`,
+  Tabelle `server_run_owners`, nicht synchronisiert). Eine Lease mit einer solchen Kennung übernimmt `AgentRunner.tick`
+  sofort (`deadOwner`), statt fünf Minuten auf ihren Ablauf zu warten. Leases anderer Server und Geräte bleiben unberührt.
+- **Auftrag auf Home, App gleich zu:** Die Lease am Auftrag gilt zwei Minuten und wird verlängert, solange ein Prozess
+  daran arbeitet (`TASK_LEASE_SECONDS`, `runner.ts`). Der Server übernimmt nach gut zwei statt gut fünf Minuten.
+- **Squads auf dem Server:** Die Werkzeuggruppe „team“ gehört zur Server-Engine. Im Lauf darf nur die laufende Leitung
+  `delegate_task` rufen, immer an ihrem eigenen Lauf, höchstens 24-mal (`WorkspaceTools.callForRun`).
+- **Fehlertexte:** `httpErrorText` (`messages.ts`) macht aus dem JSON-Körper eines Anbieters einen Satz mit Status und
+  Fehlerart („HTTP 400: Your credit balance is too low … (invalid_request_error)“). `recovery.ts` liest weiter denselben Text.
+- **Warten mit Grund:** `apps/web/src/home/runWait.ts` nennt unter einem eingereihten Lauf den letzten Fehler, einen
+  nicht erreichbaren Server oder ein fehlendes Modell auf dem Server.
+
+Offen bleibt: Ein Lauf, der nach einer Freigabe schon geschrieben hat und dann abstürzt, scheitert mit „Interrupted“
+und „Retry blocked“ (richtig, er wird nicht blind wiederholt), der Text nennt aber die App statt des Servers.
+
 ## Neue Schnittstellen
 
 ```ts

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Abnahme 22. 12. 2026: Ein eingereihter Lauf sagte nur „Queued“ oder „Tries again 12:30“. War der Server nicht
+// erreichbar, dort kein Modell bereit oder der letzte Versuch gescheitert, erfuhr man es nicht und wartete ins Leere.
+// Hier steht der eine Satz dazu, für die Vorschau unter Agents, die Lauf-Seite und Home.
+import { BUDGET_BUSY, retryText, retryWaits, type RunData } from "@based/brain";
+
+/** Was die App vom verbundenen Server weiß (chat/serverRuntime.ts). */
+export interface ServerSeen {
+  /** Ein Server ist unter „Sync & server“ eingetragen. */
+  configured: boolean;
+  /** Er hat seit dem Start schon einmal geantwortet oder nicht geantwortet. */
+  checked: boolean;
+  reachable: boolean;
+  executes: boolean;
+  ready: boolean;
+}
+
+const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+
+/** Warum ein eingereihter Lauf noch nicht läuft; `undefined`, wenn es nichts zu sagen gibt. */
+export function waitReason(d: Pick<RunData, "status" | "retryAt" | "result" | "dependsOn">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number } = {}): string | undefined {
+  if (d.status !== "queued") return undefined;
+  const last = firstLine(d.result);
+  if (retryWaits(d as RunData, nowMs)) return `${retryText(d as RunData)} on its own.${last ? ` Last attempt: ${last}` : ""}`;
+  if (last === BUDGET_BUSY) return last;
+  if (d.dependsOn?.length) return undefined;
+  const s = o.server;
+  if (s?.configured && s.checked && !s.reachable) return "Your server is not reachable right now. This starts as soon as it answers again.";
+  if (s?.configured && s.reachable && s.executes && !s.ready) return "No model is ready on your server. Sign in to a plan or add a key under Connections, then this starts.";
+  // Was der Server selbst an den wartenden Lauf geschrieben hat (z. B. „wartet auf eine Anmeldung“).
+  if (last) return last;
+  if ((o.running ?? 0) >= 2) return "Starts when a running task finishes.";
+  return undefined;
+}
