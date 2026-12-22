@@ -508,6 +508,17 @@ Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Sei
 - `BasedPageHeader` zeigt den Pfad. Enter öffnet die Auswahl, Umschalt+Enter den Vorfahren. Die Zielzeile öffnet mit Enter. Vollständige Namen im Hinweis.
 - Verlinkte und unverlinkte Erwähnungen verwenden `BasedLinkRow` mit Eingabetaste bei Fokus. „Link“ liegt daneben. Aufgabenseiten und Vorschau teilen `TaskActivity` mit `BasedToolbar`, `BasedTextArea` und der Sendetaste.
 
+### Feld mit Einträgen (22.12.2026)
+
+`BasedTokenField` in `@based/ui/astryx` ist das Feld für mehrere Einträge mit Vorschlägen beim Tippen: Empfänger einer Mail
+(`mail/RecipientField.tsx`), später Teilnehmer und Tags. Es sieht aus wie das einzeilige Feld (dieselbe feine Kante, derselbe
+eine Fokusrahmen; im Schreibblatt der Mail ohne Kante wie „Subject“). Jeder Eintrag ist ein Chip in Höhe `sm` mit „×“; lange
+Listen brechen im Feld um. Der Fokus bleibt im Feld: Tippen öffnet darunter das Menü (Einblendung „Menü/Popover“), jede Zeile
+zeigt den Namen und darunter in `description` die Adresse; ↑/↓ bewegen die Wahl, Eingabe übernimmt, Escape schließt. Komma,
+Semikolon, Einfügen und Verlassen des Feldes machen aus gültigem Text einen Eintrag, ungültiger Text bleibt stehen und wird
+beim Absenden am Feld gemeldet. Rücktaste im leeren Feld nimmt den letzten Eintrag weg. Gleicher Eintrag im Design-Kit
+unter „Form fields“.
+
 ### Suchbare Auswahl mit Favoriten
 
 `BasedQuickPicker` in `@based/ui/astryx` erweitert die Auswahlpille für lange Listen im Chat, in Einstellungen und im Agentendialog.

@@ -103,6 +103,10 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("Escape");
   await expect(areas.getByRole("button", { name: "More" })).toBeFocused();
 
+  // Das erste ← oben hat „Private“ zugeklappt; → klappt es wieder auf.
+  await page.getByRole("treeitem", { name: "Private" }).focus();
+  await page.keyboard.press("ArrowRight");
+
   // Enter öffnet die Seite, Esc geht in die Seite zurück
   await page.getByRole("treeitem", { name: /Welcome/ }).focus();
   await page.keyboard.press("Enter");

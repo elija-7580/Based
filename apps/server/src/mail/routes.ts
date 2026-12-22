@@ -171,6 +171,22 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("GET", "/mail/v1/folders", async ({ url }) => {
     try { return json({ folders: await mail.folders(url.searchParams.get("account") || undefined) }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/folders", async ({ body }) => {
+    const input = read(z.object({ accountId: id, name: text(200).min(1), path: text(1000).min(1).optional() }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { accountId, name, path } = input.value;
+    try { return json({ folder: path !== undefined ? await mail.renameFolder(accountId, path, name) : await mail.createFolder(accountId, name) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/folders/delete", async ({ body }) => {
+    const input = read(z.object({ accountId: id, path: text(1000).min(1) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { await mail.deleteFolder(input.value.accountId, input.value.path); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/correspondents", async ({ url }) => {
+    const limit = int(url, "limit", 1, 20);
+    if (limit === null) return bad("limit must be a number from 1 to 20");
+    try { return { status: 200, headers: noStore, json: { people: await mail.correspondents((url.searchParams.get("q") ?? "").slice(0, 200), limit ?? 8) } }; } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/threads", async ({ url }) => {
     const limit = int(url, "limit", 1, 100), before = int(url, "before", 0, Number.MAX_SAFE_INTEGER);
     if (limit === null) return bad("limit must be a number from 1 to 100");
@@ -283,6 +299,12 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   });
   router.add("DELETE", "/mail/v1/delivery/:id", async ({ params }) => {
     try { await mail.delivery.cancel(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/delivery/:id/retry", async ({ params }) => {
+    try { return json(await mail.delivery.retry(params.id!)); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/delivery/:id/dismiss", async ({ params }) => {
+    try { await mail.delivery.dismiss(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
   });
   router.add("GET", "/mail/v1/delivery/:id/copy", async ({ params }) => {
     try { return { status: 200, headers: noStore, json: await mail.delivery.copy(params.id!) }; } catch (e) { return failed(e); }

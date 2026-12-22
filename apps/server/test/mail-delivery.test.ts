@@ -10,7 +10,7 @@ import { classifyError } from "../src/mail/imap-transport.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { parseMail } from "../src/mail/message.js";
-import { accountInput, connected, makeService, ME } from "./mail-helpers.js";
+import { accountInput, connected, makeService, ME, until } from "./mail-helpers.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const directories: string[] = [];
@@ -177,6 +177,33 @@ describe("Owner scheduled mail", () => {
     expect(await service.delivery.list()).toMatchObject([{ state: "failed" }]);
     expect(await service.delivery.copy(job.id)).toEqual(job.input);
     expect(box.sent).toHaveLength(0);
+  });
+
+  it("retries an unsent message unchanged and lets a failed one be dismissed", async () => {
+    const { service, box, job, advance } = await fixture();
+    await service.delivery.enqueue(job);
+    await service.updateAccount(job.input.accountId, { paused: true });
+    advance(10_000);
+    await service.delivery.flush();
+    expect((await service.accounts())[0]?.delivery).toEqual({ pending: 0, attention: 1 });
+    await service.updateAccount(job.input.accountId, { paused: false });
+    await until(async () => (await service.accounts())[0]?.state === "connected", "reconnect");
+    expect(await service.delivery.retry(job.id)).toMatchObject({ state: "queued", subject: "Private subject" });
+    expect((await service.accounts())[0]?.delivery).toEqual({ pending: 1, attention: 0 });
+    advance(6_000);
+    await service.delivery.flush();
+    expect(await service.delivery.list()).toMatchObject([{ state: "sent" }]);
+    expect(box.sent).toHaveLength(1);
+    await expect(service.delivery.retry(job.id)).rejects.toMatchObject({ status: 409 });
+
+    const second = request(job.input.accountId);
+    await service.delivery.enqueue(second);
+    await service.updateAccount(job.input.accountId, { paused: true });
+    advance(10_000);
+    await service.delivery.flush();
+    await service.delivery.dismiss(second.id);
+    expect((await service.accounts())[0]?.delivery).toEqual({ pending: 0, attention: 0 });
+    expect(await service.delivery.copy(second.id)).toEqual(second.input);
   });
 
   it("disables scheduling on ephemeral servers", async () => {

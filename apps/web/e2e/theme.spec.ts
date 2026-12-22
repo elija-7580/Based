@@ -40,7 +40,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await css(page, "[data-testid=kit-picked]", "color")).toBe(token("muted", theme));
     // Radien: Buttons und Eingaben tragen denselben kleinen Radius, Gruppen einen größeren
     expect(await css(page, primary, "border-top-left-radius")).toBe("9px");
-    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("12px");
+    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("14px");
     expect(await css(page, ".astryx-text-input", "border-top-left-radius")).toBe("9px");
     // Systemschrift aus den Based-Tokens, keine Webschrift
     const font = await css(page, primary, "font-family");

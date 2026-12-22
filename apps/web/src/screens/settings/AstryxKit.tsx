@@ -4,14 +4,21 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { ProgressCircle, StatusCircle } from "@based/ui";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
 import { ModelNotice } from "../../components/ModelState.js";
 
+const KIT_PEOPLE: BasedTokenItem[] = [
+  { id: "katherine@example.org", label: "Katherine Johnson", auxiliaryData: { detail: "katherine@example.org" } },
+  { id: "hedy@example.org", label: "Hedy Lamarr", auxiliaryData: { detail: "hedy@example.org" } },
+  { id: "margaret@example.org", label: "Margaret Hamilton", auxiliaryData: { detail: "margaret@example.org" } },
+];
+
 export function AstryxKit() {
+  const [people, setPeople] = useState<BasedTokenItem[]>([KIT_PEOPLE[0]!]);
   const [choice, setChoice] = useState("Researcher");
   const [groupOpen, setGroupOpen] = useState(true);
   const [dialog, setDialog] = useState(false);
@@ -75,6 +82,9 @@ export function AstryxKit() {
             <BasedRowEntry onAdd={setPicked} />
             <BasedField label="Server URL" type="url" value={url} onChange={setURL} error={/^https?:\/\//.test(url) ? "" : "The address must start with https://"} />
             <BasedField label="Token" type="password" value="secret" onChange={() => undefined} disabled />
+            <BasedTokenField label="Recipients" value={people} onChange={setPeople} placeholder="Name or address"
+              search={(q) => KIT_PEOPLE.filter((p) => (p.label + " " + p.id).toLowerCase().includes(q.toLowerCase()))}
+              parse={(text) => (/^\S+@\S+\.\S+$/.test(text.trim()) ? [{ id: text.trim(), label: text.trim() }] : [])} />
             <BasedTextArea label="Instructions" value={notes} onChange={setNotes} rows={3} hint="How this agent should work" />
             <BasedCheck label="Researcher" description="finds and checks sources" checked={member} onChange={setMember} />
             <BasedCheck label="Writer" checked={false} onChange={() => undefined} disabled />
