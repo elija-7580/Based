@@ -246,6 +246,10 @@ test("Buchungslink von Anfang bis Ende: freie Zeiten, Fremder bucht, doppelte Bu
   await booked.click();
   const event = page.getByTestId("event-dialog");
   await expect(event.getByLabel("Title")).toHaveValue("Intro call with Ann · Jonas Weber (jonas.weber@atelier.test)");
+  // … zur gebuchten Zeit in der Zone des Besitzers (der Fremde hat 03:00 in New York gewählt).
+  await expect(event.getByLabel("Start", { exact: true })).toHaveValue("09:00");
+  await expect(event.getByLabel("End", { exact: true })).toHaveValue("09:30");
+  await expect(event.getByLabel("Date", { exact: true })).toHaveValue(ymd(7).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"));
   await event.getByRole("button", { name: "Delete event" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete event" }).click();
   await expect(page.getByTestId("calendar-toast")).toContainText("Event deleted.");
