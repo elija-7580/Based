@@ -28,6 +28,7 @@ import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
 import { ResultReview } from "./ResultReview.js";
 import { composeFollowUp, type ResultNote } from "./resultNotes.js";
+import { RunWait } from "./RunWait.js";
 import { RunApproval } from "./RunApproval.js";
 import "./home.css";
 
@@ -184,6 +185,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
         <div className="detail-grid">
           <div className="detail-col">
             {/* Reihenfolge folgt der Arbeit: entscheiden, Ergebnis lesen, nächster Schritt, dann der Ablauf. */}
+            <RunWait run={r} now={now} />
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>

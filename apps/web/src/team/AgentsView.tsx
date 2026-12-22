@@ -10,6 +10,7 @@ import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
+import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { clock, useRunEvents } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -288,6 +289,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
   return <>
     {head}
     {origin ? <p className="t-desc agents-origin">{origin}</p> : null}
+    <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} title={item.agent} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
     </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name)}. Open the run to decide.</p> : null}
