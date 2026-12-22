@@ -84,3 +84,29 @@ html[data-phone] .home .home-notes .based-action-strip > :first-child {
 .shell[data-phone] .area-topbar:has(~ .home) .history-buttons :is(:disabled, [aria-disabled="true"]),
 .shell[data-phone] .area-topbar:has(~ .home) .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
 .shell[data-phone] .area-topbar:has(~ .home):not(:has(button:enabled:not([aria-disabled="true"]), a)) { display: none; }
+
+/* Start am Telefon (Elija, 22.12.2026): Karten zum Weitermachen, Projekte, Heute; die Eingabe steht unten über der Leiste.
+   Rückmeldung 15:42: „zu flach und zu eckig“. Darum: getönter Grund, weiße Karten mit weichem Schatten statt Rahmen,
+   große Rundungen (doppeltes --radius-xl), runde Zeichen, Eingabe als schwebende Kapsel. */
+.shell[data-phone]:has(.panel > .home), .shell[data-phone] .panel:has(> .home), .shell[data-phone]:has(.panel > .home) .topbar { background: var(--canvas); }
+.shell[data-phone]:has(.panel > .home) .topbar { border-block-end-color: transparent; }
+.shell[data-phone] .home { --phone-soft: calc(var(--radius-xl) * 2); --shadow-card: 0 var(--space-half) var(--space-2) color-mix(in srgb, var(--ink) 6%, transparent), 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--ink) 7%, transparent); }
+.phone-start { display: flex; flex-direction: column; gap: var(--space-1); margin-block-start: var(--space-3); }
+.phone-start > header { display: flex; align-items: center; justify-content: space-between; min-height: var(--phone-hit); }
+.phone-start h2 { margin: 0; color: var(--ink); font-size: var(--type-section-size, var(--type-ui-size)); font-weight: var(--type-heading-weight, 600); }
+.phone-start > h2 { display: flex; align-items: center; min-height: var(--phone-hit); }
+.phone-jump { display: flex; gap: var(--space-3); margin-inline: calc(-1 * var(--phone-gutter)); padding: var(--space-1) var(--phone-gutter) var(--space-5); margin-block-end: calc(-1 * var(--space-4)); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--phone-gutter); scrollbar-width: none; }
+.phone-jump::-webkit-scrollbar { display: none; }
+.phone-rows { display: flex; flex-direction: column; padding: var(--space-1) var(--space-4); border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
+/* Die Eingabe für den Main Agent bleibt am Start unten stehen, direkt über der Leiste (Elija, 21.12.: „Main Agent unten“). */
+.shell[data-phone] .home .home-bottom { position: sticky; inset-block-end: 0; z-index: 2; margin: var(--space-4) 0 0; padding: var(--space-2) 0 0; border: 0; box-shadow: none; background: none; }
+.shell[data-phone] .home:has(.phone-start) { padding-block-end: var(--space-2); }
+.shell[data-phone] .home .home-bottom .composer { padding: 0; background: none; border-radius: var(--phone-soft); }
+.shell[data-phone] .home .home-bottom .composer-field { border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-float); }
+.shell[data-phone] .home .home-bottom .composer-bar .send { border-radius: var(--radius-pill); }
+/* Näher an iOS (Elija, 22.12., 15:50: „wirkt nicht nativ“): Zeichen in getönten runden Feldern, Leiste und Eingabe als
+   durchscheinendes Material über dem Inhalt. */
+.phone-lead { display: grid; place-items: center; width: var(--phone-hit); height: var(--phone-hit); border-radius: var(--radius-pill); background: var(--selected); color: var(--ink); }
+.phone-lead[data-tone="needs"] { background: var(--block-orange); color: var(--block-orange-text); }
+.phone-lead[data-tone="accent"] { background: var(--accent-soft); color: var(--accent); }
+.shell[data-phone] .home .home-bottom .composer-field, .shell[data-phone]:has(.panel > .home) .phone-tabs { background: color-mix(in srgb, var(--surface-card) 78%, transparent); -webkit-backdrop-filter: blur(var(--space-5)) saturate(1.8); backdrop-filter: blur(var(--space-5)) saturate(1.8); }
