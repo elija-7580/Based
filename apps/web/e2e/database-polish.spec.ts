@@ -117,6 +117,46 @@ test("Lostippen in einer Zelle verliert keine Zeichen, während der Editor öffn
   }
 });
 
+// Abnahme 22.12.2026 (CI, WebKit): Die Datumszelle bekam den Fokus erst ein Bild nach dem Öffnen. Was davor getippt
+// wurde, ging an die Tabelle und war weg – aus „2026-12-25“ wurde „026-12-25“, ungültig, die Zelle blieb leer. Jedes
+// Popover gibt seinem Feld den Fokus jetzt beim Platzieren. Hier mit einem Bild, das auf sich warten lässt (ausgelastete
+// Maschine), damit der Fall in jedem Browser sicher eintritt.
+test("Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das nächste Bild spät kommt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "addStarterTemplate", template: "tasks" }));
+  await page.goto(`/#page-${id}`);
+  const db = page.locator(".shell-database.full");
+  await db.getByText("All tasks", { exact: true }).click();
+  const header = db.getByRole("columnheader", { name: /^Due/ }).first();
+  await expect(header).toBeVisible();
+  const col = await header.evaluate((h) => [...h.parentElement!.children].indexOf(h));
+  const cell = db.locator(".dbui-vrow[data-row-id]").first().locator(".dbui-cell").nth(col - 1);
+  const editor = page.locator(".dbui-date-editor");
+  const day = editor.getByRole("textbox", { name: "Due start" });
+  // Ein Klick öffnet die Zelle, Escape schließt sie wieder: sie bleibt die aktive Zelle der Tabelle.
+  await cell.click();
+  await expect(day).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 300);
+    window.cancelAnimationFrame = (handle) => window.clearTimeout(handle);
+  });
+  for (const [ymd, shown] of [["2026-11-24", /Nov 24/], ["2027-02-13", /Feb 13/], ["2026-12-31", /Dec 31/]] as const) {
+    // Enter öffnet die Zelle; die nächsten Tasten kommen ohne Pause
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(ymd);
+    await expect(day).toHaveValue(ymd);
+    await page.keyboard.press("Enter");
+    if (await editor.count()) await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toContainText(shown);
+  }
+});
+
 // BSD-621 (Elija 20.11.): (1) Eine Filterbedingung bleibt eine Zeile – der Mülleimer steht rechts neben dem Wert, auch
 // in 900 × 600. (2) Datumsauswahl ohne Systemfeld: Datum als Based-Feld (kein <input type=date>, kein System-Blau);
 // solange es den Fokus zeigt, hat die Zelle darunter keinen Rahmen – ein Rahmen zur Zeit.
