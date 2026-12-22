@@ -3,7 +3,7 @@
 
 import { copyText } from "../shell/copyText.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
 import { syncConfig } from "../shell/storage.js";
 import { joinTarget } from "../shell/join.js";
 import { isGuest } from "../shell/guest.js";
@@ -137,7 +137,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     } catch { setError("Could not revoke this link. Check the connection and try again."); }
     finally { setBusy(false); }
   };
-  return <BasedDialog open title="Share availability" subtitle={zone} width={528} testID="booking-dialog" onClose={onClose} busy={busy}
+  return <BasedInlineForm title="Share availability" subtitle={zone} testID="booking-dialog" onClose={onClose} busy={busy}
     actions={<>
       <BasedButton label="Done" variant="ghost" onClick={onClose} disabled={busy} />
       {created ? <BasedButton label="Copy link" variant="primary" onClick={() => void copy(created.url, "Link")} /> : <>
@@ -192,5 +192,5 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     {error ? <span role="alert" className="t-desc">{error}</span> : null}
     {note ? <span role="status" className="t-desc">{note}</span> : null}
     {manual ? <span className="booking-copy" data-selectable="">{manual}</span> : null}
-  </BasedDialog>;
+  </BasedInlineForm>;
 }

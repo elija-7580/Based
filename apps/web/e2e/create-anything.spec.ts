@@ -140,7 +140,7 @@ test("New task returns from Requests and creates just one editable row", async (
 for (const [kind, text, field] of [
   ["Save to Inbox", "Idea for the garden", (p: Page) => p.getByLabel("Note or link")],
   ["New company", "Example Ltd", (p: Page) => p.getByRole("dialog").getByLabel("Company name")],
-  ["New agent", "Researcher", (p: Page) => p.getByRole("dialog").getByRole("textbox", { name: /^Name/ })],
+  ["New agent", "Researcher", (p: Page) => p.getByRole("form").getByRole("textbox", { name: /^Name/ })],
   ["New event", "Dentist", (p: Page) => p.getByTestId("event-dialog").getByLabel("Title")],
 ] as const) {
   test(`Typing right after ${kind} loses nothing`, async ({ page }) => {

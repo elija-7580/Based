@@ -218,7 +218,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // N öffnet „New plan“; das Ziel hat den Fokus, ⇧Tab führt zur Vorlage, → wählt die nächste
     await page.locator("body").press("n");
-    const dialog = page.getByTestId("team-plan-dialog");
+    const dialog = page.getByTestId("team-plan-form");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Create plan/ }).locator(".based-button-keys")).toBeVisible();
     await expect(page.getByTestId("team-plan-template-desc")).toContainText("Build a feature · 6 steps");
@@ -249,7 +249,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // B: Budget ändern, Enter speichert
     await page.keyboard.press("b");
-    const budgetDialog = page.getByTestId("team-plan-budget-dialog");
+    const budgetDialog = page.getByTestId("team-plan-budget-form");
     await expect(budgetDialog.getByLabel("Budget (€)")).toHaveValue("2");
     await budgetDialog.getByLabel("Budget (€)").fill("3,50");
     await page.keyboard.press("Enter");

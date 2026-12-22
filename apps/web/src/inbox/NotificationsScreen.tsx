@@ -14,7 +14,7 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedCheck, BasedDialog, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
@@ -181,7 +181,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
-    if (e.defaultPrevented || !e.currentTarget.contains(el) || el.closest("input, textarea, [contenteditable=true], dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
+    if (e.defaultPrevented || !e.currentTarget.contains(el) || el.closest("input, textarea, [contenteditable=true], .based-form, dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
     if (e.key === "q" && writable && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       setCapture({});
@@ -282,6 +282,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         setCapture(undefined);
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
+      {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
+      <div className="form-behind" hidden={settings}>
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
           items={[...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])]} />
@@ -327,12 +329,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         )}
       </div>}
       {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
+      </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
         if (request) onNavigate({ name: "notifications" });
       }} /> : null}
-      {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
     </div>
   );
 }
@@ -424,7 +426,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
   const blocked = desktopAlerts.blocked();
   const mail = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
   return (
-    <BasedDialog open onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings-dialog"
+    <BasedInlineForm onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <fieldset className="team-members">
         <legend className="t-meta">Notify me about</legend>
@@ -440,6 +442,6 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
         <BasedCheck label="Desktop notifications" description={!desktopAlerts.supported() ? "Not available here" : blocked ? "Blocked in the system settings for Based" : "While Based is in the background"} checked={alerts} disabled={!desktopAlerts.supported() || blocked} onChange={(v) => void desktopAlerts.set(v)} />
         {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
       </fieldset>
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

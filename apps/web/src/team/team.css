@@ -252,7 +252,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agent-request [role="alert"] { color: var(--danger); }
 
 /* Auftrag und Team bearbeiten, direkt im Seitenfluss. */
-.team-assignment, .team-squad-form {
+.team-assignment {
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
 }
 .team-assignment-options, .team-assignment-actions {
@@ -262,10 +262,9 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .team-assignment-send { display: flex; gap: var(--space-2); margin-inline-start: auto; }
 .team-assignment-options .based-picker, .team-assignment-options .based-picker button { min-width: 0; max-width: 100%; }
 .team-assignment-options .based-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-assignment p, .team-squad-form p { margin: 0; }
+.team-assignment p, .based-form p { margin: 0; }
 .team-assignment .object-picker-list { grid-template-columns: minmax(0, 1fr); max-height: 12rem; overflow: auto; }
 .team-assignment .backlink { margin-inline: 0; min-width: 0; }
-.team-squad-form .team-assignment-options { justify-content: flex-end; }
 .team-work .based-row { cursor: pointer; }
 
 .team-assignment .backlink-action { opacity: 1; }

@@ -74,19 +74,6 @@ export function EditingBar({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-export const RenameChatDialog = guarded("RenameChatDialog", RenameChatDialogContent);
-function RenameChatDialogContent({ open, title, onClose, onRename }: { open: boolean; title: string; onClose: () => void; onRename: (title: string) => void }) {
-  const [value, setValue] = useState(title);
-  useEffect(() => { if (open) setValue(title); }, [open, title]);
-  const submit = () => { onRename(value); onClose(); };
-  return (
-    <BasedDialog open={open} onClose={onClose} title="Rename chat" form onSubmit={submit} testID="chat-rename"
-      actions={<><BasedButton variant="ghost" label="Cancel" onClick={onClose} /><BasedButton variant="primary" label="Rename" keys="Mod+Enter" onClick={submit} /></>}>
-      <BasedField label="Name" value={value} onChange={setValue} onEnter={submit} autoFocus />
-    </BasedDialog>
-  );
-}
-
 /** „Save as skill…“: den Entwurf aus dem Austausch prüfen und ändern, dann speichern. */
 export const SaveSkillDialog = guarded("SaveSkillDialog", SaveSkillDialogContent);
 function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft | undefined; onClose: () => void; onSave: (d: SkillDraft) => Promise<void> }) {

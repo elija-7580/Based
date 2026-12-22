@@ -5,7 +5,12 @@
 // bzw. „Processing“ stehen, ohne dass noch jemand aufnahm. Dieses Gerät merkt sich, woran es gerade arbeitet; der
 // nächste Start bringt genau diese Blöcke in einen wahren Zustand. Ob ein anderer Tab noch daran sitzt, sagt eine
 // Web-Lock-Sperre je Meeting (der Browser gibt sie beim Schließen frei). Aufnahmen anderer Geräte bleiben unberührt.
-import { meetingInfo, meetingTranscript, setMeetingStatus, updateMeeting, type WorkspaceStore } from "@based/core";
+//
+// Der Ton liegt seit 22.12. schon während der Aufnahme stückweise auf dem Gerät (`tapeCapture`); `restoreTracks` legt ihn
+// beim nächsten Start in den Block, `settleInterrupted` sagt, bis wohin er reicht.
+import type { CaptureFactory } from "@based/brain/meeting";
+import { addMeetingTrack, meetingInfo, meetingTranscript, recordingCutNote, setMeetingStatus, timecode, updateMeeting, type MeetingTrack, type WorkspaceStore } from "@based/core";
+import { journalRecording, type RecoveredTrack } from "../capture/recordingJournal.js";
 import { activeMeetings } from "../shell/storage.js";
 
 export interface ActiveMeeting { page: string; meeting: string }
@@ -31,10 +36,51 @@ export function holdMeeting(m: ActiveMeeting, locks: Locks | undefined = deviceL
   };
 }
 
+/** Aufnahmen, die `tapeCapture` gerade mitschreibt, bis `finish` sagt, welche Dateien im Block angekommen sind. */
+export interface Tapes {
+  /** Spur im Asset-Speicher: ihre Datei-ID. */
+  stored(role: MeetingTrack["role"], asset: string): void;
+  /** Nach dem Stop: gesicherte Spuren löschen, die übrigen liegen lassen (`true`, wenn etwas liegen bleibt). */
+  finish(store: WorkspaceStore): Promise<boolean>;
+}
+
+/** Schreibt jedes Stück einer Meeting-Aufnahme sofort auf das Gerät, je Spur ein eigener Eintrag. */
+export function tapeCapture(capture: CaptureFactory, where: () => { device: string | undefined; page: string | undefined }, started: (t: Tapes) => void): CaptureFactory {
+  return (opts) => {
+    const { device, page } = where();
+    const meeting = opts.meeting;
+    if (!device || !page || !meeting) return capture(opts);
+    const at = Date.now();
+    const tapes = new Map<MeetingTrack["role"], { journal: ReturnType<typeof journalRecording>; asset?: string }>();
+    started({
+      stored(role, asset) { const t = tapes.get(role); if (t) t.asset = asset; },
+      async finish(store) {
+        const inBlock = new Set((meetingInfo(store, meeting.id)?.tracks ?? []).map((t) => t.asset.id));
+        let left = false;
+        for (const { journal, asset } of tapes.values()) {
+          if (asset !== undefined && inBlock.has(asset)) await journal.discard();
+          else { left = true; await journal.close(); }
+        }
+        return left;
+      },
+    });
+    return capture({
+      ...opts,
+      onChunk(c) {
+        let tape = tapes.get(c.role);
+        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }) });
+        tape.journal.append(c.data as Blob, c.end);
+        opts.onChunk(c);
+      },
+    });
+  };
+}
+
 /** Was ein früherer Start liegen ließ, einmal in Ordnung bringen. Ohne Web Locks lässt sich ein anderer Tab nicht ausschließen: nichts tun. */
-export async function recoverMeetings(heal: (m: ActiveMeeting) => Promise<void>, locks: Locks | undefined = deviceLocks()): Promise<void> {
+export async function recoverMeetings(heal: (m: ActiveMeeting) => Promise<void>, locks: Locks | undefined = deviceLocks(), journaled: readonly ActiveMeeting[] = []): Promise<void> {
   if (!locks) return;
-  for (const m of activeMeetings.get()) {
+  const active = activeMeetings.get();
+  for (const m of [...active, ...journaled.filter((j) => !active.some((a) => a.meeting === j.meeting))]) {
     await locks.request(lockName(m.meeting), { ifAvailable: true }, async (lock) => {
       if (!lock) return;
       await heal(m);
@@ -45,10 +91,47 @@ export async function recoverMeetings(heal: (m: ActiveMeeting) => Promise<void>,
 
 export const RECORDING_LOST = "The recording was interrupted because Based was reloaded or closed. Its audio was not saved; your notes are still here.";
 
+/** Der Ton liegt noch auf dem Gerät, ließ sich aber nicht in den Workspace legen (z. B. Speicher voll). */
+export const RECORDING_KEPT = "This recording isn't saved in your workspace yet. Based keeps it on this device and tries again.";
+
+/**
+ * Gesicherte Spuren in den Block legen. Eine Datei, die schon dort ist (Abbruch zwischen Speichern und Aufräumen), kommt
+ * kein zweites Mal dazu: die Kennung ist der Hash des Inhalts. `added`: neue Spuren, `failed`: der Ton bleibt liegen.
+ */
+export async function restoreTracks(store: WorkspaceStore, id: string, tracks: readonly RecoveredTrack[], save: (t: RecoveredTrack) => Promise<MeetingTrack["asset"]>):
+  Promise<{ added: number; saved: string[]; failed: boolean }> {
+  const out = { added: 0, saved: [] as string[], failed: false };
+  for (const t of tracks) {
+    try {
+      const asset = await save(t);
+      if (!meetingInfo(store, id)?.tracks?.some((x) => x.asset.id === asset.id && x.role === t.role && x.offset === t.offset)) {
+        addMeetingTrack(store, id, { role: t.role, asset, offset: t.offset, duration: Math.round(t.duration * 100) / 100 });
+        out.added++;
+      }
+      out.saved.push(t.id);
+    } catch {
+      out.failed = true;
+      // „Continue recording“ beginnt hinter dem, was noch nachkommt.
+      updateMeeting(store, id, (m) => { m.duration = Math.max(m.duration ?? 0, t.offset + t.duration); }, { name: "Recording", undoable: false });
+    }
+  }
+  return out;
+}
+
 /** `true`: der Ton ist gespeichert, nur das Transkript fehlt noch (der Host holt es nach). */
-export function settleInterrupted(store: WorkspaceStore, id: string): boolean {
+export function settleInterrupted(store: WorkspaceStore, id: string, restored: { added: number; saved: readonly string[]; failed: boolean } = { added: 0, saved: [], failed: false }): boolean {
   const info = meetingInfo(store, id);
   if (!info || store.isReadOnly) return false;
+  const running = info.status === "recording" || info.status === "paused";
+  if (restored.failed || restored.added > 0 || (restored.saved.length > 0 && running)) {
+    // Abgerissen war sie nur, wenn der Block noch aufnahm; nach einem Stop fehlte bloß das Speichern oder Aufräumen.
+    const cut = running && restored.added > 0;
+    if (restored.saved.length > 0) updateMeeting(store, id, (m) => { m.transcribePending = true; }, { name: "Transcribe later", undoable: false });
+    setMeetingStatus(store, id, info.tracks?.length ? "done" : "failed");
+    const note = restored.failed ? RECORDING_KEPT : cut ? recordingCutNote(timecode(info.duration ?? 0)) : undefined;
+    if (note) updateMeeting(store, id, (m) => { m.error = note; }, { name: "Recording interrupted", undoable: false });
+    return restored.saved.length > 0;
+  }
   const saved = (info.tracks?.length ?? 0) > 0;
   if ((info.status === "processing" || info.status === "failed") && saved) {
     const missing = meetingTranscript(store, id).length === 0;

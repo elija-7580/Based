@@ -190,3 +190,15 @@ test("Handy: Tabelle steht als Liste mit Feldern unter dem Namen, die Pille wech
   await expect(page.getByText("Row 2", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("row-peek")).toBeVisible();
 });
+
+test("„+ New“, Name und Enter, bevor das Feld offen ist: die Zeile trägt den Namen", async ({ page }) => {
+  await open(page);
+  const rows = page.locator(".dbui-vrow[data-row-id]");
+  await page.locator(".dbui-new-row").evaluate((el: HTMLElement) => {
+    el.focus(); el.click();
+    for (const key of [..."Fresh", "Enter"]) document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await expect(rows).toHaveCount(4);
+  await expect(rows.last()).toContainText("Fresh");
+  await expect(page.locator(".dbui-popover")).toHaveCount(0);
+});
