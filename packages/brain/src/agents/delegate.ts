@@ -11,14 +11,14 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
-import { addOption, addRow, agentPerson, hasPageTitle, isTrashed, ensureWorkspaceTasks, makeBlock, makeRecordID, objectLink, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { agentPerson, hasPageTitle, isTrashed, objectLink, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
 import { statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 import { getRecord, isAgentDeviceID, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
-import { linkProjectOption, trackerLinks } from "../domain/projects.js";
+import { createTask, setProjectOption } from "./taskCreate.js";
 
 export interface DelegateInput {
   deviceID?: string;
@@ -86,19 +86,10 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   if (!rowID) {
     const { title, body } = splitTaskText(note);
     if (!title) return { status: "rejected", reason: "empty", message: "Say what should be done." };
-    const tracker = ensureWorkspaceTasks(store);
-    if (!tracker) return { status: "rejected", reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
-    rowID = store.atomic("New task", () => {
-      const id = addRow(store, tracker.databaseID, { title });
-      // Der Rest des Textes steht in der Aufgabe, ein Absatz je Zeile
-      const lines = body.split("\n").map((l) => l.trim()).filter(Boolean);
-      if (id && lines.length) {
-        const keys = sortKeys(store, "b:" + id, { kind: "end" }, lines.length);
-        store.transact("Task notes", (tx) => lines.forEach((text, i) => tx.put({ kind: "block", data: makeBlock({ id: makeRecordID(), type: "text", parent: "b:" + id, sk: keys[i]!, text }, store.now()) })));
-      }
-      return id;
-    });
-    if (!rowID) return { status: "rejected", reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
+    // Derselbe Weg wie überall (taskCreate.ts): Titel in die Zeile, der Rest des Textes als Absätze in die Aufgabe.
+    const made = createTask(store, { title, notes: body });
+    if (!made.ok) return { status: "rejected", reason: made.reason === "empty" || made.reason === "read-only" ? made.reason : "no-tracker", message: made.message };
+    rowID = made.rowID;
   }
   const row = store.blocks.get(rowID);
   const db = taskRowDatabase(store, row);
@@ -149,18 +140,4 @@ function addAssignee(store: WorkspaceStore, db: Database, rowID: string, value: 
   const cur = c?.[0] === "person" && Array.isArray(c[1]) ? (c[1] as unknown[]).filter((v): v is string => typeof v === "string") : [];
   if (cur.includes(value)) return;
   setValue(store, rowID, p.id, pv("person", [...cur, value]));
-}
-
-/** Option „Project“ der Aufgabe auf das Agenten-Projekt setzen (verbundene, gleichnamige freie oder neue Option). */
-function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
-  const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
-  if (!prop) return;
-  let optionID = trackerLinks(project.data).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID))?.optionID;
-  if (!optionID) {
-    const name = plainText(project.name).trim() || "Project";
-    optionID = prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
-    if (!optionID) return;
-    try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
-  }
-  setValue(store, rowID, prop.id, pv("select", optionID));
 }

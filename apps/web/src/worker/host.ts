@@ -49,7 +49,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker, ensureWorkspaceTasks, addRow,
+  createDatabase, createTaskTracker, ensureWorkspaceTasks,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -100,7 +100,7 @@ import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
 import { doneValue, dueItems, openTasks } from "@based/brain/home";
-import { domain, localModels } from "@based/brain";
+import { createTask, domain, localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { customersRequest } from "./customers.js";
@@ -577,13 +577,11 @@ export class StoreHost {
         const title = c.title.trim();
         if (!title || store.isReadOnly) throw new Error("Enter a title in a writable workspace.");
         const id = store.atomic("New linked task", () => {
-          const tracker = ensureWorkspaceTasks(store);
-          if (!tracker || store.blocks.get(tracker.blockID)?.trashedAt !== undefined || store.databases.get(tracker.databaseID)?.locked) {
-            throw new Error("Restore or unlock the Tasks database first.");
-          }
-          const row = addRow(store, tracker.databaseID, { title });
-          if (!row || "error" in domain.linkObjects(store, c.from, row)) throw new Error("The source can’t be linked.");
-          return row;
+          // Derselbe Weg wie überall (brain agents/taskCreate.ts): eine Zeile im Tracker des Bereichs „Tasks“.
+          const made = createTask(store, { title });
+          if (!made.ok) throw new Error(made.message);
+          if ("error" in domain.linkObjects(store, c.from, made.rowID)) throw new Error("The source can’t be linked.");
+          return made.rowID;
         });
         if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
         return id;

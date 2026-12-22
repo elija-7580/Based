@@ -125,6 +125,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
         {card.result ? <span className="task-tile" style={{ alignSelf: "flex-start" }}>{p === "done" ? <Icon name="check" size={14} /> : null}<span data-testid="home-task-result">{card.result}</span></span> : null}
         <span className="task-actions">
           {p === "done" && card.pageID ? <Button variant="secondary" label="Open page" onClick={() => h.onOpenPage(card.pageID!)} /> : null}
+          {p === "done" && card.taskRowID ? <Button variant="secondary" label="Open task" onClick={() => h.onOpenPage(card.taskRowID!)} /> : null}
           {card.canUndo ? <Button variant="ghost" label="Undo" onClick={h.onUndo} /> : null}
           {h.onReview ? <Button variant="primary" label="Review request" onClick={h.onReview} /> : null}
           {card.runID ? <Button variant="secondary" label="Open agent" onClick={() => h.onOpenRun(card.runID!)} /> : null}

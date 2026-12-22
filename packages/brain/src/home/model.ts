@@ -69,6 +69,8 @@ export interface TaskCardView {
   canUndo: boolean;
   /** Erste neue Seite (Open page). */
   pageID?: string;
+  /** Erste neue Aufgabe im Tracker (Open task). */
+  taskRowID?: string;
   /** Unteragenten-Lauf, den der Auftrag gestartet hat. */
   runID?: string;
   reviewSteps?: { id: string; title: string; status: string }[];
@@ -129,6 +131,9 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   if (d.waiting) view.waiting = d.waiting;
   const page = firstTarget(d, "create_page");
   if (page) view.pageID = page;
+  // Nur, wenn die Aktion lief: ein abgelehnter oder noch nicht bestätigter Plan hat keine Aufgabe.
+  const row = d.plan?.actions.find((x) => x.type === "create_task" && d.applied?.includes(x.id));
+  if (row && d.targets?.[row.id] && d.state === "done") view.taskRowID = d.targets[row.id]!;
   if (spawned) view.runID = spawned.id;
   if (d.state === "question" && d.delegatedRunIDs?.length) {
     const byID = new Map(runs.map((r) => [r.id, r]));
@@ -290,7 +295,8 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
     };
     const detail = card.answer !== undefined && card.phase === "answered" ? "Answered" : card.result ?? card.error;
     if (detail) c.detail = detail;
-    if (card.pageID) c.pageID = card.pageID;
+    // Ergebnis öffnen, ohne Home zu verlassen: die neue Seite, sonst die neue Aufgabe (Vorschau und „Open“).
+    if (card.pageID ?? card.taskRowID) c.pageID = (card.pageID ?? card.taskRowID)!;
     if (c.state === "failed" && t.data.runID) c.runID = t.data.runID;
     if (t.data.projectID) c.projectID = t.data.projectID;
     done.push(c);

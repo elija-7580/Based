@@ -19,6 +19,7 @@ export * from "./agentRunner.js";
 export * from "./replay.js";
 export * from "./taskRows.js";
 export { delegateTask, splitTaskText, type DelegateInput, type DelegateResult } from "./delegate.js";
+export { createTask, writableTracker, type NewTaskInput, type NewTaskResult } from "./taskCreate.js";
 export * from "./graph.js";
 export * from "./taskComments.js";
 export * from "./taskWorkflow.js";

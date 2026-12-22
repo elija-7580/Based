@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Eine Aufgabe anlegen, ein Weg für alle (Abnahme 22.12.2026, C1: „jeder Weg ergibt dasselbe Objekt“). Vorher legte
+// der Hauptagent für „create_task“ ein Kästchen in der Inbox-Seite an; in Tasks, im Board, im Gantt und unter „Due“
+// auf Home stand davon nichts. Jetzt entsteht überall eine Zeile im Tracker des Bereichs „Tasks“ (feste Kennung):
+// Home (Hauptagent), „Assign task“, „Create linked task…“ und die Aufgabe aus einem Gespräch. Felder: Titel, Status
+// „Not started“ (setzt `addRow`), Fälligkeit als Kalendertag, Projekt als Option „Project“ (mit dem Agenten-Projekt
+// verbunden, projects.ts), der Rest des Textes als Absätze in der Aufgabe.
+//
+// Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon.
+import {
+  addOption, addRow, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, values,
+  type Database, type WorkspaceStore,
+} from "@based/core";
+import { dueRule } from "../home/due.js";
+import { linkProjectOption, trackerLinks } from "../domain/projects.js";
+import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
+
+export interface NewTaskInput {
+  title: string;
+  /** Vorher vergebene Kennung der Zeile (wiederholbare Schreiber). Gibt es sie schon, kommt sie unverändert zurück. */
+  id?: string;
+  /** Fälligkeit als Kalendertag „YYYY-MM-DD“. */
+  due?: string;
+  /** Agenten-Projekt: die Aufgabe bekommt dessen Option „Project“. */
+  projectID?: string;
+  /** Text unter dem Titel, ein Absatz je Zeile. */
+  notes?: string;
+}
+
+export type NewTaskResult =
+  | { ok: true; rowID: string; databaseID: string; created: boolean }
+  | { ok: false; reason: "empty" | "no-tracker" | "read-only" | "unknown-project"; message: string };
+
+/** Tracker des Bereichs „Tasks“, in den geschrieben werden kann (nicht im Papierkorb, nicht gesperrt). */
+export function writableTracker(store: WorkspaceStore): { databaseID: string; blockID: string } | { message: string } {
+  const tracker = ensureWorkspaceTasks(store);
+  if (!tracker) return { message: "The Tasks area isn't set up on this device yet." };
+  if (isTrashed(store, tracker.blockID) || store.databases.get(tracker.databaseID)?.locked) return { message: "Restore or unlock the Tasks database first." };
+  return tracker;
+}
+
+/**
+ * Neue Aufgabe im Tracker des Bereichs. Ein Undo-Schritt (`atomic`); innerhalb einer laufenden `atomic`-Transaktion
+ * geht sie in dieser auf. Den Tracker legt der Aufrufer besser vorher an (`writableTracker`), wenn das Anlegen nicht
+ * Teil seines Undo-Schritts sein soll.
+ */
+export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskResult {
+  const title = input.title.trim();
+  if (!title) return { ok: false, reason: "empty", message: "Say what should be done." };
+  if (store.isReadOnly) return { ok: false, reason: "read-only", message: "This workspace is read-only." };
+  const tracker = writableTracker(store);
+  if ("message" in tracker) return { ok: false, reason: "no-tracker", message: tracker.message };
+  const db = store.databases.get(tracker.databaseID)!;
+  if (input.id !== undefined && store.blocks.get(input.id)?.parent === "d:" + db.id) return { ok: true, rowID: input.id, databaseID: db.id, created: false };
+  const project = input.projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, input.projectID) : undefined;
+  if (input.projectID && !project) return { ok: false, reason: "unknown-project", message: "This project no longer exists." };
+  const due = input.due ? values.parseDate(input.due.slice(0, 10)) : undefined;
+  const dueProperty = due ? dueRule(db)?.date : undefined;
+  const rowID = store.atomic("New task", () => {
+    const id = addRow(store, db.id, {
+      title, ...(input.id !== undefined ? { id: input.id } : {}),
+      ...(due && dueProperty ? { values: { [dueProperty.id]: pv("date", { ...due, includeTime: false }) } } : {}),
+    });
+    if (!id) return undefined;
+    const lines = (input.notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length) {
+      const keys = sortKeys(store, "b:" + id, { kind: "end" }, lines.length);
+      store.transact("Task notes", (tx) => lines.forEach((text, i) => tx.put({ kind: "block", data: makeBlock({ id: makeRecordID(), type: "text", parent: "b:" + id, sk: keys[i]!, text }, store.now()) })));
+    }
+    if (project) setProjectOption(store, db, id, project);
+    return id;
+  });
+  if (!rowID) return { ok: false, reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
+  return { ok: true, rowID, databaseID: db.id, created: true };
+}
+
+/** Option „Project“ der Aufgabe auf das Agenten-Projekt setzen (verbundene, gleichnamige freie oder neue Option). */
+export function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
+  const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
+  if (!prop) return;
+  let optionID = trackerLinks(project.data).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID))?.optionID;
+  if (!optionID) {
+    const name = plainText(project.name).trim() || "Project";
+    optionID = prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
+    if (!optionID) return;
+    try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
+  }
+  setValue(store, rowID, prop.id, pv("select", optionID));
+}

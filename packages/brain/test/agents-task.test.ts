@@ -1,6 +1,6 @@
 // BSD-195: Auftrag zuerst gespeichert, Zustandsmaschine (alle Übergänge), Neustart mitten im Auftrag ohne doppelte
 // Aktion, offline → wartet → läuft weiter, ungültige Ausgabe/Fehler → Retry → Notiz, Lease, Event-Strom.
-import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
+import { MemoryPersistence, rowsOf, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   AgentStore, applyPatch, canTransition, diff, INBOX_PAGE_ID, localBackend, newTask, RulesPlannerEngine, ScriptedEngine, TaskRunner, TaskStream,
@@ -101,8 +101,11 @@ describe("Auftrag zuerst speichern", () => {
     const done = agents.task(t.id).data;
     expect(done.state).toBe("done");
     expect(done.waiting).toBeUndefined();
-    const todo = store.children("b:" + INBOX_PAGE_ID).map((id) => store.blocks.get(id)!).find((b) => b.type === "todo");
-    expect(plainText(todo!.text)).toBe("Buy milk tomorrow — due 2026-11-11");
+    // Abnahme C1: die Aufgabe steht im Tracker des Bereichs „Tasks“, mit Fälligkeit als Feld
+    const [row] = rowsOf(store, WORKSPACE_TASKS_DATABASE_ID);
+    expect(plainText(row!.text)).toBe("Buy milk tomorrow");
+    expect(done.result).toBe("Task “Buy milk tomorrow” — due 2026-11-11");
+    expect(JSON.stringify(row!.values)).toContain('"day":"2026-11-11"');
     // Run des Hauptagenten zum Auftrag
     expect(agents.runs().find((x) => x.data.taskID === t.id)?.data).toMatchObject({ kind: "main", status: "done" });
   });

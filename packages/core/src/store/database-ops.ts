@@ -551,9 +551,9 @@ function assignUniqueID(store: WorkspaceStore, tx: Tx, databaseID: string, rowID
 }
 
 /** Kopie eines Blocks mit allen Nachfahren (neue IDs); gibt die neue ID zurück. */
-function copySubtree(store: WorkspaceStore, tx: Tx, src: Block, parent: string, sk: string): string {
+function copySubtree(store: WorkspaceStore, tx: Tx, src: Block, parent: string, sk: string, id?: string): string {
   const copy = structuredClone(src);
-  copy.id = newID();
+  copy.id = id ?? newID();
   copy.parent = parent;
   copy.sk = sk;
   copy.createdAt = store.now();
@@ -574,12 +574,17 @@ export interface AddRowOptions {
   position?: InsertPosition;
   /** Vorlage (sonst die Standardvorlage der Datenbank, falls gesetzt). */
   template?: string;
+  /**
+   * Kennung der neuen Zeile, vorher vergeben (wiederholbare Schreiber wie der Ausführer des Hauptagenten: läuft er
+   * nach einem Neustart noch einmal, entsteht keine zweite Zeile). Gibt es den Block schon, wird nichts angelegt.
+   */
+  id?: string;
 }
 
 /** Neue Zeile; vergibt die nächste ID-Nummer und verlinkt two-way-Relationen. Ein Undo-Schritt. */
 export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOptions = {}): string | undefined {
   const db = store.databases.get(databaseID);
-  if (!db) return undefined;
+  if (!db || (opts.id !== undefined && store.blocks.has(opts.id))) return undefined;
   const parent = "d:" + databaseID;
   const tplID = opts.template ?? db.defaultTemplateID;
   const tpl = tplID ? store.blocks.get(tplID) : undefined;
@@ -587,7 +592,7 @@ export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOp
     const sk = sortKeyIn(store, parent, opts.position);
     let id: string;
     if (tpl) {
-      id = copySubtree(store, tx, tpl, parent, sk);
+      id = copySubtree(store, tx, tpl, parent, sk, opts.id);
       tx.update(id, (b) => {
         if (b.props) {
           delete b.props.isTemplate;
@@ -598,6 +603,7 @@ export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOp
       });
     } else {
       const b = newBlock(store, { type: "page", parent, sk });
+      if (opts.id !== undefined) b.id = opts.id;
       if (opts.title !== undefined && richPlain(opts.title) !== "") b.text = opts.title;
       if (opts.values && Object.keys(opts.values).length) b.values = structuredClone(opts.values);
       // Aufgaben-Tracker: eine neue Aufgabe ist „Not started“ (erste Stufe), solange nichts anderes vorgegeben ist.
