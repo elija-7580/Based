@@ -69,8 +69,7 @@ describe("ein Projekt: beim Lesen zusammengeführt", () => {
     row(s.store, c, "Write copy", launch);
     const p = s.agents.createProject("Launch");
     Object.defineProperty(s.store, "isReadOnly", { get: () => true });
-    const transact = s.store.transact.bind(s.store);
-    s.store.transact = (() => { throw new Error("read must not write"); }) as typeof transact;
+    s.store.transact = (() => { throw new Error("read must not write"); }) as typeof s.store.transact;
     expect(projectTasks(s.store, p.id)!.open).toBe(1);
     expect(listProjects(s.store).find((v) => v.ref.kind === "agent")!.counts.tasks).toBe(1);
     expect(projectOfOption(s.store, { databaseID: c.databaseID, optionID: launch })?.id).toBe(p.id);
