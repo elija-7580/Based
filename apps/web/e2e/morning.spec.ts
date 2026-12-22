@@ -80,7 +80,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
-      if (phone) await section("Pages");
+      if (phone) await section("Start");
       const recent = home.getByTestId("home-recent").getByRole("button", { name: "Open Packing list" });
       await expect(recent).toBeVisible();
       if (phone) await recent.tap();
@@ -197,8 +197,8 @@ test("all four long recent names stay reachable by keyboard on a phone", async (
     await expect(buttons.nth(i)).toBeFocused();
     await expect.poll(() => buttons.nth(i).evaluate(el => {
       const box = el.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && box.height >= 44 &&
-        el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-    })).toBe(true);
+      return [box.left >= 0, box.right <= innerWidth, box.height >= 44,
+        el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))].join();
+    })).toBe("true,true,true,true");
   }
 });
