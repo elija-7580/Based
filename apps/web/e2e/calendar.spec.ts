@@ -105,16 +105,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(review).toContainText("23:50");
     // vorbei ist vorbei: der Termin von 00:05 braucht keine Aufmerksamkeit mehr
     if (new Date().getHours() >= 1) await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
-    // The graphical schedule keeps elapsed events and recurrences. The work list drops elapsed appointments.
-    const schedule = page.getByTestId("overview-schedule");
-    const bar = (title: string) => schedule.locator(`.schedule-hours i[data-tip$="${title}"]`);
-    // die Titel stehen in der Liste daneben, hier nur der Tagesbalken
-    for (const title of ["Standup", "Weekly sync"]) await expect(bar(title)).toHaveCount(1);
-    await expect(schedule).toContainText("3 events");
-    await page.locator(".agenda-strip button").nth(1).click();
-    await expect(schedule).toContainText("2 events");
-    await expect(bar("Dinner")).toHaveCount(1);
-    await page.locator(".agenda-strip button").nth(1).click();
+    // Ein Tag in der Agenda grenzt die Liste auf seine Termine ein, derselbe Klick zeigt wieder alles.
+    // (Den Tagesbalken gibt es seit dem 22.12.2026 nur noch am Telefon.)
+    const secondDay = page.locator(".agenda-strip button").nth(1);
+    await secondDay.click();
+    await expect(events.filter({ hasText: "Dinner" })).toHaveCount(1);
+    await expect(events.filter({ hasText: "Design review" })).toHaveCount(0);
+    await secondDay.click();
+    await expect(review).toBeVisible();
     // ganztägig steht vor der Uhrzeit
     const tomorrow = page.locator("[data-testid=home-group][data-group=tomorrow] [data-testid=home-row][data-kind=event]");
     await expect(tomorrow.first()).toContainText("Offsite");

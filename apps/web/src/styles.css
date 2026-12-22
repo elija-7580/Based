@@ -1020,6 +1020,8 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
 .area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; }
+/* Volle Höhe statt Texthöhe: WebKit rundet den Zuschnitt auf ganze Pixel und schnitt den Link sonst an. */
+.area-topbar .breadcrumb { align-items: center; min-height: var(--space-6); }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 .area-title { margin: 0; font: inherit; font-weight: var(--type-label-weight); min-width: 0; }

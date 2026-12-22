@@ -283,7 +283,7 @@ test("Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste",
   await list.focus();
   await page.keyboard.press("j");
   await page.keyboard.press("Alt+Enter");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
   await list.focus();
   await page.keyboard.press("g");
   await page.keyboard.press("l");

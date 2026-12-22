@@ -28,7 +28,7 @@ test("⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken 
   await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta");
   // der Fokus bleibt links; die Adresse zeigt die aktive Hälfte
   await expect(pane(page, "left")).toHaveAttribute("data-active", "");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
 
   // beide Hälften gleich breit, nichts ragt hinaus
   const l = (await pane(page, "left").boundingBox())!, r = (await pane(page, "right").boundingBox())!;
@@ -71,7 +71,7 @@ test("⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken 
   await page.getByTestId("split-close").click();
   await expect(page.getByTestId("split")).toHaveCount(0);
   await expect(page.locator(".panel")).toHaveCount(1);
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
 });
 
 test("Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf", async ({ page }) => {
@@ -82,7 +82,7 @@ test("Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälft
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open in split view" }).click();
   await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Welcome to Based");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
   // die rechte Hälfte kennt ihren Weg zurück
   await pane(page, "right").getByRole("button", { name: /^Back/ }).click();
   await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta");
