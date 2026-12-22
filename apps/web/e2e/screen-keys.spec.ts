@@ -177,7 +177,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customer-" + seeded.personID); // hat Mail, Telefon und Firma, also alle Knöpfe
     await expect(page.getByTestId("customer-name")).toHaveText("Jane Doe");
     const actions = screen.getByRole("group", { name: "Actions" });
-    await expect(actions.locator(".based-button-keys[data-keys]")).toHaveText(["A", "T", "M", "L", "P", "I", "."]);
+    await expect(actions.locator(".based-button-keys[data-keys]")).toHaveText(["A", "T", "M", "L", "P", "."]);
     const tops = await actions.locator(":scope > *").evaluateAll((els) => [...new Set(els.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)))]);
     expect(tops.length, "eine Zeile bei 1280").toBe(1);
     await fits(page);
@@ -195,6 +195,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("alertdialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    // „Ask Based“ steht im Menü „More“, die Taste I wirkt auch ohne das Menü
+    await page.keyboard.press(".");
+    await expect(page.getByRole("menuitem", { name: /^Ask Based/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
 
     // F2 in den Namen, ⌘Enter speichert aus dem Feld heraus
     await page.keyboard.press("F2");
@@ -222,6 +227,12 @@ for (const theme of ["light", "dark"] as const) {
     await ask.getByRole("button", { name: "Discard" }).click();
     await expect(people).toHaveCount(7);
     await expect(list.getByRole("link", { name: "Zoe Berg" })).toHaveCount(1);
+
+    // I fragt Based nach der Person
+    await list.getByRole("link", { name: "Zoe Berg" }).click();
+    await expect(page.getByTestId("customer-name")).toHaveText("Zoe Berg");
+    await page.keyboard.press("i");
+    await expect(page.getByText("Tell me what we know about Zoe Berg").first()).toBeVisible();
   });
 
   test(`Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (${theme})`, async ({ page, browserName }) => {

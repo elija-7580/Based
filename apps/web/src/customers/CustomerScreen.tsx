@@ -128,6 +128,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   useDetailKeys(goBack);
   // Ungespeicherte Angaben: Esc, Zurück und jede Navigation fragen (Save / Discard / Keep editing), wie in Drive.
   const saveRef = useRef<() => Promise<boolean>>(async () => true);
+  const askRef = useRef(() => {}); // „Ask Based“ steht im Menü „More“, die Taste I wirkt auch ohne das Menü
   useDraftOwner({
     label: draft?.name.trim() || "This record",
     dirty: () => !!draft && dirtyAgainst(draft, detail ?? undefined),
@@ -149,6 +150,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     E: () => void archive(!(detail.kind === "company" ? detail.company : detail.person).archived),
     F2: editName,
     Backspace: () => setConfirm(true),
+    ...(aiEnabled() ? { I: () => askRef.current() } : {}),
   } : undefined);
   const archive = async (archived: boolean) => {
     if (!detail) return;
@@ -244,6 +246,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     void loadChatRuntime().then((rt) => { if (!rt.askBased(text)) setNotice("Chat isn't ready yet. Try again in a moment."); });
   };
 
+  askRef.current = ask;
+
   const pipelineItems: BasedMenuItem[] = [
     ...fitting.map((p) => ({ label: p.name, description: p.stages[0] ? `Starts at ${p.stages[0].name}` : "Pipeline", onSelect: () => void addTo(p) })),
     ...(fitting.length ? [{}] : []),
@@ -309,9 +313,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} />
           {company || fromDB ? null : <BasedButton label="Log contact" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
           {fromDB ? null : <BasedMenu label="Add to pipeline" keys="P" items={pipelineItems} />}
-          {aiEnabled() ? <BasedButton label="Ask Based" keys="I" onClick={ask} /> : null}
           {item.archived ? <BasedButton label="Restore" keys="E" onClick={() => void archive(false)} /> : null}
           <BasedMenu label="More" variant="ghost" keys="." items={[
+            ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: "I", onSelect: ask }] : []),
             ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
             ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
