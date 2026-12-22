@@ -29,7 +29,7 @@ export const ViewBody = memo(function ViewBody({ view, search, compact, requestE
     case "form": return renderForm ? <>{renderForm({ store, db, view, locked, responses: result.rows.length })}</> : <EmptyState>Forms open in the Based app ({result.rows.length} responses).</EmptyState>;
     case "table": return <TableLayout view={view} search={search} result={result} requestEdit={requestEdit} />;
     case "board": return <BoardLayout view={view} result={result} />;
-    case "list": return <ListLayout view={view} result={result} />;
+    case "list": return <ListLayout view={view} search={search} result={result} />;
     case "gallery": return <GalleryLayout view={view} result={result} />;
     case "chart": return <ChartLayout view={view} result={result} {...(compact ? { height: 240 } : {})} />;
     case "dashboard": return <DashboardLayout view={view} Body={ViewBody} />;

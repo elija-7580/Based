@@ -623,6 +623,9 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 /* Liste auf der Datenbank-Seite: Zeilen hängen ihren Innenabstand heraus, Namen stehen auf der Kante des Titels. */
 .page.page-database .dbui-root:not(.inline) .dbui-body[data-view-type="list"] .dbui-vlist { margin-left: calc(-1 * var(--space-3)); }
 .page.page-database .dbui-root:not(.inline) .dbui-tabs { margin-left: calc(-1 * var(--space-2)); }
+/* Handy: Zeilen und Pille beginnen auf der Kante des Titels. */
+.page.page-database .dbui-root:not(.inline) .dbui-body[data-phone-rows][data-view-type="list"] .dbui-vlist { margin-inline: 0; }
+.page.page-database .dbui-root:not(.inline) .dbui-tabs:has(> .dbui-view-pill) { margin-left: 0; }
 .page.page-database .dbui-root:not(.inline) .dbui-body[data-view-type="table"] .dbui-scroll { margin-left: calc(-1 * (var(--space-7) + var(--space-2) + var(--space-2))); }
 .page.page-database .dbui-root:not(.inline) .dbui-body[data-view-type="table"] :is(.dbui-table, .dbui-tfoot) { margin-inline: 0; }
 /* Inline-Tabelle in einer Spalte rechts: die Kästchen-Spalte hängt 56 px links heraus, der Spaltenabstand ist nur 46 px –

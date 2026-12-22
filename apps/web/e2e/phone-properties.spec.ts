@@ -80,7 +80,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
           await page.screenshot({ path: `${screens}/phone-P2-${name}-after.png` });
         }
       };
-      const row = page.locator(".dbui-cell.title", { hasText: "Die Verwandlung" });
+      const row = page.locator(".dbui-list-title", { hasText: "Die Verwandlung" });
       await row.tap();
       const detail = page.locator("dialog:has(.row-peek-body)");
       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");

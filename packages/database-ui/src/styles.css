@@ -363,6 +363,17 @@
   .dbui-list-prop { flex: 0 0 calc(var(--space-8) + var(--space-6)); max-width: none; }
   .dbui-list-prop:nth-of-type(n + 3) { display: none; }
 }
+/* Handy (Elijá, 22. 12. 2026: „datenbanken wie bei notion“): Name, darunter die ersten zwei Felder; die Ansicht steht in einer Pille. */
+.dbui-root:not(.inline) .dbui-list-row[data-stacked] { flex-wrap: wrap; align-content: center; gap: var(--space-half) var(--space-2); min-height: var(--space-8); padding: var(--space-2) 0; box-sizing: border-box; }
+.dbui-list-row[data-stacked] > .dbui-list-title { flex: 1 1 0; font-weight: var(--type-label-weight); }
+.dbui-list-row[data-stacked] > .dbui-row-handle { opacity: 1; min-width: var(--space-7); min-height: var(--space-7); align-items: center; justify-content: flex-end; margin-block: calc(-1 * var(--space-2)); }
+.dbui-list-row[data-stacked] > .dbui-list-props { order: 1; flex: 0 0 100%; box-sizing: border-box; padding-inline: calc(var(--space-5) + var(--space-2)) var(--space-8); }
+.dbui-list-row[data-stacked] .dbui-list-prop { flex: 0 1 auto; max-width: 60%; }
+.dbui-view-pill { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.dbui-view-pill > button { padding-inline-end: calc(var(--space-6) + var(--space-1)); }
+.dbui-view-pill > svg { position: absolute; right: var(--space-3); color: var(--muted); pointer-events: none; }
+.dbui-body[data-phone-rows][data-view-type="list"] .dbui-new-row { height: auto; min-height: calc(var(--space-7) + var(--space-1)); gap: var(--space-2); padding-left: var(--space-1); }
+.dbui-list-entry { box-sizing: border-box; padding-block: var(--space-2); }
 /* F28: Felder einer Listenzeile sind direkt bearbeitbar – Hover und Fokus zeigen das Feld als Fläche. */
 .dbui-list-prop.editable { cursor: pointer; border-radius: var(--radius-sm); }
 .dbui-list-prop.editable:hover { background: var(--surface-raised); }

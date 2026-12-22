@@ -138,7 +138,7 @@ export function cardProperties(view: DatabaseView, db: Database): PropertySchema
   });
 }
 
-function hasValue(row: Block, p: PropertySchema): boolean {
+export function hasValue(row: Block, p: PropertySchema): boolean {
   if (["formula", "rollup", "createdTime", "lastEditedTime", "createdBy", "lastEditedBy", "button"].includes(p.type)) return true;
   return row.values?.[p.id] !== undefined;
 }

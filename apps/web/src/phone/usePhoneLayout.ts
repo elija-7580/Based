@@ -70,8 +70,11 @@ export function followKeyboard(win: Window) {
   };
 }
 
+/** Nur die Frage „Handy-Layout?“, ohne an der Seite etwas einzustellen. */
+export const useIsPhone = () => useSyncExternalStore(subscribe, matches, () => false);
+
 export function usePhoneLayout() {
-  const phone = useSyncExternalStore(subscribe, matches, () => false);
+  const phone = useIsPhone();
   useLayoutEffect(() => phone ? followKeyboard(window) : undefined, [phone]);
   return phone;
 }

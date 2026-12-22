@@ -43,6 +43,20 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
         })).toBe(true);
         if (width < 600) await entry.tap();
         await page.keyboard.press("Escape");
+        if (width < 600) {
+          // Handy: dieselbe Eingabe in der Liste, danach steht der Fokus auf dem letzten Namen.
+          const listed = page.locator(".dbui-list-title");
+          await expect(listed.last()).toBeFocused();
+          await expect(listed.last()).toHaveText("Artikel 20");
+          await page.reload();
+          await expect(page.getByLabel("Pages in view")).toHaveText("20");
+          await expect(listed.first()).toHaveText("Artikel 01");
+          await page.getByTestId("list-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+          await expect(listed.last()).toHaveText("Artikel 20");
+          await listed.last().tap();
+          await expect(page.getByTestId("row-peek")).toBeVisible();
+          return;
+        }
         const grid = page.getByRole("grid");
         await expect(grid).toBeFocused();
         await expect(grid.locator(".dbui-cell.active")).toContainText("Artikel 20");
