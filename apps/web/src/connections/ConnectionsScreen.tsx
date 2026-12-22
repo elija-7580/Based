@@ -13,7 +13,7 @@
 import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedSwitcher, BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedSwitcher, BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { afterConnect, offerStatus, withoutBundled, withoutBundles } from "./providers.js";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
@@ -229,6 +229,28 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     { label: "Cloud storage", description: "Drive folders and what agents may use", onSelect: () => navigate({ name: "drive" }) },
     ...(!ai && AI_OPTION ? [{ label: "Agents & AI", description: "Enable AI to connect agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
   ] : [];
+  // Elijá, 22.12.2026: „popups reduzieren … eher so einzelne Felder“. Verbinden und Bearbeiten stehen als Felder in der
+  // Karte bzw. Zeile, kein Dialog. Nur die Rückfrage vor dem Entfernen bleibt ein Dialog.
+  const closeForm = () => setOpen(undefined);
+  const onFormKey = (e: FieldKey<HTMLDivElement>) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeForm(); } };
+  const addForm = open?.kind === "add" ? (
+    <div className="conn-inline" role="group" aria-label={`Connect ${open.offer.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+      {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt. */}
+      <open.offer.Form onDone={(text) => {
+        if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
+        setCurrent(undefined);
+        connected(open.offer, text);
+      }} onCancel={closeForm} />
+    </div>
+  ) : null;
+  const editForm = open?.kind === "edit" ? (
+    <div className="conn-inline" role="group" aria-label={`Edit ${open.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+      <open.Edit onDone={done} />
+      <span className="conn-form-actions"><BasedButton label="Close" ariaLabel={`Close ${open.name}`} variant="ghost" onClick={closeForm} /></span>
+    </div>
+  ) : null;
+  const addID = open?.kind === "add" ? open.offer.id : undefined;
+  const addInCard = addID !== undefined && available.some((g) => g.items.some((o) => o.id === addID));
   const body = (
     <>
       {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p>} more={places} /> : null}
@@ -247,9 +269,16 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         : !ai && AI_OPTION && navigate && !isGuest() ? <p className="t-desc conn-explain" data-testid="connections-ai-off">Agent tools and AI models appear here once AI is enabled (More → Agents & AI).</p> : null}
       <AreaKeys testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
+      {/* Angebot, das in keiner sichtbaren Karte steht (aus einem anderen Bereich oder aus der Einrichtung): oben auf der Seite. */}
+      {addForm && !addInCard && open?.kind === "add" ? (
+        <section className="conn-card conn-top" data-open="" aria-label={`Connect ${open.offer.name}`} ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
+          <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={open.offer.id} fallback={open.offer.icon} /></span><strong>Connect {open.offer.name}</strong></span>
+          {addForm}
+        </section>
+      ) : null}
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
-          {mcp ? "No MCP servers yet. Add a server by address or browse integrations." : "Nothing is connected yet. Choose an app below to get started."}
+          {mcp ? "No MCP servers yet. Add a server by address or browse integrations." : "Nothing is connected yet."}
         </p>
       ) : null}
 
@@ -264,7 +293,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                 <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined} data-row={item.id} aria-current={current === item.id || undefined}
                   onClick={(e) => {
                     const el = e.target as Element;
-                    if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu")) return;
+                    if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
                     if (item.Edit) setOpen({ kind: "edit", name: item.name, Edit: item.Edit });
                     else e.currentTarget.querySelector<HTMLButtonElement>(".conn-menu button")?.click();
                   }}>
@@ -280,6 +309,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
                     <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" variant="ghost" align="end" items={menu(item)} /></span>
                   </span>
+                  {open?.kind === "edit" && open.name === item.name ? editForm : null}
                 </li>
               );
             })}
@@ -290,32 +320,32 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {available.length ? (
         <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
           <div className="conn-market-head">
-            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : "Marketplace"}</h2>
+            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
             <span className="t-meta" data-testid="connections-offer-count">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
           </div>
           {available.map((g) => (
             <div key={g.id} className="conn-group" {...(g.provider ? { "data-provider": g.provider.id, "data-testid": "connections-provider" } : {})}>
               <h3 className="t-meta conn-title">{g.title}</h3>
               {/* Ein Anbieter mit mehreren Einträgen: ein Satz, wie viele Anmeldungen er braucht. */}
-              {g.provider ? <p className="t-desc conn-family-note" data-testid="provider-note">{g.provider.note}</p> : null}
-              <ul className="group lines" aria-label={`Add to ${g.title}`}>
+              <ul className="conn-cards" aria-label={`Add to ${g.title}`}>
                 {g.items.map((o) => {
                   const facts = offerFacts(o);
                   const has = offerStatus(o, offers, all);
+                  const on = addID === o.id;
                   return (
-                    <li key={o.id} className="row conn-row conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}
-                      onClick={(e) => { if (!(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
-                      <span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span>
-                      <span className="grow conn-text">
-                        <strong title={o.name}>{o.name}</strong>
-                        <span className="conn-sub"><span className="t-desc" title={o.purpose}>{o.purpose}</span>
-                        {facts ? <span className="t-meta conn-how" data-testid="connection-how">{facts}</span> : null}</span>
-                      </span>
-                      <span className="conn-side">
-                        {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
-                        {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
-                        <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />
-                      </span>
+                    <li key={o.id} className="conn-card conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined} data-open={on || undefined}
+                      onClick={(e) => { if (!on && !(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
+                      <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span><strong title={o.name}>{o.name}</strong>
+                        {on ? null : <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
+                      <span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                      {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
+                      {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
+                      {/* Geschlossen nur die Art der Anmeldung; wo es wirkt und der Satz zum Anbieter stehen bei den Feldern. */}
+                      {on ? <>
+                        {facts ? <span className="t-meta" data-testid="connection-how">{facts}</span> : null}
+                        {g.provider ? <span className="t-desc conn-family-note" data-testid="provider-note">{g.provider.note}</span> : null}
+                        {addForm}
+                      </> : o.how ? <span className="t-meta conn-how" data-testid="connection-sign-in">{o.how}</span> : null}
                     </li>
                   );
                 })}
@@ -331,22 +361,6 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
       {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai}
         onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" })} /> : null}
-      {open?.kind === "add" ? (
-        <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
-          {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt.
-              Vorher hing das an einem Esc direkt nach dem Schließen, das WebKit manchmal noch dem Dialog gab. */}
-          <open.offer.Form onDone={(text) => {
-            if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
-            setCurrent(undefined);
-            connected(open.offer, text);
-          }} onCancel={() => setOpen(undefined)} />
-        </BasedDialog>
-      ) : null}
-      {open?.kind === "edit" ? (
-        <BasedDialog open onClose={() => setOpen(undefined)} title={`Edit ${open.name}`} form width={480} testID="connection-dialog">
-          <open.Edit onDone={done} />
-        </BasedDialog>
-      ) : null}
       <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
         description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}
         onConfirm={async () => { if (open?.kind === "confirm") await Promise.resolve(open.action.run()).catch((e: unknown) => setNote(message(e))); }} />

@@ -78,7 +78,7 @@
 
 /* Marktplatz nach Anbieter (Abnahme K2): ein Satz unter dem Namen des Anbieters; der Zweck eines Angebots darf
    umbrechen, damit niemand raten muss, was es verbindet. */
-.conn .conn-family-note { margin: 0; padding-inline: var(--space-3); max-width: var(--page-measure); }
+.conn .conn-family-note { margin: 0; max-width: var(--page-measure); }
 .conn-offer .conn-text .t-desc { white-space: normal; overflow-wrap: anywhere; }
 .conn-offer .conn-state { max-width: calc(var(--space-8) * 4); overflow: hidden; text-overflow: ellipsis; }
 /* In schmalen Spalten bleibt „Connected“; womit, steht im Tooltip und in der Zeile der Verbindung oben. */
@@ -86,3 +86,28 @@
 .conn-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); border-block: 1px solid var(--line); }
 /* Zweck und Fakten immer untereinander: vorher stand die Faktenzeile je nach Textlänge mal daneben, mal darunter. */
 .conn-offer .conn-sub { flex-direction: column; align-items: flex-start; }
+
+/* Angebote als Karten (Elijá, 22.12.2026: Verbindungen wie bei Notion, mit Logos): Zeichen und „Connect“ oben, Name,
+   ein Satz, klein die Art der Anmeldung. Haarlinie statt Fläche. */
+.conn-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-8) * 5)), 1fr)); gap: var(--space-3); }
+.conn-card { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); cursor: pointer; }
+.conn-card:hover { background: var(--surface-raised); }
+.conn-card[aria-current="true"] { background: var(--selected); }
+.conn-card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); min-width: 0; }
+.conn-card-head > :not(strong) { flex: none; }
+.conn-card-head strong { flex: 1; min-width: 0; }
+.conn-card strong { font-weight: var(--weight-heading); user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-card .t-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.conn-card .conn-how { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: auto; padding-top: var(--space-1); }
+.conn-card .tile, .conn-row .tile { background: transparent; }
+.conn-logo svg { width: var(--icon-lg); height: var(--icon-lg); display: block; }
+.conn-letter { width: var(--icon-lg); height: var(--icon-lg); align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink-2); font-size: var(--type-meta-size); font-weight: var(--weight-heading); user-select: none; }
+/* Aufgeklappt: die Karte nimmt die ganze Zeile, darin stehen die Felder (kein Dialog). */
+.conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
+.conn-card[data-open] > .t-desc { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.conn-inline { flex: 1 1 100%; min-width: 0; max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
+.conn-row .conn-inline { padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
+.conn-choices { list-style: none; margin: var(--space-2) 0 0; padding: 0; max-width: var(--page-measure); }
+.conn-choice { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.conn-choice .conn-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.conn-choice > :not(.conn-text) { flex: none; }
