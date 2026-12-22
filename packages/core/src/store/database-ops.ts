@@ -360,6 +360,92 @@ export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; 
   return { blockID: c.blockID, databaseID: c.databaseID, created: true };
 }
 
+// MARK: Wiederholung von Aufgaben (Abnahme 22.12.2026)
+//
+// Eine Aufgabe wiederholt sich über ein gewöhnliches Auswahl-Feld „Repeat“ (Daily … Yearly). Das Feld entsteht erst,
+// wenn jemand zum ersten Mal eine Wiederholung setzt – kein Tracker wird deshalb ungefragt geändert. Im Tracker des
+// Bereichs haben Feld und Optionen feste Kennungen, damit zwei Geräte dasselbe anlegen. Was beim Erledigen passiert,
+// steht in `@based/brain` (agents/taskRepeat.ts).
+const WORKSPACE_TASKS_REPEAT_ID = wsTaskID(0x103);
+export const TASK_REPEAT = "Repeat";
+export const TASK_REPEATS = ["Daily", "Weekdays", "Weekly", "Monthly", "Yearly"] as const;
+export type TaskRepeat = (typeof TASK_REPEATS)[number];
+
+/** Das Feld, das die Wiederholung trägt: das mit der festen Kennung, sonst ein Auswahl-Feld namens „Repeat“. */
+export const repeatProperty = (db: Database): PropertySchema | undefined =>
+  db.properties.find((p) => p.type === "select" && p.id === WORKSPACE_TASKS_REPEAT_ID)
+  ?? db.properties.find((p) => p.type === "select" && p.name.trim().toLowerCase() === TASK_REPEAT.toLowerCase());
+
+const repeatNamed = (name: string | undefined): TaskRepeat | undefined => TASK_REPEATS.find((r) => r.toLowerCase() === name?.trim().toLowerCase());
+
+/** Wie sich die Zeile wiederholt (nach dem Namen der gewählten Option; andere Namen zählen nicht). */
+export function taskRepeat(row: Block, db: Database): TaskRepeat | undefined {
+  const p = repeatProperty(db);
+  const c = p ? caseOf(row.values?.[p.id]) : undefined;
+  return c?.[0] === "select" ? repeatNamed(p!.options?.find((o) => o.id === c[1])?.name) : undefined;
+}
+
+/**
+ * Wiederholung einer Aufgabe setzen oder (ohne `rule`) entfernen. Nur in Aufgaben-Trackern. Fehlen Feld oder Option,
+ * kommen sie dazu (additiv, ein Undo-Schritt mit dem Wert). `false`: keine Aufgabe oder der Tracker ist gesperrt.
+ */
+export function setTaskRepeat(store: WorkspaceStore, rowID: string, rule: TaskRepeat | undefined): boolean {
+  const db = databaseOfRow(store, rowID);
+  if (!db || db.locked || store.isReadOnly || !isTaskTracker(store.blocks.get(db.blockID))) return false;
+  const existing = repeatProperty(db);
+  if (!rule) {
+    if (existing && store.blocks.get(rowID)?.values?.[existing.id] !== undefined) setValue(store, rowID, existing.id, null);
+    return true;
+  }
+  const fixed = db.id === WORKSPACE_TASKS_DATABASE_ID;
+  const optionID = (r: TaskRepeat) => (fixed ? wsTaskID(0x110 + TASK_REPEATS.indexOf(r)) : newID());
+  store.atomic("Repeat task", () => {
+    let prop = existing;
+    if (!prop) {
+      const created: PropertySchema = {
+        id: fixed ? WORKSPACE_TASKS_REPEAT_ID : newID(), name: uniquePropertyName(TASK_REPEAT, db), type: "select",
+        options: TASK_REPEATS.map((r) => ({ id: optionID(r), name: r, color: "gray" })),
+      };
+      store.transact("Add property", (tx) => updDB(tx, store, db.id, (d) => { d.properties.push(created); }));
+      prop = created;
+    }
+    let option = prop.options?.find((o) => repeatNamed(o.name) === rule)?.id;
+    if (!option) {
+      const id = optionID(rule), propID = prop.id;
+      store.transact("Add option", (tx) => updDB(tx, store, db.id, (d) => {
+        const q = d.properties.find((x) => x.id === propID);
+        if (q && !q.options?.some((o) => o.id === id)) q.options = [...(q.options ?? []), { id, name: rule, color: "gray" }];
+      }));
+      option = id;
+    }
+    setValue(store, rowID, prop.id, pv("select", option));
+  });
+  return true;
+}
+
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/**
+ * Der nächste Termin nach `day` („2026-12-22“). Monatlich und jährlich bleibt der Tag des Monats; gibt es ihn nicht
+ * (31. → Februar, 29. Februar), gilt der letzte Tag des Monats. `undefined` bei ungültigem Tag.
+ */
+export function nextRepeatDay(day: string, rule: TaskRepeat): string | undefined {
+  const m = DAY_RE.exec(day);
+  if (!m) return undefined;
+  const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+  const at = new Date(Date.UTC(y, mo, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== mo || at.getUTCDate() !== d) return undefined;
+  const inMonth = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())));
+  let next: Date;
+  if (rule === "Daily") next = new Date(Date.UTC(y, mo, d + 1));
+  else if (rule === "Weekly") next = new Date(Date.UTC(y, mo, d + 7));
+  else if (rule === "Weekdays") {
+    next = new Date(Date.UTC(y, mo, d + 1));
+    while (next.getUTCDay() === 0 || next.getUTCDay() === 6) next = new Date(next.getTime() + 86_400_000);
+  } else if (rule === "Monthly") next = inMonth(y + Math.floor((mo + 1) / 12), (mo + 1) % 12);
+  else next = inMonth(y + 1, mo);
+  return next.toISOString().slice(0, 10);
+}
+
 /** „Linked view of database“: ein Block, der eine bestehende Datenbank mit eigenen Ansichten zeigt. */
 export function createLinkedView(store: WorkspaceStore, databaseID: string, parent: string, type = "table", opts: { blockID?: string; position?: InsertPosition; undoable?: boolean } = {}): { blockID: string; viewID: string } | undefined {
   const source = store.databases.get(databaseID);

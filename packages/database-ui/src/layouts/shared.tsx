@@ -2,8 +2,8 @@
 // Agent-Strich, Kartenfelder.
 import { memo, useState } from "react";
 import {
-  addRow, deleteRows, dependencyProperty, duplicateRow, propertyOf, setValue, pv, valueCase, valueForGroup, visiblePropertyIDs,
-  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup,
+  addRow, deleteRows, dependencyProperty, duplicateRow, isTaskTracker, propertyOf, repeatProperty, setTaskRepeat, setValue, pv, taskRepeat, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
+  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
 } from "@based/core";
 import { BasedButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
@@ -51,6 +51,9 @@ export function useAddRow(view: DatabaseView) {
       ...(option && ("title" in option ? option : { position: option })) });
 }
 
+/** Unterseite „Repeat“ des Zeilenmenüs (keine Kennung eines Feldes). */
+const REPEAT_SUB = "@repeat";
+
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in
 // Linear und Notion setzt man dort Status, Priorität und andere Auswahl-Felder direkt, ohne die Zelle zu treffen –
 // Unterseite im selben Menü (Pfeil, „Back“), höchstens vier Felder, die Reihenfolge der Datenbank.
@@ -58,7 +61,11 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
   const { store, db, onOpenPage, locked, rowActions } = useDB();
   const shared = rowActions?.menu?.(row.id) ?? [];
   const [sub, setSub] = useState<string | undefined>(undefined);
-  const pickable = locked ? [] : db.properties.filter((p) => (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4);
+  // Abnahme 22.12.2026: Aufgaben wiederholen sich (Daily … Yearly). Das Feld „Repeat“ entsteht erst beim ersten Setzen,
+  // deshalb steht der Eintrag in Aufgaben-Trackern immer hier – nicht erst, wenn es das Feld gibt.
+  const repeats = !locked && isTaskTracker(store.blocks.get(db.blockID));
+  const repeatID = repeats ? repeatProperty(db)?.id : undefined;
+  const pickable = locked ? [] : db.properties.filter((p) => p.id !== repeatID && (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4);
   const currentOf = (p: PropertySchema) => {
     const c = valueCase(row.values?.[p.id]);
     return c && (c[0] === "select" || c[0] === "status") ? c[1] as string : undefined;
@@ -68,6 +75,18 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
   const dep = locked ? undefined : dependencyProperty(db);
   const depCase = dep ? valueCase(row.values?.[dep.id]) : undefined;
   const waitsFor = depCase?.[0] === "relation" && Array.isArray(depCase[1]) ? (depCase[1] as string[]).filter((id) => store.blocks.has(id)) : [];
+  if (repeats && sub === REPEAT_SUB) {
+    const cur = taskRepeat(row, db);
+    const pick = (rule: TaskRepeat | undefined) => { setTaskRepeat(store, row.id, rule); onClose(); };
+    return (
+      <Popover anchor={anchor} onClose={onClose} role="menu" label="Set Repeat">
+        <MenuItem icon={<Icon name="chevronLeft" />} label="Back from Repeat" onClick={() => setSub(undefined)}>Repeat</MenuItem>
+        <MenuSeparator />
+        <MenuItem selected={!cur} testID="row-repeat-never" onClick={() => pick(undefined)}>Never</MenuItem>
+        {TASK_REPEATS.map((r) => <MenuItem key={r} selected={r === cur} testID={`row-repeat-${r.toLowerCase()}`} onClick={() => pick(r)}>{r}</MenuItem>)}
+      </Popover>
+    );
+  }
   const open = sub ? pickable.find((p) => p.id === sub) : undefined;
   if (open) {
     const cur = currentOf(open);
@@ -91,6 +110,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
         const cur = p.options?.find((o) => o.id === currentOf(p));
         return <MenuItem key={p.id} more hint={cur?.name ?? "Empty"} testID={`row-prop-${p.id}`} onClick={() => setSub(p.id)}>{p.name}</MenuItem>;
       })}
+      {repeats && <MenuItem more hint={taskRepeat(row, db) ?? "Never"} testID="row-repeat" onClick={() => setSub(REPEAT_SUB)}>Repeat</MenuItem>}
       {dep && waitsFor.slice(0, 4).map((id) => (
         <MenuItem key={"dep-" + id} testID="row-unblock"
           onClick={() => { const rest = waitsFor.filter((x) => x !== id); setValue(store, row.id, dep.id, rest.length ? pv("relation", rest) : null); onClose(); }}>

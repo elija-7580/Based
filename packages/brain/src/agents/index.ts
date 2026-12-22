@@ -21,6 +21,7 @@ export * from "./taskRows.js";
 export { delegateTask, splitTaskText, type DelegateInput, type DelegateResult } from "./delegate.js";
 export { checkTodo, createTask, githubIssueRowID, mirrorIssueTask, todoToTask, writableTracker, type IssueMirror, type NewTaskInput, type NewTaskResult } from "./taskCreate.js";
 export * from "./graph.js";
+export { repeatSuccessorID, repeatTask, type RepeatResult } from "./taskRepeat.js";
 export * from "./taskComments.js";
 export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";

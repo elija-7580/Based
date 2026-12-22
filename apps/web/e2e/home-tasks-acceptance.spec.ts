@@ -11,6 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 //   · von Home aus einem fertigen Lauf nachfassen und seine Aufgabe öffnen;
 //   · offene Kästchen aus Seiten stehen auf Home, abhakbar und als Aufgabe (BSD-686);
 //   · die Projektseite zeigt die Aufgaben des Projekts und führt zur Roadmap.
+//   · eine Aufgabe wiederholt sich: „Repeat“ im Zeilenmenü, beim Erledigen entsteht die nächste (auch zurücknehmbar).
 // Scripted-Planer und -Agent (`__basedTasks`), ohne Netz.
 
 type Hooks = { __basedTasks: Record<string, (...x: unknown[]) => unknown>; __based: { client: { agents(a: unknown): Promise<unknown>; command(c: unknown): Promise<unknown>; createPage(o?: unknown): Promise<string> } } };
@@ -240,4 +241,55 @@ test("Projektseite: Aufgaben des Projekts, verbinden, zur Roadmap im Bereich Tas
   await expect(tracker(page)).toBeVisible();
   await expect(page.getByTestId("tasks-count")).toContainText("Publit launch");
   await expect(tracker(page).getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie", async ({ page }) => {
+  await openTasks(page);
+  await addTask(page, "Water the plants");
+  await page.keyboard.press("Escape");
+  const due = await cell(page, "Water the plants", "Due");
+  await due.dblclick();
+  const day = new Date();
+  day.setDate(day.getDate() + 3);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const label = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(ymd(day), { delay: 20 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(due).toContainText(label(day));
+
+  const rows = tracker(page).getByRole("row").filter({ hasText: "Water the plants" });
+  // „Repeat“ steht im Zeilenmenü, auch bevor es das Feld gibt
+  await rows.first().click({ button: "right" });
+  await expect(page.getByTestId("row-repeat")).toContainText("Never");
+  await page.getByTestId("row-repeat").click();
+  await page.getByTestId("row-repeat-weekly").click();
+  await rows.first().click({ button: "right" });
+  await expect(page.getByTestId("row-repeat")).toContainText("Weekly");
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(1);
+
+  const setStatus = async (row: ReturnType<typeof rows.first>, name: string) => {
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^Status/ }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await setStatus(rows.first(), "Completed");
+  // die nächste Aufgabe: gleicher Titel, eine Woche später, noch nicht begonnen
+  await expect(rows).toHaveCount(2);
+  const next = new Date(day);
+  next.setDate(next.getDate() + 7);
+  const follow = rows.filter({ hasText: label(next) });
+  await expect(follow).toHaveCount(1);
+  await expect(follow).toContainText("Not started");
+  await expect(rows.filter({ hasText: "Completed" })).toHaveCount(1);
+  // nach dem Neuladen steht beides noch da, nichts doppelt
+  await openTasks(page);
+  await expect(rows).toHaveCount(2);
+
+  // versehentlich erledigt: wieder öffnen nimmt die unberührte Nachfolgerin zurück
+  await setStatus(rows.filter({ hasText: "Completed" }), "In progress");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(label(day));
 });
