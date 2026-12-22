@@ -53,6 +53,11 @@ export interface MailDraft {
 export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
+/** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
+export type MailboxDialog =
+  | { mode: "new"; accountId: string }
+  | { mode: "rename" | "delete"; accountId: string; path: string; name: string; total: number };
+
 export interface MailState {
   availability: MailAvailability;
   /** Mac-App: der lokale Server ist aus und lässt sich hier einschalten. */
@@ -98,6 +103,8 @@ export interface MailState {
   accountDialog?: AccountDialog | undefined;
   /** Konto, dessen Signatur gerade bearbeitet wird. */
   signatureDialog?: string | undefined;
+  /** Eigenen Ordner anlegen, umbenennen oder löschen (Dialog in `Mailbox.tsx`). */
+  mailboxDialog?: MailboxDialog | undefined;
 }
 
 export const NEW_DRAFT = "new";
@@ -372,7 +379,7 @@ export class MailStore {
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
-        open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined,
+        open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
       void this.init(true);
     });
@@ -635,6 +642,42 @@ export class MailStore {
 
   showAccountDialog(d: AccountDialog | undefined) { this.set({ accountDialog: d }); }
   showSignatureDialog(accountId: string | undefined) { this.set({ signatureDialog: accountId }); }
+  showMailboxDialog(d: MailboxDialog | undefined) { this.set({ mailboxDialog: d }); }
+
+  // MARK: Eigene Ordner (anlegen, umbenennen, löschen). Fehler gehen an den Dialog, der sie am Feld zeigt.
+
+  private folderApi() {
+    const api = this.api;
+    if (!api?.createFolder || !api.renameFolder || !api.deleteFolder) throw new Error("Update your Based server to manage mailboxes from here.");
+    return { api, create: api.createFolder.bind(api), rename: api.renameFolder.bind(api), remove: api.deleteFolder.bind(api) };
+  }
+
+  /** Legt den Ordner an und zeigt ihn. */
+  async createMailbox(accountId: string, name: string): Promise<void> {
+    const { api, create } = this.folderApi();
+    const made = await create(accountId, name);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    this.select({ accountId, view: made.path });
+  }
+
+  /** Benennt um; war der Ordner gewählt, bleibt er es unter dem neuen Namen. */
+  async renameMailbox(accountId: string, path: string, name: string): Promise<void> {
+    const { api, rename } = this.folderApi();
+    const made = await rename(accountId, path, name);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    if (this.state.selection.view === path) this.select({ accountId, view: made.path });
+  }
+
+  /** Löscht den Ordner samt Inhalt auf dem Mailserver; war er gewählt, steht danach der Posteingang da. */
+  async deleteMailbox(accountId: string, path: string): Promise<void> {
+    const { api, remove } = this.folderApi();
+    await remove(accountId, path);
+    if (api !== this.api) return;
+    await this.loadFolders();
+    if (this.state.selection.view === path) this.select({ view: "inbox" });
+  }
 
   // MARK: Unterhaltung
 

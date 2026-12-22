@@ -330,6 +330,20 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 
+### Eigene Ordner verwalten
+
+Wie „New Mailbox…“, „Rename Mailbox…“ und „Delete Mailbox…“ in Apple Mail (22.12.2026). Anlegen: „+“ an „More“ in der
+Leiste oder More → „New mailbox…“. Umbenennen und Löschen stehen unter More, solange ein eigener Ordner gewählt ist.
+Feste Ordner des Kontos (Inbox, Sent, Drafts, Archive, Trash, Junk) lassen sich nicht ändern (409). Löschen fragt nach
+und nennt, wie viele Mails auf dem Mailserver verschwinden. Namen: bis 80 Zeichen, keine Schrägstriche; ein Name, den
+es im Konto schon gibt (Groß- und Kleinschreibung egal), wird am Feld gemeldet.
+
+`POST /mail/v1/folders {accountId, name, path?}` legt an oder benennt um (mit `path`), `POST /mail/v1/folders/delete
+{accountId, path}` löscht (IMAP CREATE, RENAME, DELETE). Beim Umbenennen bleibt der übergeordnete Ordner; der alte
+Eintrag im Zwischenspeicher verschwindet, der neue wird sofort abgeglichen. Tests: `mail-folders.test.ts`,
+`mail-imap.test.ts` („Ordner verwalten“), im Browser `e2e/mail-apple.spec.ts`. Noch nicht: Ordner in Ordner legen,
+Mails per Ziehen einsortieren.
+
 ### Liste neben der Lesefläche
 
 In breiten Fenstern (ab 60 rem Breite des Bereichs) steht die Liste als Spalte neben der Lesefläche, wie in Apple Mail

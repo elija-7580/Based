@@ -269,6 +269,10 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   removeAccount(id: string): Promise<void>;
   syncAccount(id: string): Promise<void>;
   folders(accountId?: string): Promise<MailFolder[]>;
+  /** Eigene Ordner des Kontos verwalten. Fehlt bei älteren Servern. `deleteFolder` löscht auch den Inhalt auf dem Mailserver. */
+  createFolder?(accountId: string, name: string): Promise<MailFolder>;
+  renameFolder?(accountId: string, path: string, name: string): Promise<MailFolder>;
+  deleteFolder?(accountId: string, path: string): Promise<void>;
   /** Adressvorschläge beim Schreiben: frühere Empfänger zuerst, dann Absender. Fehlt bei älteren Servern. */
   correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */

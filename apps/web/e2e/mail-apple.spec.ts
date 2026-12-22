@@ -206,6 +206,72 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   }, { timeout: 40_000 }).toEqual(["jonas.weber@atelier.test", "mara@northwind.test"]);
 });
 
+for (const theme of ["light", "dark"] as const) test(`Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (${theme})`, async ({ page, browserName }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await withAccount(page);
+  const shot = async (name: string) => {
+    if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-mail-mailbox-${name}-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+  };
+  const dialog = page.getByTestId("mail-mailbox-dialog");
+  const field = dialog.getByRole("textbox", { name: "Name" });
+  const folders = page.getByTestId("mail-folder");
+
+  // Anlegen über das „+“ der Leiste: leerer Name wird am Feld gemeldet, Enter legt an und zeigt den Ordner.
+  await page.getByTestId("mail-new-mailbox").click();
+  await expect(field).toBeFocused();
+  await field.press("Enter");
+  await expect(dialog).toContainText("Give the mailbox a name.");
+  await field.fill("Invoices");
+  await shot("new");
+  await field.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(folders.filter({ hasText: "Invoices" })).toHaveAttribute("aria-current", "page");
+
+  // Umbenennen über More: der alte Name steht markiert im Feld.
+  await areaMore(page, /Rename mailbox/);
+  await expect(field).toHaveValue("Invoices");
+  await field.fill("Bills");
+  await field.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(folders.filter({ hasText: "Bills" })).toHaveAttribute("aria-current", "page");
+  await expect(folders.filter({ hasText: "Invoices" })).toHaveCount(0);
+
+  // Derselbe Name noch einmal: der Mailserver wird nicht gefragt, die Meldung steht am Feld, nichts schließt.
+  await areaMore(page, /New mailbox/);
+  await field.fill("bills");
+  await field.press("Enter");
+  await expect(dialog).toContainText("already");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Feste Ordner bieten weder Umbenennen noch Löschen an.
+  await page.getByTestId("mail-view-inbox").click();
+  await areaMore(page);
+  await expect(page.getByRole("menuitem", { name: /New mailbox/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Delete mailbox/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Löschen fragt nach und sagt, wo gelöscht wird; danach steht der Posteingang da.
+  await folders.filter({ hasText: "Bills" }).click();
+  await areaMore(page, /Delete mailbox/);
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Delete “Bills”?");
+  await expect(confirm).toContainText("on the mail server");
+  await shot("delete");
+  await confirm.getByRole("button", { name: "Delete mailbox" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(folders.filter({ hasText: "Bills" })).toHaveCount(0);
+  await expect(page.getByTestId("mail-view-inbox")).toHaveAttribute("aria-current", "page");
+});
+
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 /** Nichts läuft waagrecht heraus, und kein Knopf des Bereichs ist abgeschnitten. */

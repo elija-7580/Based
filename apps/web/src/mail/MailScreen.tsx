@@ -31,6 +31,7 @@ import { emlFilename } from "./attachments.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
+import { MailboxDialog, ownMailbox } from "./Mailbox.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
@@ -342,7 +343,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
+  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
 
   if (!ready) {
     return (
@@ -549,10 +550,21 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
     ...s.accounts.map((a) => ({ label: several ? `${a.name} settings` : "Account settings", onSelect: () => store.showAccountDialog({ mode: "edit", id: a.id }) })),
     ...s.accounts.map((a) => ({ label: several ? `${a.name} signature…` : "Signature…", onSelect: () => store.showSignatureDialog(a.id) })),
   ];
+  // Eigene Ordner: anlegen im Konto der Ansicht; umbenennen und löschen nur, wenn gerade ein eigener Ordner gewählt ist.
+  const own = ownMailbox(s);
+  const mailboxItems: BasedMenuItem[] = [
+    ...(account ? [{ label: "New mailbox…", onSelect: () => store.showMailboxDialog({ mode: "new", accountId: account }) }] : []),
+    ...(own ? [
+      { label: "Rename mailbox…", onSelect: () => store.showMailboxDialog({ mode: "rename", accountId: own.accountId, path: own.path, name: own.name, total: own.total }) },
+      { label: "Delete mailbox…", danger: true, onSelect: () => store.showMailboxDialog({ mode: "delete", accountId: own.accountId, path: own.path, name: own.name, total: own.total }) },
+    ] : []),
+  ];
   const moreItems: BasedMenuItem[] = [
     ...(compact ? MAIL_VIEWS.slice(COMPACT_TABS).map((v) => ({ label: v.label, onSelect: () => store.select({ view: v.id }) })) : []),
     {},
     ...others.map((f) => ({ label: f.name, onSelect: () => store.select({ accountId: f.accountId, view: f.role === "junk" ? "junk" : f.path }) })),
+    {},
+    ...mailboxItems,
     {},
     ...tools,
     {},
@@ -640,6 +652,8 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
         <AreaActions main={{ label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => store.compose("new") }} more={tabs ? undefined : [
           ...(store.deliveryApi() && s.accounts.some((a) => a.delivery) ? [{ label: "Scheduled…", description: "Mail that goes out later", onSelect: () => setScheduled(true) }] : []),
           ...(reviewable ? [{ label: "Review replies…", description: "Drafts agents prepared for you", onSelect: () => setReviewing(true) }] : []),
+          {},
+          ...mailboxItems,
           {},
           ...tools,
         ]}>

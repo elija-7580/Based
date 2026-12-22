@@ -127,6 +127,9 @@ export interface MailSession {
   hasMessageId(path: string, id: string): Promise<boolean>;
   append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }>;
   createFolder(path: string): Promise<void>;
+  renameFolder(path: string, to: string): Promise<void>;
+  /** Löscht den Ordner samt Inhalt auf dem Mailserver. */
+  deleteFolder(path: string): Promise<void>;
   /**
    * Auf Änderungen im Ordner warten (IDLE). `onChange` heißt nur „schau nach“. Gibt eine Funktion zum Beenden zurück.
    * Kann der Server kein IDLE, tut das hier nichts – der Dienst fragt ohnehin regelmäßig nach.

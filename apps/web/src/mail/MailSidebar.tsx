@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Leiste des Mail-Bereichs in der Seitenleiste der Hülle (shell/areaSidebar.tsx): bei mehreren Konten „All inboxes“
-// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner und
+// und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen) und
 // am Ende das Konto (hinzufügen, Einstellungen, Signatur). Ungelesene als schlichte Zahl. Liest nur den Speicher.
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
 import type { MailFolder } from "@based/brain/mail";
-import { BasedNavRow } from "@based/ui/astryx";
+import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { MailState, MailStore } from "./store.js";
@@ -64,8 +64,8 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
           <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} />
         ))}
       </AreaSection>
-      {others.length ? (
-        <AreaSection label="More">
+      {others.length || account ? (
+        <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => store.showMailboxDialog({ mode: "new", accountId: account })} testID="mail-new-mailbox" /> : undefined}>
           {others.map((f) => {
             const view = f.role === "junk" ? "junk" : f.path;
             return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => store.select({ accountId: f.accountId, view })} testID="mail-folder" />;

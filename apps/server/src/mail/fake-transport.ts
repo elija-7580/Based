@@ -118,7 +118,7 @@ export class FakeMailbox {
 }
 
 /** Was eine Probe scheitern lassen soll: Name des Schritts → Fehler (oder nichts). */
-export type FakeFailure = (step: "connect" | "smtp" | "send" | "list" | "status" | "envelopes" | "search" | "flags" | "source" | "setFlags" | "move" | "append" | "create", user: string, path?: string) => MailTransportError | undefined;
+export type FakeFailure = (step: "connect" | "smtp" | "send" | "list" | "status" | "envelopes" | "search" | "flags" | "source" | "setFlags" | "move" | "append" | "create" | "rename" | "delete", user: string, path?: string) => MailTransportError | undefined;
 
 export class FakeMailTransport implements MailTransport {
   readonly mailboxes = new Map<string, FakeMailbox>();
@@ -277,6 +277,17 @@ class FakeSession implements MailSession {
   async createFolder(path: string): Promise<void> {
     this.step("create", path);
     if (!this.box.folders.has(path)) this.box.addFolder(path);
+  }
+  async renameFolder(path: string, to: string): Promise<void> {
+    this.step("rename", path);
+    const f = this.box.folders.get(path);
+    if (!f || this.box.folders.has(to)) throw new MailTransportError("other", "imap");
+    this.box.folders.delete(path);
+    this.box.folders.set(to, f);
+  }
+  async deleteFolder(path: string): Promise<void> {
+    this.step("delete", path);
+    if (!this.box.folders.delete(path)) throw new MailTransportError("other", "imap");
   }
 
   async watch(path: string, onChange: () => void): Promise<() => void> {

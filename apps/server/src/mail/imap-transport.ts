@@ -319,6 +319,12 @@ class ImapSession implements MailSession {
   createFolder(path: string): Promise<void> {
     return this.guard(async () => { await this.client.mailboxCreate(path); });
   }
+  renameFolder(path: string, to: string): Promise<void> {
+    return this.guard(async () => { await this.client.mailboxRename(path, to); });
+  }
+  deleteFolder(path: string): Promise<void> {
+    return this.guard(async () => { await this.client.mailboxDelete(path); });
+  }
 
   async watch(path: string, onChange: () => void): Promise<() => void> {
     // Eigene Verbindung: sie bleibt im Ordner und im IDLE, während die andere Befehle ausführt.

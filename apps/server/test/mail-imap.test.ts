@@ -134,6 +134,32 @@ describe("IMAP wirklich: ältere Mails und Suche auf dem Mailserver", () => {
   });
 });
 
+describe("IMAP wirklich: Ordner verwalten", () => {
+  it("anlegen, umbenennen mit Inhalt, löschen", async () => {
+    const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true });
+    imap.server.appendMessage("INBOX", [], "01-Nov-2026 09:00:00 +0000", mail("p@example.org", "Invoice May", "Body", ["Message-ID: <inv@example.org>", "Date: 01 Nov 2026 09:00:00 +0000"]));
+    const service = new MailService({ db: openNodeDatabase(":memory:"), transport: trusting(), log: silentLogger, pollMs: 60_000, retryMs: 50 });
+    service.start();
+    closers.push(() => service.close());
+    const c = creds(imap.port, smtp.port, true);
+    const account = await service.addAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
+    await until(async () => (await service.accounts())[0]?.state === "connected", "first sync over IMAP");
+
+    expect(await service.createFolder(account.id, "Invoices")).toMatchObject({ path: "Invoices", role: "other" });
+    const thread = (await service.threads({})).threads.find((t) => t.subject === "Invoice May")!;
+    await service.move(thread.messageIds, "Invoices");
+    await until(async () => (await service.threads({ accountId: account.id, folder: "Invoices" })).threads.length === 1, "moved into the new folder");
+    expect(await service.renameFolder(account.id, "Invoices", "Bills")).toMatchObject({ path: "Bills", name: "Bills" });
+    await until(async () => (await service.threads({ accountId: account.id, folder: "Bills" })).threads[0]?.subject === "Invoice May", "content after rename");
+    await service.syncAccount(account.id);
+    expect((await service.folders(account.id)).map((f) => f.path)).toContain("Bills");
+    expect((await service.folders(account.id)).map((f) => f.path)).not.toContain("Invoices");
+    await service.deleteFolder(account.id, "Bills");
+    await service.syncAccount(account.id);
+    expect((await service.folders(account.id)).map((f) => f.path)).not.toContain("Bills");
+  });
+});
+
 describe("IMAP/SMTP wirklich (TLS von Anfang an)", () => {
   it("Abgleich, Vorschau, Inhalt, Flags, Verschieben, IDLE, Senden mit Kopie, Entwurf", async () => {
     const { service, account, imap, smtp } = await serviceFor(true);

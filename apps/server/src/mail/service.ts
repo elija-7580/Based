@@ -1012,6 +1012,68 @@ export class MailService implements MailApi {
 
   // MARK: Lesen
 
+  // MARK: Ordner verwalten (Maßstab Apple Mail: Postfächer anlegen, umbenennen, löschen)
+
+  private folderName(name: string): string {
+    const clean = name.trim();
+    if (!clean || clean.length > 80 || /[/\\]/.test(clean) || [...clean].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) throw new MailError("Use a name of up to 80 characters without slashes.", 400);
+    return clean;
+  }
+  private ownFolder(accountId: string, path: string): FolderRow {
+    const f = this.store.getFolder(accountId, path);
+    if (!f) throw new MailError("This mailbox no longer exists.", 404);
+    if (f.role !== "other") throw new MailError(`${f.name} belongs to the account and cannot be changed here.`, 409);
+    return f;
+  }
+  private taken(accountId: string, path: string, name: string) {
+    if (this.store.folders(accountId).some((f) => f.path.toLowerCase() === path.toLowerCase() || f.name.toLowerCase() === name.toLowerCase()))
+      throw new MailError(`A mailbox named “${name}” already exists.`, 409);
+  }
+  private folderOut(f: FolderRow): MailFolder {
+    return { accountId: f.accountId, path: f.path, name: f.name, role: f.role, unread: f.unread, total: f.total };
+  }
+
+  async createFolder(accountId: string, name: string): Promise<MailFolder> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id), clean = this.folderName(name);
+    this.taken(account.id, clean, clean);
+    const row: FolderRow = { accountId: account.id, path: clean, name: clean, role: "other", uidValidity: "", unread: 0, total: 0, wanted: true };
+    try {
+      await w.run(async (s) => { await s.createFolder(row.path); this.store.saveFolder(row); await w.syncFolder(s, row.path).catch(() => undefined); });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be created on the mail server."); }
+    this.bump();
+    return this.folderOut(this.store.getFolder(account.id, row.path) ?? row);
+  }
+
+  /** Umbenennen behält den übergeordneten Ordner; der Zwischenspeicher des alten Pfads fällt weg und wird neu abgeglichen. */
+  async renameFolder(accountId: string, path: string, name: string): Promise<MailFolder> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id), clean = this.folderName(name);
+    const old = this.ownFolder(account.id, path);
+    const to = (path.endsWith(old.name) ? path.slice(0, path.length - old.name.length) : "") + clean;
+    if (to === path) return this.folderOut(old);
+    this.taken(account.id, to, clean);
+    const row: FolderRow = { accountId: account.id, path: to, name: clean, role: "other", uidValidity: "", unread: 0, total: 0, wanted: true };
+    try {
+      await w.run(async (s) => {
+        await s.renameFolder(path, to);
+        this.store.removeFolder(account.id, path);
+        this.store.saveFolder(row);
+        await w.syncFolder(s, to).catch(() => undefined);
+      });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be renamed on the mail server."); }
+    this.bump();
+    return this.folderOut(this.store.getFolder(account.id, to) ?? row);
+  }
+
+  /** Löscht den Ordner mit allem, was darin liegt, auf dem Mailserver. Nur eigene Ordner, nie Posteingang, Sent und die anderen festen. */
+  async deleteFolder(accountId: string, path: string): Promise<void> {
+    const account = this.requireAccount(accountId), w = this.requireWorker(account.id);
+    this.ownFolder(account.id, path);
+    try {
+      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); });
+    } catch (e) { throw this.actionError(e, account.id, "The folder could not be deleted on the mail server."); }
+    this.bump();
+  }
+
   private known: { at: number; list: { name?: string | undefined; address: string; score: number; last: number }[] } | undefined;
 
   /**
