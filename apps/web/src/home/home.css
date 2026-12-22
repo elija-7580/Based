@@ -82,12 +82,10 @@
 .home-cardslot:empty { display: none; }
 
 .task-cardx {
-  position: relative; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + var(--marker-width));
+  position: relative; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-float); max-height: 300px; overflow: auto;
   animation: rise-in var(--duration-fast) var(--ease-out);
 }
-.task-cardx::before { content: ""; position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: var(--marker-width); border-radius: var(--radius-pill); background: transparent; }
-.task-cardx[data-working]::before { background: var(--marker-strong); }
 .task-cardx[data-phase="question"], .task-cardx[data-phase="proposal"] { box-shadow: 0 0 0 1.5px var(--ink), var(--shadow-float); }
 .task-cardx .head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-meta-size); font-weight: 600; color: var(--muted); }
 .task-cardx .head .grow { flex: 1; }
@@ -130,8 +128,7 @@
 .plain-list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .live-verb { font-weight: 650; }
 .who-tree li { padding-left: calc(var(--depth, 0) * var(--space-4)); }
-.update-row { position: relative; padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-3) + var(--marker-width)); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.update-row::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.update-row { position: relative; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
 .project-tile { width: var(--space-7); height: var(--space-7); border-radius: var(--radius-md); background: var(--surface-raised); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 
 /* Timeline: eine Spur je Beteiligtem */

@@ -55,7 +55,6 @@
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
 .based-row:hover { background: var(--surface-raised); }
 .based-row[aria-selected="true"] { background: var(--accent-soft); }
-.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--size-element-md, var(--control-md)) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
 .based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }

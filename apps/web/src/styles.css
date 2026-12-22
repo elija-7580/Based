@@ -348,7 +348,8 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);
 }
 .agent-inline { background: var(--marker); border-radius: var(--radius-xs); color: var(--ink); padding: 0 calc(var(--space-1) / 2); }
-.agent-bar { width: var(--marker-width); align-self: stretch; border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
+/* Von einem Agenten geändert: ein Punkt statt des Strichs links (Elijá, 22. 12. 2026: „die linien mag ich gar nicht links“). */
+.agent-bar { width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); align-self: center; border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
 .agent-bar.off { background: transparent; }
 
 /* Home: Hauptagent + Composer */

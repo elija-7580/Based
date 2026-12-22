@@ -144,8 +144,6 @@
 }
 a.plan-tile:hover { background: var(--surface-raised); }
 .plan-tile:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
-/* Ein Agent arbeitet an dem Schritt: Marker-Strich links (README, „Der Agent-Marker“) */
-.plan-tile[data-tone="running"]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .plan-tile[data-tone="draft"], .plan-tile[data-tone="waiting"], .plan-tile[data-tone="queued"] { background: var(--surface-raised); box-shadow: none; }
 .plan-tile[data-tone="blocked"], .plan-tile[data-tone="failed"] { background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
 .plan-tile[data-tone="cancelled"] .plan-tile-title { color: var(--muted); }
@@ -187,7 +185,6 @@ a.plan-tile:hover { background: var(--surface-raised); }
 }
 .runs-card:hover { background: var(--surface-raised); }
 .runs-card:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
-.runs-card[data-status="running"]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .runs-card[data-status="queued"] { background: var(--surface-raised); box-shadow: none; }
 .runs-card[data-status="needsYou"], .runs-card[data-status="failed"] { background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
 .runs-card[data-status="needsYou"] .runs-card-state, .runs-card[data-status="failed"] .runs-card-state { color: var(--danger); }

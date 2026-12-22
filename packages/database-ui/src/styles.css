@@ -242,7 +242,8 @@
 @media (prefers-reduced-motion: reduce) { .dbui-row-tools-in { transition: none; } }
 .dbui-row-handle { border: 0; background: transparent; color: var(--muted); padding: 0; opacity: 0; display: inline-flex; border-radius: var(--radius-xs); }
 .dbui-vrow:hover .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
-.dbui-agent-bar { position: absolute; left: var(--space-1); top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+/* Von einem Agenten geändert: Punkt statt Strich links (Elijá, 22. 12. 2026). */
+.dbui-agent-bar { position: absolute; left: var(--space-1); top: 50%; translate: 0 -50%; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .dbui-agent-bar.off { background: transparent; }
 .dbui-new-row {
   display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--muted); height: var(--dbui-row);
@@ -313,13 +314,13 @@
 .dbui-board-col .dbui-new-row { height: var(--space-7); padding-left: var(--space-3); border-radius: var(--radius-lg); }
 .dbui-board-col .dbui-new-row:hover { background: var(--bg); }
 .dbui-card {
-  position: relative; background: var(--bg); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  position: relative; background: var(--bg); border-radius: var(--radius-lg); padding: var(--space-3);
   display: flex; flex-direction: column; gap: var(--space-1); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); min-width: 0;
 }
 /* 22. 12. 2026: Karten sind weiß mit feiner Kante (v12, Punkt 2), auch in der Galerie; beim Überfahren wird die Kante kräftiger. */
 .dbui-card:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
 .dbui-card[draggable="true"] { cursor: grab; }
-.dbui-card-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--marker-width); }
+.dbui-card-bar { position: absolute; right: var(--space-3); top: var(--space-3); width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); }
 .dbui-card-bar.changed { background: var(--marker-strong); }
 .dbui-card-title { font-weight: var(--weight-heading); min-width: 0; }
 .dbui-card-open { border: 0; background: transparent; padding: 0; text-align: left; width: 100%; display: flex; min-width: 0; font-weight: inherit; }

@@ -5,7 +5,7 @@
 // (Home, Inbox, Agents) statt je Bereich eigener Karten. Eine Zeile `md` hoch: links Punkt (ungelesen) und Icon 16,
 // Titel `ui`, dahinter eine zweite Angabe in `description` auf derselben Zeile, rechts Zusatz (z. B. Verlauf) und Zeit
 // in `meta`. Aktionen stehen rechts und blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle
-// der Zeit ein (`actions`), oder stehen immer (`actionsShown="always"`). Arbeit eines Agenten: Marker-Strich links.
+// der Zeit ein (`actions`), oder stehen immer (`actionsShown="always"`). `agent` kennzeichnet Arbeit eines Agenten (seit 22. 12. 2026 ohne Strich).
 // Aussehen in elements.css (.based-row), nur Tokens.
 import type { MouseEvent, ReactNode } from "react";
 
@@ -29,7 +29,7 @@ export interface BasedListRowProps {
   actionsShown?: "hover" | "always";
   /** Ungelesen: Punkt links und Titel fett. `undefined` = kein Platz für den Punkt. */
   unread?: boolean;
-  /** Arbeit eines Agenten: Marker-Strich links. */
+  /** Arbeit eines Agenten (nur als `data-agent`). */
   agent?: boolean;
   /** In einer Auswahlliste (`listbox`): Zeile ist `option`, `selected` = `aria-selected`. */
   option?: boolean;
