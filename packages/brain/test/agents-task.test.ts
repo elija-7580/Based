@@ -1,9 +1,9 @@
 // BSD-195: Auftrag zuerst gespeichert, Zustandsmaschine (alle Übergänge), Neustart mitten im Auftrag ohne doppelte
 // Aktion, offline → wartet → läuft weiter, ungültige Ausgabe/Fehler → Retry → Notiz, Lease, Event-Strom.
 import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  AgentStore, applyPatch, canTransition, diff, INBOX_PAGE_ID, localBackend, newTask, RulesPlannerEngine, ScriptedEngine, TaskRunner, TaskStream,
+  AgentStore, applyPatch, canTransition, diff, INBOX_PAGE_ID, localBackend, newTask, RulesPlannerEngine, ScriptedEngine, TASK_LEASE_RENEW_MS, TASK_LEASE_SECONDS, TaskRunner, TaskStream,
   TASK_STATES, transition, TransitionError, type ChatEngine, type TaskData, type TaskEvent,
 } from "../src/index.js";
 
@@ -203,6 +203,34 @@ describe("Auftrag zuerst speichern", () => {
     expect(agents.claim(t.id, "b")).toBe(false);
     agents.release(t.id, "a");
     expect(agents.claim(t.id, "b")).toBe(true);
+  });
+
+  // Abnahme 22. 12. 2026: Die Lease am Auftrag galt fünf Minuten ohne Verlängerung. Wurde die App mitten im Planen
+  // geschlossen, übernahm der Server den Auftrag von Home erst danach. Jetzt zwei Minuten, verlängert, solange gearbeitet wird.
+  it("Lease beim Bearbeiten: zwei Minuten, wird verlängert, solange der Prozess arbeitet, und am Ende freigegeben", async () => {
+    const { agents, backend, store } = setup();
+    vi.useFakeTimers();
+    try {
+      // Das Modell braucht fünf Minuten für den Plan.
+      const slow = new ScriptedEngine({ script: [{ wait: 300_000 }, { text: JSON.stringify(plan([{ type: "answer", text: "Done.", reason: "", confidence: 1 }])) }] });
+      const r = runner(backend, slow);
+      const t = await r.submit("What is on today?");
+      await vi.advanceTimersByTimeAsync(1);
+      const first = agents.task(t.id).data.lease!;
+      expect(first.owner).toBe("tab-a");
+      expect(first.until - store.now()).toBeLessThanOrEqual(TASK_LEASE_SECONDS);
+      expect(first.until - store.now()).toBeGreaterThan(TASK_LEASE_SECONDS - 30);
+      // Ein zweiter Prozess kommt nicht dazwischen, auch nicht nach vielen Verlängerungen.
+      await vi.advanceTimersByTimeAsync(3 * TASK_LEASE_RENEW_MS);
+      const renewed = agents.task(t.id).data.lease!;
+      expect(renewed.until).toBeGreaterThan(first.until);
+      expect(agents.claim(t.id, "server:x")).toBe(false);
+      await vi.advanceTimersByTimeAsync(300_000);
+      await r.idle();
+      expect(agents.task(t.id).data.state).toBe("done");
+      expect(agents.task(t.id).data.lease).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it("createTask mit derselben ID ist idempotent (Wiederholen nach verlorener Antwort)", () => {
