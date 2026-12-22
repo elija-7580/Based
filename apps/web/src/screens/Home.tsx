@@ -646,7 +646,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         ))}
-        {!selected && prefs.notes && (!phone || section === "pages") ? (
+        {!selected && (phone ? section === "pages" : prefs.notes) ? (
               <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
                 {!phone ? <div className="home-notes-row">
                   <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />

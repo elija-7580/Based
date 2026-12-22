@@ -18,7 +18,7 @@ html[data-phone] .home {
   .home-row, button { min-height: var(--phone-hit); }
   .home-agenda { background: none; padding: 0; }
   .home-agenda-head nav button { min-height: var(--phone-hit); }
-  .agenda-strip li button { width: min(100%, var(--phone-hit)); height: var(--phone-hit); }
+  .home-agenda .agenda-strip li button { width: var(--phone-hit); height: var(--phone-hit); }
   .home-empty { padding: 0; gap: 0; }
   .home-empty .agenda-links { justify-content: space-between; width: 100%; }
   .home-notes .based-action-strip { gap: 0; }

@@ -410,7 +410,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
-  const [palette, setPalette] = useState(false);
+  // Keyboard shortcuts focus the search field even on phones. Tapping + keeps the software keyboard closed.
+  const [palette, setPalette] = useState<false | "keyboard" | "button">(false);
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -524,11 +525,11 @@ export function App({ client, history }: { client: StoreClient; history: History
       const command = direct && commands.find(c => c.id === direct);
       if (command) { command.run(); return; }
     }
-    flushSync(() => { setQuickFind(false); setPalette(v => !v); });
+    flushSync(() => { setQuickFind(false); setPalette(v => v ? false : "keyboard"); });
   };
 
   goKeys.current = (a) => {
-    if (a.kind === "create") { setQuickFind(false); setPalette(true); }
+    if (a.kind === "create") { setQuickFind(false); setPalette("keyboard"); }
     else if (a.kind === "search") setQuickFind(true);
     else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
@@ -629,7 +630,7 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   return (
     <div className="shell" data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
+      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette("button"); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
       <main className="main" {...dockHandlers(history)}>
         {!phone ? <TabBar history={history} titles={state.titles} /> : null}
         {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
@@ -662,7 +663,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {phone ? (
         <PhoneBar writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
-          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette(true); }} />
+          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette("button"); }} />
       ) : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
@@ -670,7 +671,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
-      {palette ? <NewPalette commands={commands} quickNotes={phone && inboxOn && state.ready && state.status.state !== "readonly" && !isGuest()} onClose={() => setPalette(false)} /> : null}
+      {palette ? <NewPalette commands={commands} quickNotes={palette === "button" && phone && inboxOn && state.ready && state.status.state !== "readonly" && !isGuest()} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
       {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
       <ShortcutHud ai={ai} commands={commands} />
