@@ -436,16 +436,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       ) : null}
       {trashed ? (
-        <div className="trash-banner" role="status">
-          <span>This page is in the Trash.</span>
-          <button type="button" className="btn" onClick={() => void client.command({ op: "restore", ids: [pageID] })}>Restore</button>
-          {mayDeleteForever() ? (
-            <button type="button" className="btn ghost" onClick={() => {
-              void client.command({ op: "deleteForever", ids: [pageID] });
-              onNavigate({ name: "trash" });
-            }}>Delete forever</button>
-          ) : null}
-        </div>
+        <TrashedBanner key={pageID} client={client} pageID={pageID} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
@@ -528,6 +519,29 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       )}
       {exporting ? <ExportDialog client={client} pageID={pageID} onClose={() => setExporting(false)} /> : null}
     </>
+  );
+}
+
+/** Eine Seite im Papierkorb. Wie dort (BSD-505) fragt „Delete forever“ an Ort und Stelle nach: ein Klick löscht nichts. */
+function TrashedBanner({ client, pageID, onDeleted }: { client: StoreClient; pageID: string; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const actions = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (asking) actions.current?.querySelector("button")?.focus(); }, [asking]);
+  return (
+    <div className="trash-banner" role="status">
+      <span>This page is in the Trash.</span>
+      {asking ? (
+        <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
+          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID] }); onDeleted(); }} />
+          <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
+        </span>
+      ) : (
+        <>
+          <BasedButton label="Restore" onClick={() => void client.command({ op: "restore", ids: [pageID] })} />
+          {mayDeleteForever() ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(true)} /> : null}
+        </>
+      )}
+    </div>
   );
 }
 

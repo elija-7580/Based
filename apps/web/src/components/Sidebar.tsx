@@ -577,7 +577,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
-    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} ${n.badge === "1" ? "page" : "pages"}`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} {...(n.id === "search" && !railOnly ? {} : { onContextMenu: onNavMenu(n.id), "aria-keyshortcuts": "Shift+F10", ...navDrag(n.id, list, n.go) })}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
