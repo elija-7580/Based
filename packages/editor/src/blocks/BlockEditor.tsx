@@ -32,6 +32,7 @@ import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AIT
 import { PresenceLayer, useRealtime } from "./realtime.js";
 import { highlightCode } from "./highlight.js";
 import { MeetingBlock } from "./meeting.js";
+import { anchorAt, CommentMark, CommentPlaces, useCommentPlaces } from "./comments.js";
 import { attachBlockEditorProbe } from "../ui/probe.js";
 import "../styles.css";
 import "./blocks.css";
@@ -41,6 +42,7 @@ interface Ctx {
   store: WorkspaceStore;
   props: PageEditorProps;
   editable: boolean;
+  places: CommentPlaces;
   /** Kurzer Hinweis unten im Fenster (z. B. „Moved to …“, abgelehnter Synced Block). */
   notify: (message: string) => void;
 }
@@ -113,6 +115,23 @@ const PLACEHOLDER: Record<string, string> = {
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", heading4: "Heading 4", bulletedList: "List", numberedList: "List",
   todo: "To-do", toggle: "Toggle", quote: "Empty quote", callout: "Callout", code: "Code",
 };
+
+/** Textfeld der Auswahl. Beim Lesen hat es keinen Fokus; dort zählt, wo die Auswahl beginnt. */
+function selectedField(doc: Document, editable: boolean): HTMLElement | null | undefined {
+  if (editable) return doc.activeElement as HTMLElement | null;
+  const sel = doc.getSelection();
+  const node = sel?.rangeCount ? sel.getRangeAt(0).startContainer : undefined;
+  return (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("[data-editable-id]");
+}
+
+/** Auswahl im Feld. Beim Lesen reicht sie oft darüber hinaus (Doppelklick auf das letzte Wort); dann zählt der Teil im Feld. */
+function selectedText(field: HTMLElement, editable: boolean): { from: number; to: number } | undefined {
+  if (editable) return selectionIn(field);
+  const sel = field.ownerDocument.getSelection();
+  if (!sel?.rangeCount) return undefined;
+  const r = sel.getRangeAt(0);
+  return { from: offsetOf(field, r.startContainer, r.startOffset), to: offsetOf(field, r.endContainer, r.endOffset) };
+}
 
 // MARK: Editor
 
@@ -1056,19 +1075,48 @@ export function BlockEditor(props: PageEditorProps) {
     const doc = rootRef.current?.ownerDocument;
     if (!doc) return;
     const onSel = () => {
-      const active = doc.activeElement as HTMLElement | null;
+      const active = selectedField(doc, editable);
       const id = active?.dataset?.editableId;
-      if (!id || !rootRef.current?.contains(active)) { setToolbar(undefined); return; }
-      const s = selectionIn(active);
+      if (!active || !id || !rootRef.current?.contains(active)) { setToolbar(undefined); return; }
+      const s = selectedText(active, editable);
       if (!s) return;
-      ctrl.caret = { id, from: s.from, to: s.to };
+      if (editable || s.from !== s.to) ctrl.caret = { id, from: s.from, to: s.to };
       if (s.from === s.to || store.blocks.get(id)?.type === "code") { setToolbar(undefined); return; }
       const r = doc.getSelection()!.getRangeAt(0).getBoundingClientRect();
       setToolbar({ x: r.left + r.width / 2, y: r.top });
     };
     doc.addEventListener("selectionchange", onSel);
     return () => doc.removeEventListener("selectionchange", onSel);
-  }, [ctrl, store]);
+  }, [ctrl, store, editable]);
+
+  // MARK: Kommentare an einer Textstelle
+
+  const places = useMemo(() => new CommentPlaces(), []);
+  useCommentPlaces(places, store, rootEl, props.comments);
+  const comment = props.onComment ? () => {
+    // Die Auswahl selbst fragen: `selectionchange` kommt später als eine schnell folgende Taste.
+    const field = rootRef.current && selectedField(rootRef.current.ownerDocument, editable);
+    const s = field && rootRef.current!.contains(field) ? selectedText(field, editable) : undefined;
+    const at = s && s.from !== s.to ? anchorAt(store, field!.dataset.editableId!, s.from, s.to) : undefined;
+    if (!at) return false;
+    setToolbar(undefined);
+    // Nach dem Kommentar kommt der Fokus hierher zurück: ohne Auswahl, sonst ersetzte die nächste Taste die Stelle.
+    if (editable) ctrl.setCaret({ id: at.blockID, from: s!.to, to: s!.to });
+    else field!.ownerDocument.getSelection()?.removeAllRanges();
+    props.onComment!(at);
+    return true;
+  } : undefined;
+  const commentRef = useRef(comment);
+  commentRef.current = comment;
+  useEffect(() => {
+    const win = rootRef.current?.ownerDocument.defaultView;
+    // Vor allen anderen: ⌘⇧M meint die markierte Stelle, solange es eine gibt.
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === "KeyM" && commentRef.current?.()) { e.preventDefault(); e.stopPropagation(); }
+    };
+    win?.addEventListener("keydown", key, true);
+    return () => win?.removeEventListener("keydown", key, true);
+  }, []);
 
   // MARK: Zeiger: Hover, Ziehen am Griff, Rechteck-Auswahl, Ziehen über Blöcke
 
@@ -1518,7 +1566,7 @@ export function BlockEditor(props: PageEditorProps) {
     return () => ro.disconnect();
   }, []);
   const stableProps = useStableProps(props);
-  const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify }), [ctrl, store, stableProps, editable, notify]);
+  const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places }), [ctrl, store, stableProps, editable, notify, places]);
   // ADR 0016 (E7): Echtzeit-Text und Präsenz über /collab (Dokument `text:<seite>`)
   const presence = useRealtime(store, pageID, props.collab, ctrl, props.presenceName);
   const slashItems = slash ? filterSlash(slashItems_, slash.query) : [];
@@ -1556,8 +1604,14 @@ export function BlockEditor(props: PageEditorProps) {
         onLink={() => { const c = ctrl.caret; if (c && c.from !== c.to) openLink(c); }}
         onEquation={() => { const c = ctrl.caret; if (c && c.from !== c.to) openEquation(c.id, c.from, c.to, plainText(store.blocks.get(c.id)?.text).slice(c.from, c.to)); }}
         onTurn={() => { const c = ctrl.caret; if (!c || !toolbar) return; setMenu({ id: c.id, x: Math.max(8, toolbar.x - 160), y: toolbar.y + 4, view: "turn" }); }}
+        onComment={comment}
         onAI={props.ai ? () => { const c = ctrl.caret; if (c && c.from !== c.to) openAI(c.id, c); } : undefined}
         onColor={(color) => { const c = ctrl.caret; if (c && c.from !== c.to) run(cmd.formatText(store, [R(c)], "color", color ?? false)); }} /> : null}
+      {toolbar && !editable && comment ? (
+        <div className="bx2-menu bx2-formatbar" role="toolbar" aria-label="Selected text" data-testid="read-bar" style={{ left: toolbar.x, top: Math.max(8, toolbar.y - 48) }} onPointerDown={(e) => e.preventDefault()}>
+          <BasedButton variant="ghost" label="Comment" icon={<MenuIcon name="comment" />} onClick={comment} />
+        </div>
+      ) : null}
       {notice ? (
         <div className="bx-notice" role="status" data-testid="editor-notice">
           <span>{notice}</span>
@@ -1642,7 +1696,7 @@ const BlockList = memo(function BlockList({ parent, depth }: { parent: string; d
 });
 
 const BlockView = memo(function BlockView({ id, depth, number }: { id: string; depth: number; number: number }) {
-  const { store, ctrl } = useCtx();
+  const { store, ctrl, places, props } = useCtx();
   const b = useBlock(store, id);
   const selected = useSelected(ctrl, id);
   const hasKids = useHasKids(store, id);
@@ -1658,6 +1712,7 @@ const BlockView = memo(function BlockView({ id, depth, number }: { id: string; d
       <Gutter id={id} />
       <div className={"bx2-row" + (color && !section ? " bx2-color-" + color : "")}>
         <BlockContent block={b} depth={depth} number={number} />
+        <CommentMark id={id} places={places} onOpen={props.onOpenComments} />
       </div>
       {showKids ? <ChildList id={id} depth={depth + 1} /> : null}
     </div>
@@ -3493,9 +3548,9 @@ type FormatMark = "b" | "i" | "u" | "s" | "c";
  * Blockmenü, BSD-341), dann Ask AI, Fett/Kursiv/Unterstrichen/Durchgestrichen, Inline-Code und Inline-Gleichung
  * (BSD-342), Link, Textfarbe.
  */
-function FormatBar({ x, y, caret, onMark, onColor, onAI, onLink, onEquation, onTurn }: {
+function FormatBar({ x, y, caret, onMark, onColor, onAI, onComment, onLink, onEquation, onTurn }: {
   x: number; y: number; caret: Caret;
-  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined;
+  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined; onComment?: (() => void) | undefined;
   onLink: () => void; onEquation: () => void; onTurn: () => void;
 }) {
   const { store } = useLiveCtx();
@@ -3516,6 +3571,7 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onLink, onEquation, onT
         <BasedButton variant="ghost" label={blockTypeLabel(b)} ariaLabel={"Turn into · " + blockTypeLabel(b)} icon={<MenuIcon name="turn" />} onClick={onTurn} />
       ) : null}
       {onAI ? <BasedButton variant="ghost" label="Ask AI" onClick={onAI} /> : null}
+      {onComment ? <BasedIconButton label="Comment" tooltip={`Comment (${keyHint("Mod+Shift+M")})`} icon={<MenuIcon name="comment" />} onClick={onComment} testID="format-comment" /> : null}
       <span className="bx2-format-sep" aria-hidden="true" />
       {items.map((it) => <BasedIconButton key={it.m} label={it.label} tooltip={`${it.label} (${it.key})`} pressed={on(it.m)} icon={<MenuIcon name={it.icon} />} onClick={() => onMark(it.m)} testID={"format-" + it.m} />)}
       <BasedIconButton label="Equation" tooltip="Equation" icon={<MenuIcon name="sqrt" />} onClick={onEquation} testID="format-equation" />

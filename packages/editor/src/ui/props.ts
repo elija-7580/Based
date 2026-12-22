@@ -7,6 +7,7 @@ import type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, PageDir
 import type { MeetingHost } from "./meetingHost.js";
 import type { DatabaseSource } from "./MovePicker.js";
 import type { EditorAI } from "./ai.js";
+import type { AnchoredThread, TextAnchor } from "../blocks/comments.js";
 
 export interface PageEditorProps {
   store: WorkspaceStore;
@@ -73,6 +74,12 @@ export interface PageEditorProps {
   databases?: DatabaseSource;
   /** BSD-225: „Ask AI“ (leere Zeile + Leertaste, /AI, Formatleiste). Ohne: keine AI-Einträge. */
   ai?: EditorAI;
+  /** Offene Gespräche an Textstellen: eingefärbt, mit Knopf am Block. */
+  comments?: readonly AnchoredThread[] | undefined;
+  /** Markierten Text kommentieren (Formatleiste, ⌘⇧M; beim Lesen eine eigene kleine Leiste). Ohne: kein Knopf. */
+  onComment?: ((at: TextAnchor) => void) | undefined;
+  /** Knopf am Block: diese Gespräche zeigen. */
+  onOpenComments?: ((threadIDs: string[]) => void) | undefined;
   /** Beta-Gate: Blocktypen, die das Slash-Menü nicht anbietet (vorhandene Blöcke bleiben sichtbar). */
   hiddenBlocks?: ReadonlySet<string>;
 }

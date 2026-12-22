@@ -223,7 +223,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const { pageID, who, canComment } = commentAccess(ctx);
     if (!canComment) return error("Comment access required.", 403);
     const input = body(ctx);
-    const comment = postPageComment(store, pageID, who, input.body, input.threadID);
+    const comment = postPageComment(store, pageID, who, input.body, input.threadID, input.anchor);
     return comment ? json(comment) : error("Invalid comment or thread.", 400);
   }), { access: "shared", bodyLimit: 64 * 1024 });
   // Bearbeiten ({body}), erledigen oder wieder öffnen ({resolved}); wer was darf, steht als `can…` an jedem Kommentar.

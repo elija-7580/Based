@@ -533,6 +533,10 @@ it("checks the current page grant on every comment, ignores forged fields and ne
   await member.changePageComment(sub, reply.id, { remove: true });
   expect((await api.pageComments(sub)).comments.map((c) => c.id)).not.toContain(reply.id);
   expect(new AgentStore(app.sync.store).runs()).toHaveLength(0);
+  const placed = await member.addPageComment(sub, "This part", undefined, { blockID: "b1", quote: "in March", start: 4 });
+  expect((await api.pageComments(sub)).comments.find((c) => c.id === placed.id)?.anchor).toEqual({ blockID: "b1", quote: "in March", start: 4 });
+  await expect(member.addPageComment(sub, "Bad", undefined, { blockID: "b1", quote: "", start: 4 })).rejects.toThrow();
+  await member.changePageComment(sub, placed.id, { remove: true });
   app.share.setGrant(user.id, sub, "view", { kind: "owner" });
   await expect(member.addPageComment(sub, "again")).rejects.toMatchObject({ status: 403 });
   const mine = (await member.pageComments(sub)).comments.find((c) => c.author === "user")!;

@@ -11,7 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -25,7 +25,7 @@ import { ExportDialog } from "../components/ImportExport.js";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
 import { ShareButton } from "../components/Share.js";
-import { PageDiscussion } from "../components/PageDiscussion.js";
+import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
 import { SYNC_LABEL } from "../components/Sidebar.js";
@@ -141,6 +141,20 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     window.addEventListener(FIND_EVENT, on);
     return () => window.removeEventListener(FIND_EVENT, on);
   }, []);
+  // Kommentare: das Fenster öffnet der Kopf, der Text (Stelle markieren, Knopf am Block) oder ⌘⇧M.
+  const [talkRequest, setTalkRequest] = useState<TalkRequest>();
+  const [talk, setTalk] = useState<PageTalk>();
+  const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
+  const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
+  const talks = useRef(false);
+  const revealThread = (id: string) => {
+    const block = article.current?.querySelector(`[data-comments~="${CSS.escape(id)}"]`)?.closest<HTMLElement>("[data-block-id]");
+    return block ? () => {
+      block.scrollIntoView({ block: "center" });
+      block.classList.add("bx2-flash");
+      setTimeout(() => block.classList.remove("bx2-flash"), 1600);
+    } : undefined;
+  };
   const jumpTo = (selector: string) => {
     const target = article.current?.querySelector<HTMLElement>(selector);
     if (!target || !target.getClientRects().length) return false;
@@ -158,6 +172,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       const links = e.altKey && !e.shiftKey && e.code === "KeyB" && (e.metaKey || e.key.toLowerCase() === "b");
       const comment = !e.altKey && e.shiftKey && e.code === "KeyM";
       if ((links && jumpTo(".backlinks button")) || (comment && jumpTo(".task-activity-compose textarea"))) e.preventDefault();
+      else if (comment && talks.current) { e.preventDefault(); setTalkRequest("all"); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -282,6 +297,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
+  const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
+  talks.current = discussed;
   const loading = !store && !failed;
   let body;
   if (failed) body = <p className="t-desc">Couldn't open this page: {failed}</p>;
@@ -305,7 +322,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     body = (
       <>
         {Editor
-          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} />
+          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock}
+            {...(discussed ? { comments: talk?.threads, onOpenComments, ...(talk?.canComment ? { onComment } : {}) } : {})} />
           : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
         {Activity ? <Activity focusPost={focusBlock} key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
       </>
@@ -349,7 +367,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
           <>
-            {featureVisible("sharing") && page.type === "page" && !board && !parentID && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

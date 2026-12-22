@@ -85,6 +85,96 @@ test("Kommentar bearbeiten, beantworten, erledigen, wieder öffnen und löschen"
   await count(0);
 });
 
+test("Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
+  await page.goto("/#page-" + id);
+  await page.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("We deliver in March and invoice in April.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Second paragraph");
+  const field = page.locator("[data-editable-id]").filter({ hasText: "We deliver" });
+  const pick = (from: number, to: number) => field.evaluate((el, [a, b]) => {
+    (el as HTMLElement).focus();
+    const r = document.createRange(), t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+    r.setStart(t, a!); r.setEnd(t, b!);
+    getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+  }, [from, to]);
+  await pick(11, 19);
+  await page.getByTestId("format-bar").getByRole("button", { name: "Comment", exact: true }).click();
+  // Ohne zu warten: das Feld ist mit dem Fenster da, auch wenn die Antwort noch aussteht.
+  await page.keyboard.type("April is safer");
+  const dialog = page.getByRole("dialog", { name: "Comments" });
+  await expect(dialog.getByTestId("comment-quote")).toContainText("in March");
+  await expect(dialog.getByLabel("Comment on this text")).toBeFocused();
+  await expect(dialog.getByLabel("Comment on this text")).toHaveValue("April is safer");
+  await dialog.getByRole("button", { name: "Post comment" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const mark = page.getByRole("button", { name: "Comments on this text, 1" });
+  await expect(mark).toBeVisible();
+  // Eingefärbt ist genau der Wortlaut (WebKit ohne Highlight-API zeigt nur den Knopf).
+  const painted = () => page.evaluate(() => {
+    const h = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
+    return h ? [...(h.get("based-comment") ?? [])].map(String) : ["in March"];
+  });
+  await expect.poll(painted).toEqual(["in March"]);
+  // Zurück im Text ist nichts mehr markiert: die nächste Taste ersetzt die Stelle nicht.
+  await expect(field).toBeFocused();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("");
+  // Text davor verschiebt die Stelle, sie wandert mit.
+  await field.press("Home");
+  await page.keyboard.type("Hello. ");
+  await expect(field).toContainText("Hello. We deliver");
+  await expect.poll(painted).toEqual(["in March"]);
+
+  // ⌘⇧M an einer zweiten Stelle, danach zeigt der Knopf am Block nur, was dort steht.
+  await page.locator("[data-editable-id]").filter({ hasText: "Second" }).press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+Shift+m");
+  await expect(dialog.getByTestId("comment-quote")).toContainText("Second paragraph");
+  await page.keyboard.type("Drop this");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await mark.first().click();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+  await expect(dialog.getByTestId("page-comment")).toContainText("April is safer");
+  await dialog.getByRole("button", { name: "Show all comments" }).click();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Show in text" }).first().click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".bx2-block.bx2-flash")).toContainText("in March");
+
+  // Wortlaut gelöscht: das Gespräch bleibt und sagt es.
+  await pick(18, 26);
+  await page.keyboard.press("Backspace");
+  await expect(mark).toHaveCount(1);
+  await page.getByRole("button", { name: "Page comments, 2" }).click();
+  await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
+  await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+});
+
+test("Gesperrte Seite: nur lesen, markierter Text lässt sich trotzdem kommentieren", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
+  await page.goto("/#page-" + id);
+  await page.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("Deliver");
+  await page.getByRole("button", { name: "Page menu" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Lock page/ }).click();
+  await page.keyboard.press("Escape");
+  await page.locator("[data-editable-id][contenteditable=false]").filter({ hasText: "Deliver" }).dblclick({ position: { x: 20, y: 12 } });
+  await expect(page.getByTestId("format-bar")).toHaveCount(0);
+  await page.getByTestId("read-bar").getByRole("button", { name: "Comment" }).click();
+  const dialog = page.getByRole("dialog", { name: "Comments" });
+  await expect(dialog.getByTestId("comment-quote")).toContainText("Deliver");
+  await page.keyboard.type("When?");
+  await dialog.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByRole("button", { name: "Comments on this text, 1" })).toBeVisible();
+});
+
 test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async ({ page, baseURL }) => {
   const child = fork("test/comments-browser.ts", [baseURL!], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), execArgv: ["--import", "tsx"],
