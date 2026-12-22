@@ -82,6 +82,8 @@ test("An event in a connected calendar moves with the keyboard, duplicates with 
   expect((await files(page)).filter((ics) => ics.includes("SUMMARY:Planning"))).toHaveLength(2);
 
   // Der Termin mit Wiederholung bleibt stehen: Umschalt+Pfeil zeigt keine Vorschau.
+  // Nach dem Duplizieren lädt der Kalender neu: erst wenn die Serie wieder dasteht, zählt „End“ sie mit.
+  await expect(screen.locator(".cal-event", { hasText: "Weekly sync" }).first()).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("End");
   await expect(screen.locator(".cal-event[data-selected]", { hasText: "Weekly sync" })).toHaveCount(1);
   await page.keyboard.press("Shift+ArrowDown");

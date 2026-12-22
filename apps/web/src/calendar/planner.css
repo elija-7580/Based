@@ -101,7 +101,7 @@
   .cal-month { grid-auto-rows:minmax(3.5rem,1fr); }
   .cal-date { padding:0; align-items:center; }
   .cal-date > button:first-child { align-self:center; padding-inline:var(--space-1); }
-  .cal-date .cal-event, .cal-date button:not(:first-child) { display:none; }
+  .cal-date .cal-event, .cal-date .cal-due, .cal-date button:not(:first-child) { display:none; }
   .cal-mobile-count { display:inline; pointer-events:none; }
   .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
   .cal-list-item > .t-meta { grid-column:2; }
@@ -142,6 +142,7 @@
   .cal-date { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-auto-rows: max-content; align-content: start; }
   .cal-date > button:first-child { justify-self: start; }
   .cal-date > button:not(:first-child) { grid-area: 1 / 2; padding-inline: var(--space-1); }
+  .cal-date > .cal-due { grid-column: 1 / -1; }
   .cal-date > .cal-event[data-compact] { grid-column: 1 / -1; padding-block: 0; line-height: var(--keycap); }
 }
 
@@ -204,3 +205,14 @@
 .cal-quick-row > :first-child { flex:1; min-width:0; }
 .cal-quick-preview { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-3); min-height:var(--type-ui-line,1.25rem); }
 .cal-quick-preview strong { color:var(--ink); font-weight:var(--weight-medium,500); }
+
+/* Fällige Aufgaben am Tag (BusyCal: Tasks im Kalender). Häkchen aus dem Element-System, Überfälliges in der Warnfarbe der Schrift. */
+.cal-due { display:grid; gap:0; min-width:0; flex:none; cursor:default; }
+.cal-due-task { display:flex; align-items:center; gap:var(--space-1); min-width:0; }
+.cal-due-task > :first-child { flex:1; min-width:0; overflow:hidden; }
+.cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.cal-due-task[data-overdue] label, .cal-due-task[data-overdue] .t-desc { color:var(--danger); }
+.cal-due-task > button { flex:none; }
+.cal-date .cal-due-task label { -webkit-line-clamp:1; }
+.cal-list .cal-due { padding-block:var(--space-1); }
+.cal-set-name { display:grid; gap:var(--space-1); padding:var(--space-1) var(--space-2); }

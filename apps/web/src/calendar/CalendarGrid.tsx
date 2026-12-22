@@ -3,7 +3,8 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 import type { CalendarEvent } from "@based/brain/calendar";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
+import { taskHint, type DayTask } from "./dayTasks.js";
 import { Icon } from "../icons.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
@@ -25,6 +26,8 @@ interface GridProps {
   /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
   count:number; flow?:boolean; go:(day:number,view:View)=>void;
   task: { current:Task | undefined }; color:(id?:string)=>number;
+  /** Fällige Aufgaben je Tag (dayTasks.ts). Ohne `finish` (nur lesen) stehen sie ohne Häkchen da. */
+  tasks?:Map<number,DayTask[]>; finish?:((t:DayTask)=>void)|undefined; openTask?:(t:DayTask)=>void;
 }
 
 export function MiniMonth({day,first,onSelect,now,marked,month}:{
@@ -118,12 +121,25 @@ export function CalendarGrid(p:GridProps) {
     {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}
       onSelect={(d)=>p.go(d,"month")}/>)}
   </div>;
+  // Im Raster zählt die Breite: dort nur Häkchen und Titel. In der Liste führt ein Knopf zur Aufgabe.
+  const due=(d:number,limit=Infinity,roomy=false)=>{
+    const rows=p.tasks?.get(d) ?? [];
+    if(!rows.length) return null;
+    return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
+      {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined} data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
+        {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
+        {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
+      </div>)}
+      {rows.length>limit ? <span className="t-meta">+{rows.length-limit} more tasks</span> : null}
+    </div>;
+  };
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
     {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
     {days.map(d=>{
       const rows=dayEntries(events,d);
-      if(!rows.length) return null;
+      if(!rows.length && !p.tasks?.get(d)?.length) return null;
       return <section key={d}><h3 className="t-section">{longDate.format(d)}</h3>
+        {due(d,Infinity,true)}
         {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={()=>p.open(e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
           tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} ref={p.selected===eventKey(e)?selected:null}>
           <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
@@ -205,6 +221,7 @@ export function CalendarGrid(p:GridProps) {
         {dayButton(d,true)}
         {shown.map(e=>chip(e,undefined,true))}
         {items.length>3 ? <BasedButton label={"+"+(items.length-3)} variant="ghost" onClick={()=>p.go(d,"day")} />:null}
+        {due(d,2)}
         {items.length ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length}</span> : null}
       </div>;
     })}
@@ -232,6 +249,7 @@ export function CalendarGrid(p:GridProps) {
         {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined||undefined} {...dropDay(d)}
           onClick={ev=>{if(ev.target===ev.currentTarget && p.writable)p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
           {allDay[i]!.map(e=>chip(e,undefined,true))}
+          {due(d,days.length>7?2:4)}
         </div>)}
       </div>
       <div className="cal-time-labels" aria-hidden="true">
