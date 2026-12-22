@@ -265,3 +265,23 @@ Nur additiv, keine Migration, bestehende Records bleiben, wie sie sind.
 - Im Aufgaben-Tracker entstehen bei Bedarf zwei gewöhnliche Eigenschaften: „Labels“ (`multiSelect`, Optionen nach Label-Namen) und „Pull request“ (`text`, Rich-Text mit Link). Sie werden über Typ und Namen gefunden, nicht über eine feste Kennung; wer sie umbenennt, bekommt beim nächsten Wert eine neue. Geschrieben wird nur an Zeilen, deren Wert sich geändert hat.
 - Ein Kommentar von GitHub ist ein gewöhnlicher `taskComment` mit `author: "github:<login>"` (offene Schreibweise des bestehenden Feldes) und der Kennung `derivedID("github-comment", rowID, String(commentID))`; die Erstellzeit des Records ist die Zeit bei GitHub, der Text ist auf 4.000 Zeichen gekürzt. Ältere Apps zeigen ihn als Kommentar mit unbekanntem Verfasser. Er wird nie als Erwähnung ausgewertet.
 - Zugangsdaten stehen nicht im Workspace: Token, Webhook-Geheimnis und Zuordnung liegen in `<db>.github.json` (Token und Geheimnis verschlüsselt) und `<db>.github.key` neben der Server-Datenbank. Beide Dateien gehören dem Server, gehen nicht in den Sync und können gelöscht werden; dann gelten wieder die Umgebungsvariablen.
+
+### Sprachnotizen: fester Ort, Server-Transkript, Zwischenstand der Aufnahme · 22.12.2026
+
+Neue Sprachnotizen (Eingang, Handy, Uhr) werden Unterseiten der Seite „Voice notes“. Ihre Kennung ist abgeleitet
+(`derivedID("voice-notes-home-v1")`), damit zwei Geräte ohne Absprache dieselbe Seite anlegen; sie entsteht mit der
+ersten Sprachnotiz. Ist die Seite gelöscht, landen neue Notizen wie bisher oben in der Seitenleiste. Bestehende Notizen
+werden nicht verschoben, kein Record ändert seine Form, Kennungen der Erfassung (`capture-page-v1`, `capture-inbox-v1`)
+bleiben.
+
+Der Server transkribiert Sprachnotizen jetzt auch ohne Ideenregel (berichtigt den Satz vom 18.12. „Ohne Eintrag wird
+keine Audiodatei automatisch transkribiert“): jede Notiz mit `meeting.voiceNote`, genau einer Spur `upload` und ohne
+Transkript, deren Datei am Server liegt. Geschrieben werden die vorhandenen Transkript-Segmente; ein vorhandenes
+Transkript bleibt immer stehen. Die neue lokale Tabelle `server_voice_transcripts` (asset, tries, state) merkt sich
+Versuche, höchstens drei je Datei. Beim Start bekommen schon transkribierte Notizen, die noch den von Based vergebenen
+Titel tragen („Watch recording.m4a“, „Voice note — …“), ihren Titel aus dem Transkript; nur diese Blöcke werden
+geschrieben.
+
+Das lokale IndexedDB-Verzeichnis `based-recording-journal-v1` hält die Stücke einer laufenden Aufnahme, gebunden an den
+Geräteknoten, bis die Notiz im Workspace steht oder verworfen wurde. Es gehört nicht zum Workspace und nicht zum Sync.
+
