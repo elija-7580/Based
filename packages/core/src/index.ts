@@ -27,6 +27,7 @@ export { conversionLoss, formatDateValue, plainString, propertyConversion } from
 export type { ConversionPlan } from "./store/conversion.js";
 export { EXTENDED_SCORES, SearchCorpus, SearchIndex, attachSearchIndex, blockExtraText, contentText, fold, nearWord, typoBudget, typoDistance, rowExtraText, handleSearchMessage, observeSearchDeltas, rowText, searchDeltaFrom, searchSnapshot, searchTitle, snippet } from "./search/search.js";
 export type { SearchDelta, SearchFilters, SearchHit, SearchOptions, SearchRequest, SearchResponse, SearchSort, SearchSource } from "./search/search.js";
+export { importedCalloutIcon, convertCalloutIcon } from "./interop/notion-callout.js";
 export { HTMLNode, decodeEntities, parseHTML, pageIDFromLink, sanitizeURL, urlScheme } from "./interop/html.js";
 export { LINK_PREVIEW_MAX_BYTES, parseLinkPreview, type BookmarkMeta } from "./interop/link-preview.js";
 export { ClipboardHTMLImporter, importedJSON, notionColor } from "./interop/clipboard.js";

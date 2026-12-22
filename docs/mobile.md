@@ -10,6 +10,17 @@ Der bisherige Tauri-Build 0.1.0 (12) vom 13. Dezember 2026 gehört zum iOS-Eintr
 
 Der bisherige native Watch-Eingang in `Application Support/watch-inbox` wird ebenfalls übernommen. Nach dem Schreiben in die App Group wird die alte Metadatendatei als übertragen markiert. Die Originaldatei bleibt erhalten. Wiederholte Zustellung derselben UUID legt keine zweite Aufnahme in der Warteschlange an.
 
+## Gesten auf dem iPhone
+
+- **Suchen** – Von einem Tab nach oben wischen, auch mitten in einem Dokument. Am Seitenanfang kannst du auch nach unten ziehen.
+- **Schnellnotiz** – Vom Plus nach oben wischen. Die Textnotiz öffnet sich mit dem letzten Entwurf, sofern du einen hast. Ein Tipp aufs Plus öffnet alle Schnellaktionen.
+- **Tab wechseln** – Den Finger über die untere Leiste führen und auf dem gewünschten Tab loslassen.
+- **Home** – Seitlich über die Seite wischen, um zwischen Pages, Agenda und Ask zu wechseln.
+- **Verlauf** – Vom linken Rand nach innen wischen, um zurückzugehen. Der rechte Rand führt wieder vor.
+- **Schreiben** – Auf der Werkzeugleiste nach links wischen für die Formatierung, nach rechts für die Blockwerkzeuge. Die Textauswahl bleibt im Editor.
+
+Das Häkchen zeigt, dass du loslassen kannst. Zum Abbrechen den Finger vor dem Loslassen zum Startpunkt zurückführen. Unter **More → Gestures** kannst du die Wischgesten auf diesem Gerät abschalten. Prüfe beim ersten Wechsel zwischen den Tabs auf dem iPhone auch das haptische Feedback und wiederhole den Test mit „Bewegung reduzieren“.
+
 ## Bauen und prüfen
 
 Auf dem Mac sind Xcode mit iOS- und watchOS-SDK, XcodeGen, Python 3, Node und pnpm erforderlich. Aus dem Repository-Stamm:

@@ -15,6 +15,8 @@ import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
+import { OwnerAccount } from "./account.js";
+import { OwnerDevices } from "./devices.js";
 import { createApp } from "./app.js";
 import { githubFromEnv } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
@@ -43,6 +45,8 @@ export interface Options {
   propertyRecords: boolean;
   /** BSD-30, Rückweg: die Datei zurück ins alte Format bringen und beenden. */
   revertPropertyRecords: boolean;
+  /** Based-Konto entfernen (verlorenes Passwort ohne Codes); das Haupt-Token gilt danach wieder überall. */
+  accountReset: boolean;
   stdio: boolean;
   publicURL: string | undefined;
   /** Etappe 6: öffentliche Adresse des Tors (z. B. https://<host>.ts.net:8443); Teilen-Links nennen sie. */
@@ -78,7 +82,7 @@ export interface Options {
   folderDevice: string | undefined;
 }
 
-export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
+export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
 
 /** Optionen aus Argumenten und Umgebung; wirft bei unbekannten Optionen. */
 export function parseOptions(argv: string[], env: Record<string, string | undefined>): Options {
@@ -90,6 +94,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     node: env.BASED_NODE ?? "server",
     propertyRecords: env.BASED_PROPERTY_RECORDS === "1",
     revertPropertyRecords: false,
+    accountReset: false,
     stdio: false,
     publicURL: env.BASED_PUBLIC_URL,
     shareURL: env.BASED_SHARE_URL || undefined,
@@ -128,6 +133,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
       case "--node": o.node = value(a); break;
       case "--property-records": o.propertyRecords = true; break;
       case "--revert-property-records": o.revertPropertyRecords = true; break;
+      case "--account-reset": o.accountReset = true; break;
       case "--public-url": o.publicURL = value(a); break;
       case "--share-url": o.shareURL = value(a); break;
       case "--share-port": o.sharePort = Number(value(a)); break;
@@ -299,6 +305,16 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     const n = revertPropertyRecords(db);
     db.close();
     process.stderr.write(n > 0 ? `based-server: ${n} databases are back in the old format (${opts.db}).\n` : `based-server: ${opts.db} is in the old format already.\n`);
+    return;
+  }
+
+  if (opts.accountReset) {
+    // Passwort und Wiederherstellungs-Codes verloren: nur die Datei, kein Server. Wer an die Konsole des Servers
+    // kommt, darf das. Arbeitsbereich und gekoppelte Geräte bleiben; nur Konto und dessen Anmeldungen verschwinden.
+    const db = openNodeDatabase(opts.db);
+    const had = new OwnerAccount(db).reset(new OwnerDevices(db));
+    db.close();
+    process.stderr.write(had ? `based-server: the account is removed (${opts.db}). The main token works from anywhere again; restart the server and set up a new account.\n` : `based-server: ${opts.db} has no account.\n`);
     return;
   }
 

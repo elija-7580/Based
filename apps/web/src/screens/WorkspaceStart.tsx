@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { assertEmptyDevice, inspectWorkspace } from "../shell/join.js";
+import { assertEmptyDevice, inspectWorkspace, joinTarget } from "../shell/join.js";
+import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
 import { LogoIntro } from "../components/LogoIntro.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
 import "./welcome.css";
@@ -18,6 +19,22 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [error, setError] = useState("");
   const pairing = usePairing();
   const ticket = token.startsWith("bdp_");
+  // Based-Konto (21.12.2026): hat der Server eines, ist die Anmeldung mit E-Mail und Passwort der erste Weg; das
+  // Geräte-Token bleibt daneben. Wer selbst gewählt hat, wird nicht mehr umgestellt.
+  const [mode, setMode] = useState<"token" | "account" | "recover">("token");
+  const [chosen, setChosen] = useState(false);
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const choose = (next: typeof mode) => { setMode(next); setChosen(true); setError(""); setPassword(""); };
+  useEffect(() => {
+    if (!join || ticket || chosen || busy || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    let live = true;
+    const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setMode("account"); }), 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [join, ticket, chosen, busy, url]);
+  const byAccount = !ticket && mode !== "token";
+  const ready = byAccount ? !!login.trim() && !!password && (mode === "account" || !!code.trim()) : !!token.trim();
   useInvitation((incoming) => {
     if (busy) return;
     setJoin(true);
@@ -40,7 +57,20 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       await assertEmptyDevice();
       if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
       let target = { url, token };
-      if (ticket) {
+      if (byAccount) {
+        const weak = mode === "recover" ? passwordHint(password) : undefined;
+        if (weak) throw new Error(weak);
+        // Adresse wie bei jedem anderen Weg prüfen (HTTPS oder Tailnet), bevor das Passwort irgendwohin geht.
+        const server = joinTarget({ url, token: "account" }).url;
+        target = mode === "recover" ? await recoverAccount(server, login, code, password) : await signIn(server, login, password);
+        // Wie bei der Kopplung: das ausgestellte Geräte-Token bleibt hier, falls das Speichern scheitert.
+        setUrl(target.url);
+        setToken(target.token);
+        setPassword("");
+        setCode("");
+        setMode("token");
+        setChosen(true);
+      } else if (ticket) {
         target = await pairing.redeem(target);
         // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
         setToken(target.token);
@@ -64,26 +94,40 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <h1 className="t-title">{join ? "Open your workspace" : "Where do you want to start?"}</h1>
         <p className="t-desc welcome-lead">{join
           ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
+            : mode === "account" ? "Sign in with the account on your Based server."
+            : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once."
             : "Open Sync & server on your other device and choose Pair a device. Paste the link here or enter your server and device token."
           : "Start with an empty workspace stored on this device, or pair with your existing Based server to sync across devices."}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <BasedField label="Server address or pairing link" autoFocus={!ticket} autoComplete="off" disabled={busy} value={url} onChange={changeAddress} />
-        {!ticket ? <>
+        {ticket ? null : byAccount ? <>
+          <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={busy} value={login} onChange={setLogin} />
+          {mode === "recover" ? <BasedField label="Recovery code" autoComplete="off" disabled={busy} value={code} onChange={setCode} placeholder="xxxx-xxxx-xxxx" /> : null}
+          <BasedField label={mode === "recover" ? "New password" : "Password"} type="password" autoComplete={mode === "recover" ? "new-password" : "current-password"} disabled={busy} value={password} onChange={setPassword}
+            {...(mode === "recover" ? { hint: "At least 12 characters." } : {})} />
+          <div className="tour-actions">
+            <BasedButton label={mode === "recover" ? "Back to sign in" : "Forgot password?"} type="button" variant="ghost" disabled={busy} onClick={() => choose(mode === "recover" ? "account" : "recover")} />
+            <BasedButton label="Use a device token" type="button" variant="ghost" disabled={busy} onClick={() => choose("token")} />
+          </div>
+        </> : <>
           <ScanPairing disabled={busy} onLink={changeAddress} />
           <BasedField label="Device token" type="password" autoComplete="off" disabled={busy} value={token} onChange={setToken} />
-        </> : null}
+          <div className="tour-actions">
+            <BasedButton label="Sign in with email" type="button" variant="ghost" disabled={busy} onClick={() => choose("account")} />
+          </div>
+        </>}
         {pairing.code ? <PairingCode {...pairing} /> : null}
         {error ? <p role="alert" className="t-desc">{error}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
-          <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); changeAddress(""); }} />
-          <BasedButton label="Connect" type="submit" variant="primary" busy={busy} disabled={!url.trim() || !token.trim()} />
+          <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); changeAddress(""); setMode("token"); setChosen(false); setPassword(""); setCode(""); }} />
+          <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={!url.trim() || !ready} />
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
         <BasedButton label="Open an existing workspace" onClick={() => setJoin(true)} />
       </div>}
-      <p className="t-desc">{join ? "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
+      <p className="t-desc">{join ? byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device." : "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
     </div>
   </main>;
 }

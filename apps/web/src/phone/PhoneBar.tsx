@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
-import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker } from "@based/ui/astryx";
+import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
+import { PhoneGestures } from "./PhoneGestures.js";
 import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
@@ -110,11 +111,15 @@ function watchOfflineEditor() {
 
 export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
   usePhoneHistory(history, route);
+  const [gestures, setGestures] = useState(() => {
+    try { return localStorage.getItem("based.phone.gestures") !== "off"; } catch { return true; }
+  });
   const [open, setOpen] = useState(false);
   const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   useEffect(watchOfflineEditor, []);
   const [choice, setChoice] = useState(readShortcut);
   const { tabs, more, shortcut, options } = phoneNavigation({ ai, advanced }, choice);
+  const quickNote = !!writable && !!onCreate && tabs.includes("notifications");
   function choose(id: string) {
     setChoice(id);
     try { localStorage.setItem(shortcutKey, id); } catch { /* Private browsing: session only. */ }
@@ -147,6 +152,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   return (
     <>
       <PhoneWriting />
+      <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} />
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar">
@@ -169,6 +175,28 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
         ) : null}
         {open ? (
           <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
+            <div className="phone-menu-search">
+              <BasedNavRow label="Search" testID="phone-menu-search" icon={<Icon name="search" size={20} />} onClick={() => go("search")} />
+              <span className="t-meta">{gestures ? "Swipe up from any tab" : "Find pages across your workspace"}</span>
+            </div>
+            <details className="phone-guide">
+              <summary>Gestures</summary>
+              <BasedSwitcher label="Swipe shortcuts" fill value={gestures ? "on" : "off"}
+                items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]}
+                onChange={value => {
+                  setGestures(value === "on");
+                  try { localStorage.setItem("based.phone.gestures", value); } catch { /* Session only. */ }
+                }} />
+              <dl>
+                <dt>Find a page</dt><dd>Swipe up from any tab or pull down at the top of a page.</dd>
+                {quickNote && <><dt>Quick note</dt><dd>Swipe up from the plus button.</dd></>}
+                <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
+                <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
+                <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
+                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools.</dd></>}
+              </dl>
+              <p className="t-meta">Slide back to where you started to cancel.</p>
+            </details>
             {more.map(group => (
               <section className="phone-group" key={group.title}>
                 {group.title !== "Manage" ? <h2>{group.title}</h2> : null}

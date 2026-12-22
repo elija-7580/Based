@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
+import { openOverlay } from "@based/ui/native";
+import { Icon } from "../icons.js";
+import { nativePort } from "../mobile/nativeInbox.js";
+import type { History } from "../shell/router.js";
+import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
+import { QUICK_NOTE } from "./PhoneQuickActions.js";
+
+const captions = { back: "Back", forward: "Forward", pages: "Pages", ask: "Ask", agenda: "Agenda",
+  search: "Search", create: "Quick note", format: "Formatting", blocks: "Block tools" };
+
+function blocked(writing: boolean) {
+  const root = document.documentElement;
+  return (window.visualViewport?.scale ?? 1) !== 1 ||
+    (writing ? !root.hasAttribute("data-phone-writing") :
+      root.hasAttribute("data-phone-typing") || document.getSelection()?.isCollapsed === false) ||
+    !!openOverlay(document, "[aria-modal=true], [role=menu]", "dialog[open], .sidebar.peek, :popover-open");
+}
+
+function originFor(target: Element, x: number, history: History, quickNote: boolean): Origin | undefined {
+  if (!target.closest(".shell[data-phone]") || target.closest(
+    "input, textarea, select, [contenteditable], [draggable=true], [role=slider], [role=separator], [role=dialog], [role=alertdialog], [role=menu], .bx2-gutter, .cal-body, .based-switcher"
+  )) return;
+  const writing = target.closest(".phone-writing");
+  if (blocked(!!writing)) return;
+  const origin = (zone: Zone, atTop = false) =>
+    ({ zone, atTop, width: innerWidth, formatting: !!writing?.querySelector('[aria-pressed=true]') });
+  if (writing) return origin("writing");
+  if (target.closest(".phone-tabs")) return origin("tabs");
+  if (quickNote && target.closest(".phone-create")) return origin("create");
+
+  const panel = target.closest(".panel");
+  if (!panel) return;
+  const back = x <= 20, forward = x >= innerWidth - 20;
+  let top = !target.closest(".dbui-root"), horizontal = false;
+  for (let n: Element | null = target; n; n = n.parentElement) {
+    if (n.scrollTop > 0) top = false;
+    if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) {
+      if (back && n.scrollLeft > 0 || forward && n.scrollLeft + n.clientWidth < n.scrollWidth - 1) return;
+      horizontal = true;
+    }
+    if (n === panel) break;
+  }
+  if (back) return history.canBack ? origin("back") : undefined;
+  if (forward) return history.canForward ? origin("forward") : undefined;
+  const section = !horizontal && target.closest(".home:not([data-selected])")
+    ?.querySelector<HTMLElement>(".based-switcher [aria-checked=true]")?.dataset.value;
+  if (section === "pages" || section === "agenda" || section === "ask") return origin(section, top);
+  return top ? origin("page", true) : undefined;
+}
+
+type Drag = Origin & {
+  x: number; y: number; time: number; id: number; target: Element;
+  fullDistance?: number;
+  lock?: Exclude<ReturnType<typeof lockGesture>, "wait" | undefined>;
+};
+
+// The same buttons handle taps, VoiceOver and drags. Sample their positions
+// only on a horizontal dock drag, including after layout or text-size changes.
+function tabAt(drag: Drag, p: Touch) {
+  const nav = drag.target.closest(".phone-tabs");
+  if (!nav || Math.abs(p.clientX - drag.x) < 14) return;
+  for (const tab of nav.querySelectorAll<HTMLButtonElement>(".nav-row")) {
+    const rect = tab.getBoundingClientRect();
+    if (p.clientX >= rect.left && p.clientX < rect.right && p.clientY >= rect.top - 18 && p.clientY <= rect.bottom + 18)
+      return tab.contains(drag.target) ? undefined : tab;
+  }
+}
+
+export function PhoneGestures({ history, onSearch, quickNote, enabled }: {
+  history: History; onSearch: () => void; quickNote: boolean; enabled: boolean;
+}) {
+  const hint = useRef<HTMLDivElement>(null);
+  const search = useEffectEvent(() => flushSync(onSearch));
+  useEffect(() => {
+    if (!enabled) return;
+    const badge = hint.current!;
+    const label = badge.querySelector("span")!;
+    let drag: Drag | undefined;
+    let hovered: HTMLButtonElement | undefined;
+    function reset() {
+      drag = undefined;
+      hovered?.removeAttribute("data-hover-tab");
+      hovered = undefined;
+      badge.hidden = true;
+      badge.removeAttribute("data-ready");
+      document.removeEventListener("touchmove", move, true);
+    }
+    function begin(e: TouchEvent) {
+      reset();
+      const p = e.touches[0], target = e.target;
+      if (!p || e.touches.length !== 1 || !(target instanceof Element)) return;
+      const origin = originFor(target, p.clientX, history, quickNote);
+      if (!origin) return;
+      drag = { ...origin, x: p.clientX, y: p.clientY, id: p.identifier, time: e.timeStamp, target };
+      document.addEventListener("touchmove", move, { capture: true, passive: false });
+    }
+    function tick() {
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        void nativePort()?.postMessage({ op: "selection" }).catch(() => {});
+    }
+    function move(e: TouchEvent) {
+      const p = e.touches[0], d = drag;
+      if (!d || !p || p.identifier !== d.id || e.touches.length !== 1 || !e.cancelable) return reset();
+      const x = p.clientX - d.x, y = p.clientY - d.y;
+      if (!d.lock) {
+        const lock = lockGesture(d, x, y);
+        if (lock === "wait") return;
+        if (!lock || !d.target.isConnected || blocked(d.zone === "writing")) return reset();
+        d.lock = lock;
+      }
+      e.preventDefault();
+      const action = d.lock.action;
+      if (action === "scrub") {
+        const next = tabAt(d, p);
+        if (next !== hovered) {
+          hovered?.removeAttribute("data-hover-tab");
+          hovered = next;
+          hovered?.setAttribute("data-hover-tab", "");
+          if (hovered) tick();
+        }
+        badge.hidden = !hovered;
+        if (!hovered) {
+          badge.removeAttribute("data-ready");
+          return;
+        }
+        label.textContent = hovered.querySelector(".nav-row-label")!.textContent;
+      } else {
+        label.textContent = captions[action];
+      }
+      const amount = action === "scrub" ? 1 : progress(d.lock, x, y, e.timeStamp - d.time);
+      // Once a fast swipe shows the checkmark, holding still must not disarm it.
+      // Retreating below the flick distance restores the original threshold.
+      if (d.lock.axis === "x" && action !== "scrub" && amount === 1 && Math.abs(x) < d.lock.distance) {
+        d.fullDistance = d.lock.distance;
+        d.lock.distance = Math.abs(x);
+      } else if (d.fullDistance && amount < 1) {
+        d.lock.distance = d.fullDistance;
+        d.fullDistance = 0;
+      }
+      if (amount === 1 && !badge.hasAttribute("data-ready") && action !== "scrub") tick();
+      badge.hidden = amount === 0;
+      badge.toggleAttribute("data-ready", amount === 1);
+      badge.dataset.position = d.zone === "tabs" || d.zone === "create" ? "dock" :
+        d.zone === "back" || d.zone === "forward" ? d.zone : d.lock.axis === "x" ? "middle" : "top";
+      badge.style.setProperty("--pull", String(amount));
+    }
+    function end(e: TouchEvent) {
+      const d = drag, p = e.changedTouches[0], tab = hovered;
+      const ready = badge.hasAttribute("data-ready");
+      reset();
+      if (!d?.lock) return;
+      if (e.cancelable) e.preventDefault();
+      if (!p || p.identifier !== d.id || e.touches.length || !d.target.isConnected || blocked(d.zone === "writing")) return;
+      const action = d.lock.action;
+      if (action === "scrub") {
+        if (tab && tab === tabAt(d, p)) tab.click();
+        return;
+      }
+      if (!ready || progress(d.lock, p.clientX - d.x, p.clientY - d.y, 0) < 1) return;
+      if (action === "search") search();
+      else if (action === "back") history.back();
+      else if (action === "forward") history.forward();
+      else if (action === "create") flushSync(() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" })));
+      else if (action === "format" || action === "blocks") {
+        d.target.closest(".phone-writing")?.querySelector<HTMLButtonElement>("button[aria-pressed=" + d.formatting + "]")?.click();
+      } else {
+        const home = d.target.closest(".home:not([data-selected])");
+        if (home?.querySelector(".based-switcher [aria-checked=true][data-value=" + d.zone + "]"))
+          home.querySelector<HTMLButtonElement>(".based-switcher button[data-value=" + action + "]")?.click();
+      }
+    }
+    document.addEventListener("touchstart", begin, { capture: true, passive: true });
+    document.addEventListener("touchend", end, { capture: true, passive: false });
+    document.addEventListener("touchcancel", reset, true);
+    document.addEventListener("visibilitychange", reset);
+    window.addEventListener("blur", reset);
+    window.addEventListener("resize", reset);
+    const unsubscribe = history.subscribe(reset);
+    return () => {
+      reset();
+      unsubscribe();
+      document.removeEventListener("touchstart", begin, true);
+      document.removeEventListener("touchend", end, true);
+      document.removeEventListener("touchcancel", reset, true);
+      document.removeEventListener("visibilitychange", reset);
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("resize", reset);
+    };
+  }, [history, quickNote, enabled]);
+  return <div className="phone-pull" ref={hint} hidden aria-hidden="true">
+    <span /><Icon name="check" size={16} />
+  </div>;
+}

@@ -1,4 +1,5 @@
 // Settings are driven by the section registry. Compact widths show one level at a time.
+import { deviceIcon } from "./settings/device.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -42,10 +43,10 @@ export interface SettingsProps {
   onClose: () => void;
 }
 
-const navIcons: Record<string, IconName> = {
+const navIcons: Record<string, IconName> & { account: IconName } = {
   sync: "sync", connections: "link", agents: "agent", notifications: "bell", workspace: "buildings",
   people: "person", teamspaces: "teamspace", security: "lock", import: "export", billing: "star",
-  appearance: "palette", editor: "page", meetings: "mic", language: "calendar", account: "phone",
+  appearance: "palette", editor: "page", meetings: "mic", language: "calendar", account: deviceIcon(),
   "ai-apps": "terminal", updates: "restore", diagnostics: "auto", about: "bulb",
 };
 
@@ -223,7 +224,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
                   <Text type="supporting" color="secondary" display="block">{page.summary}</Text>
                 </VStack>
                 {page.id === "sync" && pages.some((p) => p.id === "account") ?
-                  <BasedButton label="This device" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "settings", page: "account" })} /> :
+                  <BasedButton label="This device" icon={<Icon name={navIcons.account} size={16} />} onClick={() => onNavigate({ name: "settings", page: "account" })} /> :
                   subpage ? <BasedButton label="Server settings" icon={<Icon name="sync" size={16} />} onClick={() => onNavigate({ name: "settings", page: "sync" })} /> : null}
               </div>
               {sections.map((s) => (

@@ -3,6 +3,7 @@
 // Befehle aus @based/core ausgeführt (ein Befehl = ein Undo-Schritt). Griff, Ziehen und Blockauswahl liegen in einer
 // eigenen Schicht: der Griff sitzt an der ersten Zeile, Ziehziele werden beim Start einmal vermessen und danach nur
 // gegen diesen Zwischenspeicher geprüft (höchstens einmal pro Frame), Auswahl ist eine Menge von Block-IDs.
+import { convertCalloutIcon, importedCalloutIcon } from "@based/core";
 import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, insertPage, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, dateMentionValue, dateSuggestions, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
@@ -1839,16 +1840,18 @@ function OtherContent({ block: b, depth }: { block: Block; depth: number }) {
   switch (b.type) {
     case "code":
       return <CodeBlock block={b} />;
-    case "callout":
+    case "callout": {
+      const imported = importedCalloutIcon(b);
       return (
         <div className="bx2-callout">
-          <CalloutIcon block={b} />
+          {imported ? <span className="bx2-callout-icon"><IconView icon={imported} fallback="💡" /></span> : <CalloutIcon block={b} />}
           <div className="bx2-callout-body">
-            <TextField block={b} />
+            {imported ? <ImportedIconTitle block={b} /> : <TextField block={b} />}
             <ChildList id={b.id} depth={depth + 1} />
           </div>
         </div>
       );
+    }
     case "page": case "databasePage": case "linkToPage": {
       const target = b.type === "linkToPage" ? b.props?.linkTarget : b.id;
       if (b.type === "page" && isBoardPage(b) && props.renderBoard) return <BoardBlock block={b} />;
@@ -2766,6 +2769,16 @@ function EquationBlock({ block: b }: { block: Block }) {
       ) : null}
     </div>
   );
+}
+
+function ImportedIconTitle({ block }: { block: Block }) {
+  const { store, editable } = useLiveCtx();
+  const [source, setSource] = useState(false);
+  return <>
+    {editable && <BasedButton variant="ghost" label="Convert imported icon" onClick={() => convertCalloutIcon(store, block)} />}
+    <BasedButton variant="ghost" label={source ? "Hide source" : "Show source"} onClick={() => setSource(!source)} />
+    {source && <TextField block={block} />}
+  </>;
 }
 
 function CalloutIcon({ block: b }: { block: Block }) {

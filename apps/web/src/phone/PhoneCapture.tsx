@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { derivedID } from "@based/core";
 import type { NotificationData, unreadCount } from "@based/brain/inbox";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
@@ -11,6 +11,7 @@ import { saveCapture } from "../inbox/capture.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
+import { QUICK_NOTE } from "./PhoneQuickActions.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -167,7 +168,6 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     };
   }, []);
 
-  if (!client) return null;
   const start = async () => {
     const request = new AbortController();
     permission.current = request;
@@ -192,6 +192,17 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       show("error");
     }
   };
+  const capture = useEffectEvent((event: Event) => {
+    if (!client || !writable || panel || !client.getState().ready || !(event instanceof CustomEvent)) return;
+    if (event.detail === "text") show("text");
+    if (event.detail === "voice") void start();
+  });
+  useEffect(() => {
+    const listener = (event: Event) => capture(event);
+    window.addEventListener(QUICK_NOTE, listener);
+    return () => window.removeEventListener(QUICK_NOTE, listener);
+  }, []);
+  if (!client) return null;
   const exportDraft = () => {
     const item = draft.current!;
     const file = item.file ?? new File([item.text ?? ""], "Note.txt", { type: "text/plain" });
@@ -226,13 +237,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     {inbox && (notes.length || truncated) ? <section className="phone-pending">
       <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
-    {writable ? <section className="phone-capture" aria-label="Quick capture">
-      <BasedIconButton label="Text note" testID="phone-text" icon={<Icon name="edit" size={22} />} onClick={() => show("text")} />
-      {/* Library and Meetings open the recording for playback. Quick captures elsewhere keep the current page. */}
-      <BasedIconButton label={openRecording ? "Record a voice note" : "Voice note to Inbox"} testID={openRecording ? "voice-note" : "phone-voice"}
-        icon={<Icon name="mic" size={22} />} onClick={openRecording ? toggleVoiceNote : start} />
+    {writable && openRecording ? <section className="phone-capture">
+      <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={22} />} onClick={toggleVoiceNote} />
     </section> : null}
-    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Text note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
+    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
         : panel === "recording" ? <BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={stop} />

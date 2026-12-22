@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+html[data-phone] .home {
+  padding: var(--space-2) var(--phone-gutter) var(--space-6);
+  .home-inner { gap: var(--space-3); }
+  .home-side[hidden] { display: none; }
+  .home-notes-row { justify-content: space-between; }
+  .home-title { flex-wrap: wrap; gap: var(--space-1); }
+  .home-title h1 { font-size: var(--size-title); line-height: var(--type-title-leading); }
+  .home-date { order: -1; }
+  .home-title button { padding-inline: var(--space-2); }
+  .home-notes-row, .agenda-links { gap: var(--space-1); }
+  .home-notes-row h2 { margin: 0 auto 0 0; }
+  .home-main > .home-notes { order: 1; gap: var(--space-1); }
+  .home-side:not(:has(.home-preview)) { order: 2; }
+  .home-group-label { position: static; }
+  .home-row, button { min-height: var(--phone-hit); }
+  .home-agenda { background: none; padding: 0; }
+  .home-agenda-head nav button { min-height: var(--phone-hit); }
+  .agenda-strip li button { width: min(100%, var(--phone-hit)); height: var(--phone-hit); }
+  .home-empty { padding: 0; gap: 0; }
+  .home-empty .agenda-links { justify-content: space-between; width: 100%; }
+  .home-notes .based-action-strip { gap: 0; }
+  .phone-today {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-4) var(--space-5);
+    border-radius: var(--radius-xl);
+    background: linear-gradient(125deg, var(--surface-soft) 35%, color-mix(in srgb, var(--block-blue-text) 14%, var(--surface-soft)));
+  }
+  .phone-today h2 {
+    margin: 0 0 var(--space-2);
+    max-width: 69%;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .phone-today .t-label { color: var(--ink-2); max-width: 75%; }
+  .phone-landscape {
+    color: color-mix(in srgb, var(--block-blue-text) 52%, var(--ink));
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 8rem;
+    z-index: -1;
+    pointer-events: none;
+  }
+}
+
+html[data-phone] .home[data-selected] .home-inner { display: block; height: auto; }
+html[data-phone] .home .home-notes .based-action-strip { padding: var(--space-1) 0 0; }
+html[data-phone] .home .home-main > .home-notes { padding-inline: 0; }
+html[data-phone] .home .home-list { max-height: max(18rem, 52dvh); overflow-y: auto; }
+
+@media (max-width: 23rem) {
+  html[data-phone] .home .home-title h1 { font-size: var(--type-heading-size); }
+  html[data-phone] .home .agenda-strip { margin-inline: calc(-1 * var(--space-2)); }
+}
+
+html[data-phone] .home .home-notes .astryx-button { padding-inline: var(--space-2); }
+html[data-phone] .home .home-notes .based-action-strip > :first-child {
+  color: var(--muted);
+  padding-inline: var(--space-2);
+  padding-block: var(--space-1);
+  font-weight: var(--type-label-weight);
+}
+
+.shell[data-phone] .area-topbar:has(~ .home) .history-buttons :is(:disabled, [aria-disabled="true"]),
+.shell[data-phone] .area-topbar:has(~ .home) .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
+.shell[data-phone] .area-topbar:has(~ .home):not(:has(button:enabled:not([aria-disabled="true"]), a)) { display: none; }

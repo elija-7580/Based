@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Based-Konto am eigenen Server (apps/server/src/account.ts): Anmelden mit E-Mail und Passwort. Die Anmeldung gibt
+// diesem Gerät ein eigenes Geräte-Token (`bdo_…`); das Passwort wird nie gespeichert.
+import type { SyncConfig } from "../worker/protocol.js";
+
+export interface AccountInfo { configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number; session: boolean; manage: boolean }
+
+const base = (url: string) => url.trim().replace(/\/+$/, "");
+
+async function call(url: string, path: string, init: { method?: string; token?: string; body?: unknown; request?: typeof fetch } = {}): Promise<Response> {
+  return (init.request ?? fetch)(base(url) + path, {
+    method: init.method ?? (init.body === undefined ? "GET" : "POST"), redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(15000),
+    headers: { ...(init.token ? { Authorization: "Bearer " + init.token } : {}), ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  }).catch(() => { throw new Error("Could not reach the server. Check the address and your network."); });
+}
+
+/** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
+async function failure(r: Response, fallback: string): Promise<Error> {
+  if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
+  if (r.status === 404 || r.status === 405) return new Error("This server has no account sign-in yet. Update the server first.");
+  const data = await r.json().catch(() => undefined) as { error?: unknown } | undefined;
+  return new Error(typeof data?.error === "string" && data.error.length < 200 ? data.error : fallback);
+}
+
+/** Name dieses Geräts in der Geräteliste. */
+export function thisDeviceName(agent = globalThis.navigator?.userAgent ?? "", native = "__TAURI_INTERNALS__" in globalThis): string {
+  const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
+  if (native) return system ? `Based on ${system}` : "Based app";
+  const browser = /Firefox\//.test(agent) ? "Firefox" : /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "Browser";
+  return system ? `${browser} on ${system}` : browser;
+}
+
+/** Hat der Server ein Konto? `undefined`, wenn er die Anmeldung nicht kennt oder nicht antwortet. */
+export async function accountConfigured(url: string, request?: typeof fetch): Promise<boolean | undefined> {
+  try {
+    const r = await call(url, "/account/v1/status", { ...(request ? { request } : {}) });
+    if (!r.ok) return undefined;
+    const data = await r.json() as { configured?: unknown };
+    return data.configured === true;
+  } catch { return undefined; }
+}
+
+function session(url: string, data: unknown): SyncConfig {
+  const token = (data as { token?: unknown } | undefined)?.token;
+  if (typeof token !== "string" || !/^bdo_[\w-]+$/.test(token)) throw new Error("Invalid response from the server.");
+  return { url: base(url), token };
+}
+
+export async function signIn(url: string, login: string, password: string, request?: typeof fetch): Promise<SyncConfig> {
+  const r = await call(url, "/account/v1/login", { body: { login, password, name: thisDeviceName() }, ...(request ? { request } : {}) });
+  if (!r.ok) throw await failure(r, "Could not sign in.");
+  return session(url, await r.json().catch(() => undefined));
+}
+
+export async function recoverAccount(url: string, login: string, code: string, password: string, request?: typeof fetch): Promise<SyncConfig> {
+  const r = await call(url, "/account/v1/recover", { body: { login, code, password, name: thisDeviceName() }, ...(request ? { request } : {}) });
+  if (!r.ok) throw await failure(r, "Could not reset the password.");
+  return session(url, await r.json().catch(() => undefined));
+}
+
+export async function accountInfo(server: SyncConfig): Promise<AccountInfo | undefined> {
+  const r = await call(server.url, "/account/v1", { token: server.token });
+  if (r.status === 404 || r.status === 405) return undefined;
+  if (!r.ok) throw await failure(r, "Could not load the account.");
+  return await r.json() as AccountInfo;
+}
+
+async function owner<T>(server: SyncConfig, path: string, body: unknown, fallback: string): Promise<T> {
+  const r = await call(server.url, path, { token: server.token, body });
+  if (!r.ok) throw await failure(r, fallback);
+  return await r.json() as T;
+}
+
+export const createAccount = (server: SyncConfig, login: string, password: string) =>
+  owner<{ login: string; recoveryCodes: string[] }>(server, "/account/v1/setup", { login, password }, "Could not create the account.");
+export const changePassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean) =>
+  owner<{ signedOut: number }>(server, "/account/v1/password", { current, password, signOutOthers }, "Could not change the password.");
+export const newRecoveryCodes = (server: SyncConfig, current: string) =>
+  owner<{ recoveryCodes: string[] }>(server, "/account/v1/recovery-codes", { current }, "Could not create recovery codes.");
+export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean) =>
+  owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote }, "Could not change the setting.");
+export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
+
+/** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */
+export function passwordHint(password: string, repeat?: string): string | undefined {
+  if (password.length < 12) return "Use at least 12 characters.";
+  if (repeat !== undefined && repeat !== password) return "The passwords do not match.";
+  return undefined;
+}

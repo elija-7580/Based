@@ -85,7 +85,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   const shell = page.getByTestId("based-root");
   await expect(shell).toHaveAttribute("data-ready", "");
   const tabs = page.getByTestId("phone-tabs");
-  await expect(tabs.getByRole("button")).toHaveCount(5);
+  await expect(tabs.getByRole("button")).toHaveCount(4);
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     const targets = await page.locator(".phone-bar button").evaluateAll(items => items.map(item => {
@@ -93,7 +93,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
       return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
         && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("button") === item;
     }));
-    expect(targets).toEqual([true, true, true, true, true, true]);
+    expect(targets).toEqual([true, true, true, true, true]);
   }
   await page.getByTestId("phone-notifications").tap();
   await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");
@@ -103,7 +103,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(page.getByTestId("new-palette")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("phone-more").tap();
-  await expect(page.getByTestId("phone-menu").getByText("Search", { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("phone-menu").getByText("Search", { exact: true })).toHaveCount(1);
   for (const id of ["projects", "team", "chat", "mail", "calendar", "calls", "customers", "settings"]) {
     await expect(page.getByTestId("phone-" + id)).toBeVisible();
   }
@@ -158,9 +158,10 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
         await c.command({ op: "seedDueTasks" });
         await c.command({ op: "seedDatabase", count: 20 });
       });
+      await page.getByTestId("phone-sections").getByText("Agenda").tap();
       const task = page.getByTestId("home-row").filter({ hasText: "File the tax return" });
       await expect(task).toBeVisible();
-      const search = page.getByTestId("phone-tabs").getByRole("button", { name: "Search" });
+      const search = page.getByTestId("phone-search");
       await expect(search).toBeInViewport();
       await search.tap();
       const field = page.getByRole("combobox", { name: "Search pages" });

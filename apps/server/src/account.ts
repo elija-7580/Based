@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Based-Konto des Besitzers (21.12.2026): Anmeldung mit E-Mail und Passwort statt Haupt-Token. Das Konto liegt auf
+// diesem Server, nirgends sonst; es wird keine Mail verschickt.
+//
+// - Eine Anmeldung legt ein eigenes Gerät an (`bdo_…`, devices.ts). Alles Weitere läuft wie bei gekoppelten Geräten:
+//   einzeln widerrufbar, gespeichert ist nur der Hash.
+// - Passwort: scrypt mit eigenem Salt. Wiederherstellung: Einmal-Codes (nur als Hash) oder `--account-reset` an der
+//   Konsole des Servers.
+// - Haupt-Token: bleibt für den Server selbst (Agenten, MCP auf Loopback). Von außen lässt es sich abschalten, sobald
+//   ein Konto besteht (`tokenRemote`).
+// - Falsche Passwörter und Codes zählen in der gemeinsamen Sperre (auth-guard.ts).
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import type { SqlDatabase } from "@based/sync";
+import { clientAddress } from "./auth-guard.js";
+import type { OwnerDevices } from "./devices.js";
+import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
+
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 256;
+export const RECOVERY_CODES = 8;
+/** scrypt: N = 2^15, r = 8, p = 1 (rund 32 MiB und einige zehn Millisekunden je Prüfung). */
+const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
+const KEY_BYTES = 32;
+/**
+ * Grenze je Konto, zusätzlich zur Sperre je Adresse (auth-guard.ts): Wer von vielen Adressen aus rät, wird hier
+ * gebremst. Trifft nur neue Anmeldungen; angemeldete Geräte arbeiten mit ihrem Geräte-Token weiter.
+ */
+export const ACCOUNT_FAILURE_LIMIT = 30;
+export const ACCOUNT_FAILURE_WINDOW_MS = 10 * 60_000;
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
+
+/** E-Mail als Anmeldename: ohne Rand, klein geschrieben. */
+export function normalizeLogin(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const login = value.trim().toLowerCase();
+  return login.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login) ? login : undefined;
+}
+
+/** Warum ein Passwort nicht geht (englisch, für die Oberfläche), sonst `undefined`. */
+export function passwordProblem(value: unknown, login?: string): string | undefined {
+  if (typeof value !== "string" || value.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`;
+  if (value.length > PASSWORD_MAX) return `Use at most ${PASSWORD_MAX} characters.`;
+  if (login && value.toLowerCase() === login) return "Do not use your email address as the password.";
+  if (/^(.)\1*$/.test(value)) return "Do not repeat a single character.";
+  return undefined;
+}
+
+/** Code wie `k3fd-9xwq-m2ha`: 60 Bit, ohne leicht verwechselbare Zeichen. */
+function newRecoveryCode(): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = randomBytes(12);
+  let out = "";
+  for (let i = 0; i < 12; i++) out += alphabet[bytes[i]! % alphabet.length] + (i % 4 === 3 && i < 11 ? "-" : "");
+  return out;
+}
+const cleanCode = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export interface AccountState { configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number }
+
+export class OwnerAccount {
+  /** Für Anmeldeversuche mit unbekanntem Namen: gleiche Rechenzeit wie bei einem bekannten. */
+  private readonly decoySalt = randomBytes(16);
+
+  constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now) {
+    db.exec("CREATE TABLE IF NOT EXISTS owner_account (id INTEGER PRIMARY KEY CHECK (id = 1), login TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, params TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, token_remote INTEGER NOT NULL DEFAULT 1)");
+    db.exec("CREATE TABLE IF NOT EXISTS owner_recovery (hash TEXT PRIMARY KEY, created REAL NOT NULL)");
+    db.exec("CREATE TABLE IF NOT EXISTS owner_sessions (device TEXT PRIMARY KEY, created REAL NOT NULL)");
+  }
+
+  private row() {
+    return this.db.all("SELECT login, salt, hash, params, token_remote FROM owner_account WHERE id = 1")[0];
+  }
+
+  state(): AccountState {
+    const r = this.row();
+    if (!r) return { configured: false, tokenRemote: true, recoveryCodes: 0 };
+    return { configured: true, login: String(r.login), tokenRemote: Number(r.token_remote) !== 0, recoveryCodes: this.db.all("SELECT hash FROM owner_recovery").length };
+  }
+
+  /** Gilt das Haupt-Token auch für Anfragen von außen? Ohne Konto immer. */
+  tokenRemote(): boolean {
+    const r = this.row();
+    return !r || Number(r.token_remote) !== 0;
+  }
+
+  setTokenRemote(on: boolean) {
+    this.db.run("UPDATE owner_account SET token_remote = ?, updated = ? WHERE id = 1", [on ? 1 : 0, this.now()]);
+  }
+
+  /** Konto anlegen; die Codes gibt es nur hier, einmal. */
+  create(login: string, password: string): string[] {
+    if (this.row()) throw new Error("account exists");
+    const salt = randomBytes(16);
+    const now = this.now();
+    this.db.run("INSERT INTO owner_account(id, login, salt, hash, params, created, updated, token_remote) VALUES(1, ?, ?, ?, ?, ?, ?, 1)", [login, salt.toString("base64"), derive(password, salt, SCRYPT).toString("base64"), JSON.stringify(SCRYPT), now, now]);
+    return this.newRecoveryCodes();
+  }
+
+  verify(login: string | undefined, password: string): boolean {
+    const r = this.row();
+    if (!r || login !== String(r.login) || password.length > PASSWORD_MAX) {
+      derive(password.slice(0, PASSWORD_MAX), this.decoySalt, SCRYPT);
+      return false;
+    }
+    let params: { N: number; r: number; p: number };
+    try { params = JSON.parse(String(r.params)) as typeof params; } catch { return false; }
+    const expected = Buffer.from(String(r.hash), "base64");
+    const given = derive(password, Buffer.from(String(r.salt), "base64"), params);
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  }
+
+  setPassword(password: string) {
+    const salt = randomBytes(16);
+    this.db.run("UPDATE owner_account SET salt = ?, hash = ?, params = ?, updated = ? WHERE id = 1", [salt.toString("base64"), derive(password, salt, SCRYPT).toString("base64"), JSON.stringify(SCRYPT), this.now()]);
+  }
+
+  /** Neue Codes; alle alten verfallen. */
+  newRecoveryCodes(): string[] {
+    const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
+    this.db.run("DELETE FROM owner_recovery");
+    for (const c of codes) this.db.run("INSERT INTO owner_recovery(hash, created) VALUES(?, ?)", [sha(cleanCode(c)), this.now()]);
+    return codes;
+  }
+
+  /** Einen Code einlösen (gilt genau einmal). */
+  useRecoveryCode(login: string | undefined, code: string): boolean {
+    const r = this.row();
+    const hash = sha(cleanCode(code));
+    if (!r || login !== String(r.login) || this.db.all("SELECT hash FROM owner_recovery WHERE hash = ?", [hash]).length === 0) return false;
+    this.db.run("DELETE FROM owner_recovery WHERE hash = ?", [hash]);
+    return true;
+  }
+
+  /** Geräte, die über die Anmeldung entstanden sind (zum Unterscheiden von gekoppelten). */
+  markSession(device: string) {
+    this.db.run("INSERT OR REPLACE INTO owner_sessions(device, created) VALUES(?, ?)", [device, this.now()]);
+  }
+  isSession(device: string | undefined): boolean {
+    return device !== undefined && this.db.all("SELECT device FROM owner_sessions WHERE device = ?", [device]).length > 0;
+  }
+  sessions(): string[] {
+    return this.db.all("SELECT device FROM owner_sessions").map((r) => String(r.device));
+  }
+  forgetSession(device: string) {
+    this.db.run("DELETE FROM owner_sessions WHERE device = ?", [device]);
+  }
+
+  /** Konto samt Codes und Anmeldungen entfernen; das Haupt-Token gilt danach wieder überall (`--account-reset`). */
+  reset(devices?: Pick<OwnerDevices, "remove">): boolean {
+    const had = this.row() !== undefined;
+    for (const id of this.sessions()) devices?.remove(id);
+    this.db.run("DELETE FROM owner_sessions");
+    this.db.run("DELETE FROM owner_recovery");
+    this.db.run("DELETE FROM owner_account");
+    return had;
+  }
+}
+
+/** Kommt die Anfrage von diesem Rechner selbst (Loopback, kein Proxy davor)? Nur dort gilt ein abgeschaltetes Haupt-Token. */
+export function isLoopbackRequest(req: Pick<IncomingMessage, "headers" | "socket">): boolean {
+  const peer = (req.socket?.remoteAddress ?? "").replace(/^::ffff:/i, "");
+  if (!(peer === "::1" || /^127\./.test(peer))) return false;
+  return !req.headers["x-forwarded-for"] && !req.headers["forwarded"] && !req.headers["x-real-ip"];
+}
+
+const noStore = (value: unknown, status = 200): RouteResult => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
+const parse = (body: Buffer): Record<string, unknown> => {
+  try { return (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return {}; }
+};
+const deviceName = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : "Signed-in device");
+
+/**
+ * Wer Geräte, Kopplung und MCP-Zugänge verwalten darf: das Haupt-Token oder ein über das Konto angemeldetes Gerät.
+ * Ein nur gekoppeltes Gerät (Handy per QR-Code) weiterhin nicht.
+ */
+export const canManage = (account: OwnerAccount) => (caller: Caller<unknown> | undefined): boolean =>
+  caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device));
+
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now) {
+  const manage = canManage(account);
+  // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
+  let failed: number[] = [];
+  const attempt = (req: IncomingMessage, secret: string, path: string, verify: () => boolean): { ok: true } | { ok: false; retryAfter?: number } => {
+    const t = now();
+    failed = failed.filter((at) => t - at < ACCOUNT_FAILURE_WINDOW_MS);
+    if (failed.length >= ACCOUNT_FAILURE_LIMIT) return { ok: false, retryAfter: Math.max(1, Math.ceil((failed[0]! + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000)) };
+    const found = router.guard.check(clientAddress(req), secret, path, () => verify() || undefined, () => ({ kind: "account" }));
+    if (!found.ok && found.retryAfter === undefined) failed.push(t);
+    return found;
+  };
+  const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
+  const signIn = (name: unknown) => {
+    const r = devices.add(deviceName(name));
+    account.markSession(r.device.id);
+    router.config.log.info("account sign-in", { device: r.device.id });
+    return noStore({ device: r.device, token: r.token }, 201);
+  };
+  const small = { bodyLimit: 4096 };
+  const open = { access: "public" as const, bodyLimit: 4096 };
+
+  // Ohne Anmeldung sichtbar ist nur, ob es ein Konto gibt (die Anmeldeseite braucht das).
+  router.add("GET", "/account/v1/status", () => noStore({ configured: account.state().configured }), { access: "public" });
+  router.add("GET", "/account/v1", ({ caller }) => noStore({ ...account.state(), session: caller?.kind === "owner" && account.isSession(caller.device), manage: manage(caller) }));
+
+  router.add("POST", "/account/v1/setup", ({ caller, body }) => {
+    if (!manage(caller)) return error("Set up the account from the main device", 403);
+    if (account.state().configured) return error("This server already has an account", 409);
+    const v = parse(body);
+    const login = normalizeLogin(v.login);
+    if (!login) return error("Enter a valid email address", 400);
+    const problem = passwordProblem(v.password, login);
+    if (problem) return error(problem, 400);
+    const recoveryCodes = account.create(login, v.password as string);
+    router.config.log.info("account created");
+    return noStore({ login, recoveryCodes }, 201);
+  }, small);
+
+  router.add("POST", "/account/v1/login", ({ req, body }) => {
+    const v = parse(body);
+    const login = normalizeLogin(v.login);
+    if (typeof v.password !== "string" || !v.password) return error("Email and password required", 400);
+    const password = v.password;
+    const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/account/v1/login", () => account.verify(login, password));
+    if (!found.ok) return denied(found, "Wrong email or password");
+    return signIn(v.name);
+  }, open);
+
+  router.add("POST", "/account/v1/recover", ({ req, body }) => {
+    const v = parse(body);
+    const login = normalizeLogin(v.login);
+    if (typeof v.code !== "string" || !v.code) return error("Recovery code required", 400);
+    const problem = passwordProblem(v.password, login);
+    if (problem) return error(problem, 400);
+    const code = v.code;
+    const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.useRecoveryCode(login, code));
+    if (!found.ok) return denied(found, "Wrong email or recovery code");
+    account.setPassword(v.password as string);
+    router.config.log.info("account recovered");
+    return signIn(v.name);
+  }, open);
+
+  router.add("POST", "/account/v1/logout", ({ caller }) => {
+    if (caller?.kind !== "owner" || !caller.device) return error("Only a signed-in device can sign out", 400);
+    devices.remove(caller.device);
+    account.forgetSession(caller.device);
+    return noStore({ ok: true });
+  }, small);
+
+  /** Heikle Änderungen am Konto: immer mit dem aktuellen Passwort, auch wenn das Gerät schon angemeldet ist. */
+  const withPassword = (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string): RouteResult | undefined => {
+    if (!manage(caller)) return error("Sign in with your account on this device first", 403);
+    const s = account.state();
+    if (!s.configured) return error("This server has no account yet", 409);
+    if (typeof v.current !== "string" || !v.current) return error("Current password required", 400);
+    const current = v.current;
+    const found = attempt(req, `login\n${s.login}\n${current}`, path, () => account.verify(s.login, current));
+    return found.ok ? undefined : denied(found, "Wrong password");
+  };
+
+  router.add("POST", "/account/v1/password", ({ req, caller, body }) => {
+    const v = parse(body);
+    const refused = withPassword(req, caller, v, "/account/v1/password");
+    if (refused) return refused;
+    const problem = passwordProblem(v.password, account.state().login);
+    if (problem) return error(problem, 400);
+    account.setPassword(v.password as string);
+    let signedOut = 0;
+    if (v.signOutOthers === true) {
+      for (const id of account.sessions()) {
+        if (caller?.kind === "owner" && id === caller.device) continue;
+        devices.remove(id);
+        account.forgetSession(id);
+        signedOut++;
+      }
+    }
+    router.config.log.info("account password changed", { signedOut });
+    return noStore({ ok: true, signedOut });
+  }, small);
+
+  router.add("POST", "/account/v1/recovery-codes", ({ req, caller, body }) => {
+    const refused = withPassword(req, caller, parse(body), "/account/v1/recovery-codes");
+    if (refused) return refused;
+    return noStore({ recoveryCodes: account.newRecoveryCodes() }, 201);
+  }, small);
+
+  // Haupt-Token von außen ab- oder anschalten. Abschalten nur von einem angemeldeten Gerät aus: wer noch mit dem
+  // Haupt-Token verbunden ist, sperrte sich sonst im selben Schritt aus.
+  router.add("POST", "/account/v1/token-access", ({ req, caller, body }) => {
+    const v = parse(body);
+    if (typeof v.remote !== "boolean") return error("expected remote: true or false", 400);
+    const refused = withPassword(req, caller, v, "/account/v1/token-access");
+    if (refused) return refused;
+    if (!v.remote && !(caller?.kind === "owner" && account.isSession(caller.device))) return error("Sign in with your account on this device before turning the main token off", 409);
+    if (!v.remote && account.state().recoveryCodes === 0) return error("Create recovery codes before turning the main token off", 409);
+    account.setTokenRemote(v.remote);
+    router.config.log.info("main token remote access", { remote: v.remote });
+    return noStore({ ok: true, tokenRemote: v.remote });
+  }, small);
+}
