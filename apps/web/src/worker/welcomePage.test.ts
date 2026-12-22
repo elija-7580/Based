@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createPage, MemoryPersistence, setFavorite, WorkspaceStore } from "@based/core";
+import { describe, expect, it } from "vitest";
+import { addWelcomeGuides } from "./welcomeGuides.js";
+import { createWelcomePage, dropWelcomeWhenJoining, untouchedWelcome } from "./welcomePage.js";
+
+const fresh = () => {
+  const store = new WorkspaceStore({ node: "a", persistence: new MemoryPersistence() });
+  return { store, id: createWelcomePage(store) };
+};
+const server = { url: "https://based.example/", token: "t" };
+const page = (over: object = {}) => ({ kind: "block", data: { id: "x", type: "page", parent: "w", ...over } });
+const reply = (...pages: object[][]) => {
+  const asked: string[] = [];
+  const get = (async (url: string) => {
+    asked.push(url);
+    const n = asked.length;
+    return new Response(JSON.stringify({ records: pages[n - 1] ?? [], next: n * 500, more: n < pages.length }));
+  }) as unknown as typeof fetch;
+  return { get, asked };
+};
+
+describe("Willkommensseite beim Verbinden", () => {
+  it("fällt weg, wenn auf dem Server schon Seiten liegen, samt unberührten Anleitungen", async () => {
+    const { store, id } = fresh();
+    addWelcomeGuides(store, id);
+    const other = createPage(store, { title: "Unrelated" });
+    const r = reply([{ kind: "workspace", data: { id: "workspace" } }], [page()], [page()]);
+    await dropWelcomeWhenJoining(store, server, r.get);
+    expect(store.children("w")).toEqual([other]);
+    expect(r.asked).toHaveLength(2);
+  });
+
+  it("bleibt am leeren Server, bei nur gelöschten Seiten und wenn er nicht antwortet", async () => {
+    for (const get of [reply([]).get, reply([page({ trashedAt: 1 })]).get, (async () => new Response("", { status: 500 })) as unknown as typeof fetch]) {
+      const { store, id } = fresh();
+      await dropWelcomeWhenJoining(store, server, get);
+      expect(store.children("w")).toEqual([id]);
+    }
+  });
+
+  it("bleibt, sobald jemand etwas daran getan hat", () => {
+    const change: ((store: WorkspaceStore, id: string, line: string) => void)[] = [
+      (s, id) => s.transact("t", (tx) => tx.update(id, (b) => { b.text = "Start"; })),
+      (s, _id, line) => s.transact("t", (tx) => tx.update(line, (b) => { b.text = "My note"; })),
+      (s, id) => { createPage(s, { parent: id, title: "Mine" }); },
+      (s, id) => setFavorite(s, [id], true),
+      (s, id) => { const p = createPage(s, { title: "Other" }); s.transact("t", (tx) => tx.update(p, (b) => { b.props = { note: id } as never; })); },
+    ];
+    for (const act of change) {
+      const { store, id } = fresh();
+      expect(untouchedWelcome(store)).toBe(id);
+      act(store, id, store.children("b:" + id)[2]!);
+      expect(untouchedWelcome(store), act.toString()).toBeUndefined();
+    }
+  });
+
+  it("schreibt jemand während der Anfrage auf der Seite, bleibt sie", async () => {
+    const { store, id } = fresh();
+    await dropWelcomeWhenJoining(store, server, (async () => {
+      createPage(store, { parent: id, title: "Just now" });
+      return new Response(JSON.stringify({ records: [page()] }));
+    }) as unknown as typeof fetch);
+    expect(store.children("w")).toEqual([id]);
+  });
+});
