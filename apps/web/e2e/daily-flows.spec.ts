@@ -218,3 +218,44 @@ test("„Email“ an einer Person schreibt mit dem Mailkonto in Based, ein angef
   await expect(page.getByText("Finish the current message first.")).toBeVisible();
   await expect(composer.getByLabel("Message", { exact: true })).toHaveValue("Hello Anna");
 });
+
+test("Termin ziehen und löschen: beides lässt sich zurücknehmen, auch ein einzelner Termin einer Serie", async ({ page }) => {
+  await start(page);
+  await go(page, "#calendar");
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
+  const dialog = page.getByTestId("event-dialog");
+  // Der Kalender beginnt heute und zeigt sieben Tage: morgen bis übermorgen liegt immer im Bild.
+  const day = (n: number) => page.evaluate((d) => { const x = new Date(); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; }, n);
+  await dialog.getByLabel("Title").fill("Standup");
+  await dialog.getByLabel("Date", { exact: true }).fill(await day(1));
+  await dialog.getByLabel("Start", { exact: true }).fill("12:00");
+  await dialog.getByRole("button", { name: /^Repeat/ }).click();
+  await page.getByRole("menuitem", { name: "Daily" }).click();
+  await dialog.getByLabel("Last date").fill(await day(3));
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  const events = page.locator(".cal-event");
+  const atNoon = page.getByRole("button", { name: /^12:00 – 13:00 · Standup/ });
+  await expect(atNoon).toHaveCount(3);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+
+  await atNoon.first().scrollIntoViewIfNeeded();
+  const from = (await atNoon.first().boundingBox())!;
+  const area = (await page.getByTestId("calendar-screen").boundingBox())!;
+  await atNoon.first().dragTo(page.getByTestId("calendar-screen"), {
+    sourcePosition: { x: 40, y: 6 }, targetPosition: { x: from.x + 40 - area.x, y: from.y + 6 + 2 * from.height - area.y },
+  });
+  await expect(atNoon).toHaveCount(2);
+  await expect(events).toHaveCount(3);
+  await undo.click();
+  await expect(atNoon).toHaveCount(3);
+
+  for (const [scope, left] of [["This occurrence", 2], ["Entire series", 0]] as const) {
+    await atNoon.first().dblclick();
+    await dialog.getByText(scope, { exact: true }).click();
+    await dialog.getByRole("button", { name: /^Delete/ }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Delete/ }).click();
+    await expect(events).toHaveCount(left);
+    await undo.click();
+    await expect(atNoon).toHaveCount(3);
+  }
+});
