@@ -40,6 +40,13 @@ export function voiceNoteTitleFor(date: Date): string {
   return `Voice note — ${d}, ${t}`;
 }
 
+/** Vorläufiger Titel einer Sprachnotiz aus der App, bis der Text da ist: ohne Jahr, damit er am Handy in eine Zeile passt. */
+export function captureVoiceTitleFor(date: Date): string {
+  const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `Voice note — ${d}, ${t}`;
+}
+
 /**
  * Titel, den Based einer Sprachnotiz selbst gibt: „Voice note — …“, früher der Dateiname („Voice note 12-58-57.webm“),
  * und der feste Dateiname, unter dem die iPhone-Hülle eine Aufnahme der Apple Watch übergibt („Watch recording.m4a“).
