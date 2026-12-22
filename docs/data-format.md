@@ -256,3 +256,12 @@ Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angeleg
 Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.
+
+### GitHub an der Aufgabe · 22.12.2026 (Abnahme Runde 2)
+
+Nur additiv, keine Migration, bestehende Records bleiben, wie sie sind.
+
+- `agentTask.githubIssue.labels?: string[]` (höchstens 20 Namen) und `githubIssue.pulls?: {number, title, state, checks?, updatedAt}[]` (höchstens 10). `state` ist eine offene Aufzählung (`open`, `draft`, `merged`, `closed`), `checks` ebenso (`passing`, `failing`, `running`); Unbekanntes wird als Text gezeigt. `updatedAt` in Unix-Millisekunden. Fehlen die Felder, gibt es keine Labels bzw. Pull Requests.
+- Im Aufgaben-Tracker entstehen bei Bedarf zwei gewöhnliche Eigenschaften: „Labels“ (`multiSelect`, Optionen nach Label-Namen) und „Pull request“ (`text`, Rich-Text mit Link). Sie werden über Typ und Namen gefunden, nicht über eine feste Kennung; wer sie umbenennt, bekommt beim nächsten Wert eine neue. Geschrieben wird nur an Zeilen, deren Wert sich geändert hat.
+- Ein Kommentar von GitHub ist ein gewöhnlicher `taskComment` mit `author: "github:<login>"` (offene Schreibweise des bestehenden Feldes) und der Kennung `derivedID("github-comment", rowID, String(commentID))`; die Erstellzeit des Records ist die Zeit bei GitHub, der Text ist auf 4.000 Zeichen gekürzt. Ältere Apps zeigen ihn als Kommentar mit unbekanntem Verfasser. Er wird nie als Erwähnung ausgewertet.
+- Zugangsdaten stehen nicht im Workspace: Token, Webhook-Geheimnis und Zuordnung liegen in `<db>.github.json` (Token und Geheimnis verschlüsselt) und `<db>.github.key` neben der Server-Datenbank. Beide Dateien gehören dem Server, gehen nicht in den Sync und können gelöscht werden; dann gelten wieder die Umgebungsvariablen.

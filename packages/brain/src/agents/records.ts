@@ -311,9 +311,9 @@ export function getRecord<T>(store: WorkspaceStore, type: string, id: string): R
 }
 
 /** Record in einer Transaktion anlegen. */
-export function putRecord(store: WorkspaceStore, tx: Tx, type: string, id: string, name: string, data: object) {
+export function putRecord(store: WorkspaceStore, tx: Tx, type: string, id: string, name: string, data: object, /** Zeitpunkt des Anlegens (Swift-Sekunden), wenn er von außen kommt (GitHub-Kommentar); sonst jetzt. */ at?: number) {
   const [sk] = sortKeys(store, "w", { kind: "end" }, 1);
-  tx.put({ kind: "block", data: makeBlock({ id, type, parent: "w", sk: sk!, ...(name ? { text: name } : {}), props: { [payloadKey(type, data)]: data as JSONValue } as Block["props"] & object, createdBy: store.userID }, store.now()) });
+  tx.put({ kind: "block", data: makeBlock({ id, type, parent: "w", sk: sk!, ...(name ? { text: name } : {}), props: { [payloadKey(type, data)]: data as JSONValue } as Block["props"] & object, createdBy: store.userID }, at ?? store.now()) });
 }
 
 /** Daten eines Records in einer Transaktion ändern (bekannte und unbekannte Felder bleiben, `f` ändert die Kopie). */
