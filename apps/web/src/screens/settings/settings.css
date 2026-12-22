@@ -87,5 +87,5 @@
 .settings-screen .settings-page > .settings-title { margin-bottom: var(--space-2); }
 .settings-screen .settings-choice [aria-checked=true] { color: var(--ink); }
 .settings-screen .settings-choice { min-width: 0; }
-/* Gewählte Seite wie in jeder Leiste: accent-soft, kein Grau. */
-.settings-nav [data-testid^="settings-link-"][aria-current] { background: var(--accent-soft); }
+/* Gewählte Seite wie in jeder Leiste: selected. */
+.settings-nav [data-testid^="settings-link-"][aria-current] { background: var(--selected); }

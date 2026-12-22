@@ -4,6 +4,7 @@
 // Abzeichen „Agent arbeitet“ auf Karten (Board) und Zeilen (Liste) des Aufgaben-Trackers. Die Ansichten kommen aus
 // @based/database-ui und wissen nichts von Agenten; das Abzeichen hängt sich deshalb von außen an jedes Element mit
 // `data-row-id` und wird per Portal gezeichnet. Klick öffnet den Lauf.
+import { circleOf, StatusCircle } from "@based/ui";
 import type { AgentSnapshot } from "@based/brain";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +13,6 @@ import { taskBadges, type TaskBadge } from "./taskBadges.js";
 // Tabelle (15.12.2026): dort hängt das Abzeichen in der Namenszelle – vorher sah man in „All tasks“ nicht, dass ein
 // Lauf gescheitert ist oder wartet. Die Zeile selbst ist ein Raster aus Zellen und nimmt kein weiteres Kind auf.
 const HOSTS = ".dbui-card[data-row-id], .dbui-list-row[data-row-id], [data-row-id] > .dbui-cell.title";
-const DOT: Record<TaskBadge["presence"], string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot", failed: "dot error-dot" };
 
 /** Sammelt die Karten und Zeilen unter `root` und hält für jede einen Platz für das Abzeichen bereit. */
 function useHosts(root: RefObject<HTMLElement | null>, rows: ReadonlySet<string>): Map<string, HTMLElement> {
@@ -56,7 +56,7 @@ export function AgentBadges({ root, snap, nowMs, onOpenRun }: { root: RefObject<
         aria-label={`${b.who}: ${b.text}. Open run`}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenRun(b.runID); }}
         onKeyDown={(e) => e.stopPropagation()}>
-        <span className={DOT[b.presence]} aria-hidden="true" />
+        <StatusCircle state={circleOf(b.presence)} size={14} />
         <span className="task-agent-who">{b.who}</span>
         <span className="task-agent-text">{b.text}</span>
       </a>, slot, id);

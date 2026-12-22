@@ -686,9 +686,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         {openArea < 0 ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
         {inMore.length ? (
           <span className="rail-more">
-            <button type="button" className="icon-btn ghost nav-icon rail-btn" aria-haspopup="menu" aria-expanded={moreAt !== undefined} title="More areas" data-testid="rail-more" onClick={(e) => toggleMore(e.currentTarget)}>
+            <HeadAction id="more" className="icon-btn ghost nav-icon rail-btn" title="More areas" testID="rail-more" expanded={moreAt !== undefined} onClick={toggleMore}>
               <Icon name="more" size={18} /><span className="rail-label">More</span><Icon name="right" size={14} />
-            </button>
+            </HeadAction>
           </span>
         ) : null}
       </div>
@@ -888,7 +888,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
 
 /** Einrückung; ab der fünften Ebene nur noch Drittel-Schritte, damit auch tief verschachtelte Seiten (BSD-301) ihren
  *  Titel zeigen statt nur Pfeil und Symbol. */
-const indent = (depth: number) => `calc(${depth <= 4 ? depth : 4 + (depth - 4) / 3} * var(--space-4) + var(--space-1))`;
+const indent = (depth: number) => `calc(${depth <= 4 ? depth : 4 + (depth - 4) / 3} * var(--space-4) + var(--space-3))`;
 
 interface RowProps {
   row: Extract<SidebarRow, { kind: "page" }>;
@@ -1023,8 +1023,8 @@ const PageRow = memo(function PageRow(p: RowProps) {
 
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
 /** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */
-function HeadAction({ id, className, size, title, testID, onClick, children }: { id: "create" | "search"; className: string; size?: string; title: string; testID?: string; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={className} data-size={size} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
+function HeadAction({ id, className, size, title, testID, expanded, onClick, children }: { id: "create" | "search" | "more"; className: string; size?: string; title: string; testID?: string; /** Öffnet ein Menü (More): offen oder zu. */ expanded?: boolean; onClick: (el: HTMLElement) => void; children: ReactNode }) {
+  return <button type="button" className={className} data-size={size} aria-label={{ create: "Create", search: "Search", more: "More" }[id]} aria-haspopup={expanded === undefined ? undefined : "menu"} aria-expanded={expanded} title={title} data-testid={testID} data-nav-id={id === "more" ? undefined : id} onClick={(e) => onClick(e.currentTarget)}>{children}</button>;
 }
 
 function BulkMenu({ menu, count, guest, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {

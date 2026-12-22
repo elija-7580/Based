@@ -4,6 +4,7 @@
 // Unteraufgaben in einer Aufgabe (Elija 11.12.2026, Tasks wie bei Macro): Liste der Zeilen aus „Sub-tasks“ mit
 // Fortschritt, Öffnen per Klick und ein Feld für eine neue Unteraufgabe (Enter legt an). Gerechnet wird im Worker
 // (brain agents/taskSubtasks.ts); im Peek und auf der ganzen Seite über den Steckplatz RowActivity.
+import { StatusCircle } from "@based/ui";
 import type { SubtaskItem } from "@based/brain";
 import "./tasks.css";
 import { BasedButton, BasedField } from "@based/ui/astryx";
@@ -38,7 +39,7 @@ export function TaskSubtasks({ rowID, readOnly }: RowActivityProps) {
         <ul className="task-subtasks-list">
           {items.map((it) => (
             <li key={it.id} data-done={it.done ? "true" : undefined} data-testid="task-subtask">
-              <span className={it.done ? "dot done-dot" : "dot"} aria-hidden="true" />
+              <StatusCircle state={it.done ? "done" : "open"} />
               <BasedButton label={it.title || "Untitled"} variant="ghost" ariaLabel={`Open sub-task: ${it.title || "Untitled"}`} onClick={() => { location.hash = "page-" + it.id; }} />
             </li>
           ))}

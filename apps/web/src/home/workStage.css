@@ -2,25 +2,16 @@
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 /* Bühne von Home: Projektbaum, Zeitachse, geöffnete Anfrage (WorkStage.tsx, RequestView.tsx). */
 .work-stage { min-width: 0; container: stage / inline-size; }
-.stage-cols { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem 6rem 4rem 3rem; gap: var(--space-3); padding: 0 var(--space-3) var(--space-2) calc(var(--control-md) + var(--space-1)); border-block-end: 1px solid var(--line); }
-.stage-cols > :last-child { text-align: end; }
 .stage-tree, .stage-tree ul, .axis ol, .stage-moments { margin: 0; padding: 0; list-style: none; }
 .stage-tree > li { padding-block: var(--space-1); }
-.stage-tree > li + li { border-block-start: 1px solid var(--line); }
 .stage-more { display: block; padding-inline-start: calc(var(--control-md) + var(--space-6)); }
-.stage-new { display: block; padding: var(--space-2) 0 0 var(--space-1); border-block-start: 1px solid var(--line); }
-.stage-tile { display: grid; place-items: center; flex: none; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink); }
-.stage-tile[data-tint="1"] { background: var(--board-highlight-sky); }
-.stage-tile[data-tint="2"] { background: var(--board-highlight-rose); }
-.stage-tile[data-tint="3"] { background: var(--board-highlight-mint); }
-.stage-tile[data-tint="4"] { background: var(--board-highlight-lilac); }
+.stage-new { display: block; padding: var(--space-2) 0 0 var(--space-1); }
+.stage-mark { display: grid; place-items: center; flex: none; width: var(--space-6); height: var(--space-6); }
 @container stage (max-width: 44rem) {
-  .stage-cols, .based-work-main { --work-cols: minmax(0, 1fr) 5.5rem 4rem 3rem; }
-  .stage-cols { grid-template-columns: var(--work-cols); }
-  .stage-cols > :nth-child(3), .based-work-progress { display: none; }
+  .based-work-main { --work-cols: minmax(0, 1fr) 5.5rem 4rem 3rem; }
+  .based-work-progress { display: none; }
 }
 @container stage (max-width: 28rem) {
-  .stage-cols { display: none; }
   .based-work-main { --work-cols: minmax(0, 1fr) auto; }
   .based-work-main > .based-faces, .based-work-main > .based-work-time { display: none; }
   .based-work-row[data-child] .based-work-main { padding-inline-start: calc(var(--control-md) + var(--space-6)); }
@@ -42,7 +33,7 @@
 .axis section { position: relative; padding-block: var(--space-2); }
 .axis-name { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) 0; background: var(--bg); border-radius: var(--radius-sm); }
 .axis li { position: relative; display: flex; height: calc(var(--control-md) + var(--space-2)); align-items: center; }
-.axis-dep { position: absolute; inset-inline-start: calc(var(--x) + var(--space-3)); width: calc(var(--w) - var(--space-3)); bottom: 50%; height: calc(var(--rows) * (var(--control-md) + var(--space-2)) - var(--control-md) / 2); border: solid var(--block-orange-text); border-width: 0 0 var(--space-half) var(--space-half); border-end-start-radius: var(--radius-md); box-sizing: border-box; }
+.axis-dep { position: absolute; inset-inline-start: calc(var(--x) + var(--space-3)); width: calc(var(--w) - var(--space-3)); bottom: 50%; height: calc(var(--rows) * (var(--control-md) + var(--space-2)) - var(--control-md) / 2); border: solid var(--control-border); border-width: 0 0 var(--space-half) var(--space-half); border-end-start-radius: var(--radius-md); box-sizing: border-box; }
 .axis-none { position: relative; margin: var(--space-5) 0; text-align: center; }
 
 /* Etwas Geöffnetes: eine Lesespalte mit großem Titel, Verlauf und Karte. */

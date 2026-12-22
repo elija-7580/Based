@@ -1069,8 +1069,8 @@ test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Age
   await expect(failed).toContainText("Failed · No model is set up.");
   await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
   await page.evaluate(() => { location.hash = "#team"; });
-  const needs = page.getByTestId("team-work").locator(".based-row[data-status='needsYou'] .dot").first();
-  await expect(needs).toHaveClass(/error-dot/);
+  const needs = page.getByTestId("team-work").locator(".based-row[data-status='needsYou'] .status-circle").first();
+  await expect(needs).toHaveAttribute("data-state", "needs");
 });
 
 test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab", async ({ page }) => {

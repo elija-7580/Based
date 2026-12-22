@@ -5,6 +5,7 @@
 // Aufgaben nicht in einer Liste). Links wählt man den Agenten, in der Mitte stehen seine Aufgaben in Gruppen, rechts
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
+import { circleOf, StatusCircle } from "@based/ui";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
@@ -51,7 +52,6 @@ interface Props {
 }
 
 const TONE = { working: "active", needsYou: "danger", queued: "muted", idle: "muted" } as const;
-const DOT = { danger: "dot error-dot", active: "dot agent", queued: "dot team-dot-queued" } as const;
 const ENDED = { done: "check", failed: "close", stopped: "stop" } as const;
 /** `data-status` wie an den anderen Listen der Läufe. */
 const STATUS = { danger: "needsYou", active: "running", queued: "queued", done: "done", failed: "failed", stopped: "cancelled" } as const;
@@ -238,9 +238,7 @@ export function AgentsView(p: Props) {
 
 /** Offen: Punkt. Beendet: Zeichen, damit „fertig“ und „gescheitert“ nicht nur an der Farbe hängen. */
 function Mark({ tone }: { tone: WorkTone }) {
-  return tone === "done" || tone === "failed" || tone === "stopped"
-    ? <span className="work-mark" data-tone={tone} aria-hidden="true"><Icon name={ENDED[tone]} size={16} /></span>
-    : <span className={DOT[tone]} aria-hidden="true" />;
+  return <StatusCircle state={tone === "danger" ? "needs" : circleOf(tone)} />;
 }
 
 /** Rechte Spalte: was die gewählte Aufgabe tut und was man jetzt mit ihr tun kann. */

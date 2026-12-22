@@ -1,12 +1,13 @@
 // BSD-281: Einträge der Seitenleiste – Stammplätze, Coding nur im erweiterten Modus, anpinnen/lösen/ausblenden pro
-// Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 11.12.2026 (Icon-Leiste wie Macro): oben Search, Home, Chat,
-// Library, Tasks, Calendar, Agents; unten Trash, Settings; Coding und Graph ohne Stammplatz.
+// Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
+// Tasks, Projects, Calendar, Mail, Chat, Agents, Library; unten Trash, Settings; Coding und Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
 import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
-const TOP = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
+// 22.12.2026: eine beschriftete Leiste mit neun Bereichen, auch Projects und Chat.
+const TOP = ["home", "notifications", "tasks", "projects", "calendar", "mail", "chat", "team", "library"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
@@ -16,7 +17,7 @@ describe("Seitenleiste: Einträge", () => {
       expect(navLayout(prefs, { ...basic, workspace: true }).top).toEqual(navLayout(prefs, basic).top);
     }
   });
-  it("seven destinations plus utilities, advanced coding opt-in", () => {
+  it("nine destinations plus utilities, advanced coding opt-in", () => {
     expect(navLayout(EMPTY_NAV_PREFS, basic)).toEqual({ top: TOP, footer: FOOT });
     expect(navPlace("calendar", EMPTY_NAV_PREFS, basic)).toBe("top");
     expect(NAV.find((n) => n.id === "team")?.name).toBe("Agents");
@@ -78,11 +79,11 @@ describe("Seitenleiste: Einträge", () => {
 describe("Seitenleiste: Einträge ziehen", () => {
   it("moves primary and optional entries before a destination or to the end", () => {
     let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "home", basic);
-    expect(navLayout(p, basic)).toEqual({ top: ["chat", ...TOP], footer: FOOT });
+    expect(navLayout(p, basic)).toEqual({ top: ["chat", ...TOP.filter(id => id !== "chat")], footer: FOOT });
     p = moveNav(p, "chat", "top", undefined, basic);
-    expect(navLayout(p, basic).top).toEqual([...TOP, "chat"]);
+    expect(navLayout(p, basic).top).toEqual([...TOP.filter(id => id !== "chat"), "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "library", "tasks", "mail", "team", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "tasks", "projects", "mail", "team", "library", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {
@@ -107,12 +108,12 @@ describe("Seitenleiste: Einträge ziehen", () => {
   it("keeps unavailable pins and ignores self drops", () => {
     expect(moveNav(EMPTY_NAV_PREFS, "home", "top", "home", basic)).toBe(EMPTY_NAV_PREFS);
     const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["chat", ...TOP]);
-    expect(navLayout(p, adv).top).toEqual(["chat", ...TOP, "coding"]);
+    expect(navLayout(p, basic).top).toEqual(["chat", ...TOP.filter(id => id !== "chat")]);
+    expect(navLayout(p, adv).top).toEqual(["chat", ...TOP.filter(id => id !== "chat"), "coding"]);
   });
 
   it("keeps all secondary destinations searchable and pinnable", () => {
-    for (const id of ["customers", "drive", "connections", "calls", "chat", "foryou"] as const) {
+    for (const id of ["customers", "drive", "connections", "calls", "foryou"] as const) {
       expect(navLayout(showNav(EMPTY_NAV_PREFS, id), basic).top).toEqual([...TOP, id]);
       expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === id)).toBe(true);
     }
@@ -131,10 +132,10 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Agents, Coding – auch nicht angepinnt; Library, Tasks und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["home", "notifications", "library", "tasks", "calendar", "mail", "graph"], footer: FOOT });
+    expect(navLayout(p, off)).toEqual({ top: ["home", "notifications", "tasks", "calendar", "mail", "library", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
-    for (const id of ["chat", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
+    for (const id of ["chat", "team", "projects", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
     // 14.12.2026: der KI-Schalter blendet Tasks nicht mehr aus
     expect(navAvailable("tasks", off)).toBe(true);
     expect(navAvailable("notifications", off)).toBe(true);

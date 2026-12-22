@@ -5,6 +5,7 @@
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
+import { circleOf, StatusCircle } from "@based/ui";
 import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
@@ -181,7 +182,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             <ul className="group routine-runs" aria-label="Recent runs" data-testid="routine-runs">
               {history.map((h) => (
                 <li key={h.runID} className="row" aria-label={h.why} data-status={h.status}>
-                  <span className={`dot${h.status === "running" ? " agent" : h.status === "failed" ? " error-dot" : h.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />
+                  <StatusCircle state={circleOf(h.status)} size={16} />
                   <span className="grow team-text">
                     <strong title={h.why}>{h.why}</strong>
                     <span className="t-desc" title={h.result}>{h.label} · {h.when}{h.result ? ` · ${h.result}` : ""}</span>

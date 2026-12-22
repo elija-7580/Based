@@ -44,7 +44,6 @@
 .home-main > .home-notes { padding-inline: var(--space-2); }
 .home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
 .home .home-dock { flex-shrink: 0; }
-.desk-shortcuts { min-width: 0; flex: none; }
 .content.portfolio { display: block; overflow: auto; padding: 0; container: portfolio / inline-size; }
 .portfolio-inner { padding: var(--space-4) var(--space-6) var(--space-7); }
 .portfolio-summary { margin: 0 0 var(--space-4); color: var(--muted); }
@@ -57,7 +56,7 @@
 .portfolio-title > :first-child { min-width: 0; flex: 1; font-weight: 600; }
 .portfolio-goal { margin-left: var(--space-6); color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
 .portfolio-work { display: grid; margin-left: var(--space-4); border-left: thin solid var(--control-border); padding-left: var(--space-2); min-width: 0; }
-.portfolio-row[data-waiting] .portfolio-work { border-left-color: var(--marker-strong); }
+.portfolio-row[data-waiting] .portfolio-work { border-left-color: var(--button); }
 .portfolio-foot { margin-left: var(--space-6); justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-4); font-variant-numeric: tabular-nums; }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
 @container portfolio (max-width: 38rem) {

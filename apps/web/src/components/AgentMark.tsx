@@ -36,7 +36,7 @@ export function AgentInline({ children }: { children: ReactNode }) {
   );
 }
 
-/** Strich am linken Rand (Zeile, Karte, Nachricht); `on=false` hält den Platz frei. */
-export function AgentBar({ on = true, label = "Changed by Based" }: { on?: boolean; label?: string }) {
-  return on ? <span className="agent-bar" role="img" aria-label={label} /> : <span className="agent-bar off" aria-hidden="true" />;
+/** Herkunft einer Nachricht für Screenreader; sichtbar unterscheidet sie sich durch ihren Platz (Fragen stehen rechts). */
+export function AgentBar({ label = "Changed by Based" }: { label?: string }) {
+  return <span className="agent-bar" role="img" aria-label={label} />;
 }

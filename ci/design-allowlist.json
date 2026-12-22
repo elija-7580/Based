@@ -1,8 +1,8 @@
 {
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
-    "px": 124,
-    "button": 235,
+    "px": 122,
+    "button": 233,
     "astryx": 146
   },
   "files": {
@@ -148,7 +148,7 @@
       "astryx": 3
     },
     "apps/web/src/screens/PageView.tsx": {
-      "button": 22
+      "button": 20
     },
     "apps/web/src/screens/Settings.tsx": {
       "astryx": 3
@@ -250,7 +250,7 @@
       "button": 15
     },
     "packages/editor/src/blocks/blocks.css": {
-      "px": 42
+      "px": 40
     },
     "packages/editor/src/styles.css": {
       "px": 2

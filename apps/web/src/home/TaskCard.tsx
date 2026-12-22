@@ -1,6 +1,7 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import { StatusCircle } from "@based/ui";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -48,7 +49,7 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
   return (
     <article className="task-cardx" data-testid="home-task-card" data-phase={p} data-task-id={card.id} data-working={WORKING.has(p) ? "" : undefined} aria-label="Task card" aria-live="polite">
       <header className="head">
-        {WORKING.has(p) ? <span className="pulse" aria-hidden="true" /> : p === "question" || p === "proposal" ? <span className="dot pulse needs" aria-hidden="true" /> : null}
+        {WORKING.has(p) || p === "question" || p === "proposal" ? <StatusCircle state={WORKING.has(p) ? "running" : "needs"} size={16} /> : null}
         <span className="grow" data-testid="home-task-head">{card.head}</span>
         {closable ? <button type="button" className="x-btn" aria-label="Put card away" onClick={h.onClose}><Icon name="close" size={16} /></button> : null}
       </header>

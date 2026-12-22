@@ -24,9 +24,9 @@
   }
 }
 .work-track { display: block; background: var(--line); height: var(--space-1); border-radius: var(--radius-sm); position: relative; }
-.work-track i { display: block; background: var(--block-blue-text); border-radius: inherit; height: 100%; }
-.work-progress [data-tone="attention"] i { background: var(--block-orange-text); }
-.work-progress [data-tone="finished"] i { background: var(--block-green-text); }
+.work-track i { display: block; background: var(--ink); border-radius: inherit; height: 100%; }
+.work-progress [data-tone="attention"] i { background: var(--button); }
+.work-progress [data-tone="finished"] i { background: var(--tick); }
 .overview-schedule { display: grid; min-width: 0; gap: var(--space-1); }
 .overview-schedule :is(h3,p) { margin: 0; }
 .overview-schedule [data-elapsed] .backlink-title { color: var(--muted); }
@@ -66,8 +66,7 @@ html:not([data-phone]) .home {
   .home-list .home-row[data-agent] .based-row-title { max-width: none; }
   .home-list .based-row-title { font-weight: var(--type-label-weight); }
   .home-list .based-row-dot { display: none; }
-  .home-list [data-kind="event"] .based-row-icon { color: var(--block-blue-text); }
-  .home-list [data-kind="approval"] .based-row-icon { color: var(--block-orange-text); }
+  .home-list [data-kind="approval"] .based-row-icon { color: var(--accent); }
 }
 /* One reading edge per column. Secondary controls share the same baseline. */
 .home .home-title { justify-content: flex-start; gap: var(--space-1); min-height: var(--control-lg); }
@@ -111,7 +110,7 @@ html:not([data-phone]) .home {
   .home-top > [role="tablist"] { margin: var(--space-3) 0 0 calc(-1 * var(--space-3)); }
   .home-greet { gap: var(--space-half); }
   .home-title { min-height: var(--control-md); flex-wrap: nowrap; }
-  .home-title .t-greeting { font-size: var(--type-heading-size); line-height: var(--type-heading-leading, 1.3); }
+  .home-title .t-greeting { font-size: var(--size-greeting); line-height: var(--type-greeting-leading, 1.2); }
   .home-date { order: -1; }
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
   .home-side { grid-column: 1; grid-row: 2 / 4; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) calc(var(--space-9, 6rem) + var(--space-8)); overflow-x: hidden; }
@@ -132,11 +131,8 @@ html:not([data-phone]) .home {
   .home-planner .based-quick-trigger { min-width: 5.5rem; }
   .home-dock .composer-bar > .send { margin-inline-start: var(--space-1); }
   .work-views > .t-meta { display: none; }
-  /* Der Tag als Verlauf: die Zeichen der Zeilen liegen auf einer Linie. */
   .home-list .home-row { position: relative; }
   .home-list .home-row::before { display: none; }
-  .home-list .home-row .based-row-icon { position: relative; z-index: 1; background: inherit; }
-  .home-list .home-row:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(var(--space-5) + 1px); top: calc(50% + var(--space-3)); height: calc(100% - var(--space-5)); border-inline-start: 1px solid var(--control-edge); }
 }
 /* Die Vorschau eines Eintrags liest sich wie jedes andere Geöffnete: eine Spalte, großer Titel. */
 html:not([data-phone]) .home .home-preview { max-width: 44rem; width: 100%; margin-inline: auto; gap: var(--space-4); }

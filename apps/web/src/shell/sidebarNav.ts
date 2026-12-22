@@ -1,7 +1,6 @@
-// BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Icon-Leiste ganz links. Oben ein
-// Knopf je Bereich (Search, Home, Chat, Library, Tasks, Calendar, Agents), unten Trash und Settings; Graph und Coding
-// stehen nicht in der Leiste (Graph als Reiter in der Library, Coding nur im erweiterten Agenten-Modus = „Show agent
-// details“). Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
+// BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Leiste ganz links. Oben eine
+// Zeile je Bereich (Liste `order` in navLayout), unten Trash und Settings; Seltenes (Meetings, People, Drive, Graph,
+// Connections) steht unter „More“, Coding nur im erweiterten Agenten-Modus = „Show agent details“. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";

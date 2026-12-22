@@ -237,7 +237,8 @@
 @media (prefers-reduced-motion: reduce) { .dbui-row-tools-in { transition: none; } }
 .dbui-row-handle { border: 0; background: transparent; color: var(--muted); padding: 0; opacity: 0; display: inline-flex; border-radius: var(--radius-xs); }
 .dbui-vrow:hover .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
-.dbui-agent-bar { position: absolute; left: var(--space-1); top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+/* „Changed by Based“: ruhiger Punkt vor der Zeile statt Strich am Rand (22.12.2026). */
+.dbui-agent-bar { position: absolute; left: 0; top: calc(50% - var(--space-1) / 2); width: var(--space-1); height: var(--space-1); border-radius: var(--radius-pill); background: var(--muted); }
 .dbui-agent-bar.off { background: transparent; }
 .dbui-new-row {
   display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--muted); height: var(--dbui-row);
@@ -314,8 +315,8 @@
 /* 22. 12. 2026: Karten sind weiß mit feiner Kante (v12, Punkt 2), auch in der Galerie; beim Überfahren wird die Kante kräftiger. */
 .dbui-card:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
 .dbui-card[draggable="true"] { cursor: grab; }
-.dbui-card-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--marker-width); }
-.dbui-card-bar.changed { background: var(--marker-strong); }
+.dbui-card-bar { position: absolute; right: var(--space-2); top: var(--space-2); width: var(--space-1); height: var(--space-1); border-radius: var(--radius-pill); }
+.dbui-card-bar.changed { background: var(--muted); }
 .dbui-card-title { font-weight: var(--weight-heading); min-width: 0; }
 .dbui-card-open { border: 0; background: transparent; padding: 0; text-align: left; width: 100%; display: flex; min-width: 0; font-weight: inherit; }
 .dbui-card-field { display: flex; align-items: center; min-width: 0; min-height: calc(var(--space-5) - var(--space-1)); font-size: var(--type-description-size); }
@@ -604,7 +605,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-entry.after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dbui-cal-entry.dragging { opacity: 0.85; box-shadow: var(--shadow-float); z-index: 2; }
 .dbui-cal-entry:hover { background: var(--selected); }
-.dbui-cal-entry .dbui-agent-bar, .dbui-tl-bar .dbui-agent-bar { left: 0; top: 0; bottom: 0; border-radius: 0; }
+.dbui-cal-entry .dbui-agent-bar, .dbui-tl-bar .dbui-agent-bar { left: calc(var(--space-half) / 2); }
 .dbui-cal-entry-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-cal-time { flex: none; color: var(--muted); font-size: var(--type-meta-size); font-variant-numeric: tabular-nums; }
 .dbui-cal-more {

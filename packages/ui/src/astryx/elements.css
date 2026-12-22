@@ -33,7 +33,9 @@
 
 /* Tastenkappe in einem Button (BasedButton `keys`): hinter dem Label; auf Tinte (primary) 20 % `button-ink`. */
 .based-button-keys { display: inline-flex; margin-inline-start: var(--space-2); }
-.astryx-button[data-variant="primary"] .based-button-keys .keycap { background: color-mix(in srgb, var(--button-ink) 20%, transparent); color: var(--button-ink); }
+/* Taste im Knopf: nur der Buchstabe, ruhig hinter dem Wort (22.12.2026); Kappen stehen in Menüs und Übersichten. */
+.based-button-keys .keycap { min-width: 0; padding: 0; background: none; color: var(--muted); }
+.astryx-button[data-variant="primary"] .based-button-keys .keycap { color: color-mix(in srgb, var(--button-ink) 72%, transparent); }
 
 /* Tastenleiste (BasedHints): Kappe + Wort, eine Zeile, bricht um; auf Touch ausgeblendet. */
 .based-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; min-height: var(--control-sm); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); user-select: none; }
@@ -53,7 +55,6 @@
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
 .based-row:hover { background: var(--surface-raised); }
 .based-row[aria-selected="true"] { background: var(--accent-soft); }
-.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--size-element-md, var(--control-md)) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
 .based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
@@ -89,14 +90,14 @@
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
 .based-choice-button:hover { background: var(--surface-raised); }
-.based-choice-button[aria-current] { background: var(--accent-soft); }
+.based-choice-button[aria-current] { background: var(--selected); }
 .based-choice-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc((var(--type-ui-size) * var(--type-ui-leading) - var(--space-2)) / 2); border-radius: var(--radius-pill); background: var(--line); }
 .based-choice[data-tone="active"] .based-choice-dot { background: var(--ink); }
-.based-choice[data-tone="danger"] .based-choice-dot { background: var(--danger); }
+.based-choice[data-tone="danger"] .based-choice-dot { background: var(--button); }
 .based-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .based-choice-title, .based-choice-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-choice-title { font-size: var(--type-ui-size); line-height: var(--type-ui-leading); font-weight: var(--type-label-weight); }
-.based-choice[data-tone="danger"] .based-choice-detail { color: var(--danger); }
+.based-choice[data-tone="danger"] .based-choice-detail { color: var(--accent); }
 .based-choice-count { flex: none; line-height: var(--type-ui-leading); }
 .based-group-head { margin: 0; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
 .based-group-head > button {
@@ -104,7 +105,7 @@
   border-radius: var(--radius-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
 .based-group-head > button:hover { background: var(--surface-raised); }
-.based-group-head[data-tone="danger"] > button { color: var(--danger); }
+.based-group-head[data-tone="danger"] > button { color: var(--accent); }
 .based-group-arrow { display: inline-flex; flex: none; color: var(--muted); }
 .based-group-head > button[aria-expanded="true"] .based-group-arrow { rotate: 90deg; }
 

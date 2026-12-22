@@ -45,7 +45,7 @@
 .area-sub-slot { flex: none; }
 .area-sidebar.area-sub { gap: 0; }
 .sidebar-view .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
-.workspace-nav .area-sub .nav-row { padding-inline-start: calc(2 * var(--space-3) + var(--icon-md)); }
+.workspace-nav .area-sub .nav-row { padding-inline-start: calc(2 * var(--space-3) + var(--space-4) + var(--space-half)); }
 /* Fuß: Stand der Synchronisierung, daneben Papierkorb und Einstellungen als Symbole. */
 .sidebar-foot { display: flex; align-items: center; gap: var(--space-1); flex: none; margin-top: auto; padding-top: var(--space-1); }
 .sidebar-foot .synced-row { flex: 1 1 0; min-width: 0; }
@@ -60,6 +60,7 @@
 /* Seitenbaum: dieselbe Kante wie die Bereiche, die offene Seite in Grau (Blau ist nur, was auf dich wartet, und Knöpfe). */
 .sidebar-view .tree, .sidebar-view .area-slot { min-height: calc(3 * var(--space-6)); margin-top: var(--space-3); }
 .sidebar-view .tree-header { padding-inline-start: var(--space-3); }
+.sidebar-view .tree-row { --tree-gap: var(--space-2); }
 .sidebar-view .tree-row.active { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
 .layout-options { display: grid; gap: var(--space-3); justify-items: start; min-width: 0; }
 .layout-options > p { margin: 0; }
@@ -131,6 +132,8 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .sidebar-view .synced-row .synced { padding-inline: var(--space-2); }
 .sidebar-view .synced-row .synced:hover { background: var(--selected); }
 .sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
+.sidebar-view .tree-type > * { background: none; color: var(--muted); font-weight: var(--type-meta-weight); }
+.sidebar-view .tree-type > *::before { display: none; }
 .tree-row:is(:hover,:focus-within) > .tree-type { display: none; }
 .shell[data-settings] > :is(.sidebar,.sidebar-peek-zone,.sidebar-show,.sidebar-resize),
 .shell[data-settings] > .main > .tabbar,
