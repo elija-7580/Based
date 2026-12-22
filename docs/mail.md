@@ -126,8 +126,42 @@ zählt deren Unterhaltung. Eine Liste (`threads`) zeigt je Unterhaltung nur die 
 die Einzelansicht (`thread`) alle – auch die eigenen Antworten aus „Gesendet“, ohne Papierkorb, Spam und Entwürfe;
 dieselbe Mail in zwei Ordnern erscheint einmal. Mails ohne Bezug werden nicht nach Betreff zusammengelegt.
 
-Die Suche (`q`) schaut in Absender, Empfänger, Betreff, Vorschau und – bei schon geöffneten Mails – in den Text; nur im
-Zwischenspeicher, nicht auf dem Mailserver.
+Die Suche (`q`) schaut in Absender, Empfänger, Betreff, Vorschau und – bei schon geöffneten Mails – in den Text des
+Zwischenspeichers **und fragt zugleich den Mailserver** (IMAP `SEARCH` im abgefragten Ordner, je Begriff ein Kriterium,
+`remoteCriteria` in `service.ts`). Die höchstens 200 neuesten Treffer außerhalb des Fensters werden als Köpfe geholt
+und mit `extra_at` markiert. Die Antwort wartet bis zu 8 s auf den Mailserver; dauert es länger, trägt sie
+`searching: true`, und die App fragt nach dem nächsten `changed` erneut.
+
+### Ältere Mails (`extra_at`)
+
+Der Abgleich hält weiter nur das Fenster (500 bzw. 200 Köpfe). Was darüber hinaus geholt wird – Treffer der Suche und
+beim Blättern nachgeladene Seiten (`loadOlder`, je 200 Köpfe unterhalb der kleinsten bekannten UID) – steht in
+derselben Tabelle mit `extra_at` (Zeitpunkt des Holens). Solche Zeilen zählen nicht zum Fenster (`folderIndex`,
+`trimFolder`), verfallen nach drei Tagen ohne Zugriff (`dropExtras` beim vollen Abgleich) und werden vom Abgleich
+nicht aufgefrischt: Ihre Markierungen stimmen erst wieder, wenn die Mail geöffnet oder neu gefunden wird.
+`threads()` meldet `more: true`, solange der Mailserver unterhalb noch Mails hat. Mit den Filtern „Unread“ und
+„Flagged“ wird nicht nachgeladen.
+
+### Adressvorschläge
+
+`GET /mail/v1/correspondents?q=&limit=` (`MailService.correspondents`) liefert Adressen aus den Köpfen des
+Zwischenspeichers (neueste 20 000): wem geschrieben wurde, zählt zehnfach vor dem, der nur geschrieben hat;
+automatische Absender (no-reply, Mailer-Daemon) nur, wenn ihnen geschrieben wurde; eigene Adressen nie. Treffer sind
+Wortanfänge in Name oder Adresse. In der App ist jede Empfängerzeile ein `RecipientField` (`BasedTokenField`): Chips,
+Vorschläge aus den Personen des Workspace (bleiben auf dem Gerät) und vom Server; der Wert des Entwurfs bleibt die
+Adresszeile als Text.
+
+### Empfänger, gescheiterte Zustellung, Verbinden
+
+- `MailThreadSummary.recipients` (additiv): An und Cc der neuesten Nachricht; Sent und Drafts zeigen „To: …“.
+- `POST /mail/v1/delivery/:id/retry` stellt eine gescheiterte Zustellung neu ein, `…/dismiss` nimmt sie aus der Liste
+  (auch „unsicher“). Die App zeigt beides als Hinweis über der Liste: „Retry“, „Edit“ (Text zurück in den Entwurf),
+  „Dismiss“.
+- `POST /mail/v1/link { accountID, threadID, targetID }` verbindet eine Unterhaltung mit Seite, Person, Firma oder
+  Aufgabe, `POST /mail/v1/task { accountID, threadID, title, due? }` legt eine Aufgabe an (`createTask`) und verbindet
+  sie; kein Agentenlauf. Im Workspace steht wie bei „Assign to agent“ nur die Kennung `mail:<derivedID>`
+  (`mailSourceID` in `@based/brain/mail`), nie Betreff, Text oder Adresse. In der Lesefläche: Knöpfe „Link to…“
+  (⌥⌘L) und „New task“ (T), darunter „Connected“.
 
 ### Neue Mail: `mail.received`
 
@@ -296,6 +330,29 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 
+### Eigene Ordner verwalten
+
+Wie „New Mailbox…“, „Rename Mailbox…“ und „Delete Mailbox…“ in Apple Mail (22.12.2026). Anlegen: „+“ an „More“ in der
+Leiste oder More → „New mailbox…“. Umbenennen und Löschen stehen unter More, solange ein eigener Ordner gewählt ist.
+Feste Ordner des Kontos (Inbox, Sent, Drafts, Archive, Trash, Junk) lassen sich nicht ändern (409). Löschen fragt nach
+und nennt, wie viele Mails auf dem Mailserver verschwinden. Namen: bis 80 Zeichen, keine Schrägstriche; ein Name, den
+es im Konto schon gibt (Groß- und Kleinschreibung egal), wird am Feld gemeldet.
+
+`POST /mail/v1/folders {accountId, name, path?}` legt an oder benennt um (mit `path`), `POST /mail/v1/folders/delete
+{accountId, path}` löscht (IMAP CREATE, RENAME, DELETE). Beim Umbenennen bleibt der übergeordnete Ordner; der alte
+Eintrag im Zwischenspeicher verschwindet, der neue wird sofort abgeglichen. Tests: `mail-folders.test.ts`,
+`mail-imap.test.ts` („Ordner verwalten“), im Browser `e2e/mail-apple.spec.ts`. Noch nicht: Ordner in Ordner legen,
+Mails per Ziehen einsortieren.
+
+### Liste neben der Lesefläche
+
+In breiten Fenstern (ab 60 rem Breite des Bereichs) steht die Liste als Spalte neben der Lesefläche, wie in Apple Mail
+(Standard seit 22.12.2026). More → „Show list only“ stellt auf eine Fläche um, „Show list next to message“ zurück; die
+Wahl gehört dem Gerät (`localStorage`, `based.mail.layout`). Darunter bleibt es immer bei einer Fläche. In der Spalte
+hat jede Unterhaltung drei Zeilen (Absender und Zeit, Betreff, Vorschau); die Liste richtet sich über
+`container: mail` nach ihrer eigenen Breite. `e2e/mail.spec.ts` prüft die Liste über die ganze Fläche,
+`e2e/mail-apple.spec.ts` die Spalte.
+
 ## Für Chat und Agenten
 
 Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
@@ -347,6 +404,9 @@ pnpm --filter @based/server exec vitest run test/mail
 | `apps/server/test/mail-units.test.ts` | HTML bereinigen, Ordnerrollen, Unterhaltungen, Nachricht lesen/schreiben, Fehlermeldungen, Tresor, Zwischenspeicher |
 | `apps/server/test/mail-service.test.ts` | Dienst mit Postfach im Arbeitsspeicher: Abgleich, Ereignisse, Long-Poll, Aktionen, Fehler, Pause, Entfernen, Dateien auf der Platte |
 | `apps/server/test/mail-routes.test.ts` | Routen: Zugriff (401/403), Eingaben, Grenzen – und `httpMailApi` gegen den echten Server |
+| `apps/server/test/mail-correspondents.test.ts` | Adressvorschläge: Reihenfolge, Wortanfänge, ohne eigene und automatische Adressen |
+| `apps/server/test/mail-older.test.ts` | Ältere Mails: Nachladen, Suche auf dem Mailserver, Verfall der `extra_at`-Zeilen, Empfänger |
+| `apps/web/e2e/mail-apple.spec.ts` | Im Browser gegen `real-stack.ts`: ältere Mails, Sent mit Empfängern, gescheiterte Zustellung, Retry am Banner, Verbinden und Aufgabe, drei Größen hell und dunkel |
 | `apps/server/test/mail-imap.test.ts` | Echter Transport gegen hoodiecrow-imap und smtp-server auf 127.0.0.1: TLS, STARTTLS, IDLE, UIDPLUS, Fehlerarten |
 
 Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailTransport() } })`, Postfach mit
@@ -358,10 +418,9 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).
-- Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/unsent.ts`, `sessionStorage`, je Server, ohne Dateien). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da.
+- Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/draftKeeper.ts`, IndexedDB, je Server). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da.
 - Lehnt der Mailserver ausdrücklich ab, steht der Grund da: Postfach des Empfängers voll, Adresse unbekannt, Nachricht zu groß, Server nimmt gerade nichts an, eigenes Postfach voll (`MailTransportError.reason`, `describeFailure`). In der Warteschlange heißt das „failed“ mit Grund, nicht „uncertain“ (`definitelyNotSent`).
-- Suche nur im Zwischenspeicher (neueste 500 bzw. 200 Köpfe je Ordner), nicht auf dem Mailserver.
-- Ältere Mails als die gehaltenen Köpfe sind nicht erreichbar (kein Nachladen beim Blättern).
+- Die Suche auf dem Mailserver gilt dem gerade gewählten Ordner und liefert die 200 neuesten Treffer; in „All inboxes“ je Posteingang.
 - Die Vorschauzeile stammt bis zum ersten Öffnen aus den ersten 2 KiB des Texts; bei Mails, die nur aus einem
   verschachtelten HTML-Kopf bestehen, kann sie leer sein.
 - Bei Gmail lassen sich vorhandene, über IMAP sichtbare eigene Labels vergeben und entfernen. Systemlabels und die Verwaltung der Labels bleiben in Gmail. Das Verhalten mit echten Postfächern ist noch zu prüfen.
