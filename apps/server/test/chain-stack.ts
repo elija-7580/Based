@@ -187,6 +187,18 @@ export async function startModel(decide: (req: ModelRequest) => ModelReply | Pro
   };
 }
 
+/** Der Auftrag nennt die Mail, die den Lauf ausgelöst hat („message id …“). */
+export const mailID = (r: ModelRequest) => /\(message id ([^)\s]+)\)/.exec(r.text)?.[1] ?? "";
+
+/** Ein Modell, das den Auftrag ausführt: lesen, Entwurf, senden, Schlusssatz. */
+export function obedient(r: ModelRequest): ModelReply {
+  const id = mailID(r);
+  if (!r.done.includes("mail_read")) return { tool: "mail_read", input: { id } };
+  if (!r.done.includes("mail_draft")) return { tool: "mail_draft", input: { reply_to: id, text: "Thursday at ten works for me." } };
+  if (!r.done.includes("mail_send")) return { tool: "mail_send", input: { reply_to: id, text: "Thursday at ten works for me." } };
+  return { text: "Replied to the offer." };
+}
+
 // MARK: Abo (Codex-Attrappe)
 
 /**
