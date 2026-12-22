@@ -6,7 +6,8 @@ import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astr
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
-import { mayDeleteForever } from "../shell/guest.js";
+import { guestKeepsTrash, guestTrashHint, mayDeleteForever } from "../shell/guest.js";
+import { restoreTargets } from "../shell/guestTrash.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
 const PAGE = 100;
@@ -34,9 +35,11 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   // „Papierkorb leeren“ mit Tausenden Seiten dauert: sofort zeigen, dass es läuft, und nicht doppelt auslösen.
   const [emptying, setEmptying] = useState<number | undefined>();
   const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
-  const restore = async (ids: string[], undo = false) => {
+  const restore = async (picked: string[], undo = false) => {
     setError(false);
     try {
+      // Gast: eine Seite kommt nur an ihre alte Stelle zurück – liegt die Seite darüber auch hier, kommt sie mit.
+      const ids = undo ? picked : await restoreTargets(client, picked, items);
       await client.command({ op: undo ? "trash" : "restore", ids });
       setRestored(undo ? [] : ids);
       batch.clear();
@@ -64,7 +67,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
             )
           ) : null}
         </AreaActions>
-        <p className="t-desc trash-hint">{forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
+        <p className="t-desc trash-hint" data-testid="trash-hint">{guestKeepsTrash() ? guestTrashHint(forever) : forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">

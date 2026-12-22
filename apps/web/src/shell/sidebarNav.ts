@@ -233,6 +233,8 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "library", label: "Library", keywords: ["all pages", "pages", "databases"] },
   { id: "trash", label: "Trash", keywords: ["deleted", "bin"] },
   { id: "settings", label: "Settings", keywords: ["preferences", "options"] },
+  // Abnahme Runde 2: die Ablage für Ideen ist von überall einzurichten, nicht nur in den Einstellungen.
+  { id: "ideaFiling", label: "Set up idea filing", keywords: ["idea filing", "ideas", "filing", "file ideas", "capture"] },
   // BSD-319: Fehler festhalten (⇧⌘B)
   { id: "report", label: "Report a problem", keywords: ["bug", "feedback", "diagnostics", "issue"] },
   // Übersicht aller Tastenkürzel (⇧⌘/)
@@ -243,7 +245,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
 ];
 
 /** Befehle, die nur mit eingeschalteter AI erscheinen (Dashboard = Zeitbogen der Agenten). */
-const AI_COMMANDS = new Set(["chat", "team", "coding", "dashboard", "foryou"]);
+const AI_COMMANDS = new Set(["chat", "team", "coding", "dashboard", "foryou", "ideaFiling"]);
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,

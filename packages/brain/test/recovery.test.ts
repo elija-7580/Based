@@ -3,7 +3,7 @@
 import { MemoryPersistence, plainText, WorkspaceStore } from "@based/core";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AgentRunner, AgentStore, autoRetry, ChatStore, failureKind, fromMs, INTERRUPTED, limitReset, LIMIT_PAUSES, MAIN_AGENT_ID, retryText, retryWaits, ScriptedEngine, TEMPORARY_PAUSES, WorkspaceTools,
+  AgentRunner, AgentStore, autoRetry, ChatStore, failureKind, fromMs, INTERRUPTED, INTERRUPTED_SERVER, limitReset, LIMIT_PAUSES, MAIN_AGENT_ID, retryText, retryWaits, ScriptedEngine, TEMPORARY_PAUSES, WorkspaceTools,
   type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type RunData,
 } from "../src/index.js";
 
@@ -30,7 +30,7 @@ const settle = async (runner: AgentRunner) => {
 describe("Fehlerarten", () => {
   it.each([
     ["HTTP 529: overloaded_error", "temporary"], ["fetch failed", "temporary"], ["too many open sessions", "temporary"], ["Claude Code could not start: exited with code 1", "temporary"],
-    ["read ECONNRESET", "temporary"], [INTERRUPTED, "temporary"],
+    ["read ECONNRESET", "temporary"], [INTERRUPTED, "temporary"], [INTERRUPTED_SERVER, "temporary"],
     ["Claude AI usage limit reached|1766000000", "limit"], ["You've hit your limit · resets 3pm", "limit"],
     ["HTTP 429: insufficient_quota", "permanent"], ["HTTP 401: invalid x-api-key", "permanent"], ["HTTP 401: Unauthorized", "permanent"], ["Your credit balance is too low", "permanent"],
     ["Claude subscription login missing or expired. Run `claude` on the server and log in with your Claude account, then retry.", "signIn"],
@@ -137,7 +137,7 @@ describe("Neustart mitten im Lauf", () => {
     await s.runner.tick(false);
     await vi.waitFor(() => expect(s.data().writeTracking).toBe(true));
     await s.runner.shutdown();
-    expect(s.data()).toMatchObject({ status: "queued", result: INTERRUPTED, autoRetries: 1 });
+    expect(s.data()).toMatchObject({ status: "queued", result: INTERRUPTED_SERVER, autoRetries: 1 });
     await settle(s.runner);
     expect(s.data().status).toBe("queued");
     await s.runner.tick(false);

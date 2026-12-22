@@ -6,6 +6,7 @@
 // Das Modell ist eine Attrappe (Antworten im Format der Anthropic-API).
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
+import { plainText } from "@based/core";
 import { ServerAgents } from "../src/agent-engine.js";
 import { storeRunBackend } from "../src/scheduler.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
@@ -115,6 +116,40 @@ describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
     await app.scheduler.cycle();
     expect(agents.run(run.id)?.data).toMatchObject({ status: "failed", result: expect.stringContaining("no confirmed result") });
     expect(sends).toBe(1);
+  });
+
+  // Abnahme Runde 2 (22. 12. 2026): mit „Ask before edits“ fragte der Server je Merksatz. Jetzt eine Freigabe am Ende.
+  it("Merksätze eines Server-Laufs: eine Freigabe am Ende, danach genau diese gespeichert, Ergebnis bleibt", async () => {
+    const m = model([
+      () => callTool("t1", "remember", { fact: "Anna sends the workshop offers." }),
+      () => callTool("t2", "remember", { fact: "Workshop offers are due on Fridays." }),
+      () => say("Read the mail."),
+      () => callTool("t3", "remember", { fact: "Not what was approved." }),
+      () => callTool("t4", "remember", { fact: "One more, after the approval." }),
+      () => say("Saved."),
+    ]);
+    const now = Date.now();
+    const app = await startApp({ nowMillis: () => now, scheduleEvery: false, mail: false,
+      agentEngine: (store, ctx) => new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "sk-test" }, fetch: m.fetch, mail: ctx.mail }).engine() });
+    apps.push(app);
+    const agents = new AgentStore(app.sync.store, () => now);
+    agents.saveMain((d) => { d.permissions = { mode: "askEdits", rules: "" }; });
+    const run = agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Mail", instructions: "Look at my mail." });
+    await app.scheduler.cycle();
+    await until(() => ["done", "failed", "needsYou"].includes(agents.run(run.id)!.data.status), "run to wait");
+    expect(agents.run(run.id)!.data).toMatchObject({ status: "needsYou", result: "Read the mail.", approval: { callID: "memories:" + run.id, name: "remember", server: expect.any(String),
+      arguments: { facts: [{ fact: "Anna sends the workshop offers." }, { fact: "Workshop offers are due on Fridays." }] } } });
+    const titles = () => [...app.sync.store.blocks.values()].map((b) => plainText(b.text ?? [])).filter((t) => /offers|approv/.test(t)).sort();
+    expect(titles()).toEqual([]);
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(app.sync.store)), engine: () => undefined });
+    await client.tick();
+    client.approve(run.id, "memories:" + run.id, true);
+    await until(() => agents.run(run.id)?.data.status === "queued");
+    await app.scheduler.cycle();
+    await until(() => ["done", "failed", "needsYou"].includes(agents.run(run.id)!.data.status), "run to finish");
+    expect(agents.run(run.id)!.data).toMatchObject({ status: "done", result: "Read the mail." });
+    expect(agents.run(run.id)!.data.approval).toBeUndefined();
+    expect(titles()).toEqual(["Anna sends the workshop offers.", "Workshop offers are due on Fridays."]);
   });
 
   it("mit `mail: false` bekommt ein Lauf keine Mail-Werkzeuge", async () => {

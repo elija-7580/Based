@@ -3,6 +3,8 @@
 // "read <pfad>" → fs/read; "wait" → wartet auf session/cancel; "plan" → Plan; "env" → meldet Umgebungsnamen;
 // "mcp" → Namen der MCP-Server der Sitzung; "args" → eigene Startargumente; nach session/new meldet er drei
 // Slash-Befehle (BSD-313);
+// {"idea": "…"} (Ideen ausarbeiten, apps/server/test/chain-ideas.test.ts) → ein Vorschlag als Text, bei „[slow]“ in
+// der Idee erst nach 4 s;
 // sonst: wiederholt die empfangenen Prompt-Blöcke als JSON.
 import { createInterface } from "node:readline";
 
@@ -22,6 +24,13 @@ async function prompt(p) {
   const t = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n").split("\n\n").at(-1) ?? "";
   if (t.includes("Return only JSON") && t.includes("Lunch on Tuesday?") && t.includes("unsent reply body")) {
     text(sid, JSON.stringify({ summary: "Anna asks about lunch.", task: "Check Tuesday", draft: "Tuesday works." }));
+    return { stopReason: "end_turn" };
+  }
+  if (t.startsWith('{"idea":')) {
+    const idea = JSON.parse(t).idea;
+    if (idea.includes("[slow]")) await new Promise((r) => setTimeout(r, 4000));
+    text(sid, "Proposal for: " + idea + "\nRationale: it is cheap to try.\nFirst step: ask five people.\nOpen questions: who pays?");
+    update(sid, { sessionUpdate: "usage_update", inputTokens: 40, outputTokens: 25 });
     return { stopReason: "end_turn" };
   }
   if (t === "read-review-day") {

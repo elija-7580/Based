@@ -25,7 +25,7 @@ export interface ProviderFamily {
 
 /** Reihenfolge der Anbieter im Marktplatz. */
 export const PROVIDER_FAMILIES: readonly ProviderFamily[] = [
-  { id: "google", name: "Google", note: "Gmail can include Contacts and most Workspace tools in one sign-in on your Based server. Drive signs in on this device; a calendar link needs no sign-in." },
+  { id: "google", name: "Google", note: "Gmail, Calendar, Contacts and most Workspace tools share one sign-in on your Based server. Drive signs in on this device; a calendar link needs no sign-in." },
   { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
   { id: "infomaniak", name: "Infomaniak", note: "Infomaniak uses the mailbox password for Mail and one application password for Calendar and Contacts." },
   { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars." },
@@ -51,7 +51,9 @@ const contacts = (provider: string, name: string, how: string, extra = ""): List
 /** Je Angebot (Kennung): wie es im Marktplatz heißt, was es verbindet und wo es wirkt. */
 export const LISTINGS: Readonly<Record<string, Listing>> = {
   // Google
-  "mail:google": { provider: "google", name: "Gmail", purpose: "Read, answer and send your Gmail in Mail. Contacts can share the sign-in.", connects: ["mail", "contacts"], worksIn: "Mail", access: "write", how: "Sign in with Google", keywords: ["gmail", "google", "mail", "email", "inbox"] },
+  "mail:google": { provider: "google", name: "Gmail", purpose: "Read, answer and send your Gmail in Mail. Calendar and Contacts can share the sign-in.", connects: ["mail", "contacts"], worksIn: "Mail", access: "write", how: "Sign in with Google", keywords: ["gmail", "google", "mail", "email", "inbox"] },
+  // Der Kalender selbst, lesen und schreiben (calendar/googleCalendar.tsx); der Nur-Lesen-Link bleibt „… calendar link“.
+  "caldav:google": { provider: "google", name: "Google Calendar", purpose: "Your Google calendars in Calendar and on Home: read, add, change and delete events. Uses the Google sign-in of Gmail.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "agenda", "caldav", "write"] },
   "contacts:google": { ...contacts("google", "Google Contacts", "Sign in with Google"), keywords: ["google", "contacts", "people", "address book", "phone"] },
   [GOOGLE_WORKSPACE]: { provider: "google", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets, Slides, Gmail, Tasks and Calendar (create and change events) as tools for chat and agents.", connects: ["files", "calendar", "tools"], worksIn: "Chat, agents and Drive", access: "write", how: "Sign in with Google", keywords: ["google", "workspace", "drive", "docs", "sheets", "slides", "calendar", "tasks", "gmail", "files", "documents", "mcp", "tools", "agent", "write", "edit"] },
   "calendar:google": link("google", "Google calendar link", "Subscribe to one Google calendar by its secret iCal link. Based shows its events and cannot change them.", ["google", "gcal"]),
@@ -68,6 +70,7 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   // Ohne festen Anbieter
   mail: { name: "Other email account", purpose: "Any other mailbox with IMAP and SMTP, for example Outlook or your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Password or app password", keywords: ["imap", "smtp", "mail", "email", "outlook", "gmx", "yahoo", "own domain"] },
   "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other calendars with a CalDAV address, read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "nextcloud", "mailbox.org", "write", "events"] },
+  "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
   "calendar:ics": link(undefined, "Calendar link", "Subscribe to any calendar by its iCal (.ics) link, for example Outlook. Based shows its events and cannot change them.", ["outlook", "other"]),
 };
 

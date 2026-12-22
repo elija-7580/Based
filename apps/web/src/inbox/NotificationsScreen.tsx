@@ -9,6 +9,7 @@
 import { AreaActions } from "../shell/AreaActions.js";
 import { InboxRun } from "../team/InboxRun.js";
 import { ideaProgress } from "../capture/filing.js";
+import { FilingHint, ideaFiling } from "../capture/FilingDialog.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
@@ -138,11 +139,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
+  const marking = useRef<Promise<void> | undefined>(undefined);
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    void client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
+    const job = client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
       if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => { if (marking.current === job) marking.current = undefined; });
+    marking.current = job;
   }, [client, keys]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
@@ -167,10 +170,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   };
 
   const undo = useCallback(() => {
-    setToast((t) => {
+    const back = () => setToast((t) => {
       if (t) void client.agents({ op: "inboxUndo", ids: t.ids }).catch(() => undefined);
       return undefined;
     });
+    // U direkt nach E: die Zeile ist schon weg, der Hinweis kommt erst mit der Antwort. Der Druck geht nicht verloren.
+    if (marking.current) void marking.current.then(back);
+    else back();
   }, [client]);
 
   const clear = (scope: { sinceMs?: number }) => {
@@ -233,7 +239,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
-      case "undo": if (toast) undo(); else return; break;
+      case "undo": if (toast || marking.current) undo(); else return; break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
       case "view": setView(k.view); break;
       case "clearSelection": if (selected) setSelected(undefined); else return; break;
@@ -324,7 +330,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+              {current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -374,13 +380,16 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   );
 }
 
-function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onBack, onOpen, onDone }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
   const canOpen = targetRoute(h.target) !== undefined;
   const waiting = useInboxApproval(client, state, h.target);
   const pending = writable && h.kind === "needsYou" ? waiting : undefined;
+  // Eine festgehaltene Idee, um die sich noch keine Ablage kümmert (keine Regel am Server, kein Datei-Ziel).
+  // Hat die Idee einen Stand vom Server, sagt `IdeaStatus` selbst, warum sie liegt (ein Hinweis, nicht zwei).
+  const unfiled = writable && data?.kind === "capture" && !filed && !data.captureIdea && !data.captureFiling && !data.captureFile?.mime?.startsWith("audio/");
   return (
     <article className="inbox-detail" data-testid="notifications-detail">
       <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
@@ -390,7 +399,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body && !pending ? <p className="inbox-detail-body">{h.body}</p> : null}
-      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
+      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
       {pending ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
       <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
@@ -408,6 +417,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         <BasedButton label="Mark done" keys="E" onClick={onDone} />
       </div>
+      {unfiled ? <FilingHint /> : null}
       {row.items.length > 1 ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">
           <h3 className="t-meta">Earlier</h3>
