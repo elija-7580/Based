@@ -154,6 +154,17 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   }, [store]);
 
   // Fokus folgt dem Zeiger, solange er in der Liste (oder nirgends) steht und die Liste zu sehen ist.
+
+  // j/k, gedrückt während die Liste lud: sobald Zeilen dastehen, Zeiger und Fokus auf die erste. Bleibt sie leer, verfällt es.
+  const wantRow = useRef(false);
+  useEffect(() => {
+    if (s.listLoading || !wantRow.current) return;
+    wantRow.current = false;
+    const first = s.threads[0]?.id;
+    if (!first || s.openId) return;
+    store.setCursor(first);
+    focusRow(first);
+  }, [s.listLoading, s.threads, s.openId, store, focusRow]);
   useEffect(() => {
     const a = document.activeElement;
     if (s.cursor && !store.getState().openId && (idleFocus(a) || a!.closest(".mail-rows"))) focusRow(s.cursor);
@@ -338,6 +349,9 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       const onRow = idleFocus(t) || (!!t?.closest("[role=row]") && !onControl);
       // Gemeinsame Listen-Tasten (shell/listKeys.ts). Tasten mit Namen (Pfeile, Home/End, Enter) gelten nur auf einer
       // Zeile; die Buchstaben j, k und e auch in der Lesefläche. x nimmt die Zeile in die Mehrfachauswahl (nur in der Liste).
+      // Der Ordner lädt noch (eben in der Leiste gewählt): j oder k merken und nach dem Laden auf die erste Zeile gehen,
+      // statt die Taste zu verschlucken und den Fokus auf dem Ordner zu lassen (Fund aus der CI von main, 22.12.2026).
+      if (st.listLoading && !st.threads.length && !st.openId && (e.key === "j" || e.key === "k") && !e.metaKey && !e.ctrlKey && !e.altKey) { done(); wantRow.current = true; return; }
       const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));
       const shared = e.key === "Escape" ? undefined : listKeyAction(e, index, st.threads.length);
       // Steht der Fokus außerhalb der Liste (Ordner in der Leiste, Knopf im Kopf), holt die erste Listen-Taste ihn auf
