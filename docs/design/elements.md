@@ -98,6 +98,28 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
+### Einstellungen: acht Einträge und Reiter (seit 22. 12. 2026)
+
+Elija, 22. 12.: „die große Sache ist noch die Einstellungen“, Vorbild Notion. Die Leiste der Einstellungen zeigt
+höchstens acht Einträge in zwei Gruppen: **Workspace** (Sync & server, Connections, Agents & AI, Notifications,
+General, Import) und **App** (Preferences, About). Was dazugehört, ist ein Reiter über dem Titel der Seite
+(`BasedSwitcher` in `.settings-tabs`, 2–5 Einträge): unter Preferences „Appearance“, Editor, Meeting notes und
+Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnostics und Billing. Eine Seite wird Reiter
+über `under: "<id>"` in `SETTINGS_PAGES` (`apps/web/src/shell/settings.ts`); `settingsTabs` und `settingsHome`
+liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
+Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
+
+### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
+
+Elija, 22. 12.: „bitte allgemein popups reduzieren“, „eher so einzelne Felder“. Angebote, die man verbindet
+(Connections), sind Karten in einem Raster (`.conn-cards`, `.conn-card`): Haarlinie, `radius-lg`, Zeichen in
+`icon-lg`, Name, ein Satz, darunter eine Zeile `meta` mit den Angaben; rechts im Kopf genau ein Knopf („Connect“).
+Nichts wird gekürzt, Text bricht um, die Angaben nur zwischen zwei Angaben. Der Knopf öffnet die Felder **in der
+Karte**, die dann die ganze Breite nimmt (`data-open`); Esc und „Back“ schließen sie. Bearbeiten öffnet die Felder
+in der Zeile. Ein Fenster gibt es nur für die Rückfrage vor dem Entfernen. Zeichen der Anbieter: Regel in
+`docs/connections.md`, Abschnitt „Logos“ (Original nur, wo der Anbieter es erlaubt, sonst neutrales Zeichen oder
+Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den Rand …“), `e2e/settings.spec.ts`.
+
 ### Arbeitsfläche in Spalten
 
 `BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in

@@ -31,7 +31,7 @@ async function shoot(page: Page, browserName: string, name: string) {
 async function addCalendar(page: Page, offer: string, url: string) {
   // Ein Link gilt nach seinem Host als verbunden: das Angebot heißt dann „Connect another …“.
   await page.getByRole("button", { name: new RegExp(`^Connect (another )?${offer}$`) }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
   await dialog.getByLabel("Calendar link").fill(url);
   await dialog.getByRole("button", { name: "Connect calendar" }).click();
   await expect(dialog).toHaveCount(0);
@@ -59,7 +59,7 @@ for (const theme of ["light", "dark"] as const) {
     await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
     await addCalendar(page, "Calendar link", "https://calendar.test/long.ics");
     await page.getByRole("button", { name: "Connect Anthropic" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("connection-dialog");
     await expect(dialog.getByRole("button", { name: "Load models" })).toBeDisabled();
     await dialog.getByRole("button", { name: "Edit server or enter model IDs" }).click();
     await dialog.getByLabel("API key").fill("sk-test-key");
@@ -149,7 +149,7 @@ test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Mau
   await page.keyboard.press(tab);
   await expect(page.getByRole("button", { name: "Connect Gmail", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
   // Without a paired server, offer setup before requesting credentials.
   await expect(dialog.getByRole("button", { name: "Open Sync & server" })).toBeVisible();
   await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
@@ -216,7 +216,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
     await expect(current).toBeInViewport();
   }
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
   await expect(dialog.getByLabel("Calendar link")).toBeFocused();
   await page.keyboard.type("https://calendar.test/work.ics");
   await page.keyboard.press("Enter");
@@ -323,7 +323,7 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   const seen = await fakeNotion(page);
   await open(page, "#connections");
   const market = page.getByTestId("connections-available");
-  await expect(market.getByRole("heading", { name: "Marketplace" })).toBeVisible();
+  await expect(market.getByRole("heading", { name: "Connect your apps" })).toBeVisible();
   for (const name of ["Google", "Docs & notes", "Projects & code", "Developer platforms"]) await expect(market.getByRole("heading", { name, exact: true })).toBeVisible();
   // Googles sieben Werkzeuge sind ein Eintrag (eine Anmeldung); einzeln stehen sie unter „MCP servers“.
   const docs = market.getByRole("listitem", { name: "Google Docs", exact: true });
@@ -344,7 +344,10 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
 
   // Google braucht einmal den eigenen Client; eine falsche ID wird erklärt
   await workspace.getByRole("button", { name: "Connect Google Workspace tools" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
+  // Felder in der Karte, kein Fenster (Elijá, 22.12.2026: „popups reduzieren“)
+  await expect(workspace.getByTestId("connection-dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(dialog.getByTestId("google-client-hint")).toBeVisible();
   await dialog.getByLabel("Client ID").fill("not-a-client");
   await expect(dialog.getByText("A Google client ID ends with .apps.googleusercontent.com.").first()).toBeVisible();
@@ -380,7 +383,42 @@ test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gle
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByTestId("drive-nav-google").click();
   await expect(page).toHaveURL(/#connections$/);
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Connect Google Drive" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  // Google Drive hat keine eigene Karte (Teil der Workspace-Werkzeuge): die Felder stehen oben auf der Seite, kein Fenster.
+  const top = page.getByRole("region", { name: "Connect Google Drive" });
+  await expect(top.getByRole("heading", { name: "Connect Google Drive" })).toBeInViewport();
+  await expect(top.getByTestId("connection-dialog").getByRole("button", { name: "Sign in with Google" })).toBeInViewport();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+// Karten (22.12.2026, „Details echt passen“): in jeder Größe bleibt jede Zeile einer Karte in der Karte, Name und
+// Zweck sind nicht gekürzt, und die Felder zum Verbinden stehen in der Karte statt in einem Fenster.
+test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offene Felder", async ({ page }) => {
+  await open(page, "#connections");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    const cards = page.getByTestId("connection-offer");
+    await expect(cards.first()).toBeVisible();
+    const over = await cards.evaluateAll((all) => all.flatMap((card) => {
+      const box = card.getBoundingClientRect();
+      return [...card.querySelectorAll("strong, .t-desc, .conn-fact, button")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5 || r.bottom > box.bottom + 0.5);
+      }).map((el) => `${card.querySelector("strong")?.textContent}: ${el.textContent}`);
+    }));
+    expect(over, `${size.width} px`).toEqual([]);
+    // Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Karten beginnen an derselben Kante.
+    const lefts = await page.getByTestId("connections-available").evaluate((el) => {
+      const x = (sel: string) => Math.round(el.querySelector(sel)!.getBoundingClientRect().left);
+      return [x(".conn-title"), x("[data-testid=provider-note]"), x("[data-testid=connection-offer]")];
+    });
+    expect(new Set(lefts).size, `${size.width} px: ${lefts.join(", ")}`).toBe(1);
+  }
+  await page.setViewportSize(SIZES[1]!);
+  await page.getByRole("button", { name: "Connect Gmail" }).click();
+  const card = page.getByTestId("connection-offer").filter({ has: page.getByTestId("connection-dialog") });
+  await expect(card).toHaveAttribute("data-open", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
 });
