@@ -140,3 +140,60 @@ it("uses the offer zone for all-day exceptions and considers recurring events on
   } });
   expect((await reserve(link.secret, { startMs: next.startMs })).status).toBe(409);
 });
+
+it("offers a booked time again once the host deletes or moves the event, and counts only live bookings", async () => {
+  const { create, reserve, slots, call } = fixture();
+  const single = await create(), many = await create(false);
+  const booked = () => call("GET", root).then((r) => (r.data().links as { id: string; bookings: number }[]).map((l) => [l.id, l.bookings]));
+  expect((await reserve(many.secret)).status).toBe(201);
+  expect((await slots(many.secret)).data().slots).toEqual([next]);
+  const [event] = workspaceEvents(app.sync.store);
+  // Moved to the other offered time: the first is free again, the second is taken by the event itself.
+  changeWorkspaceEvent(app.sync.store, { kind: "update", ref: event!.ref!, fields: { title: event!.title, allDay: false, ...next } });
+  expect((await slots(many.secret)).data().slots).toEqual([slot]);
+  expect(await booked()).toContainEqual([many.id, 0]);
+  changeWorkspaceEvent(app.sync.store, { kind: "delete", ref: workspaceEvents(app.sync.store)[0]!.ref! });
+  expect((await slots(many.secret)).data().slots).toEqual([slot, next]);
+  // A link that closes after its first booking opens again when that booking is cancelled.
+  expect((await reserve(single.secret, { key: "w".repeat(25) })).status).toBe(201);
+  expect((await slots(single.secret)).status).toBe(410);
+  expect(await booked()).toContainEqual([single.id, 1]);
+  changeWorkspaceEvent(app.sync.store, { kind: "delete", ref: workspaceEvents(app.sync.store)[0]!.ref! });
+  expect((await slots(single.secret)).data().slots).toEqual([slot, next]);
+  expect((await reserve(single.secret, { name: "B. Guest", key: "x".repeat(25) })).status).toBe(201);
+  expect(workspaceEvents(app.sync.store).map((e) => e.title)).toEqual(["Intro · B. Guest (guest@example.com)"]);
+});
+
+it("keeps bookings made before events were remembered", async () => {
+  const { create, slots } = fixture();
+  const link = await create(false);
+  app.sync.db.run("INSERT INTO booking_claims(link,start,receipt) VALUES(?,?,?)", [link.id, startMs, "older"]);
+  expect((await slots(link.secret)).data().slots).toEqual([next]);
+});
+
+it("shows connected calendars on the public page without asking the provider on every visit", async () => {
+  const { create, reserve, slots, advance } = fixture();
+  vi.spyOn(app.caldav, "accounts").mockReturnValue([{ id: "cal", user: "test", server: "https://dav.example", name: "Cal" }]);
+  vi.spyOn(app.caldav, "credentials").mockReturnValue({ server: "https://dav.example", user: "test", password: "fake" });
+  const calendars = [{ id: "calendar", name: "Private", readOnly: true }];
+  const events = vi.spyOn(app.caldav, "events").mockResolvedValue({ calendars, events: [] });
+  const link = await create(false);
+  expect(events).toHaveBeenCalledTimes(1);
+  // Added in another app after the link was made: the visitor no longer sees that time, and never its title.
+  events.mockResolvedValue({ calendars, events: [{ id: "other", title: "Private customer", allDay: false, ...slot }] });
+  const first = await slots(link.secret);
+  expect(first.data()).toEqual({ title: "Intro", slots: [next] });
+  expect(first.body).not.toContain("Private customer");
+  await slots(link.secret);
+  expect(events).toHaveBeenCalledTimes(2);
+  // Removed again: a conflict at booking drops the remembered answer so the reloaded page is current.
+  events.mockResolvedValue({ calendars, events: [{ id: "other", title: "Private customer", allDay: false, ...next }] });
+  expect((await slots(link.secret)).data().slots).toEqual([next]);
+  expect((await reserve(link.secret, { startMs: next.startMs })).status).toBe(409);
+  expect((await slots(link.secret)).data().slots).toEqual([slot]);
+  advance(31000);
+  events.mockRejectedValue(new Error("provider unavailable"));
+  const down = await slots(link.secret);
+  expect(down.status).toBe(503);
+  expect(down.data().error).toBe("Calendar availability could not be verified. Please try again later.");
+});

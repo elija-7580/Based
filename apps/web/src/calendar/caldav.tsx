@@ -75,6 +75,11 @@ class CalDavStore {
     } catch { if (generation === this.generation) this.set({ failed: true }); }
   }
 
+  /** Für `calendarStore().refresh()`: den Stand der nächsten Tage neu holen, auch ohne geöffneten Kalender. */
+  refreshEvents(): Promise<void> {
+    return this.state.loaded && !this.state.failed ? this.loadEvents() : this.load(this.state.loaded);
+  }
+
   /** Termine der verbundenen Konten in einem beliebigen Fenster (andere Wochen in der Kalender-Ansicht). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
     if (!this.state.accounts.length) return [];
@@ -114,7 +119,11 @@ class CalDavStore {
 
 let shared: CalDavStore | undefined;
 export const caldavStore = (): CalDavStore => {
-  if (!shared) { shared = new CalDavStore(); void shared.load(); }
+  if (!shared) {
+    const store = shared = new CalDavStore();
+    calendarStore().addSource(() => store.refreshEvents());
+    void store.load();
+  }
   return shared;
 };
 
