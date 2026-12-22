@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Abnahme „Gast“, Runde 3: Papierkorb eines Gastes und die Seite, die es bei ihm nicht mehr gibt.
 import { describe, expect, it } from "vitest";
-import { guestGone, guestKeepsTrash, guestKnownTitle, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
+import { guestGone, guestHasNothing, guestKeepsTrash, guestKnownTitle, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
 import { restoreTargets } from "./guestTrash.js";
 
 const page = (role: string) => ({ id: "root", title: "Offer for Acme", role });
@@ -63,5 +63,11 @@ describe("Die offene Seite gibt es beim Gast nicht mehr", () => {
   it("eine Seite, die der Tab nie gesehen hat, nennt er nicht „gelöscht“", () => {
     expect(guestGone({ known: false }).title).toBe("This page isn’t shared with you");
     expect(guestGone({ known: false, home: { title: "Offer for Acme" } })).toMatchObject({ action: "home", description: "It may have been moved or deleted. “Offer for Acme” is still shared with you." });
+  });
+
+  it("ein Zugang, der keine Seite mehr nennt (Zugriff entzogen), ist nichts zum Öffnen; ein unerreichbarer Server schon", () => {
+    expect(guestHasNothing({ pages: [] })).toBe(true);
+    expect(guestHasNothing({ pages: [{ id: "root", title: "Offer", role: "view" }] })).toBe(false);
+    expect(guestHasNothing(undefined)).toBe(false);
   });
 });

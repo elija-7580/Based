@@ -242,6 +242,12 @@ export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefine
   return label ? `The owner changed your access to “${label}”.` : "The owner changed what this link can do.";
 }
 
+/**
+ * Der Zugang gilt noch, nennt aber keine Seite mehr: einer eingeladenen Person wurde der Zugriff genommen (ihr
+ * Geräte-Token bleibt gültig), oder die geteilte Seite gibt es nicht mehr. `undefined` (Server nicht erreichbar) zählt nicht.
+ */
+export const guestHasNothing = (me: Pick<GuestMe, "pages"> | undefined): boolean => me !== undefined && me.pages.length === 0;
+
 const NOTICE_KEY = "based.guest.notice";
 
 /** Hinweis, der das Neuladen des Gast-Tabs überlebt (nur diese Sitzung); `takeGuestNotice` liest ihn genau einmal. */

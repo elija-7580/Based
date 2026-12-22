@@ -19,6 +19,8 @@ import { fileURLToPath } from "node:url";
 //    „Trash“ in seiner Leiste); fremd Gelöschtes sieht er nicht, „Can view“ bekommt Löschen gar nicht angeboten.
 //    Löscht der Besitzer die Seite, die der Gast offen hat, bleibt ihr Titel stehen, ein Satz sagt, was los ist, mit
 //    dem Weg weiter – und sie ist ohne Neuladen wieder da, wenn der Besitzer sie zurückholt.
+//    Eine eingeladene Person (Einladung statt Link) im selben Rahmen: beitreten, tippen, mit Namen kommentieren, ihr
+//    Papierkorb, Rolle gesenkt, Zugriff entzogen – dann ein Satz statt einer leeren Gast-Ansicht.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-gast-abnahme-token-0123456789abcdef";
@@ -39,6 +41,9 @@ const HANDBOOK = "eeeeeeee-5555-4555-8555-555555555555";
 /** Runde 3, der Besitzer löscht, was der Gast offen hat. */
 const ROADMAP = "ffffffff-6666-4666-8666-666666666661";
 const QUARTER = "ffffffff-6666-4666-8666-666666666663";
+/** Runde 3, eingeladene Person. */
+const BUDGET = "99999999-7777-4777-8777-777777777771";
+const BUDGET_TEXT = "99999999-7777-4777-8777-777777777772";
 let server: ChildProcess;
 let dataDir: string;
 let serverURL: string;
@@ -79,6 +84,10 @@ test.beforeAll(async ({ browserName }) => {
     block("ffffffff-6666-4666-8666-666666666662", "text", `b:${ROADMAP}`, "a0", "Plans for the year"),
     block(QUARTER, "page", `b:${ROADMAP}`, "a1", "Q1 plan"),
     block("ffffffff-6666-4666-8666-666666666664", "text", `b:${QUARTER}`, "a0", "Goals for the first quarter"),
+    block(BUDGET, "page", "w", "a5", "Budget 2027"),
+    block(BUDGET_TEXT, "text", `b:${BUDGET}`, "a0", "Numbers for next year. The total is 48,000 EUR."),
+    block("99999999-7777-4777-8777-777777777773", "page", `b:${BUDGET}`, "a1", "Travel costs"),
+    block("99999999-7777-4777-8777-777777777774", "text", "b:99999999-7777-4777-8777-777777777773", "a0", "Trains and hotels"),
   ] }) });
   if (!r.ok) throw new Error(`push ${r.status}`);
 });
@@ -586,6 +595,99 @@ test("Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz
     await expect(treeitem(guest, "Roadmap")).toBeVisible();
     await expect(guest.getByTestId("guest-notice")).toContainText("Can edit");
     expect(await guest.evaluate(() => (globalThis as { __sameTab?: boolean }).__sameTab)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+test("Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  // Die Einladung, wie das Share-Panel sie anlegt (Name oder E-Mail-Adresse als Bezeichnung, einmal gültig).
+  const made = await fetch(`${serverURL}/share/v1/links`, { method: "POST", headers: owner, body: JSON.stringify({ pageID: BUDGET, kind: "invite", role: "edit", label: "ada@example.org", uses: 1 }) });
+  expect(made.ok).toBe(true);
+  const invite = (await made.json()) as { path: string };
+  const people = async () => ((await (await fetch(`${serverURL}/share/v1/pages/${BUDGET}`, { headers: owner })).json()) as { people: { userID: string; name: string; role: string }[] }).people;
+  const grant = (userID: string, role: string | null) => fetch(`${serverURL}/share/v1/grants`, { method: "POST", headers: owner, body: JSON.stringify({ userID, pageID: BUDGET, role }) });
+
+  const context = await browser.newContext({ baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
+  try {
+    const guest = await context.newPage();
+    const lookAgain = () => guest.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+    await guest.goto(serverURL + invite.path);
+    await expect(guest.getByRole("heading", { name: "You're invited to “Budget 2027”" })).toBeVisible();
+    await guest.locator("input[name=name]").fill("Ada Lovelace");
+    await guest.getByRole("button", { name: "Join" }).click();
+    await guest.getByRole("link", { name: "Open in Based" }).click();
+
+    // Derselbe Rahmen wie für einen Link: nur das Geteilte, wessen Seite, welche Rolle, Weg hinaus.
+    await expect(guest).toHaveURL(/\?guest=[0-9a-f]{16}/);
+    await ready(guest);
+    const content = guest.getByTestId("page-content");
+    await expect(content).toContainText("Numbers for next year", { timeout: 20_000 });
+    await expect(guest.getByTestId("guest-notice")).toContainText("Can edit");
+    await expect(tree(guest).getByRole("treeitem")).toHaveText(["Shared with you", "Budget 2027"]);
+    await expect(tree(guest).getByRole("button", { name: "Open Based" })).toBeVisible();
+    expect(await people()).toMatchObject([{ name: "Ada Lovelace", role: "edit" }]);
+
+    // Tippen kommt beim Besitzer an.
+    await content.getByText("Numbers for next year").click();
+    await guest.keyboard.press("End");
+    await guest.keyboard.type(" Checked by Ada.");
+    await expect.poll(async () => JSON.stringify((await onServer(BUDGET_TEXT))?.text), { timeout: 20_000 }).toContain("Checked by Ada.");
+
+    // Kommentar an einer markierten Stelle: steht unter ihrem Namen, nicht unter „link“.
+    const box = await guest.evaluate(() => {
+      const walker = document.createTreeWalker(document.querySelector('[data-testid="page-content"]')!, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.textContent!.indexOf("48,000 EUR");
+        if (i < 0) continue;
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + "48,000 EUR".length);
+        const b = r.getBoundingClientRect();
+        return { x1: b.left + 1, x2: b.right - 1, y: b.top + b.height / 2 };
+      }
+      return undefined;
+    });
+    expect(box).toBeDefined();
+    await guest.mouse.move(box!.x1, box!.y);
+    await guest.mouse.down();
+    await guest.mouse.move(box!.x2, box!.y, { steps: 8 });
+    await guest.mouse.up();
+    await guest.getByRole("button", { name: /^Comment/ }).first().click();
+    await guest.keyboard.type("Is this before tax?");
+    await guest.getByRole("button", { name: "Post comment" }).click();
+    await expect.poll(async () => {
+      const feed = (await (await fetch(`${serverURL}/share/v1/pages/${BUDGET}/comments`, { headers: owner })).json()) as { comments?: { body: string; author: string; name?: string }[] };
+      return feed.comments?.find((c) => c.body === "Is this before tax?");
+    }, { timeout: 20_000 }).toMatchObject({ author: "user", name: "Ada Lovelace" });
+    await guest.keyboard.press("Escape");
+
+    // Ihr Papierkorb: was sie selbst löscht, bleibt bei ihr, mit dem Satz für eine Person (nicht „through this link“).
+    await unfold(guest, "Budget 2027");
+    await treeitem(guest, "Travel costs").click({ button: "right" });
+    await guest.getByRole("menuitem", { name: "Move to Trash" }).click();
+    await expect(guest.getByTestId("trash-toast")).toContainText("Moved to Trash");
+    await trashedOnServer("99999999-7777-4777-8777-777777777773").toBe(true);
+    await guest.getByTestId("guest-trash").click();
+    await expect(guest.getByTestId("trash-hint")).toHaveText("Pages you deleted. Restore them here; only the owner can delete them forever.");
+    await expect(guest.getByRole("button", { name: "Restore" })).toBeVisible();
+
+    // Rolle gesenkt, während sie da ist: ein Satz, und der Papierkorb (nur für „Can edit“) ist weg.
+    const [ada] = await people();
+    expect((await grant(ada!.userID, "view")).ok).toBe(true);
+    await lookAgain();
+    await expect(guest.getByTestId("app-notice")).toContainText("The owner changed your access to “Can view”.", { timeout: 20_000 });
+    await expect(guest.getByTestId("guest-trash")).toHaveCount(0);
+
+    // Zugriff entzogen: ihr Zugang gilt noch, nennt aber keine Seite mehr – ein Satz mit dem Weg weiter, keine leere Ansicht.
+    expect((await grant(ada!.userID, null)).ok).toBe(true);
+    await lookAgain();
+    await expect(guest.getByRole("heading", { name: "This page is no longer shared with you" })).toBeVisible({ timeout: 20_000 });
+    await expect(guest.getByText("The owner removed your access, or deleted the page. Ask them to share it again.", { exact: true })).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Open Based" })).toBeVisible();
+    await expect(guest.getByTestId("page-content")).toHaveCount(0);
+    await expect(guest.getByTestId("app-notice")).toHaveCount(0);
   } finally {
     await context.close();
   }
