@@ -10,7 +10,7 @@ import { TextDecoder } from "node:util";
 import { ImapFlow, type FetchMessageObject, type MessageAddressObject, type MessageStructureObject } from "imapflow";
 import { createTransport } from "nodemailer";
 import { messageIds } from "./message.js";
-import { MailTransportError, type MailCredentials, type MailFailure, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./transport.js";
+import { type EnvelopeRange, type RemoteSearch, MailTransportError, type MailCredentials, type MailFailure, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./transport.js";
 
 export interface ImapSmtpOptions {
   /** Zusätzliche TLS-Angaben (Tests: eigene Zertifikate). Standard: Zertifikate werden geprüft, mindestens TLS 1.2. */
@@ -174,15 +174,47 @@ class ImapSession implements MailSession {
     });
   }
 
-  fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]> {
+  search(path: string, criteria: readonly RemoteSearch[]): Promise<number[]> {
+    return this.inBox(path, async () => {
+      if (!this.client.mailbox || this.client.mailbox.exists === 0) return [];
+      // Jede Bedingung einzeln, dann die Schnittmenge: so gelten mehrere Wörter zusammen, ohne verschachtelte Abfragen.
+      let hits: Set<number> | undefined;
+      for (const c of criteria) {
+        const found = await this.client.search({
+          ...(c.text ? { text: c.text } : {}), ...(c.from ? { from: c.from } : {}), ...(c.to ? { to: c.to } : {}), ...(c.subject ? { subject: c.subject } : {}),
+          ...(c.before !== undefined ? { before: new Date(c.before) } : {}), ...(c.since !== undefined ? { since: new Date(c.since) } : {}),
+          ...(c.unread !== undefined ? { seen: !c.unread } : {}), ...(c.flagged !== undefined ? { flagged: c.flagged } : {}), ...(c.answered !== undefined ? { answered: c.answered } : {}),
+        }, { uid: true });
+        if (!Array.isArray(found)) throw new MailTransportError("other", "imap");
+        const prior: Set<number> | undefined = hits;
+        hits = new Set(prior ? found.filter((uid) => prior.has(uid)) : found);
+        if (hits.size === 0) break;
+      }
+      return [...(hits ?? [])].sort((a, b) => a - b);
+    });
+  }
+
+  fetchEnvelopes(path: string, range: EnvelopeRange): Promise<RemoteEnvelope[]> {
     return this.inBox(path, async () => {
       const box = this.client.mailbox;
       const exists = box ? box.exists : 0;
       if (exists === 0) return [];
       const query = { uid: true, flags: true, envelope: true, internalDate: true, bodyStructure: true, threadId: true, headers: ["references"] };
-      const raw = "newest" in range
-        ? await this.client.fetchAll(`${Math.max(1, exists - range.newest + 1)}:*`, query)
-        : await this.client.fetchAll(`${range.fromUid}:*`, query, { uid: true });
+      let raw: FetchMessageObject[];
+      if ("newest" in range) raw = await this.client.fetchAll(`${Math.max(1, exists - range.newest + 1)}:*`, query);
+      else if ("fromUid" in range) raw = await this.client.fetchAll(`${range.fromUid}:*`, query, { uid: true });
+      else {
+        let uids: number[];
+        if ("uids" in range) uids = [...range.uids];
+        else {
+          if (range.beforeUid <= 1) return [];
+          const older = await this.client.search({ uid: `1:${range.beforeUid - 1}` }, { uid: true });
+          if (!Array.isArray(older)) throw new MailTransportError("other", "imap");
+          uids = older.sort((a, b) => a - b).slice(-range.count);
+        }
+        raw = [];
+        for (let i = 0; i < uids.length; i += 200) raw.push(...await this.client.fetchAll(uids.slice(i, i + 200).join(","), query, { uid: true }));
+      }
       const out = new Map<number, RemoteEnvelope>();
       // Vorschau: je Nachricht der Anfang ihres Textteils; Nachrichten mit demselben Teil in einem Abruf.
       const byPart = new Map<string, { uid: number; html: boolean; encoding: string; charset: string }[]>();
@@ -286,6 +318,12 @@ class ImapSession implements MailSession {
 
   createFolder(path: string): Promise<void> {
     return this.guard(async () => { await this.client.mailboxCreate(path); });
+  }
+  renameFolder(path: string, to: string): Promise<void> {
+    return this.guard(async () => { await this.client.mailboxRename(path, to); });
+  }
+  deleteFolder(path: string): Promise<void> {
+    return this.guard(async () => { await this.client.mailboxDelete(path); });
   }
 
   async watch(path: string, onChange: () => void): Promise<() => void> {

@@ -23,6 +23,28 @@ describe("projectMap", () => {
   it("lässt die Läufe der groß gezeigten Anfrage weg und führt Chats nie als Schritt", () => {
     expect(projectMap(snap([run("x", "running", 1, { projectID: "p", taskID: "t" }), run("y", "running", 1, { projectID: "p", kind: "chat" })]), NOW, "t")[0]!.total).toBe(0);
   });
+  const row = (id: string, more = {}) => ({ id, title: id, phase: "open", status: "Not started", assignees: ["Ada"], updatedAtMs: NOW - 60_000, runIDs: [], ...more });
+  it("offene Aufgaben des Projekts sind Schritte, erledigte zählen im Fortschritt; das Projekt wird dadurch nicht „Queued“", () => {
+    const work = { p: { open: [row("write", { dueMs: NOW + 86_400_000 }), row("ship", { status: "In progress" })], doneIDs: ["d1", "d2"] }, gone: { open: [row("x")], doneIDs: [] } };
+    const [p, ...rest] = projectMap(snap([run("a", "done", 9, { projectID: "p" })]), NOW, undefined, work as never);
+    expect(rest).toEqual([]);
+    expect(p).toMatchObject({ status: "ready", done: 3, total: 5 });
+    expect(p!.steps.filter((s) => s.rowID).map((s) => [s.id, s.state, s.label, s.people, !!s.span])).toEqual([
+      ["row:write", "queued", "Not started", ["Ada"], true], ["row:ship", "queued", "In progress", ["Ada"], false],
+    ]);
+  });
+  it("eine Aufgabe mit Lauf ist ein Schritt, nicht zwei: offen trägt sie den Stand des Laufs, erledigt bleibt der Lauf", () => {
+    const work = { p: { open: [row("write")], doneIDs: ["shipped"] } };
+    const runs = [
+      run("r-old", "done", 9000, { projectID: "p", taskRowID: "write" }), run("r-now", "needsYou", 3000, { taskRowID: "write" }),
+      run("r-shipped", "done", 5000, { projectID: "p", taskRowID: "shipped" }),
+    ];
+    const [p, ...rest] = projectMap(snap(runs), NOW, undefined, work as never);
+    expect(rest).toEqual([]);
+    expect(p!.steps.map((s) => [s.id, s.state, s.runID])).toEqual([["run:r-shipped", "done", "r-shipped"], ["row:write", "needs", "r-now"]]);
+    expect(p).toMatchObject({ status: "needs", done: 1, total: 2 });
+    expect(p!.steps[1]!.label).toBeUndefined();
+  });
 });
 
 it("lineSteps: Offenes zuerst sichern, davor das zuletzt Fertige", () => {
@@ -38,4 +60,12 @@ it("onAxis: Wartendes steht hinter dem, worauf es wartet, und kennt dessen Zeile
   expect(rows.map((r) => [r.step.id, r.after])).toEqual([["now", []], ["next", [0]], ["later", [1]]]);
   expect(rows[1]!.from).toBeGreaterThan(rows[0]!.from);
   expect(rows[2]!.from).toBeGreaterThan(rows[1]!.from);
+});
+
+it("onAxis: eine Aufgabe ohne Lauf steht nur mit Termin im Fenster auf der Achse, von Beginn bis Ende des Fälligkeitstags", () => {
+  const D = 86_400_000, from = NOW - 2 * D, to = NOW + 6 * D;
+  const t = (id: string, span?: { fromMs: number; toMs: number }): MapStep => ({ id, rowID: id, state: "queued", atMs: NOW, title: id, who: "", ...(span ? { span } : {}) });
+  const rows = onAxis([t("none"), t("far", { fromMs: NOW + 20 * D, toMs: NOW + 21 * D }), t("past", { fromMs: NOW - 9 * D, toMs: NOW - 8 * D }), t("soon", { fromMs: NOW + 2 * D, toMs: NOW + 4 * D })], from, to, NOW);
+  expect(rows.map((r) => r.step.id)).toEqual(["soon"]);
+  expect([rows[0]!.from, rows[0]!.to]).toEqual([50, 75]);
 });

@@ -43,6 +43,8 @@ const apple = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "")
 /** Wie die Kante heißt, in Worten („mentions this“, „Company“ für relation:Company). */
 export function connectionLabel(c: ConnectedItem): string {
   if (c.label === "mention") return c.direction === "in" ? "Mentions this" : "Mentioned";
+  // Abnahme G-3: Ein Kommentar an einer Seite nennt das Ding (Aufgaben und Chats behalten „Post“ mit ihren Sprüngen).
+  if (c.label === "post" && c.type === "page") return c.direction === "in" ? "Mentions this in a comment" : "Mentioned in a comment";
   if (c.label.startsWith("relation:")) return c.label.slice(9);
   return c.label.charAt(0).toUpperCase() + c.label.slice(1);
 }
@@ -64,10 +66,17 @@ export interface ConnectedProps {
   title?: string;
   /** Nur lesen (geteilter Workspace als Gast): kein „Link…“, kein „Unlink“. */
   readOnly?: boolean;
+  /**
+   * Eigener Weg zum Verbinden (Mail: der Server prüft die Unterhaltung und legt die Verbindung an). `task` legt eine
+   * verbundene Aufgabe an und gibt ihre Kennung zurück; `taskTitle` ist der Vorschlag für ihren Titel.
+   */
+  via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string): Promise<string>; taskTitle?: string | undefined } | undefined;
+  /** Zählt hoch, wenn ein Knopf außerhalb „Link…“ (`link`) oder „New task“ (`task`) auslöst. */
+  ask?: { link: number; task: number } | undefined;
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();
@@ -100,6 +109,14 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, readOnly, postsOnly]);
+  const asked = useRef(ask);
+  useEffect(() => {
+    const before = asked.current;
+    asked.current = ask;
+    if (!ask || !before || readOnly) return;
+    if (ask.link !== before.link) setPicking(true);
+    else if (ask.task !== before.task) setAddingTask(true);
+  }, [ask, readOnly]);
   const closeToast = useCallback(() => setToast(undefined), []);
   const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
   const unlink = async (c: ConnectedItem) => {
@@ -115,7 +132,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
-        {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} />}
+        {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>
@@ -147,12 +164,12 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         </div>
       ))}
       {picking ? (
-        <ObjectPicker types={domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
+        <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
           onClose={() => setPicking(false)}
           onPick={async (o) => {
-            const r = await client.linkObjects(id, o.id);
+            const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
             setPicking(false);
-            if (!r.ok) { setToast({ text: r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
+            if (!r.ok) { setToast({ text: via ? r.error : r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
             setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
             refresh();
           }} />

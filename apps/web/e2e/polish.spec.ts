@@ -1312,7 +1312,8 @@ test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page 
       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
       expect(r.height).toBe(32);
     } else {
-      expect((await row.boundingBox())!.height, hash).toBe(32);
+      // Der Eingang hat seit 22. 12. 2026 zwei Zeilen je Eintrag (nach Linear), alle anderen Listen eine.
+      expect((await row.boundingBox())!.height, hash).toBe(hash === "#notifications" ? 56 : 32);
     }
   }
 });
@@ -1339,7 +1340,7 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   await page.goto("/#settings");
   const side = page.getByRole("navigation", { name: "Settings pages" });
   await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
-  await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
+  await expect(side.getByText("Preferences", { exact: true })).toBeVisible();
   await expect(page.locator(".sidebar .tree")).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
   await expect(page.locator(".panel .settings-nav")).toHaveCount(1);

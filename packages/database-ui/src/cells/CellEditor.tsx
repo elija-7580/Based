@@ -1,17 +1,18 @@
 // BSD-155: Zellen-Editoren für alle bearbeitbaren Property-Typen. Jede Änderung geht über eine
 // Store-Transaktion (setValue/setRelation/addOption); Text wird beim Schließen übernommen (wie Notion).
 import { BasedField } from "@based/ui/astryx";
-import { DateField, TimeField } from "@based/ui/native";
+import { DateCalendar, DateField, TimeField, type CalendarKeys } from "@based/ui/native";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import {
-  addOption, isTaskTracker, pv, rowsOf, setRelation, setValue, titleOf, valueCase,
+  addOption, insertMention, isTaskTracker, pv, startsMention, rowsOf, setRelation, setValue, titleOf, valueCase,
   personLabel, type Block, type DateValue, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
 import {
   editText, fromInputValue, parseTextInput, personSuggestions, storedDate, storedFiles, type StoredFile, storedIDs, toInputValue, withDate,
 } from "../logic/values.js";
-import { Icon, OptionPill, Popover, type Anchor } from "../ui.js";
+import { holdPopovers, Icon, OptionPill, Popover, type Anchor } from "../ui.js";
 import { PlaceEditor } from "./PlaceEditor.js";
 
 export interface CellEditorProps {
@@ -54,6 +55,27 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const [invalid, setInvalid] = useState(false);
   const done = useRef(false);
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  // Abnahme G-3: „@“ an einer Wortgrenze öffnet die Objekt-Auswahl der Shell. Sie liegt als Dialog über dem Feld;
+  // Escape und Klicks gehören ihr (holdPopovers), das Feld bleibt offen und bekommt danach den Fokus zurück.
+  const mentions = useContext(ShellSlots).mentions;
+  const [picking, setPicking] = useState<{ text: string; start: number; range: [number, number] }>();
+  const isPicking = picking !== undefined;
+  useEffect(() => (isPicking ? holdPopovers() : undefined), [isPicking]);
+  // Sofort, nicht im nächsten Bild: sonst landet gleich Weitergetipptes in WebKit an der alten Stelle (wie in
+  // apps/web useComposeMention).
+  const endPicking = (cursor?: number) => {
+    flushSync(() => setPicking(undefined));
+    if (!picking) return;
+    const el = field.current;
+    if (!el?.isConnected) return;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(cursor ?? picking.start, cursor ?? picking.range[1]); } catch { /* Feldtyp ohne Auswahl */ }
+  };
+  const onInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
+    if (!mentions || !startsMention(el.value, el.selectionStart, e.nativeEvent as InputEvent)) return;
+    setPicking({ text: el.value, start: el.selectionStart, range: [el.selectionStart - 1, el.selectionEnd] });
+  };
   // Einmal beim Öffnen: Fokus ins Feld, Cursor ans Ende. Das Popover ist im ersten Bild noch unsichtbar, dann greift
   // der Fokus erst ein Bild später – bis dahin sammelt die Tabelle getippte Zeichen (BSD-536). Sie kommen in dem
   // Moment ins Feld, in dem es den Fokus wirklich hat.
@@ -69,6 +91,8 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
       }
       // type="email" kennt keine Auswahl-API und wirft hier (InvalidStateError); der Cursor steht dort ohnehin am Ende.
       try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* Feldtyp ohne Auswahl */ }
+      // Abnahme G-3: Das „@“, das die Zelle geöffnet hat, öffnet auch die Auswahl.
+      if (mentions && prop.type === "text" && el.value === "@" && initialText === "@") setPicking({ text: "@", start: 1, range: [0, 1] });
     };
     if (document.activeElement === el) { take(); return; }
     el.addEventListener("focus", take, { once: true });
@@ -110,9 +134,19 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => { field.current = el; },
   };
   return (
-    <Popover anchor={anchor} onClose={() => { commit(); onClose(); }} cover matchWidth className="dbui-cell-editor" label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={() => { commit(); onClose(); }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
       {multiline
-        ? <><textarea rows={3} {...common} />{invalid && <p className="dbui-hint danger">Enter a number</p>}</>
+        ? <><textarea rows={3} {...common} onInput={onInput} />{invalid && <p className="dbui-hint danger">Enter a number</p>}
+            {/* Am <body>, nicht im Feld: sonst nähmen die Regeln der Zelle dem Suchfeld Rahmen und Fokusring. */}
+            {picking && mentions && createPortal(mentions.picker({
+              onClose: () => endPicking(),
+              onPick: (ref) => {
+                if (field.current?.value !== picking.text) return endPicking();
+                const next = insertMention(picking.text, picking.range, ref);
+                flushSync(() => setText(next.text));
+                endPicking(next.cursor);
+              },
+            }), document.body)}</>
         // BSD-375: einzeilige Zellen bearbeiten in einem BasedField (gleiches Feld wie überall in Based), Label nur für Screenreader.
         : <BasedField label={prop.name} labelHidden value={text} type={prop.type === "email" ? "email" : "text"} {...(prop.type === "number" ? { inputMode: "decimal" as const } : {})}
             {...(invalid ? { error: "Enter a number" } : {})} onChange={(v) => { setText(v); setInvalid(false); }}
@@ -197,6 +231,16 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   // @based/ui/native) statt <input type="date|datetime-local"> – kein System-Blau, keine Systemauswahl. Den Rahmen
   // zeigt allein das Feld mit dem Fokus; die Zelle darunter nimmt ihren zurück (styles.css).
   const time = d?.includeTime ?? false;
+  // 22.12.2026: Das Monatsblatt steht sofort da (vorher ein leeres Feld „YYYY-MM-DD“ und ein Klick mehr). Es setzt das
+  // Feld, in dem man zuletzt war; Enter nimmt den markierten Tag und schließt.
+  const [side, setSide] = useState<"start" | "end">("start");
+  const calendar = useRef<CalendarKeys>(null);
+  const editing = side === "end" && d?.end !== undefined ? "end" : "start";
+  const shown = d?.[editing] !== undefined ? toInputValue(d[editing]!, true) : "";
+  const pick = (day: string) => {
+    const s = fromInputValue(time ? `${day}T${shown.slice(11, 16) || "00:00"}` : day);
+    if (s !== undefined) save(withDate(d, editing === "start" ? { start: s } : { end: s }));
+  };
   const field = (which: "start" | "end", seconds: number | undefined, label: string) => {
     const full = seconds !== undefined ? toInputValue(seconds, true) : "";
     const day = full.slice(0, 10), clock = full.slice(11, 16);
@@ -208,23 +252,27 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       <div className="dbui-field">
         <span className="dbui-field-label">{label}</span>
         <span className="dbui-date-fields">
-          <DateField className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
+          <DateField bare onFocus={() => setSide(which)} className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
           {time ? <TimeField className="dbui-input" aria-label={`${prop.name} ${which} time`} value={clock} onChange={(v) => { if (v) put(day || toInputValue(Date.now() / 1000 - 978_307_200, false), v); }} /> : null}
         </span>
       </div>
     );
   };
   return (
-    <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" layoutKey={`${d?.end !== undefined}${time}`} label={`Edit ${prop.name}`}>
+      <div className="dbui-date-form" onKeyDown={(e) => {
+        if (!(e.target as Element).matches('[data-field="date"]') || e.nativeEvent.isComposing || !calendar.current?.key(e)) return;
+        e.preventDefault();
+        if (e.key === "Enter") onClose();
+      }}>
       {field("start", d?.start, d?.end !== undefined ? "Start" : "Date")}
       {d?.end !== undefined ? field("end", d.end, "End") : null}
+      <DateCalendar value={shown.slice(0, 10)} onPick={pick} keys={calendar} />
       <div className="dbui-toggles">
         <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => save(withDate(d, e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined }))} />End date</label>
         <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => save(withDate(d, { includeTime: e.target.checked }))} />Include time</label>
+        <button type="button" className="dbui-btn ghost" style={{ marginLeft: "auto" }} disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
-      <div className="dbui-row-actions">
-        <button type="button" className="dbui-btn ghost" onClick={() => save(withDate(undefined, { includeTime: d?.includeTime ?? false }))}>Today</button>
-        <button type="button" className="dbui-btn ghost" disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
     </Popover>
   );

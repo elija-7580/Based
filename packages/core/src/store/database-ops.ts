@@ -1601,6 +1601,28 @@ export function movePropertyInView(store: WorkspaceStore, viewID: string, proper
   }, "Move property");
 }
 
+/**
+ * Spalte neben eine andere stellen (Ziehen im Tabellenkopf, „Move left/right“). `shown` ist die Ansicht, wie sie gerade
+ * zu sehen ist; ihre Reihenfolge gilt, auch wenn der Bereich Tasks Spalten anders zeigt als gespeichert.
+ */
+export function placeProperty(store: WorkspaceStore, shown: DatabaseView, propertyID: string, target: { before: string } | { after: string }): boolean {
+  const db = store.databases.get(shown.databaseID);
+  if (!db || !store.views.get(shown.id)) return false;
+  // Sichtbare Spalten in gezeigter Reihenfolge, ausgeblendete dahinter an ihrem Platz untereinander.
+  const visible = visiblePropertyIDs(shown, db);
+  const list = fullPropertyList(shown, db);
+  const byID = new Map(list.map((x) => [x.id, x]));
+  const order = visible.filter((id) => id !== propertyID);
+  const at = order.indexOf("before" in target ? target.before : target.after);
+  if (at < 0 || !visible.includes(propertyID)) return false;
+  order.splice("before" in target ? at : at + 1, 0, propertyID);
+  if (order.every((id, i) => id === visible[i])) return false;
+  updateView(store, shown.id, (view) => {
+    view.properties = [...order.map((id) => ({ ...(byID.get(id) ?? { id }), visible: true })), ...list.filter((x) => !order.includes(x.id))];
+  }, "Move property");
+  return true;
+}
+
 /** Spaltenbreite (beim Ziehen zu einem Undo-Schritt zusammengefasst). */
 export function setColumnWidth(store: WorkspaceStore, viewID: string, propertyID: string, width: number) {
   const v = store.views.get(viewID);

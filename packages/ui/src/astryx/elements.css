@@ -55,7 +55,6 @@
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
 .based-row:hover { background: var(--surface-raised); }
 .based-row[aria-selected="true"] { background: var(--accent-soft); }
-.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--size-element-md, var(--control-md)) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
 .based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
@@ -65,6 +64,12 @@
 .based-row[data-unread] .based-row-title { font-weight: var(--type-label-weight); }
 .based-row-desc { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-row-fill { flex: 1 1 0; }
+/* Zwei Zeilen (Eingang, Vorbild Linear, 22. 12. 2026): Zeichen 24, Titel, darunter was passiert ist. */
+.based-row-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.based-row[data-lines="2"] .based-row-desc { flex: none; }
+.based-row[data-lines="2"] > .based-row-line { min-height: var(--space-8); box-sizing: border-box; padding-block: var(--space-1); padding-inline-start: var(--space-2); }
+.based-row[data-lines="2"] .based-row-icon, .based-row[data-lines="2"] .based-faces > span { width: var(--space-6); height: var(--space-6); }
+.based-row[data-lines="2"] > .based-row-below { padding-inline-start: calc(2 * var(--space-2) + var(--space-6) + 2 * var(--space-2)); }
 .based-row-extra { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
 .based-row-end { flex: none; position: relative; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
 .based-row-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }

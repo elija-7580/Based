@@ -116,7 +116,7 @@ export {
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
-  movePropertyInView, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
+  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,
@@ -271,3 +271,5 @@ export type { DriveFile, DriveFileData, DriveFolder, DriveFolderData, DriveIndex
 // Plan „Based benutzbar machen“, Etappe 1 (12.12.2026): eine Adresse für jedes Ding.
 export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model/objectLink.js";
 export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";
+export { insertMention, mentionParts, mentionPlain, mentionRefs, mentionSource, mentionValue, readMentions, startsMention } from "./model/mentionText.js";
+export type { MentionPart } from "./model/mentionText.js";

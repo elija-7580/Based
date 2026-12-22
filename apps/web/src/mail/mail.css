@@ -15,6 +15,11 @@
 .mail-main > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 /* Die Liste bleibt unter der Lesefläche stehen, damit „Back“ sie genau so wiederfindet. */
 .mail[data-pane="thread"] .mail-list { visibility: hidden; }
+/* Liste neben der Lesefläche (More → „Show list next to message“): die Liste ist eine Spalte und richtet sich nach ihrer eigenen Breite. */
+.mail[data-layout="split"] .mail-main { grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); }
+.mail[data-layout="split"] .mail-main > .mail-list { grid-area: 1 / 1; visibility: visible; container: mail / inline-size; padding-right: var(--space-3); border-right: 1px solid var(--line); }
+.mail[data-layout="split"] .mail-main > .mail-reader { grid-area: 1 / 2; }
+.mail-reader-none { align-items: center; justify-content: center; }
 
 /* Zustände ohne Liste: leer, kein Server, Fehler */
 .mail-blank { align-items: center; justify-content: center; padding-bottom: var(--space-4); }
@@ -157,6 +162,9 @@
 .mail-message-foot, .mail-form-redirect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .mail-message-view { margin-left: auto; display: flex; margin-right: calc(var(--space-2) * -1); }
 .mail-reply { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--mail-inset); }
+/* „Connected“ der Unterhaltung: hinter einer Linie unter den Antwort-Knöpfen, ohne eigene Fläche */
+.mail-connected { margin-top: var(--space-4); padding: var(--space-3) var(--mail-inset) 0; border-top: 1px solid var(--line); }
+.mail-searching { margin: var(--space-2) 0 0; padding: 0 var(--space-3); }
 
 /* Schreiben und Konto-Formular */
 .mail-composer, .mail-form, .mail-form-fields { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -171,7 +179,7 @@
 /* Im Dialog ist der Dialog schon das Blatt: kein zweiter Rahmen. */
 .mail-composer[data-mode="new"] .mail-sheet { padding: 0; border: 0; }
 .mail-sheet > .mail-line { border-bottom: 1px solid var(--line); }
-.mail-sheet :is(.astryx-text-input, .astryx-text-area), .mail-sheet :is(.astryx-text-input, .astryx-text-area):focus-within { background: transparent; box-shadow: none; padding-inline: 0; border-radius: 0; }
+.mail-sheet :is(.astryx-text-input, .astryx-text-area, .astryx-tokenizer), .mail-sheet :is(.astryx-text-input, .astryx-text-area, .astryx-tokenizer):is(:hover, :focus-within) { background: transparent; box-shadow: none; padding-inline: 0; border-radius: 0; }
 .mail-composer-title { margin: 0 0 var(--space-1); }
 .mail-composer-from { display: flex; margin-bottom: var(--space-1); }
 /* Der Absender liest sich wie eine Zeile des Blatts: ohne eigene Fläche, solange man ihn nicht überfährt. */
@@ -260,4 +268,25 @@
    list's viewport stable behind the reader for Back and Undo. */
 @container mail (width > 36rem) {
   .mail-list[aria-hidden="true"] .mail-foot { display: none; }
+}
+
+/* Liste als Spalte neben der Lesefläche: drei Zeilen je Unterhaltung (Absender und Zeit, Betreff, Vorschau); der Punkt für
+   Ungelesenes bleibt stehen, das Auswahlkästchen kommt wie in der breiten Liste erst beim Überfahren. */
+.mail[data-layout="split"] .mail-row {
+  height: var(--mail-row); padding-block: var(--space-1);
+  grid-template-columns: var(--space-6) minmax(0, 1fr) auto; grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "pick sender time" "pick line line" "pick line line";
+}
+.mail[data-layout="split"] .mail-row-select { grid-area: pick; align-self: start; height: calc(100% / 3); }
+.mail[data-layout="split"] .mail-row-from { grid-area: sender; }
+.mail[data-layout="split"] .mail-row-end { grid-area: time; }
+.mail[data-layout="split"] .mail-row-line { grid-area: line; display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; align-self: stretch; gap: 0 var(--space-2); padding-right: 0; }
+.mail[data-layout="split"] .mail-row-subject { grid-area: 1 / 1; }
+.mail[data-layout="split"] .mail-row-snippet { display: block; grid-area: 2 / 1 / 3 / -1; }
+.mail[data-layout="split"] .mail-row .mail-row-actions { display: none; }
+@media (hover: hover) {
+  .mail[data-layout="split"] .mail-row-dot { display: block; }
+  .mail[data-layout="split"] .mail-row .mail-row-select > :not(.mail-row-dot) { opacity: 0; }
+  .mail[data-layout="split"] .mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-select > :not(.mail-row-dot) { opacity: 1; }
+  .mail[data-layout="split"] .mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-dot { visibility: hidden; }
 }

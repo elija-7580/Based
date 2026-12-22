@@ -10,7 +10,19 @@ interface StackEntry { el: HTMLElement; anchor: Element | null; close: () => voi
 const stack: StackEntry[] = [];
 let listening = false;
 
+/**
+ * Abnahme G-3: Über dem obersten Popover liegt eine Auswahl der Shell (modaler Dialog für „@“ in einer Textzelle).
+ * Solange sie offen ist, gehören Escape und Klicks ihr; das Popover darunter bleibt offen. Gibt das Freigeben zurück.
+ */
+let held = 0;
+export function holdPopovers(): () => void {
+  held++;
+  let done = false;
+  return () => { if (!done) { done = true; held--; } };
+}
+
 function onPointerDown(e: Event) {
+  if (held) return;
   const top = stack[stack.length - 1];
   const t = e.target as Node | null;
   if (!top || !t) return;
@@ -18,7 +30,7 @@ function onPointerDown(e: Event) {
   top.close();
 }
 function onKey(e: KeyboardEvent) {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || held) return;
   const top = stack[stack.length - 1];
   if (!top) return;
   e.stopPropagation();
@@ -210,6 +222,8 @@ const PATHS: Record<string, string> = {
   chevronDown: "M6 9l6 6 6-6",
   chevronRight: "M9 6l6 6-6 6",
   chevronLeft: "M15 6l-6 6 6 6",
+  arrowLeft: "M19 12H5M11 6l-6 6 6 6",
+  arrowRight: "M5 12h14M13 6l6 6-6 6",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   filter: "M4 6h16M7 12h10M10 18h4",

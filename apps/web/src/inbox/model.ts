@@ -73,6 +73,9 @@ export function suggestionIcon(d: SuggestionData): IconName {
   }
 }
 
+/** Ansichten des Eingangs, am Rechner und am Handy dieselben (22. 12. 2026, Vorbild Linear). */
+export type InboxView = "all" | "needsYou" | "ideas" | "suggestions";
+
 export type InboxKey =
   | { do: "move"; by: 1 | -1 }
   /** `beside`: mit ⌥ – öffnet in der geteilten Ansicht (wie in jeder Liste, shell/listKeys.ts). */
@@ -80,10 +83,10 @@ export type InboxKey =
   | { do: "done" }
   | { do: "undo" }
   | { do: "expand"; open: boolean }
-  | { do: "status"; status: "all" | "unread" | "suggestions" }
+  | { do: "view"; view: InboxView }
   | { do: "clearSelection" };
 
-/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1/2/3 schalten All/Unread/Suggestions. */
+/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1–4 schalten All/Needs you/Ideas/Suggestions. */
 export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
   if (e.altKey) return e.key === "Enter" && !e.metaKey && !e.ctrlKey ? { do: "open", beside: true } : undefined;
   if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
@@ -95,10 +98,11 @@ export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean;
     case "u": return { do: "undo" };
     case "l": case "ArrowRight": return { do: "expand", open: true };
     case "h": case "ArrowLeft": return { do: "expand", open: false };
-    case "1": return { do: "status", status: "all" };
-    case "2": return { do: "status", status: "unread" };
+    case "1": return { do: "view", view: "all" };
+    case "2": return { do: "view", view: "needsYou" };
+    case "3": return { do: "view", view: "ideas" };
     // Codex-Review F21: Vorschläge im Eingang
-    case "3": return { do: "status", status: "suggestions" };
+    case "4": return { do: "view", view: "suggestions" };
     case "Escape": return { do: "clearSelection" };
     default: return undefined;
   }
@@ -139,6 +143,14 @@ export function selectionAfterDone(keys: readonly string[], gone: string): strin
   const i = keys.indexOf(gone);
   if (i < 0) return undefined;
   return keys[i + 1] ?? keys[i - 1];
+}
+
+/** Zwei Zeilen je Eintrag: oben worum es geht, darunter was passiert ist („Main agent finished · Three phases …“). */
+export function inboxText(h: { title: string; subject?: string; body?: string; kind?: string; actor?: { name: string } }): { title: string; detail?: string } {
+  // „Writer wants to create page“ statt „Writer needs your approval · Wants to create page“
+  if (h.kind === "needsYou" && h.subject && h.actor && h.body?.startsWith("Wants to ")) return { title: h.subject, detail: `${h.actor.name} w${h.body.slice(1)}` };
+  const detail = [h.subject ? h.title : undefined, h.body].filter(Boolean).join(" · ");
+  return { title: h.subject ?? h.title, ...(detail ? { detail } : {}) };
 }
 
 /** „3 unread“, „All read“, „No notifications“ – die Zahl neben dem Titel. */

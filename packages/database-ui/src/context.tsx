@@ -62,7 +62,17 @@ export interface FileHost {
 
 /** Agent oder Squad, dem man eine Zeile geben kann: `value` ist der Personen-Wert (`agent:<id>`, `squad:<id>`). */
 export interface Assignable { value: string; name: string; kind: "agent" | "squad" }
-export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined }>({});
+export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined; mentions?: MentionHost | undefined }>({});
+
+/**
+ * Abnahme G-3: „@“ in einer Textzelle. Die Auswahl gehört der Shell (dieselbe wie in Kommentaren und im Editor);
+ * `picker` zeichnet sie, solange sie offen ist, `href` gibt die Adresse eines Dings in der App (`based://…` → `#…`),
+ * `undefined`, wenn es dort keine Heimat hat. Ohne Host bleibt „@“ ein Zeichen und die Zelle zeigt nur Text.
+ */
+export interface MentionHost {
+  picker(p: { onPick: (ref: { type: string; id: string; title: string }) => void; onClose: () => void }): ReactNode;
+  href(link: string): string | undefined;
+}
 
 /** BSD-216: andere Datenbanken des Workspaces (Dashboard-Quelle); `include` holt sie in den Store dieser Seite. */
 export interface DatabaseSource {
@@ -125,5 +135,7 @@ export function useDatabaseContext(store: WorkspaceStore, databaseID: string, op
  * „Load more“ (wie Notion). `null` = ganze Seite oder Peek.
  */
 export const InlineView = createContext<{ pageSize: number } | null>(null);
+/** Handy: Listenzeilen mit den wichtigsten Feldern unter dem Namen statt daneben. */
+export const PhoneRows = createContext(false);
 /** Zeilen je Seite einer Inline-Tabelle (Notions Standard „Load limit“ für Inline-Datenbanken liegt bei 10–25). */
 export const INLINE_PAGE_SIZE = 25;

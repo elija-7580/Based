@@ -6,14 +6,17 @@ import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSy
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
-import { isTaskTracker, plainText, viewsForBlock } from "@based/core";
+import { isTaskTracker, parseObjectLink, plainText, viewsForBlock } from "@based/core";
 import { AreaKeys } from "./shell/AreaFootKeys.js";
-import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
+import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type MentionHost, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
 const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
 import { InPeek, RowPeek } from "./database/RowPeek.js";
-import { linkOf } from "./shell/objects.js";
+import { linkOf, routeOfObject } from "./shell/objects.js";
+import { routeToHash } from "./shell/router.js";
+import { ObjectPicker } from "./components/ObjectPicker.js";
+import { mentionTypes } from "./components/useComposeMention.js";
 import { copyWithNote } from "./components/CopyNote.js";
 import { asNewTabs, wantsNewTab } from "./shell/newTabIntent.js";
 import { assets } from "./assetBridge.js";
@@ -24,6 +27,7 @@ import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
 import { useAssignees } from "./tasks/assignees.js";
 import { sharedObjectActions } from "./shell/objects.js";
+import { useIsPhone } from "./phone/usePhoneLayout.js";
 import { viewKeyHints } from "./database/viewKeys.js";
 
 /** Offener Peek je Datenbank-Block, pro Browser-Tab (überlebt Neuladen). */
@@ -34,6 +38,18 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
     set(v) { try { if (v === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, v); } catch { /* nur für diese Sitzung */ } },
   };
 }
+
+/** Abnahme G-3: „@“ in einer Textzelle öffnet dieselbe Auswahl wie in Kommentaren; ein erwähntes Ding öffnet seine Heimat. */
+const mentions: MentionHost = {
+  picker: ({ onPick, onClose }) => {
+    const client = editorClient();
+    return client ? <ObjectPicker client={client} title="Mention" action="Insert" types={mentionTypes} onPick={onPick} onClose={onClose} /> : null;
+  },
+  href: (link) => {
+    const ref = parseObjectLink(link), route = ref && routeOfObject(ref);
+    return route ? "#" + routeToHash(route) : undefined;
+  },
+};
 
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
@@ -90,6 +106,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   // Aufgaben-Tracker (11.12.2026): Agenten und Squads als Zuständige in Personen-Feldern
   const tracker = isTaskTracker(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
   const { assignees, version } = useAssignees(editorClient(), tracker);
+  const phone = useIsPhone();
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
   const [viewID, setViewID] = useState<string>();
@@ -98,7 +115,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   if (rowID) {
-    return <ShellSlots.Provider value={{ files, people, assignees, relations }}>
+    return <ShellSlots.Provider value={{ files, people, assignees, relations, mentions }}>
       <PageProperties store={store} databaseID={databaseID} rowID={rowID} readOnly={readOnly}
         onOpenPage={onOpenPage} weekStart={weekStart} />
     </ShellSlots.Provider>;
@@ -106,7 +123,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} phone={phone && fullPage && !tracker} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

@@ -5,7 +5,7 @@
 // gegen nachgestellte Anbieter im selben Prozess – hoodiecrow-imap (IMAP, MIT), smtp-server (SMTP, MIT-0) und ein
 // kleiner CalDAV-Server. Für Abläufe im Browser (apps/web/e2e/mail-real.spec.ts) und zum Durchspielen von Hand:
 //
-//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200] [--share]
+//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200] [--inbox-limit 30] [--share]
 //
 // `--share` (Abnahme E3, Buchung): das eingeschränkte Tor (`listenPublic`) hinter einem TLS-Abschluss mit selbstsigniertem
 // Zertifikat, wie im Betrieb `BASED_SHARE_PORT` hinter HTTPS; `shareURL` ist dann `https://127.0.0.1:<port>`.
@@ -230,7 +230,7 @@ async function main() {
   const app = createApp({
     ...(shareURL ? { shareURL } : {}),
     token: STACK_TOKEN, log: silentLogger, db: join(dir, "based.sqlite"), allowedOrigin: web, compactEvery: false, scheduleEvery: 1000,
-    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300 },
+    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300, ...(arg("inbox-limit", "") ? { inboxLimit: Number(arg("inbox-limit", "")) } : {}) },
     caldav: { allowHttp: true },
   });
   const addr = await app.listen(port("port"), "127.0.0.1");

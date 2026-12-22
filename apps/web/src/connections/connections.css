@@ -1,7 +1,7 @@
 /* Verbindungen-Seite: Listen wie überall (.group/.row/.tile aus styles.css), dazu Suche, Zustand und Formular. Nur Tokens. */
 .conn { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .conn-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.conn-search { flex: 1 1 calc(var(--space-8) * 5); min-width: 0; }
+.conn-search { flex: 1 1 calc(var(--space-8) * 3); min-width: 0; }
 .conn-count { flex: none; user-select: none; font-variant-numeric: tabular-nums; }
 .conn-tail { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; margin-inline-start: auto; }
 /* In den Einstellungen ist die Spalte schmaler: die Suche gibt nach, damit Zahl und „More“ in der Zeile bleiben. */
@@ -18,7 +18,7 @@
 .conn-row .conn-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 calc(var(--space-8) * 3); }
 .conn-text strong, .conn-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn-text strong { user-select: none; }
-.conn-empty { margin: 0; padding-inline: var(--space-3); }
+.conn-empty { margin: 0; padding-inline: 0; }
 /* Zustand: Punkt und Wort. Farbe trägt nie allein – das Wort steht immer daneben. */
 .conn-state { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--type-description-size); font-weight: var(--type-description-weight); line-height: var(--type-description-leading); color: var(--muted); white-space: nowrap; user-select: none; }
 .conn-state::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--muted); }
@@ -99,3 +99,30 @@
 .conn-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); border-block: 1px solid var(--line); }
 /* Zweck und Fakten immer untereinander: vorher stand die Faktenzeile je nach Textlänge mal daneben, mal darunter. */
 .conn-offer .conn-sub { flex-direction: column; align-items: flex-start; }
+
+/* Angebote als Karten (Elijá, 22.12.2026: Verbindungen wie bei Notion, mit Logos): Zeichen und „Connect“ oben, Name,
+   ein Satz, klein die Art der Anmeldung. Haarlinie statt Fläche. */
+.conn-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-8) * 5)), 1fr)); gap: var(--space-3); }
+.conn-card { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); cursor: pointer; }
+.conn-card:hover { background: var(--surface-raised); }
+.conn-card[aria-current="true"] { background: var(--selected); }
+.conn-card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); min-width: 0; }
+.conn-card-head > :not(strong) { flex: none; }
+.conn-card-head strong { flex: 1; min-width: 0; }
+.conn-card strong { font-weight: var(--weight-heading); user-select: none; overflow-wrap: anywhere; }
+.conn-card .t-desc { overflow-wrap: anywhere; }
+.conn-card .conn-how { margin-top: auto; padding-top: var(--space-1); overflow-wrap: anywhere; }
+.conn-card[data-open] .conn-how { margin-top: 0; }
+.conn-card .tile, .conn-row .tile { background: transparent; }
+.conn-logo svg { width: var(--icon-lg); height: var(--icon-lg); display: block; }
+.conn-letter { width: var(--icon-lg); height: var(--icon-lg); align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink-2); font-size: var(--type-meta-size); font-weight: var(--weight-heading); user-select: none; }
+/* Aufgeklappt: die Karte nimmt die ganze Zeile, darin stehen die Felder (kein Dialog). */
+.conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
+.conn-inline { flex: 1 1 100%; min-width: 0; padding-inline: var(--space-1); margin-inline: calc(var(--space-1) * -1); max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
+.conn-row .conn-inline { padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
+
+/* Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Leerhinweis beginnen an der Kante der Karten. */
+.conn [data-testid="connections-available"] .conn-title, .conn [data-testid="connections-available"] .conn-family-note { padding-inline: 0; }
+/* inline-block: Umbruch nur zwischen den Angaben; eine einzelne lange Angabe bricht in sich, statt über die Karte zu laufen. */
+.conn-fact { display: inline-block; max-width: 100%; white-space: pre-wrap; }
+.conn-how { white-space: normal; }
