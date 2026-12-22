@@ -20,6 +20,10 @@
   transition: opacity var(--duration) var(--ease-out), translate var(--duration) var(--ease-out);
   user-select: none;
 }
+/* Breite aus dem Inhalt, nicht aus dem halben Fenster (left: 50 %); der Knopf wird nie gekürzt, ein langer Titel schon. */
+.based-toast { width: max-content; max-width: min(32rem, calc(100vw - 2 * var(--space-4))); }
+.based-toast-body { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.based-toast > :not(.based-toast-body) { flex: none; }
 @starting-style { .based-toast { opacity: 0; translate: -50% var(--space-2); } }
 @media (prefers-reduced-motion: reduce) { .based-toast { transition: none; } }
 

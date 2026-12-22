@@ -25,7 +25,7 @@ import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
-import { movedToTrash } from "../shell/trashUndo.js";
+import { movedToTrash } from "../shell/pageUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import "./library.css";
@@ -189,7 +189,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const things = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
   // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
-  // und ⌘Z holen die Seiten zurück (components/TrashUndo.tsx).
+  // und ⌘Z holen die Seiten zurück (components/PageUndo.tsx).
   const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids); }, false, `Moving ${things(n)} to Trash…`);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));

@@ -138,6 +138,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "sidebar.collapse", label: "Collapse, or go to the parent", keys: "ArrowLeft", scope: "sidebar", group: "Sidebar", hud: true },
   { id: "sidebar.ends", label: "First or last entry", keys: "Home / End", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.menu", label: "Page menu (rename, move, delete)", keys: "Shift+F10", scope: "sidebar", group: "Sidebar", hud: true },
+  { id: "sidebar.undo", label: "Take back moving, renaming or deleting a page", keys: "Mod+Z", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.pick", label: "Select several pages", keys: "Shift+Space", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.leave", label: "Back to the page", keys: "Escape", scope: "sidebar", group: "Sidebar", hud: true },
 

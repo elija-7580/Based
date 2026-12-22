@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// BSD-619 (Elija 20.11.): Nach „Move to Trash“ erscheint der Hinweis „Moved to Trash · Undo“ (BasedToast, 4 s); Undo
+// und ⌘Z außerhalb eines Textfelds holen die Seiten zurück (Worker-Op `restore`) und öffnen die Seite wieder, wenn sie
+// beim Löschen offen war. Seit 22.12.2026 gilt dasselbe für Verschieben und Umbenennen in Seitenleiste und Bibliothek
+// (eine Seite rutscht beim Ziehen leicht in eine andere) und ⌘Z geht mehrere Schritte zurück, den letzten zuerst.
+import type { StoreClient } from "../worker/client.js";
+import type { UndoableCommand } from "../worker/protocol.js";
+
+export interface PageStep {
+  /** Satz im Hinweis; ohne ihn bleibt der Schritt still und nur ⌘Z nimmt ihn zurück (Umsortieren, Umbenennen). */
+  text?: string | undefined;
+  undo: { op: "restore"; ids: string[] } | { op: "undoStep"; step: string };
+  /** Diese Seite war offen und wird nach dem Zurückholen wieder geöffnet. */
+  reopen?: string | undefined;
+  /** Zählt hoch, damit derselbe Hinweis bei erneutem Löschen neu startet. */
+  seq: number;
+}
+
+const MAX_STEPS = 20;
+let steps: readonly PageStep[] = [];
+let seq = 0;
+const listeners = new Set<() => void>();
+const set = (next: readonly PageStep[]) => { steps = next; listeners.forEach((l) => l()); };
+const add = (s: Omit<PageStep, "seq">) => set([...steps, { ...s, seq: ++seq }].slice(-MAX_STEPS));
+
+/** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
+export function movedToTrash(ids: readonly string[], reopen?: string): void {
+  if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen });
+}
+
+/** Befehl ausführen und merken, wie er zurückgeht. `false`: es gab nichts zu tun (Seite in sich selbst). */
+export async function runUndoable(client: StoreClient, command: UndoableCommand, text?: string): Promise<boolean> {
+  const done = await client.command<{ ok: boolean; step?: string }>({ op: "undoable", command });
+  if (done.step) add({ text, undo: { op: "undoStep", step: done.step } });
+  return done.ok;
+}
+
+/** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. */
+export const lastStep = (): PageStep | undefined => steps[steps.length - 1];
+
+/** Den letzten Schritt herausnehmen, um ihn zurückzunehmen. */
+export function takeStep(): PageStep | undefined {
+  const last = lastStep();
+  if (last) set(steps.slice(0, -1));
+  return last;
+}
+
+export function subscribeSteps(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** Satz im Hinweis: „Moved to Trash“, bei mehreren Seiten „Moved 3 pages to Trash“. */
+export const trashedText = (n: number): string => movedText(n, "Trash");
+export const movedText = (n: number, to: string): string => n === 1 ? `Moved to ${to}` : `Moved ${n} pages to ${to}`;

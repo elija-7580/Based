@@ -19,7 +19,7 @@ import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
 import { ReportProblemDialog } from "./components/ReportProblem.js";
-import { TrashUndo } from "./components/TrashUndo.js";
+import { PageUndo } from "./components/PageUndo.js";
 import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
 import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
@@ -677,7 +677,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
       <ShortcutHud ai={ai} commands={commands} />
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
-      <TrashUndo client={client} onOpenPage={openPage} />
+      <PageUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}

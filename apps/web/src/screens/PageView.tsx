@@ -38,7 +38,7 @@ import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
 import { stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
-import { movedToTrash } from "../shell/trashUndo.js";
+import { movedToTrash } from "../shell/pageUndo.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 

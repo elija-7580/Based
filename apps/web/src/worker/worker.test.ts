@@ -178,6 +178,23 @@ describe("Store-Worker-Schnittstelle", () => {
     ]);
   });
 
+  it("Schritt an Seiten zurücknehmen: genau dieser, auch nach späteren Änderungen; fremde Kennungen treffen nichts", async () => {
+    const { client } = setup();
+    const { homePageID } = await client.init({});
+    const [a, b] = [await client.command<string>({ op: "createPage", title: "A" }), await client.command<string>({ op: "createPage", title: "B" })];
+    type Done = { ok: boolean; step?: string };
+    const moved = await client.command<Done>({ op: "undoable", command: { op: "moveInto", ids: [b], parent: a } });
+    expect(moved).toMatchObject({ ok: true, step: expect.any(String) });
+    expect(await client.command<Done>({ op: "undoable", command: { op: "moveInto", ids: [a], parent: a } })).toEqual({ ok: false });
+    await client.command({ op: "rename", id: a, title: "A2" });
+    expect(await client.command({ op: "undoStep", step: "other:" + moved.step!.split(":")[1] })).toBe(false);
+    expect(await client.command({ op: "undoStep", step: moved.step! })).toBe(true);
+    expect(await client.command({ op: "undoStep", step: moved.step! })).toBe(false);
+    await settle();
+    expect(client.getState().outline?.children[sectionKey("private")]).toEqual([homePageID, a, b]);
+    expect(client.title(a)).toBe("A2");
+  });
+
   it("Ziehen und Favoriten ändern die Struktur", async () => {
     const { client } = setup();
     const { homePageID } = await client.init({});
