@@ -125,7 +125,7 @@ test("Filterzeile ohne Umbruch, Datumsauswahl mit einem Fokusrahmen und Based-Fe
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) {
     await page.setViewportSize(size);
     await db.getByRole("button", { name: "Filter" }).first().click();
-    await page.getByText("Add filter rule").click();
+    await page.getByRole("menu", { name: "Filter by" }).getByRole("menuitem").first().click();
     const row = page.getByTestId("filter-condition").first();
     await expect(row).toBeVisible();
     const value = (await row.getByRole("textbox", { name: "Value" }).boundingBox())!;
