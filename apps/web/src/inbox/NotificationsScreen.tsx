@@ -9,6 +9,7 @@
 import { AreaActions } from "../shell/AreaActions.js";
 import { InboxRun } from "../team/InboxRun.js";
 import { ideaProgress } from "../capture/filing.js";
+import { FilingHint } from "../capture/FilingDialog.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
@@ -331,6 +332,8 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
   const canOpen = targetRoute(h.target) !== undefined;
+  // Eine festgehaltene Idee, um die sich noch keine Ablage kümmert (keine Regel am Server, kein Datei-Ziel).
+  const unfiled = writable && data?.kind === "capture" && !filed && data.captureIdea?.status !== "running" && !data.captureFiling && !data.captureFile?.mime?.startsWith("audio/");
   return (
     <article className="inbox-detail" data-testid="notifications-detail">
       <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
@@ -357,6 +360,7 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         <BasedButton label="Mark done" keys="E" onClick={onDone} />
       </div>
+      {unfiled ? <FilingHint /> : null}
       {row.items.length > 1 ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">
           <h3 className="t-meta">Earlier</h3>

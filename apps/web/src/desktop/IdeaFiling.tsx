@@ -8,7 +8,7 @@ import { Row } from "../screens/settings/parts.js";
 import { syncConfig } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 
-function VoiceModel() {
+export function VoiceModel() {
   const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [state, setState] = useState<{ server: typeof server; status: TranscribeStatus | undefined }>();
   const [busy, setBusy] = useState(false);
