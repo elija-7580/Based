@@ -1,61 +1,61 @@
-success eab36a43a08b09e76ad406d559af783d02fa1d7d
-  ✓  364 [chromium] › e2e/page-work.spec.ts:22:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (1.9s)
-  ✓  365 [chromium] › e2e/page-work.spec.ts:50:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (2.2s)
-  ✓  366 [chromium] › e2e/page-work.spec.ts:96:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (1.7s)
-  ✓  367 [chromium] › e2e/page-work.spec.ts:114:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (1.6s)
-  ✓  368 [chromium] › e2e/page-work.spec.ts:151:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (2.2s)
-  ✓  369 [chromium] › e2e/page-work.spec.ts:161:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (1.6s)
-  ✓  370 [chromium] › e2e/page-work.spec.ts:181:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (1.5s)
-  ✓  362 [chromium] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (17.1s)
-  ✓  372 [chromium] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (1.8s)
-  ✓  371 [chromium] › e2e/page-work.spec.ts:196:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (3.6s)
-  ✓  374 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (3.2s)
-  ✓  375 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (2.9s)
-  ✓  373 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.8s)
-  ✓  376 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (3.0s)
-  ✓  377 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.2s)
-  ✓  379 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.3s)
-  ✓  378 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (5.0s)
-  ✓  381 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.6s)
-  ✓  382 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.3s)
-  ✓  383 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (1.2s)
-  ✓  380 [chromium] › e2e/overflow.spec.ts:232:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.0s)
-  ✓  384 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.3s)
-  ✓  385 [chromium] › e2e/overflow.spec.ts:264:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.2s)
-  ✓  386 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.2s)
-  ✓  388 [chromium] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (2.3s)
-  ✓  387 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.3s)
-  ✓  389 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.0s)
-  ✓  390 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.7s)
-  ✓  391 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.7s)
-  ✓  392 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.1s)
-  -  394 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  393 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.0s)
-  ✓  396 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.4s)
-  ✓  395 [chromium] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.0s)
-(node:17841) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  397 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (5.3s)
-  ✓  398 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.1s)
-  ✓  400 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.1s)
-  ✓  399 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (6.2s)
-  ✓  401 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.8s)
-  ✓  403 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.3s)
-  ✓  404 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.0s)
-  ✓  402 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.8s)
-  ✓  405 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.3s)
-  ✓  407 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (2.2s)
-  ✓  406 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (4.6s)
-  ✓  408 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.0s)
-  ✓  409 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.2s)
-  ✓  410 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (5.8s)
-  ✓  411 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (5.4s)
-  ✓  412 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.1s)
-  ✓  413 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (4.5s)
-  ✓  414 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.1s)
-  ✓  415 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.0s)
-  ✓  416 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.1s)
-  ✓  417 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (4.6s)
+success 8a9997c66d6c0505383a776d2d21ffc42813635f
+  ✓  400 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.2s)
+  ✓  402 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.3s)
+  ✓  403 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.1s)
+  ✓  401 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.8s)
+  ✓  404 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (2.3s)
+  ✓  406 [chromium] › e2e/phone-gestures.spec.ts:33:1 › Home swipes preserve drafts and give up on scroll, reversal or cancel (1.5s)
+  ✓  407 [chromium] › e2e/phone-gestures.spec.ts:51:1 › dock previews the destination, switches only on release and supports both history edges (1.6s)
+  ✓  405 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.5s)
+  ✓  408 [chromium] › e2e/phone-gestures.spec.ts:64:1 › bottom search and quick note respect the switch, overlays and cancelled releases (3.3s)
+  ✓  410 [chromium] › e2e/phone-gestures.spec.ts:91:1 › toolbar swipes keep the insertion point and never type a command (1.6s)
+  ✓  409 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.0s)
+  ✓  411 [chromium] › e2e/phone-gestures.spec.ts:109:1 › browser touch arbitration keeps a released drag from triggering the button under it (5.1s)
+  ✓  412 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.2s)
+  ✓  414 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (5.8s)
+  ✓  413 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (8.1s)
+  ✓  415 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (5.9s)
+  ✓  416 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (7.8s)
+  ✓  417 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.3s)
+  ✓  419 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.0s)
+  ✓  418 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (8.0s)
+  ✓  420 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.6s)
+  ✓  421 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 dark (8.2s)
+  ✓  422 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.4s)
+  ✓  424 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.5s)
+  ✓  423 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 light (8.0s)
+  ✓  425 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.0s)
+  ✓  426 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 dark (8.0s)
+  ✓  427 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 light (7.4s)
+  ✓  428 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 dark (7.5s)
 
-  11 skipped
-  406 passed (13.8m)
+
+  1) [chromium] › e2e/go-keys.spec.ts:58:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
+      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+
+
+      74 |   await page.keyboard.press("g");
+      75 |   await page.keyboard.press("d");
+    > 76 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+         |                                                                                        ^
+      77 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+      78 |   await page.keyboard.press("s");
+      79 |   await page.keyboard.press("c");
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:76:88
+
+    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/go-keys.spec.ts:58:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+  10 skipped
+  416 passed (14.6m)
