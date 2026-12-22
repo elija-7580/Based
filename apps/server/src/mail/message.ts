@@ -8,6 +8,7 @@ import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime from "postal-mime";
 import { htmlToText, MAIL_FILE_BYTES, MAIL_FILE_COUNT, MailError, type OutgoingAttachment, type MailAddress, type MailAttachment } from "@based/brain/mail";
 import { sanitizeMailHtml, type InlineImage } from "./sanitize.js";
+import { listInfo, type ListInfo } from "./unsubscribe.js";
 
 /** HTML über dieser Größe zeigt Based nicht (nur den Text) – solche Mails sind fast immer kaputt oder bösartig. */
 export const MAX_HTML_BYTES = 1 << 20;
@@ -23,6 +24,7 @@ export interface ParsedMail {
   bcc: MailAddress[];
   replyTo: MailAddress[];
   attachments: ParsedAttachment[];
+  list?: ListInfo | undefined;
 }
 
 type PostalAddress = { name?: string; address?: string | undefined; group?: { name: string; address: string }[] | undefined };
@@ -59,10 +61,12 @@ export async function parseMail(source: Uint8Array): Promise<ParsedMail> {
     if (clean.html.trim()) { html = clean.html; remoteImages = clean.remoteImages; inlined = new Set(clean.inlined); }
   }
   const text = ((mail.text ?? "").trim() ? mail.text! : mail.html ? htmlToText(mail.html) : "").slice(0, MAX_TEXT_CHARS);
+  const list = listInfo(mail.headers);
   return {
     text,
     html,
     remoteImages,
+    ...(list ? { list } : {}),
     bcc: addresses(mail.bcc),
     replyTo: addresses(mail.replyTo),
     attachments: all.map(({ a, id, bytes, contentId }) => ({

@@ -9,6 +9,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { MailAccountState, MailAddress, MailAttachment, MailFolderRole, MailServerSettings, MailSignature } from "@based/brain/mail";
+import { MARKS_SCHEMA } from "./marks.js";
 import type { SqlDatabase, SqlRow, SqlValue } from "@based/sync";
 
 // MARK: Passwörter
@@ -96,7 +97,13 @@ export interface MessageBody {
   bcc: MailAddress[];
   replyTo: MailAddress[];
   attachments: MailAttachment[];
+  /** Kopfzeilen zum Abbestellen (unsubscribe.ts). */
+  list?: import("./unsubscribe.js").ListInfo | undefined;
+  /** Stand des Lesens: Inhalte ohne die Zahl oder mit kleinerer wurden gelesen, bevor es neue Felder gab. */
+  v?: number | undefined;
 }
+/** Hochzählen, wenn `MessageBody` ein Feld bekommt, das nur im Original der Mail steht. */
+export const BODY_VERSION = 2;
 
 export interface MessageRow {
   id: string;
@@ -151,6 +158,15 @@ export interface ThreadFilter {
   /** Bei gleichem Datum folgen IDs in aufsteigender Reihenfolge. */
   beforeId?: string | undefined;
   limit: number;
+  /**
+   * Posteingang: Zurückgestelltes ausblenden, Fälliges nach oben (marks.ts). `lift`: Konten, deren fällige Erinnerungen
+   * auch dann stehen, wenn die Unterhaltung in keinem der Ordner liegt.
+   */
+  reminders?: { hide: boolean; lift: readonly string[] } | undefined;
+  /** Nur Unterhaltungen mit einer Mail von einer dieser Adressen (klein geschrieben). */
+  senders?: readonly string[] | undefined;
+  /** Nur diese Unterhaltungen. */
+  threadIds?: readonly string[] | undefined;
 }
 
 export class MailStore {
@@ -195,6 +211,7 @@ export class MailStore {
       CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
       CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
     `);
+    db.exec(MARKS_SCHEMA);
     this.migrate();
   }
 
@@ -323,8 +340,15 @@ export class MailStore {
   /** Ungelesene im Posteingang je Konto. */
   inboxUnread(): Map<string, number> {
     const out = new Map<string, number>();
-    for (const r of this.db.all("SELECT account_id, SUM(unread) AS n FROM mail_folders WHERE role = 'inbox' GROUP BY account_id")) out.set(str(r.account_id), num(r.n));
+    for (const r of this.db.all("SELECT account_id, path, unread FROM mail_folders WHERE role = 'inbox'")) {
+      const id = str(r.account_id);
+      out.set(id, (out.get(id) ?? 0) + Math.max(0, num(r.unread) - this.snoozedUnread(id, str(r.path))));
+    }
     return out;
+  }
+  /** Ungelesene eines Ordners, die gerade zurückgestellt sind: sie zählen erst wieder, wenn sie wieder da stehen. */
+  snoozedUnread(accountId: string, path: string): number {
+    return num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND folder = ? AND unread = 1 AND thread_id IN (SELECT thread_id FROM mail_reminders WHERE account_id = ? AND due = 0 AND kind = 'later')", [accountId, path, accountId])[0]?.n);
   }
 
   // MARK: Nachrichten
@@ -425,16 +449,16 @@ export class MailStore {
   trimFolder(accountId: string, folder: string, keep: number): number {
     const edge = this.db.all("SELECT uid FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL ORDER BY uid DESC LIMIT 1 OFFSET ?", [accountId, folder, keep])[0];
     if (!edge) return 0;
-    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ? AND extra_at IS NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder, num(edge.uid)]);
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ? AND extra_at IS NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain')) AND thread_id NOT IN (SELECT thread_id FROM mail_reminders)", [accountId, folder, num(edge.uid)]);
     return num(this.db.all("SELECT changes() AS n")[0]?.n);
   }
   /** UIDs des Ordners, die der Zwischenspeicher kennt (auch Suchtreffer und Nachgeladenes). */
   folderUids(accountId: string, folder: string): Map<number, string> {
     return new Map(this.db.all("SELECT uid, id FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder]).map((r) => [num(r.uid), str(r.id)]));
   }
-  /** Kleinste UID des laufenden Abgleichs (ohne Suchtreffer und Nachgeladenes); `undefined`: Ordner leer. */
+  /** Kleinste UID des laufenden Abgleichs (ohne Suchtreffer, Nachgeladenes und Zurückgestelltes, das unter dem Fenster stehen bleibt); `undefined`: Ordner leer. */
   minSyncedUid(accountId: string, folder: string): number | undefined {
-    const r = this.db.all("SELECT MIN(uid) AS uid FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL", [accountId, folder])[0];
+    const r = this.db.all("SELECT MIN(uid) AS uid FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL AND thread_id NOT IN (SELECT thread_id FROM mail_reminders)", [accountId, folder])[0];
     return r && r.uid !== null && r.uid !== undefined ? num(r.uid) : undefined;
   }
   countFolder(accountId: string, folder: string): number {
@@ -451,7 +475,7 @@ export class MailStore {
   dropExtras(accountId: string, folder: string, before: number): boolean {
     const newest = this.db.all("SELECT MAX(extra_at) AS at FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL", [accountId, folder])[0];
     if (!newest || newest.at === null || newest.at === undefined || num(newest.at) >= before) return false;
-    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder]);
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain')) AND thread_id NOT IN (SELECT thread_id FROM mail_reminders)", [accountId, folder]);
     return true;
   }
   /** Köpfe für die Adressvorschläge: neueste zuerst, mit der Rolle des Ordners (an Sent hängt das Gewicht). */
@@ -470,12 +494,25 @@ export class MailStore {
   /** Unterhaltungen in den Ordnern, neueste zuerst: je Unterhaltung ihre Nachrichten dort, älteste zuerst. Eine mehr als `limit`, wenn es weitere gibt. */
   threads(filter: ThreadFilter): MessageRow[][] {
     if (filter.folders.length === 0) return [];
-    const where = "(" + filter.folders.map(() => "(account_id = ? AND folder = ?)").join(" OR ") + ")";
-    const scope: SqlValue[] = filter.folders.flatMap((f) => [f.accountId, f.path]);
+    const lift = filter.reminders?.lift ?? [];
+    // Fällige Erinnerungen an Unterhaltungen außerhalb des Posteingangs (nur gesendet, schon archiviert) stehen mit da.
+    const lifted = "SELECT thread_id FROM mail_reminders WHERE due = 1 AND anywhere = 1";
+    const where = "(" + [...filter.folders.map(() => "(account_id = ? AND folder = ?)"), ...lift.map(() => `(account_id = ? AND thread_id IN (${lifted}) AND folder NOT IN (SELECT path FROM mail_folders f WHERE f.account_id = mail_messages.account_id AND f.role IN ('trash', 'junk', 'drafts')))`)].join(" OR ") + ")";
+    const scope: SqlValue[] = [...filter.folders.flatMap((f) => [f.accountId, f.path]), ...lift];
+    const newest = filter.reminders ? "max(MAX(date), COALESCE((SELECT at FROM mail_reminders r WHERE r.thread_id = mail_messages.thread_id AND r.account_id = mail_messages.account_id AND r.due = 1), 0))" : "MAX(date)";
     const having: string[] = [], hv: SqlValue[] = [];
     // Eine Unterhaltung passt, wenn eine ihrer Nachrichten im Ordner passt.
     if (filter.unread) having.push("SUM(unread) > 0");
     if (filter.flagged) having.push("SUM(flagged) > 0");
+    if (filter.reminders?.hide) having.push("thread_id NOT IN (SELECT thread_id FROM mail_reminders WHERE due = 0 AND kind = 'later')");
+    if (filter.threadIds) {
+      having.push(`thread_id IN (${filter.threadIds.map(() => "?").join(", ")})`);
+      hv.push(...filter.threadIds);
+    }
+    if (filter.senders) {
+      having.push(`SUM(lower(json_extract(sender, '$.address')) IN (${filter.senders.map(() => "?").join(", ")})) > 0`);
+      hv.push(...filter.senders);
+    }
     if (filter.terms?.length) {
       // Bind every value. Operators are confined to a fixed set of expressions, and all terms
       // must match the same message even when a thread contains many unrelated replies.
@@ -502,15 +539,15 @@ export class MailStore {
     }
     if (filter.before !== undefined) {
       if (filter.beforeId) {
-        having.push("(MAX(date) < ? OR (MAX(date) = ? AND thread_id > ?))");
+        having.push(`(${newest} < ? OR (${newest} = ? AND thread_id > ?))`);
         hv.push(filter.before, filter.before, filter.beforeId);
       } else {
-        having.push("MAX(date) < ?");
+        having.push(`${newest} < ?`);
         hv.push(filter.before);
       }
     }
     const heads = this.db.all(
-      `SELECT thread_id, MAX(date) AS newest FROM mail_messages WHERE ${where} GROUP BY thread_id ${having.length ? "HAVING " + having.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?`,
+      `SELECT thread_id, ${newest} AS newest FROM mail_messages WHERE ${where} GROUP BY thread_id ${having.length ? "HAVING " + having.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?`,
       [...scope, ...hv, filter.limit + 1],
     );
     return heads.map((h) => this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id = ? AND ${where} ORDER BY date, uid`, [str(h.thread_id), ...scope]).map((r) => this.message(r)));

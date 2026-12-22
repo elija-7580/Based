@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSender, type MailSendInput, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -62,6 +62,10 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
     move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },
+    mark: async (ids, change) => { await call("POST", "/mail/v1/threads/marks", { ids, ...change }); },
+    senders: async () => (await call<{ senders: MailSender[] }>("GET", "/mail/v1/senders")).senders,
+    setSender: async (address, patch) => (await call<{ sender: MailSender }>("POST", "/mail/v1/senders", { address, ...patch })).sender,
+    unsubscribe: async (m) => (await call<{ unsubscribe: MailUnsubscribe }>("POST", `/mail/v1/messages/${id(m)}/unsubscribe`, {})).unsubscribe,
     delivery: {
       enqueue: payload => call("POST", "/mail/v1/delivery", payload),
       list: async () => (await call<{ entries: import("./delivery.js").DeliveryEntry[] }>("GET", "/mail/v1/delivery")).entries,

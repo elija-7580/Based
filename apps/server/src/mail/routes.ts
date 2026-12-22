@@ -200,6 +200,25 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("GET", "/mail/v1/threads/:id", async ({ params }) => {
     try { return json({ thread: await mail.thread(params.id!) }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/threads/marks", async ({ body }) => {
+    const input = read(z.object({
+      ids, remind: z.object({ at: z.number().int().positive(), kind: z.enum(["later", "no-reply"]) }).strict().nullable().optional(), muted: z.boolean().optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { ids: threads, remind, muted } = input.value;
+    if (remind === undefined && muted === undefined) return bad("give remind or muted");
+    try { await mail.mark(threads, { remind, muted }); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/senders", async () => json({ senders: await mail.senders() }));
+  router.add("POST", "/mail/v1/senders", async ({ body }) => {
+    const input = read(z.object({ address: address.shape.address, name: text(200).optional(), vip: z.boolean().optional(), blocked: z.boolean().optional(), images: z.boolean().optional() }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { address: who, ...patch } = input.value;
+    try { return json({ sender: await mail.setSender(who, patch) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
+    try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/messages/:id", async ({ params }) => {
     try { return json({ message: await mail.message(params.id!) }); } catch (e) { return failed(e); }
   });

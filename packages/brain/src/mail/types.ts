@@ -66,6 +66,8 @@ export interface MailAccount {
   replyReviewCount?: number | undefined;
   /** Present only if the server supports a persistent, encrypted outbox. */
   delivery?: { pending: number; attention: number } | undefined;
+  /** Unterhaltungen, an die Based noch erinnert. Fehlt die Zahl, kennt der Server weder Erinnerungen noch Absender-Regeln. */
+  reminders?: number | undefined;
   /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
   signature?: MailSignature | undefined;
   replySignature?: MailSignature | undefined;
@@ -134,7 +136,46 @@ export interface MailMessage extends MailMessageSummary {
   /** Die Mail lädt Bilder aus dem Netz (Tracking möglich). */
   remoteImages: boolean;
   attachments: MailAttachment[];
+  /** Die Mail kommt von einer Liste, die sich abbestellen lässt (Kopfzeile List-Unsubscribe). */
+  unsubscribe?: MailUnsubscribe | undefined;
 }
+
+/**
+ * Abbestellen: `request` – der Based-Server bittet die Liste mit einem Aufruf (RFC 8058); `email` – er schickt vom Konto
+ * eine Mail an die Liste; `web` – nur über eine Seite der Liste, die der Mensch selbst öffnet.
+ */
+export interface MailUnsubscribe {
+  how: "request" | "email" | "web";
+  /** Wohin die Bitte geht: Name des Servers oder Adresse. */
+  to: string;
+  /** Nur bei `web`. */
+  url?: string | undefined;
+  /** Schon abbestellt (ms). */
+  at?: number | undefined;
+}
+
+/** `later`: zur Zeit wieder oben im Posteingang; `no-reply`: nur, wenn bis dahin niemand geantwortet hat. */
+export type MailReminderKind = "later" | "no-reply";
+export interface MailReminder {
+  kind: MailReminderKind;
+  /** Wann (ms). */
+  at: number;
+  /** Die Zeit ist da: die Unterhaltung steht oben im Posteingang. */
+  due: boolean;
+}
+
+/** Was für einen Absender gilt, in allen Konten. */
+export interface MailSender {
+  address: string;
+  name?: string | undefined;
+  /** Eigene Ansicht „VIP“, Benachrichtigung auch bei „VIP only“. */
+  vip: boolean;
+  /** Neue Mail geht gleich in den Spam-Ordner. */
+  blocked: boolean;
+  /** Bilder aus dem Netz immer laden. */
+  images: boolean;
+}
+export type MailSenderPatch = { name?: string | undefined; vip?: boolean | undefined; blocked?: boolean | undefined; images?: boolean | undefined };
 
 export interface MailThreadSummary {
   id: string;
@@ -154,8 +195,16 @@ export interface MailThreadSummary {
   unread: boolean;
   flagged: boolean;
   hasAttachments: boolean;
-  /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. */
+  /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. Leer, wenn nur eine Erinnerung sie dort zeigt. */
   messageIds: string[];
+  /** „Remind me“: wartet noch oder ist fällig. */
+  reminder?: MailReminder | undefined;
+  /** Platz in der Liste, wenn er vom Datum abweicht (fällige Erinnerung; ms). Zum Weiterblättern statt `date` nehmen. */
+  sortAt?: number | undefined;
+  /** Keine Benachrichtigungen für diese Unterhaltung. */
+  muted?: boolean | undefined;
+  /** Ein Absender ist VIP. */
+  vip?: boolean | undefined;
 }
 
 export interface MailThread extends MailThreadSummary { messages: MailMessage[] }
@@ -163,7 +212,7 @@ export interface MailThread extends MailThreadSummary { messages: MailMessage[] 
 export interface MailThreadQuery {
   /** Ohne: alle Konten. */
   accountId?: string | undefined;
-  /** Rolle oder IMAP-Pfad (dann mit `accountId`). Standard „inbox“. */
+  /** Rolle, IMAP-Pfad (dann mit `accountId`), „reminders“ (woran Based noch erinnert) oder „vip“ (Posteingang, nur VIP). Standard „inbox“. */
   folder?: string | undefined;
   /** Suche in Absender, Betreff und Text. */
   q?: string | undefined;
@@ -217,11 +266,17 @@ export interface MailReceivedEvent {
   receivedAt: number;
   unread: boolean;
   hasAttachments: boolean;
+  /** Der Absender ist VIP bzw. die Unterhaltung ist stumm – für die Benachrichtigung. */
+  vip?: boolean | undefined;
+  muted?: boolean | undefined;
 }
 export type MailEvent = MailReceivedEvent;
 
+/** Eine Erinnerung ist fällig (für die Benachrichtigung in der App; Routinen hören darauf nicht). */
+export interface MailReminderEvent { type: "mail.reminder"; accountId: string; threadId: string; kind: MailReminderKind; subject: string; from: MailAddress; at: number }
+
 /** Antwort des Long-Polls: `seq` steigt bei jeder Änderung (Konten, Ordner, Nachrichten); `events` seit `after`. */
-export interface MailChanges { seq: number; events: MailEvent[] }
+export interface MailChanges { seq: number; events: MailEvent[]; reminders?: MailReminderEvent[] | undefined }
 
 /** Fehler der Schnittstelle mit einer Meldung, die man dem Menschen zeigen kann. */
 export class MailError extends Error {
@@ -230,6 +285,8 @@ export class MailError extends Error {
     this.name = "MailError";
   }
 }
+
+export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind } | null | undefined; muted?: boolean | undefined }
 
 /**
  * Eine Schnittstelle für alle: der Server erfüllt sie direkt (`MailService`), die App über HTTP (`httpMailApi`),
@@ -254,6 +311,10 @@ export class MailError extends Error {
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
+ *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
+ *   GET    /mail/v1/senders                          → {senders}            (VIP, blockiert, Bilder erlaubt)
+ *   POST   /mail/v1/senders             {address, name?, vip?, blocked?, images?} → {sender}
  *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
  *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
@@ -282,6 +343,12 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
   move(ids: readonly string[], to: string): Promise<void>;
+  /** Erinnern (`remind: null` hebt auf) und stumm schalten. Kennungen von Unterhaltungen. Fehlt bei älteren Servern, wie die drei darunter. */
+  mark?(threadIds: readonly string[], change: MailMarkChange): Promise<void>;
+  senders?(): Promise<MailSender[]>;
+  setSender?(address: string, patch: MailSenderPatch): Promise<MailSender>;
+  /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
+  unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
   send(input: MailSendInput): Promise<void>;
   saveDraft(input: MailSendInput): Promise<void>;
   wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;
