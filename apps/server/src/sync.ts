@@ -14,7 +14,7 @@ import {
   type Stamp,
   type WireRecord,
 } from "@based/core";
-import { asInt, asText, decodeStamp, openWorkspace, SqlitePersistence, type SqlDatabase } from "@based/sync";
+import { asInt, asText, decodeStamp, openWorkspace, recoverWrites, SqlitePersistence, type SqlDatabase, type WriteRecovery } from "@based/sync";
 
 export const PROTOCOL = 2;
 /** BSD-30: Protokoll mit der Record-Art `property` (Datenbank-Records ohne Property-Liste). */
@@ -128,6 +128,8 @@ const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDelet
 };
 
 export interface SyncServiceOptions {
+  /** Speichern scheitert bzw. geht wieder (Protokoll). */
+  onReadOnly?: ((readOnly: boolean) => void) | undefined;
   executesTasks?: boolean;
   agentDeviceID?: string | undefined;
   agentPinnedOnly?: boolean | undefined;
@@ -185,6 +187,9 @@ export class SyncService {
     throw new ProtocolMismatch(409, `This server still uses sync protocol ${this.protocol}. Switch the server to property records before this device syncs.`, this.protocol);
   }
 
+  /** Kann der Server gerade speichern? Prüft dabei, ob es inzwischen wieder geht. */
+  readonly writes: WriteRecovery;
+
   constructor(readonly db: SqlDatabase, opts: SyncServiceOptions = {}) {
     const ws = openWorkspace(db, { node: opts.node ?? "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
     this.executesTasks = !!opts.executesTasks;
@@ -192,6 +197,7 @@ export class SyncService {
     this.agentPinnedOnly = !!opts.agentPinnedOnly;
     this.store = ws.store;
     this.persistence = ws.persistence;
+    this.writes = recoverWrites(this.store, opts.onReadOnly);
     this.nowMillis = opts.nowMillis ?? Date.now;
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 16;
     this.maxWaits = opts.maxWaits ?? 1024;
@@ -201,6 +207,7 @@ export class SyncService {
 
   close() {
     this.closed = true;
+    this.writes.stop();
     this.unobserve();
     this.wake();
   }

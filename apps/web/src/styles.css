@@ -1022,7 +1022,7 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; }
 /* Etwas Luft um den Text: WebKit rundet den Zuschnitt auf ganze Pixel und schnitt Titel und Link sonst an. */
 .area-topbar .breadcrumb { align-items: center; min-height: var(--space-6); }
-.area-topbar .crumb-current { padding-block: 1px; }
+.area-topbar .crumb-current { padding: 1px; }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 .area-title { margin: 0; font: inherit; font-weight: var(--type-label-weight); min-width: 0; }

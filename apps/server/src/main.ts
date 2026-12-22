@@ -5,7 +5,7 @@
 // BASED_LOG_LEVEL, BASED_CODING_ROOTS (Ordner mit „:“ getrennt), BASED_CODING_ENV, BASED_CHANNEL (beta: Discovery-Datei
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { peerPinnedOnly, startPeerSync } from "./peer-sync.js";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { planUsage } from "./plan-usage.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
@@ -25,7 +25,8 @@ import type { WorkspaceStore } from "@based/core";
 import { cloudSource } from "./cloud-folders.js";
 import { desktopChannel } from "@based/core";
 import { DockerSandboxProvider, LocalSandboxProvider, SandboxManager } from "./sandbox.js";
-import { createLogger, parseLogLevel, type Logger } from "./log.js";
+import { createLogger, fileLog, parseLogLevel, type Logger } from "./log.js";
+import { lifecycle, LOCAL_STOP_LIMIT_MS, STOP_LIMIT_MS } from "./lifecycle.js";
 import { createMcpServer, mcpToolList } from "./mcp.js";
 import { Pages, BETA_REQUEST_PLACE } from "./pages.js";
 import { loginShellPath, mergePath, newLocalToken, portInUseMessage, removeLocalDiscovery, replaceStaleLocal, writeLocalDiscovery } from "./local.js";
@@ -34,6 +35,16 @@ import { SyncService } from "./sync.js";
 import { whisperFromEnv } from "./transcribe.js";
 import { defaultModelsDir } from "./models.js";
 import { BrainIndex, defaultVectorsFile } from "./brain-index.js";
+
+/**
+ * Auf einem Server liegt das Protokoll zusätzlich neben der Datenbank: `docker compose logs` beginnt nach jedem Update
+ * von vorn. `BASED_LOG_DIR` ändert den Ordner, `off` schaltet ab. Die Mac-App führt ihr eigenes Protokoll.
+ */
+export function logFolder(env: string | undefined, o: { db: string; local: boolean }): string | undefined {
+  if (env === "off") return undefined;
+  if (env) return resolve(env);
+  return o.local || o.db === ":memory:" ? undefined : join(dirname(resolve(o.db)), "logs");
+}
 
 export interface Options {
   db: string;
@@ -286,7 +297,8 @@ function sandboxManager(opts: Options): SandboxManager {
 }
 
 export async function main(argv: string[] = process.argv.slice(2)) {
-  const log = createLogger({ minimum: parseLogLevel(process.env.BASED_LOG_LEVEL) ?? "info" });
+  let toFile: ((line: string) => void) | undefined;
+  const log = createLogger({ minimum: parseLogLevel(process.env.BASED_LOG_LEVEL) ?? "info", write: (line) => { process.stderr.write(line + "\n"); toFile?.(line); } });
   let opts: Options;
   try {
     if (argv.includes("-h") || argv.includes("--help")) {
@@ -344,6 +356,8 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     process.stderr.write("based-server: no token. Set BASED_TOKEN or pass --token <secret>; the server does not start without one.\n");
     process.exit(2);
   }
+  const logDir = logFolder(process.env.BASED_LOG_DIR, opts);
+  if (logDir) toFile = fileLog(logDir);
   if (opts.token.length < 16) log.warning("token is shorter than 16 characters");
 
   const peerFile = process.env.BASED_PEER_CONFIG;
@@ -431,23 +445,18 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     process.stdout.write(`BASED_LOCAL_READY ${JSON.stringify({ url: d.url, pid: d.pid, ...(opts.tailnet ? { tailnet } : {}) })}\n`);
   }
 
-  let stopping = false;
-  const stop = (signal: string) => {
-    if (stopping) return;
-    stopping = true;
-    log.info("stopping", { signal });
+  const life = lifecycle({ log, limitMs: opts.local ? LOCAL_STOP_LIMIT_MS : STOP_LIMIT_MS, close: async () => {
     if (opts.local) removeLocalDiscovery(homedir(), process.pid, channel);
-    Promise.resolve(peer?.stop()).finally(() => app.close()).then(
-      () => process.exit(0),
-      () => process.exit(1),
-    );
-  };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
+    try { await peer?.stop(); } finally { await app.close(); }
+  } });
+  process.on("SIGTERM", () => life.stop("SIGTERM"));
+  process.on("SIGINT", () => life.stop("SIGINT"));
+  process.on("unhandledRejection", life.rejected);
+  process.on("uncaughtException", life.crashed);
   // Sidecar: endet die Hülle (stdin zu), endet auch der Server – kein verwaister Prozess, keine alte Discovery-Datei.
   if (opts.local) {
-    process.stdin.on("end", () => stop("stdin closed"));
-    process.stdin.on("error", () => stop("stdin closed"));
+    process.stdin.on("end", () => life.stop("stdin closed"));
+    process.stdin.on("error", () => life.stop("stdin closed"));
     process.stdin.resume();
   }
 }
