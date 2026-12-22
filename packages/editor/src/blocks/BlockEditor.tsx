@@ -3460,13 +3460,14 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
   if (view === "turn") return shell("Turn into", <><div className="bx2-menu-label">Turn into</div>{targets.map(turnRow)}</>);
 
   const link = props.blockLink?.(id);
+  const copyOut = (text: string, note: string) => { if (props.onCopy) props.onCopy(text, note); else void navigator.clipboard?.writeText(text).catch(() => undefined); };
   type Action = { label: string; icon: string; hint?: string; run: () => void; sub?: true; danger?: true; group: "turn" | "edit" | "copy" };
   const actions: Action[] = [];
   if (targets.length) actions.push({ group: "turn", label: "Turn into", icon: "turnInto", sub: true, run: () => setView("turn") });
   if (editable) actions.push({ group: "turn", label: "Color", icon: "palette", sub: true, run: () => setView("color") });
   if (b?.type === "databaseInline" && ids.length === 1 && props.onOpenPage) actions.push({ group: "edit", label: "Open as full page", icon: "expand", run: () => props.onOpenPage?.(id) });
   // BSD-622: ohne Kürzel – ⌥⇧L war nirgends belegt. Die übrigen in der Schreibweise des Systems (keyHint).
-  if (link) actions.push({ group: "edit", label: "Copy link to block", icon: "link", run: () => void navigator.clipboard?.writeText(link).catch(() => undefined) });
+  if (link) actions.push({ group: "edit", label: "Copy link to block", icon: "link", run: () => copyOut(link, "Link copied.") });
   if (editable) {
     actions.push(
       { group: "edit", label: "Duplicate", icon: "duplicate", hint: keyHint("Mod+D"), run: () => ctrl.select(duplicate(store, ids)) },
@@ -3476,7 +3477,7 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       { group: "edit", label: "Delete", icon: "trash", hint: keyHint("Backspace"), danger: true, run: () => { const f = cmd.deleteBlocks(store, ids); ctrl.clearSelection(); ctrl.apply(f); } },
     );
   }
-  actions.push({ group: "copy", label: "Copy as Markdown", icon: "export", run: () => void navigator.clipboard?.writeText(blocksMarkdown(store, ids)).catch(() => undefined) });
+  actions.push({ group: "copy", label: "Copy as Markdown", icon: "export", run: () => copyOut(blocksMarkdown(store, ids), "Copied as Markdown.") });
   if (editable) {
     // BSD-407: „Copy and sync“ – Blöcke werden zum Original eines Synced Blocks, der Verweis kommt in die Zwischenablage
     actions.push({ group: "copy", label: "Copy and sync", icon: "sync", run: () => {
@@ -3484,7 +3485,7 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       if (!original) return;
       const text = SYNC_CLIPBOARD_PREFIX + original;
       rememberSyncClipboard(text);
-      void navigator.clipboard?.writeText(text).catch(() => undefined);
+      copyOut(text, "Copied. Paste it on another page to keep both in sync.");
       ctrl.select([original]);
     } });
   }

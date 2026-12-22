@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { installGoKeys, type GoAction } from "./goKeys.js";
 
 let off = () => {};
-afterEach(() => { off(); document.body.replaceChildren(); });
+afterEach(() => { vi.unstubAllGlobals(); off(); document.body.replaceChildren(); });
 
 /** Ein Bereich mit fokussierter Liste, die einfache Tasten selbst nimmt (wie Eingang, Agents, Drive). */
 function area() {
@@ -42,4 +42,18 @@ it("im Textfeld bleibt die Taste Text", () => {
   press("g");
   expect(press("l", field).defaultPrevented).toBe(false);
   expect(did).toEqual([]);
+});
+
+it("über einem offenen modalen Dialog schweigt die Hülle, auch wenn der Fokus auf seiner Überschrift steht", () => {
+  // jsdom kennt :modal nicht: dann zählt jeder offene <dialog>
+  vi.stubGlobal("CSS", { supports: () => false });
+  const { did, press } = area();
+  const dialog = document.createElement("dialog"), title = document.createElement("h2");
+  dialog.setAttribute("open", ""); dialog.append(title); document.body.append(dialog);
+  for (const key of ["c", "g", "e", "/"]) expect(press(key, title).defaultPrevented).toBe(false);
+  press("c", document.body);
+  expect(did).toEqual([]);
+  dialog.remove();
+  press("c");
+  expect(did).toEqual([{ kind: "create" }]);
 });

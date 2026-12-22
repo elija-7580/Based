@@ -13,8 +13,9 @@ import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
 const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
 import { InPeek, RowPeek } from "./database/RowPeek.js";
+import { linkOf } from "./shell/objects.js";
+import { copyWithNote } from "./components/CopyNote.js";
 import { asNewTabs, wantsNewTab } from "./shell/newTabIntent.js";
-import { routeToHash } from "./shell/router.js";
 import { assets } from "./assetBridge.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
 import { BrainClient } from "./brain/client.js";
@@ -51,8 +52,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const rowActions = useMemo<RowActions>(() => ({
     ...(onOpenPage ? { openInTabs: (ids: string[]) => asNewTabs(() => ids.forEach((id) => onOpenPage(id))) } : {}),
     copyLinks: (ids: string[]) => {
-      const text = ids.map((id) => { const u = new URL(location.href); u.hash = routeToHash({ name: "page", id }); return u.toString(); }).join("\n");
-      void navigator.clipboard?.writeText(text).catch(() => undefined);
+      void copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`);
     },
     // Review 3: dieselben Befehle wie der Rechtsklick auf eine Seite (Connected, verknüpfte Aufgabe, Dev Log …)
     menu: (rowID: string) => sharedObjectActions({ type: "page", id: rowID }, document.body).map((a) => ({ label: a.label, run: a.run })),

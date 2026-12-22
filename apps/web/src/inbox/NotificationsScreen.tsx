@@ -28,6 +28,7 @@ import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 
 type Status = "all" | "unread" | "suggestions";
@@ -82,6 +83,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+  // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
+  useBackStep(!!current, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;
   // Marking a notification read updates the record, not the attempt. The server
   // reuses the run ID across retries but stamps each completion separately.

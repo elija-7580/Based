@@ -114,6 +114,8 @@
 .dbui-icon-btn:hover, .dbui-icon-btn[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); }
 .dbui-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .dbui-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; overscroll-behavior: contain; }
+/* Tabelle auf einer Seite: Spalten rechts außerhalb laufen weich aus wie im Board, statt mitten im Wort zu enden. */
+.dbui-scroll[data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
 .dbui-empty { padding: var(--space-6); color: var(--muted); font-size: var(--type-description-size); text-align: center; }
 .dbui-hint { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); margin: var(--space-1) 0; }
 .dbui-hint.danger, .dbui-btn.danger, .dbui-menu-item.danger { color: var(--danger); }

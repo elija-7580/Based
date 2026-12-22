@@ -1,6 +1,7 @@
 // BSD-153: Navigation über schlichte Hash-Namen (#home, #graph, #appearance, #prefs-<seite>, #trash, #page-<id>; die claude.ai-
 // Vorschau kennt nur #name, „settings“ ist dort reserviert) mit eigenem Verlauf für Vor/Zurück.
 
+import { backSteps } from "./backSteps.js";
 import { driveRouteFromHash, driveRouteToHash, type DriveRoute } from "../drive/route.js";
 
 export type Route =
@@ -144,6 +145,41 @@ const sameStop = (a: Route, b: Route) => (a.name === "settings" && b.name === "s
   // Reiter im Bereich Agents (12.12.2026): ein Halt, „Zurück“ aus einem Lauf führt auf den Reiter, von dem er kam
   || (a.name === "team" && b.name === "team");
 
+/** Eine einzelne Sache (Seite, Lauf, Anruf, Datei, Mail …) im Unterschied zu einem Bereich mit seiner Liste. */
+function isDetail(r: Route): boolean {
+  switch (r.name) {
+    case "page": case "agent": case "project": case "call": case "customer": case "settings": return true;
+    case "mail": return !!r.thread;
+    case "chat": return !!(r.id || r.projectID);
+    case "notifications": return !!r.request;
+    case "drive": return !!r.file;
+    default: return false;
+  }
+}
+
+/** Der Bereich, in dessen Liste eine Sache steht. */
+const areaOf = (r: Route): Route["name"] =>
+  r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name;
+
+/**
+ * Wohin im Verlauf ein Bereich gehört, den man wieder aufruft (22.12.2026). Home → Seite → Home ist eine Rückkehr und
+ * kein neuer Schritt: sonst führte Zurück von Home wieder in die Seite, die man gerade verlassen hat, und von dort
+ * wieder nach Home. Ergebnis: Platz des Eintrags, auf den der Tab zurückgeht; "replace", wenn man aus einer Sache in
+ * ihre Liste geht, ohne von dort gekommen zu sein; sonst `undefined` (ein gewöhnlicher neuer Schritt).
+ */
+export function returnTo(entries: readonly Route[], index: number, r: Route): number | "replace" | undefined {
+  // Ein leerer Chat ist etwas Neues und keine Liste.
+  if (isDetail(r) || r.name === "chat") return undefined;
+  const here = entries[index]!;
+  if (!isDetail(here) && here.name !== r.name) return undefined;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const e = entries[i]!;
+    if (sameRoute(e, r)) return i;
+    if (!isDetail(e) && e.name !== r.name) break;
+  }
+  return isDetail(here) && areaOf(here) === r.name ? "replace" : undefined;
+}
+
 /** Gespeicherte Verläufe aus der Zeit davor: aufeinanderfolgende Einstellungs-Einträge zu einem zusammenziehen. */
 function mergeStops(entries: Route[], index: number): { entries: Route[]; index: number } {
   const out: Route[] = [];
@@ -233,12 +269,19 @@ export function browserTabsStorage(opts: { shared?: boolean } = {}): TabsStorage
   const session = () => globalThis.sessionStorage;
   const local = () => globalThis.localStorage;
   return {
-    load: () => get(session) ?? (shared ? get(local) : undefined),
+    // Neu gestartet (nur der letzte Stand aus localStorage): Tabs und ihre Seite bleiben, der Weg dorthin nicht. Zurück
+    // führte sonst nach dem Öffnen der App in Seiten aus der vorigen Sitzung (22.12.2026).
+    load: () => get(session) ?? (shared ? startFresh(get(local)) : undefined),
     save(v) {
       put(session, v);
       if (shared) put(local, v);
     },
   };
+}
+
+function startFresh(s: SavedTabs | undefined): SavedTabs | undefined {
+  if (!validSaved(s)) return undefined;
+  return { ...s, tabs: s.tabs.map((t) => ({ id: t.id, entries: [t.entries[Math.min(Math.max(0, t.index | 0), t.entries.length - 1)]!], index: 0 })) };
 }
 
 const newTabID = () => Math.random().toString(36).slice(2, 10);
@@ -289,6 +332,12 @@ export class History {
     win.addEventListener("popstate", () => {
       const s = win.history.state as { b?: number } | null;
       const tab = this.active;
+      const layer = typeof s?.b === "number" && s.b < this.pos ? backSteps.top() : undefined;
+      if (layer) {
+        // Der Browser ist schon einen Eintrag zurück; geschlossen wird nur die Ebene, die Ansicht bleibt.
+        this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
+        return this.guarded(() => layer.close());
+      }
       if (typeof s?.b !== "number") {
         // Hash von Hand geändert: der Browser hat einen neuen Eintrag angelegt
         this.pos += 1;
@@ -300,6 +349,10 @@ export class History {
       }
       this.syncURL();
       this.changed();
+    });
+    backSteps.subscribe(() => {
+      this.refresh();
+      for (const fn of this.listeners) fn();
     });
   }
 
@@ -315,7 +368,7 @@ export class History {
   }
 
   get canBack() {
-    return this.active.index > 0;
+    return this.active.index > 0 || !!backSteps.top();
   }
   get canForward() {
     const t = this.active;
@@ -346,7 +399,11 @@ export class History {
   private go(r: Route, opts: { replace?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
-    if (opts.replace || sameStop(r, this.route)) {
+    const at = opts.replace || sameStop(r, this.route) ? "replace" : returnTo(tab.entries, tab.index, r);
+    if (typeof at === "number") {
+      tab.index = at;
+      this.syncURL();
+    } else if (at === "replace") {
       tab.entries[tab.index] = r;
       this.syncURL();
     } else {
@@ -357,7 +414,10 @@ export class History {
     this.changed();
   }
 
-  back() {
+  /** `leave`: den Bereich verlassen, auch wenn in ihm noch eine Ebene offen ist. */
+  back(opts: { leave?: boolean } = {}) {
+    const layer = opts.leave ? undefined : backSteps.top();
+    if (layer) return this.guarded(() => layer.close());
     if (!this.canBack) return;
     this.guarded(() => this.step(-1));
   }
@@ -366,7 +426,7 @@ export class History {
     this.guarded(() => this.step(1));
   }
   private step(d: -1 | 1) {
-    if (d < 0 ? !this.canBack : !this.canForward) return;
+    if (d < 0 ? this.active.index === 0 : !this.canForward) return;
     this.active.index += d;
     this.syncURL();
     this.changed();
@@ -513,10 +573,11 @@ export class History {
   /** Verlauf eines bestimmten Tabs (für die Kopfzeile seiner Hälfte). */
   pane(id: string): PaneHistory {
     const tab = () => this.list.find((t) => t.id === id);
+    const own = () => this.activeID === id;
     return {
       subscribe: this.subscribe,
       get route() { const t = tab(); return t?.entries[t.index]; },
-      get canBack() { return (tab()?.index ?? 0) > 0; },
+      get canBack() { return (tab()?.index ?? 0) > 0 || (own() && !!backSteps.top()); },
       get canForward() { const t = tab(); return !!t && t.index < t.entries.length - 1; },
       back: () => { this.activate(id); if (this.activeID === id) this.back(); },
       forward: () => { this.activate(id); if (this.activeID === id) this.forward(); },

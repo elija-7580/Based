@@ -10,6 +10,7 @@ import { ModelState } from "../components/ModelState.js";
 import { GithubReview } from "./GithubReview.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
+import { useBackStep } from "../shell/backSteps.js";
 import { copyText } from "../shell/copyText.js";
 import { linkOf, objectAttr } from "../shell/objects.js";
 import type { History } from "../shell/router.js";
@@ -420,6 +421,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const sideShown = useAreaSidebarShown();
   const historyToggle = mode === "panel" || (!sideShown && compact);
   const showHistory = historyToggle && pane === "history";
+  useBackStep(mode === "page" && (showSettings || showHistory), () => setPane("chat"));
   useEffect(() => {
     if (pane !== "history" || historyToggle) return;
     setPane("chat");

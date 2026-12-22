@@ -156,6 +156,16 @@ describe("Auftrag zuerst speichern", () => {
     expect(engine.requests[1]!.prompt).toContain("YOUR LAST REPLY WAS INVALID: no JSON object found");
   });
 
+  it("zweimal Text statt Plan → ein Agent übernimmt den Auftrag, statt dass er scheitert", async () => {
+    const { agents, backend } = setup();
+    const r = runner(backend, jsonEngine("Sure, here is what I would do.", "Here is a page about tea."));
+    const t = await r.submit("Write a short page about tea");
+    await r.idle();
+    const d = agents.task(t.id).data;
+    expect(d.plan?.actions).toMatchObject([{ type: "spawn_agent", instructions: "Write a short page about tea" }]);
+    expect(["executing", "delegated", "done", "proposal"]).toContain(d.state);
+  });
+
   it("zweimal ungültig → als Notiz in der Inbox, nie verloren; Try again plant neu", async () => {
     const { agents, backend, store } = setup();
     const engine = jsonEngine('{"actions": []}', '{"actions": [{"type": "fly"}]}', JSON.stringify(plan([{ type: "create_page", title: "Notes", reason: "", confidence: 0.9 }])));

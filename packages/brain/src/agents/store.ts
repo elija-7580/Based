@@ -6,7 +6,7 @@ import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
-import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -203,6 +203,8 @@ export interface RunPatch {
   /** BSD-168: wartende Freigabe setzen bzw. mit `null` entfernen. */
   approval?: RunData["approval"] | null;
   resume?: RunData["resume"] | null;
+  /** Einzeln erlaubter Aufruf; jeder Wechsel des Zustands löscht ihn. */
+  grantedCall?: RunData["grantedCall"];
 }
 
 /** Neuer Run: Pflichtfelder, Rest optional (Zeit und Kosten setzt der Store). */
@@ -743,7 +745,7 @@ export class AgentStore {
       if (patch.requireExpired && live) return undefined;
       if (patch.requireOwner !== undefined && (!live || lease?.owner !== patch.requireOwner)) return undefined;
     }
-    if (patch.expectedApproval && (current.data.status !== "needsYou" || JSON.stringify(current.data.approval) !== JSON.stringify(patch.expectedApproval))) return undefined;
+    if (patch.expectedApproval && (current.data.status !== "needsYou" || !canonicalEqual(current.data.approval, patch.expectedApproval))) return undefined;
     const rate = this.main();
     const now = this.store.now();
     let hold: RunData["budgetHold"];
@@ -810,6 +812,8 @@ export class AgentStore {
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;
       else if (patch.resume) d.resume = patch.resume;
+      if (patch.grantedCall) d.grantedCall = patch.grantedCall;
+      else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {
         const u = d.usage ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
         d.usage = { inputTokens: u.inputTokens + patch.addUsage.inputTokens, outputTokens: u.outputTokens + patch.addUsage.outputTokens, costUSD: u.costUSD + patch.addUsage.costUSD };

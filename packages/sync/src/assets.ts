@@ -295,6 +295,16 @@ export class AssetSync {
   }
 
   /** Einen lokal vorhandenen Blob (erneut) zum Hochladen vormerken. */
+  /** Alles, was auf diesem Gerät liegt, noch einmal anbieten; was der Server schon hat, kostet je Datei eine Nachfrage. */
+  async enqueueAll() {
+    const known = new Set(this.queue.map((q) => q.hash));
+    const more = (await this.blobs.list()).filter((h) => !known.has(h));
+    if (more.length === 0) return;
+    this.queue.push(...more.map((hash) => ({ hash, size: 0 })));
+    this.saveQueue();
+    this.emit();
+  }
+
   enqueue(hash: string, size: number) {
     const existing = this.queue.find((q) => q.hash === hash);
     if (existing) delete existing.failed;
@@ -382,6 +392,7 @@ export class AssetSync {
       this.opts.log?.("warning", "Assets: a queued file is no longer on this device; marked as failed");
       return "missing";
     }
+    item.size = bytes.length; // `enqueueAll` kennt die Größe noch nicht
     if (bytes.length > limits.maxBytes) return "too-large";
     const path = `sync/v2/asset/${item.hash}`;
     const statusRes = await this.http("GET", `${path}/status`);

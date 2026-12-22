@@ -24,6 +24,8 @@ export interface TaskCardHandlers {
   modelReady: boolean;
   onSetUpModel: ModelSetup;
   onOpenRun: (runID: string) => void;
+  /** Der Agent dieses Auftrags wartet auf eine Freigabe: sie hier öffnen. */
+  onReview?: (() => void) | undefined;
   onOpenProject: (id: string) => void;
 }
 
@@ -124,6 +126,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
         <span className="task-actions">
           {p === "done" && card.pageID ? <Button variant="secondary" label="Open page" onClick={() => h.onOpenPage(card.pageID!)} /> : null}
           {card.canUndo ? <Button variant="ghost" label="Undo" onClick={h.onUndo} /> : null}
+          {h.onReview ? <Button variant="primary" label="Review request" onClick={h.onReview} /> : null}
           {card.runID ? <Button variant="secondary" label="Open agent" onClick={() => h.onOpenRun(card.runID!)} /> : null}
           {card.projectID && projectName(card.projectID) ? <Button variant="ghost" label={`Open ${projectName(card.projectID)}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}
         </span>
@@ -133,6 +136,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
     {p === "fallback" ? (
       <>
         <span className="t-desc" data-testid="home-task-result">{card.result ?? card.error ?? "Something went wrong."}</span>
+        {card.result && card.error ? <span className="t-desc" data-testid="home-task-reason" style={{ overflowWrap: "anywhere" }}>Reason: {card.error}</span> : null}
         {h.retryBlocked ? <span className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.retryBlocked}</span>
           : <span className="task-actions"><BasedButton label="Try again" onClick={h.onRetry} /></span>}
       </>
