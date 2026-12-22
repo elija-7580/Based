@@ -109,14 +109,13 @@ test("Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235)", asyn
   await expect(pageMenu.getByRole("menuitemcheckbox", { name: /Lock page|Full width/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(pageMenu).toHaveCount(0);
-  // Einstellungen → Sync & server: kein Server-Formular (der Link ist die Verbindung), nur der Hinweis
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
-  await expect(page.getByTestId("sync-guest")).toContainText("127.0.0.1");
+  // Abnahme Gast (22.12.2026): Einstellungen sind ein Bereich des Besitzers – der Gast hat weder den Knopf noch die
+  // Adresse. Der Link ist die Verbindung; der Status unten nennt sie („Shared link“), ohne in die Einstellungen zu führen.
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#prefs-sync"; });
+  await expect(page).toHaveURL(/#page-11111111/);
+  await expect(page.getByTestId("sync-guest")).toHaveCount(0);
   await expect(page.getByLabel("Token")).toHaveCount(0);
-  if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-guest-settings-sync-light.png" });
-  // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   await page.getByRole("treeitem", { name: "Team Wiki" }).click();
   await expect(content).toContainText("Welcome to the shared wiki");
   if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") {
@@ -173,9 +172,10 @@ test("BSD-282: Gast mit „Can edit“ bekommt kein endgültiges Löschen angebo
   await expect(page).toHaveURL(/\?guest=[0-9a-f]{16}/);
   await expect(page.getByTestId("page-content")).toContainText("Welcome to the shared wiki", { timeout: 20_000 });
   const go = (r: unknown) => page.evaluate((route) => (globalThis as unknown as { __based: { history: { navigate(r: unknown): void } } }).__based.history.navigate(route), r);
-  // Einstellungen → Workspace: „Open Trash“ ja, „Empty Trash…“ nein
+  // Abnahme Gast (22.12.2026): Einstellungen → Workspace („Empty Trash…“) gibt es für Gäste nicht mehr; die Adresse
+  // führt zurück auf die geteilte Seite.
   await go({ name: "settings", page: "workspace" });
-  await expect(page.getByRole("button", { name: "Open Trash" })).toBeVisible();
+  await expect(page).toHaveURL(/#page-11111111/);
   await expect(page.getByRole("button", { name: "Empty Trash…" })).toHaveCount(0);
   // Papierkorb: Hinweis statt „endgültig löschen“
   await go({ name: "trash" });

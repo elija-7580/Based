@@ -32,6 +32,12 @@ function body(ctx: RouteContext): Record<string, unknown> {
   }
 }
 
+/** Selbst gewählter Name des Workspace; leer oder der Standardname zählt nicht. */
+const workspaceName = (name: string): string | undefined => {
+  const n = name.trim();
+  return n && n !== "My Workspace" ? n : undefined;
+};
+
 const failure = (e: unknown): RouteResult => {
   if (e instanceof ShareError) return error(e.message, e.status);
   throw e;
@@ -185,6 +191,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       // Ob der Server die Adresse des Web-Clients kennt (--web-url): nur dann können Gäste und Eingeladene die Seite
       // in Based öffnen, kommentieren und bearbeiten. Das Share-Panel sagt es sonst dazu.
       guestApp: Boolean(webURL),
+      // Name des Workspace, aus dem geteilt wird: die Gast-Ansicht sagt damit, wessen Seite man ansieht. Der Name, den
+      // jeder neue Workspace trägt, sagt das nicht und bleibt weg.
+      ...(workspaceName(store.workspace.name) ? { workspace: workspaceName(store.workspace.name) } : {}),
     });
   }, { access: "shared" });
   // BSD-235: welche Seite hinter einer Share-URL steht (Besitzer; die App öffnet sie dann selbst, statt der Leseansicht)

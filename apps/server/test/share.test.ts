@@ -1,7 +1,7 @@
 // Teilen (docs/sharing.md): Rollen und Vererbung, gefilterter Pull/Push, Löschung beim Herausbewegen, gehashte
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
-import { dbops, keyOf } from "@based/core";
+import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
 import { ShareAPI } from "@based/sync";
@@ -258,6 +258,16 @@ describe("Geheimnisse, Widerruf, Einladungen, Zugriff auf Owner-Routen", () => {
     const list = await get(`${app.url}/share/v1/pages/${shared}`);
     expect(JSON.stringify(list.body)).not.toContain("secretHash");
     expect((list.body!.people as { name: string; role: string }[])[0]).toMatchObject({ name: "Grace", role: "comment" });
+  });
+
+  it("/share/v1/me nennt dem Gast den Namen des Workspace – den selbst gewählten, nicht den Standardnamen", async () => {
+    const { app, shared } = await setup();
+    const { body } = await createLink(app.url, shared, "access", "view");
+    const secret = body.secret as string;
+    // „My Workspace“ heißt jeder neue Workspace: das sagt dem Gast nicht, wessen Seite er ansieht.
+    expect((await get(`${app.url}/share/v1/me`, bearer(secret))).body).not.toHaveProperty("workspace");
+    renameWorkspace(app.sync.store, "Northwind Studio");
+    expect((await get(`${app.url}/share/v1/me`, bearer(secret))).body).toMatchObject({ workspace: "Northwind Studio", pages: [{ id: shared, role: "view" }] });
   });
 });
 
