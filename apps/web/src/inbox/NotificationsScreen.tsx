@@ -23,6 +23,7 @@ import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
 import { asSplit } from "../shell/newTabIntent.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
@@ -64,15 +65,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const hasRows = (snap?.notifications?.length ?? 0) > 0;
   const sideShown = useAreaSidebarShown();
-
-  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== root)) return;
-    (listRef.current ?? root).focus({ preventScroll: true });
-  }, [hasRows]);
 
   useEffect(() => {
     if (!state.ready) return;
@@ -90,6 +83,18 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const waiting = useMemo(() => inboxRows(notifications, { categories: ["approvals"] }).length, [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+
+  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt. Verschwindet sie
+  // (leere Ansicht), übernimmt der Bereich; in WebKit lag der Fokus sonst auf der Hülle, und 1 bis 4 taten nichts mehr.
+  const listed = rows.length > 0;
+  const entered = useRef(false);
+  useLayoutEffect(() => {
+    const root = rootRef.current, active = document.activeElement;
+    if (!root || (active && root.contains(active) && active !== root)) return;
+    if (entered.current && active !== root && !idleFocus(active)) return;
+    entered.current = true;
+    (listRef.current ?? root).focus({ preventScroll: true });
+  }, [listed, view]);
   // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
   useBackStep(!!current, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;

@@ -107,6 +107,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(screen.getByRole("radio", { name: "Needs you 1" })).toBeChecked();
     await page.keyboard.press("3");
     await expect(screen.getByTestId("notifications-empty")).toContainText("No ideas waiting");
+    await expect(screen).toBeFocused();
     await page.keyboard.press("1");
     await expect(rows).toHaveCount(n);
 
