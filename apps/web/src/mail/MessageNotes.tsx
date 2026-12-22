@@ -78,12 +78,17 @@ export function BlockedNote({ m, store }: { m: MailMessage; store: MailStore }) 
 }
 
 /** Menü „More“ der Lesefläche: seltene Handgriffe an Unterhaltung und Absender. */
-export function openReaderMenu(at: HTMLElement, { store, thread, from, inJunk, onJunk }: {
+export function openReaderMenu(at: HTMLElement, { store, thread, from, inJunk, onJunk, onFlagColor, onPrint, onRedirect }: {
   store: MailStore; thread: MailThreadSummary; from: { name?: string | undefined; address: string } | undefined; inJunk: boolean; onJunk: () => void;
+  onFlagColor: () => void; onPrint: () => void; onRedirect: (() => void) | undefined;
 }) {
   const known = store.knowsMarks(), name = from ? displayName(from) : "", rule = from ? store.sender(from.address) : undefined;
   const entries: MenuEntry[] = [
+    ...(onRedirect ? [{ label: "Redirect…", icon: "forwardMail", run: onRedirect }] : []),
+    { label: "Print…", hint: "P", icon: "print", run: onPrint },
+    { separator: true },
     ...(known ? [
+      { label: "Flag color…", hint: "⇧L", icon: "flag", run: onFlagColor },
       { label: thread.muted ? "Turn notifications on" : "Mute conversation", hint: "M", icon: thread.muted ? "bell" : "bellOff", run: () => void store.setMuted(thread.id, !thread.muted) },
     ] : []),
     { label: inJunk ? "Not junk" : "Move to Junk", hint: "!", icon: inJunk ? "inbox" : "junk", run: onJunk },

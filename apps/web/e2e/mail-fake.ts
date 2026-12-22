@@ -53,7 +53,7 @@ export function installMailFake(opts: MailFakeOptions) {
   type Addr = { name?: string; address: string };
   type Msg = {
     id: string; accountId: string; folder: string; threadId: string; from: Addr; to: Addr[]; cc: Addr[]; bcc: Addr[]; replyTo: Addr[];
-    subject: string; snippet: string; date: number; unread: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean;
+    subject: string; snippet: string; date: number; unread: boolean; flagged: boolean; flagColor?: string | undefined; answered: boolean; hasAttachments: boolean;
     text: string; html?: string; remoteImages: boolean; unsubscribe?: { how: string; to: string; url?: string; at?: number }; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
   };
   const HOUR = 3_600_000;
@@ -165,7 +165,7 @@ export function installMailFake(opts: MailFakeOptions) {
       const seen = new Set<string>();
       return {
         id: last.threadId, accountId: last.accountId, subject: all[0]!.subject, participants: all.map((m) => m.from).filter((a) => !seen.has(a.address) && seen.add(a.address)),
-        snippet: last.snippet, date: last.date, count: all.length, unread: ms.some((m) => m.unread), flagged: ms.some((m) => m.flagged), hasAttachments: ms.some((m) => m.hasAttachments), messageIds: ms.map((m) => m.id),
+        snippet: last.snippet, date: last.date, count: all.length, unread: ms.some((m) => m.unread), flagged: ms.some((m) => m.flagged), flagColor: ms.filter((m) => m.flagged).at(-1)?.flagColor, hasAttachments: ms.some((m) => m.hasAttachments), messageIds: ms.map((m) => m.id),
       };
     }).sort((a, b) => b.date - a.date);
   };
@@ -278,8 +278,8 @@ export function installMailFake(opts: MailFakeOptions) {
       return { ...marked(summaries(ms)[0]!), messages: ms.map((m) => ({ ...m })) };
     },
     message: (id: string) => messages.find((m) => m.id === id),
-    setFlags: (ids: string[], flags: { unread?: boolean; flagged?: boolean }) => {
-      for (const m of messages) if (ids.includes(m.id)) { if (flags.unread !== undefined) m.unread = flags.unread; if (flags.flagged !== undefined) m.flagged = flags.flagged; }
+    setFlags: (ids: string[], flags: { unread?: boolean; flagged?: boolean; flagColor?: string }) => {
+      for (const m of messages) if (ids.includes(m.id)) { if (flags.unread !== undefined) m.unread = flags.unread; if (flags.flagged !== undefined || flags.flagColor) { m.flagged = flags.flagged ?? true; m.flagColor = m.flagged ? flags.flagColor ?? "red" : undefined; } }
       bump();
     },
     // Wie beim echten Server: nach dem Verschieben trägt die Nachricht eine neue Kennung.
@@ -317,6 +317,7 @@ export function installMailFake(opts: MailFakeOptions) {
       bump();
       return next;
     },
+    redirect: () => undefined,
     unsubscribe: (messageId: string) => {
       const m = messages.find((x) => x.id === messageId)!;
       m.unsubscribe = { ...m.unsubscribe!, at: Date.now() };
@@ -354,9 +355,13 @@ export function installMailFake(opts: MailFakeOptions) {
     return new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/png"));
   };
   const file = async (id: string) => (id === "p1" ? plan() : id === "p2" ? new Blob(["Room,Beds,Floor\nLake,2,1\nGarden,3,0\nAttic,1,2\n"]) : id === "p3" ? new Blob([pdf]) : new Blob([`attachment ${id}`], { type: "application/octet-stream" }));
+  const source = (id: string) => {
+    const m = messages.find((x) => x.id === id)!;
+    return new Blob([`Return-Path: <${m.from.address}>\r\nReceived: from mail.example.org by mx.example.com with ESMTPS\r\nFrom: ${m.from.name} <${m.from.address}>\r\nTo: ${m.to.map((a) => a.address).join(", ")}\r\nSubject: ${m.subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${m.text}`], { type: "message/rfc822" });
+  };
   const g = globalThis as unknown as { __based?: Record<string, unknown>; __mailFake?: MailFakeControl };
   g.__mailFake = control;
-  const hooks = { mailApi: opts.scheduled ? { ...api, delivery } : api, mailDownload: async (_m: string, a: string) => file(a) };
+  const hooks = { mailApi: opts.scheduled ? { ...api, delivery } : api, mailDownload: async (m: string, a: string) => (a === "source" ? source(m) : file(a)) };
   let real: Record<string, unknown> | undefined = g.__based ? Object.assign(g.__based, hooks) : undefined;
   Object.defineProperty(globalThis, "__based", { configurable: true, get: () => real, set: (v: Record<string, unknown>) => { real = Object.assign(v, hooks); } });
 }

@@ -28,6 +28,10 @@ auf dieselbe Nachricht zutreffen. Beispielsweise findet `from:lisa subject:"Proj
 passende Nachrichten mit Anhang. Weitere Filter sind `to:` einschließlich Cc, `is:read`,
 `is:unread`, `is:flagged` und `is:answered`. Die Datumsfilter `after:2026-12-01` und
 `before:2027-01-01` umfassen den Dezember in UTC, einschließlich der unteren Grenze.
+Zwischen zwei Begriffen heißt `OR` (groß geschrieben) „eins von beiden“, ein `-` davor schließt aus:
+`from:lisa OR from:tom -newsletter`. Ausgeschlossen wird die ganze Unterhaltung im Ordner. Der Mailserver bekommt je
+Kombination eine eigene Anfrage, höchstens sechs; Ausschlüsse prüft Based selbst (`search.ts`).
+
 In der Unterhaltung oder nach einer Mehrfachauswahl desselben Kontos öffnet **Move to**
 die verfügbaren Zielordner. Die App verschiebt die Nachrichten aus dem gewählten Ordner.
 Für Ordner mit eigenem Namen braucht der Agent den exakten Pfad und die Konto-ID.
@@ -374,6 +378,22 @@ Ein Klick auf eine Datei zeigt sie an der Stelle der Unterhaltung (`AttachmentPr
 Tabellen mit denselben Bausteinen wie in Drive, sonst Name und Download. `←`/`→` blättern, `Esc` oder Leertaste führen
 zurück, „Save to Drive“ legt sie ab. Bilder bis 8 MiB stehen gleich unter dem Text, „Save all“ packt alles in ein ZIP.
 
+### Flaggen in Farben (`flags.ts`)
+
+⇧L oder More → „Flag color…“ setzt eine von sieben Farben, L setzt oder entfernt die Flagge. Die Farbe steht als
+`$MailFlagBit0…2` beim Mailserver, so wie Apple Mail sie schreibt; dort und hier ist sie dieselbe. Nimmt ein Server
+keine eigenen Kennzeichen an, bleibt die Flagge rot.
+
+### Umleiten, Drucken, Quelltext
+
+- **Redirect** (More) reicht die letzte empfangene Nachricht unverändert weiter: die Bytes vom Mailserver, davor nur
+  `Resent-From`, `Resent-To`, `Resent-Date` und `Resent-Message-ID`. Antworten gehen an den ursprünglichen Absender. Es
+  gibt keine Kopie in „Gesendet“. Agenten haben dafür kein Werkzeug.
+- **Print** (P oder More) druckt die ganze Unterhaltung auf ein eigenes Blatt (`print.ts`), der Druckdialog sichert sie
+  auch als PDF. Der Rahmen führt keine Skripte aus. Bilder aus dem Netz sind nur dabei, wenn sie für jede Nachricht
+  erlaubt sind. ⌘P bleibt die Suche der App.
+- **Show source** (Details) zeigt den Quelltext mit allen Kopfzeilen, höchstens die ersten 200 KB.
+
 ### Benachrichtigungen und Zähler (`notify.ts`, `alerts.ts`)
 
 Neue Mail und fällige Erinnerungen melden sich, während Based im Hintergrund ist. Eingeschaltet wird das je Gerät unter
@@ -456,7 +476,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Flaggen in Farben, Termineinladungen und ein allgemeiner Rich-Text-Editor.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Termineinladungen und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).

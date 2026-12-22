@@ -223,6 +223,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.flagColor", label: "Choose a flag color", keys: "Shift+L", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.print", label: "Print the conversation", keys: "P", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.remind", label: "Remind me later", keys: "H", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.mute", label: "Mute or unmute the conversation", keys: "M", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.junk", label: "Move to Junk or back", keys: "!", scope: "area", area: "Mail", group: "Mail" },

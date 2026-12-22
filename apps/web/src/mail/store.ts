@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
@@ -177,7 +177,10 @@ const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((res
   signal.addEventListener("abort", done);
 });
 
-interface Overlay { unread?: boolean; flagged?: boolean; removed?: boolean }
+interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagColor | undefined; removed?: boolean }
+
+/** Farbe und Flagge gehören zusammen: ohne Flagge gibt es keine Farbe, ohne Angabe ist sie rot wie in Apple Mail. */
+const flagPatch = (o: Overlay) => (o.flagged === undefined ? {} : { flagged: o.flagged, flagColor: o.flagged ? o.flagColor ?? ("red" as const) : undefined });
 
 export class MailStore {
   private state: MailState = {
@@ -510,7 +513,7 @@ export class MailStore {
       const o = this.overlay.get(t.id);
       if (!o) return [t];
       if (o.removed) return [];
-      return [{ ...t, ...(o.unread !== undefined ? { unread: o.unread } : {}), ...(o.flagged !== undefined ? { flagged: o.flagged } : {}) }];
+      return [{ ...t, ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) }];
     });
     const cursor = patch.cursor ?? this.state.cursor;
     const picked = (patch.picked ?? this.state.picked)?.filter((id) => threads.some((t) => t.id === id));
@@ -585,7 +588,7 @@ export class MailStore {
   private withOverlay(thread: MailThread): MailThread {
     const o = this.overlay.get(thread.id);
     if (!o || (o.unread === undefined && o.flagged === undefined)) return thread;
-    const flags = { ...(o.unread !== undefined ? { unread: o.unread } : {}), ...(o.flagged !== undefined ? { flagged: o.flagged } : {}) };
+    const flags = { ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) };
     return { ...thread, ...flags, messages: thread.messages.map((m) => ({ ...m, ...flags })) };
   }
 
@@ -827,6 +830,17 @@ export class MailStore {
     } catch (e) { this.toast(message(e), "error"); return false; }
   }
 
+  /** Eine Mail unverändert weiterreichen; der Hinweis sagt, an wen. */
+  async redirect(messageId: string, to: readonly MailAddress[]): Promise<boolean> {
+    const api = this.api;
+    if (!api?.redirect) return false;
+    try {
+      await api.redirect(messageId, to);
+      this.toast(`Redirected to ${to.length === 1 ? to[0]!.name || to[0]!.address : `${to.length} people`}`, "info");
+      return true;
+    } catch (e) { this.toast(message(e), "error"); return false; }
+  }
+
   showPreview(messageId: string, attachmentId: string) { this.set({ preview: { messageId, attachmentId } }); }
   /** Zum vorigen oder nächsten Anhang derselben Nachricht. */
   stepPreview(delta: 1 | -1) {
@@ -873,7 +887,7 @@ export class MailStore {
     try {
       await call(api, ids);
       // Der Server kennt die Änderung jetzt: den eigenen Stand angleichen, die Überlagerung fällt weg.
-      this.serverThreads = this.serverThreads.flatMap((t) => (t.id !== id ? [t] : patch.removed ? [] : [{ ...t, ...patch }]));
+      this.serverThreads = this.serverThreads.flatMap((t) => (t.id !== id ? [t] : patch.removed ? [] : [{ ...t, ...patch, ...flagPatch(patch) }]));
       this.overlay.delete(id);
       this.publishThreads({ pending: this.state.pending - 1 });
       return true;
@@ -903,6 +917,12 @@ export class MailStore {
     if (!t) return Promise.resolve(false);
     const flagged = !t.flagged;
     return this.optimistic(id, { flagged }, (api, ids) => api.setFlags(ids, { flagged }), flagged ? "Could not flag the conversation." : "Could not remove the flag.");
+  }
+
+  /** Flagge in einer Farbe setzen; `null` entfernt sie. */
+  async setFlagColor(ids: readonly string[], color: MailFlagColor | null): Promise<void> {
+    if (color === null) return this.setFlaggedMany(ids, false);
+    await Promise.all(ids.map((id) => this.optimistic(id, { flagged: true, flagColor: color }, (api, mids) => api.setFlags(mids, { flagColor: color }), "Could not flag the conversation.")));
   }
 
   archive(id: string) { return this.move(id, "archive", "Archived"); }

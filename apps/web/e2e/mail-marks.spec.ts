@@ -193,3 +193,127 @@ test("Mail: neue Zustände in drei Größen, hell und dunkel", async ({ page, br
     if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-alerts-${theme}-1280.png`, animations: "disabled" });
   }
 });
+
+test("Mail: Flaggen in Farben, einzeln und für eine Auswahl", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page);
+  await row(page, "Floor plan and room list").click();
+  await expect(reader(page).getByRole("heading", { name: "Floor plan and room list" })).toBeVisible();
+  await page.keyboard.press("Shift+L");
+  const menu = page.getByRole("menu", { name: "Flag color" });
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
+  await menu.getByRole("menuitem", { name: "Green" }).click();
+  expect((await calls(page, "setFlags")).at(-1)![1]).toEqual({ flagColor: "green" });
+  await more(page, "Flag color…");
+  await expect(menu.getByRole("menuitem")).toHaveCount(8);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const glyph = (text: string) => row(page, text).locator("[data-glyph=flag]");
+  await expect(glyph("Floor plan and room list")).toHaveAttribute("data-color", "green");
+  await expect(glyph("Floor plan and room list")).toContainText("Flagged, green");
+  // L nimmt die Flagge weg und setzt sie wieder rot
+  await page.keyboard.press("l");
+  await expect(glyph("Floor plan and room list")).toHaveCount(0);
+  await page.keyboard.press("l");
+  await expect(glyph("Floor plan and room list")).toHaveAttribute("data-color", "red");
+  await page.keyboard.press("x");
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  await page.keyboard.press("Shift+L");
+  await menu.getByRole("menuitem", { name: "Purple" }).click();
+  await expect(page.locator("[data-glyph=flag][data-color=purple]")).toHaveCount(2);
+});
+
+test("Mail: umleiten an der Stelle der Unterhaltung, Quelltext ansehen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page);
+  await row(page, "Contract draft v3").click();
+  await more(page, "Redirect…");
+  const form = page.getByTestId("mail-redirect"), to = form.getByRole("combobox", { name: "Redirect to", exact: true });
+  await expect(to).toBeFocused();
+  await form.getByRole("button", { name: "Redirect", exact: true }).click();
+  await expect(form).toContainText("Add at least one address.");
+  await to.fill("nobody");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(form).toContainText("nobody is not an email address.");
+  expect(await calls(page, "redirect")).toEqual([]);
+  // Offene Vorschläge schließt Esc zuerst; ohne Text gibt es keine, dann schließt es die Zeile
+  await to.fill("");
+  await expect(to).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(reader(page)).toBeVisible();
+  await more(page, "Redirect…");
+  await to.fill("carl@example.org");
+  await form.getByRole("button", { name: "Redirect", exact: true }).click();
+  await expect(page.getByTestId("mail-toast")).toContainText("Redirected to carl@example.org");
+  await expect(form).toHaveCount(0);
+  expect((await calls(page, "redirect"))[0]![1]).toEqual([{ address: "carl@example.org" }]);
+
+  const last = page.getByTestId("mail-message").last();
+  await last.getByRole("button", { name: "Details" }).click();
+  await last.getByRole("button", { name: "Show source" }).click();
+  await expect(page.getByTestId("mail-source")).toContainText("Return-Path: <");
+  // Beide Knöpfe stehen auf einer Linie
+  const top = async (name: string) => (await last.getByRole("button", { name }).boundingBox())!.y;
+  expect(await top("Hide source")).toBe(await top("Download .eml"));
+  await last.getByRole("button", { name: "Hide source" }).click();
+  await expect(page.getByTestId("mail-source")).toHaveCount(0);
+});
+
+test("Mail: P druckt die Unterhaltung auf ein eigenes Blatt ohne Skripte und fremde Bilder", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page);
+  const outside: string[] = [];
+  page.on("request", (r) => { if (/weeklybrief\.example/.test(r.url())) outside.push(r.url()); });
+  await row(page, "five ideas for calmer mornings").click();
+  await expect(page.getByTestId("mail-images-banner")).toBeVisible();
+  // Den Druckdialog abfangen: nur festhalten, dass das Blatt ihn verlangt
+  await page.evaluate(() => {
+    new MutationObserver((list) => list.forEach((c) => c.addedNodes.forEach((n) => {
+      if (n instanceof HTMLIFrameElement && n.hasAttribute("data-based-print")) n.addEventListener("load", () => { n.contentWindow!.print = () => { n.dataset.printed = "yes"; }; });
+    }))).observe(document.body, { childList: true });
+  });
+  await page.keyboard.press("p");
+  const frame = page.locator("iframe[data-based-print]");
+  await expect(frame).toHaveAttribute("data-printed", "yes");
+  await expect(frame).toHaveAttribute("sandbox", "allow-same-origin allow-modals");
+  const sheet = page.frameLocator("iframe[data-based-print]");
+  await expect(sheet.locator("body > h1")).toContainText("five ideas for calmer mornings");
+  await expect(sheet.locator("section header")).toHaveCount(1);
+  expect(outside).toEqual([]);
+});
+
+test("Mail: Flaggenfarben, Umleiten und Quelltext in allen Größen, hell und dunkel", async ({ page }, info) => {
+  test.skip(info.project.name !== "chromium", "Fotos nur in Chromium");
+  test.setTimeout(120_000);
+  for (const theme of ["light", "dark"] as const) {
+    await page.setViewportSize(SIZES[0]);
+    await page.goto("about:blank");
+    await start(page, { theme });
+    for (const size of SIZES) {
+      const shot = async (what: string) => {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-${what}-${theme}-${size.width}.png`, animations: "disabled" });
+      };
+      await page.setViewportSize(size);
+      while (await reader(page).count()) await page.keyboard.press("Escape");
+      await row(page, "Contract draft v3").click();
+      await page.getByTestId("mail-reader-more").click();
+      await page.getByRole("menuitem", { name: "Flag color…" }).click();
+      await expect(page.getByRole("menu", { name: "Flag color" })).toBeVisible();
+      await shot("flag-colors");
+      await page.getByRole("menuitem", { name: size === SIZES[0] ? "Green" : "Purple" }).click();
+      await more(page, "Redirect…");
+      await page.getByTestId("mail-redirect").scrollIntoViewIfNeeded();
+      await shot("redirect");
+      if (size === SIZES[0]) expect((await new AxeBuilder({ page }).include("[data-testid=mail-redirect]").analyze()).violations).toEqual([]);
+      await page.getByTestId("mail-redirect").getByRole("button", { name: "Cancel" }).click();
+      const last = page.getByTestId("mail-message").last();
+      await last.getByRole("button", { name: "Details" }).click();
+      await last.getByRole("button", { name: "Show source" }).click();
+      await expect(page.getByTestId("mail-source")).toBeVisible();
+      await shot("source");
+    }
+  }
+});

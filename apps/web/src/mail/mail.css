@@ -159,7 +159,9 @@
 .mail-message-recipients { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-message-details { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); user-select: text; -webkit-user-select: text; }
 .mail-message-details dt { color: var(--muted); }
+.mail-message-details .mail-original-label { align-self: center; }
 .mail-message-details dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.mail-message-details .mail-original { display: flex; flex-wrap: wrap; align-items: center; margin-left: calc(var(--space-3) * -1); }
 /* Rückfrage vor dem Abbestellen: der Satz über die ganze Breite, darunter die drei Knöpfe nebeneinander */
 .mail-note:is([data-state="ask"], [data-state="busy"]) > .mail-note-text { flex-basis: 100%; }
 .mail-message .mail-note { margin-top: 0; }
@@ -175,6 +177,13 @@
 .mail-frame { display: block; width: 100%; height: min(60vh, 36rem); min-height: 8rem; border: 0; border-radius: var(--radius-md); background: var(--bg); resize: vertical; overflow: auto; }
 .mail-message-foot, .mail-form-redirect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .mail-message-view { margin-left: auto; display: flex; margin-right: calc(var(--space-2) * -1); }
+/* „Redirect“: eine Zeile zwischen feinen Linien über den Antwort-Knöpfen */
+.mail-redirect { display: grid; gap: var(--space-2); margin: 0 var(--mail-inset); padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; }
+.mail-redirect + .mail-reply { margin-top: var(--space-3); }
+.mail-redirect-text { margin: 0; }
+.mail-redirect-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.mail-flag-icon { display: inline-flex; }
+.mail-source { margin: 0; max-height: 24rem; overflow: auto; padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); user-select: text; -webkit-user-select: text; cursor: text; }
 .mail-reply { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--mail-inset); }
 /* „Connected“ der Unterhaltung: hinter einer Linie unter den Antwort-Knöpfen, ohne eigene Fläche */
 .mail-connected { margin-top: var(--space-4); padding: var(--space-3) var(--mail-inset) 0; border-top: 1px solid var(--line); }
