@@ -84,6 +84,27 @@ describe.skipIf(!ffmpeg)("voice notes get their text on the server", () => {
     } finally { await app.close(); }
   }, 30000);
 
+  it("decodes a long recording in pieces of five minutes and counts the times from its start", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-voice-long-"));
+    const { bin, model } = fakeWhisper(dir);
+    const long = tone(dir, "long.webm", 320, ["-c:a", "libopus", "-b:a", "12k"]);
+    const app = await startApp({ db: join(dir, "workspace.sqlite"), whisper: { bin, model, ffmpeg: ffmpeg! }, scheduleEvery: 3600000, voiceGraceMs: 0 });
+    try {
+      const store = app.sync.store;
+      const page = saveQuickCapture(store, { id: "long", source: "inbox", at: Date.now(), duration: 320,
+        asset: { id: long.hash, name: "Voice note · 10:15:00.webm", size: long.data.length, mime: "audio/webm" } });
+      await fetch(app.url + "/sync/v2/asset/" + long.hash, { method: "PUT", headers: auth, body: long.data });
+      const [meeting] = store.children("b:" + page);
+      await vi.waitFor(() => expect(meetingTranscript(store, meeting!)).toHaveLength(2), { timeout: 20000 });
+      expect(meetingTranscript(store, meeting!).map(s => s.s)).toEqual([0, 300]);
+      const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n").map(Number);
+      expect(calls[0]).toBeGreaterThan(299 * 32000);
+      expect(calls[0]).toBeLessThanOrEqual(44 + 300 * 32000);
+      expect(calls[1]).toBeGreaterThan(19 * 32000);
+      expect(calls[1]).toBeLessThan(22 * 32000);
+    } finally { await app.close(); }
+  }, 40000);
+
   it("after a restart names old watch notes and never replaces a transcript that is already there", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-voice-old-"));
     const { bin, model } = fakeWhisper(dir);

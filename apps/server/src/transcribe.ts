@@ -101,10 +101,14 @@ const PCM_BYTES_PER_SECOND = 32_000;
 /** Stücke für whisper-cli: 5 min wie in der App (`CHUNK_SECONDS`). */
 const DECODE_CHUNK_BYTES = localModels.CHUNK_SECONDS * PCM_BYTES_PER_SECOND;
 
-/** ffmpeg: Datei → rohes PCM (16 kHz, mono, 16 Bit) in `out`. Ohne Shell, feste Argumente, nur lokale Datei. */
-export async function decodeToPcm(ffmpeg: string, input: string, format: string, out: string, timeoutMs = 300_000): Promise<void> {
+/**
+ * ffmpeg: ein Stück der Datei (ab `from` Sekunden, höchstens `seconds` lang) → rohes PCM (16 kHz, mono, 16 Bit) in
+ * `out`. Ohne Shell, feste Argumente, nur lokale Datei. Stückweise, weil /tmp im Server-Container im Arbeitsspeicher
+ * liegt: so stehen dort nie mehr als rund 10 MB, gleich wie lang die Aufnahme ist.
+ */
+export async function decodeToPcm(ffmpeg: string, input: string, format: string, out: string, from = 0, seconds = DECODE_MAX_SECONDS, timeoutMs = 300_000): Promise<void> {
   const args = ["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", format, "-i", input, "-vn", "-sn", "-dn",
-    "-t", String(DECODE_MAX_SECONDS), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "s16le", "-y", out];
+    "-ss", String(from), "-t", String(seconds), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "s16le", "-y", out];
   await new Promise<void>((resolve, reject) => {
     execFile(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 1 << 20, windowsHide: true }, (e, _stdout, stderr) => {
       if (e) reject(new Error(`decoding failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
@@ -383,22 +387,19 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
     const dir = await mkdtemp(join(tmpdir(), "based-decode-"));
     try {
       const pcm = join(dir, "audio.pcm");
-      await decodeToPcm(ffmpeg, path, format, pcm);
-      const total = (await stat(pcm)).size;
       const lines: TranscriptLine[] = [];
-      const source = await open(pcm, "r");
-      try {
-        for (let at = 0; at < total; at += DECODE_CHUNK_BYTES) {
-          const size = Math.min(DECODE_CHUNK_BYTES, total - at);
-          const wav = Buffer.alloc(44 + size);
-          wavHeader(size).copy(wav);
-          await source.read(wav, 44, size, at);
-          const offset = at / PCM_BYTES_PER_SECOND;
-          for (const l of localModels.parseWhisperJSON(await submit(bin, model, wav, {}) as localModels.WhisperJSON)) {
-            lines.push({ start: l.start + offset, end: l.end + offset, text: l.text });
-          }
+      for (let offset = 0; offset < DECODE_MAX_SECONDS; offset += localModels.CHUNK_SECONDS) {
+        await decodeToPcm(ffmpeg, path, format, pcm, offset, localModels.CHUNK_SECONDS);
+        const data = await readFile(pcm);
+        // Weniger als eine Zehntelsekunde: die Aufnahme ist zu Ende.
+        if (data.length < PCM_BYTES_PER_SECOND / 10) break;
+        const wav = Buffer.concat([wavHeader(data.length), data]);
+        for (const l of localModels.parseWhisperJSON(await submit(bin, model, wav, {}) as localModels.WhisperJSON)) {
+          lines.push({ start: l.start + offset, end: l.end + offset, text: l.text });
         }
-      } finally { await source.close(); }
+        // Deutlich kürzer als ein Stück: das war das letzte (Opus und AAC lassen am Anfang ein paar Millisekunden weg).
+        if (data.length < DECODE_CHUNK_BYTES - PCM_BYTES_PER_SECOND) break;
+      }
       return lines;
     } finally {
       await rm(dir, { recursive: true, force: true });
