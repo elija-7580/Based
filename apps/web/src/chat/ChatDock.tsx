@@ -51,13 +51,18 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
   const controller = chatController(client);
   const chats = useChats(client);
   const [open, setOpen] = useState(() => readNumber(OPEN_KEY, 0) === 1);
+  // Nur wer das Panel eben geöffnet hat, will dort tippen. Kommt es beim Bereichswechsel (Chat → Library) oder beim Start
+  // von selbst wieder, bleibt der Fokus im Bereich – sonst landen dessen Listenkürzel im Eingabefeld.
+  const [asked, setAsked] = useState(false);
   const [width, setWidth] = useState(() => Math.min(MAX, Math.max(MIN, readNumber(WIDTH_KEY, 420))));
   const onPage = route.name === "chat";
+  useEffect(() => { if (onPage) setAsked(false); }, [onPage]);
   // BSD-607: bliebe der Hauptspalte zu wenig Platz, schwebt das Panel über dem Inhalt (dockLayout.ts).
   const floats = useChatFloats(width);
 
   const setOpenSaved = useCallback((v: boolean) => {
     setOpen(v);
+    setAsked(v);
     write(OPEN_KEY, v ? "1" : "0");
   }, []);
 
@@ -128,7 +133,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         }}
       />
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
       </Suspense>
     </aside>
   );
