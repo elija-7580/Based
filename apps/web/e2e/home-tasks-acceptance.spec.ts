@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Abnahme Home und Tasks (22.12.2026): die Abläufe, die beim Durchspielen mit echtem Server gefehlt haben oder
@@ -308,7 +311,12 @@ test("Projektseite: Aufgaben des Projekts, zur Zeitachse im Bereich Tasks", asyn
   await expect(tracker(page).getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie", async ({ page, browserName }) => {
+test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie", async ({ playwright, browserName, baseURL }) => {
+  // Der Test lädt neu: WebKit hat OPFS nur in einem dauerhaften Profil, sonst wäre der Workspace danach leer.
+  const dir = mkdtempSync(join(tmpdir(), "based-repeat-"));
+  const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL! });
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  try {
   await openTasks(page);
   await addTask(page, "Water the plants");
   await page.keyboard.press("Escape");
@@ -345,13 +353,16 @@ test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächs
   await expect(follow).toHaveCount(1);
   await expect(follow).toContainText("Not started");
   await expect(rows.filter({ hasText: "Completed" })).toHaveCount(1);
-  // nach dem Neuladen steht beides noch da, nichts doppelt (WebKit hat im Testprofil kein OPFS: der Workspace
-  // liegt dort nur im Speicher und wäre nach dem Neuladen leer, siehe persist-reload.spec.ts)
-  if (browserName !== "webkit") await openTasks(page);
+  // nach dem Neuladen steht beides noch da, nichts doppelt
+  await openTasks(page);
   await expect(rows).toHaveCount(2);
 
   // versehentlich erledigt: wieder öffnen nimmt die unberührte Nachfolgerin zurück
   await setStatus(rows.filter({ hasText: "Completed" }), "In progress");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(label(day));
+  } finally {
+    await ctx.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
