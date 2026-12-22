@@ -16,7 +16,7 @@ import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailFolder, type MailFolderRole,
-  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
@@ -29,6 +29,7 @@ import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import { flagColorChange, flagColorIndex, flagColorName, flagColorOf } from "./flags.js";
+import { MailSaved } from "./saved.js";
 import { parseSearch, remoteSearches, type SearchQuery } from "./search.js";
 import { MailMarks, type DueReminder } from "./marks.js";
 import { postOneClick } from "./unsubscribe.js";
@@ -180,6 +181,8 @@ type Host = {
   marks: MailMarks;
   /** Neue Mail von einem blockierten Absender aus dem Posteingang räumen. */
   block(ids: string[]): void;
+  /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. */
+  sort(row: MessageRow): boolean;
   /** Mit wem gemailt wurde (`bindContacts`). */
   contacts(seen: MailContact[]): void;
   /** UIDs, die gerade verschoben werden (im Zwischenspeicher schon weg, auf dem Server noch da) – der Abgleich lässt sie aus. */
@@ -457,6 +460,7 @@ class AccountWorker {
     const added: MessageRow[] = [];
     const contacts: MailContact[] = [];
     const blocked: string[] = [];
+    const fresh = new Set<string>();
     const senders = folder.role === "inbox" ? new Map(this.host.marks.senders().map((s) => [s.address, s])) : undefined;
     const senderOf = (row: MessageRow) => senders?.get(row.from.address.trim().toLowerCase());
     if (envelopes.length > 0) {
@@ -473,9 +477,10 @@ class AccountWorker {
           if ((baseline || known) && !own && senderOf(row)?.blocked) { blocked.push(row.id); continue; }
           if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
             // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
-            const fresh = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
+            const isNew = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
               && folder.syncedAt !== undefined && (env.receivedAt ?? env.date) > folder.syncedAt);
-            this.host.routines?.add(account, row, fresh);
+            this.host.routines?.add(account, row, isNew);
+            if (isNew) fresh.add(row.id);
           }
           added.push(row);
           const at = contactTime(env, this.host.now());
@@ -494,13 +499,16 @@ class AccountWorker {
     }
     if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
     if (folder.role === "inbox" && added.length && account.state === "connected") this.host.routines?.flush(this.id);
+    const sorted = new Set(added.filter((row) => fresh.has(row.id) && this.host.sort(row)).map((row) => row.id));
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
+        // Was eine gespeicherte Suche weglegt oder als gelesen markiert, soll auch nicht läuten.
+        const quiet = sorted.has(row.id) || this.host.marks.isMuted(account.id, row.threadId);
         this.host.emit({
           type: "mail.received", accountId: account.id, account: account.email, messageId: row.id, threadId: row.threadId, folder: row.folder,
           from: row.from, to: row.to.map((a) => a.address), subject: row.subject, snippet: row.snippet, receivedAt: row.date, unread: row.unread, hasAttachments: row.hasAttachments,
-          ...(senderOf(row)?.vip ? { vip: true } : {}), ...(this.host.marks.isMuted(account.id, row.threadId) ? { muted: true } : {}),
+          ...(senderOf(row)?.vip ? { vip: true } : {}), ...(quiet ? { muted: true } : {}),
         });
       }
     }
@@ -616,6 +624,7 @@ export class MailService implements MailApi {
   readonly store: MailStore;
   readonly delivery: DeliveryQueue;
   private readonly marks: MailMarks;
+  private readonly saved: MailSaved;
   private readonly gmail: GmailOAuth;
   private readonly googleCredentials = new Map<string, MailCredentials>();
   private readonly vault: MailVault;
@@ -675,6 +684,7 @@ export class MailService implements MailApi {
       changed: () => this.bump(),
       unavailable: () => this.log.warning("mail: scheduled delivery unavailable", {}),
     });
+    this.saved = new MailSaved(options.db, this.now);
     this.marks = new MailMarks(options.db, this.now, (due) => this.remindersDue(due));
     this.seq = Number(this.store.meta("seq") ?? 0) || 0;
     this.host = {
@@ -688,6 +698,7 @@ export class MailService implements MailApi {
       emit: (e) => this.emit(e),
       marks: this.marks,
       block: (ids) => { void this.moveToJunk(ids).catch(() => this.log.warning("mail: could not file mail of a blocked sender")); },
+      sort: (row) => this.sort(row),
       contacts: (seen) => this.contacts(seen),
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
@@ -1136,6 +1147,7 @@ export class MailService implements MailApi {
         await s.renameFolder(path, to);
         this.store.removeFolder(account.id, path);
         this.store.saveFolder(row);
+        this.saved.retarget(account.id, path, to);
         await w.syncFolder(s, to).catch(() => undefined);
       });
     } catch (e) { throw this.actionError(e, account.id, "The folder could not be renamed on the mail server."); }
@@ -1148,7 +1160,7 @@ export class MailService implements MailApi {
     const account = this.requireAccount(accountId), w = this.requireWorker(account.id);
     this.ownFolder(account.id, path);
     try {
-      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); });
+      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); this.saved.retarget(account.id, path); });
     } catch (e) { throw this.actionError(e, account.id, "The folder could not be deleted on the mail server."); }
     this.bump();
   }
@@ -1234,6 +1246,8 @@ export class MailService implements MailApi {
     const where = query.folder?.trim() || "inbox";
     const accounts = query.accountId !== undefined ? [this.requireAccount(query.accountId)] : this.store.accounts();
     if (where === "reminders") return this.reminderThreads(accounts, query);
+    const saved = savedIDOf(where);
+    if (saved) return this.savedThreads(saved, accounts, query, limit);
     const vip = where === "vip";
     const role = vip ? "inbox" : roleOf(where);
     const folders: { accountId: string; path: string }[] = [];
@@ -1300,6 +1314,73 @@ export class MailService implements MailApi {
     const terms = parseSearch(query.q);
     const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, threadIds: waiting.map((r) => r.threadId), limit: 500 });
     return { threads: this.withMarks(groups).sort((a, b) => a.reminder!.at - b.reminder!.at), more: false };
+  }
+
+  // MARK: Gespeicherte Suchen
+
+  /** Wo sie sucht: überall außer Entwürfen, Papierkorb und Spam; eigene Ordner, sobald man sie einmal geöffnet hat. */
+  private savedFolders(search: MailSavedSearch, accounts: readonly AccountRow[]): FolderRow[] {
+    return accounts.filter((a) => !search.accountId || a.id === search.accountId).flatMap((a) => this.store.folders(a.id))
+      .filter((f) => !["trash", "junk", "drafts"].includes(f.role) && (f.role !== "other" || f.wanted));
+  }
+
+  private async savedThreads(id: string, accounts: readonly AccountRow[], query: MailThreadQuery, limit: number): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
+    const search = this.saved.get(id);
+    if (!search) throw new MailError("This saved search no longer exists.", 404);
+    const folders = this.savedFolders(search, accounts);
+    const terms = [...parseSearch(search.q), ...parseSearch(query.q)];
+    const searching = folders.length > 0 && query.before === undefined && await this.searchServer(folders, terms) === "running";
+    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
+    const threads = this.withMarks(groups.slice(0, limit)).map((t, i) => {
+      // Archivieren und Verschieben gelten dem, was im Posteingang liegt, sonst dem Ordner der neuesten Mail; Gesendetes bleibt liegen.
+      const rows = groups[i]!, roleAt = (m: MessageRow) => folders.find((f) => f.accountId === m.accountId && f.path === m.folder)?.role;
+      const from = rows.find((m) => roleAt(m) === "inbox") ?? rows.filter((m) => roleAt(m) !== "sent").at(-1) ?? rows.at(-1)!;
+      const role = roleAt(from), here = rows.filter((m) => m.folder === from.folder);
+      // Gmail führt jede Mail auch unter „All Mail“: dieselbe Nachricht zählt einmal.
+      const count = new Set(rows.map((m) => m.messageId || m.id)).size;
+      return { ...t, count, messageIds: here.map((m) => m.id), origin: role && role !== "other" ? role : from.folder };
+    });
+    return { threads, more: groups.length > limit, ...(searching ? { searching } : {}) };
+  }
+
+  async searches(): Promise<MailSavedSearch[]> {
+    const accounts = this.store.accounts();
+    return this.saved.list().map((s) => ({ ...s, unread: this.store.threads({ folders: this.savedFolders(s, accounts), terms: parseSearch(s.q), unread: true, limit: 98 }).length }));
+  }
+  async saveSearch(input: MailSavedInput): Promise<MailSavedSearch> {
+    if (input.accountId !== undefined) this.requireAccount(input.accountId);
+    const to = input.apply?.to?.trim();
+    if (to && !roleOf(to)) {
+      if (input.accountId === undefined) throw new MailError("A mailbox of your own belongs to one account. Choose the account first.", 400);
+      const folder = this.store.getFolder(input.accountId, to);
+      if (!folder) throw new MailError("This mailbox does not exist.", 404);
+      // Was dorthin geräumt wird, soll die Suche auch dort finden.
+      if (!folder.wanted) this.store.saveFolder({ ...folder, wanted: true });
+    }
+    if (to && ["inbox", "sent", "drafts"].includes(roleOf(to) ?? "")) throw new MailError("New mail can’t be moved there.", 400);
+    const search = this.saved.save(input);
+    this.bump();
+    return search;
+  }
+  async deleteSearch(id: string): Promise<void> {
+    this.saved.remove(id);
+    this.bump();
+  }
+
+  /**
+   * Neue Mail im Posteingang nach den gespeicherten Suchen einordnen. Der erste Ordner gewinnt, gelesen und Flagge gelten
+   * von allen. Geprüft wird, was beim Eingang da ist: Absender, Empfänger, Betreff und der Anfang des Textes.
+   * `true`: sie verlässt den Posteingang oder gilt schon als gelesen.
+   */
+  private sort(row: MessageRow): boolean {
+    const hits = this.saved.list().filter((s) => s.apply && (!s.accountId || s.accountId === row.accountId) && this.store.matching([row.id], parseSearch(s.q)).length > 0).map((s) => s.apply!);
+    if (!hits.length) return false;
+    const to = hits.find((a) => a.to)?.to, read = hits.some((a) => a.read), flag = hits.some((a) => a.flag);
+    void (async () => {
+      if ((read && row.unread) || (flag && !row.flagged)) await this.setFlags([row.id], { ...(read ? { unread: false } : {}), ...(flag ? { flagged: true } : {}) });
+      if (to) await this.move([row.id], to);
+    })().catch(() => this.log.warning("mail: could not sort new mail by a saved search"));
+    return !!to || read;
   }
 
   // MARK: Erinnerungen, stumm, Absender, Abbestellen

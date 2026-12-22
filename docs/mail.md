@@ -378,6 +378,20 @@ Ein Klick auf eine Datei zeigt sie an der Stelle der Unterhaltung (`AttachmentPr
 Tabellen mit denselben Bausteinen wie in Drive, sonst Name und Download. `←`/`→` blättern, `Esc` oder Leertaste führen
 zurück, „Save to Drive“ legt sie ab. Bilder bis 8 MiB stehen gleich unter dem Text, „Save all“ packt alles in ein ZIP.
 
+### Gespeicherte Suchen (`SavedSearch.tsx`, `apps/server/src/mail/saved.ts`)
+
+Was in Apple Mail „Intelligente Postfächer“ und „Regeln“ sind, ist hier eine Sache: eine Suche mit einem Namen. Sie
+steht unter „Saved searches“ in der Leiste und sucht in allen Ordnern außer Drafts, Trash und Junk (eigene Ordner, sobald man
+sie einmal geöffnet hat). Angelegt und geändert wird sie über der Liste, ohne Fenster.
+
+- Auf Wunsch räumt der Server neue Mail im Posteingang, die passt, gleich weg: in Archive, Junk, Trash oder einen eigenen
+  Ordner, als gelesen, mit Flagge. Mail, die schon da war, bleibt liegen. Bei mehreren Treffern gilt der erste Ordner.
+- Geprüft wird, was beim Eingang da ist: Absender, Empfänger, Betreff und der Anfang des Textes, nicht der ganze Text.
+- Was weggelegt oder als gelesen markiert wird, meldet sich nicht. Routinen sehen es weiterhin (`mail.received`).
+- Wird der eigene Ordner umbenannt, zieht die Suche mit; wird er gelöscht, bleibt die Mail im Posteingang.
+- Verschieben aus einer gespeicherten Suche gilt dem Ordner, aus dem die Zeile stammt (`origin`), Gesendetes bleibt liegen.
+- Höchstens 30, in `<db>.mail.sqlite` (`mail_saved`). Agenten haben dafür kein Werkzeug.
+
 ### Termineinladungen (`Invite.tsx`, `packages/brain/src/calendar/invite.ts`)
 
 Trägt eine Mail einen Termin (`text/calendar`, iTIP nach RFC 5546), steht er über dem Text: was, wann, wo, wer einlädt
@@ -492,7 +506,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Regeln, Kategorien, S/MIME und ein allgemeiner Rich-Text-Editor.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Kategorien, S/MIME und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).

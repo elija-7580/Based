@@ -174,6 +174,36 @@ export interface ThreadFilter {
   threadIds?: readonly string[] | undefined;
 }
 
+/** Bedingungen für eine Gruppe von Nachrichten (`HAVING`), auf die eine Suche passt. */
+function termHaving(terms: SearchQuery): { having: string[]; values: SqlValue[] } {
+  const having: string[] = [], hv: SqlValue[] = [];
+  // Bind every value. Operators are confined to a fixed set of expressions, and all terms
+  // must match the same message even when a thread contains many unrelated replies.
+  const predicate = (term: string): string => {
+    if (term === "has:attachment") return "has_attachments=1";
+    if (term === "is:flagged") return "flagged=1";
+    if (term === "is:unread") return "unread=1";
+    if (term === "is:read") return "unread=0";
+    if (term === "is:answered") return "answered=1";
+    const date = term.match(/^(before|after):(\d{4}-\d{2}-\d{2})$/);
+    if (date && Number.isFinite(Date.parse(date[2]!))) {
+      hv.push(Date.parse(date[2]!));
+      return date[1] === "before" ? "date < ?" : "date >= ?";
+    }
+    const field = term.match(/^(from|to|subject):(.+)$/);
+    hv.push(field?.[2] ?? term);
+    if (field?.[1] === "from") return "instr(lower(sender), ?) > 0";
+    if (field?.[1] === "to") return "instr(lower(recipients || ' ' || cc), ?) > 0";
+    if (field?.[1] === "subject") return "instr(lower(subject), ?) > 0";
+    return "instr(search, ?) > 0";
+  };
+  const excluded = terms.filter((g) => g.every((t) => t.not) && g.length === 1), wanted = terms.filter((g) => !excluded.includes(g));
+  if (wanted.length) having.push("SUM(CASE WHEN " + wanted.map((g) => "(" + g.map((t) => (t.not ? `NOT (${predicate(t.text)})` : predicate(t.text))).join(" OR ") + ")").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
+  // Ausgeschlossen ist eine Unterhaltung, sobald eine ihrer Nachrichten im Ordner passt.
+  for (const [t] of excluded) having.push(`SUM(CASE WHEN ${predicate(t!.text)} THEN 1 ELSE 0 END) = 0`);
+  return { having, values: hv };
+}
+
 export class MailStore {
   constructor(readonly db: SqlDatabase) {
     db.exec(`
@@ -521,30 +551,9 @@ export class MailStore {
       hv.push(...filter.senders);
     }
     if (filter.terms?.length) {
-      // Bind every value. Operators are confined to a fixed set of expressions, and all terms
-      // must match the same message even when a thread contains many unrelated replies.
-      const predicate = (term: string): string => {
-        if (term === "has:attachment") return "has_attachments=1";
-        if (term === "is:flagged") return "flagged=1";
-        if (term === "is:unread") return "unread=1";
-        if (term === "is:read") return "unread=0";
-        if (term === "is:answered") return "answered=1";
-        const date = term.match(/^(before|after):(\d{4}-\d{2}-\d{2})$/);
-        if (date && Number.isFinite(Date.parse(date[2]!))) {
-          hv.push(Date.parse(date[2]!));
-          return date[1] === "before" ? "date < ?" : "date >= ?";
-        }
-        const field = term.match(/^(from|to|subject):(.+)$/);
-        hv.push(field?.[2] ?? term);
-        if (field?.[1] === "from") return "instr(lower(sender), ?) > 0";
-        if (field?.[1] === "to") return "instr(lower(recipients || ' ' || cc), ?) > 0";
-        if (field?.[1] === "subject") return "instr(lower(subject), ?) > 0";
-        return "instr(search, ?) > 0";
-      };
-      const excluded = filter.terms.filter((g) => g.every((t) => t.not) && g.length === 1), wanted = filter.terms.filter((g) => !excluded.includes(g));
-      if (wanted.length) having.push("SUM(CASE WHEN " + wanted.map((g) => "(" + g.map((t) => (t.not ? `NOT (${predicate(t.text)})` : predicate(t.text))).join(" OR ") + ")").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
-      // Ausgeschlossen ist eine Unterhaltung, sobald eine ihrer Nachrichten im Ordner passt.
-      for (const [t] of excluded) having.push(`SUM(CASE WHEN ${predicate(t!.text)} THEN 1 ELSE 0 END) = 0`);
+      const match = termHaving(filter.terms);
+      having.push(...match.having);
+      hv.push(...match.values);
     }
     if (filter.before !== undefined) {
       if (filter.beforeId) {
@@ -560,6 +569,12 @@ export class MailStore {
       [...scope, ...hv, filter.limit + 1],
     );
     return heads.map((h) => this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id = ? AND ${where} ORDER BY date, uid`, [str(h.thread_id), ...scope]).map((r) => this.message(r)));
+  }
+  /** Welche dieser Nachrichten zu einer Suche passen, jede für sich. */
+  matching(ids: readonly string[], terms: SearchQuery): string[] {
+    if (!ids.length || !terms.length) return [];
+    const { having, values } = termHaving(terms);
+    return this.db.all(`SELECT id FROM mail_messages WHERE id IN (${ids.map(() => "?").join(", ")}) GROUP BY id HAVING ${having.join(" AND ")}`, [...ids, ...values]).map((r) => str(r.id));
   }
   /** Alle Nachrichten einer Unterhaltung in allen Ordnern, älteste zuerst, mit Inhalt (soweit gespeichert). */
   threadMessages(threadId: string): MessageRow[] {

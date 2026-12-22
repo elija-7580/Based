@@ -13,7 +13,7 @@
 import { AssignSource } from "../components/AssignSource.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { displayName, formatAddress, mailSourceID, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
+import { displayName, formatAddress, mailSourceID, savedIDOf, savedView, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
@@ -42,7 +42,8 @@ import { MessageSource, Redirect } from "./MessageExtras.js";
 import { printConversation } from "./print.js";
 import { MailboxDialog, ownMailbox } from "./Mailbox.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
+import { SavedSearch } from "./SavedSearch.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
@@ -319,8 +320,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else if (e.key.toLowerCase() === "a" && !e.shiftKey && !st.openId && !isText(t) && st.threads.length) { e.preventDefault(); st.threads.forEach((x) => { if (!st.picked?.includes(x.id)) store.togglePick(x.id); }); }
         return;
       }
-      // Die Zeile „Redirect to“ kennt ihre Tasten selbst (Esc schließt sie, ⌘Enter reicht weiter).
-      if (t?.closest(".mail-redirect")) return;
+      // „Redirect to“ und die Felder einer gespeicherten Suche kennen ihre Tasten selbst (Esc schließt sie).
+      if (t?.closest(".mail-redirect, .mail-saved-form")) return;
       const done = () => { e.preventDefault(); e.stopPropagation(); };
       // Ein Anhang ist offen: Esc und Leertaste führen zurück, die Pfeile blättern; antworten oder archivieren tut hier nichts.
       if (st.preview && !isText(t)) {
@@ -550,6 +551,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   else if (s.selection.view === "inbox") { icon = "check"; title = "You're all caught up"; text = "New mail shows up here by itself."; }
   else if (s.selection.view === "reminders") { icon = "history"; title = "No reminders"; text = "Press H on a conversation to bring it back later."; }
   else if (s.selection.view === "vip") { icon = "star"; text = "Mail from people you add to VIP shows up here."; }
+  else if (savedIDOf(s.selection.view)) { icon = "search"; title = "Nothing matches yet"; text = "Mail that matches this search shows up here."; }
   else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
@@ -563,7 +565,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
 function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: MailThreadSummary[] }) {
   const first = rows[0];
   if (!first || rows.some(r => r.accountId !== first.accountId)) return null;
-  const current = originOf(s.selection);
+  const current = first.origin ?? originOf(s.selection);
   const items: BasedMenuItem[] = s.folders.flatMap(folder => {
     if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
     const destination = folder.role === "other" ? folder.path : folder.role;
@@ -590,7 +592,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   // Dieselbe Zahl wie in der Leiste (Abnahme D2: Kopf „9 unread“, Leiste „30“): der Ordner zählt, nicht nur die
   // geladenen 50 Zeilen. In der Suche, bei „Flagged“ und „Drafts“ nennt der Server keine passende Zahl.
   const loadedUnread = s.threads.filter((t) => t.unread).length;
-  const folderUnread = sel.q || sel.unreadOnly || ["flagged", "vip", "reminders"].includes(sel.view) || sel.view === "drafts" ? 0
+  const folderUnread = sel.q || sel.unreadOnly || ["flagged", "vip", "reminders"].includes(sel.view) || savedIDOf(sel.view) || sel.view === "drafts" ? 0
     : s.folders.filter((f) => (!sel.accountId || f.accountId === sel.accountId) && (f.role === sel.view || f.path === sel.view)).reduce((n, f) => n + f.unread, 0);
   const unread = Math.max(loadedUnread, folderUnread);
   const tabStop = s.cursor ?? s.threads[0]?.id;
@@ -642,6 +644,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const moreItems: BasedMenuItem[] = [
     ...(compact ? MAIL_VIEWS.slice(COMPACT_TABS).map((v) => ({ label: v.label, onSelect: () => store.select({ view: v.id }) })) : []),
     ...markViews(s).map((v) => ({ label: v.label, ...(v.count ? { description: String(v.count) } : {}), onSelect: () => store.select({ view: v.id }) })),
+    ...savedHere(s).map((x) => ({ label: x.name, ...(x.unread ? { description: String(x.unread) } : {}), onSelect: () => store.select({ view: savedView(x.id) }) })),
     {},
     ...others.map((f) => ({ label: f.name, onSelect: () => store.select({ accountId: f.accountId, view: f.role === "junk" ? "junk" : f.path }) })),
     {},
@@ -755,7 +758,8 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
         </div>
       ) : null}
       {importing && <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} />}
-      {sel.q && <div className="mail-search-help">
+      <SavedSearch key={s.savedForm?.id ?? (s.savedForm ? "new" : sel.view)} s={s} store={store} />
+      {sel.q && !s.savedForm && <div className="mail-search-help">
         <span className="t-meta">Searches all of {label}, older mail too · from: · to: · subject: · has:attachment · is:unread · before:2026-01-31 · invoice OR receipt · -newsletter</span>
       </div>}
       {broken ? (

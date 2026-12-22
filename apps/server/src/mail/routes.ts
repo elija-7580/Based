@@ -221,6 +221,20 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     const { address: who, ...patch } = input.value;
     try { return json({ sender: await mail.setSender(who, patch) }); } catch (e) { return failed(e); }
   });
+  router.add("GET", "/mail/v1/searches", async () => json({ searches: await mail.searches() }));
+  router.add("POST", "/mail/v1/searches", async ({ body }) => {
+    const input = read(z.object({
+      id: z.string().regex(/^[\w-]{1,64}$/).optional(), name: text(200), q: text(500), accountId: text(200).optional(),
+      apply: z.object({ to: text(1000).optional(), read: z.boolean().optional(), flag: z.boolean().optional() }).strict().optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json({ search: await mail.saveSearch(input.value) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/searches/delete", async ({ body }) => {
+    const input = read(z.object({ id: text(200) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { await mail.deleteSearch(input.value.id); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
   router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
     try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }
   });

@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSender, type MailSendInput, type MailInvite, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -65,6 +65,9 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     mark: async (ids, change) => { await call("POST", "/mail/v1/threads/marks", { ids, ...change }); },
     senders: async () => (await call<{ senders: MailSender[] }>("GET", "/mail/v1/senders")).senders,
     setSender: async (address, patch) => (await call<{ sender: MailSender }>("POST", "/mail/v1/senders", { address, ...patch })).sender,
+    searches: async () => (await call<{ searches: MailSavedSearch[] }>("GET", "/mail/v1/searches")).searches,
+    saveSearch: async (input) => (await call<{ search: MailSavedSearch }>("POST", "/mail/v1/searches", input)).search,
+    deleteSearch: async (s) => { await call("POST", "/mail/v1/searches/delete", { id: s }); },
     answerInvite: async (m, answer) => (await call<{ invite: MailInvite }>("POST", `/mail/v1/messages/${id(m)}/invite`, { answer })).invite,
     linkInvite: async (m, eventId) => (await call<{ invite: MailInvite }>("POST", `/mail/v1/messages/${id(m)}/invite`, { eventId })).invite,
     redirect: async (m, to) => { await call("POST", `/mail/v1/messages/${id(m)}/redirect`, { to }); },

@@ -58,6 +58,9 @@ verweigert den Start.
 | GET | `/mail/v1/messages/:id` | Owner | | `{message}` |
 | GET | `/mail/v1/messages/:id/attachments/:att` | Owner | | Bytes des Anhangs, immer `application/octet-stream` mit `Content-Disposition: attachment` und `nosniff` (nie als HTML ausgeliefert) |
 | POST | `/mail/v1/messages/flags` | Owner | 1 MiB | `{ids, unread?, flagged?, flagColor?}` (höchstens 500 Kennungen) → `{ok: true}`. `flagColor` (`red` … `gray`) setzt die Flagge mit |
+| GET | `/mail/v1/searches` | Owner | | Gespeicherte Suchen mit der Zahl der ungelesenen Unterhaltungen (höchstens 99) → `{searches}` |
+| POST | `/mail/v1/searches` | Owner | 1 MiB | Anlegen oder ersetzen: `{id?, name, q, accountId?, apply?}`, `apply` = `{to?, read?, flag?}` für neue Mail im Posteingang → `{search}`; 409 über 30 |
+| POST | `/mail/v1/searches/delete` | Owner | 1 MiB | `{id}` → `{ok: true}`; Mails bleiben, wo sie sind |
 | POST | `/mail/v1/messages/:id/invite` | Owner | 1 MiB | Auf eine Termineinladung antworten: `{answer}` (`accepted`, `tentative`, `declined`) schickt dem Einladenden eine Mail; `{eventId}` merkt den Termin im Based-Kalender dazu (`null` vergisst ihn) → `{invite}`; 409, wenn der Termin geändert oder abgesagt ist |
 | POST | `/mail/v1/messages/:id/redirect` | Owner | 1 MiB | Eine Mail unverändert weiterreichen: `{to}` mit 1 bis 50 Adressen → `{ok: true}` |
 | POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |

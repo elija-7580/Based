@@ -8,7 +8,7 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
@@ -94,6 +94,10 @@ export interface MailState {
   images: ReadonlySet<string>;
   /** VIP, blockierte Absender und solche, deren Bilder immer geladen werden. */
   senders: readonly MailSender[];
+  /** Gespeicherte Suchen; fehlt, solange der Server keine kennt. */
+  saved?: readonly MailSavedSearch[] | undefined;
+  /** Gespeicherte Suche, die gerade über der Liste angelegt (ohne `id`) oder geändert wird. */
+  savedForm?: MailSavedInput | undefined;
   /** Anhang, der gerade statt der Unterhaltung zu sehen ist. */
   preview?: { messageId: string; attachmentId: string } | undefined;
   /** Angefangene Mails: je Unterhaltung, „new“ für eine neue Mail. Bleiben auf diesem Gerät (draftKeeper.ts). */
@@ -375,7 +379,7 @@ export class MailStore {
     if (this.state.accounts.length) {
       await this.restoreDrafts(generation);
       if (generation !== this.generation) return;
-      await Promise.all([this.loadFolders(), this.loadList(), this.loadSenders()]);
+      await Promise.all([this.loadFolders(), this.loadList(), this.loadSenders(), this.loadSaved()]);
     }
     this.runLoop();
   }
@@ -392,7 +396,7 @@ export class MailStore {
       this.openRun++; this.listRun++;
       this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
       clearTimeout(this.searchTimer);
-      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), senders: [], preview: undefined,
+      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
@@ -575,7 +579,7 @@ export class MailStore {
     if (!this.api) return this.init(true);
     if (this.state.error) this.set({ listLoading: true, error: undefined });
     await this.loadAccounts();
-    await Promise.all([this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen(), this.loadSenders()]);
+    await Promise.all([this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen(), this.loadSenders(), this.loadSaved()]);
   }
 
   private async reloadOpen() {
@@ -603,7 +607,7 @@ export class MailStore {
     const moved = selection.view !== this.state.selection.view || selection.accountId !== this.state.selection.accountId;
     if (moved && patch.q === undefined) selection.q = "";
     this.openRun++;
-    this.set({ selection, picked: undefined, preview: undefined, ...(moved ? { openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
+    this.set({ selection, picked: undefined, preview: undefined, ...(moved ? { savedForm: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
     void this.loadList();
   }
 
@@ -719,6 +723,40 @@ export class MailStore {
   }
 
   allowImages(messageId: string) { this.set({ images: new Set([...this.state.images, messageId]) }); }
+
+  // MARK: Gespeicherte Suchen
+
+  private async loadSaved() {
+    const api = this.api;
+    if (!api?.searches) return;
+    try { const saved = await api.searches(); if (api === this.api) this.set({ saved }); } catch { /* älterer Server oder gerade nicht erreichbar */ }
+  }
+  showSavedForm(savedForm: MailSavedInput | undefined) { this.set({ savedForm }); }
+
+  /** Speichert und zeigt sie. Fehler gehen an das Formular, das sie am Feld zeigt. */
+  async saveSearch(input: MailSavedInput): Promise<void> {
+    const api = this.api;
+    if (!api?.saveSearch) throw new Error("Update your Based server to save searches.");
+    const made = await api.saveSearch(input);
+    if (api !== this.api) return;
+    await this.loadSaved();
+    this.set({ savedForm: undefined });
+    if (this.state.selection.view !== savedView(made.id)) this.select({ view: savedView(made.id) });
+    else void this.loadList(true);
+  }
+  async deleteSearch(id: string): Promise<void> {
+    const api = this.api, old = this.state.saved?.find((s) => s.id === id);
+    if (!api?.deleteSearch || !api.saveSearch || !old) return;
+    const save = api.saveSearch.bind(api);
+    try { await api.deleteSearch(id); } catch (e) { this.toast(`“${old.name}” could not be deleted. ${message(e)}`, "error"); return; }
+    if (this.state.selection.view === savedView(id)) this.select({ view: "inbox" });
+    await this.loadSaved();
+    this.undoAction = async () => {
+      const { unread: _, ...input } = old;
+      try { await save(input); await this.loadSaved(); this.select({ view: savedView(id) }); } catch (e) { this.toast(message(e), "error"); }
+    };
+    this.toast(`Deleted “${old.name}”. The mail stays where it is.`, "info", true);
+  }
 
   // MARK: Erinnern, stumm, Absender, Abbestellen (Maßstab Apple Mail)
 
@@ -890,7 +928,7 @@ export class MailStore {
 
   /** Zähler der Ordner und Konten sofort mitziehen (nur Posteingang zählt im Konto). */
   private bumpUnread(t: MailThreadSummary, delta: number) {
-    const view = originOf(this.state.selection);
+    const view = t.origin ?? originOf(this.state.selection);
     const folders = this.state.folders.map((f) => (f.accountId === t.accountId && (f.role === view || f.path === view) ? { ...f, unread: Math.max(0, f.unread + delta) } : f));
     const accounts = view === "inbox" ? this.state.accounts.map((a) => (a.id === t.accountId ? { ...a, unread: Math.max(0, a.unread + delta) } : a)) : this.state.accounts;
     return { folders, accounts };
@@ -998,7 +1036,7 @@ export class MailStore {
   /** Eine Unterhaltung verschieben, ohne Hinweis; gibt den Rückweg zurück (oder nichts, wenn es scheiterte). */
   private async moveOne(id: string, to: string): Promise<((quiet: boolean) => Promise<void>) | undefined> {
     const t = this.summary(id);
-    const origin = originOf(this.state.selection);
+    const origin = t?.origin ?? originOf(this.state.selection);
     if (!t || to === origin) return undefined;
     const at = this.state.threads.findIndex((x) => x.id === id);
     const next = this.state.threads[at + 1] ?? this.state.threads[at - 1];

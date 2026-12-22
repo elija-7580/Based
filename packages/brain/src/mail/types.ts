@@ -199,6 +199,30 @@ export interface MailSender {
 }
 export type MailSenderPatch = { name?: string | undefined; vip?: boolean | undefined; blocked?: boolean | undefined; images?: boolean | undefined };
 
+/** Was mit neuer Mail im Posteingang geschieht, die zu einer gespeicherten Suche passt. */
+export interface MailSavedAction {
+  /** Rolle („archive“, „trash“ …) oder IMAP-Pfad (dann mit `accountId`); ohne bleibt sie im Posteingang. */
+  to?: string | undefined;
+  read?: boolean | undefined;
+  flag?: boolean | undefined;
+}
+/** Gespeicherte Suche: steht als eigene Ansicht in der Leiste (`folder: "saved:<id>"`) und räumt auf Wunsch neue Mail weg. */
+export interface MailSavedSearch {
+  id: string;
+  name: string;
+  /** Suchzeile wie in der App (`from:bank -newsletter`). */
+  q: string;
+  /** Nur in diesem Konto; ohne in allen. */
+  accountId?: string | undefined;
+  apply?: MailSavedAction | undefined;
+  /** Ungelesene Unterhaltungen darin, höchstens 99. */
+  unread?: number | undefined;
+}
+export type MailSavedInput = Omit<MailSavedSearch, "id" | "unread"> & { id?: string | undefined };
+export const savedView = (id: string): string => `saved:${id}`;
+/** Kennung der gespeicherten Suche hinter einer Ansicht, sonst nichts. */
+export const savedIDOf = (view: string): string | undefined => /^saved:([\w-]{1,64})$/.exec(view)?.[1];
+
 export interface MailThreadSummary {
   id: string;
   accountId: string;
@@ -221,6 +245,8 @@ export interface MailThreadSummary {
   hasAttachments: boolean;
   /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. Leer, wenn nur eine Erinnerung sie dort zeigt. */
   messageIds: string[];
+  /** Nur in gespeicherten Suchen, die über alle Ordner gehen: Rolle oder Pfad des Ordners, aus dem `messageIds` stammen. */
+  origin?: string | undefined;
   /** „Remind me“: wartet noch oder ist fällig. */
   reminder?: MailReminder | undefined;
   /** Platz in der Liste, wenn er vom Datum abweicht (fällige Erinnerung; ms). Zum Weiterblättern statt `date` nehmen. */
@@ -236,7 +262,7 @@ export interface MailThread extends MailThreadSummary { messages: MailMessage[] 
 export interface MailThreadQuery {
   /** Ohne: alle Konten. */
   accountId?: string | undefined;
-  /** Rolle, IMAP-Pfad (dann mit `accountId`), „reminders“ (woran Based noch erinnert) oder „vip“ (Posteingang, nur VIP). Standard „inbox“. */
+  /** Rolle, IMAP-Pfad (dann mit `accountId`), „reminders“ (woran Based noch erinnert), „vip“ (Posteingang, nur VIP) oder „saved:<id>“. Standard „inbox“. */
   folder?: string | undefined;
   /** Suche in Absender, Betreff und Text. */
   q?: string | undefined;
@@ -341,6 +367,9 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
  *   GET    /mail/v1/senders                          → {senders}            (VIP, blockiert, Bilder erlaubt)
  *   POST   /mail/v1/senders             {address, name?, vip?, blocked?, images?} → {sender}
+ *   GET    /mail/v1/searches                         → {searches}           (gespeicherte Suchen)
+ *   POST   /mail/v1/searches            {id?, name, q, accountId?, apply?} → {search}
+ *   POST   /mail/v1/searches/delete     {id} → {ok: true}
  *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
  *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
@@ -373,6 +402,10 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   mark?(threadIds: readonly string[], change: MailMarkChange): Promise<void>;
   senders?(): Promise<MailSender[]>;
   setSender?(address: string, patch: MailSenderPatch): Promise<MailSender>;
+  /** Gespeicherte Suchen; `saveSearch` legt an oder ersetzt (`id`). Kein Werkzeug für Agenten. Fehlt bei älteren Servern. */
+  searches?(): Promise<MailSavedSearch[]>;
+  saveSearch?(input: MailSavedInput): Promise<MailSavedSearch>;
+  deleteSearch?(id: string): Promise<void>;
   /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
   unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
   /** Auf eine Termineinladung antworten: eine Mail an den Einladenden. */

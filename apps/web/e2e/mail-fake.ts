@@ -179,6 +179,12 @@ export function installMailFake(opts: MailFakeOptions) {
   const reminders = new Map<string, { kind: string; at: number; due: boolean }>();
   const muted = new Set<string>();
   const senders = new Map<string, { address: string; name?: string; vip: boolean; blocked: boolean; images: boolean }>();
+  const saved: { id: string; name: string; q: string; accountId?: string; apply?: Record<string, unknown> }[] = [];
+  /** Nur `from:` und Wörter, das genügt den Tests. */
+  const fits = (q: string, t: { subject: string; snippet: string; participants: Addr[] }) => {
+    const who = t.participants.map((a) => `${a.name} ${a.address}`).join(" ").toLowerCase(), all = `${t.subject} ${t.snippet} ${who}`.toLowerCase();
+    return q.toLowerCase().split(/\s+/).every((w) => (w.startsWith("from:") ? who.includes(w.slice(5)) : all.includes(w)));
+  };
   const marked = <T extends { id: string; date: number; participants: Addr[] }>(t: T) => {
     const r = reminders.get(t.id);
     return { ...t, ...(r ? { reminder: r, ...(r.due ? { sortAt: r.at } : {}) } : {}), ...(muted.has(t.id) ? { muted: true } : {}), ...(t.participants.some((a) => senders.get(a.address)?.vip) ? { vip: true } : {}) };
@@ -263,13 +269,17 @@ export function installMailFake(opts: MailFakeOptions) {
     threads: (q: { accountId?: string; folder?: string; q?: string; unread?: boolean; flagged?: boolean; before?: number; limit?: number } = {}) => {
       const folder = path(q.folder ?? "inbox");
       const needle = q.q?.toLowerCase();
+      const search = saved.find((x) => `saved:${x.id}` === q.folder);
+      if (q.folder?.startsWith("saved:") && !search) throw error({ message: "This saved search no longer exists.", status: 404 });
       const special = q.folder === "reminders" || q.folder === "vip" ? q.folder : undefined;
-      let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && m.folder === (special ? "INBOX" : folder))).map(marked);
+      let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && (search ? !/Trash|Junk|Drafts/.test(m.folder) : m.folder === (special ? "INBOX" : folder)))).map(marked);
+      if (search) list = list.filter((t) => fits(search.q, t)).map((t) => ({ ...t, origin: messages.some((m) => m.threadId === t.id && m.folder === "INBOX") ? "inbox" : "archive" }));
       const waits = (t: { id: string }) => reminders.get(t.id)?.due === false;
       if (special === "reminders") list = list.filter(waits).sort((a, b) => reminders.get(a.id)!.at - reminders.get(b.id)!.at);
       else if (folder === "INBOX") list = list.filter((t) => !(waits(t) && reminders.get(t.id)!.kind === "later")).sort((a, b) => ((b as { sortAt?: number }).sortAt ?? b.date) - ((a as { sortAt?: number }).sortAt ?? a.date));
       if (special === "vip") list = list.filter((t) => (t as { vip?: boolean }).vip);
-      if (needle) list = list.filter((t) => `${t.subject} ${t.snippet} ${t.participants.map((a) => `${a.name} ${a.address}`).join(" ")}`.toLowerCase().includes(needle));
+      if (needle?.includes("from:")) list = list.filter((t) => fits(needle, t));
+      else if (needle) list = list.filter((t) => `${t.subject} ${t.snippet} ${t.participants.map((a) => `${a.name} ${a.address}`).join(" ")}`.toLowerCase().includes(needle));
       if (q.unread) list = list.filter((t) => t.unread);
       if (q.flagged) list = list.filter((t) => t.flagged);
       if (q.before !== undefined) list = list.filter((t) => t.date < q.before!);
@@ -333,6 +343,14 @@ export function installMailFake(opts: MailFakeOptions) {
       }
       bump();
     },
+    searches: () => saved.map((x) => ({ ...x, unread: summaries(messages.filter((m) => !/Trash|Junk|Drafts/.test(m.folder))).filter((t) => t.unread && fits(x.q, t)).length })),
+    saveSearch: (input: { id?: string; name: string; q: string }) => {
+      const next = { ...input, id: input.id ?? `s${++n}` }, at = saved.findIndex((x) => x.id === next.id);
+      if (at < 0) saved.push(next); else saved[at] = next;
+      bump();
+      return next;
+    },
+    deleteSearch: (id: string) => { saved.splice(saved.findIndex((x) => x.id === id), 1); bump(); },
     senders: () => [...senders.values()],
     setSender: (address: string, patch: { name?: string; vip?: boolean; blocked?: boolean; images?: boolean }) => {
       const next = { address, vip: false, blocked: false, images: false, ...senders.get(address), ...patch };
