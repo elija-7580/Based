@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type WireRecord,
+  MemoryPersistence, QueryEngine, WorkspaceStore, pv, setFilter, type Block, type Database, type DatabaseView, type FilterGroup, type PropertySchema, type WireRecord,
 } from "@based/core";
 import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
@@ -152,6 +152,16 @@ describe("Werte der Editoren", () => {
     expect(parseTextInput("title", "Hi")).toEqual(pv("text", "Hi"));
     expect(editText(row("1", { n: pv("number", 2.5) }), db.properties[2]!)).toBe("2.5");
     expect(editText(row("Hallo"), db.properties[0]!)).toBe("Hallo");
+  });
+
+  it("Abnahme G-3: Textzelle mit Erwähnung – gespeichert als Lauf mit Link, im Feld in der Klartextform", () => {
+    const text: PropertySchema = { id: "tx", name: "Text", type: "text" };
+    expect(parseTextInput("text", "plain")).toEqual(pv("text", "plain"));
+    const v = parseTextInput("text", "see [Trip](based://page/P1)!")!;
+    expect(v).toEqual(pv("text", [{ t: "see " }, { t: "Trip", m: { link: "based://page/P1" } }, { t: "!" }]));
+    expect(editText(row("1", { tx: v }), text)).toBe("see [Trip](based://page/P1)!");
+    // andere Typen und der Titel bleiben reiner Text
+    expect(parseTextInput("title", "[Trip](based://page/P1)")).toEqual(pv("text", "[Trip](based://page/P1)"));
   });
 
   it("Datum: Input ↔ Swift-Datum (UTC), Ende an/aus", () => {

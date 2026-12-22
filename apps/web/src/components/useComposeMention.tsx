@@ -7,7 +7,8 @@ import { insertMention, startsMention } from "../shell/composeMention.js";
 import type { StoreClient } from "../worker/client.js";
 import { ObjectPicker } from "./ObjectPicker.js";
 
-const types = [...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type);
+/** Arten, die „@“ in einem Textfeld anbietet (Kommentar, Mail, Textzelle). */
+export const mentionTypes = [...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type);
 
 interface Selection {
   field: HTMLTextAreaElement;
@@ -37,7 +38,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
       field.setSelectionRange(cursor ?? selection.start, cursor ?? selection.range[1]);
     });
   };
-  const dialog = client && selection && <ObjectPicker client={client} title="Mention" action="Insert" types={types}
+  const dialog = client && selection && <ObjectPicker client={client} title="Mention" action="Insert" types={mentionTypes}
     {...(context === "mail" ? { subtitle: "The recipient will see the title and Based link. This does not grant access." } : {})}
     onClose={() => close()}
     onPick={ref => {
