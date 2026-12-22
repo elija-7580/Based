@@ -42,7 +42,9 @@ const patch = (page: Page, p: Record<string, unknown>) => page.evaluate((x) => (
 
 async function openDialog(page: Page) {
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Connect AI apps" }).click();
+  // 22.12.2026: „Connect AI apps“ ist ein Reiter unter Connections, kein eigener Eintrag der Leiste mehr.
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Connections" }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Connect AI apps" }).click();
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
   await expect(dialog).toBeVisible();
@@ -188,7 +190,9 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Connect AI apps" }).click();
+  // 22.12.2026: „Connect AI apps“ ist ein Reiter unter Connections, kein eigener Eintrag der Leiste mehr.
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Connections" }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Connect AI apps" }).click();
   const settings = page.getByTestId("settings-page");
   // ohne laufenden lokalen Server keine lokale Adresse
   await expect(settings.getByTestId("ai-apps-local-mcp")).toHaveCount(0);
