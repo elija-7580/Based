@@ -4,6 +4,8 @@
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../shell/copyText.js";
+import { googleSetupPrompt } from "./setupPrompt.js";
+import { SetupPrompt } from "./SetupPrompt.js";
 import { isTauri } from "../desktop.js";
 import { serverAccess } from "../mail/store.js";
 import { ConnectionForm } from "./builtin.js";
@@ -122,6 +124,7 @@ function ContactForm({ provider, onDone, onCancel }: {
       </> : google ? <>
         {configured ? <BasedButton variant="ghost" disabled={busy} label="Use configured client" onClick={() => { setManual(false); setUser(""); setSecret(""); }} /> : null}
         <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
+        <SetupPrompt disabled={busy} text={googleSetupPrompt({ app: "Based", redirect, scopes: ["https://www.googleapis.com/auth/contacts"], apis: ["People API"] })} />
         {redirect ? <div>
           <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
           <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />

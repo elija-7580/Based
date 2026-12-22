@@ -113,3 +113,6 @@
 /* inline-block: Umbruch nur zwischen den Angaben; eine einzelne lange Angabe bricht in sich, statt über die Karte zu laufen. */
 .conn-fact { display: inline-block; max-width: 100%; white-space: pre-wrap; }
 .conn-how { white-space: normal; }
+/* Einrichtungs-Prompt: Knopf und ein Satz daneben, bricht unter den Knopf, wenn es eng wird. */
+.conn-setup-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; }
+.conn-setup-prompt > span { flex: 1 1 calc(var(--space-8) * 4); min-width: 0; }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { googleSetupPrompt } from "../connections/setupPrompt.js";
+import { SetupPrompt } from "../connections/SetupPrompt.js";
 import type { MailAccount } from "@based/brain/mail";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
@@ -146,6 +148,10 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
         </div> : null}
         {ask ? <>
           <p className="t-desc mail-form-note">Create a web client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a>{contacts ? <> and enable <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a></> : null}.</p>
+          <SetupPrompt disabled={busy} text={googleSetupPrompt({
+            app: "Based", redirect, scopes: ["https://mail.google.com/", ...(contacts ? ["https://www.googleapis.com/auth/contacts"] : [])],
+            apis: ["Gmail API", ...(contacts ? ["People API"] : [])],
+          })} />
           <div className="mail-form-redirect">
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
             <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />
