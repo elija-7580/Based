@@ -1,6 +1,6 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
-import { buildOutline, sectionKey, type WireRecord } from "@based/core";
+import { buildOutline, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,35 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(client.getState().status.state).toBe("local");
     expect(page.lastError).toBeUndefined();
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
+  });
+
+  it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {
+    const { client, host, sent } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    const stored = () => (host as unknown as { store: WorkspaceStore }).store;
+    page.store.setText(id, "mitte");
+    await settle();
+    // Das andere Fenster schreibt vorn, dieses im selben Augenblick hinten.
+    const other = (text: string) => stored().transact("Edit", (tx) => tx.update(id, (b) => { b.text = text; }));
+    other("vorn mitte");
+    page.store.setText(id, "mitte h");
+    page.store.setText(id, "mitte hi");
+    await settle();
+    expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
+    expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
+    // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; zurückgenommen kommt der andere Stand an.
+    other("links");
+    page.store.setText(id, "rechts");
+    await settle();
+    expect(page.lastError).toContain("another window");
+    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(1);
+    expect(stored().blocks.get(id)?.text).toBe("links");
+    page.store.setText(id, "vorn mitte hi");
+    await settle();
+    expect(page.store.blocks.get(id)?.text).toBe("links");
+    expect(page.lastError).toBeUndefined();
   });
 
   it("Erststart: Willkommensseite, Struktur, Titel, Status, Gerätekennung", async () => {

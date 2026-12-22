@@ -67,6 +67,7 @@ import {
   type RecordKeyString,
   type StoreChange,
   type WireRecord,
+  mergeBlockEdit,
   WorkspaceStore,
   assetIDsInStore,
   commitHybridContent,
@@ -1461,10 +1462,30 @@ export class StoreHost {
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
     // Validate the entire edit before committing any of its records.
-    if (msg.expected?.some(before => !WorkspaceStore.sameContent(this.store.record(recordKey(before)), before))) {
+    const merged = new Map<RecordKeyString, WireRecord>();
+    const conflict = msg.expected?.some(before => {
+      const key = recordKey(before), now = this.store.record(key);
+      if (WorkspaceStore.sameContent(now, before)) return false;
+      // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
+      const ours = msg.upserts.find(r => recordKey(r) === key);
+      const both = now && ours ? mergeBlockEdit(before, ours, now) : undefined;
+      if (both) merged.set(key, both);
+      return !both;
+    });
+    if (conflict) {
       const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
       this.opts.post({ type: "notice", message });
       throw new Error(message);
+    }
+    if (merged.size) {
+      // Neuer als beide Stände, damit das Zusammengeführte in jedem Fenster gewinnt
+      for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
+      const upserts = msg.upserts.map(r => {
+        const both = merged.get(recordKey(r));
+        return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
+      });
+      this.applyLocal(upserts, msg.deletions, msg.derived === true);
+      return !this.store.isReadOnly;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true);
     return !this.store.isReadOnly;

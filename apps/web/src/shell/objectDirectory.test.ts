@@ -105,6 +105,20 @@ describe("object contract (Etappe 3)", () => {
     expect(matchScore({ id: "1", title: "X", detail: "Acme Anna" }, "an")).toBe(1);
   });
 
+  it("findet wie bei Seiten ohne Umlaute, in anderer Reihenfolge und mit einem Tippfehler", async () => {
+    registerObjectSource({ type: "folder", list: async () => [{ id: "1", title: "Verträge" }, { id: "2", title: "Straßenplan" }] });
+    registerObjectSource({ type: "file", list: async () => [{ id: "3", title: "Übergabe Protokoll.md" }] });
+    const dir = objectDirectory(() => undefined);
+    const find = async (q: string) => (await dir.search(q)).map((h) => h.title);
+    expect(await find("vertrage")).toEqual(["Verträge"]);
+    expect(await find("Vertraege")).toEqual(["Verträge"]);
+    expect(await find("strasse")).toEqual(["Straßenplan"]);
+    expect(await find("protokoll ubergabe")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("protokol")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("protkoll")).toEqual(["Übergabe Protokoll.md"]);
+    expect(await find("xyz")).toEqual([]);
+  });
+
   it("a mention chip carries the full address and gets the menu of its kind", () => {
     expect(readObjectAttr("based://person/c1")).toEqual({ type: "person", id: "c1" });
   });

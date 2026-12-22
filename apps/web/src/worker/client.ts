@@ -767,6 +767,12 @@ export class PageReplica {
         },
         (e: Error) => {
           this.lastError = e.message;
+          // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
+          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert.
+          for (const before of expected) {
+            const key = recordKey(before);
+            if (upserts.includes(this.baseline.get(key)!)) this.baseline.set(key, before);
+          }
           done();
         },
       );

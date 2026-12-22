@@ -19,6 +19,7 @@ describe("Liste der Benachrichtigungen", () => {
   it("Ziele", () => {
     expect(targetRoute({ type: "run", id: "r" })).toEqual({ name: "agent", id: "r" });
     expect(targetRoute({ type: "row", id: "x", databaseID: "d" })).toEqual({ name: "page", id: "x" });
+    expect(targetRoute({ type: "page", id: "p", blockID: "b" })).toEqual({ name: "page", id: "p", block: "b" });
     expect(targetRoute({ type: "event", id: "e" })).toEqual({ name: "calendar" });
     expect(targetRoute({ type: "future", id: "?" })).toBeUndefined();
     expect(targetRoute(undefined)).toBeUndefined();

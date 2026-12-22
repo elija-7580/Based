@@ -387,9 +387,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
   // Öffnen und Link kopieren für Objekt-Befehle: Rechtsklick und Aktionen in ⌘K (gleiche Liste, shell/objects.ts).
   const objectCtx = useMemo<ObjectContext>(() => ({
-    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
+    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : navigate(r)),
     copy: (text: string) => void copyWithNote(text),
-  }), [history]);
+  }), [history, navigate]);
   useEffect(() => { setObjectContext(objectCtx); return () => setObjectContext(undefined); }, [objectCtx]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –

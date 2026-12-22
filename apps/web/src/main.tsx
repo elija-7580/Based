@@ -48,6 +48,7 @@ import { installNativeFree } from "@based/ui/native";
 import { iconElement } from "./icons.js";
 import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
+import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
@@ -276,6 +277,7 @@ function start(guest: GuestBoot | undefined) {
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);
+  guardFileDrops(window);
   addEventListener("pagehide", (e: PageTransitionEvent) => {
     // BSD-416: noch unbestätigte Editor-Änderungen sichern (der nächste Start holt sie nach, nur wo neuer)
     if (!guest) client.journalUnsaved(journalStorage());

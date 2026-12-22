@@ -24,6 +24,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
@@ -101,6 +102,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useEffect(() => {
     if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+  // Schmal verschwindet die Liste hinter der Vorschau und mit ihr der Fokus: E, U und Enter gelten weiter.
+  useLayoutEffect(() => {
+    const root = rootRef.current, list = listRef.current;
+    if (!root || (document.activeElement !== document.body && document.activeElement !== list)) return;
+    if (current) { if (!list?.getClientRects().length) root.focus({ preventScroll: true }); }
+    // Leere Ansicht (Unread ohne Einträge): die Liste ist weg, der Bereich hält die Tasten – 1 führt zurück zu All
+    else if (document.activeElement === document.body && hasRows) (list ?? root).focus({ preventScroll: true });
+  }, [current?.key, hasRows, rows.length > 0, status]);
 
   const open = useCallback((row: InboxRow) => {
     const capture = captures.get(row.head.id)?.data;
@@ -112,6 +121,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       return;
     }
     const route = targetRoute(target);
+    // Ein Kommentar zur ganzen Seite hat keine Stelle im Text: die Seite geht mit ihren Kommentaren auf.
+    if (row.head.kind === "comment" && route?.name === "page" && !route.block) openTalkOn(route.id);
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
@@ -388,6 +399,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
         <BasedCheck label="Routines" description="A routine ran" checked={!muted.includes("routines")} onChange={(v) => toggle("routines", v)} />
         <BasedCheck label="Due tasks" description="A row in a database is due today or overdue" checked={!muted.includes("tasks")} onChange={(v) => toggle("tasks", v)} />
         <BasedCheck label="Calendar" description="An event starts within 15 minutes" checked={!muted.includes("calendar")} onChange={(v) => toggle("calendar", v)} />
+        <BasedCheck label="Comments" description="Someone comments on a page you share" checked={!muted.includes("comments")} onChange={(v) => toggle("comments", v)} />
       </fieldset>
       <fieldset className="team-members">
         <legend className="t-meta">On this device</legend>

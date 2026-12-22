@@ -47,7 +47,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "toggleTheme", label: "Switch between light and dark", keys: "Mod+Shift+L", scope: "global", group: G, menu: "View", menuLabel: "Switch Light / Dark" },
   { id: "reportProblem", label: "Report a problem", keys: "Mod+Shift+B", scope: "global", group: G },
   // Share-Panel (components/Share.tsx): Seite teilen; im Panel ⌘↩ = Link kopieren, ↩ im Feld = einladen.
-  { id: "linkObject", label: "Link this to a page, task, person, file… (Connected)", keys: "Mod+Alt+L", scope: "global", group: G },
+  { id: "linkObject", label: "Link the open row, person, file or call to something (Connected)", keys: "Mod+Alt+L", scope: "global", group: G },
   { id: "share", label: "Share this page (invite, copy link, publish)", keys: "Mod+Alt+S", scope: "global", group: G },
 
   { id: "back", label: "Back", keys: "Mod+[", scope: "global", group: NAV, menu: "Go", menuSeparator: true },

@@ -1,16 +1,27 @@
 // Tabs der Shell (wie Notion/Browser): erscheinen ab dem zweiten Tab über der Seite. Klick wechselt, Mittelklick
 // oder × schließt, Ziehen sortiert um, + öffnet einen neuen Tab. Jeder Tab hat seinen eigenen Verlauf (router.ts).
 import { BasedIconButton } from "@based/ui/astryx";
-import { useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useReducer, useState, useSyncExternalStore, type DragEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
 import { sameRoute, type History, type Route } from "../shell/router.js";
+import { objectDirectory } from "../shell/objectDirectory.js";
+import { linkOf, objectOfRoute } from "../shell/objects.js";
 import { beginDock } from "../shell/docking.js";
 import { keyLabel } from "../shell/keyHints.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 
 const DRAG_TYPE = "application/x-based-tab";
 
+const directory = objectDirectory(() => undefined);
+/** Personen, Dateien, Mails … tragen im Tab ihren Namen: zwei Tabs „Customer“ wären nicht zu unterscheiden. */
+function objectTitle(r: Route): string | undefined {
+  const ref = r.name === "page" ? undefined : objectOfRoute(r);
+  return ref && (directory.get(linkOf({ type: ref.type, id: ref.id }))?.title || undefined);
+}
+
 export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): string {
+  const named = objectTitle(r);
+  if (named) return named;
   switch (r.name) {
     case "page": return titles.get(r.id) || "Untitled";
     case "home": return "Home";
@@ -24,7 +35,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "calls": return "Calls";
     case "call": return "Call";
     case "customers": return "People";
-    case "customer": return "Customer";
+    case "customer": return r.kind === "company" ? "Company" : "Person";
     case "connections": return "Connections";
     case "mail": return "Mail";
     case "foryou": return "For you";
@@ -51,7 +62,8 @@ export function routeIcon(r: Route): IconName {
     case "team": return "agent";
     case "calendar": return "calendar";
     case "calls": case "call": return "phone";
-    case "customers": case "customer": return "buildings";
+    case "customers": return "buildings";
+    case "customer": return r.kind === "company" ? "buildings" : "person";
     case "connections": return "link";
     case "mail": return "mail";
     case "foryou": return "bulb";
@@ -71,7 +83,10 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
   // Geteilte Ansicht: die beiden Tabs nebeneinander tragen ein Zeichen; ein Knopf am Ende löst sie auf.
   const split = useSyncExternalStore(history.subscribe, () => history.split);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | undefined>();
-  if (tabs.length < 2) return null;
+  const [, renamed] = useReducer((n: number) => n + 1, 0);
+  const shown = tabs.length > 1;
+  useEffect(() => shown ? directory.subscribe?.(renamed) : undefined, [shown]);
+  if (!shown) return null;
 
   const neighbor = tabs.find((t) => !sameRoute(t.route, history.route));
   const onDragOver = (e: DragEvent<HTMLDivElement>, id: string) => {
