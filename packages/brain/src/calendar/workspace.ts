@@ -131,24 +131,62 @@ export function workspaceEvents(store: WorkspaceStore, window?: ICSWindow): Cale
       if (!window || overlaps(one, range)) out.push(one);
       continue;
     }
-    if (!validRule(data.recurrence, data)) continue;
-    const first = firstWall(data);
-    // Include ongoing events and allow for offsets and DST changes. Never scan from the start of a series.
-    const start = Math.max(dayUTC(first), dayUTC(range.fromMs - (data.endMs - data.startMs)) - 2 * DAY);
-    const end = range.toMs + 2 * DAY;
-    const add = (day: number) => {
-      const item = instance(id, data, viewer, day);
-      if (item && overlaps(item, range)) out.push(item);
-    };
-    for (let d = start; d < end; d += DAY) if (occurs(data.recurrence, first, d)) add(d);
-    // A moved exception can originate outside the requested window.
-    for (const [date, moved] of Object.entries(data.exceptions ?? {})) {
-      if (!moved || !isDay(date)) continue;
-      const d = dayMs(date);
-      if (d < start || d >= end) add(d);
-    }
+    if (validRule(data.recurrence, data)) out.push(...occurrences(id, data, data.recurrence, viewer, range));
   }
-  return out.sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
+  return out.sort(byStart);
+}
+
+const byStart = (a: CalendarEvent, b: CalendarEvent) => a.startMs - b.startMs || a.id.localeCompare(b.id);
+
+function occurrences(id: string, data: EventData, rule: EventRecurrence, viewer: string, range: ICSWindow): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const first = firstWall(data);
+  // Include ongoing events and allow for offsets and DST changes. Never scan from the start of a series.
+  const start = Math.max(dayUTC(first), dayUTC(range.fromMs - (data.endMs - data.startMs)) - 2 * DAY);
+  const end = range.toMs + 2 * DAY;
+  const add = (day: number) => {
+    const item = instance(id, data, viewer, day);
+    if (item && overlaps(item, range)) out.push(item);
+  };
+  for (let d = start; d < end; d += DAY) if (occurs(rule, first, d)) add(d);
+  // A moved exception can originate outside the requested window.
+  for (const [date, moved] of Object.entries(data.exceptions ?? {})) {
+    if (!moved || !isDay(date)) continue;
+    const d = dayMs(date);
+    if (d < start || d >= end) add(d);
+  }
+  return out;
+}
+
+/** The occurrence a series stands for: the running or next one, else the latest, else its first date. */
+function representative(id: string, data: EventData, viewer: string, now: number): CalendarEvent | undefined {
+  if (!data.recurrence) return instance(id, data, viewer);
+  if (!validRule(data.recurrence, data)) return;
+  const year = 370 * DAY;
+  return occurrences(id, data, data.recurrence, viewer, { fromMs: now, toMs: now + year }).sort(byStart)[0]
+    ?? occurrences(id, data, data.recurrence, viewer, { fromMs: now - year, toMs: now }).sort(byStart).at(-1)
+    ?? instance(id, data, viewer, dayUTC(firstWall(data)));
+}
+
+/** One entry per saved event or series, for finding it by name. The ID stays the same on every device. */
+export function workspaceEventIndex(store: WorkspaceStore, now = Date.now()): { id: string; title: string; startMs: number }[] {
+  const out: { id: string; title: string; startMs: number }[] = [];
+  for (const { id, data } of listRecords<EventData>(store, WORKSPACE_EVENT)) {
+    if (!valid(data) || typeof data.revision !== "string") continue;
+    const event = representative(id, data, deviceZone(), now);
+    if (event) out.push({ id: "workspace:" + id, title: data.title, startMs: event.startMs });
+  }
+  return out;
+}
+
+/** The event behind an ID from `workspaceEvents` (one occurrence) or `workspaceEventIndex` (event or series). */
+export function workspaceEventByID(store: WorkspaceStore, eventID: string, now = Date.now()): CalendarEvent | undefined {
+  const [type, id, extra] = eventID.split("@")[0]!.split(":");
+  const date = eventID.split("@")[1];
+  if (type !== "workspace" || !id || extra !== undefined || (date !== undefined && !isDay(date))) return;
+  const data = getRecord<EventData>(store, WORKSPACE_EVENT, id)?.data;
+  if (!data || !valid(data)) return;
+  return date && data.recurrence ? instance(id, data, deviceZone(), dayMs(date)) : representative(id, data, deviceZone(), now);
 }
 
 function lookup(store: WorkspaceStore, ref: string) {

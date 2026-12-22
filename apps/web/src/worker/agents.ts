@@ -3,7 +3,7 @@
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
 import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
-import { WORKSPACE_EVENT, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
+import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
@@ -21,6 +21,8 @@ export type AgentAction =
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
   | { op: "calendarTasks" }
+  | { op: "calendarIndex" }
+  | { op: "calendarEvent"; id: string }
   | { op: "calendarImport"; fields: Parameters<typeof importAppointments>[1] }
   | { op: "calendarChange"; change: EventChange }
   | { op: "reconcileDelegations" }
@@ -239,6 +241,8 @@ export class AgentHost {
           throw new Error("Choose a calendar interval of up to one year.");
         return workspaceEvents(this.store, { fromMs: a.fromMs, toMs: a.toMs, zone: a.zone });
       }
+      case "calendarIndex": return workspaceEventIndex(this.store);
+      case "calendarEvent": return workspaceEventByID(this.store, a.id) ?? null;
       case "calendarTasks": {
         const db = this.store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
         if (!db || !this.store.blocks.has(db.blockID) || isTrashed(this.store, db.blockID)) return [];

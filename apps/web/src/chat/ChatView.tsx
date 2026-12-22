@@ -186,12 +186,14 @@ export interface ChatViewProps {
   onImport?: () => Promise<number>;
   chats: readonly ChatInfo[];
   mode: "panel" | "page";
+  /** Das Panel ist von selbst da (Bereichswechsel, Start): das Eingabefeld holt sich den Fokus erst, wenn man hier etwas anfasst. */
+  quiet?: boolean;
   onClose?: () => void;
   onToggleMode?: () => void;
   config?: AiConfig;
 }
 
-export function ChatView({ client, history, controller, chats, mode, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
+export function ChatView({ client, history, controller, chats, mode, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
@@ -269,6 +271,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
   // Panel und Vollseite sind dasselbe Gespräch: „Open as page“ nimmt den angefangenen Text mit.
   const draftKey = JSON.stringify(["chat", s.chatID]);
+  const untouched = useRef(quiet);
+  if (!quiet) untouched.current = false;
+  const touch = () => { untouched.current = false; };
   const inputID = `chat-input-${mode}`;
   const [draft, setDraft] = useState("");
   // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.
@@ -442,7 +447,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     <AnswerHooksContext.Provider value={answerHooks}>
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || showSettings || cli || s.loading ? [] : sources}
       inputID={s.editing === undefined ? inputID : undefined}>
-    <section ref={view} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
+    <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
         {!compact && <ChatMark />}
         <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
@@ -584,7 +589,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
-                  autoFocus={!globalThis.document?.documentElement.hasAttribute("data-phone")}
+                  autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
                   placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(text) => {

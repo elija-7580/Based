@@ -171,6 +171,8 @@ export interface QuickFindHit {
   kind: "page" | "database" | "row";
   /** Die Zeile ist eine Aufgabe (Zeile eines Aufgaben-Trackers): ⌘K nennt sie „Task“ statt „Row“. */
   task?: true;
+  /** Der Suchtext steht nicht im Titel, sondern in diesem Block: dort geht die Seite auf. */
+  blockID?: string;
   /** Kein genauer Treffer (Tippfehler, andere Wortform, ein Begriff fehlt). */
   approx?: true;
 }

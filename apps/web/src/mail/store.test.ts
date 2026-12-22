@@ -344,6 +344,26 @@ describe("MailStore", () => {
     disconnect();
   });
 
+  it("Mail wieder geöffnet: was inzwischen geschah (geplante Mail gesendet), steht sofort da", async () => {
+    const f = fake();
+    let pending = 1;
+    const accounts = f.api.accounts;
+    f.api.accounts = async () => (await accounts()).map((a) => ({ ...a, delivery: { pending, attention: 0 } }));
+    const store = await ready(f);
+    store.connect()();
+    expect(store.getState().accounts[0]!.delivery?.pending).toBe(1);
+    pending = 0; // gesendet, während ein anderer Bereich offen war
+    f.add(99, { unread: true, date: 2_000_000 });
+    const leave = store.connect();
+    await tick();
+    // Der erste Stand des Long-Polls ist nur der Ausgangspunkt und holt nichts nach.
+    f.waits.at(-1)!.resolve({ seq: 7, events: [] });
+    await tick(12);
+    expect(store.getState().accounts[0]!.delivery?.pending).toBe(0);
+    expect(store.getState().threads[0]!.id).toBe("t99");
+    leave();
+  });
+
   it("Long-Poll: ein verdeckter Tab fragt nicht, bis er wieder sichtbar ist", async () => {
     const f = fake();
     let hidden = true;

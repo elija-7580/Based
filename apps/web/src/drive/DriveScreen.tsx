@@ -45,6 +45,17 @@ const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE)
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
 interface Toast { id: number; text: string; undo?: () => void }
 
+/**
+ * Doppelklick auf eine Zeile: der erste Klick öffnet sie schon, der zweite träfe die Seite dahinter und markierte dort
+ * Text (oft die ganze Vorschau). Für die Dauer eines Doppelklicks beginnt er darum keine Markierung.
+ */
+function dropSecondClick() {
+  const off = () => window.removeEventListener("mousedown", on, true);
+  const on = (e: globalThis.MouseEvent) => { if (e.detail > 1) e.preventDefault(); off(); };
+  window.addEventListener("mousedown", on, true);
+  setTimeout(off, 600);
+}
+
 export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: Route) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
   const google = useGoogleDrive(client, onConnectGoogle);
   const snap = state.drive;
@@ -185,7 +196,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     });
   });
   const star = (ids: readonly string[], on: boolean) => run(() => client.drive({ op: "star", ids: [...ids], on }));
-  const open = (it: DriveItem) => onNavigate(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id });
+  const open = (it: DriveItem) => { dropSecondClick(); onNavigate(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id }); };
   const download = (it: DriveItem) => run(async () => { if (it.kind === "file") await downloadFile(client, it); });
 
   const pickTarget = (ids: readonly string[], at: Element | { x: number; y: number }) => {

@@ -15,7 +15,6 @@ const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "n
 export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
   page: "Seitenverzeichnis (pageDirectory.ts)",
   task: "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
-  event: "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)",
 };
 
 export function registerBuiltinObjectSources(client: StoreClient): () => void {
@@ -66,6 +65,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
       list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
       search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number }>>({ op: "searchRuns", q, limit: 8 })).map((r) => ({ id: r.id, title: r.title, detail: day(r.updatedAt) })),
+    }),
+    registerObjectSource({
+      type: "event",
+      // Nur Termine des Based-Kalenders: ihre ID gilt auf jedem Gerät. Die aus iCal/CalDAV kommen je Gerät (Etappe 4).
+      list: async () => (await client.agents<Array<{ id: string; title: string; startMs: number }>>({ op: "calendarIndex" })).map((e) => ({ id: e.id, title: e.title, detail: day(e.startMs) })),
     }),
     registerObjectSource({
       type: "agent",

@@ -262,6 +262,10 @@ describe("Store-Worker-Schnittstelle", () => {
     const content = await client.search("topic 123");
     expect(content?.hits[0]).toMatchObject({ title: "Page 123" });
     expect(content?.hits[0]?.snippet).toContain("topic 123");
+    // Der Treffer kennt seine Stelle auf der Seite; passt schon der Titel, geht die Seite oben auf.
+    expect(content?.hits[0]?.blockID).toEqual(expect.any(String));
+    expect(content?.hits[0]?.blockID).not.toBe(content?.hits[0]?.pageID);
+    expect(r?.hits[0]?.blockID).toBeUndefined();
     // Zeit im Worker; unter Parallel-Last der beste von drei Durchgängen (eine echte Verschlechterung ist immer langsam)
     let took = content!.took;
     for (let i = 0; i < 2 && took >= 50; i++) took = Math.min(took, (await client.search("topic 123"))!.took);

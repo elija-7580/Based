@@ -78,7 +78,8 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete};
 }
 
-export function CalendarScreen({ client, onNavigate }: { client: StoreClient; onNavigate: (r: Route) => void }) {
+export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
+  /** Termin aus der Adresse (Meldung, ⌘K, Link): wird gezeigt und geöffnet, danach steht wieder #calendar da. */ eventID?: string | undefined; onSettle?: (r: Route) => void }) {
   const now=useNow(60_000);
   const today=startOfDay(now);
   const [day,setDay]=useState(today);
@@ -166,6 +167,25 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     setSel(eventKey(event));
     setDialog({event,readOnly:!event.ref || !!event.locked || !s.writable.some(c=>c.id===event.calendarID&&!c.readOnly)});
   };
+  const [wanted,setWanted]=useState(eventID);
+  useEffect(()=>{if(eventID) setWanted(eventID);},[eventID]);
+  const own=!!wanted?.startsWith("workspace:");
+  // Based-Termine kennt der Workspace zu jedem Datum; verbundene Kalender nur im geladenen Zeitraum.
+  const remoteLoaded=useSyncExternalStore(caldavStore().subscribe,()=>caldavStore().getState().loaded);
+  const settled=own?hasLocal||readOnly:s.loaded&&!s.loading&&remoteLoaded;
+  useEffect(()=>{
+    if(!wanted || !settled) return;
+    let active=true;
+    void (own?client.agents<CalendarEvent|null>({op:"calendarEvent",id:wanted}):Promise.resolve(s.events.find(e=>e.id===wanted))).catch(()=>undefined).then(event=>{
+      if(!active) return;
+      setWanted(undefined);
+      onSettle?.({name:"calendar"});
+      if(!event) {showToast("This event is no longer on your calendar.");return;}
+      go(startOfDay(event.startMs),view==="year"?"day":view);
+      pick(event);
+    });
+    return ()=>{active=false;};
+  },[wanted,settled]);
   const move=async(item:CalendarEvent,a:number,b:number)=>{
     if(moving || !hasLocal) return;
     setMoving(true);

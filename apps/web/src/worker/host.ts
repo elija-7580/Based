@@ -13,6 +13,7 @@ import {
   deleteTeamspace,
   duplicatePages,
   filterGraph,
+  fold,
   libraryItems, libraryTypeFor, setLibraryType,
   buildRowMatcher, rowMatch, setRowMatch, clearRowMatch, previewRowMatch,
   renameTeamspace,
@@ -1720,6 +1721,7 @@ export class StoreHost {
       found = this.searchIndex().run(query, opts);
       if (!found) return undefined;
     }
+    const terms = fold(query.trim()).split(" ").filter(Boolean);
     const hits = found.filter((h) => !isRelationRow(store, h.pageID)).map((h) => {
       const b = store.blocks.get(h.pageID);
       const path = placeOf(store, h.pageID);
@@ -1738,6 +1740,10 @@ export class StoreHost {
       if (hit.kind === "row" && isTaskTracker(store.blocks.get(store.databases.get(b?.parent.slice(2) ?? "")?.blockID ?? ""))) hit.task = true;
       if (h.snippet) hit.snippet = h.snippet;
       if (h.approx) hit.approx = true;
+      if (h.blockID && h.blockID !== h.pageID && store.blocks.has(h.blockID)) {
+        const title = fold(hit.title);
+        if (!terms.every((t) => title.includes(t))) hit.blockID = h.blockID;
+      }
       return hit;
     });
     return { query, hits, took: performance.now() - t0 };
