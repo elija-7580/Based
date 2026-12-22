@@ -38,10 +38,10 @@ describe("AI-Schalter: Ablage", () => {
     try {
       const config = new AiConfig({ storage: s, secrets: () => new SecretStore(memoryKV()) });
       config.setPermission("free");
-      const saved = s.m.get("based.ai");
+      const saved = s.m.get("based.ai.models");
       expect(saved).toContain("free");
       aiSetting.set(true);
-      expect(s.m.get("based.ai")).toBe(saved);
+      expect(s.m.get("based.ai.models")).toBe(saved);
       expect(readStored(s)).toBe(true);
     } finally {
       vi.unstubAllGlobals();
