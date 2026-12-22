@@ -238,8 +238,8 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 
 | Anbieter (Präfix im Modell) | Einrichten |
 | --- | --- |
-| `claude` – Claude-Abo über Claude Code | auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
-| `chatgpt` – ChatGPT-Abo über Codex | auf dem Server `codex login --device-auth` |
+| `claude` – Claude-Abo über Claude Code | in Based: Settings → Agents & AI → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
+| `chatgpt` – ChatGPT-Abo über Codex | in Based: „ChatGPT“ → „Sign in on server“ (Einmal-Code für auth.openai.com); von Hand: auf dem Server `codex login --device-auth` |
 | `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
 | `anthropic` | `BASED_ANTHROPIC_API_KEY` |
 | `openai`, `google`, `mistral`, `xai`, `deepseek`, `groq`, `openrouter` | `BASED_<NAME>_API_KEY` (OpenAI-kompatible Schnittstelle des Anbieters) |
@@ -425,6 +425,7 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | `POST /coding/sessions/:id/cancel`, `DELETE /coding/sessions/:id` | Turn stoppen bzw. Sitzung beenden |
 | `GET /coding/inbox?since=V&wait=ms` | offene Freigaben (Long-Poll auf die Version) |
 | `GET /coding/chatgpt`, `GET /coding/claude` | Abo über die CLI auf diesem Rechner: ist Codex mit ChatGPT bzw. Claude Code angemeldet? (`ready`, `summary`, `fix`; Based liest keine Token) |
+| `POST /coding/chatgpt/login`, `POST /coding/claude/login` | Anmeldung des Abos aus der App, nur für den Besitzer, nur wenn noch kein Login da ist. ChatGPT: `start` gibt den Einmal-Code. Claude: `start` gibt die Anmeldeseite von claude.ai (nur `claude.ai/oauth/authorize`), `code` reicht den dort gezeigten Code an `claude auth login` weiter. `poll`, `cancel`. Die CLI speichert das Login selbst; Based sieht kein Token. |
 | `POST /coding/inbox/:id` `{optionId}` | Freigabe beantworten (`null` = abbrechen) |
 | `GET /coding/history`, `GET /coding/history/:tool/:id` | CLI-Verlauf des Server-Rechners (`~/.claude/projects`, `~/.codex/sessions`, nur lesend; Transkript als ChatEvents) |
 | `GET /coding/doctor`, `POST /coding/doctor/:agent/test` | Setup-Doctor: CLIs (Pfad, Version), Login, Befehl zum Beheben; Test = Agent starten + ACP-Handshake |
