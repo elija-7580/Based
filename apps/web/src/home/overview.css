@@ -85,6 +85,10 @@ html:not([data-phone]) .home {
 }
 @container home (max-width: 46rem) {
   html:not([data-phone]) .home .home-title h1 { width: auto; }
+  /* In der schmalen Projektspalte bleiben alle drei Aktionen mit ihrem vollen Namen in einer Zeile. */
+  html:not([data-phone]) .home .home-notes-row { gap: var(--space-1); }
+  html:not([data-phone]) .home .home-notes-row > button { padding-inline: var(--space-1); }
+  html:not([data-phone]) .home .home-notes-row > button svg { display: none; }
 }
 
 .home .brief-full { display: inline-flex; }
