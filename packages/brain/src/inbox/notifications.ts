@@ -34,6 +34,8 @@ export interface NotificationTarget {
   id: string;
   /** Bei `row`: die Datenbank der Zeile. */
   databaseID?: string;
+  /** Bei `page`: der Block, um den es geht (Kommentar an einer Textstelle). Fehlt bei älteren Einträgen. */
+  blockID?: string;
 }
 
 export interface NotificationData {
@@ -211,13 +213,15 @@ export interface PageCommentSource {
   at: number;
   threadID?: string;
   pageTitle?: string;
+  /** Block der kommentierten Textstelle (bei Antworten: der des Gesprächs). */
+  blockID?: string | undefined;
 }
 
 /** Wie bei Antworten von Agenten: nur die letzten zwei Tage, Kennung aus der des Kommentars. */
 export function commentNotifications(items: readonly PageCommentSource[], nowMs: number): NotificationDraft[] {
   return items.filter((c) => toMs(c.at) >= nowMs - RUN_NOTIFY_WINDOW_MS).map((c) => draft(["comment", c.id], {
     kind: "comment", at: c.at, key: `page:${c.pageID}`, title: `${c.name} ${c.threadID ? "replied" : "commented"}`, subject: clip(c.pageTitle, 120) ?? "Untitled", body: clip(c.body),
-    actor: { kind: "person", name: c.name }, target: { type: "page", id: c.pageID }, commentID: c.id,
+    actor: { kind: "person", name: c.name }, target: { type: "page", id: c.pageID, ...(c.blockID ? { blockID: c.blockID } : {}) }, commentID: c.id,
   }));
 }
 

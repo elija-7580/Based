@@ -28,7 +28,7 @@ export function targetRoute(t: NotificationTarget | SuggestionAbout | undefined)
   switch (t?.type) {
     case "run": return { name: "agent", id: t.id };
     case "task": return { name: "tasks" };
-    case "row": case "page": return { name: "page", id: t.id };
+    case "row": case "page": return { name: "page", id: t.id, ...("blockID" in t && t.blockID ? { block: t.blockID } : {}) };
     case "event": return { name: "calendar" };
     case "routine": return { name: "team" };
     default: return undefined;
