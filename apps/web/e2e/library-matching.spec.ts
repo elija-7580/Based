@@ -13,7 +13,7 @@ test("Library matching: preview, save and remove a derived link without rewritin
     const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
     for (const title of ["Plants", "Soils"]) await client.command({ op: "createDatabase", title, rows: 0 });
   });
-  await library.getByRole("button", { name: "Manage types" }).click();
+  await page.getByRole("button", { name: "Manage types" }).click();
   const panel = page.getByTestId("library-types");
   const open = panel.getByRole("button", { name: "Match rows for Plants" });
   await open.click();

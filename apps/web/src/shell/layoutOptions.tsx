@@ -14,17 +14,20 @@ export interface LayoutOptions {
   lastMeeting: boolean;
   projects: boolean;
   view: "all" | "agents" | "tasks";
+  /** Ansicht der Bühne auf Home. */
+  stage: "overview" | "timeline";
 }
 
 const defaults: LayoutOptions = {
-  actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: true,
-  notes: false, lastMeeting: false, projects: true, view: "all",
+  actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: false,
+  notes: false, lastMeeting: false, projects: true, view: "all", stage: "overview",
 };
 
 export function readLayout(raw: unknown): LayoutOptions {
   const o = raw as Partial<LayoutOptions> | null;
   const result = { ...defaults };
   if (o?.actions === "large" || o?.actions === "compact") result.actions = o.actions;
+  if (o?.stage === "timeline") result.stage = o.stage;
   if (o?.view === "agents" || o?.view === "tasks") result.view = o.view;
   for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "notes", "lastMeeting", "projects"] as const) {
     if (typeof o?.[key] === "boolean") result[key] = o[key];
@@ -68,7 +71,7 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       <BasedSwitcher label="Shortcut size" value={prefs.actions} items={sizes}
         onChange={v => updateLayout({ actions: v === "large" || v === "compact" ? v : "regular" })} />
       {check("create", "Show Create")}
-      {check("railLabels", "Show names when collapsed")}
+      {check("railLabels", "Show area names")}
     </> : <>
       <strong className="t-label">Work list</strong>
       <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
@@ -79,7 +82,7 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       {check("progress", "Work progress")}
       {check("projects", "Projects")}
       {prefs.calendar && check("lastMeeting", "Last meeting")}
-      {check("notes", "Recent pages and quick actions")}
+      {check("notes", "Quick actions for pages")}
       <div><BasedButton label="Restore overview" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels })} /></div>
     </>}
   </section>;

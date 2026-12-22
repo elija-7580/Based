@@ -415,6 +415,7 @@ function LanguageSection(_: SettingsSectionProps) {
       <Row label="Start week on">
         <Selector
           label="Start week on"
+          isLabelHidden
           value={value}
           onChange={(v) => {
             const next = v ?? AUTO;
@@ -449,6 +450,7 @@ function MeetingsSection(_: SettingsSectionProps) {
         : undefined}>
         <Selector
           label="Transcribe recordings"
+          isLabelHidden
           value={when}
           onChange={(v) => meetingTranscribePref.set(v === "plugged-in" ? "plugged-in" : "now")}
           options={[{ value: "now", label: "Right away" }, { value: "plugged-in", label: "When plugged in" }]}

@@ -34,6 +34,19 @@ test("Phone shortcut survives reload, opens Settings and leaves all actions reac
   }
 });
 
+test("Pinning Calendar leaves four full-width destinations with More at the right edge", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => localStorage.setItem("based.phone.shortcut", "calendar"));
+  await page.goto("/#home");
+  const tabs = page.getByTestId("phone-tabs");
+  await expect(tabs.getByTestId("phone-calendar")).toBeVisible();
+  await expect(tabs.getByRole("button")).toHaveCount(4);
+  await expect.poll(() => tabs.evaluate(nav => {
+    const more = nav.querySelector('[data-testid="phone-more"]')!.getBoundingClientRect();
+    return more.width >= 44 && Math.abs(nav.getBoundingClientRect().right - more.right) < 1;
+  })).toBe(true);
+});
+
 test("Phone overview keeps all seven dates tappable, respects customization and makes room for typing", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
@@ -60,6 +73,7 @@ test("Phone overview keeps all seven dates tappable, respects customization and 
     Object.defineProperty(visualViewport, "height", { configurable: true, value: open ? 320 : innerHeight });
     visualViewport!.dispatchEvent(new Event("resize"));
   }, shown);
+  await page.locator("#home-ask").focus();
   await page.getByTestId("home-planner").getByRole("button").tap();
   const picker = page.getByRole("dialog", { name: "Planner selection" });
   await expect(picker.getByRole("combobox")).toBeFocused();

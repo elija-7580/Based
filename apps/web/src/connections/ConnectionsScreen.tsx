@@ -5,6 +5,7 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
+import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedSwitcher, BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
@@ -188,12 +189,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const body = (
     <>
       {!embedded ? (
-        <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading">Connections</h1>
-            <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
-          </div>
-        </header>
+        <AreaActions><p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p></AreaActions>
       ) : null}
       {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
         <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
@@ -232,7 +228,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {groups.map((g) => (
         <section key={g.id} className="conn-group" aria-label={g.title} data-testid={`connections-${g.id}`}>
           <h2 className="t-meta conn-title">{mcp ? "Your MCP servers" : g.title}</h2>
-          <ul className="group">
+          <ul className="group lines">
             {g.items.map((item) => {
               const fix = item.state === "reconnect" ? item.actions.find((a) => a.id === "reconnect") : undefined;
               const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
@@ -272,15 +268,15 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
           {available.map((g) => (
             <div key={g.id} className="conn-group">
               <h3 className="t-meta conn-title">{g.title}</h3>
-              <ul className="group" aria-label={`Add to ${g.title}`}>
+              <ul className="group lines" aria-label={`Add to ${g.title}`}>
                 {g.items.map((o) => (
                   <li key={o.id} className="row conn-row" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}
                     onClick={(e) => { if (!(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
                     <span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span>
                     <span className="grow conn-text">
                       <strong title={o.name}>{o.name}</strong>
-                      <span className="t-desc" title={o.purpose}>{o.purpose}</span>
-                      {o.access || o.how ? <span className="t-meta conn-how" data-testid="connection-how">{[o.access ? ACCESS_LABEL[o.access] : undefined, o.how].filter(Boolean).join(" · ")}</span> : null}
+                      <span className="conn-sub"><span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                      {o.access || o.how ? <span className="t-meta conn-how" data-testid="connection-how">{[o.access ? ACCESS_LABEL[o.access] : undefined, o.how].filter(Boolean).join(" · ")}</span> : null}</span>
                     </span>
                     <BasedButton label="Connect" ariaLabel={`Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />
                   </li>

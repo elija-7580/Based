@@ -79,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("customers-nav-companies").click();
 
     // Firma anlegen: ungültige Domain wird abgelehnt
-    await screen(page).getByRole("button", { name: "New", exact: true }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Company/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
@@ -123,7 +123,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-people");
     await expect(screen(page)).toHaveAttribute("data-loaded", "");
     for (const [name, email] of [["Omar Haddad", "omar@acme.io"], ["Sam Private", "sam@gmail.com"], ["Mei Chen", "mei@globex.com"]]) {
-      await screen(page).getByRole("button", { name: "New", exact: true }).click();
+      await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
       await page.getByRole("menuitem", { name: /^Contact/ }).click();
       await page.getByRole("dialog").getByLabel("Name").fill(name!);
       await page.getByRole("dialog").getByLabel("Email").fill(email!);
@@ -141,7 +141,7 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page, "customers-screen");
 
     // Pipeline: anlegen, Deal hinzufügen (bekannte Firma wird genommen, unbekannte angelegt), Board zeigt die Karten
-    await screen(page).getByRole("button", { name: "New", exact: true }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Pipeline/ }).click();
     await page.getByRole("dialog").getByLabel("Pipeline name").fill("Sales");
     await page.getByRole("dialog").getByRole("button", { name: "Create pipeline" }).click();

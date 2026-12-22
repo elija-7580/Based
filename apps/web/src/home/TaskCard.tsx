@@ -51,84 +51,92 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
         {closable ? <button type="button" className="x-btn" aria-label="Put card away" onClick={h.onClose}><Icon name="close" size={16} /></button> : null}
       </header>
       <span className="input">{card.input}</span>
-      <section className="phase" key={p} aria-label={p}>
-        {p === "received" && card.waiting === "no model set up" ? (
-          <ModelState context="task" ready={h.modelReady} onSetup={h.onSetUpModel} />
-        ) : null}
-
-        {p === "understanding" || p === "executing" ? (
-          <span aria-label="Understanding" role="status" style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-            <Skeleton height={10} width="72%" />
-            <Skeleton height={10} width="46%" index={1} />
-          </span>
-        ) : null}
-
-        {card.plan.length > 0 && (p === "proposal" || p === "executing" || p === "question") ? (
-          <ul className="task-tiles" aria-label="Plan">
-            {card.plan.map((a) => (
-              <li key={a.id} className="task-tile" data-blocked={a.blocked ? "" : undefined}>
-                {a.applied ? <Icon name="check" size={14} /> : null}
-                {a.label}
-                {a.needsOK && !a.applied ? <span className="t-meta">· needs OK</span> : null}
-                {a.blocked ? <span className="t-meta">· blocked</span> : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {/* Agenten-Graph: Schritte des vorgeschlagenen Plans nach Wellen */}
-        {p === "proposal" || p === "question" ? card.plan.map((a) => (a.graph ? <PlanGraphSteps key={"g" + a.id} waves={a.graph} /> : null)) : null}
-
-        {p === "question" && card.question ? (
-          <>
-            <strong>{card.question.text}</strong>
-            {card.reviewSteps?.length ? <BasedShowMore items={card.reviewSteps} limit={3} noun="steps">
-              {(steps) => <span className="task-review-steps">{steps.map((step) => (
-                <BasedLinkRow key={step.id} label={step.title} meta={step.status} onClick={() => h.onOpenRun(step.id)}
-                  icon={<Icon name="forward" size={16} />} />
-              ))}</span>}
-            </BasedShowMore> : null}
-            <span className="task-actions">
-              {card.question.options.filter((o) => o !== "File as note").map((o) => <Button key={o} variant="secondary" label={o} onClick={() => h.onAnswer(o)} />)}
-              {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
-              <Button variant="ghost" label="File as note" onClick={h.onFile} />
-            </span>
-          </>
-        ) : null}
-
-        {p === "proposal" ? (
-          <>
-            {card.reasons.length > 0 ? <ul className="task-reasons">{card.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
-            <span className="task-actions">
-              {card.canConfirm ? <Button variant="primary" label="Go ahead" onClick={h.onConfirm} /> : null}
-              {card.aboutBudget ? <Button variant="secondary" label="Raise budget" onClick={h.onRaiseBudget} /> : null}
-              <Button variant="ghost" label="File as note" onClick={h.onFile} />
-            </span>
-          </>
-        ) : null}
-
-        {p === "answered" && card.answer !== undefined ?
-          <TaskAnswer answer={card.answer} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
-
-        {p === "done" || p === "undone" || p === "handedOff" ? (
-          <>
-            {card.result ? <span className="task-tile" style={{ alignSelf: "flex-start" }}>{p === "done" ? <Icon name="check" size={14} /> : null}<span data-testid="home-task-result">{card.result}</span></span> : null}
-            <span className="task-actions">
-              {p === "done" && card.pageID ? <Button variant="secondary" label="Open page" onClick={() => h.onOpenPage(card.pageID!)} /> : null}
-              {card.canUndo ? <Button variant="ghost" label="Undo" onClick={h.onUndo} /> : null}
-              {card.runID ? <Button variant="secondary" label="Open agent" onClick={() => h.onOpenRun(card.runID!)} /> : null}
-              {card.projectID && projectName(card.projectID) ? <Button variant="ghost" label={`Open ${projectName(card.projectID)}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}
-            </span>
-          </>
-        ) : null}
-
-        {p === "fallback" ? (
-          <>
-            <span className="t-desc" data-testid="home-task-result">{card.result ?? card.error ?? "Something went wrong."}</span>
-            {h.retryBlocked ? <span className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.retryBlocked}</span>
-              : <span className="task-actions"><BasedButton label="Try again" onClick={h.onRetry} /></span>}
-          </>
-        ) : null}
-      </section>
+      <TaskPhase card={card} projectName={projectName} {...h} />
     </article>
+  );
+}
+
+/** Was in der Phase zu sehen und zu tun ist: Plan, Frage, Vorschlag, Antwort oder Ergebnis samt Knöpfen. */
+export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; projectName: (id: string) => string | undefined } & TaskCardHandlers) {
+  const p = card.phase;
+  return (
+    <section className="phase" key={p} aria-label={p}>
+    {p === "received" && card.waiting === "no model set up" ? (
+      <ModelState context="task" ready={h.modelReady} onSetup={h.onSetUpModel} />
+    ) : null}
+
+    {p === "understanding" || p === "executing" ? (
+      <span aria-label="Understanding" role="status" style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+        <Skeleton height={10} width="72%" />
+        <Skeleton height={10} width="46%" index={1} />
+      </span>
+    ) : null}
+
+    {card.plan.length > 0 && (p === "proposal" || p === "executing" || p === "question") ? (
+      <ul className="task-tiles" aria-label="Plan">
+        {card.plan.map((a) => (
+          <li key={a.id} className="task-tile" data-blocked={a.blocked ? "" : undefined}>
+            {a.applied ? <Icon name="check" size={14} /> : null}
+            {a.label}
+            {a.needsOK && !a.applied ? <span className="t-meta">· needs OK</span> : null}
+            {a.blocked ? <span className="t-meta">· blocked</span> : null}
+          </li>
+        ))}
+      </ul>
+    ) : null}
+    {/* Agenten-Graph: Schritte des vorgeschlagenen Plans nach Wellen */}
+    {p === "proposal" || p === "question" ? card.plan.map((a) => (a.graph ? <PlanGraphSteps key={"g" + a.id} waves={a.graph} /> : null)) : null}
+
+    {p === "question" && card.question ? (
+      <>
+        <strong>{card.question.text}</strong>
+        {card.reviewSteps?.length ? <BasedShowMore items={card.reviewSteps} limit={3} noun="steps">
+          {(steps) => <span className="task-review-steps">{steps.map((step) => (
+            <BasedLinkRow key={step.id} label={step.title} meta={step.status} onClick={() => h.onOpenRun(step.id)}
+              icon={<Icon name="forward" size={16} />} />
+          ))}</span>}
+        </BasedShowMore> : null}
+        <span className="task-actions">
+          {card.question.options.filter((o) => o !== "File as note").map((o) => <Button key={o} variant="secondary" label={o} onClick={() => h.onAnswer(o)} />)}
+          {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
+          <Button variant="ghost" label="File as note" onClick={h.onFile} />
+        </span>
+      </>
+    ) : null}
+
+    {p === "proposal" ? (
+      <>
+        {card.reasons.length > 0 ? <ul className="task-reasons">{card.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
+        <span className="task-actions">
+          {card.canConfirm ? <Button variant="primary" label="Go ahead" onClick={h.onConfirm} /> : null}
+          {card.aboutBudget ? <Button variant="secondary" label="Raise budget" onClick={h.onRaiseBudget} /> : null}
+          <Button variant="ghost" label="File as note" onClick={h.onFile} />
+        </span>
+      </>
+    ) : null}
+
+    {p === "answered" && card.answer !== undefined ?
+      <TaskAnswer answer={card.answer} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
+
+    {p === "done" || p === "undone" || p === "handedOff" ? (
+      <>
+        {card.result ? <span className="task-tile" style={{ alignSelf: "flex-start" }}>{p === "done" ? <Icon name="check" size={14} /> : null}<span data-testid="home-task-result">{card.result}</span></span> : null}
+        <span className="task-actions">
+          {p === "done" && card.pageID ? <Button variant="secondary" label="Open page" onClick={() => h.onOpenPage(card.pageID!)} /> : null}
+          {card.canUndo ? <Button variant="ghost" label="Undo" onClick={h.onUndo} /> : null}
+          {card.runID ? <Button variant="secondary" label="Open agent" onClick={() => h.onOpenRun(card.runID!)} /> : null}
+          {card.projectID && projectName(card.projectID) ? <Button variant="ghost" label={`Open ${projectName(card.projectID)}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}
+        </span>
+      </>
+    ) : null}
+
+    {p === "fallback" ? (
+      <>
+        <span className="t-desc" data-testid="home-task-result">{card.result ?? card.error ?? "Something went wrong."}</span>
+        {h.retryBlocked ? <span className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.retryBlocked}</span>
+          : <span className="task-actions"><BasedButton label="Try again" onClick={h.onRetry} /></span>}
+      </>
+    ) : null}
+  </section>
   );
 }

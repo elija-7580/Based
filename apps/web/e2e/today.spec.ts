@@ -86,6 +86,8 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
 });
 
 test("Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert", async ({ page }) => {
+  // ohne Kalender steht rechts der Überblick „fällig je Tag“
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ calendar: false })));
   const list = await start(page);
   const key = (k: string) => page.keyboard.press(k);
   await key("Home");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { AreaActions } from "../shell/AreaActions.js";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
 import { homeList, homeModel } from "@based/brain/home";
@@ -11,7 +12,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient, ShellState } from "../worker/client.js";
-import { NewProject } from "./ProjectFlow.js";
+import { NewProject } from "./NewProject.js";
 import { projectFlow } from "./branches.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
@@ -65,13 +66,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
     && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail)].some((v) => v?.toLocaleLowerCase().includes(needle))));
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
-  const newButton = writable && <BasedButton label="New project" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} />;
+  const newButton = writable && <BasedButton label="New project" variant="secondary" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} />;
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
-      <header className="portfolio-head">
-        <h1 className="t-heading">Projects</h1>
-        {newButton}
-      </header>
+      <AreaActions>{newButton}</AreaActions>
       <p className="t-desc portfolio-summary">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?

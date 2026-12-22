@@ -6,6 +6,7 @@
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
+import { AreaActions } from "../shell/AreaActions.js";
 import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -129,13 +130,11 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         </AreaSidebar>
         <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">
-            <header className="foryou-head">
-              <div>
-                <h1 className="t-heading">{title}</h1>
-                <p className="t-meta" data-testid="foryou-date">{snap ? forYouDateLine(now, counts.today) : ""}</p>
-              </div>
+            <AreaActions>
+              <p className="t-meta area-count" data-testid="foryou-date">{snap ? forYouDateLine(now, counts.today) : ""}</p>
               <BasedButton label="Refresh" icon={<Icon name="restore" size={16} />} onClick={refresh} busy={refreshing} disabled={!snap} />
-            </header>
+            </AreaActions>
+            <h2 className="t-label foryou-title">{title}</h2>
             {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
             {!snap ? null : rows.length === 0 ? (
               list === "today" && !topic ? (
@@ -154,7 +153,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
             ) : sections.map((sec) => (
               <section key={sec.topic?.key ?? "none"} className="foryou-section" aria-label={sec.topic?.name ?? title}>
                 {sec.topic ? <h2 className="t-meta">{sec.topic.name}</h2> : null}
-                <ul className="group foryou-list" data-testid="foryou-list">
+                <ul className="group lines foryou-list" data-testid="foryou-list">
                   {sec.rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
                 </ul>
               </section>
@@ -277,7 +276,7 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
           {snap ? <p className="t-desc">New suggestions show up here as agents finish, tasks come due and meetings approach.</p> : null}
         </div>
       ) : (
-        <ul className="group foryou-list" ref={listRef} aria-label="Suggestions" data-list-keys="open done">
+        <ul className="group lines foryou-list" ref={listRef} aria-label="Suggestions" data-list-keys="open done">
           {rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
         </ul>
       )}
@@ -328,7 +327,7 @@ function Detail({ s, modelReady, onClose, onPrimary, onSettle, onStop, onNavigat
         {about.length ? (
           <section>
             <h3 className="t-meta">About</h3>
-            <ul className="group foryou-list">
+            <ul className="group lines foryou-list">
               {about.map((a) => {
                 const route = targetRoute(a);
                 return (

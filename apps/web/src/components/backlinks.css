@@ -11,7 +11,7 @@
 .backlink-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Objekt-Vertrag, Etappe 3: „Mentioned in“ an der Heimat eines Dings, als Abschnitt wie die anderen dort */
 .backlinks-mentioned { display: grid; gap: var(--space-2); }
-.backlinks-mentioned .t-section { margin: 0; }
+.backlinks-mentioned .t-section { margin-block: 0; margin-inline-start: 0; }
 .shell-backlinks { padding-inline: var(--space-8); }
 /* BSD-90: unverlinkte Erwähnungen */
 .backlinks-toggle { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; color: inherit; }
@@ -25,7 +25,8 @@
 .backlinks-mentioned, .connected-group, .backlinks-list { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .connected-label { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
 /* Codex-Review F20: Kopf mit „Link…“, Zeile mit Aktion daneben (Unlink erscheint beim Überfahren und mit Fokus) */
-.connected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.connected-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.connected-head > .t-section { margin-inline-end: auto; }
 .backlink-with-action { display: flex; align-items: center; gap: var(--space-1); }
 .backlink-with-action .backlink { flex: 1; min-width: 0; }
 .backlink-action { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }

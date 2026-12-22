@@ -100,7 +100,7 @@ test("Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem",
 
 // BSD-616: Das mehrzeilige Feld ist ein Feld nach elements.md – Fläche `surface-raised`, kein Rahmen; beim Tippen zeigt
 // allein der Fokusrahmen der Fläche den Fokus (kein zweiter Rahmen am <textarea>).
-test("Problem melden: mehrzeiliges Feld ist eine Fläche ohne Rahmen, ein Fokusrahmen", async ({ page }) => {
+test("Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen", async ({ page }) => {
   await ready(page);
   await openNewPage(page, "Field");
   await page.keyboard.press("ControlOrMeta+Shift+b");
@@ -110,7 +110,7 @@ test("Problem melden: mehrzeiliges Feld ist eine Fläche ohne Rahmen, ein Fokusr
   const look = () => box.evaluate((el) => {
     const field = el.closest<HTMLElement>(".astryx-text-area")!;
     const probe = document.createElement("i");
-    probe.style.background = "var(--surface-raised)";
+    probe.style.background = "var(--bg)";
     document.body.append(probe);
     const raised = getComputedStyle(probe).backgroundColor;
     probe.remove();

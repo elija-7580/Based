@@ -4,13 +4,15 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedQuickPicker, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
 import { ModelNotice } from "../../components/ModelState.js";
 
 export function AstryxKit() {
+  const [choice, setChoice] = useState("Researcher");
+  const [groupOpen, setGroupOpen] = useState(true);
   const [dialog, setDialog] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [name, setName] = useState("Lecture notes");
@@ -148,12 +150,28 @@ export function AstryxKit() {
             </HStack>
             <BasedHints testID="kit-hints" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }]} />
             <BasedHints testID="kit-library-hints" hints={libraryHints} />
+            {/* Arbeit im Überblick: Projektzeile mit Schritt, Punkte im Verlauf, eingebettete Karte (Home) */}
+            <BasedWorkRow title="Website relaunch" detail="Ship before January" mark={<Icon name="folder" size={16} />} status="Working" state="running" progress={{ done: 2, total: 4 }} people={["Writer", "Researcher"]} time="6m"
+              toggle={{ open: groupOpen, icon: <Icon name="chevron" size={16} />, onToggle: () => setGroupOpen((o) => !o) }} onClick={() => setPicked("Website relaunch")} />
+            <BasedWorkRow child title="Draft the launch post" mark={<BasedStepMark state="needs" />} status="Needs you" state="needs" people={["Writer"]} time="2m" onClick={() => setPicked("Draft the launch post")} />
+            <ol className="stage-moments">
+              <BasedMoment state="done" icon={<Icon name="check" size={14} />} title="You asked" time="09:42" />
+              <BasedMoment state="running" title="Compare pricing" who="Researcher" time="09:43" />
+            </ol>
+            <BasedEmbed icon={<Icon name="ask" size={16} />} title="One question" tone="needs"><Text>Which project is this for?</Text></BasedEmbed>
             <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
               action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} />
           </VStack>
         </Card>
+
+        <Heading level={2}>Columns</Heading>
+        <VStack gap={2} data-testid="kit-columns">
+          <BasedChoiceRow as="div" title="Researcher" detail="Working · 3 min" tone="active" count={2} selected={choice === "Researcher"} onSelect={() => setChoice("Researcher")} />
+          <BasedChoiceRow as="div" title="Main agent" detail="Needs you" tone="danger" count={1} selected={choice === "Main agent"} onSelect={() => setChoice("Main agent")} />
+          <BasedGroupHead label="Needs you" count={1} tone="danger" open={groupOpen} onToggle={() => setGroupOpen(!groupOpen)} />
+        </VStack>
 
         <Heading level={2}>Work list</Heading>
         <VStack gap={2} data-testid="kit-work">

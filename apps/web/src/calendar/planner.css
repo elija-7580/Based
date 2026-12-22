@@ -6,8 +6,13 @@
   display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); flex-wrap:wrap;
 }
 .cal-actions, .cal-step { gap:var(--space-1); }
+/* Zeitraum und Ansichten in einer Zeile, solange der Platz reicht (21.12.2026). */
+.cal-bar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) var(--space-4); }
+.cal-period { white-space:nowrap; }
+@container planner (width > 40rem) { .cal-bar > .trash-head { flex:1 1 40rem; flex-wrap:nowrap; justify-content:flex-start; gap:var(--space-3); } .cal-bar .cal-step { order:-1; } .cal-workbench .cal-bar .cal-heading.trash-title { flex-wrap:nowrap; } .cal-bar .cal-summary { flex-wrap:nowrap; white-space:nowrap; } }
+@container planner (max-width:40rem) { .cal-bar { display:contents; } }
 .cal-heading { flex:1; min-width:10rem; }
-.cal-heading h1 { margin:0; text-wrap:balance; }
+.cal-heading h2 { margin:0; text-wrap:balance; }
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
 .cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
@@ -45,10 +50,11 @@
   color:var(--ink); border-radius:var(--radius-sm); border-left:3px solid var(--marker); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
   font-size:var(--type-ui-size); line-height:1.25; overflow-wrap:anywhere;
 }
-.cal-event[data-calendar="1"] { --marker:var(--ink); }
-.cal-event[data-calendar="2"] { --marker:var(--muted); }
-.cal-event[data-calendar="3"] { --marker:var(--ink-2); border-left-style:double; }
-.cal-event[data-calendar="4"] { --marker:var(--ink); border-left-style:double; }
+.cal-event[data-calendar="0"] { --marker:var(--block-blue-text); }
+.cal-event[data-calendar="1"] { --marker:var(--block-green-text); }
+.cal-event[data-calendar="2"] { --marker:var(--block-purple-text); }
+.cal-event[data-calendar="3"] { --marker:var(--block-orange-text); }
+.cal-event[data-calendar="4"] { --marker:var(--block-pink-text); }
 .cal-event[draggable="true"], .cal-task[draggable] { cursor:grab; }
 .cal-event[data-free] { background:var(--bg); border:1px dashed var(--marker); }
 .cal-event strong { font-weight:600; }
@@ -125,7 +131,7 @@
 .cal-workbench .cal-heading.trash-title { flex-wrap:wrap; align-items:center; gap:var(--space-3); }
 @container planner (max-width:40rem) {
   [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { flex:1 1 100%; gap:0; }
-  .cal-heading.trash-title h1 { width:100%; }
+  .cal-heading.trash-title h2 { width:100%; }
 }
 /* The selected event already has the focus outline. Avoid framing the whole calendar as well. */
 .cal-body:focus-visible:has(:is(.cal-list-item, .cal-event)[data-selected]) { outline: none; }
@@ -175,10 +181,9 @@
   /* Leave three compact rows above the agenda, including all four tools. */
   .cal-workbench { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto auto repeat(2,auto) minmax(0,1fr) auto; }
   .cal-workbench .cal-toolbar:is(.trash-head,.cal-controls) { display:contents; }
-  [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { grid-area:1 / 1; min-width:0; }
-  .cal-heading h1 { font-size:var(--type-ui-size); }
+  [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { grid-area:1 / 1 / 2 / -1; min-width:0; }
+  .cal-heading h2 { font-size:var(--type-ui-size); }
   .cal-summary button { display:none; }
-  .cal-workbench > .trash-head > button { grid-area:1 / 2; justify-self:end; align-self:center; }
   .cal-step { grid-area:2 / 1; justify-content:flex-start; }
   .cal-actions { grid-area:2 / 2; }
   .cal-controls .based-switcher { grid-area:3 / 1 / 4 / -1; justify-self:center; max-width:100%; }

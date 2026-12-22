@@ -159,18 +159,21 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   expect(dates.length).toBeGreaterThan(0);
   for (const d of dates) expect(d).toMatch(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
 
-  // aktive Ansicht in Tinte, „New“ neutral
+  // aktive Ansicht: Linie in Tinte statt gefüllter Fläche; „New“ liegt auf der Seite
   const colorsNow = () => db.evaluate((el) => {
     const probe = document.createElement("span");
-    probe.style.cssText = "background: var(--button); color: var(--surface-raised)";
+    probe.style.cssText = "background: var(--ink); color: var(--bg)";
     el.appendChild(probe);
-    const out = { ink: getComputedStyle(probe).backgroundColor, raised: getComputedStyle(probe).color,
-      tab: getComputedStyle(el.querySelector('.dbui-tab[aria-selected="true"]')!).backgroundColor, fresh: getComputedStyle(el.querySelector(".dbui-chip.primary")!).backgroundColor };
+    const out = { ink: getComputedStyle(probe).backgroundColor, plain: getComputedStyle(probe).color,
+      tab: getComputedStyle(el.querySelector('.dbui-tab[aria-selected="true"]')!).backgroundColor, clear: "rgba(0, 0, 0, 0)",
+      mark: getComputedStyle(el.querySelector('.dbui-tab[aria-selected="true"]')!, "::after").borderBottomColor, fresh: getComputedStyle(el.querySelector(".dbui-chip.primary")!).backgroundColor };
     probe.remove();
     return out;
   });
+  // Der Zeiger liegt nach dem Klick noch auf dem Reiter: wegfahren, sonst gilt die Fläche von „Überfahren“.
+  await page.mouse.move(4, 4);
   // (der Wechsel der Fläche läuft 120 ms – deshalb warten, bis er steht)
-  await expect.poll(async () => { const c = await colorsNow(); return c.tab === c.ink && c.fresh === c.raised; }).toBe(true);
+  await expect.poll(async () => { const c = await colorsNow(); return [c.mark === c.ink || c.mark, c.tab === c.clear || c.tab, c.fresh === c.plain || c.fresh]; }).toEqual([true, true, true]);
 
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) for (const theme of ["light", "dark"] as const) {

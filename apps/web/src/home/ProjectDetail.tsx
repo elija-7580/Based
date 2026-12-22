@@ -4,7 +4,6 @@
 // Hauptagenten mit Projekt-Bezug (die Eingabe wird mit „For <Projekt>:“ eingeleitet – der Kern kennt noch keinen
 // Projekt-Kontext beim Senden).
 import { guarded } from "../shell/ViewBoundary.js";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { toMs } from "@based/brain";
@@ -17,6 +16,7 @@ import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow, when } from "./hooks.js";
@@ -80,23 +80,18 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   return (
     <div className="detail project-overview" data-testid="project-detail">
       <div className="detail-inner">
-        <Breadcrumbs label="Project location">
-          <BreadcrumbItem onClick={() => onNavigate({ name: "home" })}>Home</BreadcrumbItem>
-          <BreadcrumbItem onClick={() => onNavigate({ name: "team", tab: "projects" })}>Projects</BreadcrumbItem>
-          <BreadcrumbItem isCurrent>{p.name}</BreadcrumbItem>
-        </Breadcrumbs>
         <section style={{ display: "flex", gap: "var(--space-4)", alignItems: "center", flexWrap: "wrap" }}>
           <span className="project-tile" aria-hidden="true"><Icon name="teamspace" /></span>
           <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", flex: 1, minWidth: 0 }}>
             <Heading level={1}>{p.name}</Heading>
             <span className="t-desc project-subtitle">{p.data.goal || "No goal set"}</span>
           </span>
-          <span className="task-actions">
+          <AreaActions>
             {canAssign ? <Button variant="primary" label="Give an agent a task" onClick={() => ask.current?.querySelector("textarea")?.focus()} /> : null}
             <BasedButton label="Project chat" icon={<Icon name="chat" size={16} />} onClick={() => onNavigate({ name: "chat", projectID: p.id })} />
             {writable ? <BasedButton label="Edit project" keys="E" onClick={() => setEditing(true)} /> : null}
             {p.data.pageID && state.titles.has(p.data.pageID) ? <Button variant="secondary" label="Open project page" onClick={() => onOpenPage(p.data.pageID!)} /> : null}
-          </span>
+          </AreaActions>
         </section>
 
         <div className="project-overview-state t-desc">

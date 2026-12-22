@@ -35,13 +35,13 @@ for (const theme of ["light", "dark"] as const) {
     expect(await css(page, primary, "background-color")).not.toBe(token("marker", theme));
     expect(await css(page, '.astryx-button[data-variant="destructive"]', "color")).toBe(token("danger", theme));
     // Flächen und Text
-    expect(await css(page, ".astryx-card", "background-color")).toBe(token("surface-raised", theme));
+    expect(await css(page, ".astryx-card", "background-color")).toBe(token("bg", theme));
     expect(await css(page, "[data-testid=astryx-kit] h1", "color")).toBe(token("ink", theme));
     expect(await css(page, "[data-testid=kit-picked]", "color")).toBe(token("muted", theme));
-    // Radien: Buttons sind Pillen, Gruppen haben Radius 18, Eingaben 10
-    expect(await css(page, primary, "border-top-left-radius")).toBe("999px");
-    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("18px");
-    expect(await css(page, ".astryx-text-input", "border-top-left-radius")).toBe("10px");
+    // Radien: Buttons und Eingaben tragen denselben kleinen Radius, Gruppen einen größeren
+    expect(await css(page, primary, "border-top-left-radius")).toBe("6px");
+    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("10px");
+    expect(await css(page, ".astryx-text-input", "border-top-left-radius")).toBe("6px");
     // Systemschrift aus den Based-Tokens, keine Webschrift
     const font = await css(page, primary, "font-family");
     expect(font).toContain("system-ui");
@@ -88,11 +88,11 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
   await ready(page);
   const html = page.locator("html");
   const card = ".astryx-card";
-  expect(await css(page, card, "background-color")).toBe(token("surface-raised", "light"));
+  expect(await css(page, card, "background-color")).toBe(token("bg", "light"));
 
   await page.getByRole("radio", { name: "Dark" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => css(page, card, "background-color")).toBe(token("surface-raised", "dark"));
+  await expect.poll(() => css(page, card, "background-color")).toBe(token("bg", "dark"));
   await expect.poll(() => css(page, "[data-testid=settings-page] h1", "color")).toBe(token("ink", "dark"));
 
   // Dichte: eigenes Theme mit kleineren Steuerhöhen
@@ -111,7 +111,7 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
   await ready(page);
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-astryx-theme", "based-compact");
-  expect(await css(page, card, "background-color")).toBe(token("surface-raised", "dark"));
+  expect(await css(page, card, "background-color")).toBe(token("bg", "dark"));
 });
 
 // Regression (Hauptlauf, 10. 11.): Mit dem alten <Theme mode="system"> erbten Seitentitel und aktive Navigation die
@@ -123,7 +123,7 @@ for (const [theme, os] of [["dark", "light"], ["light", "dark"]] as const) {
     await page.goto("/");
     await ready(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    expect(await css(page, "nav.sidebar .workspace-nav [aria-current=page] .rail-label", "color")).toBe(token("ink", theme));
+    expect(await css(page, "nav.sidebar .rail [aria-current=page]", "color")).toBe(token("ink", theme));
     await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
     const title = page.getByLabel("Page title");
     await expect(title).toHaveValue("Welcome to Based");
@@ -144,10 +144,10 @@ test("Theme „System“ folgt dem Betriebssystem", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("surface-raised", "dark"));
+  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("bg", "dark"));
   await page.emulateMedia({ colorScheme: "light" });
   await expect(html).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("surface-raised", "light"));
+  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("bg", "light"));
 });
 
 for (const style of ["default", "bold"] as const) {

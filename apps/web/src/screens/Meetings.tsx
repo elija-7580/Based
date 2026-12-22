@@ -1,5 +1,6 @@
 // BSD-281: Reiter „Meetings“ der Library – alle Meeting-Notizen (Meeting-Blöcke) mit Seite, Datum, Dauer und Zustand,
 // neueste zuerst. Ein Klick öffnet die Seite; „New meeting“ legt wie ⌘N → Meeting notes eine neue an.
+import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -46,13 +47,11 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
-      <header className="lib-head">
-        <LibraryTabs value="meetings" onNavigate={onSwitch} />
-        <h1 className="t-heading">Meetings</h1>
-        <p className="t-meta" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
-        <span className="grow" />
+      <AreaActions>
+        <p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
         <Button variant="secondary" label="New meeting" onClick={onNewMeeting} />
-      </header>
+      </AreaActions>
+      <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>
       {items && items.length > 0 ? (
         <div className="meet-find" role="group" aria-label="Find meetings">
           <BasedField label="Search meetings" labelHidden placeholder="Search meetings" value={text} onChange={setText} />

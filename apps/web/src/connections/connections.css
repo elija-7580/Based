@@ -9,6 +9,7 @@
 .conn .conn-add-title { margin: var(--space-3) 0 0; font-size: var(--type-section-size); font-weight: var(--type-section-weight); line-height: var(--type-section-leading); letter-spacing: var(--type-section-tracking); user-select: none; }
 .conn .group { list-style: none; margin: 0; }
 .conn-row { flex-wrap: wrap; row-gap: var(--space-2); }
+.conn .group.lines .conn-row { padding-block: var(--space-2); }
 .conn-row > :not(.conn-text) { flex: none; }
 .conn-group .conn-group + .conn-group { margin-top: var(--space-3); }
 .conn-row .conn-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 calc(var(--space-8) * 3); }
@@ -38,7 +39,9 @@
 /* Marktplatz: Überschrift mit Anzahl, je Angebot eine Zeile „Reads and edits · Sign in with Google“ */
 .conn .conn-market-head { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-3); }
 .conn .conn-market-head .conn-add-title { margin: 0; }
-.conn-row .conn-how { display: block; }
+/* Zweck und Zugriff in einer Zeile, damit eine Anbieterzeile zwei Zeilen hoch bleibt. */
+.conn-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
+.conn-row .conn-how { flex: none; max-width: 100%; }
 .conn-form .conn-error { color: var(--danger); }
 .conn-form .t-desc a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.15em; }
 
@@ -46,7 +49,7 @@
 .setup-description { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .conn-explain { margin: 0; max-width: var(--page-measure); }
 .conn-row { cursor: pointer; min-width: 0; }
-.conn-row:hover { background: var(--selected); }
+.conn-row:hover { background: var(--surface-raised); }
 .conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }
 .conn-row .conn-how { overflow-wrap: anywhere; }
 

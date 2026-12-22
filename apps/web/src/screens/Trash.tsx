@@ -1,4 +1,5 @@
 // Papierkorb: gelöschte Seiten, Datenbanken und Zeilen (neueste zuerst) – wiederherstellen oder endgültig löschen.
+import { AreaActions } from "../shell/AreaActions.js";
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -49,12 +50,8 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   return (
     <div className="content">
       <div className="column">
-        <header className="trash-head">
-          {/* BSD-530: Kopf eines App-Screens – Titel heading + Anzahl in meta, rechts die Hauptaktion */}
-          <div className="trash-title">
-            <h1 className="t-heading">Trash</h1>
-            <p className="t-meta" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>
-          </div>
+        <AreaActions>
+          <p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>
           {emptying !== undefined ? (
             <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {emptying === 1 ? "page" : "pages"} forever…</span>
           ) : items.length && forever && !query ? (
@@ -67,7 +64,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
               <BasedButton label="Empty Trash" onClick={() => setConfirm(true)} />
             )
           ) : null}
-        </header>
+        </AreaActions>
         <p className="t-desc trash-hint">{forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}

@@ -9,7 +9,7 @@ test("Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste)", async ({
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await page.keyboard.press("ControlOrMeta+t");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
 
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
   const [win] = await Promise.all([context.waitForEvent("page"), page.getByRole("menuitem", { name: "Open in new window" }).click()]);
@@ -23,7 +23,7 @@ test("Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste)", async ({
   // Hauptfenster unverändert
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
 
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await page.getByRole("button", { name: "Page menu" }).click();

@@ -6,15 +6,14 @@
 @container cust-bar (max-width: 48rem) {
   .cust-bar .cust-search { flex-basis: 100%; max-width: none; margin-left: 0; }
 }
-.trash-title.cust-title { align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
-.cust-title .t-heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cust-title .t-meta { flex: none; }
-.cust-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cust-list ul { list-style: none; margin: 0; }
+.cust-list > .group.lines .cust-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
+.cust-list > .group.lines .cust-name { flex: none; max-width: 60%; }
+.cust-list > .group.lines .cust-name strong { display: block; white-space: nowrap; font-weight: var(--type-label-weight); }
 .cust-list li { display: block; min-width: 0; }
 /* Spaltenköpfe: sortieren per Klick; dieselben Spalten wie die Zeilen darunter. */
-.cust-head { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); user-select: none; }
+.cust-head { border-bottom: 1px solid var(--line); min-height: var(--control-md); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); user-select: none; }
 .cust-head .cust-col-main { flex: 1; min-width: 0; }
 .cust-col-side { flex: none; width: calc(var(--space-8) * 3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cust-col-time { flex: none; width: calc(var(--space-8) * 3); text-align: right; white-space: nowrap; user-select: none; }
@@ -49,6 +48,8 @@
 .cust-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .cust-section h2 { margin: 0; }
 .cust-section > p { margin: 0; }
+.cust-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cust-actions > .page-assignment { flex: 1 1 100%; }
 .cust-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cust-notes { min-width: 0; }
 /* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */

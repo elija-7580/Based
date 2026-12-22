@@ -11,6 +11,7 @@ export const SOUND = "M4 9.5h3.5L12 5v14l-4.5-4.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5
 export const MUTED = "M4 9.5h3.5L12 5v14l-4.5-4.5H4zM16 9.5l5 5M21 9.5l-5 5";
 export const EXPAND = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
 export const CHECK = "M5 12.5l4.5 4.5L19 7.5";
+export const RIGHT = "M9 6l6 6-6 6";
 export const SEARCH = "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.6-4.6";
 /** Lupe für Suchfelder (BasedField `type="search"`); Größe 1em – Astryx setzt sie über die Schriftgröße des Felds. */
 export const SearchGlyph = (props: SVGProps<SVGSVGElement>) => (

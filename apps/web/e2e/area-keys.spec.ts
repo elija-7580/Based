@@ -190,7 +190,7 @@ test("Main areas, People, assignment, Back and reload without a pointer", async 
       const field = page.getByTestId("team-assignment").getByRole("textbox", { name: /^Task/ });
       await expect(field).toBeFocused();
       await key("Escape");
-      await expect(field).not.toBeFocused();
+      await expect(field).toBeHidden();
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".panel"))).toBe(true);
     }
   }

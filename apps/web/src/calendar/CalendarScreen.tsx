@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
@@ -293,9 +294,11 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         </AreaSection>
       </AreaSidebar>
     <div className="cal-workbench">
+      {canWrite?<AreaActions><BasedButton label="New event" icon={<Icon name="plus" size={16}/>} onClick={()=>create()} /></AreaActions>:null}
+      <div className="cal-bar">
       <header className="cal-toolbar trash-head">
         <div className="cal-heading trash-title">
-          <h1 className="t-heading" aria-label="Calendar"><time aria-live="polite">{title}</time></h1>
+          <h2 className="t-label cal-period"><time aria-live="polite">{title}</time></h2>
           <div className="cal-summary"><span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
             <>{included.length!==count?included.length+" of "+count+" calendars · ":null}
             {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
@@ -309,7 +312,6 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <BasedButton label="Today" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
           <BasedIconButton label={"Next "+unit} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1),view)} />
         </div>
-        {canWrite?<BasedButton label="New event" variant="primary" onClick={()=>create()} />:null}
       </header>
       <div className="cal-toolbar cal-controls">
         <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
@@ -320,6 +322,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <span className="cal-share-label"><BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} /></span>
           <span className="cal-share-icon"><BasedIconButton label="Share availability" icon={<Icon name="export" size={16}/>} onClick={()=>setPanel("booking")} disabled={loading} /></span>
         </div>
+      </div>
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>

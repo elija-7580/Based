@@ -9,14 +9,14 @@ import { linkOf } from "../shell/objects.js";
 import type { StoreClient } from "../worker/client.js";
 import { SourceAssignment, type AssignmentSource } from "./PageAssignment.js";
 
-export function AssignSource({ client, source }: { client: StoreClient; source: AssignmentSource }) {
+export function AssignSource({ client, source, variant = "ghost" }: { client: StoreClient; source: AssignmentSource; variant?: "ghost" | "secondary" }) {
   const enabled = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [open, setOpen] = useState<string>();
   const trigger = useRef<HTMLSpanElement>(null);
   if (!enabled || !state.ready || state.status.state === "readonly" || isGuest()) return null;
   if (open !== source.id) return <span ref={trigger}>
-    <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setOpen(source.id)} />
+    <BasedButton label="Assign to agent…" variant={variant} onClick={() => setOpen(source.id)} />
   </span>;
   return <SourceAssignment key={source.id} client={client} snap={state.agents} source={source}
     placeholder="What should the agent do?"

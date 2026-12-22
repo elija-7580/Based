@@ -73,30 +73,31 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   }
   expect(seen).toContain("Private");
 
-  // Die aufgeklappte Seitenleiste hat zwei Spalten. Aus dem Baum zum gewählten Bereich,
-  // innerhalb der Zeile nach rechts, dann zu den beiden abgesetzten Schnellaktionen.
+  // Links die senkrechte Icon-Leiste: ↓/↑ gehen durch die Bereiche bis zu den Werkzeugen am Fuß.
   const areas = page.getByTestId("rail");
   await areas.getByRole("button", { name: "Library" }).focus();
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
   await expect(areas.getByRole("button", { name: "Tasks" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(areas.getByRole("button", { name: /^Inbox/ })).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(areas.getByRole("button", { name: "Search" })).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(areas.getByRole("button", { name: "Create" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
   await expect(areas.getByRole("button", { name: "Home" })).toBeFocused();
   const tools = page.getByRole("group", { name: "Workspace tools" });
   await tools.getByRole("button", { name: /^Trash/ }).focus();
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
   await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
+  // → führt aus der Icon-Leiste in die Leiste des Bereichs daneben, ← zurück
+  await areas.getByRole("button", { name: "Library" }).focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
+  await page.keyboard.press("ArrowLeft");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=rail]"))).toBe(true);
   // Alle drei Direktziele am Fuß der Library sind auch mit der Tastatur erreichbar.
   const drive = page.getByTestId("sidebar-drive");
   const people = page.getByTestId("sidebar-people");
   const meetings = page.getByTestId("sidebar-meetings");
-  await page.keyboard.press("ArrowUp");
-  await expect(drive).toBeFocused();
+  await drive.focus();
   await page.keyboard.press("ArrowUp");
   await expect(people).toBeFocused();
   await page.keyboard.press("ArrowUp");

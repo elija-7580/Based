@@ -26,7 +26,7 @@
 .drive-head .drive-c-kind, .drive-head .drive-c-size, .drive-head .drive-c-modified { margin-left: calc(var(--space-3) * -1); }
 .drive-head .drive-c-location { font-weight: var(--type-label-weight); }
 .drive-row { min-height: var(--touch-min); border-radius: var(--radius-lg); }
-.drive-row:hover, .drive-row:focus-within { background: var(--bg); }
+.drive-row:hover, .drive-row:focus-within { background: var(--surface-soft); }
 .drive-row[data-selected], .drive-row[data-drop] { background: var(--selected); }
 .drive-c-name { min-width: 0; display: flex; }
 .drive-open { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1; min-height: var(--touch-min); color: var(--ink); text-decoration: none; border-radius: var(--radius-md); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); user-select: none; -webkit-user-drag: none; }
@@ -130,7 +130,7 @@ html[data-phone] .drive :is(.cloud-entries, .drive-bar, .drive-path) button { mi
 .drive-sources {container: sources / inline-size; display:grid; gap:var(--space-1); min-width:0; --drive-blue:var(--block-blue-text); --drive-green:var(--block-green-text); --drive-yellow:var(--block-yellow-text)}
 .drive-sources-head {display:flex;align-items:center;justify-content:space-between}
 .drive-source-grid {display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:var(--space-3)}
-.drive-source-grid .backlink {margin-inline:0;display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:var(--space-3); row-gap:var(--space-half); min-height:calc(var(--control-md) * 2); height:auto; text-align:left; padding:var(--space-3) var(--space-4); border-radius:var(--radius-md); background:var(--surface-raised)}
+.drive-source-grid .backlink {margin-inline:0;display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:var(--space-3); row-gap:var(--space-half); min-height:calc(var(--control-md) * 2); height:auto; text-align:left; padding:var(--space-3) var(--space-4); border-radius:var(--radius-lg); border:1px solid var(--line)}
 .drive-source-grid .backlink:hover {background:var(--selected)}
 .drive-source-grid .backlink-icon {grid-row:1/3; width:var(--control-md); height:auto;display:grid;place-items:center}
 .drive-source-grid .backlink-title {font-weight:var(--weight-heading)}

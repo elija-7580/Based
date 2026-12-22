@@ -92,7 +92,7 @@ for (const theme of ["light", "dark"] as const) {
     await upload(page, "pdf", "txt", "png", "zip");
     await expect(toast(page)).toHaveText("Added 4 files");
     await expect(page.getByTestId("drive-count")).toHaveText("4 items");
-    await screen(page).getByRole("button", { name: "New", exact: true }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: "New folder" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Create" }).click();
@@ -263,7 +263,7 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
     await row(page, "Contracts").getByRole("button", { name: "Restore Contracts" }).click();
     await expect.poll(() => names(page)).toEqual(["backup.zip"]);
-    await screen(page).getByRole("button", { name: "Empty Trash" }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "Empty Trash" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Empty Trash" }).click();
     await expect(page.getByTestId("drive-empty")).toContainText("Trash is empty");
     await page.getByTestId("drive-nav-drive").click();
@@ -284,7 +284,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei", async ({ page }) => {
   await open(page);
   await upload(page, "txt");
-  await screen(page).getByRole("button", { name: "New", exact: true }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Inbox");
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
@@ -369,7 +369,7 @@ test("Drive: sehr lange Namen in Liste, Pfad und Dateiansicht", async ({ page, b
   const word = "Jahresabschlussbericht".repeat(9);
   const long = `${word} final version ${"with a very long title ".repeat(4)}.txt`;
   await page.getByTestId("drive-file-input").setInputFiles([{ name: long, mimeType: "text/plain", buffer: Buffer.from("x") }]);
-  await screen(page).getByRole("button", { name: "New", exact: true }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Unterlagen ".repeat(14));
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();

@@ -4,7 +4,7 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 
-/** Zeilen einer Gruppe auf einer Fläche (surface-raised, Radius 18) – gruppiert wird mit Flächen, nicht mit Linien. */
+/** Zeilen einer Gruppe in einer Haarlinie; keine graue Fläche. */
 export function Group({ children }: { children: ReactNode }) {
   return (
     <Card>

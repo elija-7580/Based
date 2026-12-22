@@ -48,7 +48,6 @@
 .team-rows .team-avatar .dot { box-shadow: none; }
 .team-avatar .dot { position: absolute; right: calc(var(--space-half) * -1); bottom: calc(var(--space-half) * -1); box-shadow: 0 0 0 var(--space-half) var(--surface); }
 .team-dot-queued { background: var(--muted); }
-.team-working { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--ink); }
 .team-spark { flex: none; display: flex; align-items: flex-end; gap: var(--space-half); height: var(--space-5); user-select: none; }
 .team-spark-day { display: flex; align-items: flex-end; width: calc(var(--space-1) * 1.5); height: 100%; }
 .team-spark-bar { display: flex; flex-direction: column; width: 100%; min-height: var(--space-half); border-radius: var(--radius-xs); overflow: hidden; }
@@ -209,20 +208,13 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-card[data-picked] { background: var(--selected); box-shadow: none; }
 /* Polish 12.12.: In 900 × 600 blieb dem Namen des Agenten neben Wochenbalken, „1 open“ und drei Knöpfen nichts
    („Main a…“). Schmal treten Balken und Zahl zurück; der Name und was er gerade tut, bleiben lesbar. */
-[data-testid="team-agents"], [data-testid="team-squads"] { container: team-rows / inline-size; }
+[data-testid="team-squads"] { container: team-rows / inline-size; }
 @container team-rows (max-width: 36rem) {
-  .team-spark, .team-open { display: none; }
+  .team-open { display: none; }
   [data-testid="team-squads"] .based-row-line { flex-wrap: wrap; row-gap: 0; }
   [data-testid="team-squads"] .based-row-end { margin-inline-start: auto; }
   [data-testid="team-squads"] .based-row-desc { order: 1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
   .team-squad-dots { max-width: 4rem; flex-wrap: wrap; }
-}
-@container team-rows (max-width: 28rem) {
-  [data-testid="team-agents"] .based-row-line { flex-wrap: wrap; row-gap: var(--space-1); padding-block: var(--space-2); }
-  [data-testid="team-agents"] .based-row-title { flex: 1; white-space: normal; overflow-wrap: anywhere; }
-  [data-testid="team-agents"] .based-row-desc { flex-basis: 100%; }
-  [data-testid="team-agents"] .based-row-end { order: 2; flex-basis: 100%; }
-  [data-testid="team-agents"] .based-row-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
 
 /* Abo-Verbrauch (12.12.2026, Vorbild Orca): Balken je Fenster in Agents → Runtimes, ab 80 % in danger; Hinweis oben im Bereich */
@@ -244,7 +236,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-step-deps { display: flex; flex-direction: column; gap: var(--space-1); }
 .plan-step-remove { display: flex; justify-content: flex-end; }
 /* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
-.team-routines .row[data-target], [data-testid=team-agents] .based-row[data-target], [data-testid=team-squads] .based-row[data-target] { background: var(--selected); }
+.team-routines .row[data-target], [data-testid=team-squads] .based-row[data-target] { background: var(--selected); }
 
 .squad-unit { min-width: 0; max-width: 18rem; overflow-wrap: anywhere; }
 .squad-unit .squad-node { cursor: pointer; }
@@ -256,45 +248,10 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .memory-controls .grow { flex: 1 1 16rem; white-space: normal; overflow-wrap: anywhere; }
 .memory-controls[role=group] + .memory-controls { margin-top: var(--space-4); }
 
-.agent-overview, .agent-lane, .agent-live-run { display: grid; min-width: 0; gap: var(--space-2); align-content: start; }
-.agent-overview-head, .agent-lane h3 { display: flex; align-items: center; gap: var(--space-2); }
-.agent-overview-head { justify-content: space-between; }
-.agent-overview :is(h2,h3) { margin: 0; }
-.agent-live { display: grid; gap: var(--space-2); }
-.agent-lane { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); align-items: baseline; }
-.agent-lane > :not(h3) { grid-column: 2; }
-.agent-live-run { gap: var(--space-1); padding-block: var(--space-1); color: var(--ink); text-decoration: none; font-size: var(--type-ui-size); }
-.agent-live-run > button { justify-self: start; }
-.agent-last { display: flex; align-items: center; gap: var(--space-2); }
-.agent-last > button { flex: none; }
-@container team-rows (width > 48rem) {
-  .based-row[data-last] .based-row-desc { display: flex; align-items: center; gap: var(--space-2); }
-  .based-row[data-last] .agent-last { flex: 1 1 60%; min-width: var(--space-8); }
-  .based-row[data-last] [data-testid="team-agent-now"] { flex: 1 1 40%; }
-}
-@container team-rows (max-width: 48rem) {
-  .based-row[data-last] .based-row-line { flex-wrap: wrap; row-gap: 0; }
-  .based-row[data-last] .based-row-desc { order: 1; flex: 0 0 100%; }
-  .based-row[data-last] .based-row-end { margin-inline-start: auto; }
-}
-.agent-last .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-testid="team-agents"] .based-row-desc:has(.agent-last) { overflow: visible; }
-[data-testid="team-agents"] .based-row-desc:has(.agent-last) [data-testid="team-agent-now"] {
-  display: block; overflow: hidden; text-overflow: ellipsis;
-}
-.agent-overview + .team-rows { margin-top: calc(-1 * var(--space-4)); }
-a.agent-live-run:hover { background: var(--selected); }
-.agent-live-run > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent-lane[data-status="needsYou"] .agent-live-run .t-meta { color: var(--danger); }
-.agent-overview + .group { margin-top: calc(-1 * var(--space-4)); }
-[data-testid="team-agents"] .row { flex-wrap: wrap; }
-[data-testid="team-agents"] .team-text { flex: 1 1 10rem; }
-
 .agent-request { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .agent-request p { margin: 0; white-space: pre-wrap; }
 .agent-request-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .agent-request [role="alert"] { color: var(--danger); }
-.agent-live-run > strong, .agent-live-run > .t-desc { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* Auftrag und Team bearbeiten, direkt im Seitenfluss. */
 .team-assignment, .team-squad-form {
@@ -304,6 +261,7 @@ a.agent-live-run:hover { background: var(--selected); }
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0;
 }
 .team-assignment-actions { justify-content: space-between; }
+.team-assignment-send { display: flex; gap: var(--space-2); margin-inline-start: auto; }
 .team-assignment-options .based-picker, .team-assignment-options .based-picker button { min-width: 0; max-width: 100%; }
 .team-assignment-options .based-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-assignment p, .team-squad-form p { margin: 0; }
@@ -313,3 +271,68 @@ a.agent-live-run:hover { background: var(--selected); }
 .team-work .based-row { cursor: pointer; }
 
 .team-assignment .backlink-action { opacity: 1; }
+
+/* Agents als Arbeitsfläche in drei Spalten (AgentsView.tsx, docs/design/elements.md „Arbeitsfläche in Spalten“):
+   jede Spalte rollt für sich, 1-px-Linien trennen sie. Schmal liegt die Vorschau über den Aufgaben. */
+.area-topbar ~ .content[data-fill], .panel .area-topbar ~ .content[data-fill] { flex: 1; min-height: 0; padding: 0; display: flex; }
+.content[data-fill] > .column { flex: 1; min-width: 0; min-height: 0; gap: 0; }
+.content[data-fill] .team-usage-warning { padding: var(--space-2) var(--space-4); }
+.agents-view { flex: 1; min-height: 0; display: flex; container: agents / inline-size; border-top: 1px solid var(--line); }
+.agents-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 13rem minmax(0, 3fr) minmax(18rem, 2fr); grid-template-rows: minmax(0, 1fr); }
+.agents-col { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.agents-col + .agents-col { border-inline-start: 1px solid var(--line); }
+.agents-who { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5); display: flex; flex-direction: column; gap: var(--space-half); }
+.agents-list { margin: 0; padding: var(--space-2) 0 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-half); border-top: 1px solid var(--line); margin-top: var(--space-2); }
+.agents-list .based-choice:focus-visible, .agents-list .based-choice:focus { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.agents-tasks { display: flex; flex-direction: column; container: agents-tasks / inline-size; }
+/* Eng gehört die Zeile dem Titel; was dahinter stünde, steht in der Vorschau. */
+@container agents-tasks (max-width: 36rem) { .agents-groups .based-row-desc { visibility: hidden; } }
+.agents-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--bg); border-bottom: 1px solid var(--line); }
+.agents-bar h2, .agents-bar p { margin: 0; }
+.agents-bar-text { flex: 1 1 10rem; min-width: 0; }
+.agents-bar-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.agents-cols { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-1); user-select: none; }
+.agents-cols > :first-child { flex: 1; padding-inline-start: var(--space-6); }
+.agents-cols > :nth-last-child(2):not(:first-child), .agents-groups .based-row-info { flex: 0 0 7rem; max-width: none; }
+.agents-cols > :last-child, .agents-groups .based-row-end { flex: 0 0 3.5rem; text-align: right; justify-content: flex-end; }
+.agents-note:has(> *) { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+.agents-approval .approval-details { padding: 0; }
+.agents-groups { padding: 0 var(--space-2) var(--space-4); outline: none; }
+.agents-groups > section { border-bottom: 1px solid var(--line); padding-block: var(--space-1); }
+.agents-groups > section:last-of-type { border-bottom: 0; }
+.agents-groups .based-row { cursor: pointer; }
+.agents-groups:focus-visible .based-row[aria-selected="true"] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.agents-preview { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); overflow-wrap: anywhere; }
+.agents-preview :is(h2, h3, p) { margin: 0; }
+.agents-preview > div:not([hidden]), .agents-preview > section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.agents-preview > div:not([hidden]) { gap: var(--space-4); }
+.agents-preview-head { display: flex; flex-direction: column; gap: var(--space-1); }
+.agents-preview-head h2 { font-size: var(--type-section-size); line-height: var(--type-section-leading); font-weight: var(--type-section-weight); }
+.agents-preview-head .t-desc { display: flex; align-items: center; gap: var(--space-2); }
+.agents-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.agents-follow { display: flex; flex-direction: column; gap: var(--space-2); }
+.agents-result { white-space: pre-wrap; }
+.work-mark { display: inline-flex; flex: none; color: var(--muted); }
+.work-mark[data-tone="done"] { color: var(--synced); }
+.work-mark[data-tone="failed"] { color: var(--danger); }
+.agents-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.agents-steps li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+.agents-steps li[data-failed] { color: var(--danger); }
+.agents-back { display: none; }
+@container agents (max-width: 60rem) {
+  .agents-grid { grid-template-columns: 13rem minmax(0, 1fr); }
+  .agents-preview { display: none; }
+  .agents-view[data-front] .agents-tasks { display: none; }
+  .agents-view[data-front] .agents-preview { display: flex; }
+  .agents-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
+}
+@container agents (max-width: 36rem) {
+  .agents-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .agents-col + .agents-col { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .agents-who { flex-direction: row; overflow: auto hidden; padding: var(--space-2) var(--space-3); }
+  .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
+  .agents-who .based-choice { flex: none; width: 10rem; }
+  .agents-view[data-front] .agents-who { display: none; }
+  .agents-view[data-front] .agents-grid { grid-template-rows: minmax(0, 1fr); }
+}

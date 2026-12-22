@@ -6,6 +6,7 @@
 // gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
+import { AreaActions } from "../shell/AreaActions.js";
 import { InboxRun } from "../team/InboxRun.js";
 import { ideaProgress } from "../capture/filing.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
@@ -227,28 +228,16 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </AreaSection>
         ) : null}
       </AreaSidebar>
-      <header className="trash-head">
-        <div className="trash-title">
-          <h1 className="t-heading">Inbox</h1>
-          <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
-        </div>
-          {picked.size > 0 ? (
-              <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
-                <span className="t-label">{picked.size} selected</span>
-                <BasedButton label="Mark done" keys="E" onClick={() => doneMany([...picked])} />
-                <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
-              </div>
-            ) : null}
-        <div className="actions">
-          {writable ? <BasedButton label="Capture" ariaLabel="Capture" keys="Q" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
-          {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
-          <BasedMenu label="Clear" align="end" items={[
-            { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
-            { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
-          ]} />
-          <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
-        </div>
-      </header>
+      <AreaActions>
+        <p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
+        {writable ? <BasedButton label="Capture" ariaLabel="Capture" keys="Q" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
+        {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
+        <BasedMenu label="Clear" align="end" items={[
+          { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
+          { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
+        ]} />
+        <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
+      </AreaActions>
       {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
         setCapture(undefined);
         if (page) { setType(ALL); setStatus("all"); setSelected("page:" + page); }
@@ -258,6 +247,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         <BasedButton label="AI requests" variant="ghost" onClick={() => setReview(true)} />
         {status === "suggestions" ? null : <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />}
       </div>
+      {picked.size > 0 ? (
+          <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
+            <span className="t-label">{picked.size} selected</span>
+            <BasedButton label="Mark done" keys="E" onClick={() => doneMany([...picked])} />
+            <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
+          </div>
+        ) : null}
       {status === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} /> : <div className="inbox-panes">
         {rows.length === 0 ? (
           <div className="inbox-empty" data-testid="notifications-empty">
