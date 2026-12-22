@@ -9,7 +9,8 @@ import { expect, test, type Page } from "@playwright/test";
 //   · im Datumsfeld lässt sich ein zweistelliger Tag tippen (aus dem 21. wurde der 2.);
 //   · der Gantt zeigt Aufgaben, die nur eine Fälligkeit haben, und eine Abhängigkeit lässt sich dort wieder lösen;
 //   · von Home aus einem fertigen Lauf nachfassen und seine Aufgabe öffnen;
-//   · offene Kästchen aus Seiten stehen auf Home, abhakbar und als Aufgabe (BSD-686);
+//   · offene Kästchen aus Seiten stehen auf Home, abhakbar und als Aufgabe (BSD-686) – auch mit „Fast start“,
+//     ohne dass Home dafür den ganzen Workspace lädt;
 //   · die Projektseite zeigt die Aufgaben des Projekts und führt zur Roadmap.
 //   · eine Aufgabe wiederholt sich: „Repeat“ im Zeilenmenü, beim Erledigen entsteht die nächste (auch zurücknehmbar).
 // Scripted-Planer und -Agent (`__basedTasks`), ohne Netz.
@@ -219,6 +220,58 @@ test("Home: offene Kästchen aus Seiten stehen in der Liste, abhakbar und als Au
   await expect(group(page, "open").getByTestId("home-row").filter({ hasText: "Print tickets" })).toBeVisible();
   await openTasks(page);
   await expect(tracker(page).getByRole("row").filter({ hasText: "Print tickets" })).toBeVisible();
+});
+
+// ADR 0017 Stufe B: Home fragt die Kästchen beim Start. Mit „Fast start“ darf das nicht den ganzen Workspace in den
+// Speicher holen (scale-perf.spec.ts misst es mit 100 000 Records ohne Kästchen; hier der Ablauf mit Inhalt): die
+// Kästchen kommen aus der Datei, Abhaken und neu Getipptes führt der Index des Workers nach.
+test("Home mit Fast start: offene Kästchen stehen in der Liste, abhakbar, neue kommen dazu – ohne alles zu laden", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit hat im flüchtigen Testprofil kein OPFS (kein Workspace im Browser)");
+  await page.addInitScript(() => { localStorage.setItem("based.newEditor", "true"); localStorage.setItem("based.lazyStore", "true"); });
+  await openHome(page);
+  const id = await page.evaluate(() => (globalThis as unknown as Hooks).__based.client.command({ op: "createPage", title: "Trip to Vienna" }) as Promise<string>);
+  await page.goto(`/#page-${id}`);
+  const editor = page.getByTestId("block-editor");
+  await editor.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("[] Book the train");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Print tickets");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Pack");
+  await expect(editor.locator('.bx2-block[data-type="todo"]')).toHaveCount(3);
+  await editor.locator('.bx2-block[data-type="todo"]').filter({ hasText: "Pack" }).getByRole("checkbox").click();
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { settled(): Promise<void> } } }).__based.client.settled());
+  // Neustart auf Home: jetzt liegt nur das Gerüst im Speicher, die Kästchen stehen in der Datei
+  await page.goto("/#home");
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const info = () => page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<{ partial: boolean; loadedBlocks: number; totalBlocks: number; fullLoads: string[] }> } } }).__based.client.command({ op: "storeInfo" }));
+  const todos = group(page, "todos");
+  await expect(todos.getByTestId("home-row")).toHaveCount(2);
+  await expect(todos).toContainText("Book the train");
+  await expect(todos).toContainText("Print tickets");
+  await expect(todos).not.toContainText("Pack");
+  const booted = await info();
+  expect(booted.partial).toBe(true);
+  expect(booted.fullLoads, "Home lädt für die Kästchen nicht alles").toEqual([]);
+  expect(booted.loadedBlocks, "die Kästchen selbst bleiben in der Datei").toBeLessThan(booted.totalBlocks);
+  // abhaken: weg aus der Liste
+  await todos.getByTestId("home-row").filter({ hasText: "Book the train" }).click();
+  await page.getByTestId("home-preview").getByRole("button", { name: /^Mark done/ }).click();
+  await expect(todos.getByTestId("home-row")).toHaveCount(1);
+  // ein neues Kästchen in der Seite steht danach auf Home
+  await page.goto(`/#page-${id}`);
+  await expect(editor.locator('.bx2-block[data-type="todo"]')).toHaveCount(3);
+  await editor.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("[] Buy a map");
+  await expect(editor.locator('.bx2-block[data-type="todo"]')).toHaveCount(4);
+  await page.goto("/#home");
+  await expect(todos.getByTestId("home-row")).toHaveCount(2);
+  await expect(todos).toContainText("Buy a map");
+  await expect(todos).not.toContainText("Book the train");
+  const used = await info();
+  expect(used.partial).toBe(true);
+  expect(used.fullLoads, "Abhaken und neue Kästchen laden nicht alles").toEqual([]);
 });
 
 test("Projektseite: Aufgaben des Projekts, verbinden, zur Roadmap im Bereich Tasks", async ({ page }) => {

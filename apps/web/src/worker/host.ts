@@ -99,7 +99,7 @@ import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems, openTasks, openTodos } from "@based/brain/home";
+import { doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
 import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
@@ -201,6 +201,9 @@ export class StoreHost {
   private links: LinkIndex | undefined;
   private relations: domain.RelationIndex | undefined;
   private linksDirty = new Set<RecordKeyString>();
+  /** Offene Kästchen für Home (BSD-686): beim ersten Gebrauch gesucht, danach inkrementell (wie der Backlink-Index). */
+  private todos: OpenTodoIndex | undefined;
+  private todosDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
    * Je offener Seite, was ihre Replik außer dem eigenen Teilbaum führt. `related`: Ziel-Datenbanken von Relationen
@@ -288,7 +291,7 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(openTodos(this.store)); break;
+        case "openTodos": reply(this.todoIndex().list(this.store)); break;
         case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           const made = todoToTask(this.store, msg.blockID);
@@ -834,6 +837,7 @@ export class StoreHost {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (this.links && kind === "block") this.linksDirty.add(key);
+      if (this.todos && kind === "block") this.todosDirty.add(key);
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
       else if (kind === "database") {
@@ -1386,6 +1390,22 @@ export class StoreHost {
       out.push(info);
     }
     return out;
+  }
+
+  /**
+   * BSD-686: offene Kästchen für Home – einmal gesucht (mit Fast start aus der Datei, ohne den Workspace zu laden,
+   * ADR 0017 Stufe B), danach wie der Link-Index mit den Änderungen nachgeführt.
+   */
+  private todoIndex(): OpenTodoIndex {
+    const store = this.store;
+    if (!this.todos) {
+      this.todos = OpenTodoIndex.fromStore(store);
+      this.todosDirty.clear();
+    } else if (this.todosDirty.size) {
+      this.todos.apply(store, this.todosDirty);
+      this.todosDirty.clear();
+    }
+    return this.todos;
   }
 
   private linkIndex(): LinkIndex {

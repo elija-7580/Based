@@ -3,7 +3,7 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { containingPage, isTrashed, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
+import { containingPage, isTrashed, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/records.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 
@@ -101,29 +101,73 @@ const WELCOME_PAGE_TITLE = "Welcome to Based";
 /** So viele offene Kästchen stehen höchstens auf Home (neueste zuerst). */
 export const OPEN_TODOS_LIMIT = 30;
 
+/** Was im JSON eines Blocks stehen muss, damit er ein Kästchen sein kann (Vorfilter für `scanBlocks`). */
+const TODO_HINTS = ['"todo"'] as const;
+
+/** Offenes Kästchen mit Text – ohne Blick auf Seite und Papierkorb der Eltern (die prüft `OpenTodoIndex.list`). */
+const isOpenTodo = (b: Block): boolean => b.type === "todo" && b.props?.checked !== true && b.trashedAt === undefined && plainText(b.text).trim() !== "";
+
+/**
+ * Die offenen Kästchen des Workspaces, einmal gesucht und danach mit den Änderungen des Stores nachgeführt (wie
+ * `LinkIndex`). ADR 0017 Stufe B: Home fragt die Kästchen beim Start und bei jeder Änderung an Titeln oder Gliederung.
+ * Ein Durchlauf über `store.blocks` holte dafür den ganzen Workspace in den Speicher (Fast start dahin) – deshalb
+ * sucht `scanBlocks` sie in der Datei (Vorfilter nach dem Typ), und wer den Index behält, sucht nur einmal.
+ */
+export class OpenTodoIndex {
+  private readonly todos = new Map<string, Block>();
+
+  static fromStore(store: WorkspaceStore): OpenTodoIndex {
+    const idx = new OpenTodoIndex();
+    store.scanBlocks(TODO_HINTS, (b) => idx.reindex(b.id, b));
+    return idx;
+  }
+
+  /** Einen Block neu einordnen (`undefined` = gelöscht). */
+  reindex(id: string, b: Block | undefined): void {
+    if (b && isOpenTodo(b)) this.todos.set(id, b);
+    else this.todos.delete(id);
+  }
+
+  /** Geänderte Records nachführen (Schlüssel aus `StoreChange.keys`). */
+  apply(store: WorkspaceStore, keys: Iterable<RecordKeyString>): void {
+    for (const key of keys) {
+      const { kind, id } = parseKey(key);
+      if (kind === "block") this.reindex(id, store.blocks.get(id));
+    }
+  }
+
+  /** Wie `openTodos`: Seite, Vorlage und Papierkorb gelten zum Zeitpunkt der Abfrage. */
+  list(store: WorkspaceStore, limit = OPEN_TODOS_LIMIT): { items: DueItem[]; total: number } {
+    const found: { block: Block; pageID: string }[] = [];
+    for (const b of this.todos.values()) {
+      // Seite und Papierkorb ab dem Elternteil: so wird das Kästchen selbst nicht nachgeladen, und Seiten liegen als
+      // Gerüst ohnehin im Speicher (ein Kästchen ist nie selbst eine Seite, sein eigenes `trashedAt` prüft `isOpenTodo`).
+      if (!b.parent.startsWith("b:")) continue;
+      const parentID = b.parent.slice(2);
+      const pageID = containingPage(store, parentID);
+      const page = pageID ? store.blocks.get(pageID) : undefined;
+      if (!pageID || !page || page.props?.isTemplate === true || isTrashed(store, parentID)) continue;
+      // Die vier Kästchen der Willkommensseite sind eine Anleitung, keine Aufgaben: ein neuer Workspace beginnt leer.
+      if (page.parent === "w" && plainText(page.text) === WELCOME_PAGE_TITLE) continue;
+      found.push({ block: b, pageID });
+    }
+    found.sort((a, b) => b.block.updatedAt - a.block.updatedAt || (a.block.id < b.block.id ? -1 : 1));
+    const items = found.slice(0, limit).map(({ block, pageID }): DueItem => ({
+      rowID: pageID, title: plainText(block.text).trim(), databaseID: "", databaseTitle: titleOf(store, pageID) || "Untitled",
+      dueMs: 0, allDay: true, undated: true, todoID: block.id,
+    }));
+    return { items, total: found.length };
+  }
+}
+
 /**
  * BSD-686 (Elija): jedes nicht abgehakte Kästchen aus allen Seiten steht auf Home, dort abhakbar oder in eine Aufgabe
  * umwandelbar. Liest alle To-do-Blöcke mit Text, die nicht abgehakt sind und nicht im Papierkorb, in einer Vorlage
  * oder auf der mitgelieferten Willkommensseite stehen; zuletzt geänderte zuerst. `total` zählt alle, auch die über `limit` hinaus.
+ * Ohne `index` wird einmal gesucht (ohne den Workspace zu laden); die App gibt ihren nachgeführten Index mit.
  */
-export function openTodos(store: WorkspaceStore, limit = OPEN_TODOS_LIMIT): { items: DueItem[]; total: number } {
-  const found: { block: Block; pageID: string }[] = [];
-  for (const b of store.blocks.values()) {
-    if (b.type !== "todo" || b.props?.checked === true || b.trashedAt !== undefined) continue;
-    if (!plainText(b.text).trim()) continue;
-    const pageID = containingPage(store, b.id);
-    const page = pageID ? store.blocks.get(pageID) : undefined;
-    if (!pageID || !page || page.props?.isTemplate === true || isTrashed(store, b.id)) continue;
-    // Die vier Kästchen der Willkommensseite sind eine Anleitung, keine Aufgaben: ein neuer Workspace beginnt leer.
-    if (page.parent === "w" && plainText(page.text) === WELCOME_PAGE_TITLE) continue;
-    found.push({ block: b, pageID });
-  }
-  found.sort((a, b) => b.block.updatedAt - a.block.updatedAt || (a.block.id < b.block.id ? -1 : 1));
-  const items = found.slice(0, limit).map(({ block, pageID }): DueItem => ({
-    rowID: pageID, title: plainText(block.text).trim(), databaseID: "", databaseTitle: titleOf(store, pageID) || "Untitled",
-    dueMs: 0, allDay: true, undated: true, todoID: block.id,
-  }));
-  return { items, total: found.length };
+export function openTodos(store: WorkspaceStore, limit = OPEN_TODOS_LIMIT, index: OpenTodoIndex = OpenTodoIndex.fromStore(store)): { items: DueItem[]; total: number } {
+  return index.list(store, limit);
 }
 
 /** Property und Wert, mit denen eine Zeile dieser Datenbank als erledigt gilt (Gegenstück zu `dueRule`). */
