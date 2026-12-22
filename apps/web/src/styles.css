@@ -796,9 +796,12 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .shell-alert .based-inline-status { flex: 1; min-width: 0; }
 .shell-alert .based-inline-status > [role="status"] { color: var(--ink); }
 /* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
-   mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
-html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
-html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
+   mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen.
+   Die Kopfzeile liegt in der Karte (workspace.css „Shared frame“), also um deren Rand `space-2` nach innen; im Browser
+   gibt es keine Fensterknöpfe, die Karte beginnt deshalb auch ohne Reiter gleich unter dem Rand. */
+html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main:not(:has(> .tabbar)) { padding-top: var(--space-2); }
+html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc(var(--space-2) + (var(--topbar-height) - var(--control-md)) / 2); left: calc(var(--space-2) + var(--space-2)); }
+html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-2) + var(--control-md) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
