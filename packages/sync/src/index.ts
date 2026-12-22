@@ -21,7 +21,7 @@ export { ASSET_HASH, ASSET_QUEUE_KEY, AssetError, AssetSync, DEFAULT_ASSET_CHUNK
 export type { AssetBlobStore, AssetErrorCode, AssetMetaStore, AssetServer, AssetSyncOptions, AssetSyncStatus, QueuedUpload, StoredAsset } from "./assets.js";
 // Teilen über den Server (docs/sharing.md)
 export { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL } from "./share.js";
-export type { PageComment, PageAccess, ShareLinkInfo, ShareLinkKind, SharePerson, ShareRole } from "./share.js";
+export type { CommentAnchor, PageComment, PageAccess, ShareLinkInfo, ShareLinkKind, SharePerson, ShareRole } from "./share.js";
 // BSD-220: Y-Zustände der Editor-Dokumente in einer eigenen Datei (ydocs.sqlite, nie gesynct)
 export { MemoryYDocStorage, SqliteYDocStorage, YDOCS_SCHEMA } from "./ydocs.js";
 export type { YDocStorage } from "./ydocs.js";

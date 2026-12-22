@@ -17,7 +17,19 @@ type Comment = {
   /** Nur am Startkommentar: Gespräch erledigt seit (Swift-Sekunden) und von wem. Fehlt, solange es offen ist. */
   resolvedAt?: number;
   resolvedBy?: string;
+  /** Nur am Startkommentar: die Textstelle, um die es geht. Fehlt bei Kommentaren zur ganzen Seite. */
+  anchor?: CommentAnchor;
 };
+
+/** Block, Wortlaut und Anfang (UTF-16) beim Schreiben. Der Seitentext trägt keine Marke; gesucht wird beim Anzeigen. */
+export interface CommentAnchor { blockID: string; quote: string; start: number }
+const QUOTE_MAX = 1000;
+function readAnchor(value: unknown): CommentAnchor | undefined {
+  const a = value as Partial<CommentAnchor> | null;
+  if (typeof a !== "object" || a === null || typeof a.blockID !== "string" || !a.blockID || a.blockID.length > 100
+    || typeof a.quote !== "string" || !a.quote.trim() || a.quote.length > QUOTE_MAX || !Number.isSafeInteger(a.start) || a.start! < 0) return undefined;
+  return { blockID: a.blockID, quote: a.quote, start: a.start! };
+}
 
 /** Wer fragt. `canComment` prüft der Aufrufer am aktuellen Recht der Seite, `moderate` darf auch Fremdes löschen. */
 export interface CommentViewer { author: Comment["author"]; authorID?: string; name: string; canComment: boolean; moderate: boolean }
@@ -38,9 +50,9 @@ function abilities(c: Rec<Comment>, replies: readonly Rec<Comment>[], who: Comme
 }
 
 function present(c: Rec<Comment>, replies: readonly Rec<Comment>[], who?: CommentViewer) {
-  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy } = c.data;
+  const { author, name, body, threadID, editedAt, resolvedAt, resolvedBy, anchor } = c.data;
   return {
-    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}),
+    id: c.id, atMs: toMs(c.createdAt), author, name, body, ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}),
     ...(editedAt !== undefined ? { editedAtMs: toMs(editedAt) } : {}),
     ...(resolvedAt !== undefined ? { resolvedAtMs: toMs(resolvedAt), ...(resolvedBy ? { resolvedBy } : {}) } : {}),
     ...(who ? abilities(c, replies, who) : {}),
@@ -62,8 +74,11 @@ export function pageDiscussion(store: WorkspaceStore, pageID: string, who?: Comm
 
 const validBody = (body: unknown): body is string => typeof body === "string" && !!body.trim() && body.length <= COMMENT_MAX;
 
-export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<CommentViewer, "author" | "authorID" | "name">, body: unknown, threadID?: unknown) {
+export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick<CommentViewer, "author" | "authorID" | "name">, body: unknown, threadID?: unknown, at?: unknown) {
   if (!validBody(body)) return;
+  const anchor = at === undefined ? undefined : readAnchor(at);
+  // Eine Antwort gehört zur Stelle ihres Gesprächs.
+  if (at !== undefined && (!anchor || threadID !== undefined)) return;
   let reopen = false;
   if (threadID !== undefined) {
     if (typeof threadID !== "string" || !threadID) return;
@@ -73,7 +88,7 @@ export function postPageComment(store: WorkspaceStore, pageID: string, who: Pick
   }
   const id = makeRecordID();
   const data: Comment = { v: 1, pageID, author: who.author, name: who.name, body: body.trim(),
-    ...(who.author === "user" && who.authorID ? { authorID: who.authorID } : {}), ...(threadID ? { threadID } : {}) };
+    ...(who.author === "user" && who.authorID ? { authorID: who.authorID } : {}), ...(threadID ? { threadID } : {}), ...(anchor ? { anchor } : {}) };
   store.transact("Page comment", tx => {
     putRecord(store, tx, PAGE_COMMENT_TYPE, id, "", data);
     // Eine Antwort öffnet ein erledigtes Gespräch wieder, sonst läse sie niemand.

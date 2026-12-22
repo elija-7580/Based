@@ -46,16 +46,14 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: {
   const active = useContext(ActivePane);
   useEffect(() => {
     if (!active) return;
-    let chordAt = 0; // „g“ und „s“ beginnen eine Tastenfolge der Hülle (g h, s s …): die Taste danach gehört ihr
     const onKey = (e: KeyboardEvent) => {
       const el = root.current;
       if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const doc = el.ownerDocument;
       // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Prüfung wie die Hülle)
       if (ownsPlainKeys(e.target)) return;
-      const now = Date.now();
-      if (e.key === "g" || e.key === "s") { chordAt = now; return; }
-      if (now - chordAt < 1000) { chordAt = 0; return; }
+      // „g“ und „s“ beginnen eine Tastenfolge der Hülle; die Taste danach nimmt sie selbst (shell/goKeys.ts).
+      if (e.key === "g" || e.key === "s") return;
       if (own?.current && !/^[n1-9]$/.test(e.key)) {
         if (own.current(e)) e.preventDefault();
         return;

@@ -95,6 +95,20 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
     if (r.taken) e.preventDefault();
     if (r.action) run(r.action);
   };
+  // Die Taste nach „g“ oder „s“ gehört der Hülle, bevor ein Bereich sie sieht (Fangphase): sonst hieße „g x“ in einer
+  // Liste „Zeile auswählen“ und „g l“ bei den Agenten „nächster Agent“. Auch ein Buchstabe ohne Ziel endet hier.
+  const onFollow = (e: KeyboardEvent) => {
+    if (!state.prefix) return;
+    const plain = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.repeat && e.key.toLowerCase() === "g");
+    const before = e.defaultPrevented;
+    onKey(e);
+    // Die Hülle hat sie genommen, oder sie war frei (kein Textfeld) und ohne Ziel.
+    if (!before && plain && (e.defaultPrevented || !ownsPlainKeys(e.composedPath()[0] ?? e.target))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  win.addEventListener("keydown", onFollow, true);
   win.addEventListener("keydown", onKey);
-  return () => { win.removeEventListener("keydown", onKey); clearTimeout(timer); show(undefined); };
+  return () => { win.removeEventListener("keydown", onFollow, true); win.removeEventListener("keydown", onKey); clearTimeout(timer); show(undefined); };
 }

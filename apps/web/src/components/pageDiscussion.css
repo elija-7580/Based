@@ -12,6 +12,9 @@
 .discussion-thread article > header { display: flex; align-items: center; gap: var(--space-2); }
 .discussion-thread article > p { white-space: pre-wrap; user-select: text; margin-block: 0 var(--space-1); }
 .discussion-thread article + article { margin-inline-start: var(--space-4); }
+.discussion-quote { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); padding-inline-start: var(--space-2); border-inline-start: var(--space-half) solid var(--marker-strong); }
+.discussion-quote > span:first-child { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.discussion-quote > :not(:first-child) { flex: none; }
 .discussion-actions { display: flex; margin-inline-start: auto; }
 .discussion-edit { display: flex; justify-content: flex-end; gap: var(--space-2); margin-block: var(--space-2); }
 .discussion-resolved { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

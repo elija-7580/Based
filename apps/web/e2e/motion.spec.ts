@@ -17,12 +17,21 @@ async function ready(page: Page) {
 test("Einblenden nutzt die Motion-Tokens (Quick Find)", async ({ page }) => {
   await page.goto("/");
   await ready(page);
+  // Beim Einhängen auslesen: eine Abfrage erst nach dem Tastendruck kam auf langsamen Rechnern nach den 180 ms.
+  await page.evaluate(() => {
+    new MutationObserver((_, mo) => {
+      const el = document.querySelector(".qf");
+      if (!el) return;
+      mo.disconnect();
+      (window as unknown as { __timing: unknown }).__timing = el.getAnimations().map((a) => {
+        const e = a.effect as KeyframeEffect;
+        // CSS-Animationen tragen die Kurve an den Keyframes, nicht am Timing
+        return { duration: e.getTiming().duration, easing: String(e.getKeyframes()[0]?.easing ?? e.getTiming().easing) };
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("ControlOrMeta+k");
-  const timing = await page.locator(".qf").first().evaluate((el) => el.getAnimations().map((a) => {
-    const e = a.effect as KeyframeEffect;
-    // CSS-Animationen tragen die Kurve an den Keyframes, nicht am Timing
-    return { duration: e.getTiming().duration, easing: String(e.getKeyframes()[0]?.easing ?? e.getTiming().easing) };
-  }));
+  const timing = await (await page.waitForFunction(() => (window as unknown as { __timing?: { duration: number; easing: string }[] }).__timing)).jsonValue() as { duration: number; easing: string }[];
   expect(timing.length).toBeGreaterThan(0);
   expect(timing[0]!.duration).toBe(180);
   expect(timing[0]!.easing.replace(/\s/g, "")).toBe("cubic-bezier(0.2,0,0,1)");

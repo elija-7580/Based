@@ -33,6 +33,9 @@ export interface SharePerson {
   inherited?: boolean;
 }
 
+/** Block, Wortlaut und Anfang (UTF-16) beim Schreiben des Kommentars. */
+export interface CommentAnchor { blockID: string; quote: string; start: number }
+
 export interface PageComment {
   threadID?: string;
   id: string;
@@ -44,6 +47,8 @@ export interface PageComment {
   /** Nur am Startkommentar: Gespräch erledigt. */
   resolvedAtMs?: number;
   resolvedBy?: string;
+  /** Nur am Startkommentar: die Textstelle, um die es geht. */
+  anchor?: CommentAnchor;
   /** Was der Fragende darf; fehlt bei älteren Servern (dann nichts davon). */
   canEdit?: boolean;
   canDelete?: boolean;
@@ -107,8 +112,8 @@ export class ShareAPI {
     return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`);
   }
 
-  addPageComment(pageID: string, body: string, threadID?: string): Promise<PageComment> {
-    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body, threadID });
+  addPageComment(pageID: string, body: string, threadID?: string, anchor?: CommentAnchor): Promise<PageComment> {
+    return this.request("POST", `/share/v1/pages/${encodeURIComponent(pageID)}/comments`, { body, threadID, anchor });
   }
 
   async changePageComment(pageID: string, id: string, change: { body: string } | { resolved: boolean } | { remove: true }): Promise<void> {

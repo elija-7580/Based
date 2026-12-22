@@ -10,6 +10,7 @@
 // anderswo kommen per `applyRemote` an (Herkunft "remote" in `store.observe`).
 import type { ComponentType } from "react";
 import type { FilterGroup, WorkspaceStore } from "@based/core";
+import type { AnchoredThread, TextAnchor } from "@based/editor";
 
 export interface PageEditorProps {
   /** Replik der Seite (siehe oben). */
@@ -24,6 +25,10 @@ export interface PageEditorProps {
   focusBlock?: string | undefined;
   /** Eingebettet (ganze Seite auf einem Board): ohne Backlinks darunter. */
   embedded?: boolean;
+  /** Kommentare an Textstellen (PageView): offene Gespräche, neue Stelle, Gespräche am Block zeigen. */
+  comments?: readonly AnchoredThread[] | undefined;
+  onComment?: ((at: TextAnchor) => void) | undefined;
+  onOpenComments?: ((threadIDs: string[]) => void) | undefined;
 }
 
 export interface DatabaseViewProps {

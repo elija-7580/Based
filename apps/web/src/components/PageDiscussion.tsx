@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ShareAPI, shareErrorMessage, type PageComment } from "@based/sync";
+import type { AnchoredThread } from "@based/editor";
+import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
 import { BasedButton, BasedConfirm, BasedDialog, BasedIconButton, BasedMenu, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
@@ -13,21 +14,34 @@ import { ago } from "../team/routines.js";
 import { shareHost } from "./shareModel.js";
 import "./pageDiscussion.css";
 
-type Props = { client: StoreClient; pageID: string; title: string };
+/** Womit das Fenster aufgeht: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
+export type TalkRequest = { anchor: CommentAnchor } | { threads: string[] } | "all";
+/** Was die Seite über ihre Kommentare wissen muss, um sie im Text zu zeigen. */
+export interface PageTalk { canComment: boolean; threads: readonly AnchoredThread[] }
+type Props = {
+  client: StoreClient; pageID: string; title: string;
+  /** Nur neben dem Seitentext (PageView): dort öffnet auch der Text das Fenster. Ohne: nur der Knopf. */
+  text?: PageTalkHost;
+};
+export interface PageTalkHost {
+  request: TalkRequest | undefined; onRequest: (r: TalkRequest | undefined) => void; onTalk: (t: PageTalk) => void;
+  /** Zur Textstelle eines Gesprächs springen; `undefined`, wenn der Wortlaut nicht mehr da ist. */
+  reveal: (threadID: string) => (() => void) | undefined;
+}
 type Feed = { comments: PageComment[]; canComment: boolean };
 
 /**
  * Kommentare stehen als Records im eigenen Workspace und werden wie Seiten abgeglichen: der Besitzer liest und schreibt
  * sie deshalb hier, auch offline. Gäste haben sie nicht in ihrer Kopie, für sie fragt die App den Server.
  */
-async function discuss(client: StoreClient, api: ShareAPI | undefined, pageID: string, message?: { body: string; threadID?: string }): Promise<Feed | undefined> {
+async function discuss(client: StoreClient, api: ShareAPI | undefined, pageID: string, message?: { body: string; threadID?: string; anchor?: CommentAnchor }): Promise<Feed | undefined> {
   if (!isGuest()) {
     const result = await client.agents<Feed>({ op: "pageDiscussion", pageID, ...(message && { message }) });
     return message ? undefined : result;
   }
   if (!api) throw new Error("Reconnect to the shared page.");
   if (!message) return api.pageComments(pageID);
-  await api.addPageComment(pageID, message.body, message.threadID);
+  await api.addPageComment(pageID, message.body, message.threadID, message.anchor);
   return undefined;
 }
 
@@ -37,35 +51,51 @@ function openCount(comments: readonly PageComment[]): number {
   return comments.filter((c) => !done.has(c.threadID ?? c.id)).length;
 }
 
+function anchored(comments: readonly PageComment[]): AnchoredThread[] {
+  return comments.flatMap((c) => c.anchor && !c.threadID && !c.resolvedAtMs
+    ? [{ id: c.id, ...c.anchor, count: 1 + comments.filter((r) => r.threadID === c.id).length }] : []);
+}
+
 export function PageDiscussion(props: Props) {
-  const [open, setOpen] = useState(false);
   const config = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const api = useMemo(() => config?.token && shareHost(config.url)
     ? new ShareAPI({ url: config.url, token: config.token }) : undefined, [config]);
-  useEffect(() => setOpen(false), [config, props.pageID]);
+  const { client, pageID, text } = props;
+  const [own, setOwn] = useState<TalkRequest>();
+  const request = text ? text.request : own, onRequest = text?.onRequest ?? setOwn, onTalk = text?.onTalk;
+  const open = request !== undefined;
+  const connection = useRef(config);
+  useEffect(() => { if (connection.current !== config) { connection.current = config; onRequest(undefined); } }, [config, onRequest]);
   // Der Worker schickt einen neuen Stand, wenn ein Kommentar dazukommt (auch von einem anderen Gerät oder Gast).
   const agents = useSyncExternalStore(props.client.subscribe, () => props.client.getState().agents);
-  const [count, setCount] = useState(0);
-  const { client, pageID } = props;
+  const [known, setKnown] = useState<Feed>();
+  const count = openCount(known?.comments ?? []);
   useEffect(() => {
     let live = true;
-    void discuss(client, api, pageID).then((f) => { if (live) setCount(openCount(f?.comments ?? [])); }, () => undefined);
+    void discuss(client, api, pageID).then((f) => {
+      if (!live) return;
+      setKnown(f);
+      onTalk?.({ canComment: f?.canComment === true, threads: anchored(f?.comments ?? []) });
+    }, () => undefined);
     return () => { live = false; };
-  }, [client, api, pageID, agents, open]);
+  }, [client, api, pageID, agents, open, onTalk]);
   const icon = <Icon name="comments" size={18} />;
   return <>
-    {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={() => setOpen(true)} />
-      : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} onClick={() => setOpen(true)} />}
-    {open && <Discussion key={props.pageID} {...props} api={api} close={() => setOpen(false)} />}
+    {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={() => onRequest("all")} />
+      : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} onClick={() => onRequest("all")} />}
+    {request && <Discussion key={pageID} {...props} request={request} known={known} api={api} close={() => onRequest(undefined)} />}
   </>;
 }
 
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
-function Discussion({ client, pageID, title, api, close }: Props & { api: ShareAPI | undefined; close: () => void }) {
+function Discussion({ client, pageID, title, request, known, text, api, close }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const now = useNow(30_000);
-  const [feed, setFeed] = useState<Feed>();
+  // Mit dem Stand, den die Seite schon hat: das Eingabefeld steht sofort da und kein Tastendruck geht verloren.
+  const [feed, setFeed] = useState(known);
+  const [anchor, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
+  const [only, setOnly] = useState(typeof request === "object" && "threads" in request ? request.threads : undefined);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<PageComment>();
   const [editing, setEditing] = useState<{ id: string; body: string }>();
@@ -77,6 +107,8 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
   const sending = useRef(false);
   const composer = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
+  const writes = anchor !== undefined && feed?.canComment === true;
+  useEffect(() => { if (writes) composer.current?.querySelector("textarea")?.focus(); }, [writes]);
   // Das Menü gibt den Fokus beim Schließen an seinen Knopf zurück; das Feld bekommt ihn danach.
   useEffect(() => {
     if (!editing?.id) return;
@@ -117,7 +149,7 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
   }, done);
   const post = () => {
     if (!feed?.canComment || !draft.trim()) return;
-    void run(() => discuss(client, api, pageID, { body: draft.trim(), ...(reply && { threadID: reply.id }) }), () => { setDraft(""); setReply(undefined); });
+    void run(() => discuss(client, api, pageID, { body: draft.trim(), ...(reply ? { threadID: reply.id } : anchor && { anchor }) }), () => { setDraft(""); setReply(undefined); if (anchor) close(); });
   };
   const save = () => {
     if (editing?.body.trim()) void change(editing.id, { body: editing.body.trim() }, () => setEditing(undefined));
@@ -131,7 +163,9 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
       replies.get(c.threadID)!.push(c);
     }
   }
-  const open = roots.filter((r) => !r.resolvedAtMs), resolved = roots.filter((r) => r.resolvedAtMs);
+  // Nach dem Erledigen oder Löschen des letzten Gesprächs einer Stelle steht wieder alles da.
+  const here = only && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
+  const open = roots.filter((r) => !r.resolvedAtMs && (!here || here.includes(r.id))), resolved = here ? [] : roots.filter((r) => r.resolvedAtMs);
   const entry = (c: PageComment) => {
     const actions = [
       ...(c.canEdit ? [{ label: "Edit", onSelect: () => setEditing({ id: c.id, body: c.body }) }] : []),
@@ -156,7 +190,12 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
       </div> : <p>{c.body}</p>}
     </article>;
   };
+  const quote = (words: string, show?: () => void, missing = false) => <blockquote className="discussion-quote t-desc" data-testid="comment-quote">
+    <span>{words}</span>
+    {show ? <BasedButton variant="ghost" label="Show in text" onClick={() => { close(); show(); }} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
+  </blockquote>;
   const thread = (root: PageComment) => <section key={root.id} className="discussion-thread" aria-label={"Thread by " + root.name} data-resolved={root.resolvedAtMs ? "" : undefined}>
+    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !!text && !root.resolvedAtMs)}
     {entry(root)}
     {replies.get(root.id)?.map(entry)}
     {root.resolvedAtMs ? <footer className="discussion-resolved">
@@ -177,16 +216,18 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
       {error && <p role="alert" className="t-desc">{error}</p>}
       {!feed && !error && <p className="t-desc">Loading comments…</p>}
       {feed && <>
-        <section className="page-discussion" data-editing={editing ? "" : undefined}>
+        {anchor ? quote(anchor.quote) : <section className="page-discussion" data-editing={editing ? "" : undefined}>
           {!open.length && <p className="t-desc">{resolved.length ? "No open comments." : "No comments yet."}</p>}
           {open.map(thread)}
           {resolved.length > 0 && <BasedButton variant="ghost" label={showResolved ? "Hide resolved" : `Show resolved (${resolved.length})`} onClick={() => setShowResolved(!showResolved)} />}
           {showResolved && resolved.map(thread)}
-        </section>
+          {here && roots.length > open.length && <BasedButton variant="ghost" label="Show all comments" onClick={() => setOnly(undefined)} />}
+        </section>}
         {editing ? null : feed.canComment ? <div ref={composer}>
           {reply && <BasedButton variant="ghost" label="Start a new thread" onClick={() => setReply(undefined)} />}
           <BasedTextArea rows={3} value={draft} maxLength={8000} disabled={busy} onChange={setDraft}
-            label={reply ? "Reply to " + reply.name + " · " + reply.body.slice(0, 48) : "New comment"} />
+            label={reply ? "Reply to " + reply.name + " · " + reply.body.slice(0, 48) : anchor ? "Comment on this text" : here ? "New comment on the page" : "New comment"} />
+          {anchor && <BasedButton variant="ghost" label="Comment on the whole page instead" onClick={() => setAnchor(undefined)} />}
           <p className="t-desc">Anyone with access to this page can read comments.</p>
         </div> : <p className="t-desc">You can read comments on this page.</p>}
       </>}

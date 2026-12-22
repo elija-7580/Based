@@ -157,6 +157,20 @@ describe("Kommentare an Seiten", () => {
     expect(open()).toEqual(["Price is missing"]);
   });
 
+  it("Kommentar an einer Textstelle merkt sich Block und Wortlaut; Antworten und ungültige Stellen nicht", () => {
+    const s = setup();
+    const page = createPage(s.store, { title: "Offer" });
+    const guest = { author: "link" as const, name: "Guest" };
+    const anchor = { blockID: "b1", quote: "in March", start: 11 };
+    const root = postPageComment(s.store, page, guest, "April is safer", undefined, { ...anchor, extra: "x" })!;
+    expect(root.anchor).toEqual(anchor);
+    expect(postPageComment(s.store, page, guest, "Yes", root.id, anchor)).toBeUndefined();
+    expect(postPageComment(s.store, page, guest, "Yes", root.id)).not.toHaveProperty("anchor");
+    for (const bad of [null, "b1", { ...anchor, quote: " " }, { ...anchor, quote: "x".repeat(1001) }, { ...anchor, start: -1 }, { ...anchor, blockID: "" }])
+      expect(postPageComment(s.store, page, guest, "Hi", undefined, bad)).toBeUndefined();
+    expect(pageDiscussion(s.store, page).map((c) => c.anchor)).toEqual([anchor, undefined]);
+  });
+
   it("wer was darf: Eigenes bearbeiten, ein Gespräch mit fremden Antworten löscht nur der Besitzer, Link-Gäste ändern nichts", () => {
     const s = setup();
     const page = createPage(s.store, { title: "Offer" });

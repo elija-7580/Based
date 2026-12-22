@@ -467,5 +467,5 @@ for (let digit = 1; digit <= 9; digit++) {
 }
 (KEYMAP as KeyEntry[]).push(
   { id: "page.backlinks", label: "Focus backlinks", keys: "Mod+Alt+B", scope: "editor", group: "Writing" },
-  { id: "page.comment", label: "Comment on a task page", keys: "Mod+Shift+M", scope: "editor", group: "Writing" },
+  { id: "page.comment", label: "Comment on the selected text, page or task", keys: "Mod+Shift+M", scope: "editor", group: "Writing" },
 );

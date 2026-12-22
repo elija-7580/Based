@@ -421,6 +421,11 @@
 .bx2-format-sep { width: 1px; align-self: stretch; margin: var(--space-1) var(--space-half); background: var(--line); }
 .bx2-formatbar .bx-menu-icon { width: var(--icon-sm); height: var(--icon-sm); }
 
+/* Kommentar an einer Textstelle: Farbe wie ein Textmarker, Knopf am Ende der Zeile (nicht daneben, damit er auch am Handy Platz hat) */
+::highlight(based-comment) { background-color: color-mix(in srgb, var(--marker) 45%, transparent); text-decoration: underline var(--marker-strong); }
+.bx2-comment-mark { flex: none; align-self: flex-start; display: flex; align-items: center; height: var(--row-line); margin-inline-start: var(--space-1); color: var(--muted); user-select: none; -webkit-user-select: none; }
+.bx2-comment-mark .bx-menu-icon { width: var(--icon-sm); height: var(--icon-sm); }
+
 /* Code: Sprache, Mermaid-Vorschau */
 .bx2-codewrap { position: relative; flex: 1 1 auto; min-width: 0; }
 .bx2-codewrap > .bx2-field { display: block; }
