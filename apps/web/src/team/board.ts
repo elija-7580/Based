@@ -168,7 +168,7 @@ export const unreadIn = (c: BoardColumn) => c.cards.filter((x) => x.unread.lengt
 const rank = (c: BoardCard) => (c.status === "running" ? 0 : 1);
 
 /** Kopfzeile einer Spalte: „3“ oder „30 of 112“. */
-export const columnCount = (c: BoardColumn) => (c.total > c.cards.length ? `${c.cards.length} of ${c.total}` : String(c.total));
+export const columnCount = (c: { cards: readonly unknown[]; total: number }) => (c.total > c.cards.length ? `${c.cards.length} of ${c.total}` : String(c.total));
 
 export type BoardCursor = { col: number; row: number };
 
