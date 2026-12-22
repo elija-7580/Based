@@ -369,6 +369,9 @@ class MarkdownNotionImporter {
   private complete: string[] = [];
   /** Container-ID je CSV-Datenbank (Schlüssel wie `dbIDs`). */
   private dbBlocks = new Map<string, string>();
+  /** Abnahme F3: CSV, die nur eine verknüpfte Ansicht einer anderen Datenbank des Exports ist → Schlüssel der Quelle. */
+  private linkedTo = new Map<string, string>();
+  private linkedViews = 0;
 
   constructor(private readonly opts: NotionImportOptions) {
     this.now = opts.now ?? swiftNow;
@@ -424,6 +427,7 @@ class MarkdownNotionImporter {
       this.suffixIndex = undefined;
       const stableBefore = this.stable.size, first = this.records.length;
       this.assignIDs(root);
+      this.findLinkedViews();
       if (this.opts.isCancelled?.()) throw new ImportCancelled();
       key = keyBetween(key, undefined);
       rootKeys.push(key);
@@ -433,6 +437,7 @@ class MarkdownNotionImporter {
       if (this.stable.size > stableBefore) for (let i = first; i < this.records.length; i++) this.stableKeys.push(recordKey(this.records[i]!));
     }
     this.resolveRelations();
+    if (this.linkedViews > 0) this.warn(`${this.linkedViews} linked database view${this.linkedViews === 1 ? " shows" : "s show"} all rows of the source database — filters and sorting of a view aren't part of the export`);
     const out: { records: WireRecord[]; rootKeys: string[]; report: ImportReport; reimport?: MarkdownReimport } = { records: this.records, rootKeys, report: this.report };
     if (this.stableKeys.length > 0) out.reimport = { keys: this.stableKeys, complete: this.complete };
     return out;
@@ -456,6 +461,76 @@ class MarkdownNotionImporter {
         if (nid !== undefined && !this.byNotionID.has(nid)) this.byNotionID.set(nid, p);
       }
     }
+  }
+
+  /**
+   * Abnahme F3: eine verknüpfte Ansicht („linked view“) exportiert Notion als eigene CSV im Ordner der Seite, mit
+   * eigener ID und – in „…_all.csv“ – allen Zeilen der Quelle, aber ohne Zeilenseiten. Als eigene Datenbank gelesen,
+   * stünde jede Zeile doppelt im Workspace (ohne Inhalt, ohne Rückrelationen). Erkennung am Inhalt: gleiche
+   * Titelspalte, dieselben Zeilentitel, Spalten Teilmenge der Quelle – und genau eine der gleichen hat Zeilenseiten.
+   */
+  private findLinkedViews() {
+    this.linkedTo = new Map();
+    const pick = new Map<string, string>();
+    for (const p of this.ids.keys()) {
+      if (extname(p).toLowerCase() !== "csv") continue;
+      const all = this.allCSV(p);
+      const k = this.dbKey(p);
+      if (all !== undefined) pick.set(k, all); else if (!pick.has(k)) pick.set(k, p);
+    }
+    if (pick.size < 2) return;
+    const groups = new Map<string, { key: string; header: string[] }[]>();
+    for (const [key, file] of pick) {
+      const raw = this.files.readStrictText(file) ?? this.legacyText(file);
+      const table = raw === undefined ? [] : decodeCSV(raw);
+      const header = table[0];
+      if (!header || header.length === 0 || table.length < 2) continue;
+      const sig = header[0] + "\u001e" + table.slice(1).map((r) => trimSpaces(r[0] ?? "")).sort().join("\u001f");
+      groups.set(sig, [...(groups.get(sig) ?? []), { key, header }]);
+    }
+    const rowPages = (key: string) => { const f = this.childFolder(pick.get(key)!); return f !== undefined && this.files.list(f).some((x) => extname(x).toLowerCase() === "md"); };
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      let sources = g.filter((x) => rowPages(x.key));
+      if (sources.length === 0) sources = g.filter((x) => cleanTitle(basename(x.key)) !== "Untitled");
+      if (sources.length !== 1) continue;
+      const src = sources[0]!;
+      for (const x of g) if (x !== src && !rowPages(x.key) && x.header.every((h) => src.header.includes(h))) this.linkedTo.set(x.key, src.key);
+    }
+  }
+
+  /** Verknüpfte Ansicht: ein Block mit eigener Ansicht auf die Datenbank der Quelle (wie der HTML-Weg). */
+  private importLinkedView(p: string, parent: string, sortKey: string, view: string | undefined, sourceDB: string): string {
+    const blockID = this.ids.get(p) ?? makeRecordID();
+    const now = this.now();
+    const v: DatabaseView = { id: this.stable.has(blockID) ? derivedID(blockID, "view") : makeRecordID(), databaseID: sourceDB, blockID, name: view ?? "Table", type: "table", sortKey: keyBetween(undefined, undefined), createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
+    this.put({ kind: "view", data: v });
+    this.put({ kind: "block", data: makeBlock({ id: blockID, type: "databaseInline", parent, sk: sortKey, props: { databaseID: sourceDB, viewIDs: [v.id] }, createdBy: this.userID }, now) });
+    this.linkedViews += 1;
+    return blockID;
+  }
+
+  /** Titel einer Zeilenseite („# Titel“ in der ersten Zeile) – der Dateiname ist gekürzt und ohne Sonderzeichen. */
+  private rowHeading(f: string): string | undefined {
+    const text = this.files.readStrictText(f) ?? this.legacyText(f);
+    return text === undefined ? undefined : MarkdownImporter.splitTitle(text).title;
+  }
+
+  /** Eigenschaftszeilen („Name: Wert“) am Anfang einer Zeilenseite. */
+  private propertyLines(f: string, names: string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    const text = this.files.readStrictText(f) ?? this.legacyText(f);
+    if (text === undefined) return out;
+    const lines = MarkdownImporter.splitTitle(text).body.split("\n");
+    while (lines.length > 0 && trimSpaces(lines[0]!) === "") lines.shift();
+    for (const l of lines) {
+      const colon = l.indexOf(": ");
+      if (colon < 0) break;
+      const name = names.find((n) => n.toLowerCase() === l.slice(0, colon).toLowerCase());
+      if (name === undefined) break;
+      out.set(name, trimSpaces(l.slice(colon + 2)));
+    }
+    return out;
   }
 
   /** Ein gewöhnlicher Ordner mit Notizen (kein Notion-Export-Ordner): wird eine Seite mit seinem Namen. */
@@ -557,11 +632,20 @@ class MarkdownNotionImporter {
         out.push(u);
       }
     }
+    // Ordner ohne ID („Tasks/“) gehören der Datei mit ID daneben („Tasks <id>.md“, „Tasks <id>.csv“).
+    const owned = new Set<string>();
+    for (const u of all) {
+      if (isDir(this.files, u)) continue;
+      const ext = extname(u).toLowerCase();
+      if (ext !== "md" && ext !== "csv") continue;
+      const stem = viewCSV(u)?.stem ?? cleanTitleSource(u);
+      if (isNotionName(stem)) owned.add(cleanTitle(stem));
+    }
     for (const u of all) {
       if (!isDir(this.files, u)) continue;
       const n = basename(u);
       if (hiddenPath(n)) continue;
-      if (!names.has(n + ".md") && !names.has(n + ".markdown") && !names.has(n + ".csv") && !names.has(n + "_all.csv") && !this.isAssetFolder(u)) out.push(u);
+      if (!names.has(n + ".md") && !names.has(n + ".markdown") && !names.has(n + ".csv") && !names.has(n + "_all.csv") && !owned.has(n) && !this.isAssetFolder(u)) out.push(u);
     }
     return out;
   }
@@ -575,7 +659,10 @@ class MarkdownNotionImporter {
     let base = viewCSV(file)?.stem ?? basename(stripExtension(file));
     if (base.endsWith("_all")) base = base.slice(0, -4);
     const dir = joinPath(dirname(file), base);
-    return isDir(this.files, dir) ? dir : undefined;
+    if (isDir(this.files, dir)) return dir;
+    // Abnahme F3: manche Exporte schreiben den Ordner ohne die Notion-ID („Tasks <id>.csv“ neben „Tasks/“).
+    const bare = isNotionName(base) ? joinPath(dirname(file), cleanTitle(base)) : dir;
+    return bare !== dir && isDir(this.files, bare) ? bare : undefined;
   }
 
   private asset(src: string, dir: string): { url?: string; asset?: AssetRef } {
@@ -708,6 +795,9 @@ class MarkdownNotionImporter {
     // „X.csv“ neben „X_all.csv“ ist dieselbe Datenbank.
     const base = basename(stripExtension(p));
     if (base.endsWith("_all")) this.consumed.add(joinPath(dirname(p), base.slice(0, -4) + ".csv"));
+    const linkedSource = inline ? this.linkedTo.get(this.dbKey(p)) : undefined;
+    const sourceDB = linkedSource !== undefined ? this.dbIDs.get(linkedSource) : undefined;
+    if (sourceDB !== undefined) return this.importLinkedView(p, parent, sortKey, view, sourceDB);
     let table = decodeCSV(raw);
     // BSD-260 Teil 13: nur eine Spalte mit Komma → anderes Trennzeichen (Semikolon aus deutschem Excel, Tab, |)?
     // Notion-Exporte haben immer Kommas und mehr als eine Spalte; die bleiben unverändert.
@@ -784,6 +874,7 @@ class MarkdownNotionImporter {
 
     // Zeilenseiten mit Inhalt liegen im Ordner neben der CSV.
     const rowFiles = new Map<string, string[]>();
+    const allRowFiles: string[] = [];
     const folder = this.childFolder(p);
     if (folder !== undefined) {
       for (const f of this.files.list(folder).sort(comparePaths)) {
@@ -791,8 +882,37 @@ class MarkdownNotionImporter {
         // BSD-661: Schlüssel in NFC – der Zeilentitel aus der CSV und der Dateiname können verschiedene Formen haben
         const k = cleanTitle(basename(f)).normalize("NFC");
         rowFiles.set(k, [...(rowFiles.get(k) ?? []), f]);
+        allRowFiles.push(f);
       }
     }
+    // Abnahme F3: die Datei einer Zeile finden. Notion kürzt Dateinamen und ersetzt Sonderzeichen; passt der Name
+    // nicht, zählt die Überschrift in der Datei („# Titel“). Bei gleichem Titel gewinnt die Datei, deren
+    // Eigenschaftszeilen zur CSV-Zeile passen – sonst bekäme eine Zeile den Inhalt ihrer Namensschwester.
+    const taken = new Set<string>();
+    const loose = (t: string) => t.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    let byLoose: Map<string, string[]> | undefined, byHeading: Map<string, string[]> | undefined;
+    const index = (key: (f: string) => string | undefined) => {
+      const m = new Map<string, string[]>();
+      for (const f of allRowFiles) { const k = key(f); if (k !== undefined && k !== "") m.set(k, [...(m.get(k) ?? []), f]); }
+      return m;
+    };
+    const names = header.map((h) => h);
+    const pickRowFile = (rowTitle: string, r: string[]): string | undefined => {
+      const free = (list: string[] | undefined) => (list ?? []).filter((f) => !taken.has(f) && !this.consumed.has(f));
+      let c = free(rowFiles.get(markdownFileName(rowTitle).normalize("NFC")));
+      if (c.length === 0) c = free(rowFiles.get(rowTitle.normalize("NFC")));
+      if (c.length === 0 && rowTitle !== "") c = free((byLoose ??= index((f) => loose(cleanTitle(basename(f))))).get(loose(rowTitle)));
+      if (c.length === 0) c = free((byHeading ??= index((f) => this.rowHeading(f)?.normalize("NFC"))).get((rowTitle === "" ? "Untitled" : rowTitle).normalize("NFC")));
+      if (c.length <= 1) return c[0];
+      let best = c[0]!, bestScore = -1;
+      for (const f of c) {
+        const lines = this.propertyLines(f, names);
+        let score = 0;
+        names.forEach((n, ci) => { const v = trimSpaces(r[ci] ?? ""); if (ci > 0 && v !== "" && lines.get(n) === v) score += 1; });
+        if (score > bestScore) { best = f; bestScore = score; }
+      }
+      return best;
+    };
     const near = this.resolver(dirname(p));
     const resolve = (target: string) => near(target) ?? this.resolveBySuffix(target);
     const relCells = new Map<string, { rowID: string; links: RelationLink[] }[]>();
@@ -816,11 +936,9 @@ class MarkdownNotionImporter {
       const rowTitle = r[0] ?? "";
       const own = pageOf?.[ri];
       if (own !== undefined && this.files.isFile(own) && this.importPage(own, "d:" + db.id, k, values, db, rowTitle) !== undefined) return;
-      const fileKey = markdownFileName(rowTitle).normalize("NFC");
-      const files = rowFiles.get(fileKey) ?? rowFiles.get(rowTitle.normalize("NFC"));
-      if (files && files.length > 0) {
-        const f = files[0]!;
-        rowFiles.set(fileKey, files.slice(1));
+      const f = pickRowFile(rowTitle, r);
+      if (f !== undefined) {
+        taken.add(f);
         const pid = this.importPage(f, "d:" + db.id, k, values, db);
         if (pid !== undefined) { track(pid); return; }
       }
@@ -829,6 +947,45 @@ class MarkdownNotionImporter {
       this.put({ kind: "block", data: makeBlock({ id: rid, type: "page", parent: "d:" + db.id, sk: k, text: rowTitle, values, createdBy: this.userID }, now) });
       this.report.rows += 1;
     });
+    // Abnahme F3: Zeilenseiten, die in der CSV nicht vorkommen (die exportierte Ansicht zeigte sie nicht, oder ihr
+    // Titel passt zu keiner Zeile), gingen vorher still verloren. Sie werden Zeilen, mit den Werten aus ihren
+    // Eigenschaftszeilen.
+    let key = keys.at(-1), extra = 0;
+    for (const f of allRowFiles) {
+      if (taken.has(f) || this.consumed.has(f)) continue;
+      const lines = this.propertyLines(f, props.map((x) => x.name));
+      const values: Record<string, PropertyValue> = {};
+      const pending: { propID: string; links: RelationLink[] }[] = [];
+      for (const prop of props) {
+        const rawValue = lines.get(prop.name);
+        if (prop.type === "title" || rawValue === undefined || rawValue === "") continue;
+        if (prop.type === "relation") {
+          const near2 = this.resolver(dirname(f));
+          const links = parseRelationCell(rawValue).map((l) => ({ ...l, id: l.path === undefined ? undefined : near2(l.path) ?? this.resolveBySuffix(l.path) }));
+          if (links.length > 0) pending.push({ propID: prop.id, links });
+          continue;
+        }
+        if (prop.type === "select" || prop.type === "multiSelect" || prop.type === "status") {
+          const tokens = prop.type === "multiSelect" ? rawValue.split(",").filter((x) => x.length > 0).map(trimSpaces) : [trimSpaces(rawValue)];
+          for (const t of tokens) {
+            if (t === "" || optionNamed(prop, t)) continue;
+            const options = (prop.options ??= []);
+            const o = { id: stableDB !== undefined ? derivedID(stableDB, prop.name, t) : makeRecordID(), name: t, color: PALETTE[options.length % PALETTE.length] as never };
+            options.push(o);
+            if (prop.type === "status") prop.statusGroups?.[0]?.optionIDs.push(o.id);
+          }
+        }
+        const v = parseCSVValue(rawValue, prop);
+        if (v !== undefined) values[prop.id] = v;
+      }
+      key = keyBetween(key, undefined);
+      const pid = this.importPage(f, "d:" + db.id, key, values, db);
+      if (pid === undefined) continue;
+      this.rowDatabase.set(pid, db.id);
+      for (const x of pending) relCells.get(x.propID)!.push({ rowID: pid, links: x.links });
+      extra += 1;
+    }
+    if (extra > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${extra} row page${extra === 1 ? " wasn't" : "s weren't"} listed in the CSV of the exported view and ${extra === 1 ? "was" : "were"} added as row${extra === 1 ? "" : "s"}`);
     return blockID;
   }
 

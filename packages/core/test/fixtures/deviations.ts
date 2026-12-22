@@ -60,4 +60,15 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
         withBlocks(swift, [b("code", "x", [], { language: "plain text" }), b("text", "indented after code"), b("text", "next")]),
     },
   },
+  "import/notion-html.utc.json": {
+    // Swift zeigt eine verknüpfte Ansicht stillschweigend ohne ihren Filter.
+    "Notion-HTML-Export: Sonderfälle": {
+      reason: "Abnahme F3 (22.12.2026): der Bericht sagt, dass verknüpfte Ansichten alle Zeilen der Quelle zeigen (Filter stehen nicht im Export)",
+      output: (swift) => {
+        const x = JSON.parse(JSON.stringify(swift)) as { report: { warnings: string[] } };
+        x.report.warnings.push("1 linked database view shows all rows of the source database — filters and sorting of a view aren't part of the export");
+        return x;
+      },
+    },
+  },
 };
