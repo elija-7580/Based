@@ -56,3 +56,31 @@ test("„Copy link“ im Seitenmenü sagt, dass kopiert wurde, und gibt die base
   await expect(page.getByTestId("copy-toast")).toHaveText("Link copied.");
   expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([`based://page/${id}`]);
 });
+
+test("Ein falsches Token bleibt nicht als Verbindung stehen, und der Zustand zeigt keinen Protokolltext", async ({ page, context }) => {
+  await start(page);
+  let allow = false;
+  const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+  await context.route(/^https:\/\/based\.example\//, async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (!allow) return route.fulfill({ status: 401, json: { error: "unauthorized" }, headers });
+    const path = new URL(route.request().url()).pathname;
+    await route.fulfill({ headers, json: path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false } : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : { seq: 0, oldestSeq: 0 } });
+  });
+  await go(page, "#prefs-sync");
+  const section = page.getByTestId("settings-section-sync-server");
+  const connect = async (token: string) => {
+    await page.getByLabel("Server URL").fill("https://based.example");
+    await section.getByLabel("Token", { exact: true }).fill(token);
+    await section.getByRole("button", { name: "Connect", exact: true }).click();
+  };
+  await connect("wrong");
+  await expect(section).toContainText("Access denied. Check your device token.");
+  await expect(section.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
+  await expect(section).not.toContainText("HTTP 401");
+  allow = true;
+  await connect("right");
+  await expect(page.getByTestId("sync-settings-status")).toHaveText(/^(Synced|Not saved.*)$/);
+  await expect(section).not.toContainText("Saved in this browser.");
+  await expect(section).not.toContainText("Sync resumes when the server is online.");
+});

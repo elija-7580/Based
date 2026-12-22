@@ -28,7 +28,7 @@ import { ShareButton } from "../components/Share.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
-import { SYNC_LABEL } from "../components/Sidebar.js";
+import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";

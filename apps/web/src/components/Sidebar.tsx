@@ -16,6 +16,7 @@ import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { MoveDialog } from "./MoveDialog.js";
 import { DeleteTeamspaceDialog, TeamspaceDialog, type TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
@@ -33,7 +34,6 @@ import { AI_OPTION } from "../shell/ai.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import type { SyncState } from "../worker/protocol.js";
 import { HybridImportPill } from "./NotionHybrid.js";
 import { movedText, movedToTrash, runUndoable } from "../shell/pageUndo.js";
 import { beginDock } from "../shell/docking.js";
@@ -54,17 +54,6 @@ function rowHeight(): number {
   const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-6"));
   return Number.isFinite(v) && v > 0 ? v : 32;
 }
-
-export const SYNC_LABEL: Record<SyncState, string> = {
-  starting: "Opening…",
-  local: "On this device",
-  syncing: "Syncing…",
-  synced: "Synced",
-  offline: "Offline",
-  error: "Sync error",
-  readonly: "Read-only",
-  memory: "Not saved",
-};
 
 interface Props {
   split: boolean;
@@ -1290,7 +1279,7 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
   out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "Shared link, in memory" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
-  out.push({ label: "Status", value: status.detail ? `${SYNC_LABEL[status.state]} · ${status.detail}` : SYNC_LABEL[status.state] });
+  out.push({ label: "Status", value: syncText(status) });
   if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
   if (status.clockSkew) out.push({ label: "Clock", value: `This device is ${Math.abs(Math.round(status.clockSkew))} s ${status.clockSkew > 0 ? "behind" : "ahead of"} the server` });
