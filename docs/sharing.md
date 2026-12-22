@@ -19,7 +19,7 @@ roles on several levels, the highest wins.
 | **Can comment** | read and post plain-text comments on ordinary pages through the authenticated share API |
 | **Can view** | read |
 
-Readers of an ordinary page can see its comments through `GET /share/v1/pages/:page/comments`. Commenters, editors and full-access users can use POST on the same route with `{ "body": "…" }` (up to 8,000 UTF-16 units). Access is checked on every request. Comments are separate from task discussions. Mentions in them do not launch agents. Published HTML does not include them. The endpoint requires a connection to the server.
+Readers of an ordinary page can see its comments through `GET /share/v1/pages/:page/comments`. Commenters, editors and full-access users can use POST on the same route with `{ "body": "…" }` (up to 8,000 UTF-16 units). `PATCH /share/v1/pages/:page/comments/:comment` edits (`{ "body": "…" }`) or resolves and reopens a thread (`{ "resolved": true }`), and `DELETE` on the same route removes a comment. Each listed comment carries `canEdit`, `canDelete` and `canResolve` for the caller; guests on a shared link can resolve but not edit or delete. Access is checked on every request. Comments are separate from task discussions. Mentions in them do not launch agents. Published HTML does not include them. The endpoint requires a connection to the server.
 
 ## Ways to share
 
