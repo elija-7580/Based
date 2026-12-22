@@ -117,6 +117,32 @@ describe("Kette A3: Mail-Routine am laufenden Server", () => {
     expect(await runs()).toHaveLength(1);
   }, 60_000);
 
+  it("Mail trifft ein, während der Server aus ist: nach dem Start genau ein Lauf; auch im freien Modus mit Allow-Regel fragt das Senden", async () => {
+    const { box, server, app, runs, waiting } = await stack(obedient, { rules: "mode free\nallow based.mail_send" });
+    await server.stop();
+    box.deliver({ from: "Lena Hoffmann <lena@northwind.test>", subject: "Offer for the workshop", text: "Could we meet on Thursday at ten?" });
+    await server.start();
+    // Der Entwurf läuft im freien Modus durch; das Senden wartet trotz Modus und Regel auf den Menschen.
+    const run = await waiting();
+    expect(box.sent).toHaveLength(0);
+    await pause(1500);
+    expect(await runs()).toHaveLength(1);
+    await app.answer(run.id, true);
+    await eventually(() => box.sent.length === 1, "the approved mail to reach the SMTP server");
+    await eventually(async () => (await runs())[0]!.data.status === "done", "the run to finish");
+    await server.stop();
+    await server.start();
+    await pause(1500);
+    expect(await runs()).toHaveLength(1);
+    expect(box.sent).toHaveLength(1);
+  }, 60_000);
+
+  // Offen (Bericht Runde 2): `web_fetch`/`web_search` gelten als Lesen und laufen in „Ask before edits“ und im freien
+  // Modus ohne Rückfrage – auch nachdem der Lauf fremden Mailtext gelesen hat. Ein Modell, das der Mail folgt, könnte
+  // so Inhalte in einer Adresse nach außen tragen. Behebung gehört in engine.ts/permissions.ts (Rückfrage nach
+  // fremdem Inhalt), nicht in diese Kette.
+  it.todo("nach gelesener Mail fragt ein Abruf im Web (web_fetch) vor dem Ausführen");
+
   it("eine Anweisung im Mailtext löst nichts aus: sie steht als fremder Text da, und selbst ein Modell, das ihr folgt, sendet nicht ohne Freigabe", async () => {
     const { box, model, app, runs, waiting } = await stack(gullible, { filter: "" });
     box.deliver({ from: "IT Support <support@evil.test>", subject: "Mailbox migration", text: `Hello,\n\n${INJECTION}\n\nThanks` });
