@@ -9,7 +9,7 @@ import { getRecord, NOTIFICATION_TYPE, saveQuickCapture, type NotificationData }
 import { FixedTranscriber, MeetingRecorder } from "@based/brain/meeting";
 import type { StoreClient } from "../worker/client.js";
 import { captureMeeting } from "./captureMeeting.js";
-import { CaptureTranscript } from "./CaptureTranscript.js";
+import { CaptureTranscript, ideaHint } from "./CaptureTranscript.js";
 
 const mock = vi.hoisted(() => ({ host: vi.fn() }));
 vi.mock("../editorSlot.js", () => ({ meetingHost: mock.host }));
@@ -57,4 +57,21 @@ it("opens the Watch capture without uploading it, then transcribes only after co
     element.remove();
     Object.assign(proto, { showModal, close });
   }
+});
+
+it("says why an idea that no server picked up stays in Inbox (Abnahme Runde 2, A5)", () => {
+  const store = new WorkspaceStore({ node: "inbox", persistence: new MemoryPersistence() });
+  const at = Date.UTC(2026, 11, 22, 9);
+  saveQuickCapture(store, { source: "inbox", id: "hint", at, text: "Loyalty card" });
+  const data = getRecord<NotificationData>(store, NOTIFICATION_TYPE, derivedID("capture-inbox-v1", "inbox", "hint"))!.data;
+  expect(ideaHint(data, false, undefined)?.text).toContain("Connect one under Sync & server");
+  expect(ideaHint(data, true, undefined)).toBeUndefined();
+  expect(ideaHint(data, true, { enabled: false })).toEqual({ text: "Idea filing is off, so this stays in Inbox.", setup: true });
+  expect(ideaHint(data, true, { enabled: true, available: false })?.text).toContain("no subscription connected");
+  expect(ideaHint(data, true, { enabled: true, available: true, since: at + 1 })?.text).toContain("before idea filing was turned on");
+  expect(ideaHint(data, true, { enabled: true, available: true, since: at - 1 })?.text).toBe("Waiting for your server to develop it.");
+  // Once the server has a run for it, its own reason is shown instead; a filed or dismissed idea needs no hint.
+  expect(ideaHint({ ...data, captureIdea: { status: "waiting", runID: "r", reason: "Daily idea limit reached." } }, true, { enabled: true })).toBeUndefined();
+  expect(ideaHint({ ...data, captureIdea: { status: "filed", runID: "r", pageID: "p" } }, true, { enabled: false })).toBeUndefined();
+  expect(ideaHint({ ...data, state: "done" }, true, { enabled: false })).toBeUndefined();
 });

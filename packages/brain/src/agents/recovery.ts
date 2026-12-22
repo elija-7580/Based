@@ -6,7 +6,7 @@
 // docs/architecture/automation-reliability.md.
 import { retryBlock } from "./activity.js";
 import { isTimeZone, zonedTime } from "./schedule.js";
-import { fromMs, toMs, type RunData } from "./records.js";
+import { fromMs, isServerOwner, toMs, type RunData } from "./records.js";
 
 export type FailureKind = "temporary" | "limit" | "signIn" | "permanent";
 
@@ -22,6 +22,14 @@ export const LIMIT_PAUSES = [1800, 3600, 3600, 7200, 7200] as const;
 export const SIGN_IN_PAUSES = [300] as const;
 /** Unterbrochen (Neustart, Update): beim ersten Mal gleich weiter, danach wie andere vorübergehende Fehler. */
 export const INTERRUPTED = "Interrupted — Based was closed while this ran.";
+/**
+ * Dasselbe für einen Lauf am Server (Abnahme Runde 2, 22.12.2026): dort war nicht die App zu, sondern der Server
+ * wurde neu gestartet oder ist abgestürzt. Behandelt wird beides gleich.
+ */
+export const INTERRUPTED_SERVER = "Interrupted — the server restarted while this ran.";
+export const isInterrupted = (message: string) => message === INTERRUPTED || message === INTERRUPTED_SERVER;
+/** Der passende Satz: nach dem, der den Lauf zuletzt gehalten hat (Kennung des Lease), sonst nach dem, der ihn abschließt. */
+export const interruptedText = (owner: string | undefined) => (owner !== undefined && isServerOwner(owner) ? INTERRUPTED_SERVER : INTERRUPTED);
 
 // Was sich durch Warten nicht ändert, zuerst: Guthaben, Anmeldung, eigene Grenzen, abgelehnte Freigaben.
 const PERMANENT = /^stopped\b|^run timed out|insufficient_quota|credit balance|billing|payment|not signed in|not installed|unauthorized|\b40[0134]\b|invalid[ _]api|no model is set up|approv|permission|no longer (?:exists|active|available)/i;
@@ -31,7 +39,7 @@ const TEMPORARY = /\bHTTP (?:408|409|425|429|5\d\d)\b|\b(?:429|500|502|503|504|5
 
 /** Ein unbekannter Fehler gilt als dauerhaft: lieber melden als Geld für dieselbe falsche Anfrage ausgeben. */
 export function failureKind(message: string): FailureKind {
-  if (message === INTERRUPTED) return "temporary";
+  if (isInterrupted(message)) return "temporary";
   if (SIGN_IN.test(message)) return "signIn";
   if (PERMANENT.test(message)) return "permanent";
   if (LIMIT.test(message)) return "limit";
@@ -79,7 +87,7 @@ export function autoRetry(run: RunData, message: string, nowMs: number): AutoRet
   const reset = kind === "limit" ? limitReset(message, nowMs) : undefined;
   // Zwei Minuten Luft: die Uhren von Anbieter und Server gehen nicht gleich.
   if (reset !== undefined) return { retryAt: fromMs(reset) + 120, autoRetries: tries + 1 };
-  const pause = message === INTERRUPTED && tries === 0 ? 0 : pauses[tries]!;
+  const pause = isInterrupted(message) && tries === 0 ? 0 : pauses[tries]!;
   return { retryAt: fromMs(nowMs) + pause, autoRetries: tries + 1 };
 }
 

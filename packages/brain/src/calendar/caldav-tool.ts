@@ -14,7 +14,15 @@ import type { ToolSpec } from "../messages.js";
 import { CalDavError, type CalDavClient, eventICS, hasGuests, isRecurring, replaceEvent, uidOf, type CalDavCalendar, type CalDavObject, type EventDraft } from "./caldav.js";
 import { deviceZone, eventsInWindow, fromWall, wallAt, type CalendarEvent } from "./ics.js";
 
-export interface CalDavAccountInfo { id: string; name: string; user: string; server: string }
+export interface CalDavAccountInfo {
+  id: string; name: string; user: string; server: string;
+  /** Google Calendar über die Google-Anmeldung des Servers (kein Passwort); fehlt bei Passwort-Konten. */
+  auth?: "google" | undefined;
+  /** Bei `auth: "google"`: das Gmail-Konto am Server, dessen Anmeldung den Kalender öffnet (für „Sign in again“). */
+  mailbox?: string | undefined;
+}
+/** Ein Konto, dessen Kalender gerade nicht zu lesen sind; `signIn`: die Anmeldung gilt nicht mehr. */
+export interface CalDavProblem { account: string; message: string; signIn?: true | undefined }
 export type CalDavCalendarInfo = CalDavCalendar & { account: string };
 
 /** Was die Werkzeuge vom Speicher der Konten brauchen. Adressen gehören immer zu einem verbundenen Kalender. */
@@ -350,7 +358,10 @@ export function httpCalDavTools(server: { url: string; token: string }, opts: { 
  * `CalDavApi` aus verbundenen Konten (am Server). Kalenderlisten werden kurz gemerkt; jede Adresse muss in einem
  * Kalender eines Kontos liegen – so gehen Passwörter nie an einen anderen Server.
  */
-export function caldavApiOf(list: () => Promise<ReadonlyArray<{ info: CalDavAccountInfo; client: CalDavClient }>>, opts: { cacheMs?: number; now?: () => number } = {}): CalDavApi {
+export function caldavApiOf(list: () => Promise<ReadonlyArray<{ info: CalDavAccountInfo; client: CalDavClient }>>, opts: { cacheMs?: number; now?: () => number } = {}): CalDavApi & {
+  /** Je Konto seine Kalender oder der Grund, warum sie nicht zu lesen sind (für die Ansicht: ein Konto hält die anderen nicht auf). */
+  byAccount(): Promise<Array<{ info: CalDavAccountInfo; calendars: CalDavCalendarInfo[]; error?: unknown }>>;
+} {
   const cacheMs = opts.cacheMs ?? 60_000;
   const now = opts.now ?? Date.now;
   const cache = new Map<string, { at: number; cals: CalDavCalendarInfo[] }>();
@@ -361,15 +372,29 @@ export function caldavApiOf(list: () => Promise<ReadonlyArray<{ info: CalDavAcco
     cache.set(a.info.id, { at: now(), cals });
     return cals;
   };
+  const byAccount = async () => Promise.all((await list()).map(async (a) => {
+    try { return { info: a.info, calendars: await calendarsOf(a) }; } catch (error) { return { info: a.info, calendars: [], error }; }
+  }));
+  // Ein Konto, das gerade nicht geht (Passwort geändert, Google-Zustimmung widerrufen), hält die anderen nicht auf:
+  // nur wenn keines antwortet, ist das ein Fehler.
   const owner = async (url: string) => {
+    let failed: unknown;
     for (const a of await list()) {
-      if ((await calendarsOf(a)).some((c) => url.startsWith(c.url))) return a.client;
+      try {
+        if ((await calendarsOf(a)).some((c) => url.startsWith(c.url))) return a.client;
+      } catch (e) { failed ??= e; }
     }
-    throw new CalDavError("That address is not in a connected calendar.", 404);
+    throw failed ?? new CalDavError("That address is not in a connected calendar.", 404);
   };
   return {
+    byAccount,
     accounts: async () => (await list()).map((a) => a.info),
-    calendars: async () => (await Promise.all((await list()).map(calendarsOf))).flat(),
+    calendars: async () => {
+      const all = await byAccount();
+      const bad = all.find((a) => a.error !== undefined);
+      if (bad && all.every((a) => a.error !== undefined)) throw bad.error;
+      return all.flatMap((a) => a.calendars);
+    },
     objects: async (url, from, to) => (await owner(url)).objects(url, from, to),
     get: async (url) => (await owner(url)).get(url),
     put: async (url, ics, etag) => (await owner(url)).put(url, ics, etag),

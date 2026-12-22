@@ -6,11 +6,17 @@
 // Browser dürfen CalDAV-Server nicht direkt ansprechen, also laufen die Werkzeuge hier: für Läufe auf dem Server direkt,
 // für den Chat der App über POST /calendar/v1/tool.
 //
+// Google Calendar (Abnahme 22.12.2026) hat hier kein eigenes Konto und kein Passwort: gehört der Kalender zur
+// Google-Anmeldung eines Gmail-Postfachs (mail/service.ts `gmailCalendars`), steht er als Konto in der Liste und geht
+// über denselben Weg – CalDAV mit OAuth-Bearer statt Basic. In `<db>.caldav.json` steht davon nichts. Die Ansicht der
+// App liest und schreibt ihn (`view: true` an /calendar/v1/tool); die Werkzeuge für Agenten und MCP-Clients sehen ihn
+// nicht: Googles Bedingungen für KI-Agenten lassen dafür nur Googles eigene MCP-Server zu (docs/connections.md).
+//
 // Routen (nur Besitzer): GET/POST /calendar/v1/accounts, DELETE /calendar/v1/accounts/:id, POST /calendar/v1/tool.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { CalDavClient, CalDavError, caldavApiOf, eventsInWindow, hasGuests, isRecurring, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch } from "@based/brain/calendar";
+import { CalDavClient, CalDavError, caldavApiOf, eventsInWindow, googleCalDavClient, googleCalDavServer, hasGuests, isRecurring, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch, type CalDavProblem } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { MailVault } from "./mail/store.js";
@@ -18,7 +24,12 @@ import { error, json, type Router } from "./router.js";
 
 interface Row { id: string; name: string; server: string; user: string; sealed: string }
 
+/** Ein Google-Konto, dessen Anmeldung am Server den Kalender einschließt; `token` erneuert selbst. */
+export interface GoogleCalendarLogin { id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string>; /** Based nutzt den Kalender dieser Anmeldung nicht mehr. */ remove(): void }
+
 export interface CalDavAccountsOptions {
+  /** Google Calendar über die Google-Anmeldung des Servers (kein Eintrag in der Datei der Konten). */
+  google?: (() => GoogleCalendarLogin[]) | undefined;
   /** Datei der Konten; ohne: nur im Speicher. */
   file?: string | undefined;
   keyFile?: string | undefined;
@@ -41,8 +52,12 @@ export class CalDavAccounts {
   private rows: Row[] = [];
   private readonly vault: MailVault;
   private readonly fetch: CalDavFetch;
+  /** Alle Konten, auch Google: für die Ansicht der App (Termine, Anlegen, Ändern, Löschen) und freie Zeiten. */
   readonly api;
+  /** Werkzeuge für Agenten und MCP-Clients: nur Konten mit Passwort (Google Calendar geht dort über Googles MCP-Server). */
   readonly tools: ToolHost;
+  /** Dieselben Werkzeuge für die Kalender-Ansicht der App, mit Google Calendar. */
+  readonly viewTools: ToolHost;
 
   constructor(private readonly o: CalDavAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
@@ -50,12 +65,17 @@ export class CalDavAccounts {
     if (o.file && existsSync(o.file)) {
       try { this.rows = (JSON.parse(readFileSync(o.file, "utf8")) as { accounts?: Row[] }).accounts ?? []; } catch { this.rows = []; }
     }
-    this.api = caldavApiOf(async () => this.rows.flatMap((r) => {
+    const stored = () => this.rows.flatMap((r) => {
       const password = this.vault.open(r.id, Buffer.from(r.sealed, "base64"));
       return password === undefined ? [] : [{ info: this.info(r), client: new CalDavClient({ server: r.server, user: r.user, password }, this.fetch) }];
-    }));
-    this.tools = caldavToolHost(this.api);
+    });
+    this.api = caldavApiOf(async () => [...stored(), ...this.google().map((g) => ({ info: this.googleInfo(g), client: googleCalDavClient(g.user, g.token, this.fetch) }))]);
+    this.viewTools = caldavToolHost(this.api);
+    this.tools = caldavToolHost(caldavApiOf(async () => stored()));
   }
+
+  private google(): GoogleCalendarLogin[] { try { return this.o.google?.() ?? []; } catch { return []; } }
+  private googleInfo(g: GoogleCalendarLogin): CalDavAccountInfo { return { id: g.id, name: "Google Calendar", user: g.user, server: googleCalDavServer(g.user), auth: "google", mailbox: g.mailbox }; }
 
   private info(r: Row): CalDavAccountInfo { return { id: r.id, name: r.name, user: r.user, server: r.server }; }
   private save() {
@@ -65,7 +85,10 @@ export class CalDavAccounts {
     renameSync(tmp, this.o.file);
   }
 
+  /** Konten mit eigenem Passwort (die Datei der Konten): für den Kontakte-Abgleich und die Werkzeuge der Agenten. */
   accounts(): CalDavAccountInfo[] { return this.rows.map((r) => this.info(r)); }
+  /** Alles, was die Kalender-Ansicht zeigt: die Konten mit Passwort und Google Calendar aus der Google-Anmeldung. */
+  listed(): CalDavAccountInfo[] { return [...this.accounts(), ...this.google().map((g) => this.googleInfo(g))]; }
 
   /** Anmeldung eines Kontos (für den Kontakte-Abgleich mit demselben Login, contacts-sync.ts). Nur im Server. */
   credentials(id: string): { server: string; user: string; password: string } | undefined {
@@ -86,20 +109,36 @@ export class CalDavAccounts {
     return { account: this.info(row), calendars: calendars.length };
   }
 
-  /** Termine aller Kalender im Fenster, mit `ref` zum Ändern (für die Kalender-Ansicht der App). */
-  async events(fromMs: number, toMs: number, zone?: string): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[] }> {
-    const cals = await this.api.calendars();
-    const events: CalendarEvent[] = [];
-    for (const c of cals) {
-      for (const obj of await this.api.objects(c.url, fromMs, toMs)) {
-        const locked = c.readOnly || hasGuests(obj.ics) || isRecurring(obj.ics);
-        for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) events.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: obj.url, ...(obj.etag ? { etag: obj.etag } : {}), ...(locked ? { locked: true } : {}) });
+  /**
+   * Termine aller Kalender im Fenster, mit `ref` zum Ändern (für die Kalender-Ansicht der App). Ein Konto, das gerade
+   * nicht zu lesen ist, hält die anderen nicht auf: es steht mit seinem Grund in `problems`. `strict` (freie Zeiten
+   * einer Buchung): dann ist jedes fehlende Konto ein Fehler, sonst gälte belegte Zeit als frei.
+   */
+  async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean } = {}): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
+    const parts = await Promise.all((await this.api.byAccount()).map(async (account) => {
+      const found: CalendarEvent[] = [];
+      try {
+        if (account.error !== undefined) throw account.error;
+        for (const c of account.calendars) {
+          for (const obj of await this.api.objects(c.url, fromMs, toMs)) {
+            const locked = c.readOnly || hasGuests(obj.ics) || isRecurring(obj.ics);
+            for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) found.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: obj.url, ...(obj.etag ? { etag: obj.etag } : {}), ...(locked ? { locked: true } : {}) });
+          }
+        }
+      } catch (e) {
+        if (opts.strict) throw e;
+        const problem: CalDavProblem = { account: account.info.id, message: e instanceof CalDavError ? e.message : "The calendar server could not be reached.", ...(account.info.auth === "google" && e instanceof CalDavError && e.status === 401 ? { signIn: true as const } : {}) };
+        return { calendars: [], events: [], problem };
       }
-    }
-    return { calendars: cals.map((c) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: events.sort((a, b) => a.startMs - b.startMs) };
+      return { calendars: account.calendars.map((c) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: found };
+    }));
+    const problems = parts.flatMap((p) => (p.problem ? [p.problem] : []));
+    return { calendars: parts.flatMap((p) => p.calendars), events: parts.flatMap((p) => p.events).sort((a, b) => a.startMs - b.startMs), ...(problems.length ? { problems } : {}) };
   }
 
   remove(id: string): boolean {
+    const google = this.google().find((g) => g.id === id);
+    if (google) { google.remove(); return true; }
     const before = this.rows.length;
     this.rows = this.rows.filter((r) => r.id !== id);
     if (this.rows.length === before) return false;
@@ -114,7 +153,8 @@ const accountInput = z.object({
   user: z.string().trim().min(1).max(320),
   password: z.string().min(1).max(1024),
 });
-const toolInput = z.object({ name: z.string().min(1).max(100), input: z.unknown().optional() });
+// `view`: der Aufruf kommt aus der Kalender-Ansicht (ein Mensch hat geklickt), nicht aus Chat oder Lauf.
+const toolInput = z.object({ name: z.string().min(1).max(100), input: z.unknown().optional(), view: z.boolean().optional() });
 
 function parse<T>(schema: z.ZodType<T>, body: Buffer): { ok: true; value: T } | { ok: false; message: string } {
   let raw: unknown;
@@ -126,7 +166,7 @@ function parse<T>(schema: z.ZodType<T>, body: Buffer): { ok: true; value: T } | 
 }
 
 export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
-  router.add("GET", "/calendar/v1/accounts", async () => json({ accounts: accounts.accounts() }));
+  router.add("GET", "/calendar/v1/accounts", async () => json({ accounts: accounts.listed() }));
   router.add("POST", "/calendar/v1/accounts", async ({ body }) => {
     const parsed = parse(accountInput, body);
     if (!parsed.ok) return error(parsed.message, 400);
@@ -140,13 +180,18 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
     const zone = url.searchParams.get("zone") ?? undefined;
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 100 * 86_400_000) return error("from and to (ms, at most 100 days)", 400);
     if (zone && !/^[A-Za-z_+\-/0-9]{1,64}$/.test(zone)) return error("zone", 400);
-    try { return json(await accounts.events(from, to, zone)); } catch (e) { return error(e instanceof CalDavError ? e.message : "The calendar server could not be reached.", 502); }
+    try {
+      const result = await accounts.events(from, to, zone);
+      // Antwortet kein Konto, bleibt es wie bisher ein Fehler (mit den Gründen je Konto); sonst stehen die Gründe dabei.
+      const all = accounts.listed().length;
+      return result.problems && result.problems.length >= all ? json({ error: result.problems[0]!.message, problems: result.problems }, 502) : json(result);
+    } catch (e) { return error(e instanceof CalDavError ? e.message : "The calendar server could not be reached.", 502); }
   });
   router.add("POST", "/calendar/v1/tool", async ({ body }) => {
     const parsed = parse(toolInput, body);
     if (!parsed.ok) return error(parsed.message, 400);
     // Rückfragen (Einladen, Löschen) stellt die App vor dem Aufruf; hier kommt nur an, was der Mensch freigegeben hat.
-    const r = await accounts.tools.call(parsed.value.name, (parsed.value.input ?? {}) as JSONValue);
+    const r = await (parsed.value.view ? accounts.viewTools : accounts.tools).call(parsed.value.name, (parsed.value.input ?? {}) as JSONValue);
     return json({ text: r.text, isError: r.isError === true });
   });
 }
