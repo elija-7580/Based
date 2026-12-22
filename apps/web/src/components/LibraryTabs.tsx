@@ -12,6 +12,6 @@ export function LibraryTabs({ value, onNavigate }: { value: "library" | "graph" 
   if (!graph && !meetings && !crm) return null;
   return (
     <BasedSwitcher label="Library view" value={value} onChange={(v) => onNavigate(v === "customers" || v === "graph" || v === "meetings" ? v : "library")}
-      items={[{ id: "library", label: "Pages" }, ...(crm ? [{ id: "customers", label: "CRM" }] : []), ...(graph ? [{ id: "graph", label: "Graph" }] : []), ...(meetings ? [{ id: "meetings", label: "Meetings" }] : [])]} />
+      items={[{ id: "library", label: "Pages" }, ...(crm ? [{ id: "customers", label: "People" }] : []), ...(graph ? [{ id: "graph", label: "Graph" }] : []), ...(meetings ? [{ id: "meetings", label: "Meetings" }] : [])]} />
   );
 }

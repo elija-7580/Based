@@ -58,6 +58,8 @@ test("GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seiten
   await expect(col("review")).toHaveCount(2);
   await expect(col("closed")).toHaveCount(2);
   await expect(page.getByTestId("issues-count")).toHaveText("9 open");
+  // Elijá, 22. 12. 2026: keine farbige Linie links an der Karte, auch nicht, wenn ein Agent arbeitet
+  expect(await col("working").evaluateAll((els) => els.map((el) => getComputedStyle(el, "::before").content))).toEqual(["none", "none"]);
 
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
     for (const colorScheme of ["light", "dark"] as const) {

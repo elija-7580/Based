@@ -55,9 +55,8 @@ Umschalter als Attribute am Wurzelelement: `data-theme`, `data-typeface="based"`
 |---|---|
 | Absatz/Block, den ein Agent schrieb | 3-px-Strich `marker-strong` im Rand + Tag **Based** in der Randspalte mit Herkunft („aus deiner Aufnahme“) |
 | Textstelle im eigenen Text | `marker`-Fläche hinter der Stelle |
-| Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | 3-px-Strich am linken Rand |
+| Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | Punkt `marker-strong` (6 px): Zeile vorn, Karte oben rechts. Kein Strich am linken Rand (Elijá, 22. 12. 2026) |
 | Graph-Knoten | `marker`-Füllung, `marker-strong`-Kontur |
-| Nachricht des Hauptagenten auf Home | 3-px-Strich links |
 
 Nie auf Buttons, Überschriften, Hintergründen, Fehlern oder für etwas, das ein Mensch getan hat. Der Marker
 trägt Bedeutung nie allein: Tag, Tooltip und Screenreader-Label sagen es in Worten.
@@ -101,7 +100,7 @@ Web-Ansicht — offene Architekturfrage.
 - **Home (eine Liste, seit 11. 12. 2026; löst den Zeitbogen aus Mockup v10 ab):** zwei Spalten. Links die Begrüßung
   mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
   you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
-  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten trägt den Marker-Strich. j/k oder ↑/↓ wandern, „e“ erledigt
+  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten nennt den Agenten in Worten. j/k oder ↑/↓ wandern, „e“ erledigt
   (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Ganz ohne Maus: „z“ nimmt „e“ zurück, Home/End springen ans Ende,
   „a“/⇧„a“/„d“ beantworten eine Freigabe, „i“ springt in den Composer, Esc dort zurück in die Liste (Register:
   `shell/keymap.ts`, Abschnitt „Home“). Rechts

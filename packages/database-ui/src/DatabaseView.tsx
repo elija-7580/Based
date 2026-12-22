@@ -222,6 +222,20 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const [settings, setSettings] = useState<Anchor | null>(null);
   // Klick auf den aktiven Reiter und Rechtsklick auf jeden öffnen dieselben Ansichts-Einstellungen am Reiter (ein Menü, nicht zwei).
   useEffect(() => { if (settingsRequest) { setSettings(settingsRequest); onSettingsShown?.(); } }, [settingsRequest, onSettingsShown]);
+  // „Filter“ im Menü einer Spalte legt die Bedingung an und öffnet sie hier gleich zum Ausfüllen (22.12.2026): sonst
+  // stand oben nur ein halber Filter, und es sah aus, als wäre nichts passiert.
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = actions.current, root = el?.closest(".dbui-root");
+    if (!el || !root) return;
+    let frame = 0;
+    const show = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setFilter([...el.querySelectorAll<HTMLElement>(".dbui-rules .dbui-chip")].at(-1) ?? el.querySelector<HTMLElement>("[aria-label=Filter]") ?? el));
+    };
+    root.addEventListener("dbui:filter", show);
+    return () => { cancelAnimationFrame(frame); root.removeEventListener("dbui:filter", show); };
+  }, []);
   const [searching, setSearching] = useState(search !== "");
   const result = useQuery(view, search);
   const chips = topConditions(view.filter);
@@ -246,7 +260,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
     return true;
   });
   return (
-    <div className="dbui-actions">
+    <div className="dbui-actions" ref={actions}>
       {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
         {chips.map(({ condition }) => {
@@ -506,6 +520,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       ? addRowOnDay(store, db.id, { dateID: dateProp.id, ...(endProp && endProp.id !== dateProp.id ? { endID: endProp.id } : {}) }, today(), { values, ...(template !== undefined ? { template } : {}) })
       : addRow(store, db.id, { values, ...(template !== undefined ? { template } : {}) });
     if (!id) return;
+    ctx.engine.keep(scoped(active, ctx.scope), id);
     if (active.type === "table" && !template && (!search || !onOpenPage)) setRequestEdit({ rowID: id });
     else onOpenPage?.(id);
   };

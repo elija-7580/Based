@@ -34,7 +34,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
     if (target) void workspaceAPI<IdeaRule>(target, ideaRoute, undefined, controller.signal).then(value => {
       if (!controller.signal.aborted) setChoice({ server: target, rule: value });
     }).catch(() => {
-      if (!controller.signal.aborted) setMessage("Ablage nicht erreichbar. Prüfe die Serververbindung und öffne die Regel erneut.");
+      if (!controller.signal.aborted) setMessage("Couldn't load the filing rule. Check the server connection, then open it again.");
     });
     return () => controller.abort();
   }, [target]);
@@ -48,13 +48,13 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
         dailyLimit: rule.dailyLimit ?? 10, model: rule.model ?? "subscription" });
       back();
     } catch {
-      setMessage("Änderung nicht bestätigt. Prüfe die Verbindung und die Zielseiten.");
+      setMessage("The server didn't confirm the change. Check the connection and the destination pages.");
     } finally { writing.current = false; setBusy(false); }
   }
 
   function picker(field: "parentID" | "voiceParentID", label: string) {
     const selected = rule?.[field] ?? "";
-    const options = [{ id: "", label: field === "parentID" ? "Seite wählen" : "Nur fertiger Text" }];
+    const options = [{ id: "", label: field === "parentID" ? "Choose a page" : "Finished text only" }];
     const name = (id: string) => {
       const title = client.title(id);
       const parent = outline?.nodes[id]?.parent;
@@ -73,17 +73,17 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
   }
 
   return <>
-    <p className="idea-hint" role={message ? "alert" : "status"}>{message || (!target ? "Verbinde zuerst deinen Server unter Sync & server."
-      : !rule ? "Lade die Regel vom Server…" : busy ? "Speichere die Regel…"
-      : "Neue Texte und fertige Transkripte gehen an dein Abo. Ein Sprachziel aktiviert lokale WAV-Transkription auf dem Server.")}</p>
+    <p className="idea-hint" role={message ? "alert" : "status"}>{message || (!target ? "Connect your server in Sync & server first."
+      : !rule ? "Loading the rule from the server…" : busy ? "Saving the rule…"
+      : "New text and finished transcripts go to your subscription. Choose a voice page to transcribe WAV recordings on your server.")}</p>
     {rule && !busy && <>
-      <BasedField type="search" label="Zielseiten filtern" labelHidden placeholder="Zielseiten filtern" value={filter} onChange={setFilter} autoFocus />
-      <div className="idea-choices">{picker("parentID", "Text")}{picker("voiceParentID", "Sprache")}</div>
+      <BasedField type="search" label="Filter pages" labelHidden placeholder="Filter pages" value={filter} onChange={setFilter} autoFocus />
+      <div className="idea-choices">{picker("parentID", "Text")}{picker("voiceParentID", "Voice")}</div>
     </>}
     <footer>
-      <BasedButton label="Zurück" variant="ghost" onClick={back} disabled={busy} />
-      {rule?.enabled && <BasedButton label="Regel ausschalten" disabled={busy} onClick={() => void submit(false)} />}
-      {rule && <BasedButton label={rule.enabled ? "Regel speichern" : "Regel aktivieren"} variant="primary" disabled={busy || !rule.parentID} onClick={() => void submit(true)} />}
+      <BasedButton label="Back" variant="ghost" onClick={back} disabled={busy} />
+      {rule?.enabled && <BasedButton label="Turn off rule" disabled={busy} onClick={() => void submit(false)} />}
+      {rule && <BasedButton label={rule.enabled ? "Save rule" : "Turn on rule"} variant="primary" disabled={busy || !rule.parentID} onClick={() => void submit(true)} />}
     </footer>
   </>;
 }

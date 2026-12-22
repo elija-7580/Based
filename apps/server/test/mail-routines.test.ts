@@ -143,7 +143,7 @@ it("leaves a visible reason until a server engine is available", async () => {
   const { start, deliver } = setup();
   const before = await start(null);
   await deliver();
-  await until(() => before.agents.runs()[0]?.data.result?.includes("Abo-Engine"));
+  await until(() => before.agents.runs()[0]?.data.result?.includes("AI subscription"));
   await before.stop();
   const after = await start();
   await after.verify();
@@ -191,7 +191,7 @@ it("links the mail, task and run, resumes approval after a restart and books onc
   runner.approve(pending.id, pending.data.approval!.callID, true);
   runner.approve(pending.id, pending.data.approval!.callID, true);
   await until(() => ["failed", "done"].includes(after.agents.run(pending.id)!.data.status));
-  expect(after.agents.run(pending.id)?.data.result).toContain("Based-Kalender gespeichert");
+  expect(after.agents.run(pending.id)?.data.result).toContain("saved in the Based calendar");
   expect(await after.verify("Vielen Dank für den Terminvorschlag. Ich prüfe meine Verfügbarkeit und melde mich dazu.")).toBe(pending.id);
   expect(after.model.requests).toHaveLength(0);
   expect(workspaceEvents(after.app.sync.store)).toMatchObject([{ taskID, startMs, endMs, title: "Planning" }]);

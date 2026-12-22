@@ -31,7 +31,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
       return { area: name("library"), root: { name: "library" }, place: list,
-        mid: { label: "CRM", route: { name: "customers", view: "pipelines" } } };
+        ...(list === "People" ? {} : { mid: { label: name("customers"), route: { name: "customers" } } }) };
     }
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("library"), root: { name: "library" }, ...(route.kind === "company"

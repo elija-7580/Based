@@ -455,7 +455,7 @@ export class AiConfig {
     const status = runtime?.serverModel();
     if (this.state.settings.pinnedServer && status && !status.checking && runtime?.getState().reachable &&
       (status.source !== "server" || status.ref !== this.state.settings.model)) {
-      return { ...status, ref: undefined, source: undefined, fix: "Das gewählte Servermodell ist nicht mehr verfügbar. Modell neu wählen." };
+      return { ...status, ref: undefined, source: undefined, fix: "Server model no longer available. Choose another one." };
     }
     const pin = this.explicitPlan;
     if (!pin || !runtime || !status || status.checking || !runtime.getState().reachable) return status;
@@ -464,8 +464,8 @@ export class AiConfig {
       return { ...status, ref: pin, source: "plan" as const };
     }
     const fix = id === "chatgpt"
-      ? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth."
-      : "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+      ? "On the server: docker compose exec based codex login --device-auth"
+      : "On the server: docker compose exec based claude, then /login";
     return { ...status, ref: undefined, source: undefined, fix };
   }
 

@@ -348,7 +348,8 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);
 }
 .agent-inline { background: var(--marker); border-radius: var(--radius-xs); color: var(--ink); padding: 0 calc(var(--space-1) / 2); }
-.agent-bar { width: var(--marker-width); align-self: stretch; border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
+/* Von einem Agenten geändert: ein Punkt statt des Strichs links (Elijá, 22. 12. 2026: „die linien mag ich gar nicht links“). */
+.agent-bar { width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); align-self: center; border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
 .agent-bar.off { background: transparent; }
 
 /* Home: Hauptagent + Composer */
@@ -941,6 +942,17 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 }
 :is(.sidebar, .tabbar, .settings-nav, .qf, nav, button, summary, label, [role="menu"], [role="listbox"], [role="toolbar"], [role="tree"], [role="treeitem"])
   :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+  -webkit-user-select: text; user-select: text;
+}
+/* Dasselbe für Köpfe, Spaltennamen und Erklärtexte der Bereiche (22. 12. 2026): Text der App, nicht deiner. Namen,
+   Adressen, Ergebnisse und Fehler bleiben markierbar. */
+:is(.home-greet, .home-agenda .agenda-strip, .stage-cols, .composer-bar, .foryou-title, .foryou-section > h2, .based-inline-status, .lib-table, .gx-side, .agents-bar,
+  .agents-preview h3, .runs-bar, .team-routines, .memory-controls, .cal-toolbar, .cal-zone, .cal-time-labels, .conn, .drive-sources-head,
+  .trash-hint, .chat-head, .astryx-empty-state, .dbui-head) {
+  -webkit-user-select: none; user-select: none;
+}
+:is(.home-greet, .composer-bar, .lib-table, .gx-side, .agents-bar, .runs-bar, .team-routines, .conn, .chat-head, .astryx-empty-state, .dbui-head)
+  :is(input, textarea, code, pre, [role="alert"], [contenteditable]:not([contenteditable="false"])) {
   -webkit-user-select: text; user-select: text;
 }
 

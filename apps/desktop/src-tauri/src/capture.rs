@@ -23,7 +23,7 @@ pub fn register(app: &tauri::AppHandle) {
         }
         let url = tauri::WebviewUrl::App("index.html?window=page&capture=idea".into());
         let result = tauri::WebviewWindowBuilder::new(app, "page-capture", url)
-            .title("Idee festhalten")
+            .title("Capture an idea")
             .inner_size(660.0, 180.0)
             .center()
             .resizable(false)

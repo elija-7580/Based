@@ -54,7 +54,8 @@ interface BarActions {
   onMenu: (row: Block, el: HTMLElement) => void;
 }
 
-const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpan; left: number; width: number; dragging: boolean; a: BarActions }) {
+/** `away`: der Balken liegt außerhalb des Fensters, dann nennt der Sprung-Knopf den Namen und kein halber ragt am Rand herein. */
+const Bar = memo(function Bar({ span, left, width, dragging, away, a }: { span: RowSpan; left: number; width: number; dragging: boolean; away: boolean; a: BarActions }) {
   const title = rowTitle(span.row);
   const label = spanLabel(span);
   const tone = rowToneClass(useDB().db, span.row);
@@ -78,7 +79,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
     a.nudge(span.row.id, e.shiftKey ? "end" : "move", e.key === "ArrowLeft" ? -1 : 1);
   };
   return (
-    <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "")}
+    <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "") + (away ? " away" : "")}
       data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
       title={`${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
@@ -114,7 +115,7 @@ const Row = memo(function Row({ span, top, rowW, left, barW, visible, side, drag
 }) {
   return (
     <div className="dbui-tl-row" style={{ transform: `translateY(${top}px)`, height: ROW_H, width: rowW }} role="row" data-tl-row={span.row.id}>
-      {visible && <Bar span={span} left={left} width={barW} dragging={dragging} a={a} />}
+      {visible && <Bar span={span} left={left} width={barW} dragging={dragging} away={side !== null && !dragging} a={a} />}
       {cols.length > 0 && <TableCells row={span.row} cols={cols} widths={widths} onOpen={a.open} />}
       {side && (
         <button type="button" className={"dbui-tl-jump " + side} style={side === "before" ? { left: tableW + 4 } : undefined} tabIndex={-1}
@@ -142,7 +143,7 @@ function Sidebar({ rows, begin, open, writable }: { rows: Block[]; begin: BarAct
                 style={{ transform: `translateY(${vi.start}px)`, height: SIDE_ITEM_H }}
                 onPointerDown={writable ? (e) => begin(e, row.id, "place", 0) : undefined} onClick={() => open(row.id)}
                 onKeyDown={(e) => { if (e.key === "Enter") open(row.id); }}>
-                {rowTitle(row)}
+                <span className="dbui-tl-side-name">{rowTitle(row)}</span>
               </div>
             );
           })}
