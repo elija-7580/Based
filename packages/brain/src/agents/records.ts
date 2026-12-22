@@ -73,6 +73,9 @@ export interface RunData {
   modelRef?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
   retryCount?: number;
+  /** Von selbst wiederholt nach einem vorübergehenden Fehler (recovery.ts): Zahl der Versuche und frühester nächster Beginn. */
+  autoRetries?: number;
+  retryAt?: number;
   /** Persisted before dispatch. An interrupted write is as unsafe to repeat as a confirmed one. */
   writeAttempt?: string;
   writeTracking?: boolean;

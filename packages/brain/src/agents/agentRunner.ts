@@ -15,6 +15,7 @@ import { reviewDenied } from "../mail/review.js";
 import { causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
+import { autoRetry, INTERRUPTED, retryWaits } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
@@ -89,6 +90,8 @@ export interface AgentRunnerOptions {
   /** Local journal proves the interrupted operation is idempotent. */
   recover?: (run: Rec<RunData>) => boolean;
   canStart?: (run: Rec<RunData>) => boolean;
+  /** Läufe nach Netz-, Überlast-, Kontingent- und Neustartfehlern von selbst wiederholen, solange nichts geschrieben wurde. */
+  autoRetry?: boolean;
   now?: () => number;
   onChange?: () => void;
   /** Welche Werkzeuge schreiben (für „Ask before edits“). */
@@ -113,6 +116,7 @@ export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answe
 
 export class AgentRunner {
   private readonly owner: string;
+  private stopped = false;
   private running = new Map<string, AbortController>();
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
   /** BSD-168: Freigaben aus Run-Records, deren Lauf in keinem lebenden Prozess mehr wartet (Neuladen, anderer Tab). */
@@ -175,6 +179,24 @@ export class AgentRunner {
     if (queued?.data.status === "queued" && !expectedApproval.server && onAgentDevice(queued.data, this.o.deviceID, this.o.pinnedOnly)) void this.start(runID);
   }
 
+  /**
+   * Der Prozess endet (Update, Neustart). Laufende Läufe sofort abschließen, solange der Speicher offen ist: wieder
+   * eingereiht, wenn nachweislich nichts geschrieben wurde, sonst als unterbrochen gemeldet. Ohne das stünden sie als
+   * „cancelled“ da, als hätte jemand sie gestoppt.
+   */
+  async shutdown(): Promise<void> {
+    this.stopped = true;
+    const runs = this.running.size ? await this.o.backend.runs() : [];
+    for (const id of [...this.running.keys()]) {
+      const run = runs.find((r) => r.id === id);
+      if (run?.data.status === "running") {
+        const patch: RunPatch = this.o.recover?.(run) ? { status: "queued", reserveUSD: null } : this.outcome(run.data, INTERRUPTED);
+        await this.o.backend.updateRun(id, { ...patch, requireOwner: this.owner, lease: null });
+      }
+      this.cancel(id);
+    }
+  }
+
   /** Lauf abbrechen (Stop an der Karte, oder sein Record ist weg, z. B. nach Undo). */
   cancel(runID: string) {
     this.running.get(runID)?.abort();
@@ -209,7 +231,7 @@ export class AgentRunner {
           await this.o.backend.updateRun(r.id, { ...guard, status: "queued", lease: null, reserveUSD: null });
           continue;
         }
-        await this.o.backend.updateRun(r.id, { ...guard, status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
+        await this.o.backend.updateRun(r.id, { ...guard, ...this.outcome(r.data, INTERRUPTED), lease: null, approval: null });
       }
     }
     this.syncStored(runs);
@@ -221,6 +243,7 @@ export class AgentRunner {
     const queued = startableRuns(runs).filter((r) => {
       if (!onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) return false;
       if (this.o.canStart && !this.o.canStart(r)) return false;
+      if (retryWaits(r.data, this.now())) return false;
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
       if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) return false;
       if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;
@@ -230,6 +253,12 @@ export class AgentRunner {
     });
     const free = (this.o.concurrency ?? 2) - this.running.size;
     for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
+  }
+
+  /** Stand nach einem Fehler: von selbst wieder eingereiht, wenn das sicher ist und helfen kann, sonst gescheitert. */
+  private outcome(run: RunData, message: string): RunPatch {
+    const again = this.o.autoRetry ? autoRetry(run, message, this.now()) : undefined;
+    return again ? { status: "queued", result: message, autoRetry: again, reserveUSD: null } : { status: "failed", result: message };
   }
 
   /** Freigaben aus den Records, die gerade niemand in diesem Prozess hält (ohne Lease bzw. Lease abgelaufen). */
@@ -266,7 +295,7 @@ export class AgentRunner {
 
   /** Einen wartenden Lauf ausführen (wartet bis zum Ende). */
   async start(runID: string): Promise<void> {
-    if (this.running.has(runID)) return;
+    if (this.stopped || this.running.has(runID)) return;
     const b = this.o.backend;
     if (!(await b.claimRun(runID, this.owner))) return;
     const abort = new AbortController();
@@ -275,7 +304,7 @@ export class AgentRunner {
     const started = this.now();
     let selected: string | undefined;
     const failure = (message: string) => {
-      if (!/^(claude|chatgpt)\//.test(selected ?? "") || !/no login|not signed in|login expired|unauthorized|\b401\b|authentication failed|token expired/i.test(message)) return message;
+      if (!/^(claude|chatgpt)\//.test(selected ?? "") || !/no login|not signed in|login expired|unauthorized|\b401\b|authentication (?:failed|required)|token expired/i.test(message)) return message;
       return selected?.startsWith("claude/")
         ? "Claude subscription login missing or expired. Run `claude` on the server and log in with your Claude account, then retry."
         : "ChatGPT subscription login missing or expired. Run `codex login` on the server, sign in with ChatGPT, then retry.";
@@ -483,7 +512,8 @@ export class AgentRunner {
       const result = failed ? failure(failed) : ((summary || "Done") + planned);
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
-      const finished = await update({ status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      const finished = await update(failed ? { ...this.outcome(stillThere.data, result), lease: null }
+        : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null });
       if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -498,7 +528,9 @@ export class AgentRunner {
         }, ms);
       })]);
     } catch (e) {
-      await b.updateRun(runID, { requireOwner: this.owner, status: "failed", result: failure(e instanceof Error ? e.message : String(e)), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
+      const current = (await b.runs().catch(() => [])).find((r) => r.id === runID);
+      const message = failure(e instanceof Error ? e.message : String(e));
+      await b.updateRun(runID, { requireOwner: this.owner, ...(current ? this.outcome(current.data, message) : { status: "failed" as const, result: message }), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
     } finally {
       clearTimeout(timer);
       clearInterval(renew);

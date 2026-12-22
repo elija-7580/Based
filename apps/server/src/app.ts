@@ -770,6 +770,8 @@ export function createApp(opts: AppOptions): App {
     },
     async close() {
       if (gc) clearInterval(gc);
+      // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
+      await scheduler.stop();
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)
       if (backups) { backups.stop(); await backups.snapshot().catch(() => undefined); }
       if (folderSync) await folderSync.stop().catch(() => undefined);
@@ -783,7 +785,6 @@ export function createApp(opts: AppOptions): App {
       captureTriage.stop();
       await captureTriage.filing?.settle();
       github.stop();
-      scheduler.stop();
       contactsSync?.stop();
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);

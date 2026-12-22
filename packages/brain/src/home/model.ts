@@ -5,6 +5,7 @@
 //   • Kopf (Kosten im Zeitrahmen) und Begrüßungssatz aus echten Ereignissen
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
 import { dependencyState } from "../agents/graph.js";
+import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
@@ -357,6 +358,7 @@ export function homeModel(i: HomeInput): HomeModel {
         card.waitingFor = (state === "blocked" ? "Blocked by " : "Waiting for ") + (blocker?.data.title || blocker?.name || "a missing step");
       }
       if (state === "ready" && d.result === BUDGET_BUSY) card.waitingFor = BUDGET_BUSY;
+      if (retryWaits(d, nowMs)) card.waitingFor = retryText(d);
       queued.push(card);
     } else if (d.status === "running" && !asking(r)) running.push(ringCard(r));
   }

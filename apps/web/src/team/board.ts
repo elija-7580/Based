@@ -7,7 +7,7 @@
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
-import { runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -78,14 +78,14 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
   const origin = [squad && `Squad ${squad}`, plan && `Plan ${plan}`, project && `Project ${project}`].filter(Boolean).join(" · ");
   const state =
     d.status === "running" ? `Working · ${elapsed(nowMs - started)}`
-    : d.status === "queued" ? (d.dependsOn?.length ? "Waits for earlier steps" : "Queued")
+    : d.status === "queued" ? (retryWaits(d, nowMs) ? retryText(d) : d.dependsOn?.length ? "Waits for earlier steps" : "Queued")
     : d.status === "needsYou" ? `Needs you · ${elapsed(nowMs - started)}`
     : d.status === "done" ? `Done · ${ago(nowMs - (ended ?? started))}`
     : d.status === "cancelled" ? `Stopped · ${ago(nowMs - (ended ?? started))}`
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
     d.status === "needsYou" && d.approval ? approvalText(d.approval.name)
-    : (d.status === "done" || d.status === "failed" || d.status === "cancelled") && d.result ? firstLine(d.result)
+    : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? firstLine(d.result)
     : firstLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";
   // Der Auftrag ist oft nur der Titel noch einmal: dann keine Vorschau

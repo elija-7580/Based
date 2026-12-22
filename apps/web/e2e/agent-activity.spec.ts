@@ -62,10 +62,10 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     });
     expect(await query({ op: "runActivity", id: data.blocked })).toMatchObject({ retry: false, blocked: expect.stringContaining("test_write") });
     await expect(query({ op: "retryRun", id: data.blocked, attempt: 0 })).rejects.toThrow(/test_write/);
-    expect(await query({ op: "scheduleActivity", id: data.schedule })).toMatchObject({ last: { retry: true, reason: "Fixture temporarily unavailable" } });
+    expect(await query({ op: "scheduleActivity", id: data.schedule })).toMatchObject({ last: { retry: true, reason: "Fixture source is missing" } });
     await page.goto("/#agent-" + data.retry);
     const detail = page.getByTestId("agent-detail");
-    await expect(detail).toContainText("Fixture temporarily unavailable");
+    await expect(detail).toContainText("Fixture source is missing");
     await detail.getByRole("button", { name: /^Retry\b/ }).click();
     await expect.poll(() => mcp(data.retry), { timeout: 20000 }).toContain("Recovered on server 2");
     await expect(detail).toContainText("Recovered on server 2", { timeout: 20000 });
