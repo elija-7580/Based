@@ -177,6 +177,10 @@
 /* 21. 12. 2026 (Elijá: „macro und notion“): feines Gitter – waagrechte und senkrechte Haarlinien, kein Typ-Icon im Kopf. */
 .dbui-th + .dbui-th::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .dbui-th { position: relative; flex: none; display: flex; align-items: stretch; }
+/* Spalte ziehen (22.12.2026): dieselbe Linie wie beim Ziehen einer Zeile, an der Kante, an der sie landet. */
+.dbui-th[data-drop]::after { content: ""; position: absolute; z-index: 1; inset-block: 0; border-left: var(--space-half) solid var(--focus-ring); pointer-events: none; }
+.dbui-th[data-drop="before"]::after { left: -1px; }
+.dbui-th[data-drop="after"]::after { right: -1px; }
 .dbui-th-btn {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--muted);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); text-align: left;

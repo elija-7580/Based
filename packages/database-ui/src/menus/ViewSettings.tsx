@@ -3,7 +3,7 @@
 import { useContext, useRef, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
-  CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, movePropertyInView, removeDashboardWidget,
+  CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, placeProperty, removeDashboardWidget,
   renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setGroupHidden, setSwimlanes, setPropertyVisible,
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
@@ -31,13 +31,8 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
   const columns = view.properties;
   const adapted = columns && store.views.get(view.id)?.properties?.some((p, i) => columns[i]?.id !== p.id);
   const move = (id: string, to: number) => {
-    if (!adapted) return movePropertyInView(store, view.id, id, to);
-    updateView(store, view.id, next => {
-      const items = columns.slice();
-      const [item] = items.splice(items.findIndex(p => p.id === id), 1);
-      items.splice(to, 0, item!);
-      next.properties = items;
-    }, "Move property");
+    const next = visible[to];
+    if (next) placeProperty(store, view, id, to < visible.indexOf(id) ? { before: next } : { after: next });
   };
   const toggle = (id: string, on: boolean) => {
     if (!adapted) return setPropertyVisible(store, view.id, id, on);
