@@ -308,7 +308,7 @@ test("Projektseite: Aufgaben des Projekts, verbinden, zur Roadmap im Bereich Tas
   await expect(tracker(page).getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie", async ({ page }) => {
+test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie", async ({ page, browserName }) => {
   await openTasks(page);
   await addTask(page, "Water the plants");
   await page.keyboard.press("Escape");
@@ -345,8 +345,9 @@ test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächs
   await expect(follow).toHaveCount(1);
   await expect(follow).toContainText("Not started");
   await expect(rows.filter({ hasText: "Completed" })).toHaveCount(1);
-  // nach dem Neuladen steht beides noch da, nichts doppelt
-  await openTasks(page);
+  // nach dem Neuladen steht beides noch da, nichts doppelt (WebKit hat im Testprofil kein OPFS: der Workspace
+  // liegt dort nur im Speicher und wäre nach dem Neuladen leer, siehe persist-reload.spec.ts)
+  if (browserName !== "webkit") await openTasks(page);
   await expect(rows).toHaveCount(2);
 
   // versehentlich erledigt: wieder öffnen nimmt die unberührte Nachfolgerin zurück

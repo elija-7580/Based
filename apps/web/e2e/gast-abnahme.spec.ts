@@ -356,7 +356,7 @@ test("Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textste
   await expect(content).toContainText("The total is 12,000 EUR.");
 });
 
-test("Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung", async ({ page }) => {
+test("Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung", async ({ page, browserName }) => {
   test.setTimeout(120_000);
   // Konto am Server; dieses Gerät ist damit angemeldet (eigener Geräteschlüssel).
   const setup = await fetch(`${serverURL}/account/v1/setup`, { method: "POST", headers: owner, body: JSON.stringify({ login: LOGIN, password: PASSWORD }) });
@@ -380,10 +380,13 @@ test("Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, �
   await expect(banner).not.toContainText(/unauthorized|401/i);
   await expect(banner.getByRole("button")).toHaveCount(1);
   await expect(banner.getByRole("button", { name: "Sign in again…" })).toBeVisible();
-  // … auch auf einer Seite (die hier gespeicherten Seiten bleiben lesbar).
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Offer for Acme" }).click();
-  await expect(page.getByTestId("page-content")).toContainText("First paragraph of the offer");
-  await expect(banner).toBeVisible();
+  // … auch auf einer Seite (die hier gespeicherten Seiten bleiben lesbar). WebKit hat im Testprofil kein OPFS: der
+  // Workspace liegt dort nur im Speicher, nach dem Neuladen gibt es ohne Zugang keine Seite mehr (persist-reload.spec.ts).
+  if (browserName !== "webkit") {
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Offer for Acme" }).click();
+    await expect(page.getByTestId("page-content")).toContainText("First paragraph of the offer");
+    await expect(banner).toBeVisible();
+  }
 
   // Eine Aktion: führt zur Anmeldung, der Dialog ist schon offen; der Hinweis steht dort nicht doppelt.
   await banner.getByRole("button", { name: "Sign in again…" }).click();

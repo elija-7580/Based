@@ -267,7 +267,7 @@ export const calendarStore = (): CalendarStore => {
     shared = new CalendarStore();
     // Die Kalender mit Schreibrecht (CalDAV) melden sich hier selbst an (`addSource`). Ohne diesen Anstoß geschah das
     // erst beim Öffnen des Kalenders: bis dahin fehlten ihre Termine auf Home und für Routinen „vor einem Termin“.
-    void import("./caldav.js").then((m) => { m.caldavStore(); }, () => undefined);
+    void import("./caldavStore.js").then((m) => { m.caldavStore(); }, () => undefined);
   }
   return shared;
 };

@@ -339,6 +339,7 @@ async function scripted(page: Page) {
 
 test("Routine „Before a calendar event“: ein lokaler Termin und einer aus einem anderen Programm (CalDAV) starten sie genau einmal", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(240_000);
+  const persists = browserName !== "webkit";
   const owner = await ownerContext(browser, baseURL!, browserName);
   // Die Uhr der App läuft normal weiter und lässt sich vorstellen (zehn Minuten zwischen zwei Abrufen der Kalender).
   await owner.clock.install();
@@ -387,10 +388,14 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   expect(kickoff!.detail).toBe(`It starts at ${clock(local)} ${ZONE}, calendar: Based.`);
   await expect.poll(async () => (await fired(page, "Kickoff with Lena"))[0]?.status, { timeout: 30_000 }).toBe("done");
 
-  // Neu laden, auf Home bleiben (der Kalender wird nicht geöffnet): kein zweiter Lauf.
+  // Neu laden, auf Home bleiben (der Kalender wird nicht geöffnet): kein zweiter Lauf. WebKit hat im Testprofil kein
+  // OPFS: der Workspace liegt dort nur im Speicher, nach dem Neuladen wären die Läufe weg und die Routine finge von
+  // vorn an (persist-reload.spec.ts). Dort bleibt die Seite offen, geprüft wird dasselbe ohne Neuladen.
   await page.goto("/#home");
-  await page.reload();
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+  if (persists) {
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+  }
   await scripted(page);
   await hook(page, "flushRoutines");
   expect(await fired(page, "Kickoff with Lena")).toHaveLength(1);
@@ -410,8 +415,10 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   await expect.poll(async () => (await fired(page, "Call from the phone"))[0]?.status, { timeout: 30_000 }).toBe("done");
 
   // Neu laden und weitere Prüfungen: es bleibt bei einem Lauf je Termin.
-  await page.reload();
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+  if (persists) {
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+  }
   await scripted(page);
   await hook(page, "flushRoutines");
   await hook(page, "flushRoutines");
