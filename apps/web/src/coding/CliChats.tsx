@@ -1,10 +1,11 @@
 // BSD-251: Gespräche aus Claude Code und Codex im Chat von Based – als eigene Gruppe unter den Chats, zum Lesen und
 // Fortsetzen. Quelle ist der CLI-Verlauf des Servers (`/coding/history`); in der Desktop-App der lokale Server.
+import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { cliResumeCommand, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
+import { cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
 import { useEffect, useState } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { relative } from "../shell/format.js";
@@ -34,13 +35,18 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
       const n = ++generation;
       codingModelFor(connection).client.history(200).then((l) => {
         if (alive && n === generation) { setList(l); setFailed(false); }
-      }, () => { if (alive && n === generation) setFailed(true); });
+      }, (e: unknown) => {
+        if (!alive || n !== generation) return;
+        // Dieser Server hat keine Coding-Agenten: nichts zu laden und nichts zu wiederholen.
+        if (e instanceof CodingAPIError && e.status === 404) { clearInterval(timer); setList([]); setFailed(false); }
+        else setFailed(true);
+      });
     };
-    load();
     // Neue Gespräche aus dem Terminal tauchen auf, sobald man zu Based zurückkommt.
     window.addEventListener("focus", load);
     // … und während Based offen ist alle 10 s (neue Gespräche, neue Titel, Reihenfolge)
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
+    load();
     return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", load); };
   }, [key, attempt]);
 
@@ -138,13 +144,10 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
     }
   };
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(cliResumeCommand(session));
+    if (await copyText(cliResumeCommand(session))) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setError(`Copy this into a terminal: ${cliResumeCommand(session)}`);
-    }
+    } else setError(`Copy this into a terminal: ${cliResumeCommand(session)}`);
   };
 
   return (

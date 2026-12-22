@@ -9,6 +9,7 @@ import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { rowTitle } from "../logic/rowTitle.js";
+import { useScrollEdges } from "../scrollEdges.js";
 import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
@@ -307,6 +308,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const freeze = !touchOnly() && widths.length > 1 && room - widths[0]! >= MIN_COLUMN_WIDTH * 2;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
+  const edges = useScrollEdges(scrollRef);
   const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);
@@ -839,7 +841,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   return (
-    <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
+    <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
       {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
@@ -856,7 +858,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (e.button !== 0 || t.closest("input, textarea, select, button, a, [contenteditable]")) return;
           e.preventDefault();
           if (document.activeElement !== e.currentTarget) { focusByPointer.current = true; e.currentTarget.focus({ preventScroll: true }); focusByPointer.current = false; }
-        }} style={{ width: total, height: virtualizer.getTotalSize() + rowHeight }}>
+        }} style={{ width: total, height: virtualizer.getTotalSize() + (inline ? 0 : rowHeight) }}>
         <div className="dbui-thead" role="row" style={{ width: total }}>
           <div className="dbui-gutter" role="columnheader">
             {!locked && rowOrder.length > 0 && (
@@ -909,12 +911,16 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           Load more <span className="dbui-count">{Math.min(hidden, inline.pageSize)} of {hidden}</span>
         </button>
       )}
-      {result.rows.length === 0 && <EmptyState>{view.filter?.items.length ? `No ${noun?.[1] ?? "pages"} match the filters.` : `No ${noun?.[1] ?? "pages"} yet.`}</EmptyState>}
-      {/* BSD-444: Fuß liegt außerhalb des Grids – also keine Zeile, sondern eine benannte Gruppe */}
-      <div className="dbui-tfoot" style={{ width: total }} role="group" aria-label="Calculations">
-        <div className="dbui-gutter" />
-        {props.map((p, i) => <CalcCell key={p.id} p={p} width={widths[i]!} view={view} rows={result.rows} />)}
-      </div>
+      {/* Auf einer Seite sagt „+ New“ schon alles; der Text darunter schob nur den Scrollbalken ins Leere (22.12.2026). */}
+      {result.rows.length === 0 && !(inline && !view.filter?.items.length && items.some((it) => it.kind === "new")) && <EmptyState>{view.filter?.items.length ? `No ${noun?.[1] ?? "pages"} match the filters.` : `No ${noun?.[1] ?? "pages"} yet.`}</EmptyState>}
+      {/* BSD-444: Fuß liegt außerhalb des Grids – also keine Zeile, sondern eine benannte Gruppe.
+          22.12.2026: ohne Zeilen gibt es nichts zu rechnen; der leere, unsichtbare Fuß öffnete trotzdem sein Menü. */}
+      {(result.rows.length > 0 || props.some((p) => (view.calculations?.[p.id] ?? "none") !== "none")) && (
+        <div className="dbui-tfoot" style={{ width: total }} role="group" aria-label="Calculations">
+          <div className="dbui-gutter" />
+          {props.map((p, i) => <CalcCell key={p.id} p={p} width={widths[i]!} view={view} rows={result.rows} />)}
+        </div>
+      )}
       {editing && editingRow && editingProp && (
         <CellEditor row={editingRow} prop={editingProp} anchor={editing.anchor} initialText={editing.initialText} typeAhead={typeAhead}
           onClose={() => { typeAhead.current = null; setEditing(null); gridRef.current?.focus({ preventScroll: true }); }}

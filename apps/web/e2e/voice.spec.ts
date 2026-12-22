@@ -138,7 +138,7 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
           expect(Math.min(bounds!.width, bounds!.height)).toBeGreaterThanOrEqual(44);
         }
         await expect(page.getByTestId("voice-status")).toContainText("Waiting for filing");
-        await expect(page.getByLabel("Page title")).toHaveValue(/^Voice note/);
+        await expect(page.getByLabel("Page title")).toHaveValue(transcript ? "Plan the train journey" : /^Voice note — /);
         const title = block.getByLabel("Meeting title");
         await expect(title).toBeVisible();
         expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -169,7 +169,7 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
         const counts = await page.evaluate(() => {
           type Model = { titles: Map<string, string>; agents: { notifications: { data: { kind: string } }[] } };
           const state = (globalThis as unknown as { __based: { client: { getState(): Model } } }).__based.client.getState();
-          return { pages: [...state.titles.values()].filter(title => title.startsWith("Voice note")).length,
+          return { pages: [...state.titles.values()].filter(title => /^(Voice note — |Plan the train journey$)/.test(title)).length,
             receipts: state.agents.notifications.filter(n => n.data.kind === "capture").length };
         });
         expect(counts).toEqual({ pages: 1, receipts: 1 });

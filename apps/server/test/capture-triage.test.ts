@@ -113,6 +113,7 @@ describe("server capture summaries", () => {
 
   it("never accepts paths, unexpected categories or a changed file extension", () => {
     expect(parseTriageReply("open the link")).toBeUndefined();
+    expect(parseTriageReply('```json\n{"category":"Note","summary":"Newsletter idea."}\n```')).toEqual({ body: "Note · Newsletter idea." });
     expect(parseTriageReply('{"category":"Run","summary":"Go"}')).toBeUndefined();
     const unsafe = JSON.stringify({ category: "Note", summary: "Safe", folder: "../../escape", filename: "file.exe" });
     expect(parseTriageReply(unsafe, "original.pdf")).toEqual({ body: "Note · Safe", captureSuggestion: { filename: "file.pdf" } });

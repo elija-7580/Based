@@ -9,9 +9,9 @@ import { ModelEngine, type ChatEngine } from "../engine.js";
 import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
 import { remaining } from "./budget.js";
 import { meteredEngine } from "./meteredEngine.js";
-import type { PlannedAction } from "./plan.js";
+import { NO_PLAN, type PlannedAction } from "./plan.js";
 import type { Rec, RunData } from "./records.js";
-import { planOnce, type PlannerExample } from "./planner.js";
+import { handOver, planOnce, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
@@ -304,6 +304,12 @@ export class TaskRunner {
               // Jeder andere Engine-Fehler zählt wie eine ungültige Ausgabe: noch ein Versuch, dann als Notiz
               await b.apply(id, { type: "planInvalid", error: e instanceof Error ? e.message : String(e) });
               break;
+            }
+            // Auch der letzte Versuch kam als Text statt als Plan: der Auftrag geht an einen Agenten, der ihn mit den
+            // Werkzeugen ausführt, statt als „Could not finish“ im Eingang zu landen (22.12.2026).
+            if (!attempt.parse.ok && !this.o.serverProjects && t.data.attempts + 1 >= MAX_PLAN_ATTEMPTS
+              && attempt.parse.error === NO_PLAN && attempt.raw.trim() !== "" && t.data.input.length <= 8000) {
+              attempt = { ...attempt, parse: { ok: true as const, plan: handOver(t.data.input) } };
             }
             if (!attempt.parse.ok) {
               if (this.o.serverProjects) {

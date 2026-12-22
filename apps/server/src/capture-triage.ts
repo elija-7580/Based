@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { derivedID, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, transcriptText, type WorkspaceStore } from "@based/core";
-import { getRecord, NOTIFICATION_BODY_MAX, NOTIFICATION_TYPE, toMs, updateRecord, type ModelEngine, type NotificationData } from "@based/brain";
+import { extractJSON, getRecord, NOTIFICATION_BODY_MAX, NOTIFICATION_TYPE, toMs, updateRecord, type ModelEngine, type NotificationData } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import { CaptureFiling, registerFiling } from "./capture-filing.js";
 import type { CloudSource } from "./cloud-folders.js";
@@ -30,7 +30,8 @@ function safeName(value: unknown) {
 export function parseTriageReply(reply: string | undefined, file?: string) {
   if (!reply || reply.length > 4096) return;
   let data: Record<string, unknown>;
-  try { data = JSON.parse(reply) as Record<string, unknown>; } catch { return; }
+  // Modelle packen JSON oft in einen Codeblock.
+  try { data = JSON.parse(extractJSON(reply) ?? "") as Record<string, unknown>; } catch { return; }
   if (!data || typeof data.category !== "string" || !CATEGORIES.has(data.category) || typeof data.summary !== "string") return;
   const summary = data.summary.replace(/\s+/g, " ").trim();
   if (!summary || /[\p{Cc}\p{Cf}]/u.test(summary)) return;

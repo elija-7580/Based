@@ -25,7 +25,16 @@ export function ConnectedDevices() {
     }).catch(() => { if (!controller.signal.aborted) setError("Could not reach your Based server."); });
     return () => controller.abort();
   }, [open, attempt]);
+  // Der Knopf erscheint erst, wenn der Server wirklich ein Gerät kennt; sonst führte er nur in einen leeren Dialog.
+  const [known, setKnown] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    connectStations(AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
+      .then((value) => { if (!controller.signal.aborted) setKnown(!!value?.devices.length); }, () => undefined);
+    return () => controller.abort();
+  }, []);
   const device = connection?.devices.find(d => d.id === selected) ?? connection?.devices[0];
+  if (!known && !open) return null;
   return <>
     <BasedButton label="Devices" variant="ghost" onClick={() => show(true)} />
     <BasedDialog open={open} title="Connected devices" form onClose={() => show(false)}

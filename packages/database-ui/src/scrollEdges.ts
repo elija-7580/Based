@@ -17,6 +17,8 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, slack = 1): {
     el.addEventListener("scroll", read, { passive: true });
     const ro = new ResizeObserver(read);
     ro.observe(el);
+    // Auch der Inhalt: eine neue Spalte macht ihn breiter, ohne dass sich der Rahmen ändert.
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
   }, [ref, slack]);
   return more;

@@ -41,3 +41,16 @@ it("nach einer Pause beginnt eine neue Geste", () => {
 it("Richtungswechsel setzt neu an", () => {
   expect(run([...Array.from({ length: 10 }, () => ({ deltaX: -20 })), ...Array.from({ length: 10 }, () => ({ deltaX: 20 }))]).gos).toEqual([]);
 });
+
+it("Schwung, der nach dem Aufbau der neuen Ansicht ankommt, geht keinen zweiten Schritt zurück", () => {
+  const first = run(Array.from({ length: 12 }, () => ({ deltaX: -20 })));
+  expect(first.gos).toEqual([-1]);
+  let state = first.state;
+  const at = first.state.last + 400; // 400 ms hat die neue Ansicht den Faden belegt
+  for (let i = 0; i < 40; i += 1) {
+    const r = swipeStep(state, { deltaX: -20, deltaY: 0, time: at + i * 16 });
+    state = r.state;
+    expect(r.go).toBeUndefined();
+  }
+  expect(swipeStep(state, { deltaX: -SWIPE_DISTANCE, deltaY: 0, time: state.last + 300 }).go).toBe(-1);
+});

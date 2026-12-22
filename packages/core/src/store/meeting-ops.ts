@@ -40,6 +40,16 @@ export function voiceNoteTitleFor(date: Date): string {
   return `Voice note — ${d}, ${t}`;
 }
 
+/** Vorläufiger Titel einer Sprachnotiz aus der App, bis der Text da ist: ohne Jahr, damit er am Handy in eine Zeile passt. */
+export function captureVoiceTitleFor(date: Date): string {
+  const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `Voice note — ${d}, ${t}`;
+}
+
+/** Titel, den Based einer Sprachnotiz selbst gibt: „Voice note — …“, früher der Dateiname („Voice note 12-58-57.webm“). */
+export const isGeneratedVoiceTitle = (title: string) => /^voice note(?:$| — | · |\s\d{1,2}[-:]\d{2})/i.test(title.trim());
+
 /** Längster Seitentitel aus einer diktierten Notiz; der Rest steht als Absatz auf der Seite. */
 export const CAPTURE_TITLE_CHARS = 60;
 
@@ -306,7 +316,23 @@ export function replaceTranscript(store: WorkspaceStore, meeting: string, segmen
       if (sorted.length) m.duration = Math.max(m.duration ?? 0, ...sorted.map((s) => s.e));
       b.props = { ...(b.props ?? {}), meeting: m };
     });
+    nameVoiceNote(store, tx, meeting, sorted);
   }, { undoable: false });
+}
+
+/** Eine Sprachnotiz heißt nach dem, was gesagt wurde. Ein eigener Titel bleibt, je für die Seite und die Aufnahme. */
+function nameVoiceNote(store: WorkspaceStore, tx: Tx, meeting: string, segments: readonly TranscriptSegment[]) {
+  const block = store.blocks.get(meeting);
+  const said = segments.map((s) => s.t.trim()).join(" ").replace(/\s+/g, " ").trim();
+  if (!block || !said || !isGeneratedVoiceTitle(plainText(block.text))) return;
+  const title = captureTextParts(said).title.replace(/[.,;:]$/, "");
+  const page = store.containingPage(meeting);
+  const rename = (b: Block) => { b.text = title; };
+  tx.update(meeting, (b) => {
+    rename(b);
+    b.props = { ...(b.props ?? {}), meeting: { ...(b.props?.meeting ?? { status: "ready" as const }), voiceNote: true } };
+  });
+  if (page && isGeneratedVoiceTitle(plainText(store.blocks.get(page)?.text))) tx.update(page, rename);
 }
 
 /** Segmente an Ort und Stelle ändern; `f` liefert `undefined`, um eines zu entfernen. */

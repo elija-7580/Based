@@ -1,6 +1,7 @@
 // BSD-217 Teil 2: „Import from Notion“ über die Notion-API – Seiten, Datenbanken mit ihren Ansichten (Filter,
 // Sortierung, Gruppen, Layouts), Spalten und Struktur. Token nur auf diesem Gerät (verschlüsselt, shell/secrets.ts),
 // Anfragen gehen direkt an Notion (Desktop-App), nicht über einen Based-Server.
+import { copyText } from "../shell/copyText.js";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
 import { useEffect, useRef, useState } from "react";
@@ -249,7 +250,7 @@ export function CopyReport({ report }: { report: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button type="button" className="btn ghost" data-testid="notion-copy-report" onClick={() => {
-      void navigator.clipboard.writeText(report).then(() => setCopied(true), () => setCopied(false));
+      void copyText(report).then(setCopied);
     }}>{copied ? "Report copied" : "Copy report"}</button>
   );
 }

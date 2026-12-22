@@ -8,6 +8,7 @@ import { RowProperties, type PeekRenderProps } from "@based/database-ui";
 import { BlockView } from "../components/BlockView.js";
 import { slots } from "../slots.js";
 import { Icon } from "../icons.js";
+import { useBackStep } from "../shell/backSteps.js";
 import { peekWidthPref } from "../shell/storage.js";
 import { openOverlay } from "@based/ui/native";
 import "./rowPeek.css";
@@ -191,6 +192,7 @@ export function RowPeek(p: Props) {
   useEffect(() => setOpen(true), []);
   const onOpenChange = (open: boolean) => { if (!open) p.onClose(); };
   usePeekEscape(p.onClose);
+  useBackStep(true, p.onClose);
   const stored = useSyncExternalStore(peekWidthPref.subscribe, peekWidthPref.get);
   const width = clampPeekWidth(stored ?? defaultPeekWidth(), window.innerWidth);
   const position = p.index >= 0 ? `${(p.index + 1).toLocaleString("en-US")} of ${p.total.toLocaleString("en-US")}` : "Not in this view";
