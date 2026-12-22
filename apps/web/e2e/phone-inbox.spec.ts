@@ -25,12 +25,15 @@ async function swipe(row: Locator, moves: [number, number][], cancel = false) {
 test("Inbox on a phone: the list is one card and a swipe to the left marks a row done", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
-  await page.getByTestId("phone-create").tap();
-  await page.getByTestId("new-palette").getByTestId("new-text").tap();
-  const note = page.getByTestId("phone-note");
-  await note.getByRole("textbox").fill("Show the yearly plan first");
-  await note.getByRole("button", { name: "Save", exact: true }).tap();
-  await note.getByRole("button", { name: "Done", exact: true }).tap();
+  // A request from an agent gives the Inbox a row without relying on persistent storage (WebKit in CI has none).
+  await page.evaluate(async () => {
+    const client = (window as unknown as { __based: { client: { agents(command: unknown): Promise<unknown> } } }).__based.client;
+    await client.agents({ op: "createRun", data: {
+      kind: "request", status: "needsYou", title: "Review the editorial email", agentID: "test",
+      approval: { name: "mail_send", callID: "request", arguments: { to: "sample@example.invalid" } },
+    } });
+    await client.agents({ op: "inboxSync" });
+  });
   await page.goto("/#notifications");
   const list = page.getByTestId("notifications-list");
   const row = list.locator(".inbox-row").first();
