@@ -43,7 +43,10 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await expect(action).toBeDisabled();
   await expect(action).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(action).toBeInViewport();
+  // Die Felder stehen auf der Seite (kein Fenster mit festem Fuß): nach dem Verkleinern ist der Knopf durch Scrollen
+  // erreichbar und steht ganz in der Breite.
+  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeInViewport({ ratio: 1 });
   // The form itself uses negative margins for the focus ring. Check the two actual scroll containers.
   for (const surface of [page.getByTestId("connection-dialog"), form.locator(".mail-form-fields")]) {
     expect(await surface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
