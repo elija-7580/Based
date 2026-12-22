@@ -5,6 +5,8 @@
 // zuletzt geöffnete Seite hinein“. Die Fehler aus dem Durchgang durch die täglichen Abläufe.
 import { installMailFake, type MailFakeOptions } from "./mail-fake.js";
 import { expect, test, type Page } from "@playwright/test";
+// WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
+import { test as stored } from "./replay/fixture.js";
 
 const create = (page: Page, title: string) =>
   page.evaluate((t) => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createPage", title: t }), title);
@@ -322,7 +324,7 @@ test("Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand", as
   await expect(field(page)).toHaveText("hallo welt!!");
 });
 
-test("Einfache Tabelle: erste Zelle bereit, Tab ohne Verlust, gespeichert ohne Verlassen, mit Enter hinaus", async ({ page }) => {
+stored("Einfache Tabelle: erste Zelle bereit, Tab ohne Verlust, gespeichert ohne Verlassen, mit Enter hinaus", async ({ page }) => {
   await start(page);
   await writePage(page, "Table");
   await page.keyboard.type("/simple table");
@@ -383,7 +385,8 @@ test("Seite duplizieren öffnet die Kopie; beim Export stehen die Knöpfe im Bil
   await expect(field(page)).toHaveText("Inhalt");
 });
 
-test("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht offline", async ({ page, context }) => {
+stored("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht offline", async ({ page }) => {
+  const context = page.context();
   await start(page);
   const id = await writePage(page, "Two windows");
   await page.keyboard.type("mitte");
