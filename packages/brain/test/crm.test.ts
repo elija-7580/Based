@@ -194,6 +194,19 @@ describe("Dubletten zusammenführen", () => {
     expect(merge(store, jane, jane)).toBe(false);
   });
 
+  it("eine von Hand verbundene Aufnahme steht im Verlauf, auch ohne Namen unter den Teilnehmern", () => {
+    const store = fresh();
+    const { jane } = people(store);
+    const page = createPage(store, { title: "Notes" }), call = crypto.randomUUID().toUpperCase();
+    store.transact("t", (tx) => tx.put({ kind: "block", data: makeBlock({ id: call, type: "meeting", parent: "b:" + page, sk: "a", text: "Kickoff" }, store.now()) }));
+    const calls = (id: string) => timeline(store, id).filter((e) => e.kind === "call").map((e) => e.target?.id);
+    expect(calls(jane)).toEqual([]);
+    domain.linkObjects(store, call, jane);
+    expect(calls(jane)).toEqual([call]);
+    const company = recordDetail(store, jane)!;
+    expect(calls(company.kind === "person" ? company.person.companyID! : "")).toEqual([call]);
+  });
+
   it("Zusammenführen verliert nichts: Notizen, private Notiz, Verbindungen, Erwähnungen, abweichende Angaben – und Undo stellt alles her", () => {
     const store = fresh();
     const jane = createContact(store, { name: "Jane Doe", email: "jane@acme.com", linkCompany: false }).id;

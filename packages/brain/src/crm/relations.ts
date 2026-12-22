@@ -13,6 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
@@ -296,13 +297,15 @@ export interface TimelineEvent {
   who?: string;
 }
 
-function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[]): TimelineEvent[] {
+/** Aufnahmen mit diesen Personen: sie sprechen oder nehmen teil (Name, Adresse) oder sind von Hand verbunden („Connected“). */
+function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[], ids: ReadonlySet<string>): TimelineEvent[] {
   const names = new Set<string>(), emails = new Set<string>();
   for (const p of people) {
     if (p.name.trim()) names.add(p.name.trim().toLowerCase());
     if (p.email) emails.add(p.email.toLowerCase());
   }
-  if (!names.size && !emails.size) return [];
+  const linked = new Set(objectLinks(store).flatMap(({ data: { a, b } }) => (ids.has(a.id) ? [b.id] : ids.has(b.id) ? [a.id] : [])));
+  if (!names.size && !emails.size && !linked.size) return [];
   const hit = (who: string) => {
     const w = who.trim().toLowerCase();
     return !!w && (names.has(w) || emails.has(normalizeEmail(w) ?? ""));
@@ -311,7 +314,7 @@ function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[]): Timel
   store.scanBlocks(['"meeting"'], (b) => {
     if (b.type !== "meeting" || isTrashed(store, b.id)) return;
     const info = b.props?.meeting;
-    if (![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) return;
+    if (!linked.has(b.id) && ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) return;
     const e: TimelineEvent = { atMs: toMs(info?.startedAt ?? b.createdAt), kind: "call", title: plainText(b.text) || "Call", target: { kind: "call", id: b.id } };
     if (info?.duration !== undefined) e.detail = `${Math.max(1, Math.round(info.duration / 60))} min`;
     out.push(e);
@@ -325,7 +328,7 @@ export function timeline(store: WorkspaceStore, id: string, limit = 50): Timelin
   if (!isPerson(b) && !isCompany(b)) return [];
   const company = isCompany(b);
   const people = company ? related(b, P.people).map((p) => store.blocks.get(p)).filter(isPerson).map((p) => personItem(store, p)) : [personItem(store, b)];
-  const out: TimelineEvent[] = [...meetingsOf(store, people)];
+  const out: TimelineEvent[] = [...meetingsOf(store, people, new Set([id, ...people.map((p) => p.id)]))];
   for (const p of listPipelines(store)) {
     if ((p.tracks === "company") !== company) continue;
     for (const row of liveRows(store, p.id)) {

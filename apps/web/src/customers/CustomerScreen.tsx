@@ -102,7 +102,13 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   };
 
   const people: PersonItem[] = useMemo(() => (detail?.kind === "company" ? detail.people : detail?.kind === "person" ? [detail.person] : []), [detail]);
-  const linked = useMemo(() => (calls ? matchCalls(calls, people.filter((p) => !p.archived || detail?.kind === "person")) : undefined), [calls, people, detail]);
+  const linked = useMemo(() => {
+    if (!calls) return undefined;
+    // Auch von Hand verbundene („Connected“): die kennt der Verlauf
+    const found = new Set(matchCalls(calls, people.filter((p) => !p.archived || detail?.kind === "person")).map((c) => c.id));
+    for (const e of extras?.timeline ?? []) if (e.target?.kind === "call") found.add(e.target.id);
+    return calls.filter((c) => found.has(c.id)).sort((a, b) => b.atMs - a.atMs);
+  }, [calls, people, detail, extras]);
 
   // Tastatur: Esc führt zurück zur Liste.
   const person = detail?.kind === "person";
@@ -366,7 +372,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
                     {fromDB ? null : <span className="cust-actions">
                       <BasedPicker label="Stay in touch" options={RHYTHM_OPTIONS} value={detail.person.rhythm ?? NO_RHYTHM} defaultValue={NO_RHYTHM} testID="customer-rhythm"
                         onChange={(v) => void update({ rhythm: v === NO_RHYTHM ? null : v })} />
-                      <span className="t-desc">{rhythm ? "Based reminds you in Customers under Sales when it's time." : "Pick how often you want to be in touch."}</span>
+                      <span className="t-desc">{rhythm ? "Based reminds you under Follow-ups when it's time." : "Pick how often you want to be in touch."}</span>
                     </span>}
                   </>
                 )}
@@ -428,7 +434,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
               </ul>
             ) : (
               <div className="cust-empty">
-                <p className="t-desc">No calls linked yet. A recording appears here when one of its speakers or attendees is {company ? "a person at this company" : "this person"}, by name or email address.</p>
+                <p className="t-desc">No calls linked yet. A recording appears here when one of its speakers or attendees is {company ? "a person at this company" : "this person"}, by name or email address, or when you link it under Connected.</p>
                 <BasedButton label="Open Calls" onClick={() => onNavigate({ name: "calls" })} />
               </div>
             )}
