@@ -143,6 +143,10 @@ input::placeholder { color: var(--muted); }
    Zeilen wie im Baum (BasedNavRow). */
 .area-slot { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
 .area-slot[hidden] { display: none; }
+/* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
+.sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
+.sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
+.sidebar .based-form [role="group"] > * { min-width: 0; padding-inline: 0; width: 100%; }
 .area-sidebar { display: flex; flex-direction: column; gap: var(--space-4); }
 .area-section { display: flex; flex-direction: column; gap: 1px; }
 .area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }

@@ -51,12 +51,12 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
   return (
     // BSD-352: Hülle, Name und Knöpfe aus @based/ui/astryx; „busy“ nur am Knopf, damit der Dialog beim Speichern
     // nicht seine Art wechselt.
-    <BasedInlineForm onClose={onClose} title={isNew ? "New teamspace" : "Edit teamspace"} subtitle="A teamspace groups pages in the sidebar." testID="teamspace-dialog"
+    <BasedInlineForm onClose={onClose} title={isNew ? "New teamspace" : "Edit teamspace"} testID="teamspace-dialog"
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} />
-        <BasedButton label={isNew ? "Create teamspace" : "Save"} variant="primary" disabled={trimmed === ""} busy={busy} onClick={() => void save()} />
+        <BasedButton label={isNew ? "Create" : "Save"} variant="primary" disabled={trimmed === ""} busy={busy} onClick={() => void save()} />
       </>}>
-      <BasedField label="Name" placeholder="Design, Research, Family…" value={name} onChange={setName} onEnter={() => void save()} autoFocus required />
+      <BasedField label="Name" placeholder="Research" value={name} onChange={setName} onEnter={() => void save()} autoFocus required />
       <VStack gap={2}>
         <Text type="label">Icon</Text>
         <HStack gap={1} wrap="wrap" role="group" aria-label="Icon">

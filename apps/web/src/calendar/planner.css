@@ -102,6 +102,10 @@
   .cal-side { position:absolute; z-index:5; inset-block:0; right:0; box-shadow:var(--shadow-float); }
 }
 @container planner (max-width:40rem) {
+  /* Am Telefon ist die Spalte die Fläche: kein schwebender Rest, durch den das Raster scheint. */
+  .cal-side { width:100%; border-left:0; box-shadow:none; padding-inline:0; }
+  .cal-side .based-form { box-sizing:border-box; padding-inline:var(--space-1); }
+  .cal-side .based-form > .based-dialog-footer { margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
   .cal-heading { flex-basis:100%; }
   .cal-toolbar { gap:var(--space-1); }
   .cal-actions { flex:1; justify-content:space-between; }

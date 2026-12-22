@@ -125,7 +125,7 @@ test("Teamspace anlegen, Seite hineinverschieben, nach Neuladen noch da; lösche
   const dialog = page.getByRole("form", { name: "New teamspace" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Research");
   await dialog.getByRole("button", { name: "Icon 🧪" }).click();
-  await dialog.getByRole("button", { name: "Create teamspace" }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const ts = page.getByRole("treeitem", { name: "Research" });
   await expect(ts).toBeVisible();
