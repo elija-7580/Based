@@ -640,6 +640,8 @@ export function BlockEditor(props: PageEditorProps) {
     if (item.create) {
       const created = item.create(store, s.id, empty);
       if (created && item.caret) ctrl.setCaret({ id: created, from: 0, to: 0 });
+      // Tabelle: gleich in die erste Zelle, sonst ginge das Getippte an ihr vorbei
+      else if (created && item.type === "table") requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${created}"] [data-cell="0:0"]`)?.focus());
       else if (created) ctrl.select([created]);
       return;
     }
@@ -1003,6 +1005,8 @@ export function BlockEditor(props: PageEditorProps) {
       e.preventDefault();
       const first = sel.find((x) => cmd.isTextBlock(store.blocks.get(x)));
       if (first) ctrl.setCaret(endCaret(store, first));
+      // Bild, Trennlinie, Inhaltsverzeichnis … haben keinen Text: Enter schreibt darunter weiter
+      else if (editable && sel.length) run(cmd.insertBlock(store, { after: sel[sel.length - 1]! }, "text"));
       return;
     }
     if (key === "Tab" && editable) {
@@ -2369,6 +2373,26 @@ function FilePreviewView({ name, mime, src }: { name: string; mime: string | und
   return null;
 }
 
+/**
+ * Eine Zelle. Sie speichert beim Tippen (wie jedes Textfeld), nicht erst beim Verlassen: sonst war das zuletzt
+ * Getippte nach einem Neuladen weg. Das DOM schreibt sie nur neu, wenn der Text von außen kommt, damit die
+ * Schreibmarke stehen bleibt.
+ */
+function TableCell({ text, label, at, onFocus, onText, onKeyDown }: { text: string; label: string; at: string; onFocus: () => void; onText: (text: string) => void; onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && (el.textContent ?? "") !== text) el.textContent = text;
+  }, [text]);
+  const save = (e: { currentTarget: HTMLElement; nativeEvent?: Event }) => {
+    if (!(e.nativeEvent as InputEvent | undefined)?.isComposing) onText(e.currentTarget.textContent ?? "");
+  };
+  return (
+    <span ref={ref} className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
+      onFocus={onFocus} onInput={save} onBlur={(e) => onText(e.currentTarget.textContent ?? "")} onKeyDown={onKeyDown} />
+  );
+}
+
 function TableBlock({ block: b }: { block: Block }) {
   const { store, editable, ctrl } = useLiveCtx();
   // BSD-407 Teil 3: gemeinsames Format – Zeilen sind Kind-Blöcke `tableRow` mit `cells` (Kern `tableModel`); neu zeichnen,
@@ -2389,9 +2413,9 @@ function TableBlock({ block: b }: { block: Block }) {
   // ↑/↓ eine Zeile, ←/→ am Textrand in die Nachbarzelle, Enter eine Zeile tiefer, Escape wählt den Tabellenblock.
   const tableRef = useRef<HTMLTableElement>(null);
   const focusCell = (i: number, j: number, where: "start" | "end") => {
-    requestAnimationFrame(() => {
+    const go = (): boolean => {
       const el = tableRef.current?.querySelector<HTMLElement>(`[data-cell="${i}:${j}"]`);
-      if (!el) return;
+      if (!el) return false;
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       const doc = el.ownerDocument;
@@ -2400,7 +2424,16 @@ function TableBlock({ block: b }: { block: Block }) {
       r.collapse(where === "start");
       doc.getSelection()?.removeAllRanges();
       doc.getSelection()?.addRange(r);
-    });
+      return true;
+    };
+    // Sofort, damit schnell Getipptes nicht noch in der alten Zelle landet; nur eine neue Zeile muss erst gezeichnet sein.
+    if (!go()) requestAnimationFrame(go);
+  };
+  /** Über den Rand der Tabelle hinaus in den Text davor oder dahinter. */
+  const leave = (dir: -1 | 1): boolean => {
+    const next = ctrl.neighbourText(b.id, dir);
+    if (next) ctrl.setCaret(dir < 0 ? endCaret(store, next) : { id: next, from: 0, to: 0 });
+    return !!next;
   };
   const cellKey = (e: React.KeyboardEvent<HTMLElement>, i: number, j: number) => {
     const el = e.currentTarget;
@@ -2429,10 +2462,11 @@ function TableBlock({ block: b }: { block: Block }) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (i < last) focusCell(i + 1, j, "end");
-      else el.blur();
+      else if (!leave(1)) ctrl.apply(cmd.insertBlock(store, { after: b.id }, "text"));
       return;
     }
     if (e.shiftKey || e.altKey || mod) return;
+    if ((e.key === "ArrowUp" && i === 0) || (e.key === "ArrowDown" && i === last)) { if (leave(i === 0 && e.key === "ArrowUp" ? -1 : 1)) e.preventDefault(); return; }
     if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); focusCell(i - 1, j, "end"); return; }
     if (e.key === "ArrowDown" && i < last) { e.preventDefault(); focusCell(i + 1, j, "end"); return; }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -2448,9 +2482,8 @@ function TableBlock({ block: b }: { block: Block }) {
   };
   const cell = (c: RichText | undefined, i: number, j: number) => {
     const content = editable ? (
-      <span className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={`Row ${i + 1}, column ${j + 1}`} data-cell={`${i}:${j}`}
-        onFocus={() => setAt({ i, j })} onBlur={(e) => setCell(i, j, e.currentTarget.textContent ?? "")}
-        onKeyDown={(e) => cellKey(e, i, j)}>{plainText(c)}</span>
+      <TableCell text={plainText(c)} label={`Row ${i + 1}, column ${j + 1}`} at={`${i}:${j}`}
+        onFocus={() => setAt({ i, j })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
     ) : plainText(c);
     return m.header && i === 0 ? <th key={j}>{content}</th> : <td key={j}>{content}</td>;
   };

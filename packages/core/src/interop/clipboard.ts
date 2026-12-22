@@ -44,6 +44,11 @@ export function notionColor(notion: string): string | undefined {
 const BLOCK_TAGS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "details", "blockquote",
   "pre", "table", "hr", "figure", "aside", "img", "section", "article", "header", "footer", "main"]);
 
+/** Bild als eigener Block; kleine Bilder mit Zeichen als Alt-Text sind Emojis im Text. */
+const isPicture = (n: HTMLNode) => n.tag === "img" && (n.attr("src") ?? "").startsWith("http") && !(n.attr("alt") && graphemes(n.attr("alt")!).length <= 4);
+/** Steckt in `n` etwas, das ein eigener Block ist? Google Docs packt alles in ein `<b>`, Bilder in `<p><span>`. */
+const holdsBlocks = (n: HTMLNode): boolean => n.children.some((c) => (c.tag === "img" ? isPicture(c) : BLOCK_TAGS.has(c.tag)) || holdsBlocks(c));
+
 export class ClipboardHTMLImporter {
   /** Vorhandene Seite für ein Linkziel (based://page/…, notion.so/…-<32 hex>). */
   constructor(readonly resolvePage: (href: string) => string | undefined = () => undefined) {}
@@ -92,6 +97,7 @@ export class ClipboardHTMLImporter {
       if (n.isText || !BLOCK_TAGS.has(n.tag)) {
         if (["style", "script", "meta", "head", "title"].includes(n.tag)) continue;
         if (n.tag === "br") { flush(); continue; }
+        if (!n.isText && holdsBlocks(n)) { flush(); out.push(...this.blocks(n.children)); continue; }
         inline.push(n); continue;
       }
       flush();
@@ -112,7 +118,13 @@ export class ClipboardHTMLImporter {
       case "hr": return [imported("divider")];
       case "ul": case "ol": {
         const todoList = n.has("to-do-list");
-        return n.elements.filter((e) => e.tag === "li").map((li) => this.listItem(li, n.tag === "ol", todoList));
+        const items: ImportedBlock[] = [];
+        for (const e of n.elements) {
+          if (e.tag === "li") items.push(this.listItem(e, n.tag === "ol", todoList));
+          // Google Docs und Word: die innere Liste steht neben ihrem Punkt statt in ihm
+          else if (e.tag === "ul" || e.tag === "ol") (items[items.length - 1]?.children ?? items).push(...this.block(e));
+        }
+        return items;
       }
       case "li": return [this.listItem(n, false, false)];
       case "details": {
@@ -153,7 +165,7 @@ export class ClipboardHTMLImporter {
       }
       default: {
         if (n.has("callout")) return [this.callout(n)];
-        if (n.elements.some((e) => BLOCK_TAGS.has(e.tag))) return this.blocks(n.children).map(colored);
+        if (holdsBlocks(n)) return this.blocks(n.children).map(colored);
         const rt = trimmed(this.richText(n.children));
         if (isBlank(plain(rt))) return [];
         return [colored(imported("text", rt))];
@@ -163,15 +175,19 @@ export class ClipboardHTMLImporter {
 
   private listItem(li: HTMLNode, numbered: boolean, todo: boolean): ImportedBlock {
     const checkbox = li.first((x) => x.tag === "input" && (x.attr("type") ?? "") === "checkbox") ?? li.first((x) => x.has("checkbox"));
-    const isTodo = todo || checkbox !== undefined || li.has("to-do");
+    const role = li.attr("role") === "checkbox"; // Checkliste aus Google Docs
+    const isTodo = todo || checkbox !== undefined || role || li.has("to-do");
     const checked = (checkbox ? checkbox.attrs.has("checked") || checkbox.has("checkbox-on") : false)
-      || li.has("checked") || li.first((x) => x.has("to-do-children-checked")) !== undefined;
+      || (role && li.attr("aria-checked") === "true") || li.has("checked") || li.first((x) => x.has("to-do-children-checked")) !== undefined;
     const containers = ["ul", "ol", "details", "blockquote", "pre", "table", "div"];
     const nested = li.elements.filter((e) => (containers.includes(e.tag) && e.elements.some((x) => BLOCK_TAGS.has(x.tag))) || e.tag === "ul" || e.tag === "ol");
     const nestedHTML = nested.map((x) => x.outerHTML);
     const inline = li.children.filter((c) => !nestedHTML.includes(c.outerHTML) && c.tag !== "input" && !c.has("checkbox"));
     const b = imported(isTodo ? "todo" : numbered ? "numberedList" : "bulletedList", trimmed(this.richText(inline)));
     if (isTodo) b.props.checked = checked;
+    // Notion legt Aufgaben als „[ ] Text“ in eine gewöhnliche Liste
+    const box = !isTodo && !numbered ? /^\[([ xX])\] /.exec(plain(b.text)) : null;
+    if (box) { b.type = "todo"; b.props.checked = box[1] !== " "; b.text = slice(b.text, 4, runsLength(b.text)); }
     b.children = nested.flatMap((x) => this.block(x));
     const c = blockColor(li);
     if (c !== undefined) b.props.color = c;
@@ -233,7 +249,7 @@ export class ClipboardHTMLImporter {
       switch (n.tag) {
         case "br": add("\n", m); return;
         case "style": case "script": case "svg": case "input": return;
-        case "strong": case "b": set({ b: true }); break;
+        case "strong": case "b": { const fw = n.style("font-weight"); if (fw !== "normal" && fw !== "400") set({ b: true }); break; }
         case "em": case "i": set({ i: true }); break;
         case "u": case "ins": set({ u: true }); break;
         case "s": case "del": case "strike": set({ s: true }); break;

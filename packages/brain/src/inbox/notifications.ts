@@ -351,9 +351,15 @@ export interface InboxRow {
   category: InboxCategory;
 }
 
+/** Ergebnisse von Agenten sind Markdown; der Eingang zeigt sie als eine Zeile Text, ohne die Zeichen dafür. */
+export const withoutMarkdown = (s: string): string => s
+  .replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, "$1").replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+  .replace(/(^|[\s(])([*_])(?=\S)([^*_]+?)(?<=\S)\2(?=$|[\s).,;:!?])/g, "$1$3").replace(/`+([^`]+)`+/g, "$1").replace(/(^|\s)#{1,6}\s+/g, "$1");
+const bodyOf = (d: NotificationData) => d.actor?.kind === "agent" && d.body ? withoutMarkdown(d.body) : d.body;
+
 const toItem = (n: Rec<NotificationData>): InboxEntry => ({
   id: n.id, kind: n.data.kind, category: inboxCategory(n.data.kind), unseen: n.data.state === "unseen", atMs: toMs(n.data.at), title: n.data.title,
-  ...(n.data.subject ? { subject: n.data.subject } : {}), ...(n.data.body ? { body: n.data.body } : {}), ...(n.data.actor ? { actor: n.data.actor } : {}), ...(n.data.target ? { target: n.data.target } : {}),
+  ...(n.data.subject ? { subject: n.data.subject } : {}), ...(bodyOf(n.data) ? { body: bodyOf(n.data)! } : {}), ...(n.data.actor ? { actor: n.data.actor } : {}), ...(n.data.target ? { target: n.data.target } : {}),
 });
 
 /** Offene Benachrichtigungen als Zeilen je Entität, neueste Zeile zuerst. Filter gelten für die ganze Zeile. */
