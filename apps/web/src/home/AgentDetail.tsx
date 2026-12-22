@@ -66,6 +66,10 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const events = useRunEvents(client, chatID, finished);
   // Was der Lauf wirklich geschrieben hat, steht verlinkt unter „Result lands in“.
   const pages = useMemo(() => runPages(events), [events]);
+  const lands: { label: string; pageID?: string; projectID?: string }[] = !d || !pages.length ? d?.lands ?? [] : [
+    ...pages.map((p) => ({ label: p.label || state.titles.get(p.pageID) || "Page it added to", pageID: p.pageID })),
+    ...d.lands.filter((l) => (l.pageID && !pages.some((x) => x.pageID === l.pageID)) || l.projectID),
+  ];
 
   // Tasten der Lauf-Seite (12.12.2026, sichtbar in der Leiste unter den Knöpfen): R noch einmal, ⇧⌫ anhalten,
   // F schreibt die Nachfrage, Esc führt dorthin zurück, wo der Lauf herkommt. A/D an der Freigabe macht BasedApproval.
@@ -243,10 +247,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             <section className="panel-box" aria-label="Result lands in">
               <strong>Result lands in</strong>
               <ul className="plain-list">
-                {pages.map((l) => (
-                  <li key={l.pageID}><button type="button" className="arc-link" onClick={() => onOpenPage(l.pageID)}>{l.label || state.titles.get(l.pageID) || "Page it added to"}</button></li>
-                ))}
-                {(pages.length ? d.lands.filter((l) => (l.pageID && !pages.some((x) => x.pageID === l.pageID)) || l.projectID) : d.lands).map((l) => (
+                {lands.map((l) => (
                   <li key={l.label}>
                     {l.pageID ? <button type="button" className="arc-link" onClick={() => onOpenPage(l.pageID!)}>{l.label}</button>
                       : l.projectID ? <button type="button" className="arc-link" onClick={() => onNavigate({ name: "project", id: l.projectID! })}>{l.label}</button>
