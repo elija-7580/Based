@@ -509,7 +509,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             <BasedDetailPanel title={
               <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             } fields={parentID && Properties && store && (
-              parentDB ? <Properties key={pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
+              parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
                 : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
             )} />
