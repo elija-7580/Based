@@ -1,6 +1,7 @@
 // Seitenleiste (v8) auf echten Daten: Navigation, dann Favoriten, Teamspaces und Private als virtualisierter Baum
 // (nur sichtbare Zeilen im DOM, Titel getrennt von der Struktur), unten der Sync-Status. Aktiver Eintrag als
 // weiße Pille. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
+import { syncProblem } from "../shell/syncProblem.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
@@ -1291,7 +1292,8 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
   out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "Shared link, in memory" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
-  out.push({ label: "Status", value: status.detail ? `${SYNC_LABEL[status.state]} · ${status.detail}` : SYNC_LABEL[status.state] });
+  // Ein Satz statt der Rohmeldung des Servers, wo der Nutzer selbst etwas tun kann (shell/syncProblem.ts)
+  out.push({ label: "Status", value: status.detail ? `${SYNC_LABEL[status.state]} · ${syncProblem(status.detail)}` : SYNC_LABEL[status.state] });
   if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
   if (status.clockSkew) out.push({ label: "Clock", value: `This device is ${Math.abs(Math.round(status.clockSkew))} s ${status.clockSkew > 0 ? "behind" : "ahead of"} the server` });

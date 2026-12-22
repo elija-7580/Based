@@ -5,12 +5,12 @@
 // Wiederherstellungs-Codes, Server-Token von außen abschalten, abmelden. Heikle Schritte fragen das Passwort ab.
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
+import { accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
 import { copyText } from "../../shell/copyText.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Row, Snippet } from "./parts.js";
 
-type Step = "create" | "signin" | "password" | "codes" | "token-off" | "token-on" | "signout";
+type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -22,10 +22,17 @@ export interface AccountGroupProps {
   onSignedOut: () => void;
   /** Darf dieses Gerät Geräte und Zugänge verwalten? Für die Zeilen darunter. */
   onInfo?: (info: AccountInfo | undefined) => void;
+  /**
+   * Der Server nimmt das Token dieses Geräts nicht mehr an (abgemeldet, widerrufen, Haupt-Token von außen aus). Dann
+   * steht hier, was zu tun ist, statt eines Stands von vorher.
+   */
+  denied?: boolean;
 }
 
-export function AccountGroup({ server, onSession, onSignedOut, onInfo }: AccountGroupProps) {
+export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = false }: AccountGroupProps) {
   const [info, setInfo] = useState<AccountInfo>();
+  /** Hat der Server ein Konto? Ohne Zugang die einzige Auskunft, die er noch gibt. */
+  const [hasAccount, setHasAccount] = useState<boolean>();
   const [step, setStep] = useState<Step>();
   const [codes, setCodes] = useState<string[]>();
   const [copied, setCopied] = useState(false);
@@ -49,7 +56,14 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo }: Account
     setInfo(next);
     onInfo?.(next);
   }, [server.url, server.token]);
-  useEffect(() => { void load(); }, [load]);
+  // Auch neu fragen, wenn der Zugang wegfällt oder wiederkommt: sonst stünde „signed in on this device“ weiter da.
+  useEffect(() => { void load(); }, [load, denied]);
+  useEffect(() => {
+    if (!denied) return;
+    let live = true;
+    void accountConfigured(server.url).then((has) => { if (live) setHasAccount(has === true); });
+    return () => { live = false; };
+  }, [denied, server.url]);
 
   const open = (next: Step) => { setStep(next); setError(""); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); };
   const close = () => { if (!busy) setStep(undefined); };
@@ -72,6 +86,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo }: Account
       return void run(async () => showCodes((await createAccount(server, login, password)).recoveryCodes), "Could not create the account.");
     }
     if (step === "signin") return void run(async () => onSession((await signIn(server.url, info?.login ?? "", current)).token), "Could not sign in.");
+    if (step === "again") return void run(async () => onSession((await signIn(server.url, login, current)).token), "Could not sign in.");
     if (step === "password") {
       const weak = passwordHint(password, repeat);
       if (weak) return setError(weak);
@@ -81,9 +96,31 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo }: Account
     if (step === "token-off" || step === "token-on") return void run(async () => { await setTokenAccess(server, current, step === "token-on"); }, "Could not change the setting.");
   };
 
+  if (denied) {
+    // Ohne Zugang gibt es keinen Kontostand mehr. Mit Konto: neu anmelden. Ohne: neu koppeln.
+    return <>
+      <Row label="Access" hint={hasAccount
+        ? "This device was signed out or its key was revoked. Sign in again to keep syncing. Pages stored here stay."
+        : hasAccount === false ? "The server no longer accepts this device. Disconnect, then connect again with a new pairing link or the server token. Pages stored here stay."
+        : "The server no longer accepts this device. Pages stored here stay."}>
+        {hasAccount ? <span data-testid="account-sign-in-again"><BasedButton label="Sign in again…" variant="primary" onClick={() => { setLogin(info?.login ?? ""); open("again"); }} /></span> : null}
+      </Row>
+      {step === "again" ? (
+        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Sign in again" subtitle="This device gets a new key. Nothing stored here is lost." testID="account-dialog"
+          actions={<>
+            <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
+            <BasedButton label="Sign in" variant="primary" busy={busy} onClick={submit} keys="Mod+Enter" />
+          </>}>
+          <BasedField label="Email" type="email" inputMode="email" autoComplete="username" autoFocus={!login} value={login} onChange={setLogin} disabled={busy} />
+          <BasedField label="Password" type="password" autoComplete="current-password" autoFocus={!!login} value={current} onChange={setCurrent} disabled={busy} onEnter={submit} />
+          {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+        </BasedDialog>
+      ) : null}
+    </>;
+  }
   if (!info || (!info.configured && !info.manage)) return null;
   const few = info.configured && info.recoveryCodes < 3;
-  const dialog = step && step !== "signout" ? {
+  const dialog = step && step !== "signout" && step !== "again" ? {
     create: { title: "Create your Based account", subtitle: "The account lives on your server. Nothing is sent anywhere else.", action: "Create account" },
     signin: { title: "Sign in on this device", subtitle: `Enter the password for ${info.login ?? "your account"}. This device gets its own key in place of the token.`, action: "Sign in" },
     password: { title: "Change password", subtitle: "", action: "Change password" },
@@ -107,7 +144,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo }: Account
         ]} />
       </Row>
     ) : (
-      <Row label="Based account" hint={`${info.login} · this device still uses a token`}>
+      <Row label="Based account" hint={`${info.login} · ${server.token.startsWith("bdo_") ? "this device is paired" : "this device still uses a token"}`}>
         <BasedButton label="Sign in…" onClick={() => open("signin")} />
       </Row>
     )}
@@ -137,7 +174,8 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo }: Account
     ) : null}
 
     {codes ? (
-      <BasedDialog open form onClose={() => setCodes(undefined)} title="Save your recovery codes" testID="account-codes"
+      // Die Codes gibt es nur jetzt: der Dialog schließt allein über „I saved them“, nicht über Esc oder einen Klick daneben.
+      <BasedDialog open form required onClose={() => setCodes(undefined)} title="Save your recovery codes" testID="account-codes"
         subtitle="If you forget your password, one of these codes lets you set a new one. Each code works once. They are shown only now."
         actions={<>
           <BasedButton label={copied ? "Copied" : "Copy codes"} onClick={() => void copyText(codes.join("\n")).then(setCopied)} />
