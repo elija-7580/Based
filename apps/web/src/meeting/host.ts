@@ -5,7 +5,7 @@
 // BSD-595: Unterpfade statt "@based/brain" – der ganze Einstieg zöge Anbieter und Agenten-Werkzeuge in den Start-Chunk.
 import { FixedTranscriber, MEETING_SUMMARY_SYSTEM, MeetingRecorder, MIC_HINT_MAC, type CapturedTrack, type FixedLine, type Transcriber } from "@based/brain/meeting";
 import { ScriptedEngine, type ChatEngine, type ScriptStep } from "@based/brain/engine";
-import { meetingInfo, type WorkspaceStore } from "@based/core";
+import { meetingInfo, nameImportedMeeting, type WorkspaceStore } from "@based/core";
 import type { MeetingHost, MeetingHostState } from "@based/editor";
 import type { AiConfig } from "../chat/aiConfig.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
@@ -289,6 +289,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         const store = r.store;
         const meetingID = store.descendants(pageID).find((id) => store.blocks.get(id)?.type === "meeting");
         if (!meetingID) return false;
+        // Vor dem Transkribieren: das kann dauern, und die Zeile in Calls steht so lange schon da.
+        if (!meetingInfo(store, meetingID)?.tracks?.length) nameImportedMeeting(store, meetingID, file.name);
         const ok = await recorder.importRecording(store, meetingID, file);
         if (ok) remember(store, meetingID);
         return ok;

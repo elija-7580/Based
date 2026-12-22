@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, TRANSCRIPT_CHUNK_SIZE, WorkspaceStore, addMeetingContext, appendTranscript, applyMeetingSummary, applySpeakerTurns, citations,
   createMeeting, createPage, encodeRecord, findMeetingSection, meetingContaining, meetingContextText, meetingInfo, meetingNotesText, meetingSection,
-  meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renamePage, renameSpeaker, replaceTranscript, secondsFromTimecode, segmentsFromWords,
+  meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renamePage, renameSpeaker, replaceTranscript, nameImportedMeeting, setMeetingTitle, titleFromFileName, secondsFromTimecode, segmentsFromWords,
   splitCitations, stampNote, stampedNotes, timecode, transcriptChunks, transcriptText, unstampedNotes, updateMeeting, type Block, type TranscriptSegment,
 } from "../src/index.js";
 
@@ -125,6 +125,63 @@ describe("Meeting-Block", () => {
     expect(make("Newsletter", "Voice note — Dec 22, 2026, 12:58 PM")).toEqual(["Newsletter", named, true]);
     expect(make("Voice note ideas", "Voice note ideas")).toEqual(["Voice note ideas", "Voice note ideas", undefined]);
     expect(make("Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM")).toEqual(["Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM", undefined]);
+  });
+
+  it("„Unknown“ lässt sich benennen oder jemandem zuordnen, ein Undo-Schritt", () => {
+    const { s } = store();
+    const m = createMeeting(s, { parent: "w", title: "Interview" });
+    replaceTranscript(s, m, [seg("1", 0, 2, "Hallo"), seg("2", 2, 4, "Servus", { sp: "me" }), seg("3", 20, 22, "Danke")]);
+    renameSpeaker(s, m, undefined, "Anna");
+    const info = meetingInfo(s, m);
+    expect(info?.speakers?.map((x) => x.name)).toEqual(["Anna"]);
+    expect(transcriptText(meetingTranscript(s, m), info)).toBe("[0:00] Anna: Hallo\n[0:02] Me: Servus\n[0:20] Anna: Danke");
+    renameSpeaker(s, m, undefined, "Niemand"); // nichts mehr offen
+    expect(meetingInfo(s, m)?.speakers).toHaveLength(1);
+    s.undo();
+    expect(meetingTranscript(s, m).map((x) => x.sp)).toEqual([undefined, "me", undefined]);
+    expect(meetingInfo(s, m)?.speakers ?? []).toEqual([]);
+    renameSpeaker(s, m, "me", "Elija");
+    renameSpeaker(s, m, undefined, "elija"); // gleicher Name = dieselbe Person
+    expect(meetingInfo(s, m)?.speakers).toHaveLength(1);
+    expect(meetingTranscript(s, m).map((x) => x.sp)).toEqual(["me", "me", "me"]);
+  });
+
+  it("Umbenennen der Aufnahme nimmt ihre Seite mit, eine Seite mit eigenem Namen oder Inhalt nicht", () => {
+    const { s } = store();
+    const make = (page: string, title: string) => { const p = createPage(s, { title: page }); return [p, createMeeting(s, { parent: "b:" + p, title })] as const; };
+    const [p1, m1] = make("Call", "Call");
+    setMeetingTitle(s, m1, "Kickoff");
+    expect([s.blocks.get(p1)?.text, s.blocks.get(m1)?.text]).toEqual(["Kickoff", "Kickoff"]);
+    renamePage(s, p1, "Kickoff Berger");
+    expect(s.blocks.get(m1)?.text).toBe("Kickoff Berger");
+    const [p2, m2] = make("Project", "Call");
+    setMeetingTitle(s, m2, "Kickoff");
+    expect(s.blocks.get(p2)?.text).toBe("Project");
+    const [p3, m3] = make("Call", "Call");
+    s.transact("x", (tx) => tx.put({ kind: "block", data: { id: "own", type: "text", parent: "b:" + p3, sk: "z", createdAt: 0, updatedAt: 0, text: "mehr" } }));
+    setMeetingTitle(s, m3, "Kickoff");
+    expect(s.blocks.get(p3)?.text).toBe("Call");
+  });
+
+  it("Importierte Aufnahme heißt nach ihrer Datei, eigene Titel bleiben", () => {
+    const names: [string, string | undefined][] = [
+      ["2026-12-03_client-call_berger.m4a", "2026-12-03 client call berger"], ["client-call.mp3", "Client call"], ["Müller & Co. – Q4.wav", "Müller & Co. – Q4"],
+      ["iPhone memo 3.m4a", "iPhone memo 3"], ["Follow-up with Anna.m4a", "Follow-up with Anna"], ["Jour fixe v1.2.m4a", "Jour fixe v1.2"],
+      ["audio.m4a", undefined], ["0b9c1f9e-2d1a-4a70-9d3e-0123456789ab.webm", undefined], ["___.mp3", undefined],
+    ];
+    for (const [file, title] of names) expect(titleFromFileName(file), file).toBe(title);
+    const { s } = store();
+    const make = (page: string, title: string) => {
+      const p = createPage(s, { title: page });
+      const m = createMeeting(s, { parent: "b:" + p, title });
+      nameImportedMeeting(s, m, "client-call.mp3");
+      return [s.blocks.get(p)?.text, s.blocks.get(m)?.text];
+    };
+    const made = "Meeting notes — Dec 22, 2026, 1:00 PM";
+    expect(make(made, made)).toEqual(["Client call", "Client call"]);
+    expect(make("Berger", made)).toEqual(["Berger", "Client call"]);
+    expect(make("Weekly", "Weekly")).toEqual(["Weekly", "Weekly"]);
+    expect(make("Voice note — Dec 22", "Voice note — Dec 22")).toEqual(["Voice note — Dec 22", "Voice note — Dec 22"]);
   });
 
   it("Zeitmarken und Zitate", () => {
