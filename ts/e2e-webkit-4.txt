@@ -1,61 +1,61 @@
-success adbd5b978e33f3f7b17ca7a501cf642f9c75cb77
-  ✓  232 [webkit] › e2e/routines.spec.ts:233:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (4.1s)
-  ✓  233 [webkit] › e2e/polish.spec.ts:1439:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (4.6s)
-  ✓  235 [webkit] › e2e/polish.spec.ts:1456:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.7s)
-  ✓  234 [webkit] › e2e/routines.spec.ts:289:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (5.4s)
-  ✓  236 [webkit] › e2e/polish.spec.ts:1469:1 › Tasks: the switcher stays on a phone screen (2.5s)
-  ✓  237 [webkit] › e2e/routines.spec.ts:316:1 › Create a routine for completed call transcripts (4.0s)
-  ✓  238 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (4.3s)
-  ✓  240 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (4.5s)
-(node:26009) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 6db981afebf819bbe39f67c912caba31f69a1408
+  ✓  238 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (4.5s)
+  ✓  240 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (4.6s)
+(node:25954) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  239 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (9.3s)
-  ✓  241 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.4s)
-  ✓  242 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (9.4s)
-  ✓  243 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.5s)
-  ✓  244 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.2s)
-  ✓  246 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.7s)
-  ✓  245 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.8s)
-  ✓  247 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.0s)
-  ✘  248 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.4s)
-  ✓  249 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.9s)
-  ✓  250 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.5s)
-  ✓  251 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (retry #1) (4.5s)
-(node:26809) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  239 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (10.1s)
+  ✓  241 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.0s)
+  ✓  242 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (8.9s)
+  ✓  243 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (6.0s)
+  ✓  244 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.9s)
+  ✓  246 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.8s)
+  ✓  245 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.6s)
+  ✓  247 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.6s)
+  ✓  248 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.4s)
+  ✓  249 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.6s)
+(node:26602) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  253 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.2s)
-  ✓  254 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.4s)
-  ✓  255 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.9s)
-  ✓  252 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (10.7s)
-(node:27220) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  251 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.5s)
+  ✓  252 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.5s)
+  ✓  250 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (10.1s)
+  ✓  253 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.3s)
+(node:26960) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  256 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (6.8s)
+  ✓  255 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.3s)
+  ✘  254 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (12.0s)
+(node:27174) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  256 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (retry #1) (6.6s)
 
 
-  1) [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected 
+  1) [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
 
-    Error: expect(received).toEqual(expected) // deep equality
+    Error: expect(locator).toBeVisible() failed
 
-    - Expected  - 1
-    + Received  + 3
+    Locator: getByTestId('chat-panel')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
 
-    - Array []
-    + Array [
-    +   "/account/v1/status",
-    + ]
+    Call log:
+      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
+      - waiting for getByTestId('chat-panel')
 
-      33 |   await connect("https://new.example");
-      34 |   await expect(dialog).toBeVisible();
-    > 35 |   expect(requests).toEqual([]);
-         |                    ^
-      36 |   await dialog.getByRole("button", { name: "Merge and sync" }).press("Enter");
-      37 |   await expect.poll(() => requests).toContain("/sync/v2/pull");
-      38 |   await expect(dialog).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/server-change.spec.ts:35:20
 
-    Error Context: test-results/server-change-a-server-swi-2ef76-ves-the-device-disconnected-webkit/error-context.md
+      84 |           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+      85 |           const panel = page.getByTestId("chat-panel");
+    > 86 |           await expect(panel).toBeVisible();
+         |                               ^
+      87 |           await expect(panel.getByTestId("chat-model")).toContainText(provider === "claude" ? "Claude · Subscription" : "ChatGPT · Standard · Subscription");
+      88 |           await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
+      89 |           const count = restart ? 1 : 0;
+        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:86:31
+
+    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
+
+    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected 
+    [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
   6 skipped
-  248 passed (13.8m)
+  248 passed (13.6m)
