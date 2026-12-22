@@ -33,7 +33,7 @@ function mount() {
   vi.stubGlobal("fetch", request);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-  const render = () => flushSync(() => root.render(<GoogleMailForm target="https://test.invalid" accountID="a1" email="mock@example.org" onDone={done} onBack={vi.fn()} />));
+  const render = (calendar = false) => flushSync(() => root.render(<GoogleMailForm target="https://test.invalid" accountID="a1" email="mock@example.org" calendar={calendar} onDone={done} onBack={vi.fn()} />));
   return { request, done, popup, render, close: () => { root.unmount(); host.remove(); } };
 }
 
@@ -121,5 +121,38 @@ it("preserves shared consent on reconnect and lets the owner stop sharing", asyn
     flushSync(() => button("Sign in with Google").click());
     await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
     expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({ includeContacts: false });
+  } finally { close(); }
+});
+
+// Abnahme 22.12.2026: Google Calendar ist ein Haken an derselben Anmeldung (wie Kontakte), kein zweites Konto.
+it("offers Google Calendar as part of the same sign-in where the server supports it", async () => {
+  const { request, done, render, close } = mount();
+  const check = () => [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(el => el.closest("label")?.textContent?.includes("Include Google Calendar") || el.getAttribute("aria-label") === "Include Google Calendar");
+  request.mockResolvedValueOnce(Response.json({ configured: true, calendarAvailable: true, includeCalendar: false }))
+    .mockResolvedValueOnce(Response.json({ state: "test", url: "https://accounts.google.com/o/oauth2/v2/auth?state=test" }))
+    .mockResolvedValueOnce(Response.json({ account: { email: "mock@example.org" } }));
+  try {
+    render(true);
+    await vi.waitFor(() => expect(button("Sign in with Google").disabled).toBe(false));
+    // Aus „Google Calendar“ geöffnet: vorgewählt, und der Satz sagt, dass das Postfach mitkommt.
+    expect(document.body.textContent).toContain("Include Google Calendar");
+    expect(check()?.checked ?? true).toBe(true);
+    expect(document.querySelector('[data-testid="google-calendar-with-gmail"]')?.textContent).toContain("One sign-in connects the mailbox and its calendars");
+    flushSync(() => button("Sign in with Google").click());
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith("Connected mock@example.org with Google Calendar."));
+    expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toEqual({
+      accountID: "a1", email: "mock@example.org", includeCalendar: true, redirect: "https://test.invalid/oauth/callback",
+    });
+  } finally { close(); }
+});
+
+it("does not connect Gmail alone when Google Calendar was asked for and the server cannot do it", async () => {
+  const { request, render, close } = mount();
+  request.mockResolvedValueOnce(Response.json({ configured: true }));
+  try {
+    render(true);
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain("cannot connect Google Calendar yet"));
+    expect(button("Sign in with Google").disabled).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
   } finally { close(); }
 });

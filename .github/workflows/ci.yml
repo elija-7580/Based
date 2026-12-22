@@ -41,8 +41,8 @@ jobs:
   ts-fast:
     name: Merge-Check (typecheck, lint, unit, Smoke, Beta)
     runs-on: ubuntu-latest
-    # BSD-612: +5 für den Beta-Build-Durchgang (eigener vite build + Specs)
-    timeout-minutes: 32
+    # BSD-612: +5 für den Beta-Build-Durchgang (eigener vite build + Specs); +4 für die Unit-Tests (22.12.2026)
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -60,7 +60,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
       - name: Typecheck, Lint, Tests (inkl. Fixture-Runner, beide Datenformate)
-        timeout-minutes: 12
+        # 22.12.2026: beide Durchläufe brauchen zusammen gut 12 min (Server-Ketten mit echtem Prozess, Sprachnotizen)
+        timeout-minutes: 16
         run: |
           set -o pipefail
           { pnpm -r typecheck && pnpm lint && pnpm -r test && BASED_PROPERTY_RECORDS=1 pnpm -r test; } 2>&1 | tee ts.log

@@ -86,7 +86,7 @@ export function contentDisposition(filename: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
 }
 
-export function registerMailRoutes(router: Router, mail: MailService, contacts?: ContactsSync) {
+export function registerMailRoutes(router: Router, mail: MailService, contacts?: ContactsSync, calendar = false) {
   const flag = (url: URL, name: string) => { const v = url.searchParams.get(name); return v === "1" || v === "true" ? true : undefined; };
   /** Ganzzahl aus der Query; `null` = ungültig. */
   const int = (url: URL, name: string, min: number, max: number): number | undefined | null => {
@@ -105,16 +105,21 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       const { accountID } = input.value;
       return json({ configured: mail.gmailConfigured(accountID), workspaceServices: mail.workspaceServices(accountID), ...(contacts ? {
         contactsAvailable: true, includeContacts: !!accountID && mail.gmailContacts().some(a => a.mailbox === accountID),
+      } : {}), ...(calendar ? {
+        // Google Calendar mit derselben Anmeldung (CalDAV am Server, caldav.ts): nur wo der Server Kalender führt.
+        calendarAvailable: true, includeCalendar: !!accountID && mail.gmailCalendars().some(a => a.mailbox === accountID),
       } : {}) });
     } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/start", async ({ body }) => {
     const input = read(z.object({
       clientID: text(300).min(1).optional(), clientSecret: text(1024).min(1).optional(),
-      workspace: workspaceSelection.optional(), includeContacts: z.boolean().optional(), redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
+      workspace: workspaceSelection.optional(), includeContacts: z.boolean().optional(), includeCalendar: z.boolean().optional(), keep: z.boolean().optional(),
+      redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
     }).strict(), body);
     if (!input.ok) return input.reply;
     if (input.value.includeContacts && !contacts) return bad("Contact sync is unavailable on this server.");
+    if (input.value.includeCalendar && !calendar) return bad("Calendars are turned off on this server.");
     try { return json(mail.startGmail(input.value)); } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/gmail/finish", async ({ body }) => {

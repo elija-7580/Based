@@ -194,6 +194,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       // Name des Workspace, aus dem geteilt wird: die Gast-Ansicht sagt damit, wessen Seite man ansieht. Der Name, den
       // jeder neue Workspace trägt, sagt das nicht und bleibt weg.
       ...(workspaceName(store.workspace.name) ? { workspace: workspaceName(store.workspace.name) } : {}),
+      // Dieser Server lässt einem Gast, was er selbst in den Papierkorb gelegt hat (share.ts `canRead`): die Gast-Ansicht
+      // zeigt dann ihren Papierkorb. Bei älteren Servern fehlt das Feld, dort verschwindet Gelöschtes nach dem Sync.
+      ownTrash: true,
     });
   }, { access: "shared" });
   // BSD-235: welche Seite hinter einer Share-URL steht (Besitzer; die App öffnet sie dann selbst, statt der Leseansicht)
