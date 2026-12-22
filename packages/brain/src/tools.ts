@@ -14,7 +14,7 @@ import {
   attachSearchIndex, backlinksTo, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
-import { mayAppend } from "./agents/writeScope.js";
+import { mayAppend, routineTarget } from "./agents/writeScope.js";
 import { AGENT_TYPE, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
 import type { ToolSpec } from "./messages.js";
@@ -234,7 +234,8 @@ export class WorkspaceTools implements ToolHost {
       try {
         const request = this.takeDryRun(name, input);
         const args = checkArgs(def, request.input);
-        if (typeof args.id === "string" && mayAppend(this.store, run.agentID, args.id)) {
+        // Routine mit eigener Zielseite: genau dort darf ihr Lauf anhängen, auch ohne Schreibziel.
+        if (typeof args.id === "string" && (mayAppend(this.store, run.agentID, args.id) || routineTarget(this.store, run.scheduleID) === args.id)) {
           if (!request.dry) this.store.transact("Record agent write intent", tx =>
             updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.writeAttempt = name; }), { undoable: false });
           return this.callSync(name, input, actor);

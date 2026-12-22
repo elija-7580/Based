@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { databaseOfRow, isTaskTracker, isTrashed, type Database, type WorkspaceStore } from "@based/core";
-import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, type AgentData } from "./records.js";
+import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, SCHEDULE_TYPE, type AgentData, type ScheduleData } from "./records.js";
 
 /** Only the owner edits grants. IDs are exact, never titles, prefixes or paths. */
 export interface AgentWriteScope {
@@ -45,4 +45,17 @@ export function mayAppend(store: WorkspaceStore, agentID: string, id: string) {
   if (!scope || !page || page.props?.isTemplate || isTrashed(store, id)) return false;
   const db = databaseOfRow(store, id);
   return db ? !db.locked && scope.databases.some(d => d?.id === db.id) : page.type === "page" && scope.pages.includes(id);
+}
+
+/**
+ * Zielseite einer Routine (22.12.2026): Ihre Läufe hängen dort ohne Rückfrage an. Gilt nur für eine gewöhnliche
+ * Seite, die es noch gibt: keine Vorlage, keine Datenbankzeile, nicht im Papierkorb.
+ */
+export function routineTarget(store: WorkspaceStore, scheduleID: string | undefined): string | undefined {
+  if (!scheduleID) return undefined;
+  const id = getRecord<ScheduleData>(store, SCHEDULE_TYPE, scheduleID)?.data.targetPageID;
+  if (typeof id !== "string" || !id) return undefined;
+  const page = store.blocks.get(id);
+  if (!page || page.type !== "page" || page.props?.isTemplate || isTrashed(store, id) || databaseOfRow(store, id)) return undefined;
+  return id;
 }

@@ -337,6 +337,9 @@ export class AgentRunner {
       const project = run.data.projectID ? projects.find((p) => p.id === run.data.projectID) : undefined;
       const perms = Permissions.from(main.permissions.rules, main.permissions.mode).layered(project?.data.permissions);
       const plan = new PlanRecorder();
+      // Zielseite der Routine (22.12.2026): dort hängt der Lauf ohne Rückfrage an. Ob es die Seite noch gibt, prüft
+      // der Werkzeug-Host beim Ausführen (`callForRun`).
+      const routineTarget = run.data.scheduleID ? (await b.schedules()).find((s) => s.id === run.data.scheduleID)?.data.targetPageID : undefined;
       // BSD-168: nach einem Neustart erteilte Freigabe – genau dieser Aufruf (Name + Argumente) ist einmal erlaubt.
       const resume = run.data.resume;
       // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
@@ -366,6 +369,8 @@ export class AgentRunner {
           // A delegated or project-scoped job must not silently confer the main agent's future rights.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
             (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow")))) return "ask";
+          if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget
+            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return "allow";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
           if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
           return verdict;
@@ -580,7 +585,7 @@ export function scheduledRun(s: Rec<ScheduleData>, main: AgentData, runs: readon
   const stop = (s.data.budgetEUR ?? main.perTaskEUR) === 0 ? "routine budget is zero" : scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
   return {
     ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}),
-    kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined), trigger: { kind: "schedule" },
+    kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined, s.data.targetPageID), trigger: { kind: "schedule" },
     ...(s.data.projectID ? { projectID: s.data.projectID } : {}), ...(s.data.taskID ? { taskID: s.data.taskID } : {}),
     ...(stop ? { result: `Skipped: ${stop}` } : {}),
   };

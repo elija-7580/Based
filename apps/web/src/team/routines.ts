@@ -25,7 +25,11 @@ export interface RoutineRow {
   last?: { status: RunStatus; text: string };
 }
 
-export interface RoutinePreset { id: string; name: string; when: string; prompt: string; description: string; trigger?: RoutineTrigger }
+export interface RoutinePreset {
+  id: string; name: string; when: string; prompt: string; description: string; trigger?: RoutineTrigger;
+  /** Die Vorlage schreibt jedes Mal auf dieselbe Seite: der Dialog wählt „New page“ als Zielseite vor. */
+  resultPage?: boolean;
+}
 
 export const driveReview: RoutinePreset = {
   id: "drive-review", name: "Review changed files", when: "daily 09:00",
@@ -37,16 +41,16 @@ export const driveReview: RoutinePreset = {
 export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
   driveReview,
   {
-    id: "morning", name: "Morning briefing", when: "daily 07:00", description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, on one page.",
-    prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Create one page titled “Briefing” with today's date, with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Do not change any other page.",
+    id: "morning", name: "Morning briefing", when: "daily 07:00", resultPage: true, description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, on one page.",
+    prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Write the briefing under a heading with today's date, with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Do not change any other page.",
   },
   {
-    id: "weekly", name: "Weekly review", when: "weekly fri 16:00", description: "Fridays at 16:00: what got done this week and what is open for the next.",
-    prompt: "Write my weekly review. Look at the pages and database rows that changed this week and at next week's events with calendar_events (7 days from Monday). Create one page titled “Weekly review” with this week's date range: Done, Still open, Next week. Keep it under 300 words. Do not change any other page.",
+    id: "weekly", name: "Weekly review", when: "weekly fri 16:00", resultPage: true, description: "Fridays at 16:00: what got done this week and what is open for the next.",
+    prompt: "Write my weekly review. Look at the pages and database rows that changed this week and at next week's events with calendar_events (7 days from Monday). Write the review under a heading with this week's date range: Done, Still open, Next week. Keep it under 300 words. Do not change any other page.",
   },
   {
-    id: "meetings", name: "Meeting prep", when: "weekdays 08:00", description: "Weekdays at 08:00: for each meeting today, the notes that belong to it.",
-    prompt: "Prepare today's meetings. Read today's events with calendar_events. For each meeting with a clear topic, search my pages for related notes and list the two or three most useful ones with one line each. Create one page titled “Meeting prep” with today's date. If there are no meetings today, do nothing and say so.",
+    id: "meetings", name: "Meeting prep", when: "weekdays 08:00", resultPage: true, description: "Weekdays at 08:00: for each meeting today, the notes that belong to it.",
+    prompt: "Prepare today's meetings. Read today's events with calendar_events. For each meeting with a clear topic, search my pages for related notes and list the two or three most useful ones with one line each. Write this under a heading with today's date. If there are no meetings today, do nothing and say so.",
   },
   {
     id: "file-notes", name: "File new notes", when: "", trigger: { kind: "event", event: "page.created" }, description: "When you create a page: a one-line summary at the top and a suggestion where it belongs.",
@@ -191,7 +195,12 @@ export interface RoutineForm {
   agentID: string;
   condition: string;
   prompt: string;
+  /** Zielseite: `NO_RESULT_PAGE`, `NEW_RESULT_PAGE` (entsteht beim Speichern, heißt wie die Routine) oder die ID einer Seite. */
+  resultPage: string;
 }
+
+export const NO_RESULT_PAGE = "";
+export const NEW_RESULT_PAGE = "new";
 
 export type RoutineField = "name" | "when" | "leadMinutes" | "condition" | "prompt";
 
@@ -212,6 +221,7 @@ export function routineForm(cur?: Rec<ScheduleData>, preset?: RoutinePreset): Ro
     agentID: cur?.data.agentID || MAIN_AGENT_ID,
     condition: cur?.data.condition ?? "",
     prompt: cur?.data.prompt ?? preset?.prompt ?? "",
+    resultPage: typeof cur?.data.targetPageID === "string" && cur.data.targetPageID ? cur.data.targetPageID : !cur && preset?.resultPage ? NEW_RESULT_PAGE : NO_RESULT_PAGE,
   };
 }
 
@@ -250,7 +260,11 @@ export function routineProblem(f: RoutineForm): { field: RoutineField; message: 
   return undefined;
 }
 
-export type SchedulePatch = { name: string; prompt: string; condition: string; when?: string; trigger?: RoutineTrigger | null; agentID?: string };
+export type RoutineTargetChoice = { pageID: string } | { newPage: string };
+export type SchedulePatch = { name: string; prompt: string; condition: string; when?: string; trigger?: RoutineTrigger | null; agentID?: string; target?: RoutineTargetChoice | null };
+
+const formTarget = (f: RoutineForm): RoutineTargetChoice | undefined =>
+  f.resultPage === NO_RESULT_PAGE ? undefined : f.resultPage === NEW_RESULT_PAGE ? { newPage: f.name.trim() } : { pageID: f.resultPage };
 
 /** Änderung an einer bestehenden Routine. `withAgent`: die Auswahl „Run by“ war zu sehen. */
 export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: boolean): SchedulePatch {
@@ -262,15 +276,20 @@ export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: 
     if (triggerOf(cur.data)) patch.trigger = null;
   }
   if (withAgent) patch.agentID = f.agentID;
+  // Nur bei einer Änderung: eine unveränderte Zielseite wird nicht neu geprüft oder neu geschrieben.
+  const before = typeof cur.data.targetPageID === "string" ? cur.data.targetPageID : NO_RESULT_PAGE;
+  if (f.resultPage !== before) patch.target = formTarget(f) ?? null;
   return patch;
 }
 
 /** Felder für `createSchedule`. */
-export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string } {
+export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; target?: RoutineTargetChoice } {
   const trigger = formTrigger(f);
+  const target = formTarget(f);
   return {
     name: f.name.trim(), when: trigger ? "" : f.when.trim(), prompt: f.prompt.trim(),
     ...(trigger ? { trigger } : {}), ...(withAgent && f.agentID !== MAIN_AGENT_ID ? { agentID: f.agentID } : {}), ...(f.condition.trim() ? { condition: f.condition.trim() } : {}),
+    ...(target ? { target } : {}),
   };
 }
 

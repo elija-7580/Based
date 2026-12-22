@@ -169,6 +169,21 @@ describe("Routinen: Formular", () => {
     }
   });
 
+  it("Zielseite: Vorlage wählt „New page“ vor, ändern nur bei Wechsel, entfernen mit null", () => {
+    const morning = ROUTINE_PRESETS.find((p) => p.id === "morning")!;
+    expect(morning.prompt).not.toMatch(/Create one page/);
+    const f = routineForm(undefined, morning);
+    expect(f.resultPage).toBe("new");
+    expect(routineCreate(f, false).target).toEqual({ newPage: "Morning briefing" });
+    expect(routineCreate(form(), false).target).toBeUndefined();
+    const cur = event("e9", "Briefing", { kind: "event", event: "page.created" }, { targetPageID: "p1" });
+    const same = routineForm(cur);
+    expect(same.resultPage).toBe("p1");
+    expect("target" in routinePatch(same, cur, false)).toBe(false);
+    expect(routinePatch({ ...same, resultPage: "p2" }, cur, false).target).toEqual({ pageID: "p2" });
+    expect(routinePatch({ ...same, resultPage: "" }, cur, false).target).toBeNull();
+  });
+
   it("Record → Formular → Record: nichts geht verloren", () => {
     expect(routineForm()).toMatchObject({ name: "", start: "schedule", when: "daily 07:00", agentID: MAIN_AGENT_ID, leadMinutes: "15", anyone: false, condition: "" });
     const t: RoutineTrigger = { kind: "event", event: "row.changed", databaseID: "d1", propertyID: "p1", equals: "Done", titleContains: "Ship", by: "anyone" };

@@ -239,6 +239,12 @@ export interface ScheduleData {
    * rechnet). Fehlt sie (ältere Routinen), gilt die Zeitzone des ausführenden Geräts wie bisher.
    */
   timeZone?: string;
+  /**
+   * 22.12.2026: Zielseite der Routine. Ihre Läufe dürfen an genau diese Seite ohne Rückfrage anhängen
+   * (`append_markdown`), sonst gilt weiter: nur Schreibziele oder einzeln Erlaubtes. Nur der Mensch setzt sie
+   * (Dialog der Routine), kein Werkzeug.
+   */
+  targetPageID?: string;
   [key: string]: unknown;
 }
 
