@@ -119,16 +119,16 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
     return { ready: true, ref: selected.id + "/" + selected.model, source: selected.kind === "plan" ? "plan" : "server" } as const;
   }
   if (selected?.kind === "key") {
-    return { ready: false, fix: selected.fix ? "Auf dem Server " + selected.fix + " prüfen." : "Servermodell prüfen." } as const;
+    return { ready: false, fix: selected.fix ? "Check " + selected.fix + " on the server." : "Check the server model." } as const;
   }
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
   const blocked = providers.find(p => p.summary.includes("BASED_CODING_ENV"));
   const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === "codex login");
-  const fix = login?.fix === "codex login" ? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth." :
-    login?.fix === "claude" ? "Auf dem Server docker compose exec based claude starten und /login eingeben." :
-    blocked ? "API-Zugang aus BASED_CODING_ENV entfernen und den Server neu starten." :
-    missing ? "Auf dem Server " + missing.fix + " setzen." :
-    "Modell auf dem Server prüfen und den Server mit --coding-root starten.";
+  const fix = login?.fix === "codex login" ? "On the server, run docker compose exec based codex login --device-auth to sign in." :
+    login?.fix === "claude" ? "On the server, run docker compose exec based claude and enter /login." :
+    blocked ? "Remove the API credential from BASED_CODING_ENV and restart the server." :
+    missing ? "Set " + missing.fix + " on the server." :
+    "Check the model on the server and start the server with --coding-root.";
   return { ready: false, fix } as const;
 }
 

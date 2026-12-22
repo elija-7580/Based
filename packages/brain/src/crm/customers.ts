@@ -515,6 +515,9 @@ export function addEntry(store: WorkspaceStore, pipelineID: string, recordID: st
   const rec = store.blocks.get(recordID);
   const db = store.databases.get(pipelineID);
   if (!p || !db || !isRow(rec)) return { error: "missing" };
+  // Eine Person in einer Firmen-Pipeline (oder umgekehrt) zeigte auf die falsche Datenbank: Der Eintrag stünde zwar im
+  // Board, aber weder auf der Seite der Person noch im Verlauf.
+  if (rec.parent !== "d:" + (p.tracks === "contact" ? PEOPLE_DB_ID : COMPANIES_DB_ID)) return { error: "missing" };
   if (p.tracks === "contact" && liveRows(store, pipelineID).some((r) => related(r, P.record).includes(recordID))) return { error: "exists" };
   const open = db.properties.find((x) => x.id === P.outcome)?.options?.[0]?.id;
   const stage = stageID && p.stages.some((s) => s.id === stageID) ? stageID : p.stages[0]?.id;
@@ -602,20 +605,26 @@ export function importCompanies(store: WorkspaceStore, rows: readonly ImportComp
     fresh.push({ id: newID(), title: r.name?.trim() || companyNameFromDomain(domains[0]!), values: { [P.domain]: pv("text", domains.join(", ")), [P.last]: dateValue(now) } });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
+  if (fresh.length) store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
   return { added: fresh.length, skipped };
 }
 
 /** Personen aus einer Tabelle; Arbeitsadressen verbinden mit der Firma ihrer Domain (und legen sie an). */
 export function importContacts(store: WorkspaceStore, rows: readonly ImportContact[]): ImportResult {
   ensureSpace(store);
-  const emails = new Set<string>();
-  for (const p of allPeople(store)) if (p.email) emails.add(p.email.toLowerCase());
-  const byDomain = new Map<string, string>(), byName = new Map<string, string>();
+  const emails = new Set<string>(), known = new Set<string>();
+  // Ohne Adresse erkennt man dieselbe Person nur an Name, Nummer und Firma zusammen (zweimal dieselbe Datei importiert).
+  const sameKey = (name: string, phone = "", company = "") => [name, phone.replace(/\D/g, ""), company].map((x) => x.trim().toLowerCase()).join("\n");
+  for (const p of allPeople(store)) {
+    if (p.email) emails.add(p.email.toLowerCase());
+    known.add(sameKey(p.name, p.phone, p.companyName));
+  }
+  const byDomain = new Map<string, string>(), byName = new Map<string, string>(), noDomain = new Set<string>();
   for (const b of liveRows(store, COMPANIES_DB_ID)) {
     for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
     const n = plainText(b.text ?? "").trim().toLowerCase();
     if (n && !byName.has(n)) byName.set(n, b.id);
+    if (!parseDomains(textOf(b, P.domain)).length) noDomain.add(b.id);
   }
   if (rows.some((r) => r.title?.trim())) ensurePeopleColumns(store);
   const companies: NewRow[] = [], people: NewRow[] = [];
@@ -625,6 +634,11 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     const email = r.email ? normalizeEmail(r.email) : undefined;
     const name = r.name?.trim() || (email ? personNameFromEmail(email) : "");
     if (!name || (email && emails.has(email))) { skipped += 1; continue; }
+    if (!email) {
+      const key = sameKey(name, r.phone, r.company);
+      if (known.has(key)) { skipped += 1; continue; }
+      known.add(key);
+    }
     const values: Record<string, PropertyValue> = {};
     if (email) {
       emails.add(email);
@@ -632,6 +646,15 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       const domain = domainOfEmail(email);
       if (domain && isCompanyDomain(domain)) {
         let companyID = byDomain.get(domain);
+        // Dieselbe Firma steht schon ohne Domain da: verbinden statt ein zweites Mal anlegen.
+        const named = r.company ? byName.get(r.company.trim().toLowerCase()) : undefined;
+        if (!companyID && named && noDomain.has(named)) {
+          companyID = named;
+          byDomain.set(domain, named);
+          noDomain.delete(named);
+          const added = companies.find((c) => c.id === named);
+          if (added) added.values[P.domain] = pv("text", domain);
+        }
         if (!companyID) {
           companyID = newID();
           byDomain.set(domain, companyID);
@@ -649,6 +672,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       if (!companyID) {
         companyID = newID();
         byName.set(org.toLowerCase(), companyID);
+        noDomain.add(companyID);
         companies.push({ id: companyID, title: org, values: { [P.last]: dateValue(now) } });
       }
       values[P.company] = pv("relation", [companyID]);
@@ -659,14 +683,57 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     people.push({ id: newID(), title: name, values });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  store.transact("Import contacts", (tx) => {
+  if (people.length) store.transact("Import contacts", (tx) => {
     insertRows(store, tx, COMPANIES_DB_ID, companies);
     insertRows(store, tx, PEOPLE_DB_ID, people);
   });
   return { added: people.length, skipped };
 }
 
-// MARK: E-Mail → Customers (für den Bereich Mail; noch ruft es niemand)
+// MARK: E-Mail → Customers
+
+/** Eine Mail mit jemandem: Adresse der anderen Seite und wann. */
+export interface MailContact { email: string; atMs: number }
+
+/**
+ * Mails rücken „Last contacted“ und „Last interaction“ vor – nur bei Personen und Firmen, die es schon gibt; angelegt
+ * wird nichts. Der Mail-Dienst des Servers ruft das je Abgleich einmal mit allen neuen Mails auf: je Record höchstens
+ * ein Schreiben, und nur, wenn das Datum neuer ist (ein zweites Gerät mit demselben Postfach ändert also nichts mehr).
+ * Kein Undo-Schritt: niemand hat das von Hand getan. Gibt zurück, wie viele Records geschrieben wurden.
+ */
+export function noteMailContacts(store: WorkspaceStore, seen: readonly MailContact[]): number {
+  if (!hasSpace(store)) return 0;
+  const people = new Map<string, number>(), domains = new Map<string, number>();
+  const later = (m: Map<string, number>, k: string, ms: number) => { if (ms > (m.get(k) ?? -Infinity)) m.set(k, ms); };
+  for (const s of seen) {
+    const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
+    if (!email || !domain || isRoleAddress(email) || !Number.isFinite(s.atMs)) continue;
+    later(people, email, s.atMs);
+    if (isCompanyDomain(domain)) later(domains, domain, s.atMs);
+  }
+  if (!people.size) return 0;
+  const companies = new Map<string, number>();
+  const due: { id: string; prop: string; atMs: number }[] = [];
+  const add = (b: Block, prop: string, atMs: number) => { if (atMs > (dateMs(b, prop) ?? -Infinity)) due.push({ id: b.id, prop, atMs }); };
+  for (const b of liveRows(store, PEOPLE_DB_ID)) {
+    const at = people.get(textOf(b, P.email).toLowerCase());
+    if (at === undefined) continue;
+    add(b, P.lastContacted, at);
+    for (const c of related(b, P.company)) later(companies, c, at);
+  }
+  for (const b of liveRows(store, COMPANIES_DB_ID)) {
+    for (const d of parseDomains(textOf(b, P.domain))) { const at = domains.get(d); if (at !== undefined) later(companies, b.id, at); }
+    const at = companies.get(b.id);
+    if (at !== undefined) add(b, P.last, at);
+  }
+  if (!due.length) return 0;
+  store.transact("Email interaction", (tx) => {
+    for (const d of due) tx.update(d.id, (b) => { b.values = { ...b.values, [d.prop]: dateValue(d.atMs) }; });
+  }, { undoable: false });
+  return due.length;
+}
+
+// Die Regel mit Anlegen (unten) ruft niemand: ob Mails von selbst Personen und Firmen anlegen, ist nicht entschieden.
 
 export interface Interaction {
   /** Adresse der anderen Seite. */

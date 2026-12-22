@@ -57,3 +57,21 @@ describe("Agenten, Squads, Routinen (F04–F06)", async () => {
     }
   });
 });
+
+describe("Meldung führt zum Ding, „Zurück“ zum offenen Reiter (22.12.2026)", async () => {
+  const { routeOfObject, objectOfRoute } = await import("./objects.js");
+  it("Auftrag, Termin und offener Reiter stehen in der Adresse", () => {
+    for (const r of [
+      { name: "tasks", request: "a/1" }, { name: "calendar", event: "workspace:x@2026-12-22" }, { name: "calendar", event: "a%b/c@1" },
+      { name: "call", id: "c/1", view: "transcript" }, { name: "customer", id: "p/1", tab: "timeline" }, { name: "customer", id: "f1", kind: "company", tab: "people" },
+    ] as const) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
+    const event = { type: "event", id: "workspace:x" };
+    expect(objectOfRoute(routeOfObject(event)!)).toEqual(event);
+  });
+  it("alte Adressen gelten weiter, auch mit einem unkodierten „/“ in der Kennung", () => {
+    expect(routeFromHash("#tasks")).toEqual({ name: "tasks" });
+    expect(routeFromHash("#calendar")).toEqual({ name: "calendar" });
+    expect(routeFromHash("#customer-a/b")).toEqual({ name: "customer", id: "a/b" });
+    expect(routeFromHash("#call-a/b")).toEqual({ name: "call", id: "a/b" });
+  });
+});

@@ -32,4 +32,10 @@ describe("Gesprächsschicht (Etappe 5)", () => {
     expect(rows[0]).toMatchObject({ icon: "mail", detail: "Mail · Thanks!", to: { name: "mail", thread: "<t1>" } });
     expect(rows[1]!.to).toEqual({ name: "call", id: "k1" });
   });
+
+  it("“In contact” is not repeated for the mail that set the date; logged contact stays", () => {
+    const mail = { atMs: 1_000_000, channel: "mail", title: "Offer" };
+    expect(timelineRows([{ atMs: 1_000_400, kind: "contact", title: "In contact" }], [mail], 2_000_000).map((r) => r.title)).toEqual(["Offer"]);
+    expect(timelineRows([{ atMs: 1_500_000, kind: "contact", title: "In contact" }], [mail], 2_000_000).map((r) => r.title)).toEqual(["In contact", "Offer"]);
+  });
 });

@@ -8,7 +8,7 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import type { DiagnosticsEntry, DiagnosticsLevel } from "@based/core";
 import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { SYNC_LABEL } from "../../components/Sidebar.js";
+import { syncText } from "../../shell/syncText.js";
 import { isTauri } from "../../desktop.js";
 import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
@@ -82,7 +82,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
       </Group>
       <Group>
         <Row label="Version"><Value testID="diagnostics-version">{versionText()}</Value></Row>
-        <Row label="Sync"><Value>{SYNC_LABEL[s.state]}{s.detail ? ` · ${s.detail}` : ""}</Value></Row>
+        <Row label="Sync"><Value>{syncText(s)}</Value></Row>
         <Row label="Storage"><Value testID="diagnostics-storage">{s.persistent ? "Persistent (OPFS)" : "Memory only"}{s.storageWarnings?.length ? ` · ${s.storageWarnings.join(" ")}` : ""}</Value></Row>
         {s.clockSkew !== undefined ? <Row label="Clock"><Value>{clockSkewText(s.clockSkew)}</Value></Row> : null}
         <Row label="Shell"><Value>{isTauri() ? "Desktop app" : "Web browser"}</Value></Row>

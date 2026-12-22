@@ -10,6 +10,7 @@ import { toMs, type domain } from "@based/brain";
 import { projectDetail } from "@based/brain/home";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Composer } from "../components/Composer.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -48,9 +49,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   useEffect(() => {
     if (!active || !writable) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "e") return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("[role=dialog],[role=menu]"))) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "e" || ownsPlainKeys(e.target)) return;
       e.preventDefault();
       setEditing(true);
     };

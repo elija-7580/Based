@@ -4,7 +4,7 @@
 // Polish 12.12.2026: Offene Aufgaben ohne Datum aus Tasks stehen auf Home unter „No date“.
 import { addRow, createPage, ensureWorkspaceTasks, makeBlock, MemoryPersistence, pv, rowsOf, setValue, trashPages, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { homeItemTime, homeList, openTasks, openTodos } from "../src/home/index.js";
+import { homeItemTime, homeList, openTasks, OpenTodoIndex, openTodos } from "../src/home/index.js";
 import { checkTodo, domain, todoToTask } from "../src/index.js";
 
 describe("openTasks", () => {
@@ -51,6 +51,80 @@ describe("openTodos", () => {
     todo("t6", createPage(store, { title: "Welcome to Based" }), "Press ⌘K to find any page");
     return { store, page, other };
   }
+
+  // ADR 0017 Stufe B (Fast start): Home fragt die Kästchen beim Start – das darf nicht den ganzen Workspace laden.
+  it("mit Laden nach Bedarf: gleiche Kästchen wie voll geladen, ohne den Workspace oder die Kästchen in den Speicher zu holen", () => {
+    const persistence = new MemoryPersistence();
+    let t = 1000;
+    const eager = new WorkspaceStore({ node: "t", persistence, now: () => (t += 1), lazy: false });
+    const page = createPage(eager, { title: "Trip to Vienna" });
+    const gone = createPage(eager, { title: "Old plan" });
+    const template = createPage(eager, { title: "Template" });
+    const put = (id: string, type: string, parent: string, text: string, props?: Record<string, unknown>) =>
+      eager.transact("t", (tx) => tx.put({ kind: "block", data: makeBlock({ id, type, parent: "b:" + parent, sk: "a" + id, text, ...(props ? { props } : {}) }, eager.now()) }));
+    put("t1", "todo", page, "Book the train");
+    put("t2", "todo", page, "Pack", { checked: true });
+    put("tg", "toggle", page, "Later");
+    put("t3", "todo", "tg", "Print tickets"); // in einem Toggle: Seite über die Elternkette
+    put("p1", "text", page, "a todo in plain text is not a todo");
+    put("t4", "todo", gone, "Cancel the old booking");
+    put("t5", "todo", template, "Template step");
+    eager.transact("t", (tx) => tx.put({ kind: "block", data: { ...eager.blocks.get(template)!, props: { ...eager.blocks.get(template)!.props, isTemplate: true } } }));
+    trashPages(eager, [gone]);
+
+    const lazy = new WorkspaceStore({ node: "t2", persistence, lazy: true });
+    expect(lazy.isPartial).toBe(true);
+    const loaded = lazy.blocks.loadedSize;
+    const got = openTodos(lazy);
+    expect(got).toEqual(openTodos(eager));
+    expect(got.items.map((x) => [x.todoID, x.rowID, x.databaseTitle])).toEqual([["t3", page, "Trip to Vienna"], ["t1", page, "Trip to Vienna"]]);
+    expect(got.total).toBe(2);
+    expect(lazy.fullLoads).toBe(0);
+    expect(lazy.isPartial).toBe(true);
+    // nachgeladen ist nur der Toggle (Elternkette), kein Kästchen und kein Absatz
+    expect(lazy.blocks.loadedSize).toBe(loaded + 1);
+    expect(lazy.blocks.peek("t1")).toBeUndefined();
+    // abhaken über den gemeinsamen Weg: die nächste Abfrage sieht es, weiter ohne Voll-Laden
+    expect(checkTodo(lazy, "t1")).toBe(true);
+    expect(openTodos(lazy).items.map((x) => x.todoID)).toEqual(["t3"]);
+    expect(lazy.fullLoads).toBe(0);
+  });
+
+  // Die App sucht einmal und führt den Index mit den Änderungen des Stores nach (apps/web worker/host.ts `todoIndex`).
+  it.each([false, true])("der nachgeführte Index liefert nach jeder Änderung dasselbe wie eine neue Suche (lazy: %s)", (lazy) => {
+    const seeded = setup();
+    const persistence = seeded.store.persistence as MemoryPersistence;
+    const store = new WorkspaceStore({ node: "t2", persistence, lazy });
+    expect(store.isPartial).toBe(lazy);
+    const index = OpenTodoIndex.fromStore(store);
+    store.observe((c) => index.apply(store, c.keys));
+    const same = () => { expect(index.list(store)).toEqual(openTodos(store)); return index.list(store).items.map((x) => x.todoID); };
+    expect(same()).toEqual(["t5", "t4", "t1"]);
+    expect(index.list(store, 1)).toMatchObject({ items: [{ todoID: "t5" }], total: 3 });
+
+    const put = (id: string, parent: string, text: string) => store.transact("t", (tx) => tx.put({ kind: "block", data: makeBlock({ id, type: "todo", parent: "b:" + parent, sk: "z" + id, text }, store.now()) }));
+    put("n1", seeded.page, "Buy a map"); // neu
+    expect(same()).toContain("n1");
+    checkTodo(store, "t1"); // abgehakt
+    expect(same()).not.toContain("t1");
+    store.undo(); // wieder offen
+    expect(same()).toContain("t1");
+    store.transact("t", (tx) => tx.update("t2", (x) => { x.props = { ...x.props, checked: false }; })); // Haken entfernt
+    expect(same()).toContain("t2");
+    store.transact("t", (tx) => tx.update("t3", (x) => { x.text = "Now with text"; })); // bekommt Text
+    expect(same()).toContain("t3");
+    store.transact("t", (tx) => tx.update("t5", (x) => { x.text = ""; })); // Text entfernt
+    expect(same()).not.toContain("t5");
+    store.transact("t", (tx) => tx.remove("block:n1")); // gelöscht
+    expect(same()).not.toContain("n1");
+    store.transact("t", (tx) => tx.update("t4", (x) => { x.parent = "b:" + seeded.page; })); // auf eine andere Seite verschoben
+    expect(index.list(store).items.find((x) => x.todoID === "t4")?.rowID).toBe(seeded.page);
+    trashPages(store, [seeded.page]); // Seite im Papierkorb: gilt zum Zeitpunkt der Abfrage
+    expect(same()).toEqual([]);
+    store.undo();
+    expect(same().sort()).toEqual(["t1", "t2", "t3", "t4"]);
+    if (lazy) expect(store.fullLoads).toBe(0);
+  });
 
   it("liefert offene Kästchen mit Text samt Seite, neueste zuerst; abgehakt, leer oder im Papierkorb nicht", () => {
     const { store, page, other } = setup();

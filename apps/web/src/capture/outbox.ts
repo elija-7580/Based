@@ -33,7 +33,7 @@ async function wav(bytes: ArrayBuffer, at: number) {
   const samples = toMono16k(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate);
   if (!samples.length) throw new Error("Empty recording");
   const stamp = new Date(at).toTimeString().slice(0, 8).replaceAll(":", "-");
-  const file = new File([new Uint8Array(encodeWav(samples))], "Idee " + stamp + ".wav", { type: "audio/wav" });
+  const file = new File([new Uint8Array(encodeWav(samples))], "Idea " + stamp + ".wav", { type: "audio/wav" });
   return { file, duration: samples.length / WHISPER_RATE };
 }
 

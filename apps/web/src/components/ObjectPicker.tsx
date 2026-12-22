@@ -85,7 +85,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
       void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;
         setLoading(false);
-        setHits(mergeHits(p, o, new Set(exclude)));
+        setHits(mergeHits(p.filter(x => !dir?.hidden?.(x.id)), o, new Set(exclude)));
         setAt(0);
       });
     }, q ? 120 : 0);

@@ -321,6 +321,15 @@ export const pendingTranscripts = {
   set: (list: { page: string; meeting: string }[]) => write("based.meeting.pending", list.length ? list : undefined),
 };
 
+/** Meetings, an denen dieses Gerät gerade aufnimmt oder deren Datei es verarbeitet (meeting/interrupted.ts). */
+export const activeMeetings = {
+  get: (): { page: string; meeting: string }[] => {
+    const v = read<unknown>("based.meeting.active", []);
+    return Array.isArray(v) ? v.filter((x): x is { page: string; meeting: string } => typeof x?.page === "string" && typeof x?.meeting === "string") : [];
+  },
+  set: (list: { page: string; meeting: string }[]) => write("based.meeting.active", list.length ? list : undefined),
+};
+
 /** Apple Watch (apps/mobile): Kennungen der Notizen von der Uhr, die schon eine Seite haben (keine zweite nach Abbruch). */
 export const watchInboxLedger = {
   get: (): string[] => {

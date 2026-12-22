@@ -155,7 +155,7 @@ test("Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmel
     await expect(list).not.toContainText("Phone");
     await openSync(phone);
     await phone.getByRole("button", { name: "Sync now" }).click();
-    await expect(phone.getByTestId("settings-page")).toContainText("This device no longer has access to the server", { timeout: 20_000 });
+    await expect(phone.getByTestId("settings-page")).toContainText("The server doesn’t accept this device’s token.", { timeout: 20_000 });
     await expect(phone.getByTestId("settings-page")).not.toContainText("unauthorized");
     await expect(phone.getByTestId("settings-page")).not.toContainText("HTTP 401");
     await phone.getByTestId("account-sign-in-again").getByRole("button").click();

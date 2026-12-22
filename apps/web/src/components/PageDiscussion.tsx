@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { AnchoredThread } from "@based/editor";
 import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
 import { BasedButton, BasedConfirm, BasedDialog, BasedIconButton, BasedMenu, BasedTextArea } from "@based/ui/astryx";
@@ -19,6 +19,9 @@ import "./pageDiscussion.css";
 
 /** Womit das Fenster aufgeht: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
 export type TalkRequest = { anchor: CommentAnchor } | { threads: string[] } | "all";
+/** Aus dem Eingang geöffnet: diese Seite zeigt ihre Kommentare, sobald sie da ist. */
+let wanted: string | undefined;
+export function openTalkOn(pageID: string) { wanted = pageID; }
 /** Was die Seite über ihre Kommentare wissen muss, um sie im Text zu zeigen. */
 export interface PageTalk { canComment: boolean; threads: readonly AnchoredThread[] }
 type Props = {
@@ -82,6 +85,10 @@ export function PageDiscussion(props: Props) {
     }, () => undefined);
     return () => { live = false; };
   }, [client, api, pageID, agents, open, onTalk]);
+  useEffect(() => {
+    if (wanted === pageID && known) { wanted = undefined; onRequest("all"); }
+  }, [pageID, known, onRequest]);
+  useEffect(() => { if (wanted !== pageID) wanted = undefined; }, [pageID]);
   const icon = <Icon name="comments" size={18} />;
   return <>
     {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={() => onRequest("all")} />
@@ -171,6 +178,15 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
       replies.get(c.threadID)!.push(c);
     }
   }
+  // Geht das Fenster zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
+  // „No longer in the text“ stehen zu lassen.
+  const [looks, look] = useReducer((n: number) => n + 1, 0);
+  const unplaced = !!text && looks < 10 && roots.some((r) => r.anchor && !r.resolvedAtMs && !text.reveal(r.id));
+  useEffect(() => {
+    if (!unplaced) return;
+    const timer = setTimeout(look, 100);
+    return () => clearTimeout(timer);
+  }, [unplaced, looks]);
   // Nach dem Erledigen oder Löschen des letzten Gesprächs einer Stelle steht wieder alles da.
   const here = only && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
   const open = roots.filter((r) => !r.resolvedAtMs && (!here || here.includes(r.id))), resolved = here ? [] : roots.filter((r) => r.resolvedAtMs);
@@ -203,7 +219,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
     {show ? <BasedButton variant="ghost" label="Show in text" onClick={() => { close(); show(); }} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
   </blockquote>;
   const thread = (root: PageComment) => <section key={root.id} className="discussion-thread" aria-label={"Thread by " + root.name} data-resolved={root.resolvedAtMs ? "" : undefined}>
-    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !!text && !root.resolvedAtMs)}
+    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !!text && !root.resolvedAtMs && !unplaced)}
     {entry(root)}
     {replies.get(root.id)?.map(entry)}
     {root.resolvedAtMs ? <footer className="discussion-resolved">

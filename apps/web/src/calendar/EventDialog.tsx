@@ -9,6 +9,7 @@ import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventField
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { openExternal } from "../desktop.js";
+import { changeEventUndoable } from "../shell/pageUndo.js";
 import { caldavStore } from "./caldav.js";
 import { caldavTimes, displayZone, eventURL, meetingLink, readRange, readTime } from "./eventTime.js";
 import { EventChoice, EventTiming, initRepeat, LocalTime, readRepeat, repeatLabel, RepeatPicker, type Choice } from "./EventTiming.js";
@@ -162,7 +163,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   // Die Fassung, die dieser Dialog zeigt: der Server schreibt nur, wenn der Termin seither nicht woanders geändert wurde.
   const seen: Record<string, string> = event?.etag ? { ifVersion: event.etag } : {};
 
-  async function run(action: () => Promise<unknown>, message: string, created?: { title: string; startMs: number }) {
+  async function run(action: () => Promise<unknown>, message?: string, created?: { title: string; startMs: number }) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -185,24 +186,31 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     const data = { ...common, ...range, allDay: time.allDay, taskID: task,
       zone: time.allDay ? deviceZone() : time.zone, ...(recurrence !== undefined ? { recurrence } : {}) };
     const input = { ...common, ...caldavTimes(time, range) };
+    // Änderungen an Based-Terminen gehen zurück wie Löschen und Ziehen; der Hinweis mit „Undo“ ist der gemeinsame (PageUndo).
+    if (local && event?.ref) {
+      const ref = event.ref;
+      void run(() => changeEventUndoable(client, { kind: "update", ref, fields: data, ...(series ? { scope } : {}) },
+        series ? instance ? "Occurrence updated" : "Series updated" : "Event updated"));
+      return;
+    }
     void run(() => local
-      ? client.agents({ op: "calendarChange", change: event?.ref
-        ? { kind: "update", ref: event.ref, fields: data, ...(series ? { scope } : {}) }
-        : { kind: "create", fields: data } })
+      ? client.agents({ op: "calendarChange", change: { kind: "create", fields: data } })
       : event?.ref
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
-      series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.",
+      event ? "Event updated." : "Event created.",
       event ? undefined : { title: common.title, startMs: range.startMs });
   }
 
   function remove() {
     const ref = event?.ref;
     if (!ref || !target) return;
-    return run(() => local
-      ? client.agents({ op: "calendarChange", change: { kind: "delete", ref, ...(series ? { scope } : {}) } })
-      : caldavStore().run("calendar_delete_event", { id: ref, ...seen }),
-      series ? instance ? "Occurrence deleted." : "Series deleted." : "Event deleted.");
+    const done = series ? instance ? "Occurrence deleted" : "Series deleted" : "Event deleted";
+    // Based-Termine kommen mit Undo oder ⌘Z zurück; der Hinweis dazu ist der gemeinsame (PageUndo), kein eigener.
+    // Verbundene Kalender haben keinen Rückweg: neu angelegt wäre es ein anderer Termin, der Gäste noch einmal einlädt.
+    return local
+      ? run(() => changeEventUndoable(client, { kind: "delete", ref, ...(series ? { scope } : {}) }, done))
+      : run(() => caldavStore().run("calendar_delete_event", { id: ref, ...seen }), done + ".");
   }
 
   const close = () => {
@@ -217,8 +225,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     task ? "Task due date unchanged." : "";
   const canChangeCalendar = !event && !schedule && writable.length > 1;
   const modal = confirm === "delete"
-    ? { title: removeLabel + "?", action: removeLabel, body: series && !instance ? "All occurrences will be deleted, including edited ones." :
-      instance ? "Other occurrences stay on the calendar." : "This removes the event from " + target?.name + ".", accept: remove }
+    ? { title: removeLabel + "?", action: removeLabel, body: (series && !instance ? "All occurrences will be deleted, including edited ones." :
+      instance ? "Other occurrences stay on the calendar." : "This removes the event from " + target?.name + ".") + (local ? " You can undo this." : " This can’t be undone."), accept: remove }
     : confirm === "stop" ? { title: "Stop repeating?", action: "Stop repeating",
       body: "Only the first occurrence will remain.", accept: () => save(true) }
     : { title: "Discard changes?", action: "Discard", body: "Your unsaved edits will be lost.",

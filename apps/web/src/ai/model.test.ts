@@ -30,7 +30,7 @@ describe("G1", () => {
     config.setProvider("openai", { baseURL: "http://localhost:9444", models: ["private"] });
     config.setModel("openai/private");
     expect(config.activeModel()).toBeUndefined();
-    expect(resolveModel(config)).toMatchObject({ ready: false, fix: expect.stringContaining("auf diesem Gerät") });
+    expect(resolveModel(config)).toMatchObject({ ready: false, fix: expect.stringContaining("on this device") });
     const storage = { getItem: () => JSON.stringify({ model: "chatgpt/high" }), setItem: vi.fn() };
     expect(new AiConfig({ storage, runtime: () => rt }).activeModel()?.ref).toBe("chatgpt/high");
   });
@@ -42,7 +42,7 @@ describe("G1", () => {
     const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
     expect(restored.activeModel()?.ref).toBe("mistral/mock");
     rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/billed" } });
-    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("neu wählen") });
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("Choose another model") });
     restored.setModel("openai/billed");
     expect(restored.activeModel()?.ref).toBe("openai/billed");
   });
@@ -57,7 +57,7 @@ describe("G1", () => {
     rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/billed" } });
     expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("codex login") });
     rt.disconnect();
-    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("nicht erreichbar") });
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("Can't reach the server") });
     rt.note(plan);
     expect(restored.activeModel()?.ref).toBe("chatgpt/auto");
   });
@@ -102,7 +102,7 @@ describe("G1", () => {
     rt.note(plan);
     rt.disconnect();
     expect(chat.canWrite()).toBe(false);
-    expect(resolveModel(config)).toMatchObject({ ready: false, settings: "sync", fix: expect.stringContaining("Server nicht erreichbar") });
+    expect(resolveModel(config)).toMatchObject({ ready: false, settings: "sync", fix: expect.stringContaining("Can't reach the server") });
     rt.note({ providers: [{ id: "chatgpt", ready: false }], model: { ready: false } });
     expect(resolveModel(config)).toMatchObject({ ready: false, settings: "connections", fix: expect.stringContaining("codex login --device-auth") });
     rt.note(plan);

@@ -173,11 +173,13 @@ test("Ohne rollende Woche beginnt die Wochenansicht am eingestellten Wochenbegin
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
   const days = page.locator(".cal-hours");
   await expect(days).toHaveCount(7);
-  await expect(days.first()).toHaveAttribute("aria-label", /^Monday,.*\b21\b/);
-  await expect(days.last()).toHaveAttribute("aria-label", /^Sunday,.*\b27\b/);
+  // Das Etikett ist en-GB mit Wochentag, Tag, Monat, Jahr (CalendarGrid: longDate). Das Komma nach dem Wochentag hängt
+  // von den Sprachdaten des Browsers ab: Chromium schreibt „Monday, 21 December 2026“, WebKit „Monday 21 December 2026“.
+  await expect(days.first()).toHaveAttribute("aria-label", /^Monday,? 21 December 2026$/);
+  await expect(days.last()).toHaveAttribute("aria-label", /^Sunday,? 27 December 2026$/);
   // Mit rollender Woche (Vorgabe) beginnt die Ansicht am heutigen Tag.
   await page.evaluate(() => localStorage.setItem("based.calendar.rolling", "true"));
   await page.reload();
   await page.getByLabel("Calendar view").getByText("Week", { exact: true }).click();
-  await expect(days.first()).toHaveAttribute("aria-label", /^Wednesday,.*\b23\b/);
+  await expect(days.first()).toHaveAttribute("aria-label", /^Wednesday,? 23 December 2026$/);
 });

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Zwei Fenster schreiben fast gleichzeitig im selben Block: der zweite Stand beruht dann auf einem, den es nicht mehr
+// gibt. Statt ihn abzulehnen (alles Weitere in diesem Fenster bliebe ungespeichert), werden beide Änderungen gegen den
+// gemeinsamen Ausgangsstand gelegt: je Feld, der Text je Stelle. Haben beide wirklich dieselbe Stelle geändert, gibt es
+// kein Ergebnis – dann entscheidet ein Mensch. Rein, ohne Store.
+import { isAtomic, normalize, runsOf, sameMarks, toRichText, type Run } from "../interop/runs.js";
+import type { RichText, WireRecord } from "../model/records.js";
+
+const equal = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (!equal(x[k], y[k])) return false;
+  return true;
+};
+
+/** Läufe in einzelne Zeichen; Erwähnungen und Formeln bleiben ganz. */
+const units = (t: RichText | undefined): Run[] => runsOf(t).flatMap((r) => (isAtomic(r) ? [r] : Array.from(r.t, (c) => ({ ...r, t: c }))));
+const sameUnit = (a: Run, b: Run) => a.t === b.t && sameMarks(a.m, b.m) && a.eq === b.eq && equal(a.mention, b.mention);
+
+interface Splice { from: number; to: number; insert: Run[] }
+
+function spliceOf(base: readonly Run[], next: readonly Run[]): Splice {
+  let from = 0;
+  while (from < base.length && from < next.length && sameUnit(base[from]!, next[from]!)) from++;
+  let end = 0;
+  while (end < base.length - from && end < next.length - from && sameUnit(base[base.length - 1 - end]!, next[next.length - 1 - end]!)) end++;
+  return { from, to: base.length - end, insert: next.slice(from, next.length - end) };
+}
+
+/** Beide Änderungen am Text; `undefined`, wenn sie sich überschneiden. An derselben Stelle eingefügt: erst `theirs`. */
+export function mergeText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText | undefined {
+  const b = units(base);
+  const o = spliceOf(b, units(ours)), t = spliceOf(b, units(theirs));
+  const [first, second] = t.to <= o.from ? [t, o] : o.to <= t.from ? [o, t] : [];
+  if (!first || !second) return undefined;
+  return toRichText(normalize([...b.slice(0, first.from), ...first.insert, ...b.slice(first.to, second.from), ...second.insert, ...b.slice(second.to)]));
+}
+
+/** Verwaltungsfelder: der Schreibende bestimmt sie, sie machen keinen Widerspruch. */
+const OWN = new Set(["stamp", "updatedAt", "updatedBy"]);
+
+function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, top: boolean): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
+    const b = base[k], o = ours[k], t = theirs[k];
+    let v: unknown;
+    if ((top ? OWN.has(k) : k === "isOpen") || equal(o, t) || equal(t, b)) v = o;
+    else if (equal(o, b)) v = t;
+    else if (top && k === "text") v = mergeText(b as RichText | undefined, o as RichText | undefined, t as RichText | undefined);
+    else if (top && k === "props") v = mergeFields((b ?? {}) as Record<string, unknown>, (o ?? {}) as Record<string, unknown>, (t ?? {}) as Record<string, unknown>, false);
+    if (v === undefined) {
+      // Ein weggefallenes Feld ist ein Ergebnis, ein echter Widerspruch keins
+      if (o !== undefined && t !== undefined) return undefined;
+      if (o !== t && !equal(o, b) && !equal(t, b)) return undefined;
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+/** Ein Block, den `ours` und `theirs` beide von `base` aus geändert haben. Der Stempel ist der von `ours`. */
+export function mergeBlockEdit(base: WireRecord, ours: WireRecord, theirs: WireRecord): WireRecord | undefined {
+  if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
+  const data = mergeFields(base.data, ours.data, theirs.data, true);
+  return data ? ({ kind: "block", data } as WireRecord) : undefined;
+}

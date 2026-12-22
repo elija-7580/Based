@@ -5,7 +5,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Based nimmt Ideen und Besprechungen auf. Bei aktivem Sync wird die Aufnahme auch auf deinem eigenen Server gespeichert.</string>
+  <string>Based records ideas and meetings you start. With sync on, recordings are also saved on your own server.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Based records the other participants of a call for meeting notes when you choose to include system audio.</string>
   <!-- Etappe 1 (12.12.2026): Links based://<art>/<id> öffnen Based Next (lib.rs, RunEvent::Opened). -->

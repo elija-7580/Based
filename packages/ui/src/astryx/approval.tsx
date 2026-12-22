@@ -41,9 +41,16 @@ export function ownsKeys(t: EventTarget | null): boolean {
   return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog'], [role='grid']");
 }
 
+/** Liegt ein modaler Dialog über der Freigabe? Dann trifft A oder D etwas, das man gerade nicht sieht. */
+export function behindModal(el: Element | null, doc: Pick<Document, "querySelectorAll">): boolean {
+  const modal = globalThis.CSS?.supports?.("selector(:modal)") ? "dialog:modal" : "dialog[open]";
+  return Array.from(doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")).some((d) => !el || !d.contains(el));
+}
+
 /** Welche Antwort eine Taste meint (ohne Mod/Alt), sonst `undefined`. */
-export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, always: boolean): BasedApprovalChoice | undefined {
-  if (e.metaKey || e.ctrlKey || e.altKey) return undefined;
+export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"> & { repeat?: boolean }, always: boolean): BasedApprovalChoice | undefined {
+  // Gehalten ist nicht noch einmal gedrückt: sonst beantwortet ein langes A auch die nächste Freigabe.
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return undefined;
   const k = e.key.toLowerCase();
   if (k === "a") return e.shiftKey ? (always ? "always" : undefined) : "allow";
   if (k === "d" && !e.shiftKey) return "deny";
@@ -52,9 +59,9 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
 
 export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", testID }: BasedApprovalProps) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
 
   useEffect(() => {
@@ -74,16 +81,9 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
     if (!active || done) return;
     const onKey = (e: KeyboardEvent) => {
       // mitten in einer Tastenfolge der Hülle (g a = „Go to Agents“) gehört die Taste ihr; gehaltene Taste antwortet nicht
-      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target)) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document)) return;
       const c = approvalKey(e, always);
       if (!c) return;
-      // Liegt ein Dialog oder Menü über der Freigabe, gehört die Taste ihm, auch wenn der Fokus nicht darin steht.
-      // Dieselbe Probe wie die Hülle (apps/web shell/areaKeys.ts): geschlossene Menüs stehen im Dokument, offen ist,
-      // was als Dialog oder Popover wirklich oben liegt.
-      let layers: HTMLElement[];
-      try { layers = [...document.querySelectorAll<HTMLElement>("dialog[open], :popover-open")]; }
-      catch { layers = [...document.querySelectorAll<HTMLElement>("dialog[open]")]; }
-      if (layers.some((l) => !l.contains(root.current))) return;
       e.preventDefault();
       answer(c);
     };

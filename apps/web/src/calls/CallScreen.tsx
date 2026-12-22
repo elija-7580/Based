@@ -26,6 +26,8 @@ import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
+import { runUndoable } from "../shell/pageUndo.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import "./calls.css";
 
@@ -66,14 +68,15 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 }
 
 export const CallScreen = guarded("CallScreen", CallScreenContent);
-function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ viewID?: "transcript" | undefined; onSettle?: ((r: Route) => void) | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
+  const revision = useObjectRevision(client);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     client.calls<{ pageID: string } | undefined>({ op: "get", id: callID }).then((r) => { if (live) setFound(r ?? "missing"); }, () => { if (live) setFound("missing"); });
     return () => { live = false; };
-  }, [client, callID, state.ready, state.titles]);
+  }, [client, callID, state.ready, state.titles, revision]);
   const pageID = typeof found === "object" ? found.pageID : undefined;
   const store = useReplica(client, pageID);
   const [ref, wide] = useWide();
@@ -90,13 +93,14 @@ function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { 
       ) : !store || !pageID ? (
         <div className="call"><p className="t-desc" aria-busy="true">Loading call…</p></div>
       ) : (
-        <Call key={callID} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
+        <Call key={callID} viewID={viewID} onSettle={onSettle} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
       )}
     </div>
   );
 }
 
-function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, onOpenPage }: {
+function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onBack, onNavigate, onOpenPage }: {
+  viewID: "transcript" | undefined; onSettle: ((r: Route) => void) | undefined;
   readOnly: boolean;
   client: StoreClient; store: WorkspaceStore; id: string; pageID: string; wide: boolean; onBack: () => void; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void;
 }) {
@@ -130,6 +134,8 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   }, [player]);
   const ps = useSyncExternalStore(player.subscribe, player.getState);
   const hasRecording = tracks.length > 0;
+  // Eine importierte Datei hat keinen Beginn, nur den Zeitpunkt des Imports: nicht „Not recorded yet“ über der Aufnahme.
+  const importedMs = hasRecording && startMs === undefined ? endMs : undefined;
 
   // MARK: Transkript
   const segments = useMemo(() => meetingTranscript(store, id), [store, id, store.revision]); // revision zählt Änderungen
@@ -139,7 +145,12 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   const starts = useMemo(() => paragraphs.map((p) => p.start), [paragraphs]);
   const [source, setSource] = useState<{ seconds: number; segmentID?: string }>();
   const [missingSource, setMissingSource] = useState(false);
-  const [view, setView] = useState<"summary" | "transcript">("summary");
+  const [view, setViewState] = useState<"summary" | "transcript">(viewID ?? "summary");
+  useEffect(() => { setViewState(viewID ?? "summary"); }, [viewID]);
+  const setView = useCallback((next: "summary" | "transcript") => {
+    setViewState(next);
+    onSettle?.({ name: "call", id, ...(next === "transcript" ? { view: next } : {}) });
+  }, [onSettle, id]);
   const active = source?.segmentID ? paragraphs.findIndex((p) => p.segments.some((s) => s.id === source.segmentID))
     : source || ps.playing || ps.position > 0 ? activeIndex(starts, source?.seconds ?? ps.position) : -1;
   const lines = useRef<HTMLUListElement>(null);
@@ -157,7 +168,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   const playFrom = useCallback((s: number) => {
     if (hasRecording) void player.play(s);
     else { player.seek(s, false); setSource({ seconds: s }); setView("transcript"); }
-  }, [player, hasRecording]);
+  }, [player, hasRecording, setView]);
 
   // A timestamp of 0 is a valid result. Resolve task links against the latest transcript before jumping.
   const jump = useRef<CallJump | undefined>(undefined);
@@ -178,7 +189,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
     if (typeof target === "number") show({ seconds: target });
     else void readDeadline(client.calls<{ seconds: number; segmentID: string } | undefined>({ op: "followUpSource", id, taskID: target.taskID })).then(show, () => show(undefined));
     return () => { live = false; };
-  }, [client, id, player]);
+  }, [client, id, player, setView]);
 
   // MARK: Zusammenfassung
   const summaryID = findMeetingSection(store, id, "summary");
@@ -218,7 +229,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   };
   const remove = async () => {
     player.pause();
-    await client.calls({ op: "delete", id });
+    await runUndoable(client, { op: "call", q: { op: "delete", id } }, `Deleted “${title}”`);
     setDeleting(false);
     onBack();
   };
@@ -270,7 +281,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
         </>
       ) : segments.length === 0 ? (
         <p className="t-desc call-note" data-testid="call-no-transcript">
-          {recordingHere ? "The summary is written from the transcript once you stop the recording."
+          {recordingHere ? "Once you stop the recording, you can generate a summary from the transcript."
             : processing ? "The transcript is being written. The summary comes after it."
             : !hasRecording ? "Nothing is recorded yet, so there is no transcript or summary."
             : hasTranscriber ? "This recording has no transcript yet."
@@ -341,13 +352,14 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
               { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
             ] : []),
             {},
-            { label: "Delete", danger: true, onSelect: () => setDeleting(true) },
+            // Sonst nähme das Mikrofon weiter auf, in eine Aufnahme, die im Papierkorb liegt.
+            { label: "Delete", danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
           ]} />
         </div>
       </div>
       <header className="call-head">
         <h1 className="t-heading" data-testid="call-title">{title}</h1>
-        <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
+        <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : importedMs !== undefined ? "Imported " + dateTimeLabel(importedMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
         {transcriptionError ? <p className="t-desc" role="alert">{transcriptionError}</p> : null}
         {missingSource ? <p className="t-desc" role="status">The original passage could not be verified. Review the meeting notes or transcript.</p> : null}
       </header>
@@ -379,10 +391,12 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
           </p>
           {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
         </section>
-      ) : (
+      ) : info?.error ? null : (
         <p className="t-desc" data-testid="call-no-recording">This call has no recording on this device.</p>
       )}
-      {hs?.meetingID === id && hs.error ? <p className="t-desc" role="alert">{hs.error}</p> : null}
+      {/* Der Grund steht am Meeting (unterbrochene Aufnahme, Transkript oder Zusammenfassung fehlgeschlagen), wie im Block auf der Seite. */}
+      {!recordingHere && !processing && info?.error && info.error !== error && info.error !== transcriptionError ? <p className="t-desc" role="alert" data-testid="call-error">{info.error}</p>
+        : hs?.meetingID === id && hs.error ? <p className="t-desc" role="alert">{hs.error}</p> : null}
 
       {wide || notesOnly ? null : (
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "transcript" ? "transcript" : "summary")} items={[{ id: "summary", label: "Summary" }, { id: "transcript", label: "Transcript" }]} />
@@ -395,8 +409,10 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
             <section className="call-section" aria-label="Details">
               <h2 className="t-section">Details</h2>
               <dl className="call-details" data-testid="call-details">
-                <dt>Started</dt><dd>{startMs !== undefined ? dateTimeLabel(startMs) : "–"}</dd>
-                <dt>Ended</dt><dd>{endMs !== undefined ? dateTimeLabel(endMs) : "–"}</dd>
+                {importedMs !== undefined ? <><dt>Imported</dt><dd>{dateTimeLabel(importedMs)}</dd></> : <>
+                  <dt>Started</dt><dd>{startMs !== undefined ? dateTimeLabel(startMs) : "–"}</dd>
+                  <dt>Ended</dt><dd>{endMs !== undefined ? dateTimeLabel(endMs) : "–"}</dd>
+                </>}
                 <dt>Duration</dt><dd>{recordingHere ? "In progress" : total > 0 ? durationLabel(total) : "–"}</dd>
                 <dt>Status</dt><dd>{recordingHere ? "In progress" : statusLabel(info?.status ?? "ready")}</dd>
                 {info?.attendees?.length ? <><dt>Attendees</dt><dd>{info.attendees.join(", ")}</dd></> : null}

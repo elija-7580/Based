@@ -27,10 +27,11 @@ export function inboxLines(rows: readonly InboxRow[], nowMs: number): InboxLine[
 export function targetRoute(t: NotificationTarget | SuggestionAbout | undefined): Route | undefined {
   switch (t?.type) {
     case "run": return { name: "agent", id: t.id };
-    case "task": return { name: "tasks" };
-    case "row": case "page": return { name: "page", id: t.id };
-    case "event": return { name: "calendar" };
-    case "routine": return { name: "team" };
+    // Ein Auftrag an den Hauptagenten (nicht eine Zeile im Tracker): er steht unter Tasks → Requests.
+    case "task": return { name: "tasks", request: t.id };
+    case "row": case "page": return { name: "page", id: t.id, ...("blockID" in t && t.blockID ? { block: t.blockID } : {}) };
+    case "event": return { name: "calendar", event: t.id };
+    case "routine": return { name: "team", tab: "routines", item: t.id };
     default: return undefined;
   }
 }

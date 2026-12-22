@@ -55,6 +55,20 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
       output: (swift) => (swift as string).replace(/(\*\*fett\*\*.*?) <tag>/, "$1 \\<tag>"),
     },
   },
+  "clipboard/clipboard.json": {
+    // Swift liest die Hülle `<b style="font-weight:normal">` als fetten Text: Überschriften, Listen und Absätze aus
+    // Google Docs landeten in einem einzigen fetten Absatz.
+    "einlesen: Google Docs": {
+      reason: "22.12.2026: Einfügen aus Google Docs behält Absätze, Listen und Schriftschnitt",
+      output: (swift) => ({
+        ...(swift as object),
+        blocks: [
+          { type: "text", text: [{ t: "Fett", m: { b: true } }, { t: " normal" }], children: [] },
+          { type: "bulletedList", text: "Punkt", children: [] },
+        ],
+      }),
+    },
+  },
   "import/markdown.utc.json": {
     // Swift entnimmt mit `out.popLast()` den Vorgänger einer eingerückten Zeile auch dann, wenn er keine Kinder
     // haben kann – der Block geht verloren (Datenverlust beim Import).

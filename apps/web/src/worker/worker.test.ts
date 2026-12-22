@@ -1,6 +1,6 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
-import { buildOutline, sectionKey, type WireRecord } from "@based/core";
+import { buildOutline, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,35 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(client.getState().status.state).toBe("local");
     expect(page.lastError).toBeUndefined();
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
+  });
+
+  it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {
+    const { client, host, sent } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    const stored = () => (host as unknown as { store: WorkspaceStore }).store;
+    page.store.setText(id, "mitte");
+    await settle();
+    // Das andere Fenster schreibt vorn, dieses im selben Augenblick hinten.
+    const other = (text: string) => stored().transact("Edit", (tx) => tx.update(id, (b) => { b.text = text; }));
+    other("vorn mitte");
+    page.store.setText(id, "mitte h");
+    page.store.setText(id, "mitte hi");
+    // Bis der zusammengeführte Stand auch im Fenster ist, gehen mehrere Nachrichten hin und her: auf das Ergebnis warten.
+    await vi.waitFor(() => {
+      expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
+      expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
+    });
+    // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; zurückgenommen kommt der andere Stand an.
+    other("links");
+    page.store.setText(id, "rechts");
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
+    expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(1);
+    expect(stored().blocks.get(id)?.text).toBe("links");
+    page.store.setText(id, "vorn mitte hi");
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+    expect(page.lastError).toBeUndefined();
   });
 
   it("Erststart: Willkommensseite, Struktur, Titel, Status, Gerätekennung", async () => {
@@ -178,6 +207,17 @@ describe("Store-Worker-Schnittstelle", () => {
     ]);
   });
 
+  it("private Notiz ändern meldet `objects`, damit eine offene Personenseite neu lädt", async () => {
+    const { client, sent } = setup();
+    await client.init({});
+    const { id } = await client.customers<{ id: string }>({ op: "createContact", name: "Jane" });
+    await settle();
+    const before = sent.filter((m) => m.type === "objects").length;
+    await client.customers({ op: "saveNote", id, body: "Likes tea" });
+    await settle();
+    expect(sent.filter((m) => m.type === "objects").length).toBeGreaterThan(before);
+  });
+
   it("Schritt an Seiten zurücknehmen: genau dieser, auch nach späteren Änderungen; fremde Kennungen treffen nichts", async () => {
     const { client } = setup();
     const { homePageID } = await client.init({});
@@ -222,6 +262,10 @@ describe("Store-Worker-Schnittstelle", () => {
     const content = await client.search("topic 123");
     expect(content?.hits[0]).toMatchObject({ title: "Page 123" });
     expect(content?.hits[0]?.snippet).toContain("topic 123");
+    // Der Treffer kennt seine Stelle auf der Seite; passt schon der Titel, geht die Seite oben auf.
+    expect(content?.hits[0]?.blockID).toEqual(expect.any(String));
+    expect(content?.hits[0]?.blockID).not.toBe(content?.hits[0]?.pageID);
+    expect(r?.hits[0]?.blockID).toBeUndefined();
     // Zeit im Worker; unter Parallel-Last der beste von drei Durchgängen (eine echte Verschlechterung ist immer langsam)
     let took = content!.took;
     for (let i = 0; i < 2 && took >= 50; i++) took = Math.min(took, (await client.search("topic 123"))!.took);

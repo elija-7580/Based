@@ -11,6 +11,8 @@
 .calls-row:focus-visible { background: var(--bg); }
 .calls-text { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .calls-text strong, .calls-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Der Titel zuerst: die Vorschau nimmt nur, was er übrig lässt (sonst kürzt eine lange Zusammenfassung „Angebots…“). */
+.calls-text .t-desc { flex: 1 1 0; min-width: 0; }
 .calls-meta { flex: none; white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums; }
 .calls-badge { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bg); color: var(--ink-2); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); white-space: nowrap; user-select: none; }
 

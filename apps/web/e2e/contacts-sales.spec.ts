@@ -99,7 +99,10 @@ for (const theme of ["light", "dark"] as const) {
     const details = page.getByTestId("customer-details");
     await details.getByLabel("Job title").fill("Head of Sales");
     await details.getByLabel("Job title").press("Enter");
-    await expect(record(page).locator(".cust-record-title")).toContainText("Head of Sales · jane.doe@acme.com · Acme");
+    // Abnahme 22.12.2026: die Nummer steht oben bei Rolle, Adresse und Firma (zum Nachschlagen und für „Call“),
+    // nicht erst unten in „Record details“. Eine Zeile, in dieser Reihenfolge.
+    await expect(record(page).locator(".cust-record-title p.t-desc")).toHaveText("Head of Sales · jane.doe@acme.com · +43 660 1000000 · Acme");
+    await expect(record(page).getByRole("button", { name: "Call Jane Doe" })).toBeVisible();
     await details.getByTestId("customer-rhythm").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Every week" }).click();
     await expect(page.getByTestId("customer-due")).toContainText("Stay in touch: in 7 days");
@@ -135,7 +138,7 @@ for (const theme of ["light", "dark"] as const) {
     const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
     await expect(confirm).toContainText("Merge these people?");
     await confirm.getByRole("button", { name: "Merge" }).click();
-    await expect(page.getByTestId("customer-notice")).toContainText("Merged Jane Doe");
+    await expect(page.getByTestId("trash-toast")).toContainText("Merged Jane Doe");
     await expect(page.getByTestId("customer-duplicates")).toHaveCount(0);
     await expect(page.getByTestId("customer-relations").locator("li")).toHaveCount(1);
   });
@@ -151,10 +154,13 @@ for (const theme of ["light", "dark"] as const) {
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
-    await expect(page.getByTestId("customers-notice")).toContainText("2 contacts added, 1 skipped");
+    await expect(page.getByTestId("trash-toast")).toContainText("2 contacts added, 1 skipped");
     await expect(page.getByTestId("customers-people").locator("li")).toHaveCount(2);
     const after = await customers<{ people: { name: string; title?: string; companyName?: string }[] }>(page, { op: "overview" });
     expect(after.people.map((p) => [p.name, p.title, p.companyName]).sort()).toEqual([["Jane Doe", "Head of Sales", "Acme"], ["Omar Haddad", undefined, "Initech"]]);
+    // Die falsche Datei erwischt: ein Klick nimmt den ganzen Import zurück.
+    await page.getByTestId("trash-toast").getByRole("button", { name: "Undo" }).click();
+    await expect.poll(async () => (await customers<{ people: unknown[]; companies: unknown[] }>(page, { op: "overview" })).people.length).toBe(0);
   });
 
   test(`Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (${theme})`, async ({ page, browserName }) => {
