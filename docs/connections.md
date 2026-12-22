@@ -6,6 +6,30 @@ The Connections area (`#connections`, `g o`) lists what Based is connected to an
 can be connected: calendars, mail, AI models and MCP servers whose tools Based's AI and agents use. Code:
 `apps/web/src/connections/`, catalog `packages/brain/src/mcp/catalog.ts`.
 
+## Order of the marketplace
+
+One rule for every provider, in one file (`apps/web/src/connections/providers.ts`); the sources still supply the forms
+and the offer ids, which never change (deep links and `connectIntent` use them).
+
+- A provider with several parts (Google, iCloud, Infomaniak, Fastmail) is one group at the top of the marketplace, with
+  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", the tool
+  categories, "Agent tools" and "AI models".
+- An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
+  A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
+  "Google Calendar".
+- Every entry says where it works ("Works in Mail", "Works in Calendar and Home"), whether Based writes there and how
+  to sign in. After connecting, the note repeats where it works and that the row manages or removes it, and the new row
+  is selected. If the first check fails (wrong MCP token), the note gives the row's reason instead.
+- What is already connected stands at the offer ("Connected · me@icloud.com", button "Add another"), so nobody signs
+  in twice by accident. A calendar link counts by its host.
+- Google's seven tools are one entry ("Google Workspace tools", one sign-in) under "All connections" and single
+  entries under "MCP servers".
+- The category filter also filters by part (Mail, Calendar, Contacts). Empty areas jump there:
+  `connectIntent.set("part:calendar")` from Calendar, `"part:contacts"` from People.
+- Places are not actions: Guided setup, Sync & server, Apps with access and Cloud storage are in the head's "More".
+
+A new provider or part gets its line in `LISTINGS` there, not a new menu.
+
 ## Signing in with the browser (OAuth)
 
 Remote MCP servers that support MCP authorization (OAuth 2.1 with PKCE and dynamic client registration) need no app
@@ -37,9 +61,9 @@ Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Work
 
 ## Gmail and Google Contacts
 
-Choose **Google → Gmail in Based Mail → Include Google Contacts** for one server sign-in. The optional People API
-scope shares the encrypted mailbox grant. Enable two-way sync in **Google → Enable contact sync** after reviewing
-the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
+Choose **Gmail → Include Google Contacts** in the marketplace for one server sign-in. The optional People API
+scope shares the encrypted mailbox grant. Enable two-way sync in the account row's **Manage → Enable contact sync**
+after reviewing the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
 The contacts-only form no longer asks for a Google client when the server already has one (`BASED_GMAIL_CLIENT_ID` /
 `_SECRET`, the client Gmail uses): it shows "Sign in with Google" only; "Use a different Google client" brings the two
 fields back. So Google needs at most two entries: the web client on the server (Gmail, Contacts, Workspace tools
@@ -53,7 +77,13 @@ Calendar or Tasks to that same consent. Each tool starts in chat only. Google to
 A local binding for each service is kept in the device vault. The server accepts tool requests only for the
 selected catalogue entries. Signing in again replaces those bindings. Pause Gmail to suspend the linked tools.
 
-Direct device sign-in is still available and remains necessary for Drive with its folder controls.
+Direct device sign-in is still available and remains necessary for Drive with its folder controls. When the
+server already has a Google client, the "Google Workspace tools" dialog says so and offers "Use the server sign-in"
+(the Gmail form), so nobody creates a second Google client for Docs, Sheets, Slides, Gmail, Calendar or Tasks.
+
+An API key for a model is stored on the device. Its row says whether the connected server has the same provider
+("also set up on your server") or not ("this device only, agents on your server need their own key",
+`keyReach` in `connections/model.ts`). Based does not copy a key from the device to the server.
 Existing direct connections keep their own grants. See [Gmail setup](mail-google.md).
 
 ## Writing

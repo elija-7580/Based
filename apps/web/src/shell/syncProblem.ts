@@ -8,3 +8,18 @@
 export function accessDenied(detail: string | undefined): boolean {
   return !!detail && /\bHTTP 401\b/.test(detail);
 }
+
+/** Stand der Verbindung: Der Server lässt dieses Gerät nicht mehr herein, und nur der Nutzer kann das ändern. */
+export function deviceDenied(status: { state: string; detail?: string | undefined }): boolean {
+  return status.state === "error" && accessDenied(status.detail);
+}
+
+// „Sign in again…“ von dort, wo der Nutzer gerade ist (shell/SyncDenied.tsx): die Einstellungen öffnen und der Dialog
+// gleich mit. Settings → Sync & server holt den Wunsch ab (screens/settings/AccountGroup.tsx).
+let signInWanted = false;
+export const requestSignInAgain = () => { signInWanted = true; };
+export function takeSignInAgain(): boolean {
+  const wanted = signInWanted;
+  signInWanted = false;
+  return wanted;
+}

@@ -25,7 +25,7 @@ import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js"
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../shell/pairing.js";
-import { accessDenied } from "../../shell/syncProblem.js";
+import { deviceDenied } from "../../shell/syncProblem.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
 import { BackgroundWork } from "../../home/BackgroundWork.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
@@ -130,7 +130,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [recover, setRecover] = useState(false);
   const [code, setCode] = useState("");
   // Der Server nimmt dieses Gerät nicht mehr an (abgemeldet, widerrufen): ein Satz und der Weg zurück statt „HTTP 401“.
-  const denied = connected && status.state === "error" && accessDenied(status.detail);
+  const denied = connected && deviceDenied(status);
   useEffect(() => {
     if (connected || ticket || chosen || saving || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
     let live = true;

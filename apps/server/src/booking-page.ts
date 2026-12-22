@@ -22,7 +22,8 @@ export function bookingPage() {
 <style nonce="__NONCE__">
 *{box-sizing:border-box}
 :root{color-scheme:light dark;--bg:#f1f1ee;--surface:white;--ink:#262622;--dim:#60605a;--line:#dfdfd9;--accent:#e7ce6a}
-@media(prefers-color-scheme:dark){:root{--bg:#141414;--surface:#222220;--ink:#f6f6ef;--dim:#bebeb8;--line:#484843}}
+@media(prefers-color-scheme:dark){:root{--bg:#141414;--surface:#222220;--ink:#f6f6ef;--dim:#bebeb8;--line:#484843}
+header svg path[fill="#1F1F1D"]{fill:var(--ink)}header svg path[fill="#55554F"],header svg path[fill="#6A6A64"]{fill:#8d8d86}}
 body{margin:0;color:var(--ink);background:var(--bg);font:1rem/1.5 system-ui,-apple-system,sans-serif;padding:clamp(1rem,6vw,5rem) 1rem}
 main{max-width:36rem;margin:auto}
 header{display:flex;align-items:center;gap:.5rem;font-size:1.16rem;letter-spacing:-.03em;font-weight:650;margin-bottom:1rem}
@@ -92,6 +93,7 @@ async function load(message) {
   if (!secret) { statusText("Open the complete link from your host."); return; }
   try {
     const result = await post("slots",{});
+    const chosen = el("day").value;
     days.clear(); el("day").replaceChildren();
     el("title").textContent = result.title;
     if (!result.slots.length) { statusText("No times remain. Ask the host for a new link."); return; }
@@ -102,6 +104,8 @@ async function load(message) {
     }
     const lengths = new Set(result.slots.map(s=>(s.endMs-s.startMs)/60000));
     el("zone").textContent = (lengths.size === 1 ? [...lengths][0]+" minutes · " : "") + "Times shown in " + zone;
+    // After a conflict the visitor stays on the day they were looking at.
+    if (days.has(chosen)) el("day").value = chosen;
     draw(); el("booking").hidden = false; statusText(message || "");
   } catch (e) { statusText(e.status ? e.message : "Unable to load times. Reopen the original link to try again."); }
 }
