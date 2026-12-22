@@ -741,11 +741,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {/* Gast-Tab: statt der Bereiche des Besitzers der Papierkorb der geteilten Seiten (nur wenn etwas darin liegt)
-          und der Weg hinaus in den eigenen Workspace. */}
+      {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace. Kein Papierkorb: was
+          ein Gast dort hinlegt, nimmt der Server nach dem nächsten Sync aus dem geteilten Bereich (es liegt dann im
+          Papierkorb des Besitzers) – die Zeile blitzte nur kurz auf und führte in eine leere Liste. */}
       {guest ? (
         <div className="area-section sidebar-files" role="group" aria-label="Shared view">
-          {outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
         </div>
       ) : areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || featureVisible("meetings")) ? null : (
