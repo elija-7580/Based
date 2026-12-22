@@ -120,7 +120,7 @@ Before an E2E run: `pnpm --filter @based/web exec playwright install --with-deps
 | `apps/cli` | `based` command line |
 | `apps/website` | [basednotes.app](https://basednotes.app) and the waitlist service |
 | `fixtures/` | Golden fixtures exported from the Swift code ([README](fixtures/README.md)) |
-| `docs/` | Sync protocol, sharing, MCP, platforms, design; decisions in `docs/adr/` ([index](docs/adr/README.md)) |
+| `docs/` | [Architecture overview](docs/architecture/README.md), sync protocol, sharing, MCP, platforms, design; decisions in `docs/adr/` ([index](docs/adr/README.md)) |
 | `replica/` | Parity matrix (`features.csv`, column `ts`), backlog, build log |
 | `legacy/` | Frozen Swift app, Swift server and their scripts (no new features) |
 
