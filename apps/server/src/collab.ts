@@ -105,6 +105,9 @@ export class Collab {
           debounceMs: opts.materializeDelay ?? 120,
           // Geräte, die an diesem Dokument hängen (Awareness `node`): ihr Text kommt über Yjs, nicht über Records.
           participants: () => participantNodes(document),
+          // Der Y-Zustand muss vor den Records auf der Platte sein: Nach einem Absturz dazwischen füllte der Server den
+          // fehlenden Text sonst neu aus den Records, und mit den Dokumenten der Geräte stünde er doppelt da.
+          beforeRecords: () => save(),
           onError: (e) => log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" }),
         });
         if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);

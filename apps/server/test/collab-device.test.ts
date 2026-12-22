@@ -148,4 +148,79 @@ describe("BSD-220 Teil 3: Gerät an /collab", () => {
     h2!.release();
     expect(destroyed).toBe(1);
   });
+
+  /** Verbindung wie in apps/web/src/collab.ts, von Hand trennbar. */
+  function cuttable(url: string, records: WireRecord[]) {
+    const d = device(url, records);
+    let provider!: HocuspocusProvider;
+    let reachable = true;
+    const waiting: boolean[] = [];
+    const binder = new CollabBinder({
+      docStore: d.docs, docName: textDocName, onWaiting: (w) => waiting.push(w),
+      connect: (name, doc) => {
+        let ok!: () => void, acked: (() => void) | undefined, lost: (() => void) | undefined;
+        const synced = new Promise<void>((r) => (ok = r));
+        const p = provider = new HocuspocusProvider({ url: url.replace("http", "ws") + "/collab", name, token: TOKEN, document: doc, onSynced: () => ok(), onUnsyncedChanges: ({ number }) => { if (number === 0) acked?.(); }, onDisconnect: () => { p.disconnect(); lost?.(); } });
+        cleanup.push(() => p.destroy());
+        return { synced, destroy: () => p.destroy(), onLost: (fn) => { lost = fn; }, resume: () => { const again = new Promise<void>((r) => (acked = r)); (p.configuration.websocketProvider as unknown as { messageQueue: unknown[] }).messageQueue = []; if (reachable) void p.connect(); return again; } };
+      },
+    });
+    return { ...d, binder, waiting, cut: () => provider.disconnect(), block: () => { reachable = false; } };
+  }
+  const offlineEdit = async (reachable: boolean) => {
+    const app = await startApp({ collabDebounce: 50 });
+    cleanup.push(() => app.close());
+    const store = app.sync.store;
+    const page = createPage(store, { title: "Offline" });
+    const now = store.now();
+    store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "h", type: "text", parent: "b:" + page, sk: "a0", text: "Before", createdAt: now, updatedAt: now } as Block }));
+    const a = cuttable(app.url, store.allRecords());
+    const h = (await a.binder.open(page))!;
+    const s = new TextSession(a.store, page, { doc: h.doc, role: "device" });
+    let dropped = 0;
+    h.onDropped(() => { dropped++; s.close(); });
+    a.cut();
+    await expect.poll(() => a.waiting).toEqual([true]);
+    a.store.transact("Typing", (tx) => tx.update("h", (b) => { b.text = "Before after"; }));
+    if (!reachable) a.block();
+    await a.binder.settle(false, 500); // was der Sync vor jedem Push ruft
+    store.applyRemote([a.store.record("block:h" as RecordKeyString)!], []);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(texts(store, page)).toEqual(["Before after"]);
+    expect(a.waiting).toEqual([true, false]);
+    // Ein anderes Gerät sieht denselben Text.
+    const b = device(app.url, store.allRecords());
+    const hb = (await b.binder.open(page))!;
+    expect(ytext(hb.doc, "h")!.toString()).toBe("Before after");
+    return dropped;
+  };
+
+  it("offline getippt: das Y.Doc ist vor dem Record am Server, der Text steht einmal da", async () => {
+    expect(await offlineEdit(true)).toBe(0);
+  });
+
+  it("offline getippt, /collab bleibt weg: das Y.Doc wird verworfen, der Text geht nur als Record", async () => {
+    expect(await offlineEdit(false)).toBe(1);
+  });
+
+  it("Absturz des Servers: der Y-Zustand ist gesichert, bevor der Text in den Records steht", async () => {
+    const app = await startApp({ collabDebounce: 60_000 });
+    cleanup.push(() => app.close());
+    const store = app.sync.store;
+    const page = createPage(store, { title: "Crash" });
+    const now = store.now();
+    store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "h", type: "text", parent: "b:" + page, sk: "a0", text: "Before", createdAt: now, updatedAt: now } as Block }));
+    const saved: string[] = [];
+    store.observe(() => {
+      const d = new Y.Doc();
+      const state = app.collab.opts.states.load(textDocName(page));
+      if (state) Y.applyUpdate(d, state);
+      saved.push(ytext(d, "h")?.toString() ?? "");
+    });
+    const a = device(app.url, store.allRecords());
+    const h = (await a.binder.open(page))!;
+    ytext(h.doc, "h")!.insert(6, " after");
+    await expect.poll(() => texts(store, page), { timeout: 5000 }).toEqual(["Before after"]);
+    expect(saved.at(-1)).toBe("Before after");
+  });
 });

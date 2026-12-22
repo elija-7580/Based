@@ -29,6 +29,7 @@ import { pushOpenLinks } from "./shell/openLinks.js";
 import type { ObjectDirectory } from "@based/editor";
 import { slots, type PageEditorProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
+import { LIVE_TEXT_WAIT_MS } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
 import { createCollab, pageCollab, prefixedDocStore } from "./collab.js";
 import { syncConfig } from "./shell/storage.js";
@@ -64,7 +65,22 @@ export function connectEditor(client: StoreClient) {
   meeting = featureVisible("meetings") ? createMeetingHost(client) : undefined;
   docStore = new WorkerYDocStore(client);
   // BSD-252: Seiten mit noch nicht gepushten Änderungen erst nach dem Push mit /collab öffnen (kein Verlust).
-  textCollab = createCollab(prefixedDocStore(docStore, "text:"), () => syncConfig.get(), (rootID) => client.pendingLocal(rootID), textDocName);
+  const tab = crypto.randomUUID();
+  let repeat: ReturnType<typeof setTimeout> | undefined;
+  textCollab = createCollab(prefixedDocStore(docStore, "text:"), () => syncConfig.get(), (rootID) => client.pendingLocal(rootID), textDocName, (waiting) => {
+    clearTimeout(repeat);
+    // Wiederholen: stößt den Sync an, sobald der Server zurück ist, und erreicht auch einen neuen Store-Tab.
+    const report = (wait: number) => {
+      client.liveTextWaiting(tab, waiting).catch(() => undefined);
+      if (waiting) repeat = setTimeout(() => report(Math.min(wait * 2, 15_000)), wait);
+    };
+    report(1000);
+  });
+  const collab = textCollab;
+  client.onLiveText = (discard, at) => {
+    const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at);
+    void collab.settle(discard || left <= 0, left);
+  };
 }
 
 function useRootTheme(): "light" | "dark" {

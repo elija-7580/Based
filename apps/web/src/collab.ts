@@ -17,27 +17,57 @@ export function collabURL(syncURL: string): string {
 }
 
 export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): CollabConnection {
-  let settle: { ok: () => void; fail: (e: Error) => void } | undefined;
+  type Waiter = { ok: () => void; fail: (e: Error) => void };
+  let settle: Waiter | undefined;
+  let acked: Waiter | undefined;
   const synced = new Promise<void>((ok, fail) => (settle = { ok, fail }));
   synced.catch(() => undefined);
+  let live = false;
+  let dropped = false;
+  let lost: (() => void) | undefined;
   const provider = new HocuspocusProvider({
     url: collabURL(cfg.url),
     name,
     document: doc,
     token: cfg.token,
-    onSynced: () => settle?.ok(),
-    onAuthenticationFailed: () => settle?.fail(new Error("collab: not authorised")),
+    onSynced: () => { live = true; dropped = false; settle?.ok(); },
+    onUnsyncedChanges: ({ number }) => { if (number === 0) acked?.ok(); },
+    // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
+    onDisconnect: () => {
+      if (!live) return;
+      live = false;
+      dropped = true;
+      provider.disconnect();
+      lost?.();
+    },
+    onAuthenticationFailed: () => { for (const x of [settle, acked]) x?.fail(new Error("collab: not authorised")); },
   });
   const presence = (provider.awareness ?? undefined) as PresenceChannel | undefined;
-  return { synced, destroy: () => provider.destroy(), presence };
+  return {
+    synced,
+    destroy: () => provider.destroy(),
+    presence,
+    onLost: (fn) => { lost = fn; if (dropped) fn(); },
+    resume: () => {
+      // „synced“ heißt nur, dass der Stand des Servers hier ist. Hier zählt die andere Richtung: der Server hat alles
+      // bestätigt. Einzeln wartende Updates weg, der Abgleich schickt ohnehin alles, was ihm fehlt; ihre
+      // Bestätigungen brächten den Zähler sonst zu früh auf 0.
+      const again = new Promise<void>((ok, fail) => (acked = { ok, fail }));
+      again.catch(() => undefined);
+      (provider.configuration.websocketProvider as unknown as { messageQueue: unknown[] }).messageQueue = [];
+      void provider.connect();
+      return again;
+    },
+  };
 }
 
 /** Binder für die Shell: verbindet nur, wenn ein Server eingestellt und Echtzeit-Text an ist. */
-export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string): CollabBinder {
+export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string, onWaiting?: (waiting: boolean) => void): CollabBinder {
   return new CollabBinder({
     docStore,
     ...(docName ? { docName } : {}),
     ...(unsynced ? { unsynced } : {}),
+    ...(onWaiting ? { onWaiting } : {}),
     syncTimeoutMs: 2500,
     // Offline nicht erst auf einen Abgleich warten (der Editor öffnete sonst verzögert); ein gespeicherter Stand vom
     // Server verbindet trotzdem – der Provider holt nach, sobald das Netz zurück ist.

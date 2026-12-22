@@ -34,10 +34,26 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
     let release: (() => void) | undefined;
     let session: TextSession | undefined;
     let channel: PresenceChannel | undefined;
-    void collab.open(pageID).then((h) => {
-      if (!h) return;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // Getippt, während die Verbindung aufging? Dann ist der Stand vom Server älter und würde es überschreiben.
+    let edits = 0;
+    const unobserve = store.observe((ch) => { if (ch.origin === "local" || ch.origin === "undo" || ch.origin === "redo") edits++; });
+    const again = (n: number) => { if (!closed) retry = setTimeout(() => open(n + 1), Math.min(1000 * 2 ** n, 30_000)); };
+    // `n` > 0: erneuter Versuch, nachdem das Dokument verworfen wurde (CollabBinder.settle) oder jemand gerade tippte.
+    const open = (n: number) => void (async () => {
+      const before = edits;
+      const h = await collab.open(pageID);
+      if (!h) {
+        if (n > 0 || edits !== before) again(n);
+        return;
+      }
       if (closed) {
         h.release();
+        return;
+      }
+      if (edits !== before) {
+        h.release();
+        again(0);
         return;
       }
       release = () => h.release();
@@ -50,9 +66,20 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
       channel?.setLocalStateField("node", store.clock.node);
       channel?.setLocalStateField("name", name ?? "Someone");
       setPresence(channel);
-    }).catch(() => undefined);
+      h.onDropped(() => {
+        session?.close();
+        session = undefined;
+        channel = undefined;
+        release = undefined;
+        setPresence(undefined);
+        again(0);
+      });
+    })().catch(() => undefined);
+    open(0);
     return () => {
       closed = true;
+      clearTimeout(retry);
+      unobserve();
       channel?.setLocalStateField("cursor", null);
       session?.close();
       release?.();

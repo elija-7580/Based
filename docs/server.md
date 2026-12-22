@@ -187,6 +187,14 @@ Gilt für Seiten, die danach geöffnet werden. Regeln (`packages/editor/src/yjs/
   (`promoteDerived`). Swift liest `local != 0` als lokal und pusht sie (altes LWW-Verhalten), die Datei bleibt
   austauschbar.
 
+**Nach einer Unterbrechung zählt nur ein Weg** (`CollabBinder.settle`, 22.12.2026): Was offline getippt wird, steht im
+Y.Doc und im Record. Kommt der Record zuerst an, legt der Server eigene Yjs-Items dafür an, und mit dem Y.Doc des
+Geräts steht der Text doppelt da. Deshalb verbindet sich eine getrennte Seite nicht von selbst wieder. Vor jedem Push
+fragt der Store-Worker die Tabs (`liveText`): Entweder bestätigt der Server zuerst das Y.Doc, oder es wird nach 3 s
+verworfen, und der Text geht nur als Record. Nach einem Serverwechsel oder einer zurückgespielten Sicherung wird es immer
+verworfen. Der Editor öffnet die Verbindung danach selbst neu, sobald alles gepusht ist. Der Server sichert den
+Y-Zustand, bevor er Geräte-Text als Records schreibt, damit ein Absturz dazwischen nicht dasselbe auslöst.
+
 Bekannte Grenzen: Eine neue Seite bekommt Echtzeit-Text erst beim nächsten Öffnen (der Server kennt sie vorher
 nicht). Hat eine Seite lokale, noch nicht gepushte Änderungen und noch keinen Stand vom Server, öffnet sie ohne
 Echtzeit-Text (BSD-252, `CollabBinder.unsynced`, Worker `pendingLocal`); nach dem Push verbindet das nächste Öffnen –

@@ -211,6 +211,8 @@ export interface TextSessionOptions {
   /** Gerät: ein anderer hat den Text eines Blocks geändert (für die Schreibmarke: `delta` wie Y.Text). */
   onRemoteEdit?: (blockID: string, delta: readonly { insert?: unknown; delete?: number | undefined; retain?: number | undefined }[]) => void;
   onError?: (error: unknown) => void;
+  /** Server: läuft, bevor Y-Änderungen als Records geschrieben werden (Y-Zustand sichern). */
+  beforeRecords?: () => void;
 }
 
 export class TextSession {
@@ -385,6 +387,7 @@ export class TextSession {
       if (JSON.stringify(text ?? "") !== JSON.stringify(b.text ?? "")) changes.push([id, text]);
     }
     if (changes.length === 0) return;
+    this.opts.beforeRecords?.();
     this.writing = true;
     try {
       this.store.transact("Edit", (tx) => {
