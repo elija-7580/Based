@@ -6,6 +6,7 @@
 // zweizeilige Zeile mit Zeichen links und Angabe rechts, Ring für den Fortschritt eines Projekts.
 // Aussehen in elements.css (.based-jump, .based-phone-row, .based-ring), nur Tokens.
 import type { CSSProperties, ReactNode } from "react";
+import { Glyph, RIGHT } from "./mediaIcons.js";
 
 /** Fortschritt als Ring mit „2/4“ in der Mitte. */
 export function BasedRing({ done, total }: { done: number; total: number }) {
@@ -44,6 +45,6 @@ export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", che
     {lead ? <span className="based-phone-row-lead" aria-hidden="true">{lead}</span> : null}
     <span className="based-phone-row-text"><span className="based-phone-row-title">{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span>
     {end ? <span className="based-phone-row-end" data-tone={endTone}>{end}</span> : null}
-    {chevron ? <svg className="based-phone-row-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5" /></svg> : null}
+    {chevron ? <span className="based-phone-row-go" aria-hidden="true"><Glyph d={RIGHT} size={16} /></span> : null}
   </button>;
 }

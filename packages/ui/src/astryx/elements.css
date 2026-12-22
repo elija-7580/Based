@@ -287,7 +287,7 @@ li:not(:last-child) > .based-work-row[data-child]::after { content: ""; position
 .based-phone-row-end[data-tone="accent"] { color: var(--accent); }
 .based-phone-row-end[data-tone="danger"] { color: var(--danger); }
 .based-phone-row-end[data-tone="needs"] { color: var(--block-orange-text); }
-.based-phone-row-go { flex: none; margin-inline-start: calc(-1 * var(--space-1)); color: var(--faint, var(--muted)); opacity: 0.6; }
+.based-phone-row-go { flex: none; display: grid; margin-inline-start: calc(-1 * var(--space-1)); color: var(--faint, var(--muted)); opacity: 0.6; }
 .based-jump, .based-phone-row { -webkit-tap-highlight-color: transparent; transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out); }
 .based-jump:active { background: var(--surface-card); transform: scale(0.97); }
 .based-phone-row:active { background: none; opacity: 0.55; }
