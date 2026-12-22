@@ -160,7 +160,7 @@ it("slows guessing from many addresses down and recovers after the window", asyn
   expect((await call("GET", "/sync/v2/info", session)).status).toBe(200); // angemeldete Geräte merken nichts
   now += 10 * 60_000 + 1;
   expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "192.0.2.50")).status).toBe(201);
-});
+}, 30_000); // 33 echte Passwort-Prüfungen, absichtlich langsam
 
 it("recognises requests from the machine itself", () => {
   const req = (remoteAddress: string, headers: Record<string, string> = {}) => ({ socket: { remoteAddress }, headers }) as unknown as IncomingMessage;
