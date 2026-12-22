@@ -167,9 +167,8 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
     await page.getByText("Loyalty card for regulars").first().click();
     await expect(status).toContainText("Idea filing is off");
   });
-  // Von dort zur Einrichtung (Settings → Connect AI apps → Ideas in Inbox).
+  // Von dort geht der Dialog zur Einrichtung direkt auf.
   await status.getByRole("button", { name: "Set up filing" }).click();
-  await page.getByRole("button", { name: "Set up filing" }).click();
   const filing = page.getByTestId("idea-filing");
   // Zielseite wählen und die Regel einschalten (Beschriftungen deutsch oder englisch: der Dialog wird gerade übersetzt).
   await filing.getByRole("button", { name: /^Text/ }).click();

@@ -80,7 +80,7 @@ export type IdeaRuleState = { enabled: boolean; available?: boolean; since?: num
 export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaRuleState | undefined): { text: string; setup?: true } | undefined {
   const idea = data.captureIdea;
   if (data.kind !== "capture" || !idea || idea.runID || idea.status !== "waiting" || data.state === "done") return undefined;
-  if (!connected) return { text: "Ideas are developed and filed by your server. Connect one under Sync & server." };
+  if (!connected) return { text: "Ideas are developed and filed by your server. Connect one under Sync & server.", setup: true };
   if (!rule) return undefined;
   if (!rule.enabled) return { text: "Idea filing is off, so this stays in Inbox.", setup: true };
   if (rule.available === false) return { text: "Idea filing is on, but your server has no subscription connected.", setup: true };

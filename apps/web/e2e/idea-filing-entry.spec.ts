@@ -21,7 +21,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+Enter");
     const detail = page.getByTestId("notifications-detail");
     await expect(detail).toContainText("Saved locally");
-    await expect(detail.getByTestId("inbox-filing-hint")).toContainText("until filing is set up");
+    await expect(detail).toContainText("Ideas are developed and filed by your server");
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(200);
