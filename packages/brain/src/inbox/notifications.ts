@@ -118,6 +118,10 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
   for (const r of src.runs) {
     const d = r.data;
     if (d.kind === "chat" || d.parentID || typeof d.purpose === "string") continue;
+    // Eine Idee meldet sich über ihre Quittung im Eingang: Stand, Grund fürs Warten, „Filed“ mit Weg zur Notiz. Der
+    // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
+    // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
+    if (d.captureIdea && d.status !== "failed") continue;
     const who = src.agentName(d.agentID);
     const actor = { kind: "agent" as const, id: d.agentID, name: who };
     const target: NotificationTarget = d.taskID ? { type: "task", id: d.taskID } : { type: "run", id: r.id };
@@ -133,9 +137,6 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     const at = d.endedAt ?? r.updatedAt;
     if (toMs(at) < nowMs - RUN_NOTIFY_WINDOW_MS) continue;
     const failed = d.status === "failed" || skipped;
-    // Eine abgelegte Idee meldet ihre Quittung im Eingang („Filed“, mit Weg zur Notiz). Der Lauf dahinter bleibt
-    // unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert: sonst stehen je Sprachnotiz zwei Einträge da.
-    if (d.captureIdea && !failed) continue;
     if (d.kind === "schedule") {
       const routine = (d.scheduleID ? src.routineName?.(d.scheduleID) : undefined) ?? subject ?? "Routine";
       out.push(draft([failed ? "routineFailed" : "routineFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(d.result), actor, target: { type: "run", id: r.id } }));

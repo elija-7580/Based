@@ -354,6 +354,9 @@ describe("Sprachnotiz im Eingang", () => {
     expect(inbox.sync().created).toEqual([]);
     agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Hofladen", agentID: MAIN_AGENT_ID, status: "failed", captureIdea: { receiptID: "r2", sourceID: "s2" }, startedAt: fromMs(T0), endedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Model unavailable." });
     expect(inbox.sync().created.map((n) => [n.data.kind, n.data.subject])).toEqual([["runFailed", "Develop idea · Hofladen"]]);
+    // Wartet die Idee auf ihr Transkript, steht der Lauf auf „needsYou“ – zu genehmigen gibt es dabei nichts.
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Voice note", agentID: MAIN_AGENT_ID, status: "needsYou", captureIdea: { receiptID: "r3", sourceID: "s3" }, startedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Waiting for the recording transcript." });
+    expect(inbox.sync().created).toEqual([]);
   });
 
   it("zeigt den Titel, den die Seite nach der Spracherkennung trägt; ein eigener Titel der Quittung bleibt", () => {

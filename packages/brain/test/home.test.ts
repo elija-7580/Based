@@ -230,6 +230,12 @@ describe("Startseite: Bogen, Kopf, Begrüßung", () => {
     expect(m.needsYou).toEqual([{ kind: "stale", id: "stale:w", runID: "w", title: "w" }]);
   });
 
+  it("eine Idee, die auf ihr Transkript wartet, braucht niemanden: kein Needs-you-Eintrag", () => {
+    const idea = run("i", { status: "needsYou", captureIdea: { receiptID: "r", sourceID: "s" } });
+    const m = homeModel({ snapshot: snap({ runs: [idea, run("w", { status: "needsYou" })] }), approvals: [], active: [], nowMs: NOW, frame: "today" });
+    expect(m.needsYou.map((n) => n.id)).toEqual(["stale:w"]);
+  });
+
   it("Abo-Anteil nur, wenn eingetragen", () => {
     const m = homeModel({ snapshot: snap({ main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" }, subscription: { name: "Claude", share: 0.06 } } }), approvals: [], nowMs: NOW, frame: "month" });
     expect(costLine(m, "month")).toBe("this month 0.00 € · 6% Claude");
