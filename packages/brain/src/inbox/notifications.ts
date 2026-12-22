@@ -22,9 +22,9 @@ export const NOTIFICATION_TYPE = "notification";
  * taskQuestion – der Hauptagent fragt nach oder schlägt einen Plan vor; routineFinished/routineFailed – Lauf einer
  * Routine; due – eine Zeile ist heute fällig oder überfällig; event – ein Termin beginnt gleich; ping – ein Agent
  * meldet sich von selbst (Werkzeug `notify_user`); mention – ein Agent hat auf eine @Erwähnung an einer Aufgabe
- * geantwortet (12.12.2026).
+ * geantwortet (12.12.2026); comment – ein Gast oder Mitglied hat eine geteilte Seite kommentiert (22.12.2026).
  */
-export type NotificationKind = "capture" | "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention";
+export type NotificationKind = "capture" | "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention" | "comment";
 /** unseen → seen → done; „done“ räumt die Benachrichtigung aus dem Eingang (Undo stellt den Stand davor her). */
 export type NotificationState = "unseen" | "seen" | "done";
 
@@ -59,7 +59,7 @@ export interface NotificationData {
   subject?: string;
   /** Was gesagt wurde (Ergebnis, Frage), gekürzt. */
   body?: string;
-  actor?: { kind: "agent" | "system"; id?: string; name: string };
+  actor?: { kind: "agent" | "system" | "person"; id?: string; name: string };
   target?: NotificationTarget;
   /** Ab wann sie von selbst erledigt ist (Termin vorbei), Swift-Sekunden. */
   until?: number;
@@ -201,6 +201,26 @@ export function mentionNotifications(items: readonly MentionSource[], nowMs: num
   return out;
 }
 
+/** Kommentar eines anderen Menschen an einer geteilten Seite (agents/pageComments.ts). */
+export interface PageCommentSource {
+  id: string;
+  pageID: string;
+  name: string;
+  body: string;
+  /** Anlage des Kommentars (Swift-Sekunden). */
+  at: number;
+  threadID?: string;
+  pageTitle?: string;
+}
+
+/** Wie bei Antworten von Agenten: nur die letzten zwei Tage, Kennung aus der des Kommentars. */
+export function commentNotifications(items: readonly PageCommentSource[], nowMs: number): NotificationDraft[] {
+  return items.filter((c) => toMs(c.at) >= nowMs - RUN_NOTIFY_WINDOW_MS).map((c) => draft(["comment", c.id], {
+    kind: "comment", at: c.at, key: `page:${c.pageID}`, title: `${c.name} ${c.threadID ? "replied" : "commented"}`, subject: clip(c.pageTitle, 120) ?? "Untitled", body: clip(c.body),
+    actor: { kind: "person", name: c.name }, target: { type: "page", id: c.pageID }, commentID: c.id,
+  }));
+}
+
 const dayKey = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -251,7 +271,7 @@ export function eventNotifications(events: readonly CalendarEvent[], nowMs: numb
 // MARK: Anzeige (Zeilen, Filter, Gruppen)
 
 /** Filter im Eingang, in dieser Reihenfolge. Jede Art gehört zu genau einer Gruppe; unbekannte zu „agents“. */
-export type InboxCategory = "captures" | "agents" | "approvals" | "routines" | "tasks" | "calendar";
+export type InboxCategory = "captures" | "agents" | "approvals" | "routines" | "tasks" | "calendar" | "comments";
 export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] = [
   { id: "captures", label: "Captures" },
   { id: "approvals", label: "Needs you" },
@@ -259,6 +279,7 @@ export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] =
   { id: "routines", label: "Routines" },
   { id: "tasks", label: "Due tasks" },
   { id: "calendar", label: "Calendar" },
+  { id: "comments", label: "Comments" },
 ];
 
 export function inboxCategory(kind: string): InboxCategory {
@@ -268,6 +289,7 @@ export function inboxCategory(kind: string): InboxCategory {
     case "routineFinished": case "routineFailed": return "routines";
     case "due": return "tasks";
     case "event": return "calendar";
+    case "comment": return "comments";
     default: return "agents";
   }
 }
@@ -286,6 +308,7 @@ export function kindLabel(kind: string): string {
     case "capture": return "Capture";
     case "ping": return "Ping";
     case "mention": return "Reply";
+    case "comment": return "Comment";
     default: return "Update";
   }
 }

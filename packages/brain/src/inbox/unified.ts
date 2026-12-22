@@ -30,7 +30,7 @@ import { agentMuted, INBOX_PREFS_ID, INBOX_PREFS_TYPE, type InboxPrefs } from ".
 import { ruleSuggestions, SUGGESTION_TYPE, type SuggestionData } from "./suggestions.js";
 
 /** Was für ein Eintrag. Offene Aufzählung für neue Quellen. */
-export type InboxItemKind = "approval" | "question" | "agentError" | "review" | "done" | "due" | "mention" | "event" | "ping" | "suggestion" | "update" | (string & {});
+export type InboxItemKind = "approval" | "question" | "agentError" | "review" | "done" | "due" | "mention" | "comment" | "event" | "ping" | "suggestion" | "update" | (string & {});
 
 /** Abschnitte in dieser Reihenfolge: entscheiden, ansehen, Neuigkeiten, Vorschläge. */
 export type InboxGroup = "decide" | "attention" | "updates" | "suggestions";
@@ -66,7 +66,7 @@ export interface InboxItem {
   title: string;
   subject?: string | undefined;
   body?: string | undefined;
-  actor?: { kind: "agent" | "system"; id?: string; name: string };
+  actor?: { kind: "agent" | "system" | "person"; id?: string; name: string };
   /** Das ursprüngliche Objekt (Lauf, Auftrag, Zeile, Seite, Termin, Routine …). */
   target?: NotificationTarget;
   /** Die Quell-Records, aus denen der Eintrag besteht. */
@@ -101,11 +101,11 @@ export interface InboxList {
   truncated: boolean;
 }
 
-const PRIORITY: Record<string, number> = { approval: 100, question: 90, agentError: 80, review: 70, due: 60, event: 55, mention: 50, ping: 45, done: 40, update: 30 };
-const GROUP: Record<string, InboxGroup> = { approval: "decide", question: "decide", agentError: "attention", review: "attention", due: "attention", event: "attention", mention: "attention", ping: "attention", done: "updates", update: "updates", suggestion: "suggestions" };
+const PRIORITY: Record<string, number> = { approval: 100, question: 90, agentError: 80, review: 70, due: 60, event: 55, mention: 50, comment: 50, ping: 45, done: 40, update: 30 };
+const GROUP: Record<string, InboxGroup> = { approval: "decide", question: "decide", agentError: "attention", review: "attention", due: "attention", event: "attention", mention: "attention", comment: "attention", ping: "attention", done: "updates", update: "updates", suggestion: "suggestions" };
 
 const kindOfNotification = (k: string): InboxItemKind =>
-  k === "runFinished" || k === "routineFinished" ? "done" : k === "runFailed" || k === "routineFailed" ? "agentError" : k === "needsYou" ? "approval" : k === "taskQuestion" ? "question" : k === "due" || k === "event" || k === "ping" || k === "mention" ? k : "update";
+  k === "runFinished" || k === "routineFinished" ? "done" : k === "runFailed" || k === "routineFailed" ? "agentError" : k === "needsYou" ? "approval" : k === "taskQuestion" ? "question" : k === "due" || k === "event" || k === "ping" || k === "mention" || k === "comment" ? k : "update";
 
 /** Stand aus den gefalteten Benachrichtigungen: gelesen, wenn keine mehr ungelesen ist; erledigt, wenn alle erledigt sind. */
 function stateOf(ns: readonly Rec<NotificationData>[]): { read: boolean; done: boolean } {

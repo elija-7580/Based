@@ -29,7 +29,7 @@ domain.inboxTargets(item);  // { notificationIDs, suggestionID? } – das Einzig
 | Feld | Bedeutung |
 |---|---|
 | `id` | stabil je Ereignis, auf jedem Gerät gleich: `approval:<runID>:<callID>`, `question:<taskID>`, `failed:<runID>`, `review:<rowID>`, `notification:<id>`, `suggestion:<id>` |
-| `kind` | approval, question, agentError, review, done, due, mention, event, ping, suggestion, update (offen) |
+| `kind` | approval, question, agentError, review, done, due, mention, comment, event, ping, suggestion, update (offen) |
 | `group` | decide, attention, updates, suggestions (Reihenfolge der Abschnitte) |
 | `category` | bisherige Filter der Notifications (approvals, agents, routines, tasks, calendar) oder suggestions |
 | `priority` | 0–100 innerhalb der Gruppe |
@@ -77,7 +77,9 @@ Benachrichtigungen kennen kein „archiviert“; ein neuer Zustand im Record wü
 
 - Art `mention` (offene Aufzählung): Ein Agent hat auf eine @Erwähnung an einer Aufgabe geantwortet. `InboxStore.sync`
   legt sie aus Antwort-Kommentaren der letzten 48 Stunden an (gleicher Durchgang über die Wurzel). Ältere Apps zeigen
-  sie als „Update“. Echte Erwähnungen eines Menschen gibt es im Datenmodell noch nicht.
+  sie als „Update“.
+- Art `comment` (22. 12. 2026, Gruppe „Comments“): Ein Gast oder Mitglied hat eine geteilte Seite kommentiert. Eigene
+  Kommentare und Seiten im Papierkorb melden sich nicht. Ein Klick öffnet die Seite. Echte Erwähnungen eines Menschen gibt es im Datenmodell noch nicht.
 
 ## Für Codex: Filter und Tasten
 

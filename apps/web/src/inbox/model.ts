@@ -55,6 +55,7 @@ export function categoryIcon(c: InboxCategory): IconName {
     case "routines": return "history";
     case "tasks": return "tasks";
     case "calendar": return "calendar";
+    case "comments": return "comments";
     default: return "agent";
   }
 }

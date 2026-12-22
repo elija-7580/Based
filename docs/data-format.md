@@ -220,7 +220,7 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 ### Seitenkommentare · 18.12.2026
 
-Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung. Das optionale Feld `threadID` verweist bei Antworten auf den Startkommentar derselben Seite. Bestehende Kommentare ohne dieses Feld sind eigenständige Gesprächsanfänge.
+Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID,author:"owner"|"user"|"link",name,body}`. Neue Kennung pro Kommentar. Kein Umschreiben bestehender Seiten oder Aufgabenkommentare. Gäste lesen und schreiben nur über die authentifizierte Freigaberoute nach aktueller Seitenberechtigung. Keine Erwähnungsauswertung. Das optionale Feld `threadID` verweist bei Antworten auf den Startkommentar derselben Seite. Bestehende Kommentare ohne dieses Feld sind eigenständige Gesprächsanfänge. Seit 22. 12. 2026 entsteht für Kommentare anderer Menschen eine Benachrichtigung der Art `comment` (offene Aufzählung, `actor.kind` `person`); ältere Apps zeigen sie als „Update“.
 
 ### Hybridimport · ursprüngliche Formelwerte
 

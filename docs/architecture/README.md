@@ -80,7 +80,6 @@ Objekte und ihre Verbindungen: [object-relations.md](object-relations.md).
 
 - Offene Risiken der Automationen stehen in [automation-reliability.md](automation-reliability.md#offene-risiken).
 - Seitenkommentare gehören zur ganzen Seite, nicht zu einer Textstelle. Bearbeiten, Löschen und Erledigen fehlen.
-- Kommentare von Gästen erscheinen an der Seite, aber noch nicht im Eingang.
 
 ## Weitere Dokumente
 

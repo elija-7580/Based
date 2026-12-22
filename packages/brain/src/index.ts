@@ -1,7 +1,7 @@
 // @based/brain – KI-Fundament von Based Next (BSD-159, BSD-77, BSD-74). Reines TypeScript, kein DOM: läuft im
 // Browser (Hauptthread und Worker), in Node (Server) und in Tests.
 export * from "./events.js";
-export { pageDiscussion, postPageComment } from "./agents/pageComments.js";
+export { PAGE_COMMENT_TYPE, pageDiscussion, postPageComment } from "./agents/pageComments.js";
 export * from "./turn.js";
 export * from "./sse.js";
 export * from "./messages.js";

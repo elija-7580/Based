@@ -48,5 +48,18 @@ test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async
       return [allowed.status, denied.status, await list.json()];
     }, fixture);
     expect(result).toMatchObject([200, 403, { canComment: false, comments: [{ author: "link", body: "@main bleibt Text" }] }]);
+
+    // Der Besitzer erfährt davon im Eingang und kommt mit einem Klick auf die Seite.
+    await page.goto("/#prefs-sync");
+    await page.getByLabel("Server URL").fill(fixture.url);
+    await page.getByLabel("Token").fill("test-token-0123456789");
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20000 });
+    await page.goto("/#notifications");
+    const row = page.getByRole("option", { name: /Guest commented/ });
+    await expect(row).toContainText("Comments");
+    await row.dblclick();
+    await expect(page).toHaveURL(new RegExp("#page-" + fixture.pageID));
+    await expect(page.getByRole("button", { name: "Page comments, 1" })).toBeVisible();
   } finally { child.kill(); }
 });
