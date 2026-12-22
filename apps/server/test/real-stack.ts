@@ -5,13 +5,17 @@
 // gegen nachgestellte Anbieter im selben Prozess – hoodiecrow-imap (IMAP, MIT), smtp-server (SMTP, MIT-0) und ein
 // kleiner CalDAV-Server. Für Abläufe im Browser (apps/web/e2e/mail-real.spec.ts) und zum Durchspielen von Hand:
 //
-//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200] [--inbox-limit 30]
+//   pnpm --filter @based/server exec tsx test/real-stack.ts --web http://localhost:4173 [--port 0] [--mails 200] [--inbox-limit 30] [--share]
+//
+// `--share` (Abnahme E3, Buchung): das eingeschränkte Tor (`listenPublic`) hinter einem TLS-Abschluss mit selbstsigniertem
+// Zertifikat, wie im Betrieb `BASED_SHARE_PORT` hinter HTTPS; `shareURL` ist dann `https://127.0.0.1:<port>`.
 //
 // Der Prozess meldet seine Adressen als JSON (über `process.send` an den Elternprozess, sonst auf stdout). Über die
 // Steuerung (`control`) stellt ein Test Mail zu, nimmt den IMAP-Server weg, füllt das Postfach oder ändert einen Termin
 // „von außen“. Nichts davon erreicht ein fremdes Netz: alles lauscht auf 127.0.0.1.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer as createTLSServer } from "node:https";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -44,8 +48,10 @@ export interface StackInfo {
   smtp: number;
   /** CalDAV-Startadresse (http, nur im Test erlaubt). */
   caldav: string;
-  /** Steuerung: POST /deliver, /imap, /smtp, /quota, /caldav/edit; GET /state. */
+  /** Steuerung: POST /deliver, /imap, /smtp, /quota, /caldav/edit, /caldav/add, /caldav/move, /caldav/remove, /caldav/clear; GET /state. */
   control: string;
+  /** Mit `--share`: HTTPS-Adresse des Freigabe-Tors (selbstsigniert). */
+  share?: string;
   user: string;
   password: string;
 }
@@ -210,13 +216,25 @@ async function main() {
   dav.files.set("/cal/ann/private/dentist.ics", { etag: 1, ics: vcal(["BEGIN:VEVENT", "UID:dentist@provider.test", stamp, `DTSTART;TZID=America/New_York:${ymd(1)}T080000`, `DTEND;TZID=America/New_York:${ymd(1)}T083000`, "SUMMARY:Call with New York office", "END:VEVENT"]) });
   dav.files.set("/cal/ann/holidays/newyear.ics", { etag: 1, ics: vcal(["BEGIN:VEVENT", "UID:newyear@provider.test", stamp, "DTSTART;VALUE=DATE:20270101", "DTEND;VALUE=DATE:20270102", "SUMMARY:New Year's Day", "END:VEVENT"]) });
 
+  // Freigabe-Tor hinter HTTPS: erst der TLS-Abschluss (seine Adresse ist `shareURL`), dann der Server, dann das Tor dahinter.
+  let gatePort = 0;
+  const tls = process.argv.includes("--share") ? createTLSServer(credentials, (req, res) => {
+    const up = httpRequest({ host: "127.0.0.1", port: gatePort, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); });
+    up.on("error", () => { res.writeHead(502); res.end(); });
+    req.pipe(up);
+  }) : undefined;
+  if (tls) await new Promise<void>((r) => tls.listen(port("share-port"), "127.0.0.1", r));
+  const shareURL = tls ? `https://127.0.0.1:${(tls.address() as { port: number }).port}` : undefined;
+
   // Der echte Based-Server. Nur hier im Test: dem selbstsignierten Zertifikat trauen und http für CalDAV erlauben.
   const app = createApp({
+    ...(shareURL ? { shareURL } : {}),
     token: STACK_TOKEN, log: silentLogger, db: join(dir, "based.sqlite"), allowedOrigin: web, compactEvery: false, scheduleEvery: 1000,
     mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300, ...(arg("inbox-limit", "") ? { inboxLimit: Number(arg("inbox-limit", "")) } : {}) },
     caldav: { allowHttp: true },
   });
   const addr = await app.listen(port("port"), "127.0.0.1");
+  if (tls) gatePort = (await app.listenPublic(0, "127.0.0.1")).port;
 
   // MARK: Steuerung
   const control = createServer((req, res) => {
@@ -247,6 +265,25 @@ async function main() {
           dav.files.set(hit[0], { etag: hit[1].etag + 1, ics: hit[1].ics.replace(/^SUMMARY:.*$/m, `SUMMARY:${String(body.to ?? body.title)}`) });
           return reply({ ok: true, path: hit[0] });
         }
+        // Ein anderes Programm (Telefon) legt einen Termin an, verschiebt oder löscht ihn. Zeiten in ms.
+        if (path === "/caldav/add") {
+          const cal = String(body.calendar ?? "work");
+          const uid = String(body.uid ?? `added-${Date.now()}`);
+          // `lines`: eigene DTSTART/DTEND-Zeilen (Zeitzone des Anbieters, ganztägig); sonst Zeiten in ms als UTC.
+          const lines = Array.isArray(body.lines) ? body.lines.map(String)
+            : [`DTSTART:${utc(Number(body.startMs))}`, `DTEND:${utc(Number(body.endMs))}`];
+          dav.files.set(`/cal/ann/${cal}/${uid}.ics`, { etag: 1, ics: vcal(["BEGIN:VEVENT", `UID:${uid}@provider.test`, `DTSTAMP:${utc(Date.now())}`, ...lines, `SUMMARY:${String(body.title)}`, ...(body.free === true ? ["TRANSP:TRANSPARENT"] : []), "END:VEVENT"]) });
+          return reply({ ok: true });
+        }
+        // Leere Kalender: ein Ablauf, der die freien Zeiten genau nachrechnet, will die Beispieltermine nicht.
+        if (path === "/caldav/clear") { dav.files.clear(); return reply({ ok: true }); }
+        if (path === "/caldav/move" || path === "/caldav/remove") {
+          const hit = [...dav.files].find(([, f]) => f.ics.includes(`SUMMARY:${String(body.title)}`));
+          if (!hit) return reply({ ok: false });
+          if (path === "/caldav/remove") dav.files.delete(hit[0]);
+          else dav.files.set(hit[0], { etag: hit[1].etag + 1, ics: hit[1].ics.replace(/^DTSTART.*$/m, `DTSTART:${utc(Number(body.startMs))}`).replace(/^DTEND.*$/m, `DTEND:${utc(Number(body.endMs))}`) });
+          return reply({ ok: true });
+        }
         if (path === "/state") return reply({ sent: received.map(({ raw: _raw, ...r }) => r), raw: received.map((r) => r.raw), caldav: [...dav.files].map(([p, f]) => ({ path: p, etag: f.etag, ics: f.ics })) });
         res.writeHead(404); res.end();
       })().catch((e: unknown) => { res.writeHead(500); res.end(String(e)); });
@@ -254,7 +291,7 @@ async function main() {
   });
   await new Promise<void>((r) => control.listen(port("control"), "127.0.0.1", r));
 
-  const info: StackInfo = { server: addr.url, token: STACK_TOKEN, imap: imapPort, smtp: smtpPort, caldav: `http://127.0.0.1:${davPort}/`, control: `http://127.0.0.1:${(control.address() as { port: number }).port}`, user: STACK_USER, password: STACK_PASSWORD };
+  const info: StackInfo = { server: addr.url, token: STACK_TOKEN, imap: imapPort, smtp: smtpPort, caldav: `http://127.0.0.1:${davPort}/`, control: `http://127.0.0.1:${(control.address() as { port: number }).port}`, user: STACK_USER, password: STACK_PASSWORD, ...(shareURL ? { share: shareURL } : {}) };
   if (process.send) process.send(info); else console.log(JSON.stringify(info));
 
   let closing = false;
@@ -262,7 +299,7 @@ async function main() {
     if (closing) return;
     closing = true;
     void app.close().catch(() => undefined).finally(() => {
-      control.close(); dav.server.close(); smtp.close(() => undefined); imap.close();
+      control.close(); tls?.close(); dav.server.close(); smtp.close(() => undefined); imap.close();
       if (!keep) rmSync(dir, { recursive: true, force: true });
       process.exit(0);
     });

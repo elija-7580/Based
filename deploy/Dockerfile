@@ -16,6 +16,10 @@ COPY --from=voice /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=voice /build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=voice /src/LICENSE /usr/local/share/doc/whisper.cpp/LICENSE
 ENV BASED_WHISPER_BIN=/usr/local/bin/whisper-cli BASED_WHISPER_THREADS=2
+# ffmpeg dekodiert Sprachnotizen vom Handy (webm, m4a) und von der Uhr (m4a), damit der Server sie ohne geöffnete App
+# transkribiert. Eigenes Programm aus Debian (LGPL/GPL), nur aufgerufen, nicht eingebunden.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+ENV BASED_FFMPEG_BIN=/usr/bin/ffmpeg
 ENV CI=1 PNPM_HOME=/pnpm NODE_ENV=production
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /app

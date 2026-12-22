@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { CALDAV_PRESETS, CalDavClient, caldavApiOf, caldavToolHost, eventICS, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, type CalDavFetch } from "../src/calendar/index.js";
+import { CALDAV_PRESETS, CalDavClient, caldavApiOf, caldavToolHost, eventICS, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
 import { mustAsk } from "../src/index.js";
 
 /** Ein kleiner CalDAV-Server im Speicher (Verhalten wie iCloud: Principal → Home → Kalender). */
@@ -221,4 +221,15 @@ it("does not overwrite or delete an event that changed elsewhere since it was re
   expect(s.files.get(id)!.ics).toContain("LOCATION:Room 4");
   // Ohne ifVersion (Agent): wie bisher die gerade gelesene Fassung.
   expect((await host.call("calendar_update_event", { id, title: "Budget" })).isError).toBe(false);
+});
+
+// Abnahme K2 (22.12.2026): „The calendar server could not be reached (fetch failed).“ sagte niemandem, was zu tun ist.
+describe("CalDAV nicht erreichbar", () => {
+  it("nennt statt der Transportmeldung, was zu prüfen ist", async () => {
+    const down: CalDavFetch = async () => { throw new TypeError("fetch failed"); };
+    const client = new CalDavClient({ server: "https://dav.example/", user: "ann", password: "x" }, down);
+    await expect(client.calendars()).rejects.toThrow("The calendar server could not be reached. Check the address and that the server is online.");
+    expect(unreachableHint(new Error("Calendar servers on your own network are not allowed"))).toBe("Calendar servers on your own network are not allowed.");
+    expect(unreachableHint(undefined)).toBe("Check the address and that the server is online.");
+  });
 });

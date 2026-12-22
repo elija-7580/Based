@@ -143,11 +143,13 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await expect(page.getByTestId("mail-unread-count")).toHaveCount(0);
   await expect.poll(async () => (await calls(page, "setFlags")).length).toBe(1);
   expect((await calls(page, "setFlags"))[0]).toMatchObject([[expect.any(String)], { unread: false }]);
-  // Link im Text öffnet ein neues Fenster, Anhänge laden als Datei
+  // Link im Text öffnet ein neues Fenster, Anhänge zeigt die Vorschau, von dort laden sie als Datei
   await expect(reader.getByRole("link", { name: "https://northwind.example/reports/q4" })).toHaveAttribute("target", "_blank");
   const download = page.waitForEvent("download");
-  await reader.getByRole("button", { name: "Download Q4-report.pdf, 482 KB" }).click();
+  await reader.getByRole("button", { name: "Open Q4-report.pdf, 482 KB" }).click();
+  await page.getByTestId("mail-preview").getByRole("button", { name: "Download" }).first().click();
   expect((await download).suggestedFilename()).toBe("Q4-report.pdf");
+  await page.getByTestId("mail-preview-back").click();
 
   // Antworten: vorbelegt, Einfügemarke über dem Zitat, ⌘↵ sendet
   await reader.getByRole("button", { name: "Reply", exact: true }).click();

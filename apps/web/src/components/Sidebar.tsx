@@ -21,8 +21,8 @@ import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
-import { isGuest } from "../shell/guest.js";
 import { mailUnread } from "../mail/alerts.js";
+import { guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
@@ -130,8 +130,14 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const narrowDesktop = useNarrowWindow(split ? `(max-width: ${width + 740}px)` : NARROW_WINDOW);
   // Elijá 14.12.2026: im schmalen Fenster bleibt die Icon-Leiste stehen (wie mit ⌘\), nur die Leiste des Bereichs
   // klappt ein und schwebt bei Bedarf. Ganz ein klappt alles erst bei Handybreite.
-  const tiny = useNarrowWindow(TINY_WINDOW);
-  const narrow = narrowDesktop || tiny;
+  const tinyWindow = useNarrowWindow(TINY_WINDOW);
+  // Gast-Tab (shell/guestScope.ts): es gibt keine Bereiche, also keine Icon-Leiste. Eingeklappt (⌘\, schmales Fenster)
+  // ist die Leiste dann ganz weg wie am Handy, „Show sidebar“ steht oben links über der Seite.
+  const guest = isGuest();
+  const tiny = tinyWindow || (guest && (hidden || narrowDesktop));
+  // „Schmal“ meint das Fenster: dort schwebt die Leiste nur. Hat ein Gast sie im breiten Fenster selbst eingeklappt,
+  // stellt „Show sidebar“ (und ⌘\) sie wieder hin.
+  const narrow = narrowDesktop || tinyWindow;
   const [pinned, setPinned] = useState(false);
   // Ein Ziel in der schwebenden Leiste gewählt: sie schließt – auch wenn es die schon offene Seite ist (die Route
   // ändert sich dann nicht, am Handy bliebe die Leiste über der Seite stehen).
@@ -157,7 +163,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Im schmalen Fenster ebenso; erst bei Handybreite klappt alles ein.
   const railOnly = folded && !tiny;
   // 21.12.2026 (Elijá: „macro und notion“): Die Icon-Leiste steht immer links, auch neben der offenen Leiste des Bereichs.
-  const rail = !tiny;
+  const rail = !tiny && !guest;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -594,12 +600,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
   const syncStatus = (
     <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
-      role="link" tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${SYNC_LABEL[status.state]}`}
-      onClick={() => onNavigate({ name: "settings", page: "sync" })}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
+      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${guest && status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}`}
+      // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
+      onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
+      onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
       <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
       <span className="synced-text">
-        {isGuest() && status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}
+        {guest && status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}
         {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}
       </span>
     </div>
@@ -610,7 +617,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {syncLines.map((l) => (
         <div key={l.label} className="sync-card-row"><span className="sync-card-label">{l.label}</span><span className="sync-card-value">{l.value}</span></div>
       ))}
-      <div className="sync-card-hint">Click for sync settings</div>
+      {guest ? null : <div className="sync-card-hint">Click for sync settings</div>}
     </div>
   );
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
@@ -677,9 +684,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {rail && navigation}
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
-        {isGuest() ? <span className="t-label">Shared pages</span> :
+        {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={guestWorkspaceName()}>{guestWorkspaceName() ?? "Shared pages"}</span> :
           <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => customize(true)} />}
-        {rail && !navPrefs.hidden.includes("search") ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
+        {guest || (rail && !navPrefs.hidden.includes("search")) ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -690,7 +697,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <Icon name="sidebar" size={18} />
         </button>
       </div>
-      {!rail && navigation}
+      {!rail && !guest && navigation}
       {rail && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
@@ -724,7 +731,14 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || featureVisible("meetings")) ? null : (
+      {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace. Kein Papierkorb: was
+          ein Gast dort hinlegt, nimmt der Server nach dem nächsten Sync aus dem geteilten Bereich (es liegt dann im
+          Papierkorb des Besitzers) – die Zeile blitzte nur kurz auf und führte in eine leere Liste. */}
+      {guest ? (
+        <div className="area-section sidebar-files" role="group" aria-label="Shared view">
+          <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
+        </div>
+      ) : areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || featureVisible("meetings")) ? null : (
         <div className="area-section sidebar-files" role="group" aria-label="Library shortcuts">
           {(navCommandVisible("calls") ? !direct("calls") && !navPrefs.hidden.includes("calls") : featureVisible("meetings")) ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} current={route.name === "meetings"} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
           {navCommandVisible("customers") && !direct("customers") && !navPrefs.hidden.includes("customers") ? <BasedNavRow label="People" icon={<Icon name={entries.customers.icon} />} onClick={() => onNavigate({ name: "customers" })} testID="sidebar-people" /> : null}
@@ -732,8 +746,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           {featureVisible("graph") ? <BasedNavRow label="Graph" icon={<Icon name="graph" size={16} />} current={route.name === "graph"} onClick={() => onNavigate({ name: "graph" })} testID="sidebar-graph" /> : null}
         </div>
       )}
-      {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
-      {!rail && <div className="workspace-tools" role="group" aria-label="Workspace tools">
+      {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
+      {!rail && !guest && <div className="workspace-tools" role="group" aria-label="Workspace tools">
         {layout.footer.map(id => railButton(entries[id], "footer"))}
       </div>}
       <div className="synced-row">{syncStatus}{syncCard}</div>

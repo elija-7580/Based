@@ -392,6 +392,8 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     agentModels: serverAgents,
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
     planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
+    // Wie lange eine offene App beim Transkribieren einer Sprachnotiz Vorrang hat (ms, Standard 20 000).
+    ...(/^\d+$/.test(process.env.BASED_VOICE_GRACE_MS ?? "") ? { voiceGraceMs: Number(process.env.BASED_VOICE_GRACE_MS) } : {}),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
     ...(opts.local && cloudRoots ? { cloudRoots } : {}),
