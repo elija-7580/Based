@@ -83,7 +83,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const today = dayStart(now), from = dayStart(now, -BEFORE), to = dayStart(now, DAYS - BEFORE);
   const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, i - BEFORE));
   const at = ((now - from) / (to - from)) * 100;
-  const groups = map.map((p) => ({ p, rows: onAxis(lineSteps(p.steps, 6), from, to, now) })).filter((g) => g.rows.length);
+  const groups = map.map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
       {new Date(d).toLocaleDateString("en-GB", { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
@@ -94,7 +94,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
         <h3 className="t-label axis-name"><Tile name={p.id ? p.name : ""} />{p.name}<span className="t-meta">{p.done}/{p.total}</span></h3>
         <ol>{rows.map(({ step, from: x, to: end, after }, i) => <li key={step.id}>
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}
-          <BasedWorkBar title={step.title} state={step.state} who={step.who || step.label || STEP_LABEL[step.state]} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />
+          <BasedWorkBar title={step.title} state={step.state} who={step.who} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />
         </li>)}</ol>
       </section>) : <p className="t-desc axis-none">Nothing was worked on in these days. Tell the main agent what comes next.</p>}
     </div>
