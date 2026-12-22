@@ -9,7 +9,7 @@
 .bx-meet-icon { color: var(--muted); font-size: var(--type-meta-size); line-height: 1; }
 .bx-meet-icon[data-live="true"] { color: var(--danger); }
 .bx-meet-title {
-  flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: var(--ink); outline: none;
+  flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: var(--ink); outline: none; text-overflow: ellipsis;
   font-family: var(--font-ui); font-size: var(--type-section-size); font-weight: var(--type-section-weight); letter-spacing: var(--type-section-tracking);
 }
 .bx-meet-controls, .bx-meet-row, .bx-meet-status, .bx-meet-context, .bx-meet-legend, .bx-meet-jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

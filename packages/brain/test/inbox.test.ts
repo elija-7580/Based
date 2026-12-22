@@ -347,6 +347,15 @@ describe("Vorschläge („For you“)", () => {
 });
 
 describe("Sprachnotiz im Eingang", () => {
+  it("eine abgelegte Idee steht einmal im Eingang: der Lauf dahinter meldet sich nur, wenn er scheitert", () => {
+    const { agents, inbox } = setup();
+    const idea = { receiptID: "receipt", sourceID: "source", pageID: "idea" };
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Abo-Kiste", agentID: MAIN_AGENT_ID, status: "done", captureIdea: idea, startedAt: fromMs(T0), endedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Filed." });
+    expect(inbox.sync().created).toEqual([]);
+    agents.createRun({ v: 1, kind: "subagent", external: true, title: "Develop idea · Hofladen", agentID: MAIN_AGENT_ID, status: "failed", captureIdea: { receiptID: "r2", sourceID: "s2" }, startedAt: fromMs(T0), endedAt: fromMs(T0), budgetEUR: 0, costEUR: 0, result: "Model unavailable." });
+    expect(inbox.sync().created.map((n) => [n.data.kind, n.data.subject])).toEqual([["runFailed", "Develop idea · Hofladen"]]);
+  });
+
   it("zeigt den Titel, den die Seite nach der Spracherkennung trägt; ein eigener Titel der Quittung bleibt", () => {
     const { store, inbox } = setup();
     const audio = { id: "a".repeat(64), name: "Voice note 12-58-57.webm", mime: "audio/webm", size: 900 };
