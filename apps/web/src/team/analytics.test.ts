@@ -63,6 +63,7 @@ describe("Analytics: Verlauf, Fehler, Aktivität", () => {
     expect([metricText(3, "runs"), metricText(0.5, "cost"), metricText(1500, "tokens"), metricText(90_000, "time"), duration(5_400_000), duration(12_000)]).toEqual(["3", "€0.50", "1.5k", "2 min", "1.5 h", "12 s"]);
     expect(metricOf(a.byAgent[0]!, "tokens")).toBe(3600);
     expect([failureClass("Rate limit reached (429)"), failureClass("Over budget"), failureClass(undefined)]).toEqual(["rateLimit", "budget", "other"]);
+    expect(failureClass("Interrupted — the server restarted while this ran.")).toBe("interrupted");
     // Abnahme 22. 12. 2026: weniger „Other“.
     expect([
       failureClass("Stopped: you declined create_page."), failureClass("Interrupted — Based was closed while this ran."),

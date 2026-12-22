@@ -16,7 +16,7 @@ import { reviewDenied } from "../mail/review.js";
 import { causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
-import { autoRetry, INTERRUPTED, retryWaits } from "./recovery.js";
+import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
@@ -203,7 +203,7 @@ export class AgentRunner {
     for (const id of [...this.running.keys()]) {
       const run = runs.find((r) => r.id === id);
       if (run?.data.status === "running") {
-        const patch: RunPatch = this.o.recover?.(run) ? { status: "queued", reserveUSD: null } : this.outcome(run.data, INTERRUPTED);
+        const patch: RunPatch = this.o.recover?.(run) ? { status: "queued", reserveUSD: null } : this.outcome(run.data, interruptedText(this.owner));
         await this.o.backend.updateRun(id, { ...patch, requireOwner: this.owner, lease: null });
       }
       this.cancel(id);
@@ -246,7 +246,7 @@ export class AgentRunner {
           await this.o.backend.updateRun(r.id, { ...guard, status: "queued", lease: null, reserveUSD: null });
           continue;
         }
-        await this.o.backend.updateRun(r.id, { ...guard, ...this.outcome(r.data, INTERRUPTED), lease: null, approval: null });
+        await this.o.backend.updateRun(r.id, { ...guard, ...this.outcome(r.data, interruptedText(lease?.owner ?? this.owner)), lease: null, approval: null });
       }
     }
     this.syncStored(runs);

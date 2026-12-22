@@ -3,7 +3,7 @@
 import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentRunner, AgentStore, budgetForceLow, budgetLevel, ChatStore, routeModel, scheduleBudgetStop, tokensToday, type AgentEngineRequest, executeTool, formatEUR, fromMs, globMatch, MAIN_AGENT_ID, mayContinue, nextFire, parseLayer, parseSchedule,
+  AgentRunner, AgentStore, autoRetry, failureKind, budgetForceLow, budgetLevel, ChatStore, routeModel, scheduleBudgetStop, tokensToday, type AgentEngineRequest, executeTool, formatEUR, fromMs, globMatch, MAIN_AGENT_ID, mayContinue, nextFire, parseLayer, parseSchedule,
   approvalText, memoryFacts, Permissions, ScriptedEngine, spentThisMonth, WorkspaceTools, type AgentRunBackend, type ChatEvent, type RunData,
 } from "../src/index.js";
 
@@ -395,6 +395,25 @@ describe("Unteragenten", () => {
     const runner = new AgentRunner({ backend: backend(agents, store), owner: "old-tab", engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
     await runner.tick();
     expect(agents.run(r.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — Based was closed while this ran." });
+  });
+
+  // Abnahme Runde 2 (22. 12. 2026): Nach einem Absturz des Servers stand dort „Based was closed while this ran“.
+  it("unterbrochener Lauf am Server nennt den Server, auch wenn die App ihn abschließt; wiederholt wird wie bisher", async () => {
+    const { agents, store, now, setNow } = setup();
+    const mine = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "A", instructions: "x" });
+    expect(agents.claimRun(mine.id, "server:boot-1")).toBe(true);
+    const server = new AgentRunner({ backend: backend(agents, store), owner: "server:boot-1", now, engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
+    await server.tick();
+    expect(agents.run(mine.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — the server restarted while this ran." });
+    // Die App räumt eine abgelaufene Lease des Servers auf: der Satz bleibt der des Servers.
+    const theirs = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "B", instructions: "x" });
+    expect(agents.claimRun(theirs.id, "server:boot-1")).toBe(true);
+    setNow(now() + 3_600_000);
+    const app = new AgentRunner({ backend: backend(agents, store), owner: "tab-9", now, engine: () => undefined });
+    await app.tick();
+    expect(agents.run(theirs.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — the server restarted while this ran." });
+    expect([failureKind("Interrupted — the server restarted while this ran."), failureKind("Interrupted — Based was closed while this ran.")]).toEqual(["temporary", "temporary"]);
+    expect(autoRetry(agents.run(theirs.id)!.data, "Interrupted — the server restarted while this ran.", now())).toMatchObject({ autoRetries: 1, retryAt: fromMs(now()) });
   });
 
   it("gelöschter/abgebrochener Lauf (Undo) wird nicht gestartet; tick startet wartende", async () => {
