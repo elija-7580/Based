@@ -277,7 +277,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={() => onNavigate({ name: "settings", page: "ai-apps" })} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -326,7 +326,7 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   );
 }
 
-function Preview({ row, client, capture, revision, writable, onOriginal, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
@@ -340,7 +340,7 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
-      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
+      {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
       <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
