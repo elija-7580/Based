@@ -4,7 +4,7 @@
 // Zeile in der Leiste eines Bereichs (docs/design/elements.md, „Leistenzeile“): Icon 16, Name, rechts eine Zahl.
 // Sieht aus wie eine Zeile im Seitenbaum; die gewählte Zeile trägt aria-current. Farben und Maße stehen im CSS der
 // App (.nav-row), hier nur Aufbau und Zugänglichkeit.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 export interface BasedNavRowProps {
   label: string;
@@ -15,11 +15,24 @@ export interface BasedNavRowProps {
   current?: boolean;
   onClick: () => void;
   testID?: string;
+  /** Ziel beim Ziehen (Mail in einen Ordner): `accepts` sieht nur die Typen, `onDrop` bekommt die Daten. */
+  drop?: BasedNavRowDrop | undefined;
 }
 
-export function BasedNavRow({ label, icon, count, current = false, onClick, testID }: BasedNavRowProps) {
+export interface BasedNavRowDrop {
+  accepts: (types: readonly string[]) => boolean;
+  onDrop: (data: DataTransfer) => void;
+}
+
+export function BasedNavRow({ label, icon, count, current = false, onClick, testID, drop }: BasedNavRowProps) {
+  const [over, setOver] = useState(false);
+  const target = drop ? {
+    onDragOver: (e: React.DragEvent) => { if (!drop.accepts(e.dataTransfer.types)) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(true); },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: React.DragEvent) => { setOver(false); if (!drop.accepts(e.dataTransfer.types)) return; e.preventDefault(); drop.onDrop(e.dataTransfer); },
+  } : {};
   return (
-    <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+    <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="nav-row-icon" aria-hidden="true">{icon}</span> : null}
       <span className="nav-row-label">{label}</span>
       {count ? <span className="nav-row-count">{count}</span> : null}

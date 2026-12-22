@@ -90,6 +90,76 @@ async function serviceFor(secure: boolean) {
   return { service, account, imap, smtp };
 }
 
+describe("IMAP wirklich: ältere Mails und Suche auf dem Mailserver", () => {
+  it("lädt jenseits des Fensters nach und findet über den Inhalt", async () => {
+    const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true });
+    for (let i = 1; i <= 12; i++) {
+      imap.server.appendMessage("INBOX", ["\\Seen"], `${String(i).padStart(2, "0")}-Nov-2026 09:00:00 +0000`,
+        mail(`p${i}@example.org`, `Old ${i}`, i === 4 ? "The harbour contract is ready." : `Body ${i}`, [`Message-ID: <old${i}@example.org>`, `Date: ${String(i).padStart(2, "0")} Nov 2026 09:00:00 +0000`]));
+    }
+    // Fenster von drei: der erste Abgleich holt nur die neuesten drei Köpfe.
+    const service = new MailService({ db: openNodeDatabase(":memory:"), transport: trusting(), log: silentLogger, pollMs: 60_000, retryMs: 50, inboxLimit: 3 });
+    service.start();
+    closers.push(() => service.close());
+    const c = creds(imap.port, smtp.port, true);
+    await service.addAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
+    await until(async () => (await service.accounts())[0]?.state === "connected", "first sync over IMAP");
+
+    const first = await service.threads({ limit: 3 });
+    expect(first.threads).toHaveLength(3);
+    expect(first.more).toBe(true);
+    const last = first.threads.at(-1)!;
+    const older = await service.threads({ limit: 50, before: last.date, beforeId: last.id });
+    expect(older.threads.map((t) => t.subject)).toContain("Old 1");
+    expect(older.more).toBe(false);
+
+    const found = await service.threads({ q: "harbour" });
+    expect(found.threads.map((t) => t.subject)).toEqual(["Old 4"]);
+    expect((await service.threads({ q: "from:p9@example.org" })).threads.map((t) => t.subject)).toEqual(["Old 9"]);
+  });
+
+  it("sucht ohne Nachladen: Treffer kommen direkt vom Mailserver", async () => {
+    const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true });
+    for (let i = 1; i <= 8; i++) imap.server.appendMessage("INBOX", ["\\Seen"], `${String(i).padStart(2, "0")}-Nov-2026 09:00:00 +0000`,
+      mail(`q${i}@example.org`, `Note ${i}`, i === 2 ? "zeppelin" : "nothing", [`Message-ID: <note${i}@example.org>`, `Date: ${String(i).padStart(2, "0")} Nov 2026 09:00:00 +0000`]));
+    const service = new MailService({ db: openNodeDatabase(":memory:"), transport: trusting(), log: silentLogger, pollMs: 60_000, retryMs: 50, inboxLimit: 2 });
+    service.start();
+    closers.push(() => service.close());
+    const c = creds(imap.port, smtp.port, true);
+    await service.addAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
+    await until(async () => (await service.accounts())[0]?.state === "connected", "first sync over IMAP");
+    const found = await service.threads({ q: "zeppelin" });
+    expect(found.threads.map((t) => t.subject)).toEqual(["Note 2"]);
+    expect((await service.thread(found.threads[0]!.id)).messages[0]!.text).toContain("zeppelin");
+  });
+});
+
+describe("IMAP wirklich: Ordner verwalten", () => {
+  it("anlegen, umbenennen mit Inhalt, löschen", async () => {
+    const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true });
+    imap.server.appendMessage("INBOX", [], "01-Nov-2026 09:00:00 +0000", mail("p@example.org", "Invoice May", "Body", ["Message-ID: <inv@example.org>", "Date: 01 Nov 2026 09:00:00 +0000"]));
+    const service = new MailService({ db: openNodeDatabase(":memory:"), transport: trusting(), log: silentLogger, pollMs: 60_000, retryMs: 50 });
+    service.start();
+    closers.push(() => service.close());
+    const c = creds(imap.port, smtp.port, true);
+    const account = await service.addAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
+    await until(async () => (await service.accounts())[0]?.state === "connected", "first sync over IMAP");
+
+    expect(await service.createFolder(account.id, "Invoices")).toMatchObject({ path: "Invoices", role: "other" });
+    const thread = (await service.threads({})).threads.find((t) => t.subject === "Invoice May")!;
+    await service.move(thread.messageIds, "Invoices");
+    await until(async () => (await service.threads({ accountId: account.id, folder: "Invoices" })).threads.length === 1, "moved into the new folder");
+    expect(await service.renameFolder(account.id, "Invoices", "Bills")).toMatchObject({ path: "Bills", name: "Bills" });
+    await until(async () => (await service.threads({ accountId: account.id, folder: "Bills" })).threads[0]?.subject === "Invoice May", "content after rename");
+    await service.syncAccount(account.id);
+    expect((await service.folders(account.id)).map((f) => f.path)).toContain("Bills");
+    expect((await service.folders(account.id)).map((f) => f.path)).not.toContain("Invoices");
+    await service.deleteFolder(account.id, "Bills");
+    await service.syncAccount(account.id);
+    expect((await service.folders(account.id)).map((f) => f.path)).not.toContain("Bills");
+  });
+});
+
 describe("IMAP/SMTP wirklich (TLS von Anfang an)", () => {
   it("Abgleich, Vorschau, Inhalt, Flags, Verschieben, IDLE, Senden mit Kopie, Entwurf", async () => {
     const { service, account, imap, smtp } = await serviceFor(true);

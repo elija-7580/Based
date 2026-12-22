@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
-import { derivedID, isTrashed, type WorkspaceStore } from "@based/core";
-import { AgentStore, delegateTask, domain, getRecord, putRecord } from "@based/brain";
+import { isTrashed, type WorkspaceStore } from "@based/core";
+import { mailSourceID } from "@based/brain/mail";
+import { AgentStore, createTask, delegateTask, domain, getRecord, putRecord } from "@based/brain";
 import { error, json, type Router } from "../router.js";
 import type { MailService } from "./service.js";
 
@@ -14,7 +15,7 @@ const assignment = thread.extend({
 });
 const lookup = z.union([thread, z.object({ sourceID: id.startsWith("mail:") }).strict(),
   z.object({ rowID: id }).strict(), z.object({ runID: id }).strict()]);
-const key = (account: string, thread: string) => "mail:" + derivedID("mail-thread", account, thread);
+const key = mailSourceID;
 
 function linked(store: WorkspaceStore, source: string, type: "run" | "task", target: string) {
   const id = domain.objectLinkID(source, target);
@@ -40,6 +41,24 @@ export function linkMailTask(mail: MailService, store: WorkspaceStore, accountID
   return sourceID;
 }
 
+/**
+ * Abnahme D4 (22.12.2026): eine Unterhaltung von Hand mit Person, Seite, Aufgabe, Projekt oder Datei verbinden. Wie bei
+ * `linkMailTask` steht im Workspace nur die undurchsichtige Kennung; welches Konto und welche Unterhaltung dahinter
+ * stehen, weiß allein die Mail-Datenbank des Servers.
+ */
+export function linkMailObject(mail: MailService, store: WorkspaceStore, accountID: string, threadID: string, target: domain.ObjectRef): { sourceID: string; existed: boolean } {
+  const sourceID = key(accountID, threadID);
+  const linkID = domain.objectLinkID(sourceID, target.id);
+  const edge = getRecord<domain.ObjectLinkData>(store, domain.OBJECT_LINK_TYPE, linkID)?.data;
+  const existed = edge?.a?.type === "mail" && edge.a.id === sourceID && edge.b?.id === target.id && !isTrashed(store, linkID);
+  if (!existed) {
+    if (store.blocks.has(linkID)) throw new Error("Cannot link this conversation.");
+    store.transact("Link mail thread", tx => putRecord(store, tx, domain.OBJECT_LINK_TYPE, linkID, "", { v: 1, a: { type: "mail", id: sourceID }, b: target }));
+  }
+  mail.store.db.run("INSERT OR IGNORE INTO server_mail_links VALUES (?, ?, ?, ?)", [sourceID, accountID, threadID, target.id]);
+  return { sourceID, existed };
+}
+
 /** Only a paired owner can create or resolve the opaque workspace reference. Never read a message body here. */
 export function registerMailTasks(router: Router, mail: MailService, store: WorkspaceStore) {
   const db = mail.store.db;
@@ -49,7 +68,10 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
       PRIMARY KEY (id, task, run));
     CREATE INDEX IF NOT EXISTS server_mail_task ON server_mail_sources(task);
     CREATE INDEX IF NOT EXISTS server_mail_run ON server_mail_sources(run);
-    CREATE INDEX IF NOT EXISTS mail_messages_source ON mail_messages(thread_id, account_id);`);
+    CREATE INDEX IF NOT EXISTS mail_messages_source ON mail_messages(thread_id, account_id);
+    CREATE TABLE IF NOT EXISTS server_mail_links (
+      id TEXT NOT NULL, account TEXT NOT NULL, thread TEXT NOT NULL, target TEXT NOT NULL,
+      PRIMARY KEY (id, target));`);
   const exists = (account: string, thread: string) => !!db.all(
     "SELECT 1 FROM mail_messages m JOIN mail_accounts a ON a.id = m.account_id WHERE m.thread_id=? AND a.id=? LIMIT 1",
     [thread, account]).length;
@@ -78,6 +100,49 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
     }
   });
 
+  const parse = <T>(schema: z.ZodType<T>, body: Buffer): T | undefined => {
+    try { const r = schema.safeParse(JSON.parse(body.toString())); return r.success ? r.data : undefined; } catch { return undefined; }
+  };
+  // Verbinden mit einem Ding des Workspace. Die Art bestimmt der Server aus dem Store, nicht der Aufrufer.
+  router.add("POST", "/mail/v1/link", ({ body }) => {
+    const input = parse(thread.extend({ targetID: id }), body);
+    if (!input) return error("Choose a conversation and something to link.", 400);
+    if (!exists(input.accountID, input.threadID)) return error("Thread not found.", 404);
+    const target = input.targetID.startsWith("mail:") ? undefined : domain.objectRefOf(store, input.targetID);
+    if (!target) return error("That item is gone.", 404);
+    if (target.type === "mail" || !domain.LINKABLE.includes(target.type)) return error("This can't be linked.", 409);
+    if (store.isReadOnly) return error("This workspace is read-only.", 409);
+    try { return json({ ...linkMailObject(mail, store, input.accountID, input.threadID, target), type: target.type }); }
+    catch { return error("Cannot link this conversation.", 409); }
+  });
+  // Aufgabe aus einer Mail: derselbe Weg wie überall (`createTask`), ohne Agentenlauf. Den Titel tippt oder bestätigt
+  // der Mensch; vom Inhalt der Mail gelangt sonst nichts in den Workspace.
+  router.add("POST", "/mail/v1/task", ({ body }) => {
+    const input = parse(thread.extend({ title: z.string().trim().min(1).max(500), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body);
+    if (!input) return error("Give the task a title.", 400);
+    if (!exists(input.accountID, input.threadID)) return error("Thread not found.", 404);
+    let reason = "Cannot create this task.";
+    const rejected = new Error(reason);
+    try {
+      return store.atomic("Task from mail", () => {
+        const made = createTask(store, { title: input.title, ...(input.due ? { due: input.due } : {}) });
+        if (!made.ok) { reason = made.message; throw rejected; }
+        const { sourceID } = linkMailObject(mail, store, input.accountID, input.threadID, { type: "task", id: made.rowID });
+        return json({ sourceID, rowID: made.rowID });
+      });
+    } catch (e) {
+      if (e === rejected) return error(reason, 409);
+      throw e;
+    }
+  });
+  /** Wohin eine undurchsichtige Kennung zeigt (von Hand Verbundenes); nur, solange die Verbindung im Workspace noch steht. */
+  const manual = (sourceID: string) => db.all("SELECT * FROM server_mail_links WHERE id=?", [sourceID]).flatMap(r => {
+    const accountID = String(r.account), threadID = String(r.thread), targetID = String(r.target);
+    const linkID = domain.objectLinkID(sourceID, targetID);
+    if (key(accountID, threadID) !== sourceID || !exists(accountID, threadID) || !store.blocks.has(linkID) || isTrashed(store, linkID)) return [];
+    return [{ accountID, threadID, sourceID, targetID }];
+  });
+
   router.add("GET", "/mail/v1/task-links", ({ url }) => {
     const parsed = lookup.safeParse(Object.fromEntries(url.searchParams));
     if (!parsed.success) return error("Use accountID and threadID, or one sourceID, rowID or runID.", 400);
@@ -95,6 +160,8 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
         || !linked(store, sourceID, "run", runID) || !linked(store, sourceID, "task", rowID)) continue;
       links.push({ accountID, threadID, sourceID, rowID, runID });
     }
+    // Von Hand Verbundenes (ohne Lauf): dieselbe Antwort, damit „Connected“ die Unterhaltung öffnen kann.
+    if (selected) for (const l of manual(selected)) if (!links.some(x => x.sourceID === l.sourceID)) links.push(l);
     return json({ links });
   });
 }
