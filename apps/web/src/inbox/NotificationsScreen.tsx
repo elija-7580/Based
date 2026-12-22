@@ -3,7 +3,7 @@
 //
 // Bereich „Notifications“ (Elija 11.12.2026: Aufbau wie Macro): der Eingang für alles, was passiert ist und ihn
 // betrifft. Links die Liste – eine Zeile je Sache, nach Zeit gruppiert, ungelesen mit Punkt –, rechts die Vorschau der
-// gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
+// gewählten Zeile. All, Needs you, Ideas, dazu ein Filter, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { AreaActions } from "../shell/AreaActions.js";
@@ -14,7 +14,7 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialog, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
@@ -24,34 +24,41 @@ import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
 import { asSplit } from "../shell/newTabIntent.js";
-import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { idleFocus } from "../shell/idleFocus.js";
+import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
+import { InboxApproval, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 
-type Status = "all" | "unread" | "suggestions";
 const ALL = "all";
-const STATUS: readonly { id: Status; label: string }[] = [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }];
-/** Codex-Review F21: Vorschläge aus For you als dritte Ansicht des Eingangs (nur mit KI). */
-const WITH_SUGGESTIONS: readonly { id: Status; label: string }[] = [...STATUS, { id: "suggestions", label: "Suggestions" }];
-const TYPES = [{ id: ALL, label: "All types" }, ...INBOX_CATEGORIES];
+const UNREAD = "unread";
+/** Elijá, 22. 12. 2026: Eingang wie bei Linear. Needs you und Ideas sind Ansichten, der Rest steht im Filter. */
+const VIEWS: readonly { id: InboxView; label: string }[] = [{ id: "all", label: "All" }, { id: "needsYou", label: "Needs you" }, { id: "ideas", label: "Ideas" }];
+/** Codex-Review F21: Vorschläge aus For you als letzte Ansicht des Eingangs (nur mit KI). */
+const SUGGESTIONS: { id: InboxView; label: string } = { id: "suggestions", label: "Suggestions" };
+const VIEW_CATEGORY: Partial<Record<InboxView, InboxCategory>> = { needsYou: "approvals", ideas: "captures" };
+const FILTERS = [{ id: ALL, label: "Everything" }, { id: UNREAD, label: "Unread only" }, ...INBOX_CATEGORIES.filter((c) => c.id !== "approvals" && c.id !== "captures")];
 const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function NotificationsScreen({ client, state, onNavigate, showSuggestions, request }: { request?: string; showSuggestions: boolean; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const now = useNow(30_000);
-  const [status, setStatus] = useState<Status>("all");
-  const [type, setType] = useState<string>(ALL);
+  const [view, setView] = useState<InboxView>("all");
+  const [filter, setFilter] = useState<string>(ALL);
+  const unreadOnly = filter === UNREAD;
+  /** Eine Ansicht mit eigener Art hat Vorrang; der Filter nach Art gilt nur unter „All“. */
+  const category = VIEW_CATEGORY[view] ?? (view === "all" && filter !== ALL && !unreadOnly ? filter as InboxCategory : undefined);
   const [selected, setSelected] = useState<string>();
   // Review 3, Restarbeit 3: Mehrfachauswahl (X, ⇧X bis hierher, ⌘A alle) – E erledigt alle auf einmal, ein Undo
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  /** In diesem Besuch gelesen: bleibt unter „Unread“ stehen, bis man den Bereich verlässt. */
+  /** In diesem Besuch gelesen: bleibt unter „Unread only“ stehen, bis man den Bereich verlässt. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<{ ids: string[]; text: string }>();
   const [review, setReview] = useState(false);
@@ -78,13 +85,15 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const notifications = snap?.notifications ?? [];
   const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
-  const all = useMemo(() => inboxRows(notifications, type === ALL ? {} : { categories: [type as InboxCategory] }), [notifications, type]);
-  const rows = useMemo(() => (status === "unread" ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, status, held]);
+  const all = useMemo(() => inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category]);
+  const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
+  const waiting = useMemo(() => inboxRows(notifications, { categories: ["approvals"] }).length, [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+
   // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
   useBackStep(!!current, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;
@@ -106,11 +115,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   // Schmal verschwindet die Liste hinter der Vorschau und mit ihr der Fokus: E, U und Enter gelten weiter.
   useLayoutEffect(() => {
     const root = rootRef.current, list = listRef.current;
-    if (!root || (document.activeElement !== document.body && document.activeElement !== list)) return;
+    if (!root || (!idleFocus(document.activeElement) && document.activeElement !== list)) return;
     if (current) { if (!list?.getClientRects().length) root.focus({ preventScroll: true }); }
-    // Leere Ansicht (Unread ohne Einträge): die Liste ist weg, der Bereich hält die Tasten – 1 führt zurück zu All
-    else if (document.activeElement === document.body && hasRows) (list ?? root).focus({ preventScroll: true });
-  }, [current?.key, hasRows, rows.length > 0, status]);
+    // Leere Ansicht (Ideas ohne Einträge): die Liste ist weg, der Bereich hält die Tasten – 1 führt zurück zu All
+    else if (document.activeElement !== list && hasRows) (list ?? root).focus({ preventScroll: true });
+  }, [current?.key, hasRows, rows.length > 0, view]);
 
   const open = useCallback((row: InboxRow) => {
     const capture = captures.get(row.head.id)?.data;
@@ -127,22 +136,27 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
+  const marking = useRef<Promise<void> | undefined>(undefined);
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    void client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
+    const job = client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
       if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => { if (marking.current === job) marking.current = undefined; });
+    marking.current = job;
   }, [client, keys]);
 
   const undo = useCallback(() => {
-    setToast((t) => {
+    const back = () => setToast((t) => {
       if (t) void client.agents({ op: "inboxUndo", ids: t.ids }).catch(() => undefined);
       return undefined;
     });
+    // U direkt nach E: die Zeile ist schon weg, der Hinweis kommt erst mit der Antwort. Der Druck geht nicht verloren.
+    if (marking.current) void marking.current.then(back);
+    else back();
   }, [client]);
 
   const clear = (scope: { sinceMs?: number }) => {
-    const filter = { ...scope, ...(status === "unread" ? { unreadOnly: true } : {}), ...(type === ALL ? {} : { categories: [type as InboxCategory] }) };
+    const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}) };
     void client.agents<string[]>({ op: "inboxClear", scope: filter }).then((ids) => {
       if (ids.length) setToast({ ids, text: ids.length === 1 ? "Cleared 1 notification" : `Cleared ${ids.length} notifications` });
       setSelected(undefined);
@@ -167,7 +181,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       setCapture({});
       return;
     }
-    if (status !== "suggestions" && !e.altKey) {
+    if (view !== "suggestions" && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === "x" && !e.metaKey && !e.ctrlKey && selected) {
         e.preventDefault();
@@ -189,11 +203,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if ((e.key === "Enter" || e.key === " ") && el.closest("button, [role=button], [role=tab], [role=radio]")) return;
     const k = inboxKey(e);
     if (!k) return;
-    if (k.do === "status" && k.status === "suggestions" && !showSuggestions) return;
-    if (status === "suggestions") {
+    if (k.do === "view" && k.view === "suggestions" && !showSuggestions) return;
+    if (view === "suggestions") {
       // die Vorschlags-Liste hat ihre eigenen Tasten; hier nur der Wechsel der Ansicht
-      if (k.do !== "status") return;
-      setStatus(k.status);
+      if (k.do !== "view") return;
+      setView(k.view);
       e.preventDefault();
       return;
     }
@@ -201,20 +215,23 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
-      case "undo": if (toast) undo(); else return; break;
+      // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der U verloren geht.
+      case "undo": undo(); break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
-      case "status": setStatus(k.status); break;
+      case "view": setView(k.view); break;
       case "clearSelection": if (selected) setSelected(undefined); else return; break;
     }
     e.preventDefault();
     listRef.current?.focus({ preventScroll: true });
   };
 
-  const suffix = status === "unread" ? " unread" : type !== ALL ? " filtered" : "";
+  const suffix = unreadOnly ? " unread" : category ? " shown" : "";
   const empty = total === 0
     ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
-    : status === "unread" && type === ALL
-      ? { title: "Nothing unread", text: "Everything here has been read. Switch to All to see it." }
+    : view === "needsYou" ? { title: "Nothing needs you", text: "Approvals and questions from agents appear here." }
+    : view === "ideas" ? { title: "No ideas waiting", text: "Press Q to write one down, or record it on your phone." }
+    : unreadOnly
+      ? { title: "Nothing unread", text: "Everything here has been read. Set the filter to Everything to see it." }
       : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
 
   return (
@@ -257,11 +274,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       </AreaActions>
       {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
         setCapture(undefined);
-        if (page) { setType(ALL); setStatus("all"); setSelected("page:" + page); }
+        if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
       <div className="inbox-bar">
-        <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" || v === "suggestions" ? v : "all")} items={[...(showSuggestions ? WITH_SUGGESTIONS : STATUS)]} />
-        {status === "suggestions" ? null : <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />}
+        <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
+          items={[...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])]} />
+        {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
       {picked.size > 0 ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
@@ -270,7 +288,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
             <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
           </div>
         ) : null}
-      {status === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} /> : <div className="inbox-panes">
+      {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} /> : <div className="inbox-panes">
         {rows.length === 0 ? (
           <div className="inbox-empty" data-testid="notifications-empty">
             <span className="tile"><Icon name="check" /></span>
@@ -289,7 +307,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+              {current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -302,7 +320,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && status !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
+      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
@@ -317,11 +335,12 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   const h = row.head;
   const more = row.items.length - 1;
   const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
-  const sub = [h.subject, h.body].filter(Boolean).join(" · ");
-  // Dichtes Zeilenmuster (14.12.2026): eine Zeile wie Home; Betreff und Text dahinter, ganz in der Vorschau.
+  const text = inboxText(h);
+  // Zwei Zeilen wie bei Linear (Elijá, 22. 12. 2026): oben worum es geht, darunter was passiert ist; links wer es war.
+  const who = h.actor && h.actor.kind !== "system" ? h.actor.name : undefined;
   return (
-    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" title={h.title}
-      icon={<Icon name={categoryIcon(h.category)} size={16} />} unread={row.unseen} description={sub || undefined} meta={shortAge(row.atMs, now)}
+    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" lines={2} title={text.title}
+      icon={who ? <BasedFaces names={[who]} /> : <Icon name={categoryIcon(h.category)} size={16} />} iconTone={h.category === "approvals" ? "ink" : "muted"} unread={row.unseen} description={text.detail} meta={shortAge(row.atMs, now)}
       data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
       extra={more > 0 ? (
         <span className="inbox-stack" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -338,11 +357,13 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   );
 }
 
-function Preview({ row, client, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
   const canOpen = targetRoute(h.target) !== undefined;
+  const waiting = useInboxApproval(client, state, h.target);
+  const pending = writable && h.kind === "needsYou" ? waiting : undefined;
   // Eine festgehaltene Idee, um die sich noch keine Ablage kümmert (keine Regel am Server, kein Datei-Ziel).
   // Hat die Idee einen Stand vom Server, sagt `IdeaStatus` selbst, warum sie liegt (ein Hinweis, nicht zwei).
   const unfiled = writable && data?.kind === "capture" && !filed && !data.captureIdea && !data.captureFiling && !data.captureFile?.mime?.startsWith("audio/");
@@ -354,12 +375,13 @@ function Preview({ row, client, capture, revision, writable, onOriginal, onSetup
         <h2 className="t-heading">{h.subject ?? h.title}</h2>
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
-      {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
+      {h.body && !pending ? <p className="inbox-detail-body">{h.body}</p> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
+      {pending ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
       <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
-        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
+        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant={pending ? "secondary" : "primary"} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />

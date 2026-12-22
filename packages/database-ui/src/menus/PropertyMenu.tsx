@@ -5,8 +5,8 @@ import { useContext, useEffect, useState } from "react";
 import {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
-  relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
-  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, wouldCreateRollupCycle,
+  placeProperty, relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
+  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, visiblePropertyIDs, wouldCreateRollupCycle,
   type DatabaseView, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
@@ -198,6 +198,10 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
   const [confirm, setConfirm] = useState<{ message: string; label: string; run: () => void } | null>(null);
   const [name, setName] = useState(p.name);
   const isTitle = p.type === "title";
+  const order = view.type === "table" && !isTitle ? visiblePropertyIDs(view, db) : [];
+  const at = order.indexOf(p.id);
+  const left = at > 0 && !(at === 1 && db.properties.find((x) => x.id === order[0])?.type === "title") ? order[at - 1] : undefined;
+  const right = at >= 0 ? order[at + 1] : undefined;
   const { ai } = useContext(ShellSlots);
   const pickType = (type: string) => {
     if (type === p.type) return setPage("main");
@@ -227,12 +231,15 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
           <MenuSeparator />
           <MenuItem icon={<Icon name="arrowUp" />} onClick={() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: true }]); onClose(); }}>Sort ascending</MenuItem>
           <MenuItem icon={<Icon name="arrowDown" />} onClick={() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: false }]); onClose(); }}>Sort descending</MenuItem>
-          <MenuItem icon={<Icon name="filter" />} onClick={() => { setFilter(store, view.id, addItem(view.filter ?? EMPTY_FILTER, [], conditionItem(newCondition(p, rt(p))))); onClose(); }}>Filter</MenuItem>
+          <MenuItem icon={<Icon name="filter" />} onClick={() => { setFilter(store, view.id, addItem(view.filter ?? EMPTY_FILTER, [], conditionItem(newCondition(p, rt(p))))); onClose(); if (anchor instanceof Element) anchor.closest(".dbui-root")?.dispatchEvent(new Event("dbui:filter")); }}>Filter</MenuItem>
           {p.type !== "button" && <MenuItem icon={<Icon name="group" />} onClick={() => { setGroupBy(store, view.id, { propertyID: p.id }); onClose(); }}>Group</MenuItem>}
           {!isTitle && <MenuItem icon={<Icon name="eyeOff" />} onClick={() => { setPropertyVisible(store, view.id, p.id, false); onClose(); }}>Hide in view</MenuItem>}
           {!locked && (
             <>
               <MenuSeparator />
+              {/* Dasselbe wie Ziehen im Kopf, für die Tastatur (22.12.2026). Der Name bleibt vorn. */}
+              {left && <MenuItem icon={<Icon name="arrowLeft" />} testID="property-left" onClick={() => { placeProperty(store, view, p.id, { before: left }); onClose(); }}>Move left</MenuItem>}
+              {right && <MenuItem icon={<Icon name="arrowRight" />} testID="property-right" onClick={() => { placeProperty(store, view, p.id, { after: right }); onClose(); }}>Move right</MenuItem>}
               <MenuItem icon={<Icon name="plus" />} onClick={() => { addProperty(store, db.id, "Property", "text", { after: p.id, showIn: view.id }); onClose(); }}>Insert right</MenuItem>
               {AUTOFILL_TYPES.has(p.type) && ai?.available() && onAutofill ? (
                 <MenuItem icon={<Icon name="sparkle" />} testID="property-autofill" onClick={() => { onAutofill(); onClose(); }}>Autofill with AI…</MenuItem>
