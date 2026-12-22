@@ -21,6 +21,7 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
+import { noteMailContacts } from "@based/brain/crm";
 import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerPrivateActions } from "./private-actions.js";
 import { registerStations } from "./stations/transport.js";
@@ -477,6 +478,7 @@ export function createApp(opts: AppOptions): App {
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
+    mail.bindContacts((seen) => { noteMailContacts(sync.store, seen); });
     mail.start();
   }
   void brain.start();

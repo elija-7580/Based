@@ -17,6 +17,7 @@ import {
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFolder, type MailFolderRole,
   type MailMessage, type MailMessageSummary, type MailSendInput, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
+import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
 import type { Logger } from "../log.js";
 import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment, type ComposeInput } from "./message.js";
@@ -27,6 +28,9 @@ import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import * as review from "./review.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
+
+/** Uhren gehen falsch: ein Datum aus der Zukunft bliebe für immer das letzte. Dann gilt der Eingang, sonst nichts. */
+const contactTime = (env: RemoteEnvelope, now: number) => [env.date, env.receivedAt].find((t): t is number => t !== undefined && t <= now + 10 * 60_000);
 
 const deliveryRoute = (a: AccountRow) => JSON.stringify([a.email, a.user, a.imap.host, a.smtp.host, a.smtp.port, a.smtp.secure]);
 
@@ -121,6 +125,8 @@ type Host = {
   credentials(account: AccountRow): MailCredentials | undefined;
   bump(): void;
   emit(event: MailEvent): void;
+  /** Mit wem gemailt wurde (`bindContacts`). */
+  contacts(seen: MailContact[]): void;
   /** UIDs, die gerade verschoben werden (im Zwischenspeicher schon weg, auf dem Server noch da) – der Abgleich lässt sie aus. */
   leaving(accountId: string, folder: string): ReadonlySet<number> | undefined;
 };
@@ -389,6 +395,7 @@ class AccountWorker {
       if (status.uidNext > max + 1) envelopes = (await session.fetchEnvelopes(path, { fromUid: max + 1 })).filter((e) => e.uid > max);
     }
     const added: MessageRow[] = [];
+    const contacts: MailContact[] = [];
     if (envelopes.length > 0) {
       store.transaction(() => {
         // Älteste zuerst, damit eine Antwort die Unterhaltung ihrer Vorgängerin findet.
@@ -404,8 +411,12 @@ class AccountWorker {
             this.host.routines?.add(account, row, fresh);
           }
           added.push(row);
+          const at = contactTime(env, this.host.now());
+          if (at === undefined || (folder.role !== "inbox" && folder.role !== "sent")) continue;
+          for (const a of folder.role === "inbox" ? [row.from] : [...row.to, ...row.cc]) contacts.push({ email: a.address, atMs: at });
         }
       });
+      this.host.contacts(contacts);
       if (folder.role === "inbox") this.host.routines?.release(this.id);
       store.trimFolder(this.id, path, limit);
       changed = true;
@@ -535,11 +546,23 @@ export class MailService implements MailApi {
       credentials: (a) => this.credentials(a),
       bump: () => this.bump(),
       emit: (e) => this.emit(e),
+      contacts: (seen) => this.contacts(seen),
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
   }
 
   bindRoutines(routines: MailRoutines) { this.host.routines = routines; }
+
+  private onContacts: ((seen: MailContact[]) => void) | undefined;
+  /** Mit wem gerade gemailt wurde (Posteingang: Absender, Gesendet: Empfänger), je Abgleich einmal, ohne eigene Adressen. */
+  bindContacts(listener: (seen: MailContact[]) => void) { this.onContacts = listener; }
+  private contacts(seen: MailContact[]) {
+    if (!this.onContacts || !seen.length) return;
+    const own = new Set(this.store.accounts().map((a) => a.email.trim().toLowerCase()));
+    const others = seen.filter((s) => s.email && !own.has(s.email.trim().toLowerCase()));
+    // Die Mail ist da bzw. verschickt – ein Workspace, der gerade nicht schreiben kann, hält sie nicht auf.
+    try { if (others.length) this.onContacts(others); } catch (e) { this.log.warning("mail: could not update contacts", { error: e instanceof Error ? e.name : "unknown" }); }
+  }
 
   // MARK: Lebenszyklus
 
@@ -1332,6 +1355,8 @@ export class MailService implements MailApi {
     }
     accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
+    // Sofort, nicht erst mit der Kopie in „Gesendet“ (die es nicht bei jedem Anbieter gibt); die ist danach nicht neuer.
+    this.contacts(recipients.map((email) => ({ email, atMs: this.now() })));
     // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
     const w = this.workers.get(account.id);
     if (original && !original.answered) {

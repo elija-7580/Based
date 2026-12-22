@@ -327,6 +327,12 @@ Versuch im Ordner „Gesendet“ prüfen. Den Ablauf mit einem simulierten Postf
 es an `scheduler.mailReceived` weiter (Routinen mit Auslöser „neue Mail“, `packages/brain/src/agents/routines.ts`);
 die App bekommt es über `mailStore().onEvent`.
 
+**Letzter Kontakt:** Mails im Posteingang (Absender) und in „Gesendet“ (Empfänger) rücken bei schon vorhandenen
+Personen „Last contacted“ und bei deren Firma „Last interaction“ vor (`MailService.bindContacts` →
+`noteMailContacts`, `packages/brain/src/crm/customers.ts`). Angelegt wird nichts. Je Abgleich ein Schreiben, höchstens
+eines je Person, und nur, wenn die Mail neuer ist; das gilt auch für den ersten Abgleich. Automatische Absender
+(noreply …), die eigenen Adressen und Mails mit einem Datum in der Zukunft zählen nicht.
+
 ## Tests
 
 ```bash

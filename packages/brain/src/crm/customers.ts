@@ -669,7 +669,50 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   return { added: people.length, skipped };
 }
 
-// MARK: E-Mail → Customers (für den Bereich Mail; noch ruft es niemand)
+// MARK: E-Mail → Customers
+
+/** Eine Mail mit jemandem: Adresse der anderen Seite und wann. */
+export interface MailContact { email: string; atMs: number }
+
+/**
+ * Mails rücken „Last contacted“ und „Last interaction“ vor – nur bei Personen und Firmen, die es schon gibt; angelegt
+ * wird nichts. Der Mail-Dienst des Servers ruft das je Abgleich einmal mit allen neuen Mails auf: je Record höchstens
+ * ein Schreiben, und nur, wenn das Datum neuer ist (ein zweites Gerät mit demselben Postfach ändert also nichts mehr).
+ * Kein Undo-Schritt: niemand hat das von Hand getan. Gibt zurück, wie viele Records geschrieben wurden.
+ */
+export function noteMailContacts(store: WorkspaceStore, seen: readonly MailContact[]): number {
+  if (!hasSpace(store)) return 0;
+  const people = new Map<string, number>(), domains = new Map<string, number>();
+  const later = (m: Map<string, number>, k: string, ms: number) => { if (ms > (m.get(k) ?? -Infinity)) m.set(k, ms); };
+  for (const s of seen) {
+    const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
+    if (!email || !domain || isRoleAddress(email) || !Number.isFinite(s.atMs)) continue;
+    later(people, email, s.atMs);
+    if (isCompanyDomain(domain)) later(domains, domain, s.atMs);
+  }
+  if (!people.size) return 0;
+  const companies = new Map<string, number>();
+  const due: { id: string; prop: string; atMs: number }[] = [];
+  const add = (b: Block, prop: string, atMs: number) => { if (atMs > (dateMs(b, prop) ?? -Infinity)) due.push({ id: b.id, prop, atMs }); };
+  for (const b of liveRows(store, PEOPLE_DB_ID)) {
+    const at = people.get(textOf(b, P.email).toLowerCase());
+    if (at === undefined) continue;
+    add(b, P.lastContacted, at);
+    for (const c of related(b, P.company)) later(companies, c, at);
+  }
+  for (const b of liveRows(store, COMPANIES_DB_ID)) {
+    for (const d of parseDomains(textOf(b, P.domain))) { const at = domains.get(d); if (at !== undefined) later(companies, b.id, at); }
+    const at = companies.get(b.id);
+    if (at !== undefined) add(b, P.last, at);
+  }
+  if (!due.length) return 0;
+  store.transact("Email interaction", (tx) => {
+    for (const d of due) tx.update(d.id, (b) => { b.values = { ...b.values, [d.prop]: dateValue(d.atMs) }; });
+  }, { undoable: false });
+  return due.length;
+}
+
+// Die Regel mit Anlegen (unten) ruft niemand: ob Mails von selbst Personen und Firmen anlegen, ist nicht entschieden.
 
 export interface Interaction {
   /** Adresse der anderen Seite. */
