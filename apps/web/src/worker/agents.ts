@@ -16,7 +16,7 @@ export type AgentAction =
   | { op: "snapshot" }
   | ({ op: "finishedSince" } & FinishedQuery)
   | { op: "runBrainSpecs" }
-  | { op: "runWorkspaceTool"; runID: string; name: string; input: JSONValue; /** nur fragen, ob der Lauf hier schreiben darf */ check?: boolean }
+  | { op: "runWorkspaceTool"; runID: string; name: string; input: JSONValue }
   | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
@@ -220,7 +220,7 @@ export class AgentHost {
       case "runWorkspaceTool": return this.tools().then((host) => {
         const lease = s.run(a.runID)?.data.lease;
         if (!lease || isServerOwner(lease.owner)) return { text: "This tool needs an active local run.", isError: true };
-        return a.check ? host.runRefusal(a.runID, a.name, a.input) ?? null : host.callForRun(a.runID, a.name, a.input);
+        return host.callForRun(a.runID, a.name, a.input);
       });
       case "runBrainTool": return this.memoryTools().then((host) => {
         const run = s.run(a.runID);

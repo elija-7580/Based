@@ -78,7 +78,7 @@ export function listCalls(store: WorkspaceStore): CallListItem[] {
     const pageTitle = titleOf(store, pageID);
     const title = plainText(b.text) || pageTitle || "Call";
     const item: CallListItem = {
-      id: b.id, pageID, title, kind: VOICE_NOTE.test(title) || VOICE_NOTE.test(pageTitle) ? "voiceNote" : "meeting",
+      id: b.id, pageID, title, kind: info?.voiceNote || VOICE_NOTE.test(title) || VOICE_NOTE.test(pageTitle) ? "voiceNote" : "meeting",
       status: info?.status ?? "ready", atMs: (info?.startedAt ?? b.createdAt) * 1000 + SWIFT_EPOCH_MS,
       speakers: (info?.speakers ?? []).map((s) => s.name), attendees: [...(info?.attendees ?? [])],
     };
@@ -167,7 +167,7 @@ const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "n
 function createCall(store: WorkspaceStore, voiceNote: boolean): { id: string; pageID: string } | undefined {
   const title = (voiceNote ? "Voice note — " : "Meeting notes — ") + day(new Date());
   const pageID = createPage(store, { title });
-  const id = createMeeting(store, { parent: "b:" + pageID, title });
+  const id = createMeeting(store, { parent: "b:" + pageID, title, ...(voiceNote ? { info: { status: "ready", voiceNote: true } } : {}) });
   return store.blocks.has(id) ? { id, pageID } : undefined;
 }
 

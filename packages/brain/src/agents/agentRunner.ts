@@ -385,7 +385,8 @@ export class AgentRunner {
               claimed = { id: preApproved.server, call: call.id };
             }
             preApproved = undefined;
-            return resolve(true);
+            update({ grantedCall: { name: call.name, arguments: call.arguments } }).then((saved) => resolve(!!saved), reject);
+            return;
           }
           const approval: RunApproval = { callID: call.id, name: call.name, arguments: call.arguments };
           if (pause) {
@@ -401,7 +402,7 @@ export class AgentRunner {
             if (abort.signal.aborted || !saved) return resolve(false);
             const answer = async (ok: boolean) => {
               if (abort.signal.aborted) return resolve(false);
-              const current = await update({ expectedApproval: approval, status: "running", approval: null });
+              const current = await update({ expectedApproval: approval, status: "running", approval: null, ...(ok ? { grantedCall: { name: call.name, arguments: call.arguments } } : {}) });
               if (!current) {
                 staleApproval = true;
                 abort.abort();
