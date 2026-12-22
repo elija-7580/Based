@@ -12,7 +12,7 @@ describe("Based → Astryx theme", () => {
     const map: Record<string, string> = {
       "--color-background-body": "canvas",
       "--color-background-surface": "bg",
-      "--color-background-card": "surface-raised",
+      "--color-background-card": "bg",
       "--color-background-popover": "surface-card",
       "--color-text-primary": "ink",
       "--color-text-secondary": "muted",
@@ -72,7 +72,7 @@ describe("Based → Astryx theme", () => {
     const r = (n: string) => radius.find((x) => x.name === n)!.value;
     expect(spec.tokens["--radius-element"]).toBe(r("radius-md"));
     expect(spec.tokens["--radius-container"]).toBe(r("radius-xl"));
-    expect(spec.components.button!.base!.borderRadius).toBe(r("radius-pill"));
+    expect(spec.components.button!.base!.borderRadius).toBe(r("radius-control"));
     expect(spec.components.card!.base!.borderRadius).toBe(r("radius-xl"));
     // gleiches 4-px-Raster: die gesetzten Stufen ändern Astryx' Skala nicht
     for (const [k, v] of Object.entries(spec.tokens)) {

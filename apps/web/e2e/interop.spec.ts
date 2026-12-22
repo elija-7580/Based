@@ -75,7 +75,7 @@ test("Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen"
   await page.keyboard.press("Enter");
   await page.keyboard.type("Quarterly zeppelin maintenance");
   await expect(page.getByText("Quarterly zeppelin maintenance")).toBeVisible();
-  await page.locator(".page-head").click({ position: { x: 1, y: 1 } }); // Fokus aus dem Editor, damit ⌘K greift
+  await page.locator(".page-head").click({ position: { x: (await page.locator(".page-head").boundingBox())!.width - 2, y: 1 } }); // Fokus aus dem Editor, damit ⌘K greift
   await expect.poll(async () => {
     hits = await quickFind(page, "zeppelin");
     // Nur ein Treffer der Suche zählt (er trägt einen Textauszug): bis die Treffer da sind, zeigt die Liste noch

@@ -42,14 +42,17 @@ describe("design tokens", () => {
 
   // BSD-367: Fokus und Auswahl neutral, nicht in der Marker-Farbe; Fokusrahmen ≥ 3:1 auf allen Flächen, Text auf der
   // Auswahl ≥ 4,5:1.
-  it.each(themes)("focus ring and selection are neutral and readable in %s", (t) => {
+  it.each(themes)("focus ring and selection use the accent on neutral surfaces and stay readable in %s", (t) => {
     for (const bg of ["bg", "canvas", "sidebar", "surface-raised", "surface-soft", "selected"]) {
       expect(contrast(color("focus-ring", t), color(bg, t)), `focus-ring on ${bg} (${t})`).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(color("ink", t), color("selection-bg", t)), `ink on selection-bg (${t})`).toBeGreaterThanOrEqual(4.5);
-    for (const tok of ["focus-ring", "selection-bg"]) {
+    // Seit 21.12.2026 (Richtung Macro + Notion): Auswahl und Fokus sind blau, die Flächen darunter bleiben neutral grau.
+    const spread = (tok: string) => { const v = [1, 3, 5].map((i) => parseInt(color(tok, t).slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v); };
+    for (const tok of ["bg", "canvas", "sidebar", "surface-raised", "surface-soft", "selected"]) expect(spread(tok), `${tok} is grey (${t})`).toBeLessThanOrEqual(8);
+    for (const tok of ["focus-ring", "accent"]) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(color(tok, t).slice(i, i + 2), 16));
-      expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `${tok} is grey (${t})`).toBeLessThanOrEqual(8);
+      expect(b! > g! && g! > r!, `${tok} is blue (${t})`).toBe(true);
     }
   });
 });

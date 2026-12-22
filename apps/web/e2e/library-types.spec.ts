@@ -11,7 +11,7 @@ test("Library types: assign an existing database, filter, pin and create a secon
     type Client = { command: (q: unknown) => Promise<unknown> };
     return (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createDatabase", title: "Pflanzen", rows: 0 });
   });
-  const manage = library.getByRole("button", { name: "Manage types" });
+  const manage = page.getByRole("button", { name: "Manage types" });
   await manage.click();
   const panel = page.getByTestId("library-types");
   await panel.getByRole("button", { name: "Edit type for Pflanzen" }).click();

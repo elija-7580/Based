@@ -80,7 +80,7 @@ test("⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs", async (
 
   await page.keyboard.press("ControlOrMeta+t");
   await page.keyboard.press("ControlOrMeta+t");
-  const tabs = page.getByRole("tab");
+  const tabs = page.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
   await expect(tabs).toHaveCount(3);
   await page.keyboard.press("ControlOrMeta+1");
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");

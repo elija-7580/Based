@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"]) {
       });
       await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.goto("/#team");
-      await expect(page.getByTestId("team-assignment")).toBeVisible();
+      await expect(page.getByTestId("team-agents")).toBeVisible();
       await expect(page.getByTestId("agent-device")).toHaveCount(0);
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
@@ -42,6 +42,7 @@ for (const theme of ["light", "dark"]) {
       await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
       await page.keyboard.press("Escape");
       await page.goto("/#team");
+      await page.getByRole("button", { name: /^Assign task/ }).first().click();
       const picker = page.getByTestId("agent-device");
       const choose = async (name: string) => {
         await picker.getByRole("button").click();

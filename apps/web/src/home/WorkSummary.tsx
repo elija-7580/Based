@@ -21,7 +21,9 @@ export function WorkProgress({ list, onSelect }: { list: HomeList; onSelect: (ke
   </section>;
 }
 
-export function DaySchedule({ events, date, now, onEvent }: {
+export function DaySchedule({ events, date, now, onEvent, barOnly = false }: {
+  /** Die Termine stehen schon in der Liste daneben: hier nur der Tagesbalken. */
+  barOnly?: boolean;
   events: readonly CalendarEvent[]; date: number; now: number; onEvent: (event: CalendarEvent) => void;
 }) {
   const items = daySchedule(events, date);
@@ -42,7 +44,7 @@ export function DaySchedule({ events, date, now, onEvent }: {
       </div>
       <div className="t-meta"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
     </div>}
-    {items.map(e => <div key={e.id + e.startMs} data-elapsed={e.endMs <= now || undefined}>
+    {barOnly ? null : items.map(e => <div key={e.id + e.startMs} data-elapsed={e.endMs <= now || undefined}>
       <BasedLinkRow label={e.title} snippet={[range(e), e.location || e.calendar].filter(Boolean).join(" · ")}
         icon={<Icon name="calendar" size={16} />} onClick={() => onEvent(e)} />
     </div>)}

@@ -5,12 +5,14 @@ das teilbare Brand-Book liegt als Design-System-Artefakt „Based“ in Claude, 
 „Based – Design“.
 
 **Bedienelemente:** Größe, Schrift, Zustände und Einblendungen jedes Elements stehen verbindlich in
-[`elements.md`](elements.md) (Element-System v11, 17. 11. 2026).
+[`elements.md`](elements.md) (Element-System v12, 21. 12. 2026).
 
 ## Grundsätze
 
-1. **Leise im Standard, aber greifbar.** Systemschrift, ruhige Farben — gruppiert wird mit Flächen
-   (`surface-raised`, große Radien, Pillen), nicht mit Haarlinien. Die Seite selbst bleibt ruhig und deckend.
+1. **Leise im Standard, aber greifbar.** Systemschrift, neutrale Flächen — getrennt wird mit Haarlinien (`line`),
+   nicht mit grauen Kacheln oder Pillen (Vorbild Macro und Notion, mit Elija am 21. 12. 2026 entschieden; die Regeln
+   Schritt für Schritt stehen am Anfang von [`elements.md`](elements.md)). Blau heißt ausgewählt, neu oder die eine
+   Entscheidung. Aussehen folgt der Funktion: erst klären, was man an der Stelle tut.
 2. **Ein Signal.** Der Marker (weicher Textmarker-Ton) bedeutet überall genau eins: *ein Agent hat das
    geschrieben oder geändert.* Nie Deko, nie Button-Farbe, nie Status ohne Agentenbezug.
 3. **Charakter auf Wunsch.** Stärke steckt im Theme, nicht im Standard: *Font → Based* schaltet Schibsted
@@ -30,10 +32,10 @@ erfolgreiche Apps (Obsidian, Bear) sind im Standard ruhig und lassen sich tief a
 
 | Bereich | Werte |
 |---|---|
-| Flächen | `canvas` #F1F1EE / #141414 (Grund) · `bg` #FFFFFF / #191919 (Seite) · `surface-raised` #F2F2EF / #262626 (Gruppen, Karten, Pillen) · `sidebar` · `selected` · `line` |
-| Text | `ink` #1F1F1D / #E9E9E6 · `ink-2` (Seitentext) · `muted` #6B6A65 / #A3A29D (≥4,5:1 auf allen Flächen) |
-| Aktion | `button` = Tinte, eine primäre Aktion pro Ansicht |
-| Fokus, Auswahl | `focus-ring` grau / weiß (Tastatur-Fokus, fokussierte Tabelle, Zelleneditor, markiertes Medium) · `selection-bg` (markierter Text) · `selected` (Zeilen, Menüeinträge) – neutral, nie Marker (BSD-367) |
+| Flächen | `canvas` #F6F6F6 / #111111 (Grund) · `bg` #FFFFFF / #191919 (Seite) · `surface-raised` #F4F4F4 / #242424 (Überfahren, Kacheln hinter Icons) · `sidebar` · `selected` · `line` |
+| Text | `ink` #1C1C1C / #EBEBEB · `ink-2` (Seitentext) · `muted` #6A6A6A / #A3A3A3 (≥4,5:1 auf allen Flächen) |
+| Aktion | `button` = Blau (#2369B3 / #2F74BE), eine primäre Aktion pro Ansicht; `accent-soft` für die Auswahl |
+| Fokus, Auswahl | `focus-ring` blau (Tastatur-Fokus, fokussierte Tabelle, Zelleneditor, markiertes Medium) · `selection-bg` (markierter Text) – nie Marker (BSD-367) · `accent-soft` (gewählte Zeile) · `selected` (Überfahren, Menüeinträge, neutral) |
 | Signal | `marker` #F1DE8A (Fläche, Tag) · `marker-strong` #E0C24A (3-px-Strich) · `marker-calm` |
 | Status | Ready, Review, Blocked, Neutral als Tönungen mit Tinte; „In progress“ = Marker |
 | Schrift | Default: Systemschrift, Titel 32/650, Text 16/1.68, Beschreibung 13/450 +0,005 em, Meta 12/500 +0,01 em, Tab-Label 10,5/600 +0,02 em · Font Based: Schibsted Grotesk überall · Seiten-Schrift Serif: Literata · Stil Bold: Titel 40/800, Text 17/1.7 · Mono 11,5 für Daten |
@@ -67,7 +69,7 @@ trägt Bedeutung nie allein: Tag, Tooltip und Screenreader-Label sagen es in Wor
 - Tabs (Web/Desktop): ab dem zweiten Tab eine Leiste über dem Panel auf `canvas`; aktiver Tab wie der aktive
   Nav-Eintrag (`bg` + `shadow-panel`), Radius 10, Schließen-× erst beim Überfahren. Ziehen zeigt die Einfügestelle als
   `marker-strong`-Strich. ⌘-Klick/Mittelklick öffnet im Hintergrund, ⌘T/⌘W wo der Browser sie durchlässt.
-- Gruppen sind Flächen: Listen in `surface-raised` mit Radius 18, Zeilen mit 40-px-Icon-Kachel.
+- Listen sind Zeilen mit Haarlinie (`.group.lines`), 32 px hoch, ohne graue Fläche.
 - Composer: graue Fassung, weißes Feld, darin Pillen **Agent · Compute · Permission** (Icon-Kreis + Label +
   Pfeil). Menüs: Popover mit Icon-Kacheln, Beschreibung, Häkchen; Compute = Auto/Fast/Deep/„Specific model…“,
   Permission = Ask every time / Ask before edits (Standard) / Work freely.
@@ -109,7 +111,7 @@ Web-Ansicht — offene Architekturfrage.
   als eigene Seiten (`#agent-<id>`, `#project-<id>`).
 - **Seite:** Breadcrumb, Titel, Metazeile, Randspalte für Agent-Notizen, Text max. 720 px.
 - **Datenbank (14. 11. 2026, Notion-Aufbau; Aussehen seit 22. 11. 2026 wie auf basednotes.app):** Ansichten als Pillen
-  mit Icon, die aktive Ansicht ist die eine Pille in Tinte; inline mit nur einer Ansicht kein einzelner Tab („Table“),
+  mit Icon, die aktive Ansicht trägt eine Unterlinie; inline mit nur einer Ansicht kein einzelner Tab („Table“),
   leerer Titel unsichtbar. Werkzeugleiste gedimmt (inline und auf der ganzen Seite), beim Überfahren oder mit Fokus voll;
   gesetzte Filter und „New“ bleiben voll. „New“ ist neutral (`surface-raised`), weil die aktive Ansicht schon in Tinte
   steht. Tabelle nur mit waagrechten Haarlinien über die ganze Breite, Spaltenkopf in `muted` ohne Typ-Icon (der Typ

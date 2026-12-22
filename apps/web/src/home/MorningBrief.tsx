@@ -7,7 +7,7 @@
 // in @based/brain/home (brief.ts). Ohne fällige Zeilen entfällt der Abschnitt.
 import { briefChartLabel, briefLabel, type MorningBrief as Brief } from "@based/brain/home";
 
-export function MorningBrief({ brief, capped }: { brief: Brief; capped: boolean }) {
+export function MorningBrief({ brief, capped, chart = true }: { brief: Brief; capped: boolean; /** Aus, wenn die Agenda links dieselbe Woche schon zeigt. */ chart?: boolean }) {
   if (brief.empty) return null;
   const parts = [
     brief.overdue.length ? briefLabel("overdue", brief.overdue.length, capped) : undefined,
@@ -20,14 +20,14 @@ export function MorningBrief({ brief, capped }: { brief: Brief; capped: boolean 
         <span className="t-label">This week</span>
         <span className="t-desc" data-testid="brief-summary">{parts.join(" · ")}</span>
       </div>
-      <div className="home-brief-week" role="img" aria-label={briefChartLabel(brief)} data-testid="brief-week">
+      {chart ? <div className="home-brief-week" role="img" aria-label={briefChartLabel(brief)} data-testid="brief-week">
         {brief.days.map((d) => (
           <span key={d.startMs} className="home-brief-day" data-today={d.today ? "" : undefined} data-empty={d.count ? undefined : ""} title={`${d.today ? "Today" : d.label}: ${d.count} due`}>
             <span className="home-brief-track"><span className="home-brief-bar" style={{ height: `${Math.round((d.count / brief.peak) * 100)}%` }} /></span>
             <span className="t-meta">{d.label}</span>
           </span>
         ))}
-      </div>
+      </div> : null}
     </section>
   );
 }

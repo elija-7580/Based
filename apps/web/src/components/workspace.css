@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .sidebar .sidebar-view {
-  padding-inline: var(--space-3);
+  padding: var(--space-2);
   min-height: 0;
+  background: var(--sidebar);
+  border-inline-end: 1px solid var(--line);
   container: workspace / inline-size;
 }
 .sidebar-view .workspace-head { display: flex; align-items: center; padding: 0 0 var(--space-2); gap: var(--space-1); flex: none; }
@@ -131,7 +133,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main { padding-top:
 .chat-setup :is(p,h2) { margin: 0; text-align: left; }
 .chat-setup .ai-actions { flex-wrap: wrap; }
 
-.sidebar-view .workspace-head .based-menu-host { flex: 0 1 auto; }
+.sidebar-view .workspace-head .based-menu-host { flex: 1 1 0; min-width: 0; }
 .sidebar-view .workspace-head .based-menu-host .astryx-button { padding-inline: var(--space-2); }
 .sidebar-view :is(.workspace-tools,.workspace-nav) .rail-btn .rail-label {
   font-size: var(--type-ui-size);
@@ -140,13 +142,25 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main { padding-top:
 }
 .sidebar-view .workspace-tools { padding-top: var(--space-2); border-top: thin solid var(--line); }
 .workspace-favorites { display: flex; flex: none; }
+.workspace-favorites .astryx-button { justify-content: flex-start; padding-inline: var(--space-2); }
 .workspace-favorites .based-menu-title { display: flex; align-items: center; gap: var(--space-2); }
-.sidebar-view .desk-shortcuts { display: grid; gap: var(--space-1); grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sidebar-view .desk-shortcuts { display: flex; flex-direction: column; gap: 1px; }
 .sidebar-view .desk-shortcuts .nav-row { min-width: 0; padding-inline: var(--space-2); }
 .sidebar-view .workspace-nav[data-size=large] { max-height: 41dvh; }
 .sidebar-view .workspace-nav[data-size=large] .rail-label { font-size: var(--type-body-size); }
-html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + var(--space-3)); }
-.rail:not(:has(.rail-named)) .rail-btn[aria-current=page] { background: var(--selected); box-shadow: none; }
+html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + var(--space-2)); }
+.sidebar-create {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; min-height: var(--control-md); margin-bottom: var(--space-1);
+  border: 1px solid var(--control-edge); border-radius: var(--radius-control); background: var(--bg); color: var(--ink);
+  font: var(--type-label-weight) var(--type-ui-size)/1 var(--font-ui); cursor: pointer; user-select: none;
+}
+.sidebar-create[data-size="compact"] { min-height: var(--control-sm); }
+.sidebar-create[data-size="large"] { min-height: var(--control-lg); }
+.sidebar-create:hover { background: var(--surface-raised); }
+.sidebar-view .workspace-head :is(.sidebar-search, .sidebar-hide) { width: var(--control-sm); height: var(--control-sm); margin: 0; opacity: 1; }
+.sidebar-view .workspace-head { gap: 0; padding: 0; min-height: var(--control-md); margin-bottom: var(--space-1); }
+.sidebar-view .workspace-head .based-menu-host .astryx-button { justify-content: flex-start; padding-inline: var(--space-2) 0; }
+.sidebar-view .workspace-head .t-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-height: 40rem) {
   .sidebar-view .workspace-tools { padding-top: var(--space-1); }
   .sidebar-view .workspace-nav { max-height: 36dvh; margin-bottom: 0; }
@@ -158,7 +172,6 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .sidebar-view .synced-row .synced:hover { background: var(--selected); }
 .workspace-nav > [data-testid=sidebar-dashboard] { grid-column: 1 / -1; }
 .sidebar-view .workspace-head .sidebar-hide { margin-inline: 0 var(--space-1); }
-.sidebar-view .workspace-head { padding-inline: var(--space-1); }
 .workspace-head .based-menu-host { min-width: 0; }
 .sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
 .tree-row:is(:hover,:focus-within) > .tree-type { display: none; }

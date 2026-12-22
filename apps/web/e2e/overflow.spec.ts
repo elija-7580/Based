@@ -78,6 +78,7 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
 test.describe.configure({ timeout: 180_000 });
 
 // BSD-301 Teil 4: wichtigste Bedienung je Screen – muss ohne Scrollen ganz im Fenster liegen.
+// Schmal (Telefonaufbau) beginnt Home mit „Pages“; das Eingabefeld steht dort hinter „Ask“, der Umschalter bleibt sichtbar.
 const HOME_COMPOSER = ":is(.home-dock .composer, [data-testid=phone-sections])";
 const LIBRARY_SEARCH = "[data-testid=library] input[type=search]";
 const PAGE_TITLE = "[aria-label='Page title']";

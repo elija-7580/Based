@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedEmbed, BasedIconButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
@@ -114,15 +114,17 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         <p className="t-desc">Open this event’s notes or start a new page. Recording stays off.</p>
       </section> : null}
       {item.projectID && h.projectName(item.projectID) ? <p className="t-desc">{h.projectName(item.projectID)}</p> : null}
-      {n?.kind === "approval" && !h.reviewInInbox ? <ApprovalDetails input={h.approvalInput} /> : null}
       {n?.kind === "approval" ? (
-        <div className="home-preview-actions" data-testid="home-approval">
-          {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
-          <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
-          {h.canRemember ? <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} /> : null}
-          <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
-          </>}
-        </div>
+        <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>
+          {h.reviewInInbox ? null : <ApprovalDetails input={h.approvalInput} />}
+          <div className="home-preview-actions" data-testid="home-approval">
+            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
+            <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
+            {h.canRemember ? <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} /> : null}
+            <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
+            </>}
+          </div>
+        </BasedEmbed>
       ) : null}
       {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
       {n?.kind === "stale" ? (

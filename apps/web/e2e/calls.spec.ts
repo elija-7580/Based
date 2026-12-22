@@ -57,18 +57,18 @@ for (const theme of ["light", "dark"] as const) {
 
     // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
     await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet");
-    await expect(screen.getByTestId("calls-count")).toHaveText("0 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("0 calls");
     await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
 
     // „New call“: drei Wege
-    await screen.getByRole("button", { name: "New call" }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "New call" }).click();
     for (const name of ["Record a meeting", "Record a voice note", "Import a recording"]) await expect(page.getByRole("menuitem", { name })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // zwölf Aufnahmen über mehrere Tage, eine mit sehr langem Titel
     await calls(page, { op: "seed", count: 12, longTitle: true });
-    await expect(screen.getByTestId("calls-count")).toHaveText("12 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("12 calls");
     await expect(screen.getByTestId("calls-row")).toHaveCount(12);
     await expect(screen.getByRole("region", { name: "Today" }).getByTestId("calls-row")).not.toHaveCount(0);
     const first = screen.getByTestId("calls-row").first();
@@ -217,9 +217,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     const screen = page.getByTestId("calls-screen");
-    await expect(screen.getByTestId("calls-count")).toHaveText("11 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("11 calls");
     await command(page, { op: "undo" });
-    await expect(screen.getByTestId("calls-count")).toHaveText("12 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("12 calls");
 
     // gelöschte oder unbekannte Aufnahme: Satz und Rückweg
     await open(page, "call-NOPE");
@@ -235,7 +235,7 @@ test("Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet", async ({ page, b
   await open(page);
   await calls(page, { op: "seed", count: 1000 });
   const screen = page.getByTestId("calls-screen");
-  await expect(screen.getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
+  await expect(page.getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
   await expect(screen.getByRole("region", { name: "Older" })).toBeAttached();
   await fits(page, "calls-screen");
   await shots(page, "many", "light", browserName);
@@ -246,7 +246,7 @@ test("Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet", async ({ page, b
   // neu laden: die Liste steht wieder (WebKit hat im flüchtigen Testprofil kein OPFS, dort wären die Daten weg)
   if (browserName === "webkit") return;
   await page.reload();
-  await expect(page.getByTestId("calls-screen").getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
+  await expect(page.getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
 });
 
 // Aufnahme mit dem Fake-Mikrofon von Chromium (wie e2e/meeting.spec.ts): eigener Kontext mit den Schaltern dafür.
@@ -273,7 +273,7 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
     m.useSummaryScript([{ text: "The release ships on Friday [0:01].\n\n- Prepare the release notes" }]);
   });
   const screen = page.getByTestId("calls-screen");
-  await screen.getByRole("button", { name: "New call" }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New call" }).click();
   await page.getByRole("menuitem", { name: "Record a meeting" }).click();
   const call = page.getByTestId("call-screen");
   await expect(call.getByTestId("call-recording")).toContainText("Recording");
@@ -317,6 +317,6 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
 
   // in der Liste steht sie oben, mit Dauer (zurück über den Seitenkopf: Calendar / Calls / Recording)
   await page.getByTestId("area-topbar").getByRole("link", { name: "Calls" }).click();
-  await expect(screen.getByTestId("calls-count")).toHaveText("1 call");
+  await expect(page.getByTestId("calls-count")).toHaveText("1 call");
   await expect(screen.getByTestId("calls-row").first()).toContainText("The release ships on Friday");
 });

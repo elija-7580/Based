@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, "customers");
     const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;;", "FN:Jane Doe", "ORG:Acme;", "TITLE:Head of Sales", "item1.EMAIL;type=INTERNET:jane@acme.com", "TEL;type=CELL:+43 660 1234567", "END:VCARD",
       "BEGIN:VCARD", "VERSION:3.0", "FN:Omar Haddad", "ORG:Initech", "END:VCARD", "BEGIN:VCARD", "VERSION:3.0", "NOTE:empty", "END:VCARD"].join("\r\n");
-    await list(page).getByRole("button", { name: "Import and export" }).click();
+    await page.getByTestId("area-topbar").getByRole("button", { name: "Import and export" }).click();
     await expect(page.getByRole("menuitem", { name: /^Import contacts/ })).toContainText("vCard from iCloud or Google Contacts");
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import contacts/ }).click();
@@ -331,13 +331,10 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await area.getByRole("button", { name: "Sales", exact: true }).click();
   await expect(page.getByTestId("customers-pipeline")).toBeVisible();
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toHaveAttribute("aria-current", "page");
-  // Die erste Pfeiltaste wechselt innerhalb der zweispaltigen Navigation, die zweite in den aktiven Bereich.
+  // Die Bereiche stehen untereinander: nach rechts geht es direkt in die Leiste des Bereichs.
   const library = page.getByTestId("rail").getByRole("button", { name: "Library" });
   await expect(library).toHaveAttribute("aria-current", "page");
   await library.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("rail").getByRole("button", { name: "Tasks", exact: true })).toBeFocused();
-  await expect(library).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowUp");

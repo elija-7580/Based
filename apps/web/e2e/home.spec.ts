@@ -104,6 +104,8 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await page.reload();
     await expect(page.getByTestId("home")).toBeVisible();
     await expect(row(page, "Buy milk tomorrow")).toBeVisible();
+    // Home beginnt mit dem Überblick; die offene Anfrage steht als Reiter daneben
+    await page.getByRole("tab", { name: "Some thought #invalid" }).click();
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
   } finally {
     await ctx.close();
@@ -143,7 +145,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(detail.getByTestId("timeline")).toBeVisible();
   await expect(detail.getByTestId("agent-started-from")).toContainText("Research open-source sync engines");
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
-  await detail.getByRole("button", { name: "Home" }).click(); // Breadcrumb
+  await page.goBack();
 
   await page.getByTestId("home-list").focus();
   await page.keyboard.press("Home");
@@ -202,6 +204,8 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
 });
 
 test("Work progress opens the matching row and respects the current view", async ({ page }) => {
+  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize overview“ wählbar
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ progress: true })));
   await open(page);
   await seedDue(page);
   const progress = page.getByTestId("work-progress");
@@ -340,7 +344,8 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
 // Fotos: docs/design/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
 for (const theme of ["light", "dark"] as const) {
   test(`Good morning: Liste, Woche und Vorschau in drei Größen (${theme})`, async ({ page, browserName }) => {
-    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+    // Mit Kalender zeigt die Agenda die Woche; ohne ihn steht hier der Überblick „fällig je Tag“
+    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false, calendar: false })));
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
@@ -377,10 +382,12 @@ for (const theme of ["light", "dark"] as const) {
     const check = async (what: string) => {
       const m = (await main.boundingBox())!, s = (await side.boundingBox())!;
       const vp = page.viewportSize()!;
-      // Liste und rechte Spalte überdecken sich nicht (nebeneinander, schmal untereinander) und bleiben im Fenster
-      expect(m.x + m.width <= s.x + 1 || m.y + m.height <= s.y + 1, `${what}: Spalten überdecken sich`).toBe(true);
-      expect(s.y + s.height, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.height + 1);
-      expect(s.x + s.width, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.width + 1);
+      // Bühne (links) und Liste (rechts) überdecken sich nicht (nebeneinander, schmal untereinander) und bleiben im Fenster
+      expect(s.x + s.width <= m.x + 1 || s.y + s.height <= m.y + 1, `${what}: Spalten überdecken sich`).toBe(true);
+      // eine Spalte (schmal, nichts gewählt): Agenda und Seiten folgen unter der Liste, alles rollt zusammen
+      if (m.x > s.x + 1 || what.startsWith("Vorschau")) expect(s.y + s.height, `${what}: Bühne im Fenster`).toBeLessThanOrEqual(vp.height + 1);
+      else expect(await page.locator(".home-inner").evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+      expect(s.x + s.width, `${what}: Bühne im Fenster`).toBeLessThanOrEqual(vp.width + 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       // die Fläche rollt nicht als Ganzes: nur die Liste und die rechte Spalte rollen
       expect(await page.locator(".panel").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), `${what}: Fläche rollt nicht`).toBe(true);
@@ -436,13 +443,13 @@ async function seed(page: Page) {
   if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Write a page with ideas for the birthday party");
-  await expect(card(page).locator(".input")).toHaveText("Write a page with ideas for the birthday party");
+  await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Write a page with ideas for the birthday party");
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Buy oat milk tomorrow");
-  await expect(card(page).locator(".input")).toHaveText("Buy oat milk tomorrow");
+  await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Buy oat milk tomorrow");
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Remind me every 2 hours to stretch");
-  await expect(card(page).locator(".input")).toHaveText("Remind me every 2 hours to stretch");
+  await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Remind me every 2 hours to stretch");
   await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
   if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
@@ -475,8 +482,7 @@ for (const theme of ["light", "dark"] as const) {
     if (browserName === "chromium") {
       await page.mouse.move(0, 0);
       await page.waitForTimeout(250);
-      const box = (await page.locator(".home-dock").boundingBox())!;
-      await page.screenshot({ path: `../../docs/design/screens/web-home-card-plan-graph-${theme}.png`, clip: { x: box.x - 24, y: Math.max(0, box.y - 24), width: box.width + 48, height: box.height + 48 } });
+      await card(page).screenshot({ path: `../../docs/design/screens/web-home-card-plan-graph-${theme}.png` });
     }
     await card(page).getByRole("button", { name: "Go ahead" }).click();
     // übergeben: die Karte verlässt den Composer, die Schritte stehen als Läufe in der Liste
@@ -506,8 +512,7 @@ for (const theme of ["light", "dark"] as const) {
     const shot = async (name: string) => {
       await page.mouse.move(0, 0);
       await page.waitForTimeout(250);
-      const box = (await page.locator(".home-dock").boundingBox())!;
-      await page.screenshot({ path: `../../docs/design/screens/web-home-card-states-${name}-${theme}.png`, clip: { x: box.x - 24, y: box.y - 24, width: box.width + 48, height: box.height + 48 } });
+      await card(page).screenshot({ path: `../../docs/design/screens/web-home-card-states-${name}-${theme}.png` });
     };
     await shot("understanding");
 
@@ -603,11 +608,11 @@ for (const theme of ["light", "dark"] as const) {
     expect(inRecent).toMatch(/^[0-4] rgb\(\d+, \d+, \d+\) 20$/);
     expect(await tintOf(page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Projects" }))).toBe(inRecent);
 
-    // Notizen und Composer sind gleichzeitig sichtbar, ohne einander zu überdecken.
+    // Notizen und Composer sind gleichzeitig sichtbar; das Eingabefeld schwebt am Fuß und deckt die Notizen nicht zu.
     const n = (await notes.boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
     await expect(notes).toBeInViewport();
     await expect(page.locator(".home-dock")).toBeInViewport();
-    expect(n.x + n.width).toBeLessThanOrEqual(dock.x + 1);
+    expect(n.y + n.height).toBeLessThanOrEqual(dock.y + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     // Eine Seite aus „Recent“ öffnet sie

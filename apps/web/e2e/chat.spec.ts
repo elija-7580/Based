@@ -469,7 +469,8 @@ test("model setup paths return to the unsent assignment", async ({ page }) => {
     await expect(text).toHaveValue("Plan tomorrow");
   }
   await page.keyboard.press("Escape");
-  await expect(form).toBeVisible();
+  await expect(form).toBeHidden();
+  await page.keyboard.press("a");
   await expect(text).toHaveValue("Plan tomorrow");
   await expect(page.getByTestId("team-assigned")).toHaveCount(0);
 });

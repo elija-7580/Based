@@ -1,5 +1,7 @@
 // Kleine Hilfen der Startseite: Uhr (pausiert im Hintergrund, Akku schonen), weggelegte Auftragskarten, Bewegung.
+import type { StoredChatEvent } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { StoreClient } from "../worker/client.js";
 
 /** Aktuelle Zeit, alle `everyMs` neu; im Hintergrund-Tab angehalten. */
 export function useNow(everyMs: number): number {
@@ -106,3 +108,18 @@ export const doneItems = {
 };
 
 export const useDoneItems = () => useSyncExternalStore(doneItems.subscribe, doneItems.get);
+
+/** Schritte aus dem Transkript eines Laufs: der Runner sichert es nach Werkzeug-Ergebnissen, also auch während des
+ *  Laufs (dann alle 2 s nachladen). */
+export function useRunEvents(client: Pick<StoreClient, "chatLoad">, chatID: string | undefined, finished: boolean): readonly StoredChatEvent[] {
+  const [events, setEvents] = useState<readonly StoredChatEvent[]>([]);
+  useEffect(() => {
+    if (!chatID) return;
+    let live = true;
+    const load = () => client.chatLoad(chatID).then((c) => { if (live) setEvents(c.events as StoredChatEvent[]); }).catch(() => undefined);
+    void load();
+    const timer = finished ? undefined : setInterval(load, 2000);
+    return () => { live = false; if (timer) clearInterval(timer); };
+  }, [client, chatID, finished]);
+  return events;
+}

@@ -62,7 +62,7 @@ for (const theme of ["light", "dark"] as const) {
     const n = await rows.count();
     // die Leiste zählt die ungelesenen, der Kopf auch
     await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, \d+ unread$/);
-    await expect(screen.getByTestId("notifications-count")).toContainText("unread");
+    await expect(page.getByTestId("notifications-count")).toContainText("unread");
     // die zwei Läufe der Routine stehen in einer Zeile
     await expect(list.getByRole("button", { name: "Show 1 earlier notification" })).toBeVisible();
 
@@ -124,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
 
     // Einstellungen: eine Art abwählen bleibt gespeichert
-    await screen.getByRole("button", { name: "Notification settings" }).click();
+    await page.getByRole("button", { name: "Notification settings" }).click();
     const dialog = page.getByTestId("notifications-settings-dialog");
     const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
     await expect(routines).toBeChecked();
@@ -132,12 +132,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(routines).not.toBeChecked();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
-    await screen.getByRole("button", { name: "Notification settings" }).click();
+    await page.getByRole("button", { name: "Notification settings" }).click();
     await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
     await page.keyboard.press("Escape");
 
     // Clear all räumt die Liste, Undo bringt sie zurück
-    await screen.getByRole("button", { name: "Clear" }).click();
+    await page.getByRole("button", { name: "Clear" }).click();
     await page.getByRole("menuitem", { name: /^Clear all/ }).click();
     await expect(screen.getByTestId("notifications-empty")).toBeVisible();
     await expect(railBtn).toHaveAttribute("aria-label", "Inbox");
@@ -152,7 +152,7 @@ for (const theme of ["light", "dark"] as const) {
     await seed(page);
     const rows = screen.getByTestId("foryou-list").getByRole("button").filter({ has: page.locator("strong") });
     await expect(rows.first()).toBeVisible();
-    await expect(screen.getByTestId("foryou-date")).not.toHaveText("");
+    await expect(page.getByTestId("foryou-date")).not.toHaveText("");
     const lists = page.getByTestId("area-sidebar");
     for (const name of ["Today", "To do", "Suggestions", "Done"]) await expect(lists.getByRole("button", { name: new RegExp("^" + name) })).toBeVisible();
 
@@ -203,13 +203,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("foryou-dialog")).toHaveCount(0);
     await screen.focus();
     await page.keyboard.press("3");
-    await expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeVisible();
+    await expect(screen.getByRole("heading", { level: 2, name: "Suggestions" })).toBeVisible();
     await page.keyboard.press("1");
-    await expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    await expect(screen.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
 
     // Routinen-Vorschlag: „Turn on“ legt die Routine an
     await lists.getByRole("button", { name: /^Suggestions/ }).click();
-    await expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeVisible();
+    await expect(screen.getByRole("heading", { level: 2, name: "Suggestions" })).toBeVisible();
     await screen.locator(".foryou-row", { hasText: "Weekly review" }).click();
     await page.getByTestId("foryou-dialog").getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByTestId("foryou-toast")).toContainText("Routine turned on");
@@ -283,7 +283,7 @@ test("Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste",
   await list.focus();
   await page.keyboard.press("j");
   await page.keyboard.press("Alt+Enter");
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("tab")).toHaveCount(2);
   await list.focus();
   await page.keyboard.press("g");
   await page.keyboard.press("l");

@@ -50,9 +50,9 @@ test("Seitenleiste: Breite ziehen (gemerkt), ⌘\\ blendet aus und ein", async (
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(view).toBeHidden();
   await expect(page.getByTestId("rail")).toBeVisible();
-  // Standard ohne Namen: Höhe einer großen Aktion plus 12 px Rand.
-  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(52);
-  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(52);
+  // Schmale Icon-Leiste, immer gleich breit
+  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(48);
+  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(48);
   await expect(page.getByTestId("sidebar-show")).toBeVisible();
   await page.getByTestId("sidebar-show").click();
   await expect(view).toBeVisible();

@@ -82,7 +82,7 @@ input::placeholder { color: var(--muted); }
 
 /* Shell: Seitenleiste auf canvas, Seite als Panel */
 /* Höhe der Zeile über der Seite (Tab-Leiste bzw. Knopf zum Einblenden) samt Abstand zum Panel */
-:root { --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
+:root { --topbar-height: calc(var(--control-lg) + var(--space-1)); --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
 .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 .sidebar {
   flex: none; width: var(--sidebar-current, var(--shell-sidebar)); display: flex; flex-direction: row;
@@ -91,19 +91,21 @@ input::placeholder { color: var(--muted); }
 /* Elija 11.12.2026 (Aufbau wie Macro): ganz links die Icon-Leiste mit einem Knopf je Bereich, daneben die Leiste des
    Bereichs (Seitenbaum). Die Leiste ist ein Icon-Knopf breit plus Rand; Namen stehen im Tooltip. */
 :root { --rail-width: calc(var(--space-8) + var(--space-2)); --shell-sidebar: calc(var(--sidebar-width) + var(--space-5)); }
-.rail { flex: none; width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.rail { flex: none; box-sizing: border-box; border-inline-end: 1px solid var(--line); width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .rail-gap { flex: 1 1 0; }
 /* „More“: was oben nicht passt (kleines Fenster, viele Bereiche), steht im Menü neben diesem Knopf. */
 .rail-more { display: contents; }
 .rail .rail-more button { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
-.rail .icon-btn.rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
+.rail .icon-btn.rail-btn { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); color: var(--muted); }
+.rail .icon-btn.rail-btn:hover { background: var(--selected); }
+.rail .icon-btn.rail-btn[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
 /* Das Icon nimmt den Zeiger nicht: WebKit zieht sonst das Bild statt des Knopfs, und der Klick mit Zittern geht verloren. */
 .rail .rail-btn > * { pointer-events: none; }
 /* Zahl an einem Knopf der Leiste (ungelesene Notifications, Papierkorb): auf der Fläche der Leiste wäre surface-raised
    unsichtbar und die Zahl schwebte neben dem Symbol. Dunkle Pille an der Ecke des Symbols. */
-.rail .rail-btn .nav-icon-badge { top: var(--space-1); right: var(--space-1); transform: translate(25%, -25%); background: var(--ink); color: var(--bg); }
+.rail .rail-btn .nav-icon-badge { top: var(--space-1); right: var(--space-1); transform: translate(25%, -25%); background: var(--button); color: var(--button-ink); }
 /* Elija 15.12.2026 („passt nicht vom allgemeinen Aufbau“): Die Bereiche oben tragen ihren Namen unter dem Icon wie in
    Slack, Teams und Macro – sieben gleich aussehende Symbole (zwei davon Personen) musste man vorher erraten. Die
    Werkzeuge unten (Suche, Papierkorb, Einstellungen) bleiben reine Icons. elements.md → „Bereich in der Icon-Leiste“. */
@@ -143,11 +145,12 @@ input::placeholder { color: var(--muted); }
 .area-slot[hidden] { display: none; }
 .area-sidebar { display: flex; flex-direction: column; gap: var(--space-4); }
 .area-section { display: flex; flex-direction: column; gap: 1px; }
-.area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-3); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
+.area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
 .area-section-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3); user-select: none; -webkit-user-select: none; }
+.nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2); user-select: none; -webkit-user-select: none; }
 .nav-row > * { pointer-events: none; }
-.nav-row[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
+.nav-row[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: var(--type-meta-weight); }
+.nav-row[aria-current="page"] .nav-row-icon { color: var(--ink); }
 .nav-row:focus-visible { outline-offset: calc(-1 * var(--space-half, var(--marker-width))); }
 .nav-row-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
 .nav-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -293,17 +296,23 @@ input::placeholder { color: var(--muted); }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
-.group { background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); display: flex; flex-direction: column; }
+.group { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-1); display: flex; flex-direction: column; }
+/* Liste mit Haarlinien statt Kasten (21.12.2026): eine Zeile je Eintrag, wie Library und Tasks. */
+.group.lines { border: 0; border-radius: 0; padding: 0; margin: 0; list-style: none; }
+.group.lines > li { border-bottom: 1px solid var(--line); }
+.group.lines .row { min-height: var(--control-md); padding-block: 0; border-radius: 0; }
+.group.lines > .row { min-height: var(--control-lg); }
+.group.lines .tile { width: var(--icon-lg); height: var(--icon-lg); border-radius: var(--radius-sm); font-size: var(--type-meta-size); }
 .group-title { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .row {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--row-pad) var(--space-3); border: 0; border-radius: var(--radius-lg);
   background: transparent; text-align: left; width: 100%; min-height: var(--touch-min);
 }
-button.row:hover, a.row:hover { background: var(--bg); }
+button.row:hover, a.row:hover { background: var(--surface-raised); }
 .row .grow { flex: 1; min-width: 0; }
 .row strong { font-weight: var(--weight-heading); }
 .tile {
-  width: var(--space-7); height: var(--space-7); flex: none; border-radius: var(--radius-md); background: var(--bg); color: var(--ink);
+  width: var(--space-7); height: var(--space-7); flex: none; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .split { display: flex; flex-wrap: wrap; gap: var(--space-5); }
@@ -311,11 +320,11 @@ button.row:hover, a.row:hover { background: var(--bg); }
 
 /* Buttons */
 .btn {
-  min-height: var(--space-6); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  min-height: var(--space-6); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge);
   font-weight: var(--type-meta-weight); display: inline-flex; align-items: center; gap: var(--space-2);
 }
-.btn.primary { background: var(--button); color: var(--button-ink); }
-.btn.ghost { background: transparent; color: var(--muted); }
+.btn.primary { background: var(--button); color: var(--button-ink); box-shadow: none; }
+.btn.ghost { background: transparent; color: var(--muted); box-shadow: none; }
 .btn:hover { filter: brightness(0.97); }
 .btn:disabled, .icon-btn:disabled { opacity: 0.4; cursor: default; filter: none; }
 .icon-btn.ghost { background: transparent; color: var(--muted); width: var(--space-6); height: var(--space-6); }
@@ -323,7 +332,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .icon-btn.ghost[aria-pressed="true"] { color: var(--ink); }
 .link-button { border: 0; background: transparent; text-align: left; padding: 0; }
 .icon-btn {
-  width: var(--space-7); height: var(--space-7); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
+  width: var(--space-7); height: var(--space-7); border: 0; border-radius: var(--radius-control); background: var(--surface-raised);
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 .icon-btn.primary { background: var(--button); color: var(--button-ink); }
@@ -395,7 +404,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
   font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
 }
 .tree-row:hover { background: var(--selected); }
-.tree-row.active { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
+.tree-row.active { background: var(--accent-soft); color: var(--ink); }
 .tree-row.drop-inside { background: var(--selected); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .tree-row.drop-before { box-shadow: inset 0 2px 0 var(--ink-2); }
 .tree-row.drop-after { box-shadow: inset 0 -2px 0 var(--ink-2); }
@@ -523,7 +532,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* BSD-345: Kopfzeile bleibt einzeilig, auch in 900 × 600 und auf tiefen Seiten. Platz gibt zuerst „Edited …“ ab
    (kürzt mit „…“, behält aber etwas Breite: WebKit gab bei langem Titel sonst alles dem Breadcrumb), dann der
    Breadcrumb (kürzt pro Teil); Knöpfe behalten ihre Größe. */
-.topbar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-8); padding: 0 var(--space-5); flex-wrap: nowrap; position: sticky; top: 0; z-index: 5; background: var(--bg); flex: none; }
+.topbar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--topbar-height); box-sizing: border-box; padding: 0 var(--space-4); flex-wrap: nowrap; position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); flex: none; }
 .topbar > * { flex: none; }
 .topbar > .breadcrumb { flex: 0 1 auto; }
 .topbar .spacer { flex: 1 1 0; min-width: min(6rem, 12%); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -594,7 +603,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .empty-page { padding: var(--space-2) 0; }
 .trash-head { display: flex; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
 .trash-title { display: flex; align-items: baseline; gap: var(--space-4); }
-.trash-hint { margin-top: calc(-1 * var(--space-2)); }
+.trash-hint { margin: 0; padding-top: var(--space-3); }
 .trash-head .actions { display: flex; gap: var(--space-2); }
 .trash-more { display: flex; align-items: center; gap: var(--space-2); }
 .group .row .btn { flex: none; }
@@ -999,22 +1008,36 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .sync-card-value { overflow-wrap: anywhere; }
 .sync-card-hint { color: var(--muted); padding-top: var(--space-1); }
 
-/* Element-System v11 (docs/design/elements.md): Felder sind Flächen ohne Rahmen; den Fokus zeigt allein der Fokusrahmen. */
+/* Element-System (docs/design/elements.md, Stil „Feine Kante“, 21.12.2026): Felder haben eine dünne Kante wie Buttons; den Fokus zeigt allein der Fokusrahmen. */
 /* BSD-616: das mehrzeilige Feld (.astryx-text-area: Problem melden, Formular, Einstellungen) genauso. */
-:is(.astryx-text-input, .astryx-text-area) { background: var(--surface-raised); border-color: transparent; border-radius: var(--radius-md); box-shadow: none; }
-:is(.astryx-text-input, .astryx-text-area):hover { border-color: transparent; }
+:is(.astryx-text-input, .astryx-text-area) { background: var(--bg); border-color: transparent; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--control-edge); }
+:is(.astryx-text-input, .astryx-text-area):hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--control-border); }
 :is(.astryx-text-input, .astryx-text-area):focus-within { outline: none; box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
 /* Den Rahmen zeichnet die Fläche des Feldes – das <input> darin bekommt keinen zweiten. */
 :is(.astryx-text-input, .astryx-text-area) :is(input, textarea):focus-visible { outline: none; }
-/* Auf einer grauen Fläche (Gruppe, Karte) wäre das Feld unsichtbar: dort eine Stufe dunkler. */
-:is(.astryx-card, .astryx-section:not([data-variant="transparent"]), .settings-group, .lib-bulk) :is(.astryx-text-input, .astryx-text-area) { background: var(--selected); }
 /* Feedback 20. 11.: Home ohne Home-Seite (screens/HomePlain.tsx) */
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
 .area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; }
+/* Etwas Luft um den Text: WebKit rundet den Zuschnitt auf ganze Pixel und schnitt Titel und Link sonst an. */
+.area-topbar .breadcrumb { align-items: center; min-height: var(--space-6); }
+.area-topbar .crumb-current { padding: 1px; }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
+.area-title { margin: 0; font: inherit; font-weight: var(--type-label-weight); min-width: 0; }
+/* Aktionen des Bereichs stehen rechts in derselben Zeile (shell/AreaActions.tsx). */
+.area-actions { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+/* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
+@container topbar (max-width: 30rem) { .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; } }
+.area-count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Drei und mehr Aktionen: der Titel geht vor, die Anzahl weicht. */
+@container topbar (max-width: 42rem) { .area-actions:has(> :nth-child(4)) > .area-count { display: none; } }
+@container topbar (max-width: 30rem) {
+  .area-actions > .area-count { display: none; }
+}
+.area-actions:empty { display: none; }
+.area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein
    Bedienelement und zeigt deshalb keinen Rahmen – vorher lag ein dunkler Rahmen um den ganzen Inhalt (15.12.2026). */
 main .panel:focus-visible, main .panel:focus { outline: none; }
@@ -1028,12 +1051,13 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 
 /* One leading edge, including the space the editor needs for its block handles. */
 .panel { --area-start: var(--space-8); }
-.panel > .page:not(.page-database),
-.panel .area-topbar ~ :is(.inbox, .lib, .content),
+/* Seiten im Editor behalten den Platz für Griff und Plus links vom Text; Listen beginnen an der Kante des Kopfs. */
+.panel > .page:not(.page-database) { padding-inline-start: var(--area-start); }
+.panel .area-topbar ~ :is(.inbox, .lib, .content) { padding-inline-start: var(--space-6); }
+/* Die Tabelle in Tasks hängt Griff und Kästchen links heraus, wie eine Seite: sonst lägen sie unter der Seitenleiste. */
 .panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--area-start); }
-.panel > .home { padding-inline-start: calc(var(--area-start) - var(--space-2)); }
+.panel > .home { padding-inline-start: var(--space-5); }
 .panel > .home .home-inner { margin-inline: 0; }
-.panel .area-topbar ~ .tasks-screen .dbui-root:not(.inline) .dbui-body[data-view-type="table"] .dbui-scroll { margin-left: 0; }
 .area-split { margin-inline-start: auto; }
 @container topbar (max-width: 46rem) { .page-split { display: none; } }
 @container topbar (max-width: 62rem) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useRef, useState } from "react";
 import { driveIndex, driveTrashed, formatBytes } from "@based/core";
 import { BasedButton, BasedChip, BasedConfirm, BasedEmpty, BasedField, BasedLinkRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
@@ -33,10 +34,7 @@ export function CloudBrowser(props: Props) {
   return <div className="content drive" data-testid="drive-screen">
     <DriveSidebar snap={state.drive} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} />
     <div className="column drive-column">
-      <header className="trash-head">
-        <h1 className="t-heading" data-testid="drive-title">{driveSources[source]}</h1>
-        <StoragePicker route={route} onNavigate={onNavigate} google={google} />
-      </header>
+      <AreaActions><StoragePicker route={route} onNavigate={onNavigate} google={google} /></AreaActions>
       {current.length > 0 && <nav className="drive-path" aria-label="Folder path">
         <BasedButton label={driveSources[source]} variant="ghost" onClick={() => go()} />
         {current.map((f, i) => <span key={f.id} className="drive-crumb">

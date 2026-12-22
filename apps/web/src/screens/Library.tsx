@@ -9,6 +9,7 @@ import { useVirtualRowKeys } from "../shell/virtualRowKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTypeBadge } from "../components/LibraryTypeBadge.js";
 import { LibraryTypes } from "./LibraryTypes.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
@@ -247,22 +248,21 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
 
   const total = filtered ? items?.length ?? 0 : rows.length;
   return (
-    <div className="lib" onKeyDown={keys.onKeyDown} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
-      <header className="lib-head">
-        <h1 className="t-heading" data-route-focus="" tabIndex={-1}>Library</h1>
-        <p className="t-meta" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
+    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+      <AreaActions>
+        <p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
           {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}
           {notice ? ` · ${notice}` : ""}
         </p>
+        <BasedButton label="Manage types" icon={<Icon name="database" size={16} />} onClick={() => setManaging(true)} />
+      </AreaActions>
+
+      <div className="lib-switch">
+        {onSwitch ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null}
         <div className="lib-type-controls lib-manage">
           {custom ? <BasedButton label="Clear type" variant="ghost" onClick={() => setType(DEFAULT_TYPE)} />
             : types.slice(0, 6).map(t => <LibraryTypeBadge key={t.name} type={t} onClick={() => filterType(t)} />)}
-          <BasedButton label="Manage types" icon={<Icon name="database" size={16} />} onClick={() => setManaging(true)} />
         </div>
-      </header>
-
-      <div className="lib-switch">
-        {onSwitch ? <LibraryTabs value="library" onNavigate={onSwitch} /> : <span />}
         <TextInput type="search" label="Search the library" isLabelHidden placeholder="Search titles, locations or types" value={text} onChange={setText} hasClear width={280} />
       </div>
 

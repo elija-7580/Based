@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useLayoutEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listKeyAction } from "./listKeys.js";
 import { asSplit } from "./newTabIntent.js";
 
@@ -22,10 +22,12 @@ export function useVirtualRowKeys({ rows, open, select, clear }: Options) {
     current.origin.addEventListener("blur", cancel);
     return () => current.origin.removeEventListener("blur", cancel);
   }, [pending, current]);
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+  // The area's heading sits in the shell's topbar, outside the list. Both share the panel, so the panel listens.
+  const root = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: KeyboardEvent, list: HTMLElement, panel: HTMLElement) => {
     const target = e.target;
-    if (e.defaultPrevented || e.nativeEvent.isComposing || !(target instanceof HTMLElement)
-      || !target.matches("[data-route-focus], [data-row-key-index]") || !e.currentTarget.contains(target)) return;
+    if (e.defaultPrevented || e.isComposing || !(target instanceof HTMLElement)) return;
+    if (!target.matches("[data-route-focus]") && !(list.contains(target) && target.matches("[data-row-key-index]"))) return;
     const index = Number(target.dataset.rowKeyIndex ?? -1);
     const action = listKeyAction(e, index, rows.length);
     if (!action || action.kind === "done") return;
@@ -33,12 +35,12 @@ export function useVirtualRowKeys({ rows, open, select, clear }: Options) {
     e.preventDefault();
     e.stopPropagation();
     if (action.kind === "move") {
-      const row = e.currentTarget.querySelector<HTMLElement>(`[data-row-key-index="${action.index}"]`);
+      const row = list.querySelector<HTMLElement>(`[data-row-key-index="${action.index}"]`);
       if (row) { setPending(undefined); row.focus(); }
       else {
         // A row about to leave the virtual window cannot retain focus. Park it on
-        // this list's heading until the target mounts, unless the user moved away.
-        const origin = e.currentTarget.querySelector<HTMLElement>("[data-route-focus]");
+        // the area's heading until the target mounts, unless the user moved away.
+        const origin = panel.querySelector<HTMLElement>("[data-route-focus]");
         if (!origin) return;
         origin.focus({ preventScroll: true });
         setPending({ index: action.index, id: rows[action.index]!.id, origin });
@@ -47,8 +49,17 @@ export function useVirtualRowKeys({ rows, open, select, clear }: Options) {
     else if (action.kind === "toggle") select(index, e.shiftKey);
     else clear();
   };
+  const handler = useRef(onKeyDown);
+  useLayoutEffect(() => { handler.current = onKeyDown; });
+  useEffect(() => {
+    const list = root.current, panel = list?.closest<HTMLElement>(".panel") ?? list;
+    if (!list || !panel) return;
+    const listen = (e: KeyboardEvent) => handler.current(e, list, panel);
+    panel.addEventListener("keydown", listen);
+    return () => panel.removeEventListener("keydown", listen);
+  }, []);
   return {
-    onKeyDown, revealIndex: current?.index ?? -1,
+    root, revealIndex: current?.index ?? -1,
     titleProps: (i: number) => ({
       "data-row-key-index": i, "data-list-keys": "open beside select",
       ref: current && i === current.index ? (el: HTMLButtonElement | null) => {
