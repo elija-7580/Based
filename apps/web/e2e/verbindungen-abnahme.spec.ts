@@ -252,7 +252,7 @@ test("Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fe
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const section = page.getByTestId("connections");
   await section.getByRole("button", { name: "Connect Custom MCP server" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("connection-dialog");
   await dialog.getByLabel("Name").fill("Based tools");
   await dialog.getByLabel("Server address").fill(`${serverURL}/mcp`);
   await dialog.getByLabel("Token").fill("wrong-token");

@@ -134,7 +134,10 @@ test("Tasten: aus der Suche in die Liste, Enter öffnet, Esc schließt und leert
   const row = page.locator('[data-row="add:account:fastmail"]');
   await expect(row).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("Enter");
-  await expect(dialog(page).getByRole("heading", { name: "Connect Fastmail Mail and Calendar" })).toBeVisible();
+  // 22.12.2026: die Felder stehen in der Karte (kein Fenster); ihr Name ist die Überschrift der Karte.
+  await expect(row).toHaveAttribute("data-open", "true");
+  await expect(row.getByTestId("connection-dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   // Esc im Suchfeld leert erst die Suche.

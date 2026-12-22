@@ -20,7 +20,7 @@ import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonV
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
-export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
+export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, BasedMoment, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
@@ -33,6 +33,7 @@ export { BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
+export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from "./tokenField.js";
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";

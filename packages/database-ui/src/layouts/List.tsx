@@ -1,18 +1,18 @@
 // BSD-155: Liste und Galerie – virtualisiert (Zeilen bzw. Kartenreihen), mit Gruppen und „+ New“.
 import { cardKeys } from "../cardKeys.js";
-import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { dbops, deleteRows, isTaskTracker, plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
-import { InlineView, RowNoun, useDB } from "../context.js";
+import { InlineView, PhoneRows, RowNoun, TypeToEdit, useDB } from "../context.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
-import { CardBody, cardProperties, EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GroupHeader, groupProperty, hasValue, RowMenu, useAddRow } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
 import { DeletedBar, touchOnly, type RowTool } from "./Table.js";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedIconButton, BasedRowEntry } from "@based/ui/astryx";
 
 type DragRow = ReturnType<typeof useRowDrag>["row"];
 /** Feld einer Listenzeile direkt bearbeiten (F28): derselbe Editor wie in der Tabelle, am Feld verankert. */
@@ -20,6 +20,7 @@ type EditProp = (row: Block, prop: PropertySchema, el: HTMLElement) => void;
 
 const LIST_ROW = 32;
 const GROUP_ROW = 44;
+const PHONE_ROW = 60;
 
 /** Liste wie Notion: Seiten-Icon (Emoji oder Seite) vor dem Namen, keine Tabellenlinien. */
 function RowIcon({ row }: { row: Block }) {
@@ -28,15 +29,19 @@ function RowIcon({ row }: { row: Block }) {
   return <span className="dbui-list-icon" aria-hidden>{emoji ?? <Icon name="file" size={16} />}</span>;
 }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool }: {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked }: {
+  /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
+  stacked: boolean;
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
 }) {
   const { db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
+  const fields = stacked ? props.filter((p) => hasValue(row, p)).slice(0, 2) : props;
   return (
-    <div className="dbui-list-row" role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
+    <div className="dbui-list-row" data-stacked={stacked ? "" : undefined}
+      onClick={stacked ? (e) => { if (!(e.target as Element).closest("button, a, input")) onOpenPage?.(row.id); } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
       // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
       onKeyDown={(e) => {
@@ -47,8 +52,8 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
-      <span className="dbui-list-props">
-        {props.map((p) => onEdit && isEditable(p.type) ? (
+      {fields.length > 0 && <span className="dbui-list-props">
+        {fields.map((p) => onEdit && isEditable(p.type) ? (
           // Ein Klick oder Enter auf ein Feld öffnet dessen Editor, ohne die Seite zu öffnen.
           <span key={p.id} className="dbui-list-prop editable" data-type={p.type} title={`Edit ${p.name}`} role="button" tabIndex={0} aria-label={`Edit ${p.name}`} data-prop-id={p.id}
             onClick={(e) => { e.stopPropagation(); onEdit(row, p, e.currentTarget); }}
@@ -56,7 +61,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
             <CellView row={row} prop={p} compact />
           </span>
         ) : <span key={p.id} className="dbui-list-prop" data-type={p.type} title={p.name}><CellView row={row} prop={p} compact /></span>)}
-      </span>
+      </span>}
       {/* Aktionen direkt an der Zeile wie in der Tabelle (15.12.2026): blenden beim Überfahren und mit Fokus ein. */}
       {onTool && (
         <span className="dbui-list-tools">
@@ -79,6 +84,8 @@ type Container = ReturnType<typeof useRowDrag>["container"];
 
 function Virtual(props: {
   items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; container: Container;
+  /** Letztes Element nie aus dem DOM nehmen (offener Entwurf). */
+  keepLast?: boolean;
 }) {
   // BSD-255 Teil 2: inline in einer Seite ohne eigenen Scroller – alles im Fluss der Seite, begrenzt mit „Load more“.
   const inline = useContext(InlineView);
@@ -102,7 +109,8 @@ function Flow({ items: all, render, label, testID, pageSize, container }: { item
   );
 }
 
-function Scrolled({ items, estimate, render, label, testID, container }: {
+function Scrolled({ items, estimate, render, label, testID, container, keepLast }: {
+  keepLast?: boolean;
   items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; container: Container;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -112,6 +120,11 @@ function Scrolled({ items, estimate, render, label, testID, container }: {
     estimateSize: (i) => estimate(items[i]!),
     getItemKey: (i) => items[i]?.key ?? i,
     overscan: 6,
+    rangeExtractor: (range) => {
+      const shown = defaultRangeExtractor(range);
+      if (keepLast && shown.at(-1) !== range.count - 1) shown.push(range.count - 1);
+      return shown;
+    },
   });
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid={testID}>
@@ -133,9 +146,10 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
   return { items, toggle };
 }
 
-export function ListLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
+export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const noun = useContext(RowNoun);
-  const { store, db, locked, isAgentEdit } = useDB();
+  const stacked = useContext(PhoneRows);
+  const { store, db, locked, scope, isAgentEdit, onOpenPage } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const { items, toggle } = useGroups(result, locked);
   const { menu, setMenu, onMenu } = useMenus();
@@ -151,6 +165,30 @@ export function ListLayout({ view, result }: { view: DatabaseView; result: Query
   const wrap = useRef<HTMLDivElement>(null);
   /** Duplizieren oder Löschen aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫; nach dem Löschen steht der Fokus auf der Nachbarzeile. */
   const tool = useRef<(row: Block, t: RowTool) => void>(() => undefined);
+  // Handy: Serieneingabe wie in der Tabelle, und nur dort, wo die neue Zeile auch am sichtbaren Ende landet.
+  const typeToEdit = useContext(TypeToEdit);
+  const canAppend = stacked && !locked && typeToEdit && !scope && !search && !view.sorts?.length && !view.filter?.items.length
+    && !view.groupBy && !result.groups && !isTaskTracker(store.blocks.get(db.blockID));
+  const [entering, setEntering] = useState(false);
+  const appending = entering && canAppend;
+  const startEntry = canAppend && !result.rows.length;
+  const entry = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el || !startEntry) return;
+    const start = (e: Event) => { e.preventDefault(); setEntering(true); };
+    el.addEventListener("dbui:enter", start);
+    return () => el.removeEventListener("dbui:enter", start);
+  }, [startEntry]);
+  useLayoutEffect(() => {
+    if (!appending) return;
+    entry.current?.focus({ preventScroll: true });
+    entry.current?.scrollIntoView({ block: "nearest" });
+  }, [appending, result.rows.length]);
+  const finishEntry = (returnFocus: boolean) => {
+    setEntering(false);
+    if (returnFocus) requestAnimationFrame(() => [...(wrap.current?.querySelectorAll<HTMLElement>(".dbui-list-title") ?? [])].at(-1)?.focus());
+  };
   tool.current = (row, t) => {
     if (t === "duplicate") { dbops.duplicateRows(store, [row.id]); return; }
     const order = result.rows.map((r) => r.id);
@@ -162,12 +200,17 @@ export function ListLayout({ view, result }: { view: DatabaseView; result: Query
   };
   const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
   return (
-    <div className="dbui-list-wrap" ref={wrap}>
+    <div className="dbui-list-wrap" ref={wrap} data-row-entry-start={startEntry ? "" : undefined}>
       {deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
-      <Virtual items={items} label={view.name} testID="list-scroll" container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : LIST_ROW)} render={(it) => {
+      <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
-        if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addRow(it.groupID)}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={onEdit} onTool={onTool} />;
+        if (it.kind === "new" && appending) return <div className="dbui-list-entry"><BasedRowEntry inputRef={entry} onAdd={(title) => { addRow(null, { title }); }} onFinish={finishEntry} /></div>;
+        if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => {
+          if (canAppend) { setEntering(true); return; }
+          const id = addRow(it.groupID);
+          if (stacked && id) onOpenPage?.(id);
+        }}><Icon name="plus" size={14} />New</button>;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} />;
         return null;
       }} />
       {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}

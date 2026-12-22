@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages } from "./settings.js";
+import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, settingsHome, settingsNavigation, settingsTabs, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages } from "./settings.js";
 
 describe("Einstellungen: Modell", () => {
   it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
     expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["Workspace", "App", "System"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Home & pages", "Meeting notes", "Language & region"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Home & pages", "Meeting notes", "Language & region", "About"]);
     expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(9);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "Billing", "About"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "Billing"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
     for (const p of SETTINGS_PAGES) expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
   });
@@ -19,6 +19,21 @@ describe("Einstellungen: Modell", () => {
     expect(resolveSettingsPage("calendar").id).toBe("connections");
     expect(resolveSettingsPage("devices").id).toBe("sync");
     expect(settingsNavigation([resolveSettingsPage("account")])).toHaveLength(1);
+  });
+  // Elijá, 22.12.2026: Einstellungen einfacher (Vorbild Notion). Die Leiste nennt acht Einträge, der Rest sind Reiter.
+  it("die Leiste nennt wenige Einträge; alles andere steht als Reiter unter Preferences, Connections oder About", () => {
+    const nav = settingsNavigation(SETTINGS_PAGES).flatMap((g) => g.pages.map((p) => p.navTitle ?? p.title));
+    expect(nav).toEqual(["Sync & server", "Connections", "Agents & AI", "Notifications", "General", "People", "Teamspaces", "Security", "Import", "Preferences", "About"]);
+    const tabs = (id: string) => settingsTabs(resolveSettingsPage(id), SETTINGS_PAGES).map((p) => p.id);
+    expect(tabs("appearance")).toEqual(["appearance", "editor", "meetings", "language"]);
+    expect(tabs("language")).toEqual(tabs("appearance"));
+    expect(tabs("ai-apps")).toEqual(["connections", "ai-apps"]);
+    expect(tabs("diagnostics")).toEqual(["about", "updates", "diagnostics", "billing"]);
+    expect(tabs("sync")).toEqual([]);
+    expect(settingsHome(resolveSettingsPage("updates"), SETTINGS_PAGES).id).toBe("about");
+    // Fehlt die Seite darüber (ohne Abschnitte nicht gelistet), steht der Reiter wieder selbst in der Leiste.
+    const lone = SETTINGS_PAGES.filter((p) => p.id !== "about");
+    expect(settingsNavigation(lone).flatMap((g) => g.pages).some((p) => p.id === "updates")).toBe(true);
   });
   it("alte Links auf „My settings“ öffnen Appearance", () => {
     expect(resolveSettingsPage("my-settings").id).toBe("appearance");

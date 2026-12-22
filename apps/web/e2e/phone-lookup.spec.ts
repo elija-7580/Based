@@ -141,7 +141,11 @@ for (const theme of ["light", "dark"] as const) {
 
       // Vary the return path for the nested scroller across the same matrix.
       await find(page, "Bücher");
-      const table = page.locator(".dbui-scroll").first();
+      // Am Handy steht die Tabelle als Liste; als Tabelle merkt sie sich beide Richtungen.
+      const pill = page.getByTestId("view-pill").getByRole("button", { name: /^View:/ });
+      await pill.tap();
+      await page.getByRole("menuitem", { name: "Show as table" }).tap();
+      const table = page.getByTestId("table-scroll");
       await expect(table).toBeVisible();
       const left = await table.evaluate(n => Math.min(65, n.scrollWidth - n.clientWidth));
       if (width <= 430) expect(left).toBe(65);

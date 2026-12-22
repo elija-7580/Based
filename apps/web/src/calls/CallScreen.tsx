@@ -334,8 +334,12 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         <ul className="call-lines" ref={lines}>
           {paragraphs.map((p, i) => (
             <li key={p.id} className="call-line" data-line={i} data-active={i === active ? "" : undefined} tabIndex={-1}
-              onFocus={() => setFocused(p.id)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused((cur) => (cur === p.id ? undefined : cur)); }}
-              onClick={(e) => { if (!(e.target as HTMLElement).closest("button") && !window.getSelection()?.toString()) playFrom(p.start); }}>
+              // Mit der Maus erscheinen die Kappen erst nach dem Klick: beim Drücken rückten sie „Add task“ unter dem Zeiger weg.
+              onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocused(p.id); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused((cur) => (cur === p.id ? undefined : cur)); }}
+              onClick={(e) => {
+                if (e.currentTarget.contains(document.activeElement)) setFocused(p.id);
+                if (!(e.target as HTMLElement).closest("button") && !window.getSelection()?.toString()) playFrom(p.start);
+              }}>
               <strong title={speakerName(info, p.speaker)}>{speakerName(info, p.speaker)}</strong>
               {canCreate && p.segments.some((s) => !s.p && s.t.trim()) ? (
                 <BasedButton label="Add task" ariaLabel={`Add task from ${timecode(p.start)}`} variant="ghost" {...(focused === p.id ? { keys: "T" } : {})}

@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -52,8 +52,12 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     updateAccount: async (a: string, patch: MailAccountPatch) => (await call<{ account: MailAccount }>("PATCH", `/mail/v1/accounts/${id(a)}`, patch)).account,
     removeAccount: async (a: string) => { await call("DELETE", `/mail/v1/accounts/${id(a)}`); },
     syncAccount: async (a: string) => { await call("POST", `/mail/v1/accounts/${id(a)}/sync`, {}); },
+    createFolder: async (accountId: string, name: string) => (await call<{ folder: MailFolder }>("POST", "/mail/v1/folders", { accountId, name })).folder,
+    renameFolder: async (accountId: string, path: string, name: string) => (await call<{ folder: MailFolder }>("POST", "/mail/v1/folders", { accountId, path, name })).folder,
+    deleteFolder: async (accountId: string, path: string) => { await call("POST", "/mail/v1/folders/delete", { accountId, path }); },
+    correspondents: async (q: string, limit?: number) => (await call<{ people: MailAddress[] }>("GET", `/mail/v1/correspondents${query({ q, limit })}`)).people,
     folders: async (accountId?: string) => (await call<{ folders: MailFolder[] }>("GET", `/mail/v1/folders${query({ account: accountId })}`)).folders,
-    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit })}`),
+    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit })}`),
     thread: async (t: string) => (await call<{ thread: MailThread }>("GET", `/mail/v1/threads/${id(t)}`)).thread,
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
@@ -63,6 +67,8 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
       list: async () => (await call<{ entries: import("./delivery.js").DeliveryEntry[] }>("GET", "/mail/v1/delivery")).entries,
       cancel: async key => { await call("DELETE", "/mail/v1/delivery/" + id(key)); },
       copy: key => call("GET", "/mail/v1/delivery/" + id(key) + "/copy"),
+      retry: key => call("POST", "/mail/v1/delivery/" + id(key) + "/retry", {}),
+      dismiss: async key => { await call("POST", "/mail/v1/delivery/" + id(key) + "/dismiss", {}); },
     },
     send: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/send" : "/mail/v1/send", input); },
     saveDraft: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/drafts" : "/mail/v1/drafts", input); },

@@ -207,6 +207,10 @@ export class MailStore {
     if (!columns.has("signature")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature TEXT");
     if (!columns.has("signature_reply")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature_reply TEXT");
     if (!columns.has("signature_forward")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature_forward TEXT");
+    // `extra_at`: Nachricht außerhalb des laufenden Abgleichs (Treffer der Server-Suche, älteres Nachladen). Sie zählt
+    // nicht zum Fenster der neuesten n, wird beim Kürzen nicht angefasst und verfällt nach einigen Tagen ohne Zugriff.
+    const messages = new Set(this.db.all("PRAGMA table_info(mail_messages)").map((r) => str(r.name)));
+    if (!messages.has("extra_at")) this.db.exec("ALTER TABLE mail_messages ADD COLUMN extra_at REAL");
   }
 
   /** Mehrere Schreibzugriffe als einer (schneller, und ein Abbruch lässt nichts Halbes zurück). */
@@ -368,7 +372,7 @@ export class MailStore {
   /** UID → (Kennung, Flags) eines Ordners, für den Abgleich. */
   folderIndex(accountId: string, folder: string): Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }> {
     const out = new Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }>();
-    for (const r of this.db.all("SELECT id, uid, unread, flagged, answered FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder]))
+    for (const r of this.db.all("SELECT id, uid, unread, flagged, answered FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL", [accountId, folder]))
       out.set(num(r.uid), { id: str(r.id), unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1 });
     return out;
   }
@@ -377,12 +381,12 @@ export class MailStore {
     return opt(this.db.all("SELECT thread_id FROM mail_messages WHERE account_id = ? AND message_id = ? LIMIT 1", [accountId, messageId.toLowerCase()])[0]?.thread_id);
   }
   /** Neu anlegen oder Kopf und Flags auffrischen; ein zwischengespeicherter Inhalt bleibt. */
-  upsertMessage(m: MessageRow) {
+  upsertMessage(m: MessageRow, extraAt?: number) {
     this.db.run(
-      `INSERT INTO mail_messages(${MESSAGE_COLUMNS}, search) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET thread_id = excluded.thread_id, unread = excluded.unread, flagged = excluded.flagged, answered = excluded.answered`,
+      `INSERT INTO mail_messages(${MESSAGE_COLUMNS}, search, extra_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET thread_id = excluded.thread_id, unread = excluded.unread, flagged = excluded.flagged, answered = excluded.answered, extra_at = excluded.extra_at`,
       [m.id, m.accountId, m.folder, m.uid, m.threadId, m.messageId?.toLowerCase() ?? null, m.inReplyTo ?? null, JSON.stringify(m.references), JSON.stringify(m.from), JSON.stringify(m.to), JSON.stringify(m.cc),
-        m.subject, m.snippet, m.date, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.answered ? 1 : 0, m.hasAttachments ? 1 : 0, searchText(m)],
+        m.subject, m.snippet, m.date, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.answered ? 1 : 0, m.hasAttachments ? 1 : 0, searchText(m), extraAt ?? null],
     );
     if (m.body) this.saveBody(m, m.body);
   }
@@ -419,10 +423,43 @@ export class MailStore {
   }
   /** Nur die `keep` neuesten Nachrichten eines Ordners behalten. */
   trimFolder(accountId: string, folder: string, keep: number): number {
-    const edge = this.db.all("SELECT uid FROM mail_messages WHERE account_id = ? AND folder = ? ORDER BY uid DESC LIMIT 1 OFFSET ?", [accountId, folder, keep])[0];
+    const edge = this.db.all("SELECT uid FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL ORDER BY uid DESC LIMIT 1 OFFSET ?", [accountId, folder, keep])[0];
     if (!edge) return 0;
-    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ? AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder, num(edge.uid)]);
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ? AND extra_at IS NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder, num(edge.uid)]);
     return num(this.db.all("SELECT changes() AS n")[0]?.n);
+  }
+  /** UIDs des Ordners, die der Zwischenspeicher kennt (auch Suchtreffer und Nachgeladenes). */
+  folderUids(accountId: string, folder: string): Map<number, string> {
+    return new Map(this.db.all("SELECT uid, id FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder]).map((r) => [num(r.uid), str(r.id)]));
+  }
+  /** Kleinste UID des laufenden Abgleichs (ohne Suchtreffer und Nachgeladenes); `undefined`: Ordner leer. */
+  minSyncedUid(accountId: string, folder: string): number | undefined {
+    const r = this.db.all("SELECT MIN(uid) AS uid FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL", [accountId, folder])[0];
+    return r && r.uid !== null && r.uid !== undefined ? num(r.uid) : undefined;
+  }
+  countFolder(accountId: string, folder: string): number {
+    return num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder])[0]?.n);
+  }
+  /** Treffer der Server-Suche merken: das Wort steht danach im Suchtext, auch wenn der Inhalt nie geladen wurde. */
+  tagSearch(ids: readonly string[], terms: readonly string[]) {
+    for (const term of terms) for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      this.db.run(`UPDATE mail_messages SET search = search || char(10) || ? WHERE instr(search, ?) = 0 AND id IN (${part.map(() => "?").join(", ")})`, [term, term, ...part]);
+    }
+  }
+  /** Nachgeladenes und Suchtreffer eines Ordners verwerfen, wenn seit `before` nichts dazukam. Gibt zurück, ob etwas wegfiel. */
+  dropExtras(accountId: string, folder: string, before: number): boolean {
+    const newest = this.db.all("SELECT MAX(extra_at) AS at FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL", [accountId, folder])[0];
+    if (!newest || newest.at === null || newest.at === undefined || num(newest.at) >= before) return false;
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder]);
+    return true;
+  }
+  /** Köpfe für die Adressvorschläge: neueste zuerst, mit der Rolle des Ordners (an Sent hängt das Gewicht). */
+  addressRows(limit: number): { from: MailAddress; to: MailAddress[]; cc: MailAddress[]; date: number; role: string; accountId: string }[] {
+    return this.db.all(`SELECT m.sender, m.recipients, m.cc, m.date, m.account_id, f.role FROM mail_messages m
+      LEFT JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder ORDER BY m.date DESC LIMIT ?`, [limit])
+      .map((r) => ({ from: parse<MailAddress>(r.sender, { address: "" }), to: parse<MailAddress[]>(r.recipients, []), cc: parse<MailAddress[]>(r.cc, []),
+        date: num(r.date), role: str(r.role) || "other", accountId: str(r.account_id) }));
   }
   countMessages(accountId?: string): number {
     return num((accountId === undefined ? this.db.all("SELECT COUNT(*) AS n FROM mail_messages") : this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ?", [accountId]))[0]?.n);
