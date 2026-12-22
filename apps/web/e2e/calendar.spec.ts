@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"] as const) {
     const link = dialog.getByLabel("Calendar link");
     const connect = dialog.getByRole("button", { name: "Connect calendar" });
     const message = page.getByTestId("connections-message");
-    await section.getByRole("button", { name: "Connect Google Calendar" }).click();
+    await section.getByRole("button", { name: "Connect Google calendar link" }).click();
     await expect(dialog.getByText(/Secret address in iCal format/)).toBeVisible();
     await expect(connect).toBeDisabled();
 
@@ -71,16 +71,16 @@ for (const theme of ["light", "dark"] as const) {
     // webcal-Adresse (iCloud) und https (Google); der Name kommt aus dem Kalender oder vom Feld
     await link.fill("webcal://calendar.test/work/basic.ics");
     await connect.click();
-    await expect(message).toHaveText("Connected Work. Its events show on Home.");
+    await expect(message).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
     await expect(dialog).toHaveCount(0);
-    await section.getByRole("button", { name: "Connect iCloud Calendar" }).click();
+    await section.getByRole("button", { name: "Connect iCloud calendar link" }).click();
     await expect(dialog.getByText(/Public Calendar/)).toBeVisible();
     await link.fill("https://calendar.test/home.ics");
     await dialog.getByLabel("Name").fill("Private");
     await connect.click();
-    await expect(message).toHaveText("Connected Private. Its events show on Home.");
+    await expect(message).toHaveText("Connected Private. It now works in Calendar and Home. Manage or remove it in its row.");
     await expect(calendars.getByTestId("connection-state")).toHaveText(["Connected", "Connected"]);
-    await expect(section.getByText(/calendar\.test · \d+ events? in the next 7 days · updated/)).toHaveCount(2);
+    await expect(section.getByText(/calendar\.test · read-only link · \d+ events? in the next 7 days · updated/)).toHaveCount(2);
     // Die Adresse selbst steht nirgends mehr
     await expect(section.getByText("basic.ics")).toHaveCount(0);
     expect(await page.evaluate(() => (globalThis as unknown as { __based: { calendarCalls: string[] } }).__based.calendarCalls[1])).toBe("https://calendar.test/work/basic.ics");
@@ -184,11 +184,11 @@ for (const theme of ["light", "dark"] as const) {
   test(`Home opens calendar notes with Enter (${theme})`, async ({ page }) => {
     await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await openSettings(page);
-    await page.getByRole("button", { name: "Connect Google Calendar" }).click();
+    await page.getByRole("button", { name: "Connect Google calendar link" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Calendar link").fill("webcal://calendar.test/work/basic.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
-    await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. Its events show on Home.");
+    await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. It now works in Calendar and Home. Manage or remove it in its row.");
     await page.goto("/#home");
     const review = page.getByTestId("home-row").filter({ hasText: "Offsite" });
     await review.click();

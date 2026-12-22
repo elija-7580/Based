@@ -108,4 +108,60 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     expect(calls).toHaveLength(3);
     vi.useRealTimers();
   });
+
+  it("Seitenkopf des Gastes: wessen Seite, welche Rolle – die der nächsten geteilten Seite nach oben", async () => {
+    const { guestHome, guestNotice, guestRole, guestWorkspaceName, setGuestAccess } = await import("./guest.js");
+    const parents: Record<string, string> = { sub: "root", deep: "sub" };
+    const parentOf = (id: string) => parents[id];
+    setGuestAccess({ workspace: " Northwind Studio ", pages: [{ id: "root", title: "Offer", role: "comment" }, { id: "deep", title: "Deep", role: "edit" }] }, "root");
+    expect(guestHome()).toBe("root");
+    expect(guestWorkspaceName()).toBe("Northwind Studio");
+    expect(guestRole("sub", parentOf)).toBe("comment");
+    expect(guestRole("deep", parentOf)).toBe("edit");
+    expect(guestRole("elsewhere", parentOf)).toBeUndefined();
+    expect(guestNotice(guestRole("sub", parentOf))).toBe("Shared by Northwind Studio · Can comment");
+    expect(guestNotice("view")).toBe("Shared by Northwind Studio · Can view");
+    expect(guestNotice("full")).toBe("Shared by Northwind Studio · Full access");
+    // Älterer Server (nennt den Workspace nicht) oder Rolle unbekannt: kein erfundener Name, keine erfundene Rolle.
+    setGuestAccess({ pages: [{ id: "root", title: "Offer", role: "edit" }] });
+    expect(guestHome()).toBeUndefined();
+    expect(guestNotice(guestRole("root", parentOf))).toBe("Shared with you · Can edit");
+    setGuestAccess(undefined);
+    expect(guestNotice(guestRole("root", parentOf))).toBe("Shared with you");
+  });
+
+  it("der Weg hinaus lässt `?guest=` fallen", async () => {
+    const { leaveGuest } = await import("./guest.js");
+    const seen: string[] = [];
+    leaveGuest({ pathname: "/app/", replace: (to: string | URL) => { seen.push(String(to)); } });
+    expect(seen).toEqual(["/app/"]);
+  });
+  it("Rollenwechsel bei offener Seite: ein Satz für den Gast, der das Neuladen überlebt; gleiche Rolle = nichts", async () => {
+    const { guestAccessChange, keepGuestNotice, setGuestAccess, takeGuestNotice } = await import("./guest.js");
+    const page = (role: string) => ({ id: "root", title: "Offer", role });
+    setGuestAccess({ pages: [page("edit")] }, "root");
+    expect(guestAccessChange({ pages: [page("edit")] })).toBeUndefined();
+    expect(guestAccessChange({ pages: [page("view")] })).toBe("The owner changed your access to “Can view”.");
+    expect(guestAccessChange({ pages: [page("edit"), { id: "other", title: "More", role: "comment" }] })).toBe("The owner changed what this link can do.");
+    // Rolle beim Start unbekannt (Server nicht erreichbar): kein Vergleich, kein Neuladen in Schleife
+    setGuestAccess(undefined);
+    expect(guestAccessChange({ pages: [page("view")] })).toBeUndefined();
+    const kv = new Map<string, string>();
+    const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => { kv.set(k, v); }, removeItem: (k: string) => { kv.delete(k); } };
+    keepGuestNotice("The owner changed your access to “Can view”.", store);
+    expect(takeGuestNotice(store)).toBe("The owner changed your access to “Can view”.");
+    expect(takeGuestNotice(store)).toBeUndefined();
+  });
+
+  it("watchGuestRevocation meldet jede gültige Antwort an onAccess", async () => {
+    vi.useFakeTimers();
+    const me = { kind: "link", name: "Guest", pages: [{ id: "root", title: "Offer", role: "view" }], guestApp: true };
+    const fetcher = (async () => new Response(JSON.stringify(me), { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    const seen: string[] = [];
+    const w = watchGuestRevocation({ server: "https://s.example", secret: "bdl_x" }, () => { seen.push("revoked"); }, { intervalMs: 1000, fetcher, events: new EventTarget(), onAccess: (m) => { seen.push(m.pages[0]?.role ?? "?"); } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(seen).toEqual(["view"]);
+    w.stop();
+    vi.useRealTimers();
+  });
 });

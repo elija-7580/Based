@@ -2,7 +2,9 @@
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .booking-options { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
 .booking-options > span { overflow-wrap: anywhere; }
-.booking-days { display: grid; gap: var(--space-1); max-block-size: min(31dvh, 22rem); overflow: auto; overscroll-behavior: contain; }
+/* Die Liste der Tage gibt nicht nach, wenn der Dialog höher ist als das Fenster: sonst blieb von ihr im kleinsten
+   Fenster nichts übrig. Der Dialog rollt dann als Ganzes. */
+.booking-days { display: grid; gap: var(--space-1); max-block-size: min(31dvh, 22rem); flex-shrink: 0; overflow: auto; overscroll-behavior: contain; }
 .booking-days summary, .booking-links summary { cursor: pointer; padding-block: var(--space-2); min-block-size: 2.75rem; line-height: 1.65; }
 .booking-days details { padding-inline: var(--space-3); background: var(--surface-soft); border-radius: var(--radius-md); }
 .booking-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); padding-block: var(--space-3); }

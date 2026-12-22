@@ -361,7 +361,9 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   für das eigene Gerät). Am eigenen lokalen Server der Mac-App steht beides unter „This computer“. Ein abgemeldetes
   oder widerrufenes Gerät liest „This device no longer has access to the server“ statt der Rohmeldung
   (`apps/web/src/shell/syncProblem.ts`) und bekommt „Sign in again…“ (ohne Konto: trennen und neu koppeln). Die
-  lokal gespeicherten Seiten bleiben.
+  lokal gespeicherten Seiten bleiben. Derselbe Satz steht mit einer Aktion über jeder Ansicht
+  (`apps/web/src/shell/SyncDenied.tsx`, Baustein `BasedInlineStatus`), nicht nur in den Einstellungen: „Sign in
+  again…“ führt nach Settings → Sync & server und öffnet dort den Dialog (ohne Konto: „Reconnect…“).
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
   Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
   Anmeldung an (`429`). Angemeldete Geräte arbeiten weiter.

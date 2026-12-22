@@ -6,7 +6,10 @@
 let pending: string | undefined;
 
 export const connectIntent = {
-  /** Kennung des Angebots (`tool:google-drive`). */
+  /**
+   * Kennung des Angebots (`tool:google-drive`) oder ein Teil (`part:calendar`, `part:contacts`, `part:mail`): dann
+   * zeigt die Seite nur, was diesen Teil verbindet (leerer Kalender → „Connect a calendar“).
+   */
   set(offerID: string) { pending = offerID; },
   take(): string | undefined {
     const id = pending;
