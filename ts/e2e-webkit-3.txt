@@ -1,61 +1,61 @@
-failure 52827f66cf8ae7cc2f47cd4d76db1192b84c04c3
-    Locator:  locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
+failure c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
+    > 165 |   await expect(dialog).toBeHidden({ timeout: 30_000 });
+          |                        ^
+      166 |   await expect(page.getByTestId("connections")).toContainText(`Connected Google Calendar for ${stack.email}.`);
+      167 |   // Genau eine Zustimmung, mit Mail und Kalender; ein Postfach, ein Kalenderkonto, eine Zeile.
+      168 |   expect(consents).toHaveLength(1);
+        at /home/runner/work/Based/Based/apps/web/e2e/google-kalender.spec.ts:165:24
 
-    Call log:
-      - Expect "toBeFocused" locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' }) with timeout 5000ms
-      - waiting for locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-        14 × locator resolved to <input value="" type="text" data-field="date" autocomplete="off" spellcheck="false" inputmode="numeric" aria-label="Due start" aria-haspopup="dialog" placeholder="YYYY-MM-DD" class="nf-field dbui-input"/>
-           - unexpected value "inactive"
+    Error Context: test-results/google-kalender-eine-beste-bbd0c-en-in-Calendar-und-auf-Home-webkit/error-context.md
 
-
-      62 |   const editor = page.locator(".dbui-date-editor");
-      63 |   const day = editor.getByRole("textbox", { name: "Due start" });
-    > 64 |   await expect(day).toBeFocused();
-         |                     ^
-      65 |   await page.keyboard.press("ControlOrMeta+a");
-      66 |   await page.keyboard.type(ymd, { delay: 20 });
-      67 |   await expect(day).toHaveValue(ymd);
-        at typeDue (/home/runner/work/Based/Based/apps/web/e2e/home-tasks-acceptance.spec.ts:64:21)
-        at /home/runner/work/Based/Based/apps/web/e2e/home-tasks-acceptance.spec.ts:320:3
-
-    Error Context: test-results/home-tasks-acceptance-Task-2c25e-ederöffnen-verschwindet-sie-webkit/error-context.md
+    Error Context: test-results/google-kalender-eine-beste-bbd0c-en-in-Calendar-und-auf-Home-webkit/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toBeFocused() failed
+    Error: route.fulfill: Cannot fulfill with redirect status: 302
 
-    Locator:  locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
+      84 |     back.searchParams.set("state", u.searchParams.get("state")!);
+      85 |     back.searchParams.set("code", consentCode(stack.email, scope));
+    > 86 |     await route.fulfill({ status: 302, headers: { location: back.href } });
+         |                 ^
+      87 |   });
+      88 |   const page = await context.newPage();
+      89 |   return page;
+        at /home/runner/work/Based/Based/apps/web/e2e/google-kalender.spec.ts:86:17
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  getByTestId('connection-dialog')
+    Expected: hidden
+    Received: visible
 
     Call log:
-      - Expect "toBeFocused" locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' }) with timeout 5000ms
-      - waiting for locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-        14 × locator resolved to <input value="" type="text" data-field="date" autocomplete="off" spellcheck="false" inputmode="numeric" aria-label="Due start" aria-haspopup="dialog" placeholder="YYYY-MM-DD" class="nf-field dbui-input"/>
-           - unexpected value "inactive"
+      - Expect "toBeHidden" getByTestId('connection-dialog') with timeout 30000ms
+      - waiting for getByTestId('connection-dialog')
+        3 × locator resolved to <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_89_" data-astryx-layer-root="" data-testid="connection-dialog" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xqgc…>…</dialog>
+          - unexpected value "visible"
+      - Test ended.
 
 
-      62 |   const editor = page.locator(".dbui-date-editor");
-      63 |   const day = editor.getByRole("textbox", { name: "Due start" });
-    > 64 |   await expect(day).toBeFocused();
-         |                     ^
-      65 |   await page.keyboard.press("ControlOrMeta+a");
-      66 |   await page.keyboard.type(ymd, { delay: 20 });
-      67 |   await expect(day).toHaveValue(ymd);
-        at typeDue (/home/runner/work/Based/Based/apps/web/e2e/home-tasks-acceptance.spec.ts:64:21)
-        at /home/runner/work/Based/Based/apps/web/e2e/home-tasks-acceptance.spec.ts:320:3
+      163 |   await signIn.click();
+      164 |
+    > 165 |   await expect(dialog).toBeHidden({ timeout: 30_000 });
+          |                        ^
+      166 |   await expect(page.getByTestId("connections")).toContainText(`Connected Google Calendar for ${stack.email}.`);
+      167 |   // Genau eine Zustimmung, mit Mail und Kalender; ein Postfach, ein Kalenderkonto, eine Zeile.
+      168 |   expect(consents).toHaveLength(1);
+        at /home/runner/work/Based/Based/apps/web/e2e/google-kalender.spec.ts:165:24
 
-    Error Context: test-results/home-tasks-acceptance-Task-2c25e-ederöffnen-verschwindet-sie-webkit-retry1/error-context.md
+    Error Context: test-results/google-kalender-eine-beste-bbd0c-en-in-Calendar-und-auf-Home-webkit-retry1/error-context.md
+
+    Error Context: test-results/google-kalender-eine-beste-bbd0c-en-in-Calendar-und-auf-Home-webkit-retry1/error-context.md
 
   2 failed
-    [webkit] › e2e/home-tasks-acceptance.spec.ts:101:1 › Tasks: Fälligkeit mit zweistelligem Tag tippen; der Gantt zeigt die Aufgabe ohne Beginn 
-    [webkit] › e2e/home-tasks-acceptance.spec.ts:311:1 › Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächste, beim Wiederöffnen verschwindet sie 
+    [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus 
+    [webkit] › e2e/google-kalender.spec.ts:133:1 › eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneuten Zustimmung; Termine stehen in Calendar und auf Home 
   25 skipped
-  242 passed (10.0m)
+  10 did not run
+  253 passed (16.6m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
