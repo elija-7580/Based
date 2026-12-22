@@ -112,10 +112,11 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
   return (
     <div className="inbox" data-testid="foryou-screen" tabIndex={-1} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="inbox-panes foryou-panes">
-        <AreaSidebar label="For you">
-          <AreaSection label="Inbox">
-            <BasedNavRow label="Notifications" icon={<Icon name="bell" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
-          </AreaSection>
+        <AreaSidebar label="For you" sub={<>
+          <BasedNavRow label="Notifications" onClick={() => onNavigate({ name: "notifications" })} />
+          <BasedNavRow label="For you" current onClick={() => undefined} />
+          <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} />
+        </>}>
           <AreaSection label="For you">
             {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => { setTopic(undefined); setList(l.id); }} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>
@@ -124,9 +125,6 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
               {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => setTopic(t.key)} />)}
             </AreaSection>
           ) : null}
-          <AreaSection label="Routines">
-            <BasedNavRow label="Your routines" icon={<Icon name="history" size={16} />} count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team" })} />
-          </AreaSection>
         </AreaSidebar>
         <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">

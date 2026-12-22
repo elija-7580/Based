@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Freigabe (docs/design/elements.md, Abschnitt 4): der eine Baustein für „ein Agent will etwas tun und wartet auf
-// dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Allow (A), Always allow (Shift+A) und Deny (D)
+// dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Deny (D), Always allow (Shift+A) und Allow (A)
 // mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe auf dem Bildschirm; nur sie zeigt
 // die Kappen, damit klar ist, was A trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { StatusCircle, type CircleState } from "../StatusCircle.js";
 import { BasedButton } from "./index.js";
 
 export type BasedApprovalChoice = "allow" | "always" | "deny";
@@ -21,6 +22,7 @@ export interface BasedApprovalProps {
   testID?: string;
 }
 
+const CIRCLE: Record<BasedApprovalChoice, CircleState> = { allow: "done", always: "done", deny: "failed" };
 const RECEIPT: Record<BasedApprovalChoice, string> = { allow: "Allowed", always: "Always allowed", deny: "Denied" };
 
 // Offene Freigaben in der Reihenfolge, in der sie erschienen; die erste hat die Tasten.
@@ -93,15 +95,15 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
 
   return (
     <div ref={root} className="based-approval" role="group" aria-label="Approval needed" data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
-      <span className="based-approval-dot" aria-hidden="true" />
+      <span className="based-approval-dot" aria-hidden="true"><StatusCircle state={done ? CIRCLE[done] : "needs"} /></span>
       <span className="based-approval-text">{text}</span>
       {done ? (
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
       ) : (
         <span className="based-approval-actions">
-          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} onClick={() => answer("allow")} />
+          <BasedButton label={denyLabel} {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
           {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy} onClick={() => answer("always")} /> : null}
-          <BasedButton label={denyLabel} variant="ghost" {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
+          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} onClick={() => answer("allow")} />
         </span>
       )}
     </div>

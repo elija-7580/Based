@@ -102,7 +102,7 @@ const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({
 import { MAIN_AGENT_ID, type DelegateResult } from "@based/brain";
 import { parseQuickCommand, requestSettingsSection } from "./shell/quickCommands.js";
 import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
-import { setDynamicCommands } from "./shell/sidebarNav.js";
+import { navRoute, setDynamicCommands } from "./shell/sidebarNav.js";
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -561,7 +561,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     else if (a.kind === "otherPane") { const sp = history.split; if (sp) { const to = sp.active === "left" ? "right" : "left"; history.activate(sp[to].id); document.querySelector<HTMLElement>(`.panel[data-pane=${to}]`)?.focus(); } }
     else if (a.id === "search") setQuickFind(true);
     else if (a.id === "home") goHome();
-    else navigate({ name: a.id });
+    else if (a.id === "meetings") navigate({ name: "meetings" });
+    else navigate(navRoute(a.id));
   };
 
   // Eine Fläche für eine Route. In der geteilten Ansicht (history.split) gibt es zwei davon nebeneinander; `main` ist
@@ -746,6 +747,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "shortcuts") setSheet(true);
           else if (id === "ideaFiling") ideaFiling.open();
           else if (id === "welcomeTour") welcomeTour.show();
+          else if (id === "projects") navigate(navRoute(id));
           else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>

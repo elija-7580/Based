@@ -149,7 +149,7 @@ input::placeholder { color: var(--muted); }
 .area-section-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2); user-select: none; -webkit-user-select: none; }
 .nav-row > * { pointer-events: none; }
-.nav-row[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: var(--type-meta-weight); }
+.nav-row[aria-current="page"] { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
 .nav-row[aria-current="page"] .nav-row-icon { color: var(--ink); }
 .nav-row:focus-visible { outline-offset: calc(-1 * var(--space-half, var(--marker-width))); }
 .nav-row-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
@@ -404,7 +404,7 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
   font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
 }
 .tree-row:hover { background: var(--selected); }
-.tree-row.active { background: var(--accent-soft); color: var(--ink); }
+.tree-row.active { background: var(--selected); color: var(--ink); }
 .tree-row.drop-inside { background: var(--selected); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .tree-row.drop-before { box-shadow: inset 0 2px 0 var(--ink-2); }
 .tree-row.drop-after { box-shadow: inset 0 -2px 0 var(--ink-2); }
@@ -424,13 +424,9 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 }
 .twisty:hover { background: var(--surface-raised); color: var(--ink); }
 .tree-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
-/* Elija 23.11.2026 („Farbe automatisch“, wie auf der Website): Seiten ohne eigenes Icon tragen eine farbige Kachel.
-   Farbe aus der ID (shell/pageTint.ts); kein Gelb – Gelb ist Agentenarbeit. */
-.page-tile { width: var(--icon-md); height: var(--icon-md); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--status-neutral); color: var(--ink-2); }
-.page-tile[data-tint="1"] { background: var(--board-highlight-sky); }
-.page-tile[data-tint="2"] { background: var(--board-highlight-rose); }
-.page-tile[data-tint="3"] { background: var(--board-highlight-mint); }
-.page-tile[data-tint="4"] { background: var(--board-highlight-lilac); }
+/* Seiten ohne eigenes Icon: das schlichte Zeichen für Seite oder Datenbank (22.12.2026, Elijá: „viel zu bunt“; vorher
+   seit 23.11. eine farbige Kachel aus der ID). */
+.page-tile { width: var(--icon-md); height: var(--icon-md); flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-rename { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-1); outline: none; }
 .tree-actions { display: none; gap: 1px; flex: none; }

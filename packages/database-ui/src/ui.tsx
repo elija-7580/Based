@@ -2,6 +2,7 @@
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { StatusCircle, type CircleState } from "@based/ui";
 import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
@@ -279,9 +280,14 @@ export const PROPERTY_ICONS: Record<string, string> = {
   createdTime: "calendar", lastEditedTime: "calendar", createdBy: "person", lastEditedBy: "person", button: "plus", uniqueID: "hash", place: "pin",
 };
 
+/** Farbe eines Status-Werts → Kreis: grau offen, blau und warm in Arbeit, violett beim Nutzer (Review), grün fertig, rot steht. */
+const CIRCLE_OF: Record<string, CircleState> = { gray: "open", blue: "running", orange: "running", pink: "needs", green: "done", red: "failed" };
+
 export function OptionPill({ name, color, status, onRemove }: { name: string; color: string | null | undefined; status?: boolean; onRemove?: () => void }) {
+  const tone = optionTone(color);
   return (
-    <span className={`dbui-pill tone-${optionTone(color)}${status ? " status" : ""}`}>
+    <span className={`dbui-pill tone-${tone}${status ? " status" : ""}`}>
+      {status && <StatusCircle state={CIRCLE_OF[tone] ?? "open"} size={16} />}
       <span className="dbui-pill-text">{name}</span>
       {onRemove && (
         <button type="button" className="dbui-pill-x" aria-label={`Remove ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}>

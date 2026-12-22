@@ -100,7 +100,7 @@
 }
 .dbui-chip.ghost { background: transparent; color: var(--muted); }
 .dbui-chip.ghost:hover { background: var(--surface-raised); color: var(--ink); }
-.dbui-chip.primary { background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink); font-weight: var(--type-meta-weight); }
+.dbui-chip.primary { background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink); font-weight: var(--type-meta-weight); }
 .dbui-chip.primary:hover { background: var(--surface-raised); }
 .dbui-rowcount { padding: 0 var(--space-2); }
 /* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
@@ -133,8 +133,8 @@
 .dbui-pills.wrap { flex-wrap: wrap; }
 .dbui-pills.wrap > * { flex: 0 1 auto; }
 .dbui-pill {
-  display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-xs); white-space: nowrap;
-  font-size: var(--type-description-size); line-height: calc(var(--space-5) - var(--space-1)); color: var(--ink); background: var(--dbui-tone-gray); max-width: 100%;
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-sm); white-space: nowrap;
+  font-size: var(--type-description-size); line-height: calc(var(--space-5) - var(--space-1)); color: var(--ink); background: var(--surface-raised); max-width: 100%;
 }
 .dbui-pill-text { overflow: hidden; text-overflow: ellipsis; }
 .dbui-pill-x { border: 0; background: transparent; padding: 0; display: inline-flex; color: var(--muted); }
@@ -144,12 +144,11 @@
 .tone-orange { --dbui-tone: var(--dbui-tone-orange); --dbui-strong: var(--dbui-strong-orange); }
 .tone-green { --dbui-tone: var(--dbui-tone-green); --dbui-strong: var(--dbui-strong-green); }
 .tone-red { --dbui-tone: var(--dbui-tone-red); --dbui-strong: var(--dbui-strong-red); }
-.dbui-pill[class*="tone-"] { background: var(--dbui-tone); }
-/* Stand (21.12.2026, wie Notion und Macro): Ring in der Farbe des Stands plus Text, keine Fläche. */
+/* Auswahl (22.12.2026, v13): neutrale Marke, die gewählte Farbe als kleiner Punkt davor statt als bunte Fläche. */
+.dbui-pill[class*="tone-"] { background: var(--surface-raised); }
+.dbui-pill:not(.status, .tone-gray)::before { content: ""; flex: none; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--dbui-strong); }
+/* Stand (22.12.2026, v13): der Kreis, der sich füllt (StatusCircle), dahinter das Wort; keine Fläche. */
 .dbui-pill.status[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
-.dbui-pill.status::before { content: ""; flex: none; box-sizing: border-box; width: calc(var(--space-2) + var(--space-half)); height: calc(var(--space-2) + var(--space-half)); border-radius: var(--radius-pill); border: var(--space-half) solid var(--dbui-strong); background: var(--dbui-tone); }
-.dbui-pill.status.tone-gray::before { background: none; border-color: var(--control-border); border-style: dotted; }
-.dbui-pill.status.tone-green::before { background: var(--dbui-strong); }
 .dbui-person { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .dbui-avatar {
   width: var(--icon-md); height: var(--icon-md); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-2);
@@ -176,8 +175,7 @@
 .dbui-thead {
   position: sticky; top: 0; z-index: 2; display: flex; height: var(--dbui-row); background: var(--bg); border-bottom: 1px solid var(--line);
 }
-/* 21. 12. 2026 (Elijá: „macro und notion“): feines Gitter – waagrechte und senkrechte Haarlinien, kein Typ-Icon im Kopf. */
-.dbui-th + .dbui-th::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+/* 22. 12. 2026 (v13): nur waagrechte Haarlinien, Spalten trennt der Abstand; kein Typ-Icon im Kopf. */
 .dbui-th { position: relative; flex: none; display: flex; align-items: stretch; }
 .dbui-th-btn {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--muted);
@@ -210,7 +208,6 @@
 }
 .dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 .dbui-table .dbui-new-row:hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
-.dbui-cell + .dbui-cell::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .dbui-cell {
   flex: none; position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); min-width: 0; overflow: hidden;
   cursor: default;
@@ -223,7 +220,7 @@
 .dbui-table[data-range] { user-select: none; -webkit-user-select: none; }
 .dbui-open-btn {
   position: absolute; right: var(--space-1); top: 50%; transform: translateY(-50%); display: none; align-items: center; gap: var(--space-1);
-  border: 0; border-radius: var(--radius-sm); background: var(--bg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); color: var(--muted);
+  border: 0; border-radius: var(--radius-sm); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--muted);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); padding: 0 var(--space-2); height: calc(var(--space-5) - var(--space-1));
 }
 .dbui-vrow:hover .dbui-open-btn { display: inline-flex; }
@@ -232,7 +229,7 @@
 .dbui-row-tools { position: sticky; right: 0; flex: none; width: 0; margin-left: auto; align-self: stretch; z-index: 1; }
 .dbui-row-tools-in {
   position: absolute; right: var(--space-1); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: 0;
-  padding: 0; border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line);
+  padding: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-control);
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
 .dbui-vrow:hover .dbui-row-tools-in, .dbui-vrow[data-active] .dbui-row-tools-in, .dbui-row-tools-in:focus-within { opacity: 1; pointer-events: auto; }
@@ -559,12 +556,12 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-spacer { flex: 1; }
 /* Zurück, Today und Weiter bleiben zusammen, auch wenn die Leiste umbricht. */
 .dbui-cal-nav { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
-.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); }
+.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--surface-raised); }
 .dbui-seg-item {
   min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
   font-size: var(--type-description-size); font-weight: var(--type-description-weight);
 }
-.dbui-seg-item[aria-checked="true"] { background: var(--selected); color: var(--ink); }
+.dbui-seg-item[aria-checked="true"] { background: light-dark(var(--surface-card), var(--selected)); box-shadow: var(--shadow-control); color: var(--ink); }
 .dbui-chip[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); }
 
 .dbui-cal-weekdays {

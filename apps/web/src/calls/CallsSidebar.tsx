@@ -36,10 +36,6 @@ export function CallsSidebar({ client, state, calls: given, filter, onFilter, cu
   const calls = given ?? own ?? [];
   return (
     <AreaSidebar label="Calls">
-      {/* Calls gehört zu Calendar (13.12.2026): von hier zurück zu den Kalendern, wie Drive → Pages. */}
-      <AreaSection label="Calendar">
-        <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} onClick={() => onNavigate({ name: "calendar" })} testID="calls-nav-calendar" />
-      </AreaSection>
       <AreaSection label="Calls">
         {FILTERS.map((f) => (
           <BasedNavRow key={f.id} label={f.id === "all" ? "All calls" : f.label} icon={<Icon name={f.id === "voice" ? "mic" : "phone"} size={16} />}

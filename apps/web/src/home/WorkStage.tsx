@@ -22,8 +22,7 @@ const STATE: Partial<Record<MapProject["status"], BasedStepState>> = { needs: "n
 const SHOWN = 4;
 const DAY = 86_400_000, BEFORE = 2, DAYS = 8;
 
-export const stepIcon = (state: BasedStepState) => state === "done" ? <Icon name="check" size={14} /> : state === "failed" ? <Icon name="close" size={14} /> : null;
-export const Mark = ({ state }: { state: BasedStepState }) => <BasedStepMark state={state} icon={stepIcon(state)} />;
+export const Mark = ({ state }: { state: BasedStepState }) => <BasedStepMark state={state} />;
 
 /** „now“, „12m“, „3h“, „2d“. */
 export function ago(ms: number, now: number): string {

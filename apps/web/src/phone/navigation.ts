@@ -3,7 +3,7 @@
 import { navAvailable, type NavID, type NavOpts } from "../shell/sidebarNav.js";
 import type { Route } from "../shell/router.js";
 
-export type Area = NavID | "projects";
+export type Area = NavID;
 const groups: { title: string; items: Area[] }[] = [
   { title: "Manage", items: ["settings", "connections"] },
   { title: "Workspace", items: ["library", "tasks", "drive", "graph", "trash"] },
@@ -16,7 +16,7 @@ const groups: { title: string; items: Area[] }[] = [
 const shortcuts: Area[] = ["tasks", "calendar", "mail", "chat", "team", "library", "drive", "connections", "settings"];
 
 export function phoneNavigation(opts: NavOpts, choice?: string | null) {
-  const available = (id: Area) => navAvailable(id === "projects" ? "team" : id, opts);
+  const available = (id: Area) => navAvailable(id, opts);
   const tabs: Area[] = ["home", available("notifications") ? "notifications" : "library"];
   const options = available("tasks") ? shortcuts.filter(available) : [];
   const shortcut = options.find(id => id === choice) ?? options[0];

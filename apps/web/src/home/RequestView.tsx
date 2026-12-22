@@ -12,7 +12,7 @@ import { Icon, type IconName } from "../icons.js";
 import { clock } from "./hooks.js";
 import type { MapStep } from "./mapSteps.js";
 import { TaskPhase, type TaskCardHandlers } from "./TaskCard.js";
-import { Mark, stepIcon } from "./WorkStage.js";
+import { Mark } from "./WorkStage.js";
 
 const CARD: Record<TaskCardView["phase"], { title: string; icon: IconName; tone?: "needs" | "danger" } | undefined> = {
   received: { title: "Waiting to start", icon: "agent" }, understanding: { title: "Reading your request", icon: "agent" },
@@ -32,8 +32,8 @@ export function RequestView({ card, asked, work, projectName, testID, ...h }: {
     <header><h2 className="stage-title">{card.input}</h2>
       <p className="t-desc stage-sub"><span data-testid="home-task-head">{card.head}</span>{project ? <span> · {project}</span> : null}</p></header>
     <ol className="stage-moments">
-      <BasedMoment state="done" icon={stepIcon("done")} title="You asked" time={clock(asked)} />
-      {work.map((s) => <BasedMoment key={s.id} state={s.state} icon={stepIcon(s.state)} title={s.title} who={s.who} time={s.state === "queued" ? "Next" : clock(s.atMs)}
+      <BasedMoment state="done" title="You asked" time={clock(asked)} />
+      {work.map((s) => <BasedMoment key={s.id} state={s.state} title={s.title} who={s.who} time={s.state === "queued" ? "Next" : clock(s.atMs)}
         onClick={() => { if (s.runID) h.onOpenRun(s.runID); }} testID="request-step" />)}
     </ol>
     <BasedEmbed icon={<Icon name={look.icon} size={16} />} title={look.title} tone={look.tone}
@@ -52,8 +52,8 @@ export function StepView({ step, snap, onClose, onStop, onOpenRun }: { step: Map
       <BasedIconButton label="Close step" tooltip="Close step (Esc)" icon={<Icon name="close" size={20} />} onClick={onClose} /></span>
       <h2 className="stage-title" tabIndex={-1}>{step.title}</h2></header>
     <ol className="stage-moments">
-      {run ? <BasedMoment state="done" icon={stepIcon("done")} title="Started" time={clock(toMs(run.data.startedAt))} /> : null}
-      <BasedMoment state={step.state} icon={stepIcon(step.state)} title={step.state === "queued" ? "Waiting for its turn" : STEP_LABEL[step.state]} time={step.state === "queued" ? "Next" : clock(step.atMs)} />
+      {run ? <BasedMoment state="done" title="Started" time={clock(toMs(run.data.startedAt))} /> : null}
+      <BasedMoment state={step.state} title={step.state === "queued" ? "Waiting for its turn" : STEP_LABEL[step.state]} time={step.state === "queued" ? "Next" : clock(step.atMs)} />
     </ol>
     <BasedEmbed icon={<Icon name={run?.data.error ? "stop" : "page"} size={16} />} title={result ? "Result" : "Instructions"} tone={run?.data.error ? "danger" : undefined}
       aside={step.runID ? <>

@@ -688,7 +688,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const pageButton = (r: typeof recent[number]) => (
     <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-      icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
+      icon={<IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
   );
   const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;

@@ -675,6 +675,7 @@ const AREA_HINTS: Partial<Record<NavID, string>> = {
   library: "Pages and databases",
   customers: "People and companies",
   team: "Agents, squads and their runs",
+  projects: "Goals, their tasks and who works on them",
   mail: "Mail accounts on your Based server",
   connections: "Accounts, calendars and tools",
   foryou: "What agents found for you",

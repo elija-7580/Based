@@ -608,7 +608,7 @@ interface CrumbMenuState { key: string; self?: string; pages: readonly string[];
 const CRUMB_MENU_FIRST = 5;
 
 function CrumbIcon({ id, node }: { id: string; node: Outline["nodes"][string] | undefined }) {
-  return <span className="crumb-icon" aria-hidden="true"><IconView icon={node?.icon} fallback={<PageTile id={id} database={node?.kind === "database"} />} /></span>;
+  return <span className="crumb-icon" aria-hidden="true"><IconView icon={node?.icon} fallback={<PageTile database={node?.kind === "database"} />} /></span>;
 }
 
 function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: CrumbMenuState; outline: Outline; titles: ReadonlyMap<string, string>; current: string; onClose: () => void; onOpen: (id: string) => void }) {

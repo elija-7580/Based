@@ -155,7 +155,7 @@ export function AstryxKit() {
               toggle={{ open: groupOpen, icon: <Icon name="chevron" size={16} />, onToggle: () => setGroupOpen((o) => !o) }} onClick={() => setPicked("Website relaunch")} />
             <BasedWorkRow child title="Draft the launch post" mark={<BasedStepMark state="needs" />} status="Needs you" state="needs" people={["Writer"]} time="2m" onClick={() => setPicked("Draft the launch post")} />
             <ol className="stage-moments">
-              <BasedMoment state="done" icon={<Icon name="check" size={14} />} title="You asked" time="09:42" />
+              <BasedMoment state="done" title="You asked" time="09:42" />
               <BasedMoment state="running" title="Compare pricing" who="Researcher" time="09:43" />
             </ol>
             <BasedEmbed icon={<Icon name="ask" size={16} />} title="One question" tone="needs"><Text>Which project is this for?</Text></BasedEmbed>
