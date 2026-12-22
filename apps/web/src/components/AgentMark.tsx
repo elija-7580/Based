@@ -2,15 +2,6 @@
 // Nie für Buttons, Überschriften, Fehler oder Menschenarbeit. Trägt Bedeutung nie allein: Tag und Label sagen es.
 import type { ReactNode } from "react";
 
-/** Block, den ein Agent schrieb: 3-px-Strich im Rand, Tag „Based“ mit Herkunft in der Randspalte (`origin`). */
-export function AgentBlock({ children }: { children: ReactNode }) {
-  return (
-    <div className="agent-block" aria-label="Written by Based">
-      {children}
-    </div>
-  );
-}
-
 /** Tag in der Randspalte: „Based“ + Herkunft. */
 export function AgentTag({ origin }: { origin?: string }) {
   return (
@@ -36,7 +27,7 @@ export function AgentInline({ children }: { children: ReactNode }) {
   );
 }
 
-/** Strich am linken Rand (Zeile, Karte, Nachricht); `on=false` hält den Platz frei. */
+/** Punkt vor Zeile, Karte oder Nachricht; `on=false` hält den Platz frei. */
 export function AgentBar({ on = true, label = "Changed by Based" }: { on?: boolean; label?: string }) {
   return on ? <span className="agent-bar" role="img" aria-label={label} /> : <span className="agent-bar off" aria-hidden="true" />;
 }

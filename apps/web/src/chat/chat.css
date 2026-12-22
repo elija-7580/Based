@@ -177,7 +177,8 @@
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
-.chat-main .composer-bar .based-quick-trigger span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* Schmal kürzt die Modellwahl hinten ab, statt mitten im Wort umzubrechen; der volle Name steht im Tooltip. */
+.chat-main .composer-bar > .based-quick { min-width: 0; flex: 0 1 auto; }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
   .chat-main .composer-field { padding-inline: var(--space-2); }

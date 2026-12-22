@@ -345,11 +345,6 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .icon-btn.primary { background: var(--button); color: var(--button-ink); }
 
 /* Agent-Marker */
-.agent-block { position: relative; }
-.agent-block::before {
-  content: ""; position: absolute; left: calc(-1 * var(--space-4)); top: var(--space-1); bottom: var(--space-1);
-  width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong);
-}
 .agent-tag {
   display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--marker); color: var(--ink);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);
