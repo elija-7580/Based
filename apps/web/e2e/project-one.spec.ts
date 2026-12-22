@@ -57,13 +57,21 @@ async function setProject(page: Page, title: string, project: string) {
   await expect(await cell(page, title, "Project")).toHaveText(project);
 }
 
+/** Fälligkeit tippen wie in home-tasks-acceptance.spec.ts (Textfeld „Due start“ der Datumszelle). Das Feld wird
+ *  ausdrücklich fokussiert, weil es in WebKit beim Öffnen nicht immer den Fokus bekommt (dort als eigener Befund gemeldet). */
 async function setDue(page: Page, title: string, day: Date) {
   const due = await cell(page, title, "Due");
   await due.dblclick();
+  const editor = page.locator(".dbui-date-editor");
+  const field = editor.getByRole("textbox", { name: "Due start" });
+  await field.focus();
+  await expect(field).toBeFocused();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type(ymd(day), { delay: 20 });
+  await expect(field).toHaveValue(ymd(day));
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
+  if (await editor.count()) await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
   await expect(due).toContainText(day.toLocaleDateString("en-US", { month: "short", day: "numeric" }));
 }
 
