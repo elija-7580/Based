@@ -63,7 +63,14 @@ html[data-phone] .home .home-list { max-height: max(18rem, 52dvh); overflow-y: a
 
 @media (max-width: 23rem) {
   html[data-phone] .home .home-title h1 { font-size: var(--type-heading-size); }
-  html[data-phone] .home .agenda-strip { margin-inline: calc(-1 * var(--space-2)); }
+  /* Center exactly seven touch targets. Negative margins alone let the last day extend beyond the viewport. */
+  html[data-phone] .home .home-agenda .agenda-strip {
+    align-self: center;
+    width: calc(7 * var(--phone-hit));
+    grid-template-columns: repeat(7, var(--phone-hit));
+    margin-inline: 0;
+    column-gap: 0;
+  }
 }
 
 html[data-phone] .home .home-notes .astryx-button { padding-inline: var(--space-2); }

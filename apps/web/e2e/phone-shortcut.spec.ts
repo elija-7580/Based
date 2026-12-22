@@ -43,11 +43,17 @@ test("Phone overview keeps all seven dates tappable, respects customization and 
   await sections.getByText(/^Agenda/).tap();
   const days = page.locator(".agenda-strip button");
   await expect(days).toHaveCount(7);
-  expect(await days.evaluateAll(items => {
-    const boxes = items.map(item => item.getBoundingClientRect());
-    return boxes.every((box, i) => box.width >= 44 && box.height >= 44 && box.right <= innerWidth
-      && box.left >= (boxes[i - 1]?.right ?? 0));
-  })).toBe(true);
+  const boxes = await days.evaluateAll(items => items.map(item => {
+    const { left, right, width, height } = item.getBoundingClientRect();
+    return { left, right, width, height, viewport: innerWidth };
+  }));
+  for (const [i, box] of boxes.entries()) {
+    const detail = "Day " + (i + 1) + " " + JSON.stringify(box);
+    expect(box.width, detail).toBeGreaterThanOrEqual(44);
+    expect(box.height, detail).toBeGreaterThanOrEqual(44);
+    expect(box.right, detail).toBeLessThanOrEqual(box.viewport);
+    expect(box.left, detail).toBeGreaterThanOrEqual(boxes[i - 1]?.right ?? 0);
+  }
   await sections.getByText("Ask").tap();
   await expect(page.getByTestId("home-sentence")).toBeVisible();
   const keyboard = (shown: boolean) => page.evaluate(open => {
