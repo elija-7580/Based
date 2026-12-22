@@ -4,6 +4,27 @@ import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
+test("Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // Ein Server ist eingetragen, aber nicht erreichbar.
+  await page.goto("/#prefs-sync");
+  await page.getByLabel("Server URL").fill("http://127.0.0.1:9");
+  await page.getByLabel("Token").fill("test-token-0123456789");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
+  await page.goto("/#page-" + id);
+  await page.getByRole("button", { name: "Page comments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Comments" });
+  await dialog.getByLabel("New comment").fill("Price is missing");
+  await dialog.getByRole("button", { name: "Post comment" }).click();
+  await expect(dialog.getByText("Price is missing")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).last().click();
+  await expect(page.getByRole("button", { name: "Page comments, 1" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Page comments, 1" })).toBeVisible();
+});
+
 test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async ({ page, baseURL }) => {
   const child = fork("test/comments-browser.ts", [baseURL!], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), execArgv: ["--import", "tsx"],

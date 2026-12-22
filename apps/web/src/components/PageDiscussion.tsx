@@ -14,19 +14,46 @@ import "./pageDiscussion.css";
 type Props = { client: StoreClient; pageID: string; title: string };
 type Feed = { comments: PageComment[]; canComment: boolean };
 
+/**
+ * Kommentare stehen als Records im eigenen Workspace und werden wie Seiten abgeglichen: der Besitzer liest und schreibt
+ * sie deshalb hier, auch offline. Gäste haben sie nicht in ihrer Kopie, für sie fragt die App den Server.
+ */
+async function discuss(client: StoreClient, api: ShareAPI | undefined, pageID: string, message?: { body: string; threadID?: string }): Promise<Feed | undefined> {
+  if (!isGuest()) {
+    const result = await client.agents<Feed>({ op: "pageDiscussion", pageID, ...(message && { message }) });
+    return message ? undefined : result;
+  }
+  if (!api) throw new Error("Reconnect to the shared page.");
+  if (!message) return api.pageComments(pageID);
+  await api.addPageComment(pageID, message.body, message.threadID);
+  return undefined;
+}
+
 export function PageDiscussion(props: Props) {
   const [open, setOpen] = useState(false);
   const config = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const api = useMemo(() => config?.token && shareHost(config.url)
     ? new ShareAPI({ url: config.url, token: config.token }) : undefined, [config]);
   useEffect(() => setOpen(false), [config, props.pageID]);
+  // Der Worker schickt einen neuen Stand, wenn ein Kommentar dazukommt (auch von einem anderen Gerät oder Gast).
+  const agents = useSyncExternalStore(props.client.subscribe, () => props.client.getState().agents);
+  const [count, setCount] = useState(0);
+  const { client, pageID } = props;
+  useEffect(() => {
+    let live = true;
+    void discuss(client, api, pageID).then((f) => { if (live) setCount(f?.comments.length ?? 0); }, () => undefined);
+    return () => { live = false; };
+  }, [client, api, pageID, agents, open]);
+  const icon = <Icon name="comments" size={18} />;
   return <>
-    <BasedIconButton label="Page comments" testID="page-comments" icon={<Icon name="comments" size={18} />} onClick={() => setOpen(true)} />
+    {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={() => setOpen(true)} />
+      : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} onClick={() => setOpen(true)} />}
     {open && <Discussion key={props.pageID} {...props} api={api} close={() => setOpen(false)} />}
   </>;
 }
 
 function Discussion({ client, pageID, title, api, close }: Props & { api: ShareAPI | undefined; close: () => void }) {
+  const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const [feed, setFeed] = useState<Feed>();
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<PageComment>();
@@ -38,8 +65,7 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
     if (sending.current) return;
     const id = ++sequence.current;
     try {
-      if (!api && isGuest()) throw new Error("Reconnect to the shared page.");
-      const result = await (api ? api.pageComments(pageID) : client.agents<Feed>({ op: "pageDiscussion", pageID }));
+      const result = await discuss(client, api, pageID);
       if (id === sequence.current) { setFeed(result); setError(""); }
     } catch (e) {
       if (id === sequence.current) { setFeed(undefined); setError(shareErrorMessage(e)); }
@@ -49,7 +75,7 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
     void load();
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
     return () => { sequence.current++; clearInterval(timer); };
-  }, [load]);
+  }, [load, agents]);
   const submit = async () => {
     if (!feed?.canComment || sending.current || !draft.trim()) return;
     sending.current = true;
@@ -57,9 +83,7 @@ function Discussion({ client, pageID, title, api, close }: Props & { api: ShareA
     setBusy(true);
     try {
       const message = { body: draft.trim(), ...(reply && { threadID: reply.id }) };
-      if (api) await api.addPageComment(pageID, message.body, message.threadID);
-      else if (!isGuest()) await client.agents({ op: "pageDiscussion", pageID, message });
-      else throw new Error("Reconnect to the shared page.");
+      await discuss(client, api, pageID, message);
       setDraft("");
       setReply(undefined);
       sending.current = false;

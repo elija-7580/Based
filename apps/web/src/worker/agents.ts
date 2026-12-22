@@ -417,7 +417,7 @@ export class AgentHost {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
-      if (b && (b.type === WORKSPACE_EVENT || INBOX_RECORD_TYPES.has(b.type))) {
+      if (b && (b.type === WORKSPACE_EVENT || b.type === "pageComment" || INBOX_RECORD_TYPES.has(b.type))) {
         this.dirty = true;
         continue;
       }

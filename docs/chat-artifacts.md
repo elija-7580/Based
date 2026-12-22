@@ -20,7 +20,7 @@ Der Auftrag durchläuft Modellwahl, Kostenfreigabe und Datenschutzprüfung des C
 
 **Page comments** im Artefakt oder oben auf der gespeicherten Seite öffnet dieselbe Diskussion. Jeder neue Kommentar beginnt einen Thread. **Reply** antwortet in diesem Thread. Der Seiteninhalt bleibt unverändert. Für eine Notiz im Dokument steht weiterhin **Add feedback to page** zur Verfügung.
 
-Ohne Server werden Kommentare im lokalen Workspace gespeichert. Mit Server gelten die Freigaberechte der jeweiligen Seite. Warte nach dem Speichern auf die Synchronisation. Wer den Link in Based mit **Can comment** öffnet, darf antworten und eigene Threads beginnen. **Can view** erlaubt nur das Lesen. Die Liste aktualisiert sich im offenen Dialog alle 15 Sekunden und über **Refresh**. Erwähnungen führen keine Aktionen aus. Für Antworten in Threads brauchen Client und Server die neue Version.
+Der Besitzer liest und schreibt Kommentare im eigenen Workspace, auch offline; sie werden wie Seiten abgeglichen. Für Gäste gelten die Freigaberechte der jeweiligen Seite. Die Zahl neben dem Symbol oben auf der Seite zeigt, wie viele Kommentare es gibt. Wer den Link in Based mit **Can comment** öffnet, darf antworten und eigene Threads beginnen. **Can view** erlaubt nur das Lesen. Die Liste aktualisiert sich im offenen Dialog alle 15 Sekunden und über **Refresh**. Erwähnungen führen keine Aktionen aus. Für Antworten in Threads brauchen Client und Server die neue Version.
 
 ## App-Zustand auf diesem Gerät
 
