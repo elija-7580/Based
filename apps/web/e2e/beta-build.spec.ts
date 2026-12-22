@@ -138,7 +138,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByTestId("settings-section-start-page")).toContainText("Welcome to Based");
       await expect(settings).not.toContainText(/agent|marker|calm mode/i);
       // Meeting notes in den Einstellungen: im Browser ohne Server steht, was fehlt
-      await nav.getByRole("button", { name: "Meeting notes", exact: true }).click();
+      // 22.12.2026: Reiter unter Preferences bzw. About statt eigener Einträge in der Leiste
+      await page.getByTestId("settings-tabs").getByRole("radio", { name: "Meeting notes" }).click();
       await expect(page.getByTestId("settings-section-meetings")).toContainText("Transcription");
       await expect(settings).not.toContainText(/agent|marker|calm mode/i);
       // BSD-485/514: About heißt „Based Notes Beta“, ohne Agenten
@@ -151,7 +152,8 @@ for (const theme of ["light", "dark"] as const) {
       await nav.getByRole("button", { name: "General", exact: true }).click();
       await expect(settings).toContainText("Used for exports");
       await expect(settings).not.toContainText(/share with/i);
-      await nav.getByRole("button", { name: "Diagnostics", exact: true }).click();
+      await nav.getByRole("button", { name: "About", exact: true }).click();
+      await page.getByTestId("settings-tabs").getByRole("radio", { name: "Diagnostics" }).click();
       // BSD-646: zuerst „Send to Based“ (⇧⌘B), Mail als zweiter Weg – wie docs/beta/README.md
       const reportHint = settings.getByText(/Send to Based\. Or copy this report and email it to hello@basednotes\.app/);
       await expect(reportHint).toBeVisible();

@@ -5,24 +5,20 @@
 // (Abnahme K2, 22.12.2026): sie boten dieselben Verbindungen ein zweites Mal an. Die Anbieter stehen jetzt als Gruppen
 // im Marktplatz (./providers.ts).
 
-import { IconView } from "@based/editor";
 import { Icon, type IconName } from "../icons.js";
+import { CLOUD, GOOGLE_G, logoFor } from "./logoMarks.js";
 
-// Only local icons and exact built-in identifiers. Never infer a brand from a user's connection name.
-const logos: Record<string, string> = {
-  "account:icloud": "apple", "calendar:icloud": "apple", "contacts:icloud": "apple", icloud: "apple",
-  "mail:google": "google", "caldav:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive", google: "google",
-  "tool:google-workspace": "google", "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
-  "tool:google-gmail": "google", "tool:google-calendar": "google", "tool:google-tasks": "google",
-  "tool:github": "github", "github:issues": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
-  "tool:stripe": "stripe", "tool:dropbox": "dropbox", "model:openai": "open-ai", "model:chatgpt": "open-ai",
-};
-
-/** `offer`: Kennung eines Angebots oder eines Anbieters (`google`, `icloud`). */
+/**
+ * `offer`: Kennung eines Angebots oder eines Anbieters (`google`, `icloud`). Nur feste Kennungen eingebauter Angebote
+ * (./logoMarks.ts, dort auch Herkunft und Regeln der Zeichen); nie ein Zeichen aus einem Namen raten, den ein Nutzer vergab.
+ */
 export function ConnectionIcon({ offer, fallback }: { offer: string | undefined; fallback: IconName }) {
-  const logo = offer && logos[offer];
+  const logo = logoFor(offer);
   if (!logo) return <Icon name={fallback} />;
+  if (logo.kind === "letter") return <span className="conn-logo conn-letter" aria-hidden="true">{logo.letter}</span>;
   return <span className="conn-logo" aria-hidden="true">
-    <IconView icon={`phosphor:${logo}-logo:gray`} fallback={<Icon name={fallback} />} />
+    {logo.kind === "google" ? <svg viewBox="0 0 48 48">{GOOGLE_G.map((g) => <path key={g.color} d={g.d} fill={g.color} />)}</svg>
+      : logo.kind === "cloud" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d={CLOUD} /></svg>
+      : <svg viewBox="0 0 24 24"><path d={logo.mark.d} fill={logo.mark.color ?? "currentColor"} /></svg>}
   </span>;
 }
