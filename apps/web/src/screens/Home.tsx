@@ -651,11 +651,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
-      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && anywhere && !e.repeat && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
-        // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab. Gilt für die Freigabe, die in der Vorschau steht
-        // (`k.selected`), nie für eine andere wartende; ohne Auswahl entscheidet die Taste nichts.
-        e.preventDefault();
-        k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");
       } else if (e.key === ASSIGN_KEY.toLowerCase() && k.openAssign && anywhere && !e.repeat) {
         e.preventDefault();
         k.openAssign();

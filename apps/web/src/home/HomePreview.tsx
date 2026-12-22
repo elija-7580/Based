@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
+import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
@@ -149,11 +149,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>
           {h.reviewInInbox ? null : <ApprovalDetails input={h.approvalInput} />}
           <div className="home-preview-actions" data-testid="home-approval">
-            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
-            <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
-            {h.canRemember ? <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} /> : null}
-            <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
-            </>}
+            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
+              : <BasedApproval key={n.callID} always={!!h.canRemember} text={`${n.title} wants to use ${n.tool.replace(/_/g, " ")}.`}
+                onAnswer={(c) => h.onApprove(n, c === "deny" ? "no" : c)} />}
           </div>
         </BasedEmbed>
       ) : null}

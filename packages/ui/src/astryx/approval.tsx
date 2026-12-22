@@ -6,7 +6,7 @@
 // mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe auf dem Bildschirm; nur sie zeigt
 // die Kappen, damit klar ist, was A trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton } from "./index.js";
 
 export type BasedApprovalChoice = "allow" | "always" | "deny";
@@ -54,6 +54,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   const id = useId();
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
 
   useEffect(() => {
@@ -72,9 +73,17 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   useEffect(() => {
     if (!active || done) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || ownsKeys(e.target)) return;
+      // mitten in einer Tastenfolge der Hülle (g a = „Go to Agents“) gehört die Taste ihr; gehaltene Taste antwortet nicht
+      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target)) return;
       const c = approvalKey(e, always);
       if (!c) return;
+      // Liegt ein Dialog oder Menü über der Freigabe, gehört die Taste ihm, auch wenn der Fokus nicht darin steht.
+      // Dieselbe Probe wie die Hülle (apps/web shell/areaKeys.ts): geschlossene Menüs stehen im Dokument, offen ist,
+      // was als Dialog oder Popover wirklich oben liegt.
+      let layers: HTMLElement[];
+      try { layers = [...document.querySelectorAll<HTMLElement>("dialog[open], :popover-open")]; }
+      catch { layers = [...document.querySelectorAll<HTMLElement>("dialog[open]")]; }
+      if (layers.some((l) => !l.contains(root.current))) return;
       e.preventDefault();
       answer(c);
     };
@@ -83,7 +92,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   });
 
   return (
-    <div className="based-approval" role="group" aria-label="Approval needed" data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
+    <div ref={root} className="based-approval" role="group" aria-label="Approval needed" data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
       <span className="based-approval-dot" aria-hidden="true" />
       <span className="based-approval-text">{text}</span>
       {done ? (
