@@ -59,6 +59,13 @@ export async function runUndoable(client: StoreClient, command: UndoableCommand,
   return done.ok;
 }
 
+/** Wie `runUndoable`, mit dem Ergebnis des Befehls; der Satz im Hinweis entsteht daraus. `undoable: false`: es gab nichts zu tun, kein Hinweis. */
+export async function runUndoableResult<T>(client: StoreClient, command: UndoableCommand, text: (value: T) => string): Promise<{ value: T; undoable: boolean }> {
+  const done = await client.command<{ value: T; step?: string }>({ op: "undoable", command });
+  if (done.step) add({ text: text(done.value), undo: { op: "undoStep", step: done.step } });
+  return { value: done.value, undoable: !!done.step };
+}
+
 /** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. */
 export const lastStep = (): PageStep | undefined => steps[steps.length - 1];
 

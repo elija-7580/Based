@@ -203,7 +203,7 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
-  /** Zeile oder Aufnahme geändert, ohne dass sich Titel oder Baum ändern müssen (`objects`-Ereignis). */
+  /** Zeile, Aufnahme, Verbindung von Hand oder private Notiz geändert, ohne dass sich Titel oder Baum ändern müssen (`objects`-Ereignis). */
   private objectsDirty = false;
   private titleDelta = new Map<string, string>();
   private readonly stepScope = Math.random().toString(36).slice(2);
@@ -645,9 +645,9 @@ export class StoreHost {
       case "call": return callsRequest(store, c.q) !== undefined;
       case "undoable": {
         const before = store.lastUndoStep;
-        const ok = this.command(c.command) !== false;
+        const value = this.command(c.command);
         const step = store.lastUndoStep;
-        return { ok, ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
+        return { ok: value !== false, ...(typeof value === "object" ? { value } : {}), ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
       }
       case "undoStep": {
         // Schrittnummern zählen je Worker: übernimmt ein anderer Tab, darf dieselbe Nummer dort nichts Fremdes treffen.
@@ -849,7 +849,7 @@ export class StoreHost {
       if (this.links && kind === "block") this.linksDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
-        this.objectsDirty = !b || b.parent.startsWith("d:") || b.type === "meeting";
+        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
       }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);

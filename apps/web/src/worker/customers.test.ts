@@ -166,6 +166,16 @@ describe("Customers: Import", () => {
     expect(o.people.map((p) => [p.name, p.companyName, p.phone])).toEqual([["Jane Doe", "Acme", "+1 555 0100"], ["Omar", "Acme", undefined], ["Sam", undefined, undefined], ["No Mail", undefined, undefined]]);
   });
 
+  it("dieselbe Datei zweimal: auch Personen ohne Adresse kommen nicht doppelt, eine Firma ohne Domain wird wiederverwendet", () => {
+    const store = fresh();
+    const rows = [{ name: "Nora", phone: "+49 30 765", company: "Weiß" }, { name: "Jörg", email: "joerg@weiss.de", company: "Weiß" }, { name: "Nora", phone: "+49 30 999", company: "Weiß" }];
+    expect(importContacts(store, rows)).toEqual({ added: 3, skipped: 0 });
+    expect(importContacts(store, rows)).toEqual({ added: 0, skipped: 3 });
+    expect(overview(store).companies.map((c) => [c.name, c.domains, c.people])).toEqual([["Weiß", ["weiss.de"], 3]]);
+    store.undo();
+    expect(overview(store).people).toHaveLength(0);
+  });
+
   it("1 200 Firmen als Testdaten: Übersicht bleibt schnell", () => {
     const store = fresh();
     customersRequest(store, { op: "seed", companies: 1200 });

@@ -605,20 +605,26 @@ export function importCompanies(store: WorkspaceStore, rows: readonly ImportComp
     fresh.push({ id: newID(), title: r.name?.trim() || companyNameFromDomain(domains[0]!), values: { [P.domain]: pv("text", domains.join(", ")), [P.last]: dateValue(now) } });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
+  if (fresh.length) store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
   return { added: fresh.length, skipped };
 }
 
 /** Personen aus einer Tabelle; Arbeitsadressen verbinden mit der Firma ihrer Domain (und legen sie an). */
 export function importContacts(store: WorkspaceStore, rows: readonly ImportContact[]): ImportResult {
   ensureSpace(store);
-  const emails = new Set<string>();
-  for (const p of allPeople(store)) if (p.email) emails.add(p.email.toLowerCase());
-  const byDomain = new Map<string, string>(), byName = new Map<string, string>();
+  const emails = new Set<string>(), known = new Set<string>();
+  // Ohne Adresse erkennt man dieselbe Person nur an Name, Nummer und Firma zusammen (zweimal dieselbe Datei importiert).
+  const sameKey = (name: string, phone = "", company = "") => [name, phone.replace(/\D/g, ""), company].map((x) => x.trim().toLowerCase()).join("\n");
+  for (const p of allPeople(store)) {
+    if (p.email) emails.add(p.email.toLowerCase());
+    known.add(sameKey(p.name, p.phone, p.companyName));
+  }
+  const byDomain = new Map<string, string>(), byName = new Map<string, string>(), noDomain = new Set<string>();
   for (const b of liveRows(store, COMPANIES_DB_ID)) {
     for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
     const n = plainText(b.text ?? "").trim().toLowerCase();
     if (n && !byName.has(n)) byName.set(n, b.id);
+    if (!parseDomains(textOf(b, P.domain)).length) noDomain.add(b.id);
   }
   if (rows.some((r) => r.title?.trim())) ensurePeopleColumns(store);
   const companies: NewRow[] = [], people: NewRow[] = [];
@@ -628,6 +634,11 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     const email = r.email ? normalizeEmail(r.email) : undefined;
     const name = r.name?.trim() || (email ? personNameFromEmail(email) : "");
     if (!name || (email && emails.has(email))) { skipped += 1; continue; }
+    if (!email) {
+      const key = sameKey(name, r.phone, r.company);
+      if (known.has(key)) { skipped += 1; continue; }
+      known.add(key);
+    }
     const values: Record<string, PropertyValue> = {};
     if (email) {
       emails.add(email);
@@ -635,6 +646,15 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       const domain = domainOfEmail(email);
       if (domain && isCompanyDomain(domain)) {
         let companyID = byDomain.get(domain);
+        // Dieselbe Firma steht schon ohne Domain da: verbinden statt ein zweites Mal anlegen.
+        const named = r.company ? byName.get(r.company.trim().toLowerCase()) : undefined;
+        if (!companyID && named && noDomain.has(named)) {
+          companyID = named;
+          byDomain.set(domain, named);
+          noDomain.delete(named);
+          const added = companies.find((c) => c.id === named);
+          if (added) added.values[P.domain] = pv("text", domain);
+        }
         if (!companyID) {
           companyID = newID();
           byDomain.set(domain, companyID);
@@ -652,6 +672,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       if (!companyID) {
         companyID = newID();
         byName.set(org.toLowerCase(), companyID);
+        noDomain.add(companyID);
         companies.push({ id: companyID, title: org, values: { [P.last]: dateValue(now) } });
       }
       values[P.company] = pv("relation", [companyID]);
@@ -662,7 +683,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     people.push({ id: newID(), title: name, values });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  store.transact("Import contacts", (tx) => {
+  if (people.length) store.transact("Import contacts", (tx) => {
     insertRows(store, tx, COMPANIES_DB_ID, companies);
     insertRows(store, tx, PEOPLE_DB_ID, people);
   });

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { chatDeleted, lastStep, movedText, movedToTrash, offerUndo, runUndoable, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
+import { chatDeleted, lastStep, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -18,6 +18,14 @@ describe("Schritte an Seiten zurücknehmen", () => {
     expect(lastStep()).toBeUndefined();
     expect(calls).toBe(4);
     off();
+  });
+  it("Import: das Ergebnis steht im Hinweis; ohne neue Einträge gibt es nichts zurückzunehmen", async () => {
+    const client = (added: number) => ({ command: async () => ({ ok: true, value: { added, skipped: 0 }, ...(added ? { step: "h:9" } : {}) }) }) as unknown as StoreClient;
+    const run = (added: number) => runUndoableResult<{ added: number }>(client(added), { op: "crm", q: { op: "importContacts", rows: [] } }, (r) => `${r.added} added`);
+    expect(await run(0)).toMatchObject({ undoable: false, value: { added: 0 } });
+    expect(lastStep()).toBeUndefined();
+    expect(await run(2)).toMatchObject({ undoable: true });
+    expect(takeStep()).toMatchObject({ text: "2 added", undo: { op: "undoStep", step: "h:9" } });
   });
   it("Befehl ohne Wirkung merkt nichts; höchstens 20 Schritte", async () => {
     let n = 0;

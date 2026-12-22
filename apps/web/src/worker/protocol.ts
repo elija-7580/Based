@@ -132,7 +132,7 @@ export type Command =
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
-  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "remove" | "merge" | "unlink" }> }
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" }> }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
   | { op: "undoable"; command: UndoableCommand }

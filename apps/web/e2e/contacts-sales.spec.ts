@@ -151,10 +151,13 @@ for (const theme of ["light", "dark"] as const) {
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
-    await expect(page.getByTestId("customers-notice")).toContainText("2 contacts added, 1 skipped");
+    await expect(page.getByTestId("trash-toast")).toContainText("2 contacts added, 1 skipped");
     await expect(page.getByTestId("customers-people").locator("li")).toHaveCount(2);
     const after = await customers<{ people: { name: string; title?: string; companyName?: string }[] }>(page, { op: "overview" });
     expect(after.people.map((p) => [p.name, p.title, p.companyName]).sort()).toEqual([["Jane Doe", "Head of Sales", "Acme"], ["Omar Haddad", undefined, "Initech"]]);
+    // Die falsche Datei erwischt: ein Klick nimmt den ganzen Import zurück.
+    await page.getByTestId("trash-toast").getByRole("button", { name: "Undo" }).click();
+    await expect.poll(async () => (await customers<{ people: unknown[]; companies: unknown[] }>(page, { op: "overview" })).people.length).toBe(0);
   });
 
   test(`Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (${theme})`, async ({ page, browserName }) => {

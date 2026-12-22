@@ -22,7 +22,7 @@ import { PagePickerDialog } from "../components/MoveDialog.js";
 import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
-import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
+import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
@@ -34,6 +34,7 @@ import { useListKeys } from "../shell/areaKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import "./customers.css";
+import { runUndoableResult } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 
 const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
@@ -279,14 +280,18 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const text = await file.text();
+      const text = decodeText(new Uint8Array(await file.arrayBuffer()));
       const kind = importing.current;
       // Adressbuch-Export (vCard) erkennt man am Inhalt, nicht an der Endung.
       const parsed = kind === "companies" ? companiesFromCSV(text) : /^\s*BEGIN:VCARD/i.test(text) ? contactsFromVCard(text) : contactsFromCSV(text);
       if ("error" in parsed) return setNotice(parsed.error);
-      const r = await client.customers<ImportResult>(kind === "companies" ? { op: "importCompanies", rows: parsed.rows as never } : { op: "importContacts", rows: parsed.rows as never });
-      const skipped = r.skipped + parsed.skipped;
-      setNotice(`${countLabel(r.added, kind === "companies" ? "company" : "contact", kind === "companies" ? "companies" : "contacts")} added${skipped ? `, ${skipped} skipped` : ""}`);
+      const said = (r: ImportResult) => {
+        const skipped = r.skipped + parsed.skipped;
+        return `${countLabel(r.added, kind === "companies" ? "company" : "contact", kind === "companies" ? "companies" : "contacts")} added${skipped ? `, ${skipped} skipped` : ""}`;
+      };
+      // Mit Undo: die falsche Datei legt sonst Hunderte Personen an, die man einzeln löschen müsste.
+      const done = await runUndoableResult<ImportResult>(client, { op: "crm", q: kind === "companies" ? { op: "importCompanies", rows: parsed.rows as never } : { op: "importContacts", rows: parsed.rows as never } }, said);
+      if (!done.undoable) setNotice(said(done.value));
       reload();
       go(kind === "companies" ? "companies" : "people");
     } catch (e) {

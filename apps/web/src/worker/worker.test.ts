@@ -178,6 +178,17 @@ describe("Store-Worker-Schnittstelle", () => {
     ]);
   });
 
+  it("private Notiz ändern meldet `objects`, damit eine offene Personenseite neu lädt", async () => {
+    const { client, sent } = setup();
+    await client.init({});
+    const { id } = await client.customers<{ id: string }>({ op: "createContact", name: "Jane" });
+    await settle();
+    const before = sent.filter((m) => m.type === "objects").length;
+    await client.customers({ op: "saveNote", id, body: "Likes tea" });
+    await settle();
+    expect(sent.filter((m) => m.type === "objects").length).toBeGreaterThan(before);
+  });
+
   it("Schritt an Seiten zurücknehmen: genau dieser, auch nach späteren Änderungen; fremde Kennungen treffen nichts", async () => {
     const { client } = setup();
     const { homePageID } = await client.init({});
