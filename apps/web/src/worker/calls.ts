@@ -5,7 +5,7 @@
 // Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
 // Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
 import {
-  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, plainText, renamePage, setMeetingTitle,
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, pageHoldsOnly, plainText, renamePage, setMeetingTitle,
   titleOf, trashPages, updateMeeting, type Block, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { domain } from "@based/brain";
@@ -129,15 +129,6 @@ function searchCalls(store: WorkspaceStore, query: string): CallSearchHit[] {
   return [...hits.values()];
 }
 
-/** Steht auf der Seite nichts außer dieser Aufnahme (leere Absätze zählen nicht)? */
-function pageHoldsOnly(store: WorkspaceStore, pageID: string, meetingID: string): boolean {
-  return store.children("b:" + pageID).every((id) => {
-    if (id === meetingID) return true;
-    const b = store.blocks.get(id);
-    return !b || (b.type === "text" && plainText(b.text).trim() === "" && store.children("b:" + id).length === 0);
-  });
-}
-
 function deleteCall(store: WorkspaceStore, id: string): "page" | "block" | undefined {
   const b = store.blocks.get(id);
   if (!b || b.type !== "meeting") return undefined;
@@ -155,10 +146,9 @@ function renameCall(store: WorkspaceStore, id: string, title: string): boolean {
   const name = title.trim();
   if (!b || b.type !== "meeting" || !name) return false;
   const page = store.containingPage(id);
-  // Die Seite heißt mit, solange sie nur diese Aufnahme trägt und noch so heißt wie sie.
-  const old = plainText(b.text);
-  setMeetingTitle(store, id, name);
-  if (page && titleOf(store, page) === old && pageHoldsOnly(store, page, id)) renamePage(store, page, name);
+  // Die Seite heißt mit, solange sie nur diese Aufnahme trägt und noch so heißt wie sie (`renamePage` nimmt beide, ein Schritt).
+  if (page && titleOf(store, page) === plainText(b.text) && pageHoldsOnly(store, page, id)) renamePage(store, page, name);
+  else setMeetingTitle(store, id, name);
   return true;
 }
 
