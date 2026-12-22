@@ -89,6 +89,11 @@ export interface AgentRunnerOptions {
   concurrency?: number;
   runTimeoutMs?: number;
   /** Local journal proves the interrupted operation is idempotent. */
+  /**
+   * Gehört eine Lease mit dieser Kennung einem Prozess, den es sicher nicht mehr gibt (ein früherer Start desselben
+   * Servers)? Dann übernimmt `tick` den Lauf sofort, statt bis zu fünf Minuten auf den Ablauf der Lease zu warten.
+   */
+  deadOwner?: (owner: string) => boolean;
   recover?: (run: Rec<RunData>) => boolean;
   canStart?: (run: Rec<RunData>) => boolean;
   /** Läufe nach Netz-, Überlast-, Kontingent- und Neustartfehlern von selbst wiederholen, solange nichts geschrieben wurde. */
@@ -221,8 +226,10 @@ export class AgentRunner {
       if (r.data.external === true || r.data.kind === "main" || !onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) continue;
       if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) continue;
       const lease = r.data.lease;
-      if (!lease || lease.owner === this.owner || toMs(lease.until) <= this.now()) {
-        const guard = lease?.owner === this.owner ? { abandonedLease: lease } : { requireExpired: true };
+      // Lease eines früheren Starts desselben Servers (Absturz): nicht erst ihren Ablauf abwarten.
+      const dead = !!lease && lease.owner !== this.owner && this.o.deadOwner?.(lease.owner) === true;
+      if (!lease || lease.owner === this.owner || dead || toMs(lease.until) <= this.now()) {
+        const guard = lease && (lease.owner === this.owner || dead) ? { abandonedLease: lease } : { requireExpired: true };
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
           if (lease) await this.o.backend.updateRun(r.id, { ...guard, lease: null });
