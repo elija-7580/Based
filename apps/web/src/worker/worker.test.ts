@@ -91,19 +91,19 @@ describe("Store-Worker-Schnittstelle", () => {
     other("vorn mitte");
     page.store.setText(id, "mitte h");
     page.store.setText(id, "mitte hi");
-    await settle();
-    expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
-    expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
+    // Bis der zusammengeführte Stand auch im Fenster ist, gehen mehrere Nachrichten hin und her: auf das Ergebnis warten.
+    await vi.waitFor(() => {
+      expect(stored().blocks.get(id)?.text).toBe("vorn mitte hi");
+      expect(page.store.blocks.get(id)?.text).toBe("vorn mitte hi");
+    });
     // Dieselbe Stelle zugleich ersetzt: gemeldet, nichts überschrieben; zurückgenommen kommt der andere Stand an.
     other("links");
     page.store.setText(id, "rechts");
-    await settle();
-    expect(page.lastError).toContain("another window");
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
     expect(sent.filter((e) => e.type === "notice" && e.message.includes("another window"))).toHaveLength(1);
     expect(stored().blocks.get(id)?.text).toBe("links");
     page.store.setText(id, "vorn mitte hi");
-    await settle();
-    expect(page.store.blocks.get(id)?.text).toBe("links");
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
     expect(page.lastError).toBeUndefined();
   });
 
