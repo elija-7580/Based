@@ -7,6 +7,7 @@
 // Verglichen wird der ganze Workspace, Record für Record.
 import { expect, test, type BrowserContext, type BrowserType, type Locator, type Page } from "@playwright/test";
 import { readArchive, readZipEntries, zipEntryData } from "@based/core";
+import { areaMain } from "./area-more.js";
 import { fork, type ChildProcess } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -166,7 +167,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await api("POST", "/mail/v1/accounts", { email: "me@example.org", password: "secret", imap: box, smtp: { ...box, host: "smtp.example.org", port: 465 } });
     await a.goto("/#mail");
     await a.reload();
-    await a.getByRole("button", { name: "Compose", exact: true }).click();
+    await areaMain(a, "Compose").click();
     const onA = a.getByTestId("mail-compose-dialog");
     await onA.getByLabel("To", { exact: true }).fill("ann@example.org, kim@example.org");
     await onA.getByLabel("Subject").fill("Started on A");
