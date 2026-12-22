@@ -75,6 +75,11 @@ function audit(w: RWorld, s: WorkspaceStore, format: "md" | "html", style: Expor
         if (v === undefined || v === false) continue;
         if (p.type === "created") continue; // Systemspalte, steht am Block
         if (b.values?.[sp.id] === undefined) out.push(`${d.title} → “${r.title}”: value of “${p.name}” is missing`);
+        if (p.type === "person" && Array.isArray(v) && format === "html") {
+          // Personen mit genau ihrem Namen (nicht „E“ vom Bildchen + „Elija“). Die CSV kennt den Typ nicht (Text oder Auswahl).
+          const names = (b.values?.[sp.id] as { person?: { _0: string[] } } | undefined)?.person?._0;
+          if (JSON.stringify(names) !== JSON.stringify(v)) out.push(`${d.title} → “${r.title}”: “${p.name}” is ${JSON.stringify(names)}, expected ${JSON.stringify(v)}`);
+        }
         if (p.type === "files") {
           const files = (b.values?.[sp.id] as { files?: { _0: { name: string; asset?: unknown }[] } } | undefined)?.files?._0;
           if (!files?.[0]?.asset) out.push(`${d.title} → “${r.title}”: file in “${p.name}” is not stored`);

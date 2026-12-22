@@ -1131,7 +1131,7 @@ export class NotionHTMLImporter {
             return;
           }
           if (n.has("user")) {
-            const name = n.textContent;
+            const name = userName(n);
             runs.push({ t: name.startsWith("@") ? name : "@" + name, m, mention: { user: { _0: name.startsWith("@") ? name.slice(1) : name } } });
             return;
           }
@@ -1738,8 +1738,18 @@ export function rowType(notion: string): string | undefined {
 
 const stripAt = (s: string) => (s.startsWith("@") ? s.slice(1) : s);
 
+/** Name einer Person ohne das Bildchen davor: ohne Profilbild steht dort der Anfangsbuchstabe als Text („E“ + „Elija“). */
+function userName(node: HTMLNode): string {
+  let s = "";
+  const walk = (n: HTMLNode) => {
+    if (n.tag === "") s += n.text; else if (n.tag === "br") s += " "; else if (!n.has("icon") && !n.has("user-icon")) n.children.forEach(walk);
+  };
+  node.children.forEach(walk);
+  return trimWS(collapse(s));
+}
+
 function people(node: HTMLNode): string[] {
-  const users = node.all((n) => n.has("user")).map((n) => stripAt(n.textContent)).filter((s) => s !== "");
+  const users = node.all((n) => n.has("user")).map((n) => stripAt(userName(n))).filter((s) => s !== "");
   if (users.length > 0) return users;
   const t = node.textContent;
   return t === "" ? [] : t.split(",").filter((s) => s.length > 0).map((s) => stripAt(trimSpaces(s)));
