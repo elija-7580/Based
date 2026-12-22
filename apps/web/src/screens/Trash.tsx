@@ -6,7 +6,7 @@ import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astr
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
-import { guestTrashHint, isGuest, mayDeleteForever } from "../shell/guest.js";
+import { guestKeepsTrash, guestTrashHint, mayDeleteForever } from "../shell/guest.js";
 import { restoreTargets } from "../shell/guestTrash.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
@@ -67,7 +67,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
             )
           ) : null}
         </AreaActions>
-        <p className="t-desc trash-hint" data-testid="trash-hint">{isGuest() ? guestTrashHint(forever) : forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
+        <p className="t-desc trash-hint" data-testid="trash-hint">{guestKeepsTrash() ? guestTrashHint(forever) : forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">
