@@ -7,5 +7,5 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(based_watch::init())
         .run(tauri::generate_context!())
-        .expect("Based konnte nicht starten");
+        .expect("Based could not start");
 }

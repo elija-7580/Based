@@ -41,7 +41,7 @@ function unknownCase(known: readonly string[]) {
   return z.record(z.string(), jsonValue).refine((o) => {
     const keys = Object.keys(o);
     return keys.length === 1 && !names.has(keys[0]!);
-  }, "kein unbekannter Enum-Fall") as unknown as z.ZodType<{ [key: string]: JSONValue }>;
+  }, "not an unknown enum case") as unknown as z.ZodType<{ [key: string]: JSONValue }>;
 }
 
 const int = z.number().int();
@@ -106,7 +106,7 @@ export const meetingContextKind = z.enum(["file", "page", "text", "url"]);
 /** HLC-Stempel; Ordnung: millis, dann counter, dann node. */
 export const stamp = z.looseObject({ millis: int, counter: int.nonnegative(), node: z.string() });
 /** Elternverweis: `w` (Workspace), `b:<blockID>`, `d:<databaseID>`. */
-export const parentRef = z.string().regex(/^(w|b:[\s\S]*|d:[\s\S]*)$/, "ungültiger parent");
+export const parentRef = z.string().regex(/^(w|b:[\s\S]*|d:[\s\S]*)$/, "invalid parent");
 
 export const assetRef = z.looseObject({ id: z.string(), name: z.string(), size: int.optional(), mime: z.string().optional() });
 // BSD-578: `day`/`endDay` = Kalendertag eines Datums ohne Uhrzeit (model/calendar-day.ts)
