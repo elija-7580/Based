@@ -90,12 +90,18 @@
  .sidebar-view .sidebar-files .nav-row { width: 100%; min-width: 0; }
 }
 /* Shared frame for workspace screens, tabs, chat and settings. */
-.shell:not([data-phone]) > .main { padding-inline: 0; padding-bottom: 0; gap: 0; }
-html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main { padding-top: 0; }
-.shell:not([data-phone]) > .main .panes > .panel { border-radius: 0; box-shadow: none; }
+/* Die Fläche liegt wieder als runde weiße Karte auf dem Grund der Hülle (Elijá, 22.12.2026: wie bis 15.12.,
+   angepasst an die jetzige Hülle): schmaler Rand ringsum, Radius aus der Grundregel `.panel`. */
+.shell:not([data-phone]) > .main { padding: var(--space-2); gap: var(--space-2); background: var(--canvas); }
+/* Feine Kante statt weichem Schatten: der unscharfe Schatten um die große, rollende Fläche machte WebKit im hellen
+   Modus spürbar langsamer (CI 22.12.2026: helle Tests bis doppelt so lang, dunkle mit Ring-Schatten nicht). */
+.shell:not([data-phone]) > .main .panes > .panel { box-shadow: 0 0 0 1px var(--line); }
+/* Die Karte hat ihre eigene Kante; eine Linie daneben wäre doppelt. */
+.shell:not([data-phone]) .sidebar .sidebar-view { border-inline-end: 0; }
+/* Die Reiter stehen frei auf dem Grund über der Karte, ohne eigenes Band. */
 .shell:not([data-phone]) .main > .tabbar {
-  background: var(--surface-soft);
-  padding: var(--space-2) var(--space-3) var(--space-1);
+  background: transparent;
+  padding: 0 var(--space-1);
 }
 .shell:not([data-phone]) .tabbar .tab {
   height: var(--control-md);
@@ -103,7 +109,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) > .main { padding-top:
   border-radius: var(--radius-md);
   font-size: var(--type-ui-size);
 }
-.shell:not([data-phone]) .tabbar .tab.active { background: var(--bg); box-shadow: none; }
+.shell:not([data-phone]) .tabbar .tab.active { background: var(--bg); }
 .shell:not([data-phone]) .settings-page { max-width: 50rem; }
 .shell:not([data-phone]) .settings-section .settings-row { min-height: var(--control-lg); }
 .sidebar-view .rail-btn:hover { background: var(--selected); }
