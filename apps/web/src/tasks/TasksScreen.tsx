@@ -29,21 +29,26 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
+import { IssuesBoard } from "./IssuesBoard.js";
+import { isIssue, openIssues } from "./issues.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
 import { requestCreate, useCreateIntent } from "../shell/createIntent.js";
 
-type Tab = "tasks" | "requests";
+type Tab = "tasks" | "issues" | "requests";
 const TAB_KEY = "based.tasks.tab";
-const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
+const asTab = (id: string | null): Tab => (id === "requests" || id === "issues" ? id : "tasks");
+const savedTab = (): Tab => { try { return asTab(sessionStorage.getItem(TAB_KEY)); } catch { return "tasks"; } };
 
 export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [picked, setTab] = useState<Tab>(savedTab);
-  const tab: Tab = ai ? picked : "tasks";
+  // GitHub-Issues gibt es erst, wenn der Server welche geholt hat (Verbindung GitHub).
+  const hasIssues = (state.agents?.tasks ?? []).some(isIssue);
+  const tab: Tab = !ai || (picked === "issues" && !hasIssues) ? "tasks" : picked;
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
   const [workflow, setWorkflow] = useState(false);
@@ -69,10 +74,10 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
   const chosen = nav?.projects.find((p) => p.id === known);
   const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : count;
   const scope = useMemo(() => (known && nav?.projectProperty ? projectScope(nav.projectProperty, known) : undefined), [known, nav?.projectProperty]);
-  const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state)).length;
+  const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state) && !isIssue(t)).length;
   const sideShown = useAreaSidebarShown();
   const pick = (id: string) => {
-    const next: Tab = id === "requests" ? "requests" : "tasks";
+    const next = asTab(id);
     setTab(next);
     try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
   };
@@ -88,6 +93,7 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
       <AreaSidebar label="Tasks">
         <AreaSection label="Tasks">
           <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
+          {ai && hasIssues ? <BasedNavRow label="GitHub issues" icon={<Icon name="branch" size={16} />} count={openIssues(state.agents?.tasks ?? [])} current={tab === "issues"} onClick={() => pick("issues")} testID="tasks-nav-issues" /> : null}
           {ai ? <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" /> : null}
         </AreaSection>
         {/* Ansichten (Liste, Board, Gantt …) stehen als Reiter über dem Tracker, nicht noch einmal hier (13.12.2026). */}
@@ -103,14 +109,17 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
       <article className="page page-database">
         <div className="page-grid">
           <AreaActions count={tab === "tasks" && (known || shownCount) ? <p className="t-meta area-count" data-head-count="" data-testid="tasks-count">{[chosen?.name, shownCount].filter(Boolean).join(" · ")}</p>
+              : tab === "issues" ? <p className="t-meta area-count" data-testid="issues-count">{openIssues(state.agents?.tasks ?? [])} open</p>
               : tab === "requests" ? <p className="t-meta area-count">Requests</p> : null}
             // Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie ⌘N → New task. Die Taste N gehört der Tabelle (TaskTracker).
             main={tab === "tasks" && state.status.state !== "readonly" ? { label: "New task", onClick: () => requestCreate("task") } : undefined}
             more={tab === "tasks" && ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : undefined}>
-              {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
+              {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, ...(hasIssues ? [{ id: "issues", label: "Issues" }] : []), { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
           </AreaActions>
           {tab === "tasks"
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
+            : tab === "issues" && state.agents
+            ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
             : <div className="tasks-requests"><Requests onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>
