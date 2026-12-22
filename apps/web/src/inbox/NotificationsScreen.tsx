@@ -14,7 +14,8 @@ import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedCheck, BasedDialog, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
+import { showMenu, useRowGestures } from "@based/ui/native";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
 import { CaptureDialog } from "./CaptureDialog.js";
@@ -34,7 +35,6 @@ import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSide
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
-import { useSwipeDone } from "../phone/useSwipeDone.js";
 
 const ALL = "all";
 const UNREAD = "unread";
@@ -67,8 +67,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const writable = state.status.state !== "readonly";
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
-  // Am Telefon erledigt Wischen nach links die Zeile (phone/useSwipeDone.ts); der Knopf bleibt der eine Weg dahinter.
-  useSwipeDone(listRef, useIsPhone());
+  const phone = useIsPhone();
   const rootRef = useRef<HTMLDivElement>(null);
   const hasRows = (snap?.notifications?.length ?? 0) > 0;
   const sideShown = useAreaSidebarShown();
@@ -145,6 +144,27 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
     }).catch(() => undefined);
   }, [client, keys]);
+
+  // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
+  const rowOf = (el: Element | null) => rows.find((r) => r.key === el?.closest<HTMLElement>(".inbox-row")?.dataset.key);
+  useRowGestures(rootRef, phone ? { row: ".inbox-row", at: (el) => {
+    const row = rowOf(el);
+    return row && {
+      left: { label: "Done", tone: "done", leaves: true, run: () => done(row) },
+      right: { label: "Open", run: () => open(row) },
+    };
+  } } : undefined);
+  const rowMenu = (e: MouseEvent<HTMLElement>) => {
+    const row = rowOf(e.target as Element);
+    if (!row) return;
+    e.preventDefault();
+    showMenu([
+      { label: "Open", icon: "expand", run: () => open(row) },
+      { label: "Mark done", icon: "check", hint: "E", run: () => done(row) },
+      { separator: true },
+      { label: picked.has(row.key) ? "Deselect" : "Select", icon: "selectAll", hint: "X", run: () => setPicked((p) => { const n = new Set(p); if (n.has(row.key)) n.delete(row.key); else n.add(row.key); return n; }) },
+    ], { x: e.clientX, y: e.clientY }, { label: "Notification actions", scrollWith: e.currentTarget });
+  };
 
   const undo = useCallback(() => {
     setToast((t) => {
@@ -294,7 +314,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </div>
         ) : (
           <>
-                        <ul className="inbox-list" role="listbox" aria-multiselectable="true" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="open beside done select">
+                        <ul className="inbox-list" role="listbox" aria-multiselectable="true" aria-label="Notifications" tabIndex={0} ref={listRef} onContextMenu={rowMenu} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="open beside done select">
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (

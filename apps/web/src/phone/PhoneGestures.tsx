@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useEffectEvent, useRef } from "react";
 import { flushSync } from "react-dom";
-import { openOverlay } from "@based/ui/native";
+import { GESTURE_TICK, installHold, openOverlay } from "@based/ui/native";
 import { Icon } from "../icons.js";
 import { nativePort } from "../mobile/nativeInbox.js";
 import type { History } from "../shell/router.js";
@@ -10,11 +10,14 @@ import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
 import { QUICK_NOTE } from "./PhoneQuickActions.js";
 
 const captions = { back: "Back", forward: "Forward", pages: "Pages", ask: "Ask", agenda: "Agenda",
-  search: "Search", create: "Quick note", format: "Formatting", blocks: "Block tools" };
+  search: "Search", create: "Quick note", format: "Formatting", blocks: "Block tools", close: "Hide keyboard" };
+
+/** Langes Drücken öffnet hier das Menü des Rechtsklicks. Zeilen mit eigenen Gesten (Aufgaben, Eingang, Mail) melden sich selbst. */
+const HOLDS = ".panel :is(.dbui-card, .dbui-tab, .dbui-vrow, .lib-row[data-object], .drive-row, li[data-object], [role=option][data-object], a[href^='#']), .sidebar :is(.nav-row, .tree-row)";
 
 function blocked(writing: boolean) {
   const root = document.documentElement;
-  return (window.visualViewport?.scale ?? 1) !== 1 ||
+  return root.hasAttribute("data-phone-held") || (window.visualViewport?.scale ?? 1) !== 1 ||
     (writing ? !root.hasAttribute("data-phone-writing") :
       root.hasAttribute("data-phone-typing") || document.getSelection()?.isCollapsed === false) ||
     !!openOverlay(document, "[aria-modal=true], [role=menu]", "dialog[open], .sidebar.peek, :popover-open");
@@ -75,6 +78,17 @@ export function PhoneGestures({ history, onSearch, quickNote, enabled }: {
 }) {
   const hint = useRef<HTMLDivElement>(null);
   const search = useEffectEvent(() => flushSync(onSearch));
+  // Drücken, Anheben und Sortieren gelten auch ohne Wischgesten; nur das Wischen hängt am Schalter unter „More“.
+  useEffect(() => {
+    const tick = () => void nativePort()?.postMessage({ op: "selection" }).catch(() => {});
+    window.addEventListener(GESTURE_TICK, tick);
+    const uninstall = installHold(document, HOLDS);
+    return () => { window.removeEventListener(GESTURE_TICK, tick); uninstall(); };
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.phoneGestures = enabled ? "on" : "off";
+    return () => { delete document.documentElement.dataset.phoneGestures; };
+  }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
     const badge = hint.current!;
@@ -144,7 +158,7 @@ export function PhoneGestures({ history, onSearch, quickNote, enabled }: {
       if (amount === 1 && !badge.hasAttribute("data-ready") && action !== "scrub") tick();
       badge.hidden = amount === 0;
       badge.toggleAttribute("data-ready", amount === 1);
-      badge.dataset.position = d.zone === "tabs" || d.zone === "create" ? "dock" :
+      badge.dataset.position = action === "close" ? "middle" : d.zone === "tabs" || d.zone === "create" ? "dock" :
         d.zone === "back" || d.zone === "forward" ? d.zone : d.lock.axis === "x" ? "middle" : "top";
       badge.style.setProperty("--pull", String(amount));
     }
@@ -165,6 +179,7 @@ export function PhoneGestures({ history, onSearch, quickNote, enabled }: {
       else if (action === "back") history.back();
       else if (action === "forward") history.forward();
       else if (action === "create") flushSync(() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" })));
+      else if (action === "close") (document.activeElement as HTMLElement | null)?.blur();
       else if (action === "format" || action === "blocks") {
         d.target.closest(".phone-writing")?.querySelector<HTMLButtonElement>("button[aria-pressed=" + d.formatting + "]")?.click();
       } else {

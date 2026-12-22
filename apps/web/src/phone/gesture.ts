@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 export type Zone = "tabs" | "create" | "writing" | "back" | "forward" | "pages" | "agenda" | "ask" | "page";
-type Action = Exclude<Zone, "tabs" | "page" | "writing"> | "search" | "format" | "blocks" | "scrub";
+type Action = Exclude<Zone, "tabs" | "page" | "writing"> | "search" | "format" | "blocks" | "scrub" | "close";
 export type Origin = { zone: Zone; atTop: boolean; width: number; formatting: boolean };
 type Lock = { action: Action; axis: "x" | "y"; sign: number; distance: number };
 
@@ -17,6 +17,7 @@ export function lockGesture(origin: Origin, x: number, y: number): Lock | "wait"
       return { action: zone === "tabs" ? "search" : "create", axis: "y", sign: -1, distance: 58 };
     if (y > 0 && origin.atTop && ["pages", "agenda", "ask", "page"].includes(zone))
       return { action: "search", axis: "y", sign: 1, distance: 76 };
+    if (y > 0 && zone === "writing") return { action: "close", axis: "y", sign: 1, distance: 40 };
     return;
   }
   if (dx < 2 * dy) return;
