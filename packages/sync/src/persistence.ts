@@ -495,8 +495,8 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
-  localChangeCount(): number {
-    return asInt(first(this.db, "SELECT COUNT(*) AS n FROM changes WHERE local = 1")?.n);
+  recordCount(): number {
+    return asInt(first(this.db, "SELECT COUNT(*) AS n FROM records")?.n);
   }
 
   maxSeq(): number {

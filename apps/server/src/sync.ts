@@ -1,6 +1,7 @@
 // Sync v2 (docs/sync-protocol.md) auf dem TS-Server. Gleicher Aufbau wie BasedBrain `SyncServer`: ein
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
+import { randomUUID } from "node:crypto";
 import { AgentStore, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
   keyOf,
@@ -166,6 +167,8 @@ export class SyncService {
   private readonly unobserve: () => void;
   private readonly nowMillis: () => number;
   private closed = false;
+  /** Kennung dieses Starts (siehe `recordBoot`); fehlt, wenn die Datei beim Start nicht beschreibbar war. */
+  readonly boot: string | undefined;
   private readonly executesTasks: boolean;
   private readonly agentDeviceID: string | undefined;
   private readonly agentPinnedOnly: boolean;
@@ -199,6 +202,7 @@ export class SyncService {
     this.persistence = ws.persistence;
     this.writes = recoverWrites(this.store, opts.onReadOnly);
     this.nowMillis = opts.nowMillis ?? Date.now;
+    this.boot = this.recordBoot();
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 16;
     this.maxWaits = opts.maxWaits ?? 1024;
     // Jede gespeicherte Änderung (Push, MCP, …) weckt wartende Long-Polls – ohne Abfrageschleife.
@@ -222,10 +226,35 @@ export class SyncService {
     return this.persistence.metaInt(OLDEST_SEQ_KEY);
   }
 
+  /**
+   * Jeder Start bekommt eine Zeile: Kennung und Änderungsnummer, bei der er begann. Ein Gerät nennt in `info` den
+   * letzten Punkt, den es gesehen hat (`boot`, `at`). Aus einer zurückgespielten Sicherung fehlen spätere Starts, oder
+   * der nächste begann vor diesem Punkt: dann ist es nicht mehr derselbe Verlauf, auch wenn die Nummern schon höher sind.
+   */
+  private recordBoot(): string | undefined {
+    try {
+      this.db.exec("CREATE TABLE IF NOT EXISTS server_boots (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, start_seq INTEGER NOT NULL)");
+      const id = randomUUID();
+      this.db.run("INSERT INTO server_boots (id, start_seq) VALUES (?, ?)", [id, this.seq]);
+      return id;
+    } catch {
+      return undefined; // schreibgeschützt oder volle Platte: wie ein Server ohne diese Auskunft
+    }
+  }
+
+  /** Gehört der Punkt (`boot`, `at`) eines Geräts nicht (mehr) zum Verlauf dieser Datei? */
+  restoredSince(boot: string, at: number): boolean {
+    if (this.boot === undefined) return false;
+    const row = this.db.all("SELECT n FROM server_boots WHERE id = ?", [boot])[0];
+    if (!row) return true;
+    const next = this.db.all("SELECT start_seq FROM server_boots WHERE n > ? ORDER BY n LIMIT 1", [row.n!])[0];
+    return next !== undefined && Number(next.start_seq) < at;
+  }
+
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */

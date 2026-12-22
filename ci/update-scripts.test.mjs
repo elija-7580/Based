@@ -96,3 +96,10 @@ test("Web-Prüfung: ein alter Stand unter der Adresse fällt auf", (t) => {
   check(page("neu_1-a"));
   assert.throws(() => check(page("alt")), { status: 7 });
 });
+
+test("Sicherung: jede Konten- und Schlüsseldatei des Servers steht in der verschlüsselten Tagessicherung", () => {
+  const day = fn("deploy/backup.sh", "encrypted_day");
+  for (const file of ["based.collab.sqlite", "based.mail.sqlite", "based.mail.key", "based.caldav.json", "based.caldav.key", "based.contacts.json", "based.contacts.key"])
+    assert.ok(day.includes(file), `${file} fehlt in deploy/backup.sh`);
+  for (const script of ["deploy/backup.sh", "deploy/restore.sh"]) execFileSync("sh", ["-n", join(root, script)]);
+});

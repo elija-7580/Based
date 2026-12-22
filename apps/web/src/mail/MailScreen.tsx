@@ -725,7 +725,7 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
-                  {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
+                  {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
                   {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>

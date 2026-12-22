@@ -43,12 +43,12 @@ function ServerChangeDialogContent({ client, status }: { client: StoreClient; st
         <BasedButton label="Disconnect" disabled={busy} onClick={cancel} />
         {allowed && <BasedButton label="Merge and sync" variant="danger" disabled={busy} onClick={() => void decide(true)} />}
       </>}>
-      <p className="t-desc">{behind ? "The server has fewer changes than this device remembers. It may have been restored from a backup." : "This workspace previously synced with another server."}</p>
+      <p className="t-desc">{behind ? "The server no longer has everything this device already synced with it. It was probably restored from a backup." : "This workspace previously synced with another server."}</p>
       {!behind && change.from && <p className="t-desc" style={{ overflowWrap: "anywhere" }}>Previous server · <bdi>{serverLabel(change.from)}</bdi></p>}
       <p className="t-label" style={{ overflowWrap: "anywhere" }}>Destination · <bdi>{serverLabel(change.to)}</bdi></p>
-      {preview && <p className="t-desc">Local change records · {preview.records.toLocaleString()}<br />Queued uploads · {preview.uploads.toLocaleString()}</p>}
+      {preview && <p className="t-desc">Items on this device · {preview.records.toLocaleString()}<br />Queued uploads · {preview.uploads.toLocaleString()}</p>}
       <p className="t-desc">{allowed
-        ? "Merging sends local changes and queued files to this server. Newer edits and deletions can replace existing data. You cannot undo the transfer."
+        ? "Merging sends everything on this device, including files, to this server and brings back what the server is missing. Newer edits and deletions win on both sides. You cannot undo the transfer."
         : "Only the owner can approve this transfer in the window where the server was selected."}</p>
       <p className="t-desc">Disconnect keeps your local data and stops sync.</p>
       {error && <p role="alert" className="t-desc">{error}</p>}
