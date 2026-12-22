@@ -187,6 +187,13 @@ export function MeetingBlock(props: MeetingBlockProps) {
         ) : null}
         {summarizing ? <span>Writing summary…</span> : null}
         {error ? <span className="bx-meet-error" role="alert">{error}</span> : null}
+        {/* Abnahme 22.12.: der zweite Versuch steht bei der Meldung, nicht erst im Reiter „Transcript“. */}
+        {error?.startsWith("Transcription failed") && host?.transcribeNow && editable && hasTracks && !processing && !recordingHere ? (
+          <BasedButton label="Try again" variant="ghost" onClick={() => {
+            crumb("meeting transcribe retry");
+            void host.transcribeNow?.(store, id);
+          }} />
+        ) : null}
       </div>
 
       <ContextBar store={store} pages={props.pages} onOpenPage={props.onOpenPage} id={id} info={info} editable={editable} />
@@ -511,7 +518,9 @@ function Paragraph(props: { p: TranscriptParagraph; info: MeetingInfo; disabled:
         }
       }}>
       <div className="bx-meet-para-head">
-        <span className="bx-meet-speaker" data-color={speaker?.color && speaker.color !== "default" ? speaker.color : undefined}>{speakerName(props.info, p.speaker)}</span>
+        {/* Eine Sprachnotiz hat eine Stimme: „Unknown“ davor sagt nichts. Bekannte Sprecher stehen weiter da. */}
+        {p.speaker === undefined && props.info.voiceNote ? null
+          : <span className="bx-meet-speaker" data-color={speaker?.color && speaker.color !== "default" ? speaker.color : undefined}>{speakerName(props.info, p.speaker)}</span>}
         <TimeButton seconds={p.start} disabled={props.disabled} onPlay={props.onPlay} />
       </div>
       <div className="bx-meet-para-text">{p.text}</div>

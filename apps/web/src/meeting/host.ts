@@ -5,7 +5,7 @@
 // BSD-595: Unterpfade statt "@based/brain" – der ganze Einstieg zöge Anbieter und Agenten-Werkzeuge in den Start-Chunk.
 import { FixedTranscriber, MEETING_SUMMARY_SYSTEM, MeetingRecorder, MIC_HINT_MAC, type CapturedTrack, type FixedLine, type Transcriber } from "@based/brain/meeting";
 import { ScriptedEngine, type ChatEngine, type ScriptStep } from "@based/brain/engine";
-import { meetingInfo, type WorkspaceStore } from "@based/core";
+import { meetingInfo, meetingTranscript, updateMeeting, type WorkspaceStore } from "@based/core";
 import type { MeetingHost, MeetingHostState } from "@based/editor";
 import type { AiConfig } from "../chat/aiConfig.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
@@ -15,7 +15,7 @@ import { isTauri } from "../desktop.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { MeetingPlayer } from "./player.js";
 import { onBattery, watchPower } from "./power.js";
-import { meetingTranscribePref, pendingTranscripts } from "../shell/storage.js";
+import { meetingTranscribePref, pendingTranscripts, syncConfig } from "../shell/storage.js";
 import { onTranscriptionChanged, serverWhisper, whisperReady, type ServerAccess } from "./whisper.js";
 import { transcriptionServers } from "./servers.js";
 import { localServer } from "../desktop/localServer.js";
@@ -162,7 +162,16 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     if (!want && unwatch) { unwatch(); unwatch = undefined; }
   }
   syncWatch();
-  setTimeout(() => void drain(), 10_000);
+  // Abnahme 22.12.: Aufnahmen, die ohne erreichbaren Server gemacht wurden (unterwegs, Server aus, Modell fehlt),
+  // warten hier. Nachgeholt wird, sobald ein Server transkribieren kann: nach dem Start, wenn die App wieder nach
+  // vorn kommt, wenn das Netz zurück ist und wenn ein Server verbunden wird. Ohne Wartende wird nicht gefragt.
+  const retry = () => { if (pendingTranscripts.get().length) void probeServer(true); };
+  setTimeout(() => { if (activeTranscriber()) void drain(); else retry(); }, 10_000);
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") retry(); });
+  }
+  syncConfig.subscribe(retry);
   const remember = (store: WorkspaceStore, meetingID: string) => {
     if (meetingInfo(store, meetingID)?.transcribePending) queue(store.containingPage(meetingID), meetingID, true);
     else completed(store, meetingID);
@@ -261,14 +270,21 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     },
     async finishVoiceNote(pageID, assetID) {
       await probeServer();
-      if (!activeTranscriber()) return;
       const page = await client.openPage(pageID);
       try {
         const id = page.store.children("b:" + pageID).find(blockID => {
           const info = meetingInfo(page.store, blockID);
           return info?.tracks?.length === 1 && info.tracks[0]?.asset.id === assetID && info.tracks[0].role === "upload";
         });
-        if (!id || page.store.isReadOnly) return;
+        // Eine wiederholte Zustellung (verlorene Quittung, Watch-Übertragung) transkribiert nicht noch einmal.
+        if (!id || page.store.isReadOnly || meetingTranscript(page.store, id).length) return;
+        if (!activeTranscriber()) {
+          // Kein Server, der gerade transkribieren kann: vormerken statt vergessen. Die Aufnahme bleibt abspielbar,
+          // der Block sagt „transcript comes later“, und `retry` holt den Text nach.
+          updateMeeting(page.store, id, (m) => { m.transcribePending = true; }, { name: "Transcribe later", undoable: false });
+          queue(pageID, id, true);
+          return;
+        }
         await recorder.finalize(page.store, id);
         remember(page.store, id);
       } finally { page.close(); }
@@ -300,6 +316,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       }
     },
     async transcribeNow(store, meetingID) {
+      // „Transcribe now“ bei einer vorgemerkten Aufnahme: erst nachsehen, ob inzwischen ein Server da ist.
+      if (!activeTranscriber()) await probeServer(true);
       await recorder.finalize(store, meetingID, { force: true });
       completed(store, meetingID);
       if (!meetingInfo(store, meetingID)?.transcribePending) queue(undefined, meetingID, false);

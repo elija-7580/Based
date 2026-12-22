@@ -292,6 +292,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .mail { --mail-gutter: var(--space-2); padding-inline: var(--phone-gutter); }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) { flex-wrap: wrap; }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) > * { max-width: 100%; }
+/* Library am Handy: die ganze Zeile öffnet die Seite. Neben dem 20 px hohen Namen zu landen wählte sie bisher nur aus. */
+.shell[data-phone] .lib-list .lib-row .lib-title { align-self: stretch; }
 
 /* The editor also offers its page tree. It floats above the document after tapping the
    sidebar control, leaving the editor full width and the bottom navigation in place. */

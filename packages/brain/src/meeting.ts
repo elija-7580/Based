@@ -444,6 +444,8 @@ export class MeetingRecorder {
       return;
     }
     this.set({ processing: [...this.state.processing, meetingID] });
+    // Ein neuer Versuch beginnt ohne die Meldung des letzten (sonst stünde sie nach dem Erfolg noch da).
+    this.errors.delete(meetingID);
     try {
       const audio: TrackAudio[] = [];
       for (const [index, t] of tracks.entries()) {
@@ -461,9 +463,10 @@ export class MeetingRecorder {
       }, { name: "Speakers", undoable: false });
       setMeetingStatus(store, meetingID, "done");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      this.errors.set(meetingID, "Transcription failed: " + msg);
-      updateMeeting(store, meetingID, (m) => { m.error = "Transcription failed: " + msg; }, { name: "Transcription failed", undoable: false });
+      // Der Server meldet schon „Transcription failed: …“; nicht doppelt davorsetzen.
+      const msg = "Transcription failed: " + (e instanceof Error ? e.message : String(e)).replace(/^Transcription failed:\s*/i, "");
+      this.errors.set(meetingID, msg);
+      updateMeeting(store, meetingID, (m) => { m.error = msg; }, { name: "Transcription failed", undoable: false });
       setMeetingStatus(store, meetingID, meetingTranscript(store, meetingID).length ? "done" : "failed");
     } finally {
       this.set({ processing: this.state.processing.filter((x) => x !== meetingID) });
