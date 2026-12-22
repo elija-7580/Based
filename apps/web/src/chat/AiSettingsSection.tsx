@@ -6,6 +6,7 @@ import { copyText } from "../shell/copyText.js";
 import { routeToHash } from "../shell/router.js";
 import { isChatPanelOpen, toggleChatPanel } from "./panel.js";
 import { ChatGPTLogin } from "./ChatGPTLogin.js";
+import { ClaudeLogin } from "./ClaudeLogin.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { ProviderEditor } from "./ProviderEditor.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
@@ -21,12 +22,13 @@ export const PERMISSIONS: { mode: PermissionMode; name: string; desc: string }[]
   { mode: "plan", name: "Plan first", desc: "Reads freely and proposes a plan; changes run only after you run the plan" },
 ];
 
-export type QuickProvider = "chatgpt" | "claude" | "ollama";
+export type QuickProvider = "chatgpt" | "claude" | "openrouter" | "ollama";
 
 export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) => void }) {
   return <div className="ai-actions" role="group" aria-label="Quick setup">
     <BasedButton label="ChatGPT" onClick={() => onChoose("chatgpt")} />
     <BasedButton label="Claude subscription" onClick={() => onChoose("claude")} />
+    <BasedButton label="OpenRouter" onClick={() => onChoose("openrouter")} />
     <BasedButton label="Ollama" onClick={() => onChoose("ollama")} />
   </div>;
 }
@@ -101,7 +103,8 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
       .finally(() => clearTimeout(timeout));
     return () => { alive = false; clearTimeout(timeout); };
   }, [attempt, kind, client?.opts.url, client?.opts.token]);
-  const canLogin = kind === "chatgpt" && status && "login" in status && status.login === "none" && status.installed && status.fix === "codex login";
+  const canLogin = kind === "chatgpt" ? status && "login" in status && status.login === "none" && status.installed && status.fix === "codex login"
+    : status && "loggedIn" in status && !status.loggedIn && status.installed && status.fix === "claude";
   useEffect(() => {
     if (!status?.fix || canLogin) return;
     window.addEventListener("focus", check);
@@ -119,7 +122,8 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
           }} />
         </div>
       </> : <>
-        {canLogin && <ChatGPTLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />}
+        {canLogin && (kind === "chatgpt" ? <ChatGPTLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />
+          : <ClaudeLogin target={client.opts} local={config.executionLocation() === "This Mac"} onReady={check} />)}
         {(!canLogin || details) && <p className="t-desc" role="status">{status?.fix && !details
           ? (!status.installed ? tool + " needs to be installed." : "login" in status && status.login === "apiKey"
             ? "Codex is using an API key. Switching accounts affects everyone using this server."

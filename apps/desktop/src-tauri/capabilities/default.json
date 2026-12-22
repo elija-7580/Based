@@ -95,6 +95,15 @@
           "url": "https://auth.openai.com/codex/device"
         },
         {
+          "url": "https://claude.ai/oauth/authorize?*"
+        },
+        {
+          "url": "https://claude.com/oauth/authorize?*"
+        },
+        {
+          "url": "https://openrouter.ai/auth?*"
+        },
+        {
           "url": "https://accounts.google.com/*"
         },
         {

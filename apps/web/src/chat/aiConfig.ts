@@ -17,7 +17,7 @@ import { modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude";
+export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
 
 export interface ProviderInfo {
   kind: ProviderKind;
@@ -39,6 +39,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   { kind: "ollama", name: "Ollama", hint: "Use models on an Ollama server. For browser access, allow this app’s address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
   { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT subscription through Codex on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
   { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through Claude Code on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "openrouter", name: "OpenRouter", hint: "Claude, GPT, Gemini and other models through one OpenRouter account, with sign-in instead of a copied API key", defaultBaseURL: "https://openrouter.ai/api/v1", needsKey: true, modelsPlaceholder: "Model ids from openrouter.ai/models, comma-separated" },
   { kind: "compatible", name: "OpenAI-compatible server", hint: "LM Studio, OpenRouter, vLLM or any server with a /chat/completions endpoint", defaultBaseURL: "", needsKey: false, optionalKey: true, modelsPlaceholder: "Model ids your server offers, comma-separated" },
 ];
 
@@ -88,7 +89,7 @@ export interface AiState {
 }
 
 const STORAGE_KEY = "based.ai.models";
-const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "compatible"];
+const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
 export const emptySettings = (): AiSettings => ({
@@ -192,7 +193,7 @@ export class AiConfig {
     } catch {
       raw = undefined;
     }
-    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, compatible: false }, loaded: false };
+    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
   }
 
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
@@ -587,6 +588,7 @@ export class AiConfig {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });
       case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, ...f });
+      case "openrouter": return new OpenAIProvider({ id: "openrouter", displayName: "OpenRouter", apiKey: key, baseURL, models: p.models, ...f });
       case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, ...f });
     }
   }
