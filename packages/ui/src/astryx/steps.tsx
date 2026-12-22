@@ -63,9 +63,9 @@ export function BasedWorkRow({ title, detail, mark, status, state, progress, peo
 export function BasedWorkBar({ title, state, who, from, to, mark, onClick, testID }: {
   title: string; state: BasedStepState; who: string; from: number; to: number; mark: ReactNode; onClick: () => void; testID?: string;
 }) {
-  return <button type="button" className="based-work-bar" data-state={state} data-end={from > 60 ? "" : undefined} aria-label={`${STEP_LABEL[state]}: ${title}, ${who}`} onClick={onClick}
+  return <button type="button" className="based-work-bar" data-state={state} data-end={from > 60 ? "" : undefined} aria-label={`${STEP_LABEL[state]}: ${title}${who ? `, ${who}` : ""}`} onClick={onClick}
     style={{ "--from": `${from}%`, "--span": `${Math.max(0, to - from)}%` } as CSSProperties} {...(testID ? { "data-testid": testID } : {})}>
-    {mark}<span className="based-work-title" data-tip={title}>{title}</span><BasedFaces names={[who]} />
+    {mark}<span className="based-work-title" data-tip={title}>{title}</span><BasedFaces names={who ? [who] : []} />
   </button>;
 }
 

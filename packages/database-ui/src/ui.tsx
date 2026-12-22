@@ -10,7 +10,19 @@ interface StackEntry { el: HTMLElement; anchor: Element | null; close: () => voi
 const stack: StackEntry[] = [];
 let listening = false;
 
+/**
+ * Abnahme G-3: Über dem obersten Popover liegt eine Auswahl der Shell (modaler Dialog für „@“ in einer Textzelle).
+ * Solange sie offen ist, gehören Escape und Klicks ihr; das Popover darunter bleibt offen. Gibt das Freigeben zurück.
+ */
+let held = 0;
+export function holdPopovers(): () => void {
+  held++;
+  let done = false;
+  return () => { if (!done) { done = true; held--; } };
+}
+
 function onPointerDown(e: Event) {
+  if (held) return;
   const top = stack[stack.length - 1];
   const t = e.target as Node | null;
   if (!top || !t) return;
@@ -18,7 +30,7 @@ function onPointerDown(e: Event) {
   top.close();
 }
 function onKey(e: KeyboardEvent) {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || held) return;
   const top = stack[stack.length - 1];
   if (!top) return;
   e.stopPropagation();

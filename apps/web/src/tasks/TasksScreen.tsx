@@ -17,7 +17,7 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -44,7 +44,13 @@ const TAB_KEY = "based.tasks.tab";
 const asTab = (id: string | null): Tab => (id === "requests" || id === "issues" ? id : "tasks");
 const savedTab = (): Tab => { try { return asTab(sessionStorage.getItem(TAB_KEY)); } catch { return "tasks"; } };
 
-export function TasksScreen({ request, client, state, onReview, onSetup }: { /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */ request?: string | undefined; onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+export function TasksScreen({ request, client, state, onReview, onSetup, onOpenProject }: {
+  /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */
+  request?: string | undefined;
+  onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState;
+  /** Zur Projektseite (Home) eines Projekts, das auch hier als Option „Project“ steht. */
+  onOpenProject?: (id: string) => void;
+}) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [picked, setTab] = useState<Tab>(() => (request ? "requests" : savedTab()));
@@ -77,6 +83,23 @@ export function TasksScreen({ request, client, state, onReview, onSetup }: { /**
   const chosen = nav?.projects.find((p) => p.id === known);
   const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : count;
   const scope = useMemo(() => (known && nav?.projectProperty ? projectScope(nav.projectProperty, known) : undefined), [known, nav?.projectProperty]);
+  // Ein Projekt (22.12.2026): eine Option, die zu einem Agenten-Projekt gehört (ausdrücklich oder über den eindeutigen
+  // Namen), ist dasselbe Projekt wie auf Home – sie trägt dessen Zeichen und führt über „More“ dorthin.
+  const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
+  const optionKey = nav?.projects.map((p) => p.id + ":" + p.name).join("|") ?? "";
+  const agentProjects = state.agents?.projects;
+  useEffect(() => {
+    if (!state.ready || !optionKey) return;
+    let live = true;
+    client.agents<ReturnType<domain.ProjectLinks["all"]>>({ op: "projectLinks" })
+      .then((l) => { if (live) setOwners(new Map(l.map((x) => [x.optionID, x.projectID]))); }, () => undefined);
+    return () => { live = false; };
+  }, [state.ready, client, optionKey, agentProjects]);
+  const ownerOf = (optionID: string | undefined) => {
+    const id = optionID ? owners.get(optionID) : undefined;
+    return id ? agentProjects?.find((p) => p.id === id) : undefined;
+  };
+  const chosenProject = onOpenProject ? ownerOf(known) : undefined;
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state) && !isIssue(t)).length;
   const sideShown = useAreaSidebarShown();
   const pick = (id: string) => {
@@ -116,7 +139,7 @@ export function TasksScreen({ request, client, state, onReview, onSetup }: { /**
         {tab === "tasks" && nav?.projects.length ? (
           <AreaSection label="Projects">
             {nav.projects.map((p) => (
-              <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} count={p.open} current={known === p.id}
+              <BasedNavRow key={p.id} label={p.name} icon={<Icon name={ownerOf(p.id) ? "folder" : "board"} size={16} />} count={p.open} current={known === p.id}
                 onClick={() => setProject(known === p.id ? undefined : p.id)} testID={"tasks-project-" + p.id} />
             ))}
           </AreaSection>
@@ -129,7 +152,10 @@ export function TasksScreen({ request, client, state, onReview, onSetup }: { /**
               : tab === "requests" ? <p className="t-meta area-count">Requests</p> : null}
             // Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie ⌘N → New task. Die Taste N gehört der Tabelle (TaskTracker).
             main={tab === "tasks" && state.status.state !== "readonly" ? { label: "New task", onClick: () => { holdTyping(); requestCreate("task"); } } : undefined}
-            more={tab === "tasks" && ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : undefined}>
+            more={tab === "tasks" ? [
+              ...(chosenProject ? [{ label: "Open project", description: `Goal, roadmap and agents of ${chosenProject.name}`, onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
+              ...(ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : []),
+            ] : undefined}>
               {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, ...(hasIssues ? [{ id: "issues", label: "Issues" }] : []), { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
           </AreaActions>
           {tab === "tasks"

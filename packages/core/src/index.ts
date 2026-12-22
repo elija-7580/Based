@@ -272,3 +272,5 @@ export type { DriveFile, DriveFileData, DriveFolder, DriveFolderData, DriveIndex
 // Plan „Based benutzbar machen“, Etappe 1 (12.12.2026): eine Adresse für jedes Ding.
 export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model/objectLink.js";
 export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";
+export { insertMention, mentionParts, mentionPlain, mentionRefs, mentionSource, mentionValue, readMentions, startsMention } from "./model/mentionText.js";
+export type { MentionPart } from "./model/mentionText.js";

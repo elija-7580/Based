@@ -47,7 +47,7 @@ const HISTORY_KEY = "sync.v2.history";
  * Server kam. Sonst fehlte dort, was andere Geräte oder Agenten am Server geschrieben hatten: dieses Gerät hat es noch,
  * hielte es aber für längst bekannt.
  */
-const PUSH_ALL_KEY = "sync.v2.pushAll";
+export const PUSH_ALL_KEY = "sync.v2.pushAll";
 
 export interface WireDeletion {
   kind: RecordKind;
