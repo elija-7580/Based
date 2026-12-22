@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Der Sync-Zustand in Worten – eine Stelle für Einstellungen → Sync, die Karte an der Seitenleiste und Diagnostics.
+// Der Worker meldet, was das Protokoll sagt („HTTP 401 on sync/v2/push: {…}“, „Synced · live (protocol v3)“); Menschen
+// bekommen daraus einen Satz. Roh steht es weiter im Bericht („Copy report“) und im Log.
+import type { StatusInfo, SyncConfig, SyncState } from "../worker/protocol.js";
+
+export const SYNC_LABEL: Record<SyncState, string> = {
+  starting: "Opening…",
+  local: "On this device",
+  syncing: "Syncing…",
+  synced: "Synced",
+  offline: "Offline",
+  error: "Sync error",
+  readonly: "Read-only",
+  memory: "Not saved",
+};
+
+export const TOKEN_REFUSED = "The server doesn’t accept this device’s token.";
+export const NO_BASED_SERVER = "There is no Based server at this address.";
+
+/** Zweiter Teil des Zustands; leer, wenn das Label schon alles sagt. */
+export function syncProblem(status: Pick<StatusInfo, "state" | "detail">): string | undefined {
+  const detail = status.detail;
+  if (!detail || status.state === "synced") return undefined;
+  const http = /^HTTP (\d{3})\b/.exec(detail)?.[1];
+  if (http === "401" || http === "403") return TOKEN_REFUSED;
+  if (http === "404") return NO_BASED_SERVER;
+  if (http) return `The server reported a problem (HTTP ${http}).`;
+  // „Failed to fetch“, „Load failed“, „NetworkError …“: je Browser ein anderer Satz für dasselbe
+  if (status.state === "offline" && !detail.includes(" · ")) return "Can’t reach the server. Changes are sent when it’s back.";
+  return detail;
+}
+
+export function syncText(status: Pick<StatusInfo, "state" | "detail">): string {
+  const problem = syncProblem(status);
+  return problem ? `${SYNC_LABEL[status.state]} · ${problem}` : SYNC_LABEL[status.state];
+}
+
+/**
+ * Lehnt der Server diese Verbindung endgültig ab? Beim ersten Verbinden in den Einstellungen: eine Verbindung mit
+ * falschem Token oder falscher Adresse soll nicht als „verbunden“ stehen bleiben. Nicht erreichbar ist keine Ablehnung –
+ * das ist „Offline“ und kommt von selbst zurück.
+ */
+export async function connectionRefused(config: SyncConfig, request: typeof fetch = fetch): Promise<string | undefined> {
+  const r = await request(config.url + "/sync/v2/info", {
+    headers: { Authorization: "Bearer " + config.token }, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => undefined);
+  if (!r) return undefined;
+  if (r.status === 401 || r.status === 403) return "Access denied. Check your device token.";
+  if (r.status === 404 || (r.ok && !/json/i.test(r.headers.get("content-type") ?? "json"))) return NO_BASED_SERVER + " Check the address.";
+  return undefined;
+}

@@ -82,11 +82,24 @@ function treeStep(tree: HTMLElement, row: HTMLElement, delta: 1 | -1, retry = tr
   return true;
 }
 
-function treeEnd(tree: HTMLElement, end: "first" | "last") {
+/** Ist die äußerste gezeichnete Zeile auch die äußerste der Liste? (Koordinaten im Fenster) */
+export function reachesEnd(end: "first" | "last", row: { top: number; bottom: number }, content: { top: number; bottom: number }): boolean {
+  const height = row.bottom - row.top;
+  return end === "first" ? row.top - content.top < height * 1.5 : content.bottom - row.bottom < height * 1.5;
+}
+
+function treeEnd(tree: HTMLElement, end: "first" | "last", tries = 10) {
   tree.scrollTop = end === "first" ? 0 : tree.scrollHeight;
+  // Die Liste zeichnet erst nach dem Rollen: warten, bis die äußerste Zeile wirklich da ist – sonst blieb der Fokus
+  // mitten in der Liste stehen, bei der obersten Zeile des alten Ausschnitts.
   tree.ownerDocument.defaultView!.requestAnimationFrame(() => {
-    const rows = [...tree.querySelectorAll<HTMLElement>("[role=treeitem]")].map(rowTarget).filter((t): t is HTMLElement => !!t);
-    const t = end === "first" ? rows[0] : rows[rows.length - 1];
+    const rows = [...tree.querySelectorAll<HTMLElement>("[role=treeitem]")];
+    const edge = end === "first" ? rows[0] : rows.at(-1);
+    if (!edge) return;
+    const top = tree.getBoundingClientRect().top - tree.scrollTop;
+    if (tries > 0 && !reachesEnd(end, edge.getBoundingClientRect(), { top, bottom: top + tree.scrollHeight })) return treeEnd(tree, end, tries - 1);
+    const targets = rows.map(rowTarget).filter((t): t is HTMLElement => !!t);
+    const t = end === "first" ? targets[0] : targets.at(-1);
     if (t) focusTo(t);
   });
 }

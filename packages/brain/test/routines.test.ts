@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Routinen mit Auslösern (Elija 11.12.2026): Ereignisse erkennen, „Run now“, Bedingung, Schleifenschutz, Termine, Mail.
+import { createContact, noteMailContacts } from "../src/crm/customers.js";
 import { createMeeting, setMeetingStatus, appendTranscript, updateMeeting, addOption, addProperty, addRow, createDatabase, createPage, MemoryPersistence, renamePage, setValue, trashPages, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -241,6 +242,17 @@ describe("Ereignisse im Workspace", () => {
     renamePage(store, row, "One, renamed");
     clock.ms += 16_000;
     expect(flush()).toBe(1); // zwei Änderungen, ein Lauf
+  });
+
+  it("eine Mail rückt „Last contacted“ vor, ohne „Zeile geändert“ auszulösen", () => {
+    const { store, clock, flush, event } = setup();
+    createContact(store, { name: "Jane Doe", email: "jane@acme.com", atMs: clock.ms - 86_400_000 });
+    event({ kind: "event", event: "row.changed" });
+    clock.ms += 61_000;
+    flush();
+    expect(noteMailContacts(store, [{ email: "jane@acme.com", atMs: clock.ms }])).toBeGreaterThan(0);
+    clock.ms += 61_000;
+    expect(flush()).toBe(0);
   });
 });
 

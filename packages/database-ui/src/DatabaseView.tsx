@@ -453,7 +453,9 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [editView, setEditView] = useState<Anchor | null>(null);
   const clearEditView = useCallback(() => setEditView(null), []);
   const [requestEdit, setRequestEdit] = useState<{ rowID: string } | undefined>(undefined);
-  const select = useCallback((id: string) => { setSelected(id); onViewChange?.(id); }, [onViewChange]);
+  // Der Auftrag „Namen der neuen Zeile bearbeiten“ gilt nur bis zum Wechsel der Ansicht: sonst öffnete die Tabelle bei der
+  // Rückkehr das Feld noch einmal, und die nächsten Tasten landeten im Namen.
+  const select = useCallback((id: string) => { setRequestEdit(undefined); setSelected(id); onViewChange?.(id); }, [onViewChange]);
   const outerOpen = ctx.onOpenPage;
 
   // Peek: Zustand hier, damit er Ansichtswechsel überlebt; gespeichert über `peek.storage` (Neuladen).

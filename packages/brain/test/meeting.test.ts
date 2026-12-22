@@ -54,7 +54,7 @@ function setup(opts: { transcriber?: boolean; engine?: ScriptedEngine; roles?: A
     ...(opts.defer ? { deferTranscription: opts.defer } : {}),
     tickMs: 0,
   });
-  return { store, m, rec, saved, cap: () => capture!, tick: (d: number) => (now += d) };
+  return { store, m, rec, saved, transcriber, cap: () => capture!, tick: (d: number) => (now += d) };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -78,6 +78,20 @@ describe("MeetingRecorder", () => {
     expect(meetingTranscript(store, m).length).toBeGreaterThan(0);
   });
 
+
+  it("Transkript fehlgeschlagen und wiederholt: der Grund steht einmal da und verschwindet, wenn es klappt", async () => {
+    const { store, m, rec, transcriber } = setup();
+    const final = transcriber.final.bind(transcriber);
+    transcriber.final = () => Promise.reject(new Error("Transcription failed: HTTP 500"));
+    await rec.importRecording(store, m, { data: "file", mime: "audio/mpeg", duration: 30, name: "call.mp3" });
+    expect(meetingInfo(store, m)).toMatchObject({ status: "failed", error: "Transcription failed: HTTP 500" });
+    expect(rec.errorFor(m)).toBe("Transcription failed: HTTP 500");
+    transcriber.final = final;
+    await rec.finalize(store, m, { force: true });
+    expect(meetingInfo(store, m)?.status).toBe("done");
+    expect(meetingInfo(store, m)?.error).toBeUndefined();
+    expect(rec.errorFor(m)).toBeUndefined();
+  });
 
   it("Start → Live-Transkript → Notiz mit Zeit → Stop → Spur gespeichert, finaler Durchlauf", async () => {
     const { store, m, rec, saved, cap, tick } = setup();

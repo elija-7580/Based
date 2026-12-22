@@ -4,7 +4,7 @@
 // Eingang (Elija 11.12.2026: Benachrichtigungen und „For you“ wie bei Macro): der Takt im Hauptthread. Alle fünf
 // Minuten – und sofort beim Start, beim Zurückkehren in den Tab und auf Wunsch – gleicht der Store-Worker den Eingang
 // mit dem Workspace ab (`inboxSync`). Der Hauptthread gibt mit, was nur er kennt: die Termine von heute aus den
-// verbundenen Kalendern und die Routinen-Vorlagen. Was dabei neu entsteht, geht an die Zuhörer (Desktop-Hinweis).
+// Kalendern (Based und verbundene) und die Routinen-Vorlagen. Was dabei neu entsteht, geht an die Zuhörer (Desktop-Hinweis).
 import type { InboxSyncExtra, NotificationData, Rec } from "@based/brain";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
@@ -44,14 +44,14 @@ export class InboxTicker {
     globalThis.document?.removeEventListener("visibilitychange", this.onVisible);
   }
 
-  /** Termine von jetzt bis Mitternacht; ohne verbundenen Kalender (oder ohne Netz) keine Liste. */
+  /** Termine von jetzt bis Mitternacht, auch die aus Based selbst; ohne Termine und ohne verbundenen Kalender (oder ohne Netz) keine Liste. */
   private async events(): Promise<CalendarEvent[] | undefined> {
     try {
       const store = calendarStore();
       const now = this.now();
       const d = new Date(now);
       const events = await store.eventsBetween(now - 3_600_000, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
-      return store.getState().calendars.length ? events : undefined;
+      return events.length || store.getState().calendars.length ? events : undefined;
     } catch {
       return undefined;
     }

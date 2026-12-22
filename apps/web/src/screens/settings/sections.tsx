@@ -14,7 +14,7 @@ import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
-import { SYNC_LABEL } from "../../components/Sidebar.js";
+import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
 import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
@@ -181,7 +181,16 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       if (value) {
         // Serverwechsel nur mit Zustimmung (PR 191): erst wenn der Worker den Server geprüft hat und niemand fragen muss,
         // wird die Adresse gespeichert; sonst fragt der Dialog, und erst „Allow“ speichert sie.
-        await connectSync(client, value);
+        const first = !connected;
+        if (await connectSync(client, value) && first) {
+          const refused = await connectionRefused(value);
+          if (refused) {
+            await syncConfig.save(undefined);
+            await client.setSync(undefined);
+            setURL(value.url);
+            setError(refused);
+          }
+        }
       } else {
         await syncConfig.save(undefined);
         await client.setSync(undefined);
@@ -245,8 +254,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   }
   return (
     <Group>
-      <Row label="Status" hint={status.persistent ? localStorageLabel() + "." : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
-        <Value testID="sync-settings-status">{SYNC_LABEL[status.state]}{status.detail && status.state !== "synced" ? ` · ${status.detail}` : ""}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
+      <Row label="Status" hint={status.persistent ? connected ? (nativeStorage() ? "This device" : "This browser") + " keeps a full copy, so you can work without the server." : localStorageLabel() + "." : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
+        <Value testID="sync-settings-status">{syncText(status)}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
@@ -263,7 +272,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         <VStack gap={4}>
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
             onChange={changeAddress} {...(error ? { error } : {})}
-            hint={connected ? "Sync resumes when the server is online." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
+            hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
@@ -297,8 +306,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {saved.url.startsWith("https://") ? <WebDevices key={saved.url} server={saved} /> : null}
       </> : null}
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
-      {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge simultaneous edits to a paragraph across devices. Applies to pages you open next."
-        value={collab} isDisabled={saving} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
+      {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description={connected ? "Merge simultaneous edits to a paragraph across devices. Applies to pages you open next." : "Merges simultaneous edits to a paragraph across devices. Connect a server first."}
+        value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
         : "Editing separate columns on two devices at once can overwrite one change."}>
@@ -709,10 +718,10 @@ export function registerBuiltinSettings() {
     keywords: ["Transcribe recordings", "Transcription", "Whisper model", "Recording", "Battery"] });
   registerSettingsSection({ id: "language", page: "language", title: "Week", order: 10, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", "Monday", "Sunday", "Calendar"] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
-    keywords: ["Workspace name", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
+    keywords: ["Workspace name", "Rename workspace", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });

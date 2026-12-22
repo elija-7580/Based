@@ -18,9 +18,9 @@ function compareKeys(a: string, b: string): number {
 /** Serialisiert wie Swift mit sortierten Schlüsseln; `undefined`-Felder entfallen wie bei JSON.stringify. */
 export function canonicalStringify(value: unknown): string {
   if (value === null || typeof value !== "object") {
-    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Nicht als JSON darstellbar: ${value}`);
+    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
     const s = JSON.stringify(value);
-    if (s === undefined) throw new Error(`Nicht als JSON darstellbar: ${String(value)}`);
+    if (s === undefined) throw new Error(`Can't be written as JSON: ${String(value)}`);
     return s;
   }
   if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : canonicalStringify(v))).join(",") + "]";

@@ -13,7 +13,7 @@ import { registerSettingsSection } from "./settings/registry.js";
 import { Settings } from "./Settings.js";
 
 // Mount the real navigation with a minimal section registry, without opening any workspace services.
-vi.mock("../components/Sidebar.js", () => ({ NARROW_WINDOW: "(max-width: 860px)", SYNC_LABEL: { synced: "Synced" } }));
+vi.mock("../components/Sidebar.js", () => ({ NARROW_WINDOW: "(max-width: 860px)" }));
 vi.mock("./settings/AstryxKit.js", () => ({ AstryxKit: () => null }));
 vi.mock("./settings/sections.js", () => ({ registerBuiltinSettings() {} }));
 vi.mock("../brain/BrainSettings.js", () => ({}));

@@ -10,6 +10,7 @@
 // Datenformat (docs/data-format.md): nur additiv, zwei neue Record-Arten; unbekannte Felder bleiben erhalten (ADR 0002).
 // Der Papierkorb des Drive steht in den Daten (`trashedAt`), nicht am Block: der Seiten-Papierkorb kennt diese Records nicht.
 // Zeiten in Swift-Sekunden wie überall im Store.
+import { previewKind } from "../interop/file-preview.js";
 import { makeBlock, makeRecordID, type AssetRef } from "../interop/builder.js";
 import type { JSONValue } from "../json.js";
 import type { Block } from "../model/records.js";
@@ -116,6 +117,20 @@ export function splitExtension(name: string): [string, string] {
   const at = name.lastIndexOf(".");
   if (at <= 0 || at === name.length - 1 || name.length - at > 12) return [name, ""];
   return [name.slice(0, at), name.slice(at)];
+}
+
+/** Endungen, die `previewKind` nicht kennt, aber jeder als Dateiart versteht. */
+const OFFICE = /^(?:docx?|odt|rtf|pages|epub|xlsx?|ods|numbers|pptx?|odp|key|zip|tar|t?gz|7z|rar|bz2|xz|dmg|exe|psd|ai|eps|ics|vcf|eml)$/i;
+
+/**
+ * Umbenennen verliert die Endung nicht: „Offer“ statt „a.pdf“ wird „Offer.pdf“, „Report 12.2026“ „Report 12.2026.pdf“.
+ * Eine andere bekannte Endung („notes.md“ statt „notes.txt“) bleibt, wie sie eingegeben ist.
+ */
+function keepExtension(name: string, ext: string): string {
+  const typed = splitExtension(name)[1];
+  if (!ext || typed.toLowerCase() === ext.toLowerCase() || name.toLowerCase().endsWith(ext.toLowerCase())) return name;
+  if (typed && (previewKind("x" + typed) !== "none" || OFFICE.test(typed.slice(1)))) return name;
+  return name.replace(/\.+$/, "").slice(0, DRIVE_NAME_MAX - ext.length).trimEnd() + ext;
 }
 
 // MARK: Lesen (rein, auf dem Snapshot – dieselben Funktionen rechnen im Worker und in der Ansicht)
@@ -281,8 +296,9 @@ export class DriveStore {
   rename(id: string, rawName: string): DriveItem {
     const it = this.item(id);
     if (!it) throw new Error("This item no longer exists.");
-    const name = driveName(rawName);
+    let name = driveName(rawName);
     if (!name) throw new Error("Give it a name.");
+    if (it.kind === "file") name = keepExtension(name, splitExtension(it.name)[1] || splitExtension(it.asset.name)[1]);
     if (name !== it.name) this.store.transact("Rename", (tx) => this.update(tx, it, () => undefined, name), { undoable: false });
     return this.item(id)!;
   }

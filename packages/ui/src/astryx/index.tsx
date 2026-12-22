@@ -3,6 +3,7 @@
 // und halten die Astryx-Props aus den Views heraus. Aussehen kommt allein aus dem Theme „Based Default“
 // (@based/design-tokens/astryx) – hier stehen keine Farben. Voraussetzung: die App liegt in `<Theme>`.
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { useReturnCaret } from "../native/returnFocus.js";
 import { BasedDialogFooter } from "./work.js";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -92,6 +93,7 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
   const change = (isOpen: boolean) => {
     if (!isOpen && !busy) onClose();
   };
+  useReturnCaret(open);
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
   useEffect(() => {

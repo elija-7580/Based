@@ -6,6 +6,17 @@
 import type { CompanyItem, ImportCompany, ImportContact, PersonItem } from "../worker/customers.js";
 import { parseDomains } from "./domains.js";
 
+/** Textdatei lesen: UTF-8 oder UTF-16 mit Kennung, sonst Windows-1252 (so speichert Excel „CSV“; als UTF-8 gelesen wäre „Jörg“ kaputt). */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** CSV in Zeilen und Zellen; Trennzeichen Komma, Strichpunkt oder Tab (aus der Kopfzeile erkannt), Anführungszeichen nach RFC 4180. */
 export function parseCSV(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, "");
@@ -60,7 +71,7 @@ export function companiesFromCSV(text: string): Parsed<ImportCompany> {
   return { rows, skipped };
 }
 
-const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone", "telefon", "mobil"];
+const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone", "telefon", "mobil", "business phone", "home phone"];
 
 /** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen; dazu „job title“ und „company“. */
 export function contactsFromCSV(text: string): Parsed<ImportContact> {
@@ -72,7 +83,7 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
   // Google Contacts numbers its value columns. Ignore type/label columns.
   const fields = header.map((h) => h.trim().toLowerCase().replace(/^(e-?mail|phone|website) \d+ - value$/, "$1")
     .replace(/^organization \d+ - (title|name)$/, "organization $1"));
-  const email = columns(fields, ["email", "email address", "e-mail"]);
+  const email = columns(fields, ["email", "email address", "e-mail", "e-mail address", "e-mail-adresse"]);
   const phone = columns(fields, PHONE_COLUMNS);
   const links = columns(fields, ["linkedin", "linkedin url", "website"]);
   const title = columns(fields, ["organization title", "job title", "title", "role", "position"]);
@@ -82,9 +93,9 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
   let skipped = 0;
   for (const r of body) {
     let n = firstFilled(r, name) ?? [firstFilled(r, first), firstFilled(r, last)].filter(Boolean).join(" ");
-    const e = firstFilled(r, email);
-    // Mehrere Nummern in einer Zelle: mit Strichpunkt getrennt, die erste zählt.
-    const p = firstFilled(r, phone)?.split(";")[0]?.trim();
+    // Mehrere Werte in einer Zelle: mit Strichpunkt oder „ ::: “ (Google Contacts) getrennt, der erste zählt.
+    const e = firstFilled(r, email)?.split(/;|,| ::: /)[0]?.trim();
+    const p = firstFilled(r, phone)?.split(/;| ::: /)[0]?.trim();
     if (!n && !e) {
       if (!p || p.replace(/\D/g, "").length < 6) { skipped += 1; continue; }
       n = p;

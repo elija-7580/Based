@@ -170,7 +170,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   const writes: unknown[] = [];
   let finish!: () => void;
   const download = new Promise<void>(resolve => { finish = resolve; });
-  // Auch der Meeting-Host fragt den Status ab. Erst der Klick auf „Erneut prüfen“
+  // Auch der Meeting-Host fragt den Status ab. Erst der Klick auf „Check again“
   // beendet den Ausfall, unabhängig von Reihenfolge und Zahl der Hintergrundanfragen.
   let reachable = false;
   await page.context().route("https://studio.example/**", async route => {
@@ -193,18 +193,18 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   await page.goto("/#prefs-ai-apps");
   await page.getByRole("button", { name: "Set up filing" }).click();
   const dialog = page.getByTestId("idea-filing");
-  await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
-  await expect(dialog).toContainText("Sprachstatus nicht erreichbar.");
+  await expect(dialog.getByRole("button", { name: "Turn on rule" })).toBeDisabled();
+  await expect(dialog).toContainText("Couldn't check the voice model.");
   reachable = true;
-  await dialog.getByRole("button", { name: "Erneut prüfen" }).click();
-  await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
-  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Check again" }).click();
+  await dialog.getByRole("button", { name: "Download whisper-base…" }).click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   expect(writes).toEqual([]);
-  await dialog.getByRole("button", { name: "Download bestätigen" }).click();
-  const search = dialog.getByPlaceholder("Zielseiten filtern");
+  await dialog.getByRole("button", { name: "Confirm download" }).click();
+  const search = dialog.getByPlaceholder("Filter pages");
   await search.fill("Test");
   finish();
-  await expect(dialog).toContainText("Bereit für WAV");
+  await expect(dialog).toContainText("Ready for WAV");
   await expect(search).toBeFocused();
   expect(writes).toEqual([{ action: "download", id: "whisper-base" }]);
 });

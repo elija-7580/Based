@@ -20,7 +20,7 @@ export function protect(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
   if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077)) {
-    throw new Error("Ordner muss privat sein (Modus 700): " + dir);
+    throw new Error("This folder must be private (mode 700): " + dir);
   }
 }
 
@@ -40,17 +40,17 @@ export function serverEnvironment(env, token) {
 // A new, narrowly scoped control key per run. Never accept a browser-originated request.
 export async function control(action = "status", body = {}) {
   const info = lstatSync(keyPath);
-  if (!info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error("Unsichere Sitzungsdatei.");
+  if (!info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error("The session file isn't private. Restart Based.");
   const key = readFileSync(keyPath, "utf8");
-  if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error("Ungültige Sitzungsdatei.");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error("Invalid session file. Restart Based.");
   const response = await fetch(webURL + "/__based-control/" + action, {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(7000),
     headers: { "X-Based-Session": key, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(action === "filing" ?
-    "Regel nicht übernommen. Lokalen Server, aktive KI-Sichtung und Ordner prüfen. Vor einem Wechsel die bestehende Regel entfernen." :
-    "Kopplung nicht bereit. Code oder laufenden Server prüfen.");
+    "Rule not saved. Check the local server, automatic summaries and the folder. Remove the current rule before you change it." :
+    "Pairing isn't ready. Check the code and that the server is running.");
   return response.json();
 }
 
@@ -64,10 +64,10 @@ export async function status() {
 
 function startChild(child) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Lokaler Server ist nach 30 Sekunden noch nicht bereit.")), 30000);
+    const timer = setTimeout(() => reject(new Error("The local server did not become ready in 30 seconds. Try starting it again.")), 30000);
     let buffer = "";
     child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("exit", () => { clearTimeout(timer); reject(new Error("Lokaler Server wurde vor dem Start beendet.")); });
+    child.once("exit", () => { clearTimeout(timer); reject(new Error("The local server stopped before it was ready.")); });
     child.stdout.setEncoding("utf8").on("data", (text) => {
       buffer += text;
       const lines = buffer.split("\n");
@@ -79,7 +79,7 @@ function startChild(child) {
         try {
           const message = JSON.parse(match[2]);
           if (match[1] === "FAILED") throw new Error(message.message);
-          if (message.url !== apiURL || message.pid !== child.pid || message.tailnet) throw new Error("Unerwartete Serveradresse.");
+          if (message.url !== apiURL || message.pid !== child.pid || message.tailnet) throw new Error("Unexpected server address.");
           resolve();
         } catch (error) { reject(error); }
       }
@@ -94,7 +94,7 @@ export async function checkPorts() {
       test.listen(port, "127.0.0.1");
       await once(test, "listening");
     } catch {
-      throw new Error("Port " + port + " ist belegt. Bitte die bisherige Vorschau im zugehörigen Terminal mit Strg+C beenden.");
+      throw new Error("Port " + port + " is already in use. Stop the earlier preview with Ctrl+C in its terminal.");
     } finally {
       if (test.listening) await new Promise((resolve) => test.close(resolve));
     }
@@ -113,7 +113,7 @@ export async function serve() {
       body: body && JSON.stringify(body),
     });
     if (!response.ok || response.headers.get("Access-Control-Allow-Origin") !== webURL) {
-      throw new Error("Lokaler Server nicht erreichbar (" + response.status + ").");
+      throw new Error("Can't reach the local server (" + response.status + ").");
     }
     return response.json();
   };
@@ -135,7 +135,7 @@ export async function serve() {
       } else if (route === "/filing") {
         result = await api("/agents/v1/capture-filing", action === "list" ? undefined : { action, category, root: folder, confirmed });
       } else if (route === "/start") {
-        result = await api("/pairing/start", { name: "Based · lokaler Browser" });
+        result = await api("/pairing/start", { name: "Based · local browser" });
       } else if (route === "/approve" || route === "/cancel") {
         result = await api("/pairing" + route, { ticket, code });
       } else return res.writeHead(404).end();
@@ -169,20 +169,20 @@ export async function serve() {
     await startChild(child);
     child.once("exit", () => {
       if (!shuttingDown) {
-        console.error("Der lokale Server wurde beendet.");
+        console.error("The local server stopped.");
         process.exitCode = 1;
         close();
       }
     });
     await api("/mail/v1/accounts");
-    if (shuttingDown) throw new Error("Start abgebrochen.");
+    if (shuttingDown) throw new Error("Start canceled.");
     const next = keyPath + "." + process.pid;
     writeFileSync(next, key, { mode: 0o600, flag: "wx" });
     renameSync(next, keyPath);
     return close;
   } catch (error) {
     close();
-    if (error.code === "EADDRINUSE") throw new Error("Port 47824 ist belegt. Bitte prüfen, ob Based schon läuft.");
+    if (error.code === "EADDRINUSE") throw new Error("Port 47824 is already in use. Check whether Based is already running.");
     throw error;
   }
 }
@@ -196,10 +196,10 @@ function configuredRoots() {
   if (existsSync(file)) {
     const meta = lstatSync(file);
     if (!meta.isFile() || meta.uid !== process.getuid() || (meta.mode & 0o077) || meta.size > 65536) {
-      throw new Error("Ordnerliste ist nicht privat. Die Datei bleibt unverändert.");
+      throw new Error("The folder list isn't private. The file stays unchanged.");
     }
     roots = JSON.parse(readFileSync(file, "utf8"));
-    if (!Array.isArray(roots) || !roots.every(validate)) throw new Error("Ungültige Ordnerliste. Die Datei bleibt unverändert.");
+    if (!Array.isArray(roots) || !roots.every(validate)) throw new Error("Invalid folder list. The file stays unchanged.");
   }
   return roots;
 }
@@ -209,25 +209,25 @@ export function folderCommand(args) {
   let roots = configuredRoots();
   if (action === "list" && args.length === 1) {
     for (const item of roots) console.log(item.provider + " · " + item.path);
-    if (!roots.length) console.log("Keine Ordner verbunden.");
+    if (!roots.length) console.log("No folders connected.");
     return;
   }
   if (action === "add" && args.length === 3 && validate({ provider, path: value })) {
-    if (!lstatSync(value).isDirectory()) throw new Error("Bitte einen Ordner ohne Verknüpfung auswählen.");
+    if (!lstatSync(value).isDirectory()) throw new Error("Choose a folder that isn't a link.");
     const path = realpathSync(value);
-    if (path === "/" || path === homedir() || path === data || path.startsWith(data + "/") || path.split("/").some((part) => part.startsWith("."))) throw new Error("Bitte einen sichtbaren Projektordner auswählen.");
-    if (roots.some((item) => item.path === path)) throw new Error("Ordner bereits verbunden.");
-    if (roots.length >= 24) throw new Error("Maximal 24 Ordner pro Server.");
+    if (path === "/" || path === homedir() || path === data || path.startsWith(data + "/") || path.split("/").some((part) => part.startsWith("."))) throw new Error("Choose a visible project folder.");
+    if (roots.some((item) => item.path === path)) throw new Error("This folder is already connected.");
+    if (roots.length >= 24) throw new Error("A server can have up to 24 folders.");
     roots.push({ path, provider, approval: randomUUID() });
   } else if (action === "remove" && args.length === 2 && provider.startsWith("/")) {
     const path = existsSync(provider) ? realpathSync(provider) : provider;
-    if (!roots.some((item) => item.path === path)) throw new Error("Ordner nicht verbunden.");
+    if (!roots.some((item) => item.path === path)) throw new Error("This folder isn't connected.");
     roots = roots.filter((item) => item.path !== path);
-  } else throw new Error("folder list | folder add <icloud|google|kdrive|other> <absoluter Pfad> | folder remove <absoluter Pfad>");
+  } else throw new Error("folder list | folder add <icloud|google|kdrive|other> <absolute path> | folder remove <absolute path>");
   const next = file + "." + process.pid;
   writeFileSync(next, JSON.stringify(roots), { mode: 0o600, flag: "wx" });
   renameSync(next, file);
-  console.log(action === "add" ? "Ordner für den lokalen Server und gekoppelte Geräte freigegeben." : "Zugriff entfernt. Die Dateien bleiben erhalten.");
+  console.log(action === "add" ? "The local server and paired devices can now read this folder." : "Access removed. The files stay where they are.");
 }
 
 
@@ -241,15 +241,15 @@ export async function filingCommand(args) {
   if (action === "add" && args.length === 3 && categories.includes(category) && path?.startsWith("/")) {
     const resolved = realpathSync(path);
     const item = configuredRoots().find((r) => r.path === resolved);
-    if (!item) throw new Error("Diesen Ordner zuerst mit folder add freigeben.");
+    if (!item) throw new Error("Share this folder with folder add first.");
     const dir = lstatSync(resolved);
     const identity = [resolved, item.provider, dir.dev, dir.ino, ...(item.approval ? [item.approval] : [])];
     const id = createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 24);
     request = { action, category, root: id, confirmed: true };
   }
-  if (!request) throw new Error("filing list | filing add <Invoice|Receipt|Contract|Document> <freigegebener Pfad> | filing remove <Kategorie>");
-  if (!await status()) throw new Error("Lokalen Server vor dem Konfigurieren der Regeln starten.");
+  if (!request) throw new Error("filing list | filing add <Invoice|Receipt|Contract|Document> <shared path> | filing remove <category>");
+  if (!await status()) throw new Error("Start the local server before you change rules.");
   const { rules } = await control("filing", request);
-  if (!rules.length) console.log("Keine automatischen Ablageregeln.");
-  for (const rule of rules) console.log(rule.category + " → " + rule.folder + (rule.active ? " · aktiv" : " · Ordner nicht verfügbar"));
+  if (!rules.length) console.log("No automatic filing rules.");
+  for (const rule of rules) console.log(rule.category + " → " + rule.folder + (rule.active ? " · active" : " · folder unavailable"));
 }

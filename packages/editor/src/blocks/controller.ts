@@ -13,6 +13,34 @@ export interface Caret {
   to: number;
 }
 
+/** Textänderung in der Form von Y.Text: behalten, einfügen, löschen. */
+export type TextDelta = readonly { insert?: unknown; delete?: number | undefined; retain?: number | undefined }[];
+
+/** Eine Stelle im Text nach der Änderung `delta`. `stay`: genau an der Stelle Eingefügtes schiebt nicht mit. */
+export function shiftOffset(pos: number, delta: TextDelta, stay = false): number {
+  let at = 0, out = pos;
+  for (const op of delta) {
+    if (op.retain !== undefined) at += op.retain;
+    else if (typeof op.insert === "string") {
+      if (stay ? at < pos : at <= pos) out += op.insert.length;
+      at += op.insert.length;
+    } else if (op.delete !== undefined) {
+      if (at < pos) out -= Math.min(op.delete, pos - at);
+    }
+    if (at > out) break;
+  }
+  return Math.max(0, out);
+}
+
+/** Die eine zusammenhängende Änderung zwischen zwei Texten. */
+export function textDelta(old: string, next: string): TextDelta {
+  let from = 0;
+  while (from < old.length && from < next.length && old[from] === next[from]) from++;
+  let end = 0;
+  while (end < old.length - from && end < next.length - from && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
+  return [{ retain: from }, { delete: old.length - from - end }, { insert: next.slice(from, next.length - end) }];
+}
+
 export class EditorController {
   caret: Caret | undefined;
   private pending = false;
@@ -104,27 +132,26 @@ export class EditorController {
    * ADR 0016 (E7): Ein anderer hat den Text eines Blocks geändert (Delta wie Y.Text). Steht die eigene Schreibmarke
    * darin, wird sie mitverschoben und nach dem Neuzeichnen wieder gesetzt.
    */
-  shiftCaret(id: string, delta: readonly { insert?: unknown; delete?: number | undefined; retain?: number | undefined }[]) {
+  shiftCaret(id: string, delta: TextDelta, stay = false) {
     const el = this.editables.get(id);
     const focused = el && el.ownerDocument.activeElement === el;
     const c = focused ? this.readCaret(id) : this.caret?.id === id ? this.caret : undefined;
     if (!c) return;
-    const map = (pos: number) => {
-      let at = 0, out = pos;
-      for (const op of delta) {
-        if (op.retain !== undefined) at += op.retain;
-        else if (typeof op.insert === "string") {
-          if (at <= pos) out += op.insert.length;
-          at += op.insert.length;
-        } else if (op.delete !== undefined) {
-          if (at < pos) out -= Math.min(op.delete, pos - at);
-        }
-        if (at > out) break;
-      }
-      return Math.max(0, out);
-    };
+    const map = (pos: number) => shiftOffset(pos, delta, stay);
     this.caret = { id, from: map(c.from), to: map(c.to) };
     if (focused) this.pending = true;
+  }
+
+  /** Zuletzt gezeichneter Text je Feld: Ausgangsstand, wenn eine fremde Änderung ankommt. */
+  readonly shown = new Map<string, string>();
+
+  /** Der Text des Blocks kam von außen (anderes Fenster, Sync, Agent): die Schreibmarke bleibt an ihrer Stelle im Satz. */
+  textArrived(id: string, next: string) {
+    const old = this.shown.get(id);
+    if (this.caret?.id !== id || old === undefined || old === next) return;
+    // `stay`: schreiben beide am selben Ende, bleiben zwei Wörter – sonst wechselten sich die Buchstaben ab
+    this.shiftCaret(id, textDelta(old, next), true);
+    this.shown.set(id, next);
   }
 
   /** Cursor aus der DOM-Auswahl lesen (vor jedem Befehl). */

@@ -86,7 +86,9 @@ const DAY = 86_400_000;
 /** „Just now“, „5 min ago“, „3 h ago“, „Yesterday“, „4 days ago“, sonst das Datum. */
 export function relativeTime(ms: number | undefined, now: number): string {
   if (ms === undefined) return "";
-  const d = now - ms;
+  // `now` läuft im Minutentakt (useNow): was gerade eben passiert ist, liegt sonst bis zu einer Minute „in der Zukunft“
+  // und stand als Datum da.
+  const d = ms - now <= 60_000 ? Math.max(0, now - ms) : now - ms;
   if (d < 0) return dateLabel(ms, now);
   if (d < 60_000) return "Just now";
   if (d < 3_600_000) return `${Math.floor(d / 60_000)} min ago`;
