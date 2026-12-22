@@ -1279,7 +1279,7 @@ export class AgentStore {
       kind: "schedule", ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), scheduleID: id, agentID: s.data.agentID, title: s.name, trigger: cause,
       budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
       instructions: routineInstructions(s.data.prompt, s.data.condition, cause),
-      status: "failed", result: "The server could not queue this event after three attempts. Check the routine and retry.",
+      status: "failed", result: "This event could not be queued after three attempts. Check the routine and retry.",
     }, runID);
   }
 

@@ -176,6 +176,8 @@ test("Quick Find über 5.000 Seiten antwortet in < 50 ms", { tag: "@perf" }, asy
 });
 
 test("5.000 Seiten in der Seitenleiste scrollen ohne Ruckeln", { tag: "@perf" }, async ({ page }, info) => {
+  // Bis zu drei Durchgänge: in WebKit zusammen gut 23 s, auf einem langsamen Runner mehr als die üblichen 30 s.
+  test.setTimeout(90_000);
   await based(page).seed(5000);
   await expect(page.getByRole("treeitem", { name: "Page 0001" })).toBeVisible();
   const measure = () => page.evaluate(async () => {
