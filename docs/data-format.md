@@ -257,6 +257,25 @@ Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_se
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.
 
+### Sprachnotizen: fester Ort, Server-Transkript, Zwischenstand der Aufnahme · 22.12.2026
+
+Neue Sprachnotizen (Eingang, Handy, Uhr) werden Unterseiten der Seite „Voice notes“. Ihre Kennung ist abgeleitet
+(`derivedID("voice-notes-home-v1")`), damit zwei Geräte ohne Absprache dieselbe Seite anlegen; sie entsteht mit der
+ersten Sprachnotiz. Ist die Seite gelöscht, landen neue Notizen wie bisher oben in der Seitenleiste. Bestehende Notizen
+werden nicht verschoben, kein Record ändert seine Form, Kennungen der Erfassung (`capture-page-v1`, `capture-inbox-v1`)
+bleiben.
+
+Der Server transkribiert Sprachnotizen jetzt auch ohne Ideenregel (berichtigt den Satz vom 18.12. „Ohne Eintrag wird
+keine Audiodatei automatisch transkribiert“): jede Notiz mit `meeting.voiceNote`, genau einer Spur `upload` und ohne
+Transkript, deren Datei am Server liegt. Geschrieben werden die vorhandenen Transkript-Segmente; ein vorhandenes
+Transkript bleibt immer stehen. Die neue lokale Tabelle `server_voice_transcripts` (asset, tries, state) merkt sich
+Versuche, höchstens drei je Datei. Beim Start bekommen schon transkribierte Notizen, die noch den von Based vergebenen
+Titel tragen („Watch recording.m4a“, „Voice note — …“), ihren Titel aus dem Transkript; nur diese Blöcke werden
+geschrieben.
+
+Das lokale IndexedDB-Verzeichnis `based-recording-journal-v1` hält die Stücke einer laufenden Aufnahme, gebunden an den
+Geräteknoten, bis die Notiz im Workspace steht oder verworfen wurde. Es gehört nicht zum Workspace und nicht zum Sync.
+
 ### 22.12.2026 · Papierkorb eines Gastes
 
 Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.

@@ -54,7 +54,7 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
     const work = dirname(args[args.indexOf("-f") + 1]!);
     expect(work.startsWith(join(tmpdir(), "based-whisper-"))).toBe(true);
     expect(existsSync(work)).toBe(false);
-    expect((await (await fetch(`${app.url}/local/transcribe`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json())).toEqual({ engine: "whisper.cpp", engineInstalled: true, ready: true, model: { source: "file", installed: true } });
+    expect((await (await fetch(`${app.url}/local/transcribe`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json())).toEqual({ engine: "whisper.cpp", engineInstalled: true, decoder: false, ready: true, model: { source: "file", installed: true } });
   });
 
   it("Falsches Format, falsche Sprache, ohne Token, Fehler von whisper-cli", async () => {
@@ -127,7 +127,7 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
     // Ohne BASED_WHISPER_BIN: nur der lokale Server bekommt die Routen.
     expect(whisperFromEnv({})).toBeUndefined();
     expect(whisperFromEnv({}, { local: true })).toMatchObject({ bin: "" });
-    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli" }, { local: true })).toEqual({ bin: "/x/whisper-cli" });
+    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli" }, { local: true })).toEqual({ bin: "/x/whisper-cli", findFfmpeg: expect.any(Function) });
     // BSD-231: das mit der Mac-App gelieferte Programm geht vor einem installierten; fehlt die Datei, wird gesucht
     const bundledDir = mkdtempSync(join(tmpdir(), "based-whisper-bundled-"));
     writeFileSync(join(bundledDir, "whisper-cli"), "x");
@@ -238,8 +238,10 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
 
   it("Einrichtung aus der Umgebung, WAV-Kopf", () => {
     expect(whisperFromEnv({})).toBeUndefined();
-    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli", BASED_WHISPER_MODEL: "/m.bin", BASED_WHISPER_THREADS: "4" })).toEqual({ bin: "/x/whisper-cli", model: "/m.bin", threads: 4 });
-    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli" })).toEqual({ bin: "/x/whisper-cli" });
+    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli", BASED_WHISPER_MODEL: "/m.bin", BASED_WHISPER_THREADS: "4" })).toEqual({ bin: "/x/whisper-cli", model: "/m.bin", threads: 4, findFfmpeg: expect.any(Function) });
+    // Im Server-Image nennt BASED_FFMPEG_BIN das Programm fest.
+    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli", BASED_FFMPEG_BIN: "/usr/bin/ffmpeg" })).toEqual({ bin: "/x/whisper-cli", ffmpeg: "/usr/bin/ffmpeg" });
+    expect(whisperFromEnv({ BASED_WHISPER_BIN: "/x/whisper-cli" })).toEqual({ bin: "/x/whisper-cli", findFfmpeg: expect.any(Function) });
     expect(defaultModelsDir("/data/based.sqlite")).toBe("/data/based.models");
     expect(defaultModelsDir(":memory:")).toBeUndefined();
     const store = new FileModelStore(mkdtempSync(join(tmpdir(), "based-models-")));
