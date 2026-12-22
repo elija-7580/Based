@@ -16,7 +16,7 @@ and the offer ids, which never change (deep links and `connectIntent` use them).
   categories, "Agent tools" and "AI models".
 - An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
   A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
-  "Google Calendar".
+  "Google Calendar". That name belongs to the entry that connects the calendar itself (read and write, see below).
 - Every entry says where it works ("Works in Mail", "Works in Calendar and Home"), whether Based writes there and how
   to sign in. After connecting, the note repeats where it works and that the row manages or removes it, and the new row
   is selected. If the first check fails (wrong MCP token), the note gives the row's reason instead.
@@ -88,6 +88,31 @@ client, personal mode is enough) and pastes its ID and secret into the first Goo
 
 Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
 `gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
+
+## Google Calendar
+
+**Google Calendar** (offer `caldav:google`) shows the Google calendars in Calendar and on Home, read and write. There
+is no second Google sign-in: the calendar rides on the one the Based server holds for Gmail (scope
+`https://www.googleapis.com/auth/calendar` added to the same grant), and the server talks to Google's CalDAV endpoint
+(`https://apidata.googleusercontent.com/caldav/v2/…`) with the OAuth access token as Bearer. Reading, creating,
+changing and deleting use the same CalDAV client as iCloud, including `If-Match` (a change made elsewhere is never
+overwritten). Google's CalDAV rules are followed: no `If-None-Match` on create, no Basic auth.
+
+- A Gmail sign-in exists: "Google Calendar" asks Google once more ("Sign in with Google") and keeps mail, contacts and
+  tools as they are (`keep` on `POST /mail/v1/gmail/start`). No second account; the row reads "… · Mail and Calendar".
+- No Google sign-in yet: the dialog shows the Gmail form with **Include Google Calendar** checked and says that mailbox
+  and calendars connect together. A calendar without Gmail is not possible yet.
+- The Google Cloud project needs the **CalDAV API** enabled, next to the web client Gmail already uses.
+- Google gives no access-rights information over CalDAV, so a subscribed calendar looks writable; a refused change reads
+  "Google did not allow this change. The calendar may be read-only for your account."
+- Consent withdrawn or expired: the row and the Calendar warning line say "Google no longer lets Based use this
+  calendar. Sign in again to bring it back." with **Sign in again**. An expired access token is renewed silently.
+- **Manage → Disconnect calendar** drops only the calendar; **Remove** drops the whole sign-in.
+- Chat and agents get no tools from this connection (Workspace AI terms above): the server serves it only to the
+  Calendar view (`view: true` on `POST /calendar/v1/tool`). Agents use "Google Workspace tools". A routine's
+  "before a calendar event" trigger still sees these events, because it reads the same list the view shows.
+
+Played through against a local fake (`apps/server/test/google-stack.ts`, `apps/web/e2e/google-kalender.spec.ts`).
 
 ## Gmail and Google Contacts
 

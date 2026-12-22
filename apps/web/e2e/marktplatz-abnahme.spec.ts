@@ -36,16 +36,17 @@ const search = (page: Page) => page.getByRole("searchbox", { name: "Search conne
 const dialog = (page: Page) => page.getByTestId("connection-dialog");
 const toast = (page: Page) => page.getByTestId("connections-message");
 
-test("Suche „Google“: vier Einträge, die sagen, was sie verbinden; der Link heißt Link und „Read only“", async ({ page }) => {
+// Seit der Abnahme Google Calendar (22.12.2026) fünf: „Google Calendar“ ist der Kalender selbst (lesen und schreiben).
+test("Suche „Google“: fünf Einträge, die sagen, was sie verbinden; der Link heißt Link und „Read only“", async ({ page }) => {
   await open(page);
   await search(page).fill("google");
-  await expect(offers(page)).toHaveCount(4);
-  expect(await names(page)).toEqual(["Gmail", "Google Contacts", "Google Workspace tools", "Google calendar link"]);
+  await expect(offers(page)).toHaveCount(5);
+  expect(await names(page)).toEqual(["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link"]);
   // Eine Gruppe „Google“ mit einem Satz, welche Anmeldung was abdeckt – nicht zehn einzelne Zeilen.
   const family = page.getByTestId("connections-provider");
   await expect(family).toHaveCount(1);
   await expect(family).toHaveAttribute("data-provider", "google");
-  await expect(family.getByTestId("provider-note")).toContainText("Gmail can include Contacts and most Workspace tools in one sign-in");
+  await expect(family.getByTestId("provider-note")).toContainText("Gmail, Calendar, Contacts and most Workspace tools share one sign-in");
   // Jede Zeile nennt, wo sie wirkt und ob sie schreibt.
   const facts = (name: string) => offers(page).and(page.getByRole("listitem", { name, exact: true })).getByTestId("connection-how");
   await expect(facts("Gmail")).toContainText("Works in Mail");
@@ -53,8 +54,10 @@ test("Suche „Google“: vier Einträge, die sagen, was sie verbinden; der Link
   await expect(facts("Google Workspace tools")).toContainText("Works in Chat, agents and Drive");
   await expect(facts("Google calendar link")).toContainText("Works in Calendar and Home");
   await expect(facts("Google calendar link")).toContainText("Read only");
-  // Den alten Namen gibt es nicht mehr: „Google Calendar“ klang nach Lesen und Schreiben.
-  await expect(page.getByRole("listitem", { name: "Google Calendar", exact: true })).toHaveCount(0);
+  // „Google Calendar“ heißt nur der Eintrag, der wirklich liest und schreibt (mit der Google-Anmeldung) – nie der Link.
+  await expect(facts("Google Calendar")).toContainText("Works in Calendar and Home");
+  await expect(facts("Google Calendar")).toContainText("Read and write");
+  await expect(facts("Google Calendar")).toContainText("Sign in with Google");
 
   // Im Dialog steht derselbe Satz, bevor man etwas einträgt.
   await page.getByRole("button", { name: "Connect Google calendar link" }).click();
@@ -147,7 +150,7 @@ test("Tasten: aus der Suche in die Liste, Enter öffnet, Esc schließt und leert
   await page.keyboard.press("j");
   await expect(page.locator('[data-row="add:mail:google"]')).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("ArrowDown");
-  await expect(page.locator('[data-row="add:contacts:google"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-row="add:caldav:google"]')).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("k");
   await expect(page.locator('[data-row="add:mail:google"]')).toHaveAttribute("aria-current", "true");
 });
@@ -172,7 +175,7 @@ test("Geführte Einrichtung: dieselben Namen und dieselbe Reihenfolge wie im Mar
   await setup.getByRole("button", { name: "Skip" }).click();
   await expect(setup).toContainText("Calendar · 2 of 3");
   // Der Link zum Abonnieren heißt auch hier Link und sagt, dass Based nur liest.
-  await expect.poll(options).toEqual(["Google calendar link", "iCloud calendar link", "Infomaniak Calendar", "Other calendar account", "Calendar link"]);
+  await expect.poll(options).toEqual(["Google Calendar", "Google calendar link", "iCloud calendar link", "Infomaniak Calendar", "Other calendar account", "Calendar link"]);
   await expect(setup.getByRole("listitem").filter({ hasText: "Google calendar link" })).toContainText("cannot change them");
 });
 
@@ -250,7 +253,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(size);
       await open(page);
       await search(page).fill("google");
-      await expect(offers(page)).toHaveCount(4);
+      await expect(offers(page)).toHaveCount(5);
       const root = page.getByTestId("connections");
       expect(await root.evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
