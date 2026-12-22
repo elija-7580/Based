@@ -406,3 +406,130 @@ stored("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht 
   await page.reload();
   await expect(field(page)).toHaveText("AAAA mitte BBBB weiter");
 });
+
+// Tasten (22.12.2026): was die App als Kürzel zeigt, tut genau das – und nichts löst aus Versehen aus.
+type AgentClient = { agents<T>(a: unknown): Promise<T>; agentSnapshot(): Promise<{ runs: { id: string; data: { title: string; status: string } }[] }>; command(c: unknown): Promise<string> };
+const askThree = (page: Page) => page.evaluate(async () => {
+  const c = (globalThis as unknown as { __based: { client: AgentClient } }).__based.client;
+  const ids: string[] = [];
+  for (const n of [1, 2, 3]) {
+    const r = await c.agents<{ id: string }>({ op: "assign", to: { agentID: "00000000-0000-4000-8000-0000000a6e17" }, task: "Ask " + n });
+    await c.agents({ op: "updateRun", id: r.id, patch: { status: "needsYou", approval: { callID: "c" + n, name: "create_page", arguments: { title: "P" + n } } } });
+    ids.push(r.id);
+  }
+  return ids;
+});
+const waiting = (page: Page) => page.evaluate(async () => (await (globalThis as unknown as { __based: { client: AgentClient } }).__based.client.agentSnapshot()).runs.filter((r) => r.data.status === "needsYou").length);
+
+test("A und D beantworten keine Freigabe hinter einem offenen Dialog", async ({ page }) => {
+  await start(page);
+  const [id] = await askThree(page);
+  await go(page, "#agent-" + id);
+  await expect(page.getByTestId("run-approval")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+/");
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.locator("dialog[open]").getByRole("heading").first().evaluate((h: HTMLElement) => { h.tabIndex = -1; h.focus(); });
+  await page.keyboard.press("d");
+  await page.keyboard.press("a");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.getByTestId("run-approval").getByRole("button", { name: /^Allow/ }).first()).toBeEnabled();
+  expect(await waiting(page)).toBe(3);
+  await page.keyboard.press("d");
+  await expect.poll(() => waiting(page)).toBe(2);
+});
+
+test("Home: Pfeile und D gelten sofort nach dem Wechsel hierher", async ({ page }) => {
+  await start(page);
+  await askThree(page);
+  await go(page, "#calendar");
+  await expect(page.getByTestId("calendar-screen")).toBeVisible();
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  await expect(page.locator(".home")).toBeVisible();
+  await expect(page.getByTestId("home-row").filter({ hasText: "Ask 1" })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("home-approval")).toBeVisible();
+  await page.keyboard.press("d");
+  await expect.poll(() => waiting(page)).toBe(2);
+});
+
+test("Calendar: die Pfeile blättern sofort nach dem Öffnen", async ({ page }) => {
+  await start(page);
+  await go(page, "#calendar");
+  const head = page.getByTestId("calendar-screen").getByRole("heading").first();
+  await page.keyboard.press("d");
+  const today = await head.innerText();
+  await go(page, "#home");
+  await expect(page.locator(".home")).toBeVisible();
+  await go(page, "#calendar");
+  await expect(head).toHaveText(today);
+  await page.keyboard.press("ArrowRight");
+  await expect(head).not.toHaveText(today);
+});
+
+test("Tasks: W gilt auf der Tabelle, E behält auf dem Board den Fokus, die Rückkehr öffnet kein Feld", async ({ page }) => {
+  await start(page);
+  await go(page, "#tasks");
+  const grid = page.getByTestId("tasks-tracker").getByRole("grid");
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("n");
+  await page.keyboard.type("Ship it");
+  await page.keyboard.press("Enter");
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("w");
+  await expect(page.getByTestId("tasks-workflow-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("tasks-workflow-dialog")).toHaveCount(0);
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("2");
+  const card = page.locator(".dbui-card-open", { hasText: "Ship it" });
+  await expect(card).toBeFocused();
+  await page.keyboard.press("e");
+  await expect(page.locator("[data-row-id]", { has: card })).toBeVisible();
+  await expect(card).toBeFocused();
+  await page.keyboard.press("1");
+  await expect(grid).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(grid).toBeFocused();
+});
+
+test("Datenbank: nach dem Zeilenmenü (Shift+F10, Escape) gelten die Tasten der Tabelle wieder", async ({ page }) => {
+  await start(page);
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: AgentClient } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Rows" }));
+  await go(page, "#page-" + id);
+  const grid = page.getByTestId("database-view").getByRole("grid");
+  await grid.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+F10");
+  await expect(page.locator(".dbui-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dbui-popover")).toHaveCount(0);
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("row-peek")).toBeVisible();
+});
+
+test("Mail: nach Löschen und ⌘Z steht der Fokus wieder auf der Zeile, gehaltenes E räumt nur eine weg", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 } satisfies MailFakeOptions as MailFakeOptions);
+  await start(page);
+  await go(page, "#mail");
+  const focused = page.locator(".mail-rows [role=row]:focus");
+  await expect(page.locator(".mail-rows [role=row]").first()).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await expect(focused).toHaveCount(1);
+  await page.keyboard.press("#");
+  await expect(page.getByTestId("mail-toast")).toContainText("Moved to Trash");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByTestId("mail-toast")).toContainText("Moved back");
+  await expect(focused).toHaveCount(1);
+  const archived = () => page.evaluate(() => (globalThis as unknown as { __mailFake: { calls: { method: string }[] } }).__mailFake.calls.filter((c) => !/^(list|threads|thread|accounts|folders|wait|events|poll|get|search|status|deliver)/i.test(c.method)).length);
+  const before = await archived();
+  await page.keyboard.down("e");
+  for (let i = 0; i < 5; i++) { await page.waitForTimeout(60); await page.keyboard.down("e"); }
+  await page.keyboard.up("e");
+  await expect(page.getByTestId("mail-toast")).toContainText("Archived");
+  await page.waitForTimeout(300);
+  expect(await archived() - before).toBe(1);
+});

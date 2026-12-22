@@ -280,7 +280,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         return;
       }
     }
-    if (!it || !li) return;
+    if (!it || !li || e.repeat) return;
     const ids = picked.includes(it.id) ? picked : [it.id];
     switch (e.key) {
       case "l": done(); if (!(inTrash && it.kind === "folder")) open(it); return;

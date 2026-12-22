@@ -161,6 +161,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       const next = siblingFile(ix, file, d);
       if (next) { done(); onNavigate({ name: "drive", file: next.id }); }
     };
+    if (e.repeat && !e.key.startsWith("Arrow")) return;
     if (draft) return; // beim Bearbeiten gehören die Tasten dem Textfeld
     if (e.key === "Enter" && editable && !(e.target as Element | null)?.closest?.("button, a")) { done(); startEdit(); return; }
     switch (e.key) {

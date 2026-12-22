@@ -131,6 +131,9 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     if (!document.getElementById(a.getAttribute("aria-activedescendant") ?? "")?.classList.contains("title")) return;
     done();
     a.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  } else if (/^[nex]$/.test(key) && (e.repeat || (e.shiftKey && key !== "x"))) {
+    // Gehalten legte N reihenweise Aufgaben an; verbraucht wird die Taste trotzdem, die Tabelle schriebe sie sonst hinein.
+    done();
   } else if (key === "n" && !readOnly) {
     done();
     create();
@@ -139,6 +142,13 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     if (!row || !to) return;
     done();
     setValue(store, row, to.propertyID, pv("status", to.optionID));
+    // Im Board wandert die Karte in eine andere Spalte und wird neu gebaut: der Fokus geht mit, sonst ist die nächste Taste tot.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!idleFocus(document.activeElement)) return;
+      const card = root.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row)}"]`);
+      const item = card?.matches(FOCUS_ITEMS) ? card : card?.querySelector<HTMLElement>(FOCUS_ITEMS);
+      if (item) item.focus({ preventScroll: true }); else focusView(root);
+    }));
   } else if (key === "x" && !readOnly) {
     // Markieren wie der Haken vor der Zeile; Shift+X markiert bis zur zuletzt markierten Zeile.
     const row = focusedRow(root);
@@ -320,7 +330,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
   const View = slots.DatabaseView;
   if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" />;
   return (
-    <div className="page-body" data-testid="tasks-tracker" ref={body}>
+    <div className="page-body" data-testid="tasks-tracker" ref={body} data-letters="free">
       {createError ? <p role="alert" className="t-desc">Switch to an editable task view to create a task.</p> : null}
       <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />

@@ -19,6 +19,7 @@ import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { changeEventUndoable } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
@@ -226,7 +227,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
       const k=e.key.toLowerCase();
       const target = e.target as HTMLElement;
       // Keep arrow navigation in the sidebar, view selector and form controls native.
-      const onGrid = target === document.body || target === body.current ||
+      // Nach dem Öffnen steht der Fokus auf der Hälfte selbst, nicht auf body: auch dort blättern die Pfeile.
+      const onGrid = idleFocus(target) || target === body.current ||
         (!!body.current?.contains(target) && !!target.closest(".cal-scroll,.cal-month,.cal-list,.cal-year") &&
           !target.closest("button,input,select,a,[role=button]"));
       if (onGrid && e.shiftKey && k.startsWith("arrow") && current && canNudge && !moving) {
@@ -248,6 +250,8 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         return;
       }
       if (onGrid && k.startsWith("arrow")) { arrow(e); return; }
+      // Shift+Buchstabe steht nirgends und schaltet nichts um; mit Feststelltaste ist shiftKey aus.
+      if (e.shiftKey && /^[a-z]$/.test(k)) return;
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
       else if(k==="f") setSearch(true);
