@@ -28,8 +28,8 @@ type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: Serve
 
 function loginHint(body: Providers) {
   return body.providers?.some(p => p?.id === "chatgpt") ?
-    "Auf dem Server anmelden mit docker compose exec based codex login --device-auth." :
-    "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+    "On the server, sign in with docker compose exec based codex login --device-auth." :
+    "On the server, run docker compose exec based claude and enter /login.";
 }
 
 function resolveResponse(body?: Providers): ServerModel {

@@ -39,7 +39,7 @@ export function ApprovalDetails({ input }: { input: unknown }) {
     {fields.map(([key, value]) => (
       <div key={key}>
         <dt className="t-meta">{key.replace(/_/g, " ")}</dt>
-        {key === "reply_to" && target?.id === value
+        {key === "reply_to" && target && target.id === value
           ? <dd className="t-ui" title={target.id}>{target.text}</dd>
           : <dd className="t-ui">{typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)}</dd>}
       </div>
