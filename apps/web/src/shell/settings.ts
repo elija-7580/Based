@@ -92,6 +92,8 @@ export interface SettingsSection<C = unknown> {
    * Wörter, die Leute dafür benutzen („dark mode“ für Theme). Nur nennen, was der Abschnitt in diesem Kanal zeigt.
    */
   keywords?: readonly string[];
+  /** Suchwörter für Teile, die der Abschnitt nur mit eingeschalteter AI zeigt. */
+  aiKeywords?: readonly string[];
   component: C;
 }
 
@@ -239,7 +241,7 @@ export function searchSettings<C>(query: string, pages: readonly SettingsPageDef
     for (const s of registry.sectionsFor(p.id, opts)) {
       const where = s.title === p.title ? p.title : `${p.title} · ${s.title}`;
       if (s.title !== p.title) add({ page: p.id, section: s.id, label: s.title, where: p.title }, textScore(q, s.title) * 1.1 || textScore(q, s.description ?? "") * 0.5);
-      for (const k of s.keywords ?? []) add({ page: p.id, section: s.id, label: k, where }, textScore(q, k));
+      for (const k of [...(s.keywords ?? []), ...(opts.ai === false ? [] : s.aiKeywords ?? [])]) add({ page: p.id, section: s.id, label: k, where }, textScore(q, k));
     }
   }
   hits.sort((a, b) => b.score - a.score || a.order - b.order);

@@ -274,7 +274,7 @@ for (const theme of ["light", "dark"] as const) {
         })).toBe(true);
       };
       await input.fill("budget");
-      await expect(qf.getByRole("listbox", { name: "Results" }).getByRole("option")).toHaveCount(30);
+      await expect(qf.getByRole("listbox", { name: "Results" }).getByRole("option")).toHaveCount(31); // 30 Seiten und die Einstellung „Budget“
       await inside();
       await shot("hits");
       await input.fill("Quartalsabschlus mti");

@@ -12,6 +12,7 @@ import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
+import { takeSettingsSection } from "../shell/quickCommands.js";
 import { devViewPref } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -73,7 +74,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const narrowMode = !narrow ? "" : pageID === undefined ? " narrow-nav" : " narrow-page";
   // Suche: ersetzt die Seitenliste durch Treffer (Seiten, Abschnitte, einzelne Einstellungen). ↓/↑ wandern, Enter
-  // öffnet, Escape leert. Bewusst nicht in ⌘K – dort stehen Seiten und Befehle, keine Einstellungen.
+  // öffnet, Escape leert. ⌘K sucht dieselben Einstellungen (shell/quickCommands.ts).
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const hits = searchSettings(query, pages, settingsRegistry, view);
@@ -140,7 +141,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
 
   // Nach dem Öffnen eines Treffers zum Abschnitt rollen und ihn fokussieren (Screenreader lesen die Überschrift).
   useEffect(() => {
-    const id = target.current;
+    const id = target.current ??= takeSettingsSection();
+    if (id === "diagnostics-dev") setDeveloper(true);
     if ((pairShortcut.current || id === "pair") && page.id === "sync") {
       pairShortcut.current = false;
       target.current = undefined;
