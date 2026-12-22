@@ -24,6 +24,7 @@ import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
 import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskComments.js";
 import { taskResultBlockID } from "../agents/taskRows.js";
+import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
 
 export type ObjectType = "mail" | "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call" | "chat";
@@ -49,7 +50,7 @@ const RECORD_TYPES: Record<string, ObjectType> = {
 };
 // „objectLink“: Verbindungen von Hand (links.ts). Als Zeichenkette, weil links.ts diese Datei importiert.
 const LINK_TYPE = "objectLink";
-const INDEXED = [RUN_TYPE, TASK_TYPE, PROJECT_TYPE, SCHEDULE_TYPE, PLAN_TYPE, COMMENT_TYPE, SQUAD_TYPE, LINK_TYPE];
+const INDEXED = [RUN_TYPE, TASK_TYPE, PROJECT_TYPE, SCHEDULE_TYPE, PLAN_TYPE, COMMENT_TYPE, SQUAD_TYPE, LINK_TYPE, PAGE_COMMENT_TYPE];
 
 /** Welche Art Objekt ist das? Zeilen: Aufgabe (Tracker), Person, Firma oder einfache Zeile. `undefined`: gibt es nicht. */
 export function objectRefOf(store: WorkspaceStore, id: string): ObjectRef | undefined {
@@ -275,6 +276,13 @@ export class RelationIndex {
       this.add("reference", "comment on", me, { type: "task", id: x.data.rowID });
       for (const id of x.data.runIDs ?? []) this.add("trigger", "mention", me, run(id));
       if (x.data.runID && replyCommentID(x.data.runID) === x.id) this.add("result", "reply", run(x.data.runID), me);
+    }
+    // Abnahme G-3: Ein Kommentar an einer Seite nennt Dinge wie einer an einer Aufgabe; die Kante geht von der Seite aus.
+    for (const x of r[PAGE_COMMENT_TYPE] as Rec<PageCommentData>[]) {
+      if (typeof x.data.pageID !== "string" || typeof x.data.body !== "string") continue;
+      this.known.add(x.id);
+      const page = objectRefOf(store, x.data.pageID);
+      if (page) this.post(page, x.id, postLinks(x.data.body).links);
     }
     for (const x of r[SQUAD_TYPE] as Rec<SquadData>[]) {
       const me: ObjectRef = { type: "squad", id: x.id };

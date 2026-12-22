@@ -43,6 +43,8 @@ const apple = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "")
 /** Wie die Kante heißt, in Worten („mentions this“, „Company“ für relation:Company). */
 export function connectionLabel(c: ConnectedItem): string {
   if (c.label === "mention") return c.direction === "in" ? "Mentions this" : "Mentioned";
+  // Abnahme G-3: Ein Kommentar an einer Seite nennt das Ding (Aufgaben und Chats behalten „Post“ mit ihren Sprüngen).
+  if (c.label === "post" && c.type === "page") return c.direction === "in" ? "Mentions this in a comment" : "Mentioned in a comment";
   if (c.label.startsWith("relation:")) return c.label.slice(9);
   return c.label.charAt(0).toUpperCase() + c.label.slice(1);
 }

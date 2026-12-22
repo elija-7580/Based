@@ -220,3 +220,28 @@ it("keeps references in explicit delegation separate from generated task context
   edit("OK");
   expect(hits()).toHaveLength(0);
 });
+
+describe("Kommentar an einer Seite (Abnahme G-3)", () => {
+  it("was der Kommentar nennt, zeigt die Seite als Rückverweis; nach Bearbeiten und Löschen stimmt es wieder", async () => {
+    const { postPageComment, changePageComment, commentOwner } = await import("../src/agents/pageComments.js");
+    const s = open();
+    const source = createPage(s.store, { title: "Offer" });
+    const target = createPage(s.store, { title: "Price list" });
+    const tracker = createTaskTracker(s.store, { parent: "w" });
+    const task = addRow(s.store, tracker.databaseID)!;
+    s.store.setText(task, "Check prices");
+    const ix = new RelationIndex(s.store);
+    ix.attach();
+    expect(relationsOf(ix, { type: "page", id: target }).incoming).toEqual([]);
+    const c = postPageComment(s.store, source, commentOwner(), `See [Price list](based://page/${target}) and [Check prices](based://task/${task}), not [x](https://example.com)`)!;
+    const post = { kind: "reference", label: "post", from: { type: "page", id: source }, postID: c.id };
+    expect(relationsOf(ix, { type: "page", id: target }).incoming).toEqual([{ ...post, to: { type: "page", id: target } }]);
+    expect(relationsOf(ix, { type: "task", id: task }).incoming).toEqual([{ ...post, to: { type: "task", id: task } }]);
+    expect(labels(relationsOf(ix, { type: "page", id: source }).outgoing)).toEqual(["reference:post:page->page", "reference:post:page->task"]);
+    expect(changePageComment(s.store, source, c.id, commentOwner(), { body: `Only [Check prices](based://task/${task})` })).toBe("ok");
+    expect(relationsOf(ix, { type: "page", id: target }).incoming).toEqual([]);
+    expect(relationsOf(ix, { type: "task", id: task }).incoming).toHaveLength(1);
+    expect(changePageComment(s.store, source, c.id, commentOwner(), { remove: true })).toBe("ok");
+    expect(relationsOf(ix, { type: "task", id: task }).incoming).toEqual([]);
+  });
+});

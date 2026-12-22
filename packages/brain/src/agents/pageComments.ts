@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { derivedID, makeRecordID, type Tx, type WorkspaceStore } from "@based/core";
+import { derivedID, makeRecordID, mentionPlain, type Tx, type WorkspaceStore } from "@based/core";
 import { clip, NOTIFICATION_TYPE } from "../inbox/notifications.js";
 import { getRecord, listRecords, putRecord, removeRecord, toMs, updateRecord, type Rec } from "./records.js";
 import { COMMENT_MAX } from "./taskComments.js";
@@ -144,7 +144,7 @@ export function changePageComment(store: WorkspaceStore, pageID: string, id: str
   if (text === c.data.body) return "ok";
   store.transact("Edit comment", (tx) => {
     updateRecord<Comment>(tx, PAGE_COMMENT_TYPE, id, (d) => { d.body = text; d.editedAt = now; });
-    notice(tx, id, (d) => { d.body = clip(text); });
+    notice(tx, id, (d) => { d.body = clip(mentionPlain(text)); });
   }, { undoable: false });
   return "ok";
 }
