@@ -83,9 +83,18 @@ export type AgentAction =
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
-  /** Projektseite: Aufgaben des Projekts aus dem Tracker (verbundene Option „Project“) und der Vorschlag zum Verbinden. */
+  /** Projektseite: Aufgaben des Projekts aus dem Tracker (seine Option „Project“) und, nur bei Mehrdeutigkeit, die Kandidaten zur Wahl. */
   | { op: "projectTasks"; id: string }
   | { op: "linkProjectOption"; id: string; databaseID: string; optionID: string }
+  /** Ein Projekt (22.12.2026): Aufgaben je Projekt für den Baum auf Home, Zähler für die Projektliste, Option → Projekt für Tasks. */
+  | { op: "projectsWork" }
+  | { op: "projectViews" }
+  | { op: "projectLinks" }
+  /** Roadmap: Meilensteine am Projekt (domain/roadmap.ts). `nowMs` vom Aufrufer, damit „heute“ sein Tag ist. */
+  | { op: "projectRoadmap"; id: string; nowMs: number }
+  | { op: "addMilestone"; id: string; name: string; day: string }
+  | { op: "updateMilestone"; id: string; milestoneID: string; patch: domain.MilestonePatch; nowMs: number }
+  | { op: "removeMilestone"; id: string; milestoneID: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -367,6 +376,13 @@ export class AgentHost {
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
+      case "projectsWork": return domain.projectsWork(this.store);
+      case "projectViews": return domain.listProjects(this.store);
+      case "projectLinks": return domain.resolveProjectLinks(this.store).all();
+      case "projectRoadmap": return domain.projectRoadmap(this.store, a.id, a.nowMs);
+      case "addMilestone": return this.checked(() => domain.addMilestone(this.store, a.id, { name: a.name, day: a.day }));
+      case "updateMilestone": return this.checked(() => domain.updateMilestone(this.store, a.id, a.milestoneID, a.patch, a.nowMs));
+      case "removeMilestone": return this.checked(() => domain.removeMilestone(this.store, a.id, a.milestoneID));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();

@@ -33,13 +33,13 @@ function row(store: WorkspaceStore, c: CreatedTaskTracker, title: string, option
 }
 
 describe("Projekte beider Arten nebeneinander", () => {
-  it("zählt Zeilen je Option, Läufe/Requests je Agenten-Projekt; ohne Verbindung keine Vermischung", () => {
+  it("zählt Zeilen je Option, Läufe/Requests je Agenten-Projekt; anderer Name: keine Vermischung", () => {
     const s = open();
     const c = createTaskTracker(s.store, { parent: "w" });
     const launch = addOption(s.store, c, "Launch");
     row(s.store, c, "Write copy", launch);
     row(s.store, c, "Ship", launch, "Completed");
-    const p = s.agents.createProject("Launch");
+    const p = s.agents.createProject("Launch plan");
     s.agents.assign({ agentID: "00000000-0000-4000-8000-0000000a6e17" }, "Research", { projectID: p.id });
     const all = listProjects(s.store);
     const opt = all.find((x) => x.ref.kind === "option")!;
@@ -102,7 +102,8 @@ describe("Migrationsvorschlag", () => {
     const launch = addOption(s.store, c, "Launch");
     const p = s.agents.createProject("Launch");
     s.store.transact("Old", (tx) => tx.update(p.id, (b) => { (b.props as Record<string, Record<string, unknown>>).project!.trackerOptions = [{ databaseID: "gone", optionID: "x" }, "junk", null] as never; }), { undoable: false });
-    expect(listProjects(s.store).find((x) => x.ref.kind === "agent")!.linked).toEqual([]);
+    // die kaputten Einträge zählen nicht; die gleichnamige Option gehört über den Namen dazu (22.12.2026)
+    expect(listProjects(s.store).find((x) => x.ref.kind === "agent")!.linked).toEqual([{ kind: "option", databaseID: c.databaseID, optionID: launch }]);
     Object.defineProperty(s.store, "isReadOnly", { get: () => true });
     const ctx: domain.CommandContext = { store: s.store, agents: s.agents, actor: { kind: "user" }, permissions: new Set(["tasks.read", "tasks.write"]) };
     expect(execute(projectList, ctx, {})).toMatchObject({ ok: true });
@@ -113,7 +114,7 @@ describe("Migrationsvorschlag", () => {
 });
 
 describe("Aufgaben eines Agenten-Projekts (Projektseite)", () => {
-  it("ohne Verbindung: nur der Vorschlag; verbunden: Offenes nach Fälligkeit zuerst, Abgeschlossenes danach", () => {
+  it("gleicher Name genügt (kein „Connect“); Offenes nach Fälligkeit zuerst, Abgeschlossenes danach", () => {
     const s = open();
     const c = createTaskTracker(s.store, { parent: "w" });
     const launch = addOption(s.store, c, "Launch");
@@ -128,17 +129,17 @@ describe("Aufgaben eines Agenten-Projekts (Projektseite)", () => {
     setValue(s.store, soon, c.properties.due, day(5));
     const p = s.agents.createProject("Launch");
     const before = projectTasks(s.store, p.id)!;
-    expect(before.tasks).toEqual([]);
-    expect(before.suggestion).toEqual({ databaseID: c.databaseID, optionID: launch, name: "Launch" });
+    expect(before.tasks.map((x) => x.title)).toEqual(["Write copy", "Pricing page", "No date yet", "Ship"]);
+    expect(before.linked).toMatchObject([{ databaseID: c.databaseID, optionID: launch, name: "Launch", via: "name" }]);
+    expect(before.candidates).toEqual([]);
     expect(projectTasks(s.store, "gone")).toBeUndefined();
 
     linkProjectOption(s.store, p.id, { databaseID: c.databaseID, optionID: launch });
     const t = projectTasks(s.store, p.id)!;
-    expect(t.suggestion).toBeUndefined();
-    expect(t.linked).toEqual([{ databaseID: c.databaseID, optionID: launch, name: "Launch" }]);
+    expect(t.linked).toMatchObject([{ databaseID: c.databaseID, optionID: launch, name: "Launch", via: "explicit" }]);
     expect(t.tasks.map((x) => x.title)).toEqual(["Write copy", "Pricing page", "No date yet", "Ship"]);
     expect(t.tasks.map((x) => x.phase)).toEqual(["open", "open", "open", "done"]);
-    expect(t.tasks[0]).toMatchObject({ status: "Not started", dueMs: Date.UTC(2027, 0, 5) });
+    expect(t.tasks[0]).toMatchObject({ status: "Not started", dueMs: Date.UTC(2027, 0, 5), dueDay: "2027-01-05" });
     expect([t.open, t.done]).toEqual([3, 1]);
   });
 });

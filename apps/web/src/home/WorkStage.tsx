@@ -12,7 +12,7 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { NewProject } from "./NewProject.js";
-import { lineSteps, onAxis, projectMap, type MapProject, type MapStep } from "./mapSteps.js";
+import { lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
 import "./workStage.css";
 
 export type StageView = "overview" | "timeline";
@@ -33,8 +33,10 @@ export function ago(ms: number, now: number): string {
 
 const Tile = ({ name }: { name: string }) => <span className="stage-tile" data-tint={[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 5} aria-hidden="true"><Icon name={name ? "folder" : "agent"} size={16} /></span>;
 
-export function WorkStage({ client, snap, now, writable, view, focus, onFocus, onNavigate, onStep }: {
+export function WorkStage({ client, snap, work, now, writable, view, focus, onFocus, onNavigate, onStep }: {
   client: StoreClient; snap: AgentSnapshot; now: number; writable: boolean; view: StageView;
+  /** Aufgaben der Projekte aus dem Tracker (offene werden Schritte, erledigte zählen im Fortschritt). */
+  work?: ProjectsWork | undefined;
   /** Projekt, auf das sich das Eingabefeld gerade bezieht. */
   focus: string; onFocus: (id: string) => void;
   onNavigate: (r: Route) => void; onStep: (step: MapStep) => void;
@@ -42,7 +44,7 @@ export function WorkStage({ client, snap, now, writable, view, focus, onFocus, o
   const [adding, setAdding] = useState(false);
   const [flipped, flip] = useState<ReadonlySet<string>>(new Set());
   const minute = Math.floor(now / 60_000);
-  const map = useMemo(() => projectMap(snap, now), [snap, minute]);
+  const map = useMemo(() => projectMap(snap, now, undefined, work), [snap, minute, work]);
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
@@ -59,13 +61,13 @@ export function WorkStage({ client, snap, now, writable, view, focus, onFocus, o
           const open = isOpen(p), steps = lineSteps(p.steps, SHOWN), rest = p.steps.length - steps.length;
           return <li key={p.id || "none"} data-testid="home-project">
             <BasedWorkRow title={p.name || "No project"} detail={p.goal} mark={<Tile name={p.id ? p.name : ""} />} status={STATUS[p.status]} state={STATE[p.status]}
-              progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.map((s) => s.who))]} time={p.total ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
-              {...(p.total ? { toggle: { open, icon: <Icon name="chevron" size={16} />, onToggle: () => flip((f) => { const n = new Set(f); if (!n.delete(p.id)) n.add(p.id); return n; }) } } : {})}
+              progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
+              {...(p.steps.length ? { toggle: { open, icon: <Icon name="chevron" size={16} />, onToggle: () => flip((f) => { const n = new Set(f); if (!n.delete(p.id)) n.add(p.id); return n; }) } } : {})}
               onClick={() => p.id && p.status !== "paused" ? onFocus(p.id === focus ? "" : p.id) : all(p)}
               actions={<BasedIconButton label={`Open ${p.id ? p.name : "all runs"}`} icon={<Icon name="forward" size={16} />} onClick={() => all(p)} />} />
             {open && steps.length ? <ul aria-label={`Steps in ${p.name}`}>
-              {steps.map((s) => <li key={s.id}><BasedWorkRow child testID="map-step" title={s.title} mark={<Mark state={s.state} />} state={s.state} status={STEP_LABEL[s.state]}
-                people={[s.who]} time={ago(s.atMs, now)} onClick={() => onStep(s)} /></li>)}
+              {steps.map((s) => <li key={s.id}><BasedWorkRow child testID="map-step" title={s.title} mark={<Mark state={s.state} />} state={s.state} status={s.label ?? STEP_LABEL[s.state]}
+                people={s.people ?? [s.who]} time={ago(s.atMs, now)} onClick={() => onStep(s)} /></li>)}
             </ul> : null}
             {open && rest > 0 ? <span className="stage-more"><BasedButton label={`${rest} more`} ariaLabel={`${rest} more steps in ${p.name}`} variant="ghost" onClick={() => all(p)} /></span> : null}
           </li>;
@@ -81,7 +83,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const today = dayStart(now), from = dayStart(now, -BEFORE), to = dayStart(now, DAYS - BEFORE);
   const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, i - BEFORE));
   const at = ((now - from) / (to - from)) * 100;
-  const groups = map.map((p) => ({ p, rows: onAxis(lineSteps(p.steps, 6), from, to, now) })).filter((g) => g.rows.length);
+  const groups = map.map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
       {new Date(d).toLocaleDateString("en-GB", { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>

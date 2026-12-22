@@ -21,16 +21,18 @@ export interface BasedLinkRowProps {
   /** In einer Auswahlliste: Zeile ist eine Option (Tastatur über die Liste, nicht per Tab). */
   option?: boolean;
   selected?: boolean;
+  /** Die Zeile klappt einen Bereich darunter auf und zu (`aria-expanded`), statt etwas zu öffnen. */
+  expanded?: boolean;
   /** `data-object` für das Objektmenü (Rechtsklick). */
   object?: string;
   id?: string;
   testID?: string;
 }
 
-export function BasedLinkRow({ label, snippet, showKey, icon, meta, onClick, action, option = false, selected = false, object, id, testID }: BasedLinkRowProps) {
+export function BasedLinkRow({ label, snippet, showKey, icon, meta, onClick, action, option = false, selected = false, expanded, object, id, testID }: BasedLinkRowProps) {
   const row = (
     <button type="button" className="backlink" onClick={onClick} {...(option ? { role: "option", "aria-selected": selected, tabIndex: -1 } : {})}
-      {...(object ? { "data-object": object } : {})} {...(id ? { id } : {})} {...(testID ? { "data-testid": testID } : {})}>
+      {...(expanded !== undefined ? { "aria-expanded": expanded } : {})} {...(object ? { "data-object": object } : {})} {...(id ? { id } : {})} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="backlink-icon" aria-hidden="true">{icon}</span> : null}
       <span className="backlink-title" data-tip={label}>{label}</span>
       {snippet && <span className="t-desc unlinked-snippet" data-tip={snippet}>{snippet}</span>}

@@ -169,6 +169,11 @@ export interface ProjectData {
    * Projekt gehören. Nur durch Bestätigung eines Menschen gesetzt, nie über gleiche Namen.
    */
   trackerOptions?: { databaseID: string; optionID: string }[];
+  /**
+   * 22.12.2026 (domain/roadmap.ts, additiv): Meilensteine der Roadmap. `day` ist der Kalendertag „YYYY-MM-DD“ und
+   * steht im Record (nicht aus der Zeitzone des Geräts gerechnet); `doneAt` in Unix-Millisekunden.
+   */
+  milestones?: { id: string; name: string; day: string; doneAt?: number }[];
   [key: string]: unknown;
 }
 

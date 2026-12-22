@@ -15,7 +15,7 @@ import {
 } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { doneValue, dueRule } from "../home/due.js";
-import { linkProjectOption, trackerLinks } from "../domain/projects.js";
+import { linkProjectOption, resolveProjectLinks } from "../domain/projects.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
 
 export interface NewTaskInput {
@@ -77,14 +77,19 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
   return { ok: true, rowID, databaseID: db.id, created: true };
 }
 
-/** Option „Project“ der Aufgabe auf das Agenten-Projekt setzen (verbundene, gleichnamige freie oder neue Option). */
+/**
+ * Option „Project“ der Aufgabe auf das Agenten-Projekt setzen: die Option des Projekts in diesem Tracker (ausdrücklich
+ * verbunden oder über den eindeutigen Namen, `resolveProjectLinks`), sonst eine gleichnamige oder neue. Weil hier
+ * ohnehin geschrieben wird, entsteht dabei auch die ausdrückliche Verbindung (danach hält sie ein Umbenennen aus).
+ */
 export function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
   const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
   if (!prop) return;
-  let optionID = trackerLinks(project.data).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID))?.optionID;
-  if (!optionID) {
+  const own = resolveProjectLinks(store).optionsOf(project.id).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID));
+  let optionID = own?.optionID;
+  if (own?.via !== "explicit") {
     const name = plainText(project.name).trim() || "Project";
-    optionID = prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
+    optionID ??= prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
     if (!optionID) return;
     try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
   }

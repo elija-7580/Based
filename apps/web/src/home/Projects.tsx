@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { AreaActions } from "../shell/AreaActions.js";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { projectSpentThisMonth, type AgentSnapshot, type domain } from "@based/brain";
 import { homeList, homeModel } from "@based/brain/home";
 import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -37,6 +37,16 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
   const writable = state.status.state !== "readonly";
+  // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zähler wie auf der Projektseite.
+  const [taskCounts, setTaskCounts] = useState<ReadonlyMap<string, domain.ProjectCounts>>(new Map());
+  const projects = snap?.projects;
+  useEffect(() => {
+    if (!state.ready || !projects?.length) return;
+    let live = true;
+    client.agents<domain.ProjectView[]>({ op: "projectViews" })
+      .then((views) => { if (live) setTaskCounts(new Map(views.flatMap((v) => (v.ref.kind === "agent" ? [[v.ref.id, v.counts] as const] : [])))); }, () => undefined);
+    return () => { live = false; };
+  }, [state.ready, client, projects, state.titles, state.outline]);
   const overview = useMemo(() => {
     if (!snap) return;
     const model = homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, frame: "week", nowMs: now });
@@ -111,6 +121,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 })}</BasedShowMore>
               </div> : null}
               <div className="portfolio-foot">
+                {taskCounts.get(p.id)?.tasks ? <span className="t-meta" data-testid="project-task-count">
+                  {`${taskCounts.get(p.id)!.openTasks} open ${taskCounts.get(p.id)!.openTasks === 1 ? "task" : "tasks"} · ${taskCounts.get(p.id)!.tasks - taskCounts.get(p.id)!.openTasks} done`}
+                </span> : null}
                 <span className="t-meta" title="Estimated API charges this month">
                   {p.data.budgetEUR === 0 ? "Paid runs off" : money.format(spent) + (p.data.budgetEUR !== undefined ? " of " + money.format(p.data.budgetEUR) : "") + " this month"}
                 </span>

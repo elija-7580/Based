@@ -32,7 +32,7 @@ import { Composer } from "../components/Composer.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
-import { projectMap, type MapStep } from "../home/mapSteps.js";
+import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -167,6 +167,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
   // BSD-686: offene Kästchen aus allen Seiten (Gruppe „To-dos in pages“), mit denselben Auslösern neu geholt
   const [openTodos, setOpenTodos] = useState<readonly DueItem[]>([]);
+  // Aufgaben der Projekte für den Projektbaum (22.12.2026, „ein Projekt“), mit denselben Auslösern neu geholt
+  const [projectWork, setProjectWork] = useState<ProjectsWork>();
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
@@ -178,6 +180,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
+    client.agents<ProjectsWork>({ op: "projectsWork" }).then((x) => { if (live) setProjectWork(x); }, () => undefined);
     Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos()]).then(([a, b, o, t]) => {
       if (!live) return;
       setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
@@ -185,7 +188,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       setOpenTodos(t.items);
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, state.agents?.projects]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
@@ -712,6 +715,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!selectedKey && !step) selectKey(item.key);
   }, [requested?.id, stage, list, phone]);
   const openStep = (next: MapStep) => {
+    // Eine Aufgabe ohne Lauf: ihre Zeile in der Liste zeigt die Vorschau (abhaken, „Open task“); sonst öffnet sie sich selbst.
+    if (next.rowID && !next.runID) {
+      const row = list.items.find((it) => it.due?.rowID === next.rowID);
+      if (row) setSelectedKey(row.key);
+      else onOpenPage(next.rowID);
+      return;
+    }
     const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
     if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
@@ -728,7 +738,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
   const projects = prefs.projects && snap ? shown === "request" ? requestCard : <>
     {phone && requestCard}
-    <WorkStage client={client} snap={snap} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
+    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); if (!phone) homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} />
   </> : null;
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.

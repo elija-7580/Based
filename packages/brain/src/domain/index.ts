@@ -11,6 +11,7 @@ export * from "./command.js";
 export * from "./tasks.js";
 export * from "./taskCommands.js";
 export * from "./projects.js";
+export * from "./roadmap.js";
 export * from "./projectCommands.js";
 export * from "./relations.js";
 export * from "./links.js";
