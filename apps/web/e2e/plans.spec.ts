@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Agents → Plans (Agenten-Graph, 11.12.2026): ein Plan als Graph – Wellen als Spalten, Schritte als Kacheln, Pfeile
@@ -178,7 +179,7 @@ for (const theme of ["light", "dark"] as const) {
     await graph.locator('.plan-tile[data-tile="d"]').click();
     await expect(page).toHaveURL(new RegExp(`#agent-${runOf("d")}$`));
     await expect(page.getByTestId("agent-detail")).toBeVisible();
-    await page.getByRole("button", { name: "Open the plan this step belongs to" }).click();
+    await areaMore(page, /^Open plan/);
     await expect(page).toHaveURL(new RegExp(`#team-plan-${plan.id}$`));
     await expect(page.getByTestId("team-plan-list").getByRole("option", { selected: true })).toContainText("Launch post");
 

@@ -87,9 +87,8 @@ test.describe("10.000 Zeilen", () => {
 
     // Filter: Status is Done
     await page.getByRole("button", { name: "Filter", exact: true }).click();
-    await page.getByRole("button", { name: "Add filter rule" }).click();
     const dialog = page.getByRole("dialog", { name: "Filters" });
-    await dialog.getByLabel("Property").selectOption({ label: "Status" });
+    await dialog.getByRole("menuitem", { name: "Status", exact: true }).click();
     await dialog.getByRole("group", { name: "Options" }).getByRole("button", { name: "Done" }).click();
     await expect(count).toHaveText("2,000");
     await page.keyboard.press("Escape");
@@ -97,7 +96,7 @@ test.describe("10.000 Zeilen", () => {
 
     // Sortieren: Estimate absteigend
     await page.getByRole("button", { name: "Sort", exact: true }).click();
-    await page.getByRole("dialog", { name: "Sorts" }).getByLabel("Add sort").selectOption({ label: "Estimate" });
+    await page.getByRole("dialog", { name: "Sorts" }).getByRole("menuitem", { name: "Estimate", exact: true }).click();
     await page.getByRole("dialog", { name: "Sorts" }).getByLabel("Direction").selectOption("desc");
     await page.keyboard.press("Escape");
     const firstEstimate = page.locator(".dbui-vrow[data-row-id]").first().locator("[data-cell$=':5']");
@@ -106,7 +105,7 @@ test.describe("10.000 Zeilen", () => {
     // Gruppieren nach Priority
     await page.getByRole("button", { name: "View settings" }).click();
     await page.getByRole("dialog", { name: "View settings" }).getByRole("menuitem", { name: "Group" }).click();
-    await page.getByRole("dialog", { name: "View settings" }).getByLabel("Group by").selectOption({ label: "Priority" });
+    await page.getByRole("dialog", { name: "View settings" }).getByRole("menuitem", { name: "Priority", exact: true }).click();
     await page.keyboard.press("Escape");
     const heads = page.locator(".dbui-group-head");
     await expect(heads.first()).toContainText("No Priority");

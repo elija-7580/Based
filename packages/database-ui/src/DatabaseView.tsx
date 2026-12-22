@@ -4,7 +4,7 @@ import type { AutofillWriter } from "./logic/autofill.js";
 import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  deleteView, duplicateView, renameView, WORKSPACE_TASKS_DATABASE_ID,
+  WORKSPACE_TASKS_DATABASE_ID,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
@@ -13,12 +13,12 @@ import { countConditions, describeCondition, topConditions } from "./logic/filte
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
 import { SortEditor } from "./menus/SortEditor.js";
-import { BasedIconButton, BasedToolbar, visibleKeys } from "@based/ui/astryx";
+import { BasedToolbar, visibleKeys } from "@based/ui/astryx";
 import { TableHistoryContext, visits, scrollers, type TableHistory } from "./tableVisit.js";
 import "./work.css";
 import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettings.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
-import { Icon, MenuItem, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
+import { Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
@@ -105,35 +105,6 @@ export interface DatabaseViewProps {
   typeToEdit?: boolean | undefined;
 }
 
-/**
- * Menü eines Ansichts-Tabs (Rechtsklick oder Klick auf den aktiven Tab, wie Notion): Name direkt ändern, Ansicht
- * bearbeiten, duplizieren, löschen. Gleiche Bausteine wie das Spaltenmenü.
- */
-function ViewMenu({ view, anchor, onClose, onEdit, canDelete, onSelect }: {
-  view: View; anchor: Anchor; onClose: () => void; onEdit: (a: Anchor) => void; canDelete: boolean; onSelect: (id: string) => void;
-}) {
-  const { store, locked } = useDB();
-  const [name, setName] = useState(view.name);
-  const commit = () => { if (name.trim() && name !== view.name) renameView(store, view.id, name.trim()); };
-  return (
-    <Popover anchor={anchor} onClose={() => { commit(); onClose(); }} className="dbui-property-menu" label={`View ${view.name}`} role="menu">
-      <div className="dbui-option-field">
-        <span className="dbui-menu-icon" aria-hidden><Icon name={VIEW_ICONS[view.type] ?? "table"} /></span>
-        <input className="dbui-input bare" aria-label="View name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { commit(); onClose(); } }} />
-      </div>
-      <MenuItem icon={<Icon name="settings" />} testID="view-menu-edit" onClick={() => { commit(); onClose(); onEdit(anchor); }}>Edit view</MenuItem>
-      {!locked && (
-        <>
-          <MenuSeparator />
-          <MenuItem icon={<Icon name="copy" />} testID="view-menu-duplicate" onClick={() => { commit(); const id = duplicateView(store, view.id); onClose(); if (id) onSelect(id); }}>Duplicate view</MenuItem>
-          <MenuItem icon={<Icon name="trash" />} danger disabled={!canDelete} testID="view-menu-delete" onClick={() => { deleteView(store, view.id); onClose(); }}>Delete view</MenuItem>
-        </>
-      )}
-    </Popover>
-  );
-}
-
 function toolKey(key: string, label: string) {
   const shortcut = "Alt+" + key;
   return { "data-db-command": "Key" + key, "aria-keyshortcuts": shortcut, "data-tip": label + " (" + visibleKeys(shortcut) + ")" };
@@ -142,7 +113,6 @@ function toolKey(key: string, label: string) {
 function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: View[]; active: View; onSelect: (id: string) => void; blockID: string; inline?: boolean | undefined; onEdit: (a: Anchor) => void }) {
   const { store, locked } = useDB();
   const [add, setAdd] = useState<Anchor | null>(null);
-  const [menu, setMenu] = useState<{ view: View; anchor: Anchor } | null>(null);
   // Inline mit nur einer Ansicht: kein einzelner Tab („Table“) – wie Notion; „+“ bleibt beim Überfahren erreichbar.
   const single = inline && views.length === 1;
   // 12. 12.: ganzseitig scrollen die Ansichten seitlich („+“ bleibt daneben stehen); die Kante blendet aus, die aktive bleibt im Blick.
@@ -165,7 +135,7 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: Vie
     <div className={"dbui-tabs" + (single ? " single" : "")}>
       {/* BSD-444: nur die Tabs im Tablist; „Add view“ steht daneben (display: contents hält das Layout) */}
       {!single && <div ref={barRef} className="dbui-contents" role="tablist" aria-label="Views" data-more-left={!inline && more.left ? "" : undefined} data-more-right={!inline && more.right ? "" : undefined}>{views.map((v) => (
-        <button key={v.id} type="button" role="tab" className="dbui-tab" aria-selected={v.id === active.id} aria-haspopup="menu" data-view-id={v.id}
+        <button key={v.id} type="button" role="tab" className="dbui-tab" aria-selected={v.id === active.id} aria-haspopup="dialog" data-view-id={v.id}
           {...(v.id === active.id ? toolKey("V", v.name) : { "data-tip": v.name })}
           onKeyDown={(e) => {
             if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -175,13 +145,12 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: Vie
             onSelect(views[next]!.id);
             barRef.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
           }}
-          onClick={(e) => { if (v.id === active.id) setMenu({ view: v, anchor: e.currentTarget }); else onSelect(v.id); }}
-          onContextMenu={(e) => { e.preventDefault(); onSelect(v.id); setMenu({ view: v, anchor: e.currentTarget }); }}>
+          onClick={(e) => { if (v.id === active.id) onEdit(e.currentTarget); else onSelect(v.id); }}
+          onContextMenu={(e) => { e.preventDefault(); onSelect(v.id); onEdit(e.currentTarget); }}>
           <Icon name={VIEW_ICONS[v.type] ?? "table"} size={14} />{v.name}
         </button>
       ))}</div>}
       {!locked && <button type="button" className="dbui-icon-btn" aria-label="Add view" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} /></button>}
-      {menu && <ViewMenu view={menu.view} anchor={menu.anchor} onClose={() => setMenu(null)} onEdit={onEdit} canDelete={views.length > 1} onSelect={onSelect} />}
       {add && (
         <Popover anchor={add} onClose={() => setAdd(null)} role="menu" label="Add view">
           {["table", "board", "list", "gallery", "chart", "dashboard", "calendar", "timeline", "form", "map"].map((t) => (
@@ -237,7 +206,9 @@ function TemplateMenu({ anchor, onClose, onNew }: { anchor: Anchor; onClose: () 
   );
 }
 
-function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest, onSettingsShown, noun }: {
+function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest, onSettingsShown, onSelect, canDelete, noun }: {
+  onSelect: (id: string) => void;
+  canDelete: boolean;
   createRowRef?: DatabaseViewProps["createRowRef"];
   noun?: readonly [string, string] | undefined;
   view: View; search: string; setSearch: (s: string) => void; onNew: (template?: string) => void; settingsRequest?: Anchor | null; onSettingsShown?: () => void;
@@ -249,7 +220,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const inline = useContext(InlineView);
   const [sort, setSort] = useState<Anchor | null>(null);
   const [settings, setSettings] = useState<Anchor | null>(null);
-  // „Edit view“ aus dem Tab-Menü öffnet dieselben Ansichts-Einstellungen am Tab.
+  // Klick auf den aktiven Reiter und Rechtsklick auf jeden öffnen dieselben Ansichts-Einstellungen am Reiter (ein Menü, nicht zwei).
   useEffect(() => { if (settingsRequest) { setSettings(settingsRequest); onSettingsShown?.(); } }, [settingsRequest, onSettingsShown]);
   const [searching, setSearching] = useState(search !== "");
   const result = useQuery(view, search);
@@ -276,6 +247,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   });
   return (
     <div className="dbui-actions">
+      {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
         {chips.map(({ condition }) => {
           const label = describeCondition(store, db, condition);
@@ -288,14 +260,13 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         {nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
       </div>}
       {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
-      {showsRows && (sorts.length
-        ? <button type="button" className="dbui-chip dbui-sorted" {...toolKey("S", "Sort " + sortLabel)} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} />{sortLabel}</button>
-        : <button type="button" className="dbui-chip ghost" aria-label="Sort" {...toolKey("S", "Sort")} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} /><span className="dbui-chip-label">Sort</span></button>)}
+      {showsRows && <button type="button" className={"dbui-chip " + (sorts.length ? "dbui-sorted" : "ghost")} aria-label={sorts.length ? undefined : "Sort"} {...toolKey("S", sorts.length ? "Sort " + sortLabel : "Sort")} onClick={(e) => setSort(e.currentTarget)}>
+        <Icon name="sort" size={14} />{sorts.length ? sortLabel : <span className="dbui-chip-label">Sort</span>}
+      </button>}
       {!inline && supportsGrouping(view.type) && (
-        <span className="dbui-group-tool" data-db-command="KeyG">
-          <BasedIconButton label="Group" size="sm" icon={<Icon name="group" size={14} />}
-            tooltip={toolKey("G", gp ? "Group by " + gp.name : "Group")["data-tip"]} onClick={setGroup} />
-        </span>
+        <button type="button" className={"dbui-chip dbui-group-tool" + (view.groupBy ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
+          <Icon name="group" size={14} /><span className="dbui-chip-label">{view.groupBy && gp ? gp.name : "Group"}</span>
+        </button>
       )}
       {group && <Popover anchor={group} onClose={() => setGroup(null)} className="dbui-view-settings" label="Grouping">
         <GroupSection view={live} groups={groups} />
@@ -304,7 +275,6 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" {...toolKey("L", "Search")} value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
             onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
         : <button type="button" className="dbui-icon-btn" aria-label="Search" {...toolKey("L", "Search")} onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
-      {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
       {!locked && showsRows && !isForm && (
         <span className="dbui-split">
@@ -316,7 +286,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       {locked && <span className="dbui-hint" role="status">Locked</span>}
       {filter && <FilterEditor view={live} anchor={filter} onClose={() => setFilter(null)} />}
       {sort && <SortEditor view={live} anchor={sort} onClose={() => setSort(null)} />}
-      {settings && <ViewSettings view={live} anchor={settings} onClose={() => setSettings(null)} groups={groups} />}
+      {settings && <ViewSettings key={live.id} view={live} anchor={settings} onClose={() => setSettings(null)} groups={groups} onSelect={onSelect} canDelete={canDelete} />}
     </div>
   );
 }
@@ -546,7 +516,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
         {titled && <Title />}
         <BasedToolbar label="Database tools" className="dbui-toolbar">
           <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} />
-          <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} noun={noun} />
+          <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
               <Icon name="open" size={14} />

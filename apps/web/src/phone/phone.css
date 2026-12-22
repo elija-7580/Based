@@ -661,7 +661,9 @@ html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-h
 .shell[data-phone] .area-topbar { flex-wrap: wrap; row-gap: 0; padding-block: var(--space-1); }
 /* Erste Zeile wie überall: Titel, ein Knopf, Suche, „More“. Der Umschalter des Kalenders steht darunter (22.12.2026). */
 .shell[data-phone] .area-topbar .time-navigation { order: 1; flex: 1 0 100%; padding-block-end: var(--space-1); }
-/* Neben dem Knopf ist nur für den Ort Platz; der Weg dorthin steht im Umschalter darunter und in „More“. */
-.shell[data-phone] .area-topbar:has(> .area-actions:not(:empty)) .crumb { display: none; }
+/* Der Weg nach oben bleibt als Link stehen. Gibt es schon ein Zurück, reicht der Platz neben dem Knopf nur für den Ort:
+   zurück geht dann der Pfeil, nach oben der Umschalter darunter. */
+.shell[data-phone] .area-topbar:has(> .area-actions:not(:empty)) .crumb:nth-child(n + 2),
+.shell[data-phone] .area-topbar:has(> .area-actions:not(:empty)):has([aria-label="Back"]:not(:disabled, [aria-disabled="true"])) .crumb { display: none; }
 .shell[data-phone] .area-topbar .breadcrumb { flex: 1 0 auto; max-width: 100%; }
 .shell[data-phone] .area-topbar .area-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }

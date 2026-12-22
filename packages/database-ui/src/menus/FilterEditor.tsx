@@ -1,18 +1,19 @@
 // BSD-155: Filter bearbeiten – Bedingungen und verschachtelte Gruppen mit und/oder, Operatoren nach Typ
 // (Formeln/Rollups nach Ergebnistyp, BSD-9), Wertfelder je Art. Schreibt über setFilter (ein Undo-Schritt).
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, propertyOf, setFilter,
   type DatabaseView, type FilterCondition, type FilterGroup, type PropertySchema,
 } from "@based/core";
 import { useDB } from "../context.js";
 import {
-  EMPTY_FILTER, addItem, conditionItem, conditionOf, groupItem, groupOf, newCondition, removeItem, replaceItem, setCombinator, valueKind,
+  EMPTY_FILTER, addItem, conditionItem, countConditions, conditionOf, groupItem, groupOf, newCondition, removeItem, replaceItem, setCombinator, valueKind,
   type Path,
 } from "../logic/filters.js";
 import { DateField } from "@based/ui/native";
 import { fromInputValue, toInputValue } from "../logic/values.js";
-import { Icon, OptionPill, Popover, type Anchor } from "../ui.js";
+import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
+import { focusRule, PropertyPicker } from "./PropertyPicker.js";
 
 type Case = [string, unknown];
 const caseOf = (v: unknown): Case | undefined => {
@@ -112,7 +113,11 @@ function ConditionRow({ cond, path, root, onSave }: { cond: FilterCondition; pat
   );
 }
 
-function GroupEditor({ group, path, root, onSave, depth }: { group: FilterGroup; path: Path; root: FilterGroup; onSave: (g: FilterGroup) => void; depth: number }) {
+function GroupEditor({ group, path, root, onSave, depth, onAdd }: {
+  group: FilterGroup; path: Path; root: FilterGroup; onSave: (g: FilterGroup) => void; depth: number;
+  /** Oberste Ebene: „Add filter rule“ führt zur Liste der Felder. */
+  onAdd?: () => void;
+}) {
   const { db } = useDB();
   const rt = useResultType();
   const first = db.properties.find((p) => p.type !== "button")!;
@@ -136,7 +141,7 @@ function GroupEditor({ group, path, root, onSave, depth }: { group: FilterGroup;
         );
       })}
       <div className="dbui-row-actions">
-        <button type="button" className="dbui-btn ghost" onClick={() => onSave(addItem(root, path, conditionItem(newCondition(first, rt(first)))))}><Icon name="plus" size={14} />Add filter rule</button>
+        <button type="button" className="dbui-btn ghost" onClick={() => (onAdd ? onAdd() : onSave(addItem(root, path, conditionItem(newCondition(first, rt(first))))))}><Icon name="plus" size={14} />Add filter rule</button>
         {depth === 0 && (
           <button type="button" className="dbui-btn ghost" onClick={() => onSave(addItem(root, path, groupItem({ combinator: "and", items: [conditionItem(newCondition(first, rt(first)))] })))}>
             <Icon name="plus" size={14} />Add filter group
@@ -153,10 +158,31 @@ export function FilterEditor({ view, anchor, onClose }: { view: DatabaseView; an
   // Eingaben laufen lokal und werden sofort gespeichert (Undo-Schritt je Änderung).
   const [draft, setDraft] = useState<FilterGroup>(view.filter ?? EMPTY_FILTER);
   const save = (g: FilterGroup) => { setDraft(g); setFilter(store, view.id, g); };
+  const { db } = useDB();
+  const rt = useResultType();
+  const [adding, setAdding] = useState(false);
+  const picking = adding || draft.items.length === 0;
+  const added = useRef(false);
+  const body = useRef<HTMLDivElement>(null);
+  const add = (item: FilterGroup["items"][number]) => { added.current = true; save(addItem(draft, [], item)); setAdding(false); };
+  useLayoutEffect(() => {
+    if (picking || !added.current) return;
+    added.current = false;
+    focusRule(body.current, "[data-testid=filter-condition] :is([aria-label=Operator], [aria-label=Value], [aria-label=Date], .dbui-choice:first-child)");
+  }, [picking]);
+  const fields = db.properties.filter((p) => p.type !== "button");
+  if (picking) return (
+    <Popover anchor={anchor} onClose={onClose} label="Filters" layoutKey="pick">
+      <PropertyPicker title="Filter by" properties={fields} onPick={(p) => add(conditionItem(newCondition(p, rt(p))))}>
+        <MenuSeparator />
+        <MenuItem icon={<Icon name="plus" />} onClick={() => add(groupItem({ combinator: "and", items: [conditionItem(newCondition(fields[0]!, rt(fields[0])))] }))}>Add filter group</MenuItem>
+      </PropertyPicker>
+    </Popover>
+  );
   return (
-    <Popover anchor={anchor} onClose={onClose} className="dbui-filter-editor" label="Filters">
-      <GroupEditor group={draft} path={[]} root={draft} onSave={save} depth={0} />
-      {draft.items.length > 0 && <button type="button" className="dbui-btn ghost danger" onClick={() => save(EMPTY_FILTER)}>Delete all filters</button>}
+    <Popover anchor={anchor} onClose={onClose} className="dbui-filter-editor" label="Filters" layoutKey={countConditions(draft)}>
+      <div ref={body}><GroupEditor group={draft} path={[]} root={draft} onSave={save} depth={0} onAdd={() => setAdding(true)} /></div>
+      <button type="button" className="dbui-btn ghost danger" onClick={() => { save(EMPTY_FILTER); onClose(); }}>Delete all filters</button>
     </Popover>
   );
 }
