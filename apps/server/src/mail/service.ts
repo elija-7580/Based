@@ -7,6 +7,7 @@
 // öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
+import { CalDavError, GOOGLE_CALENDAR_SIGN_IN } from "@based/brain/calendar";
 import { GoogleContactsBook } from "../google-contacts.js";
 import { googleWorkspace, type WorkspaceRequest } from "./workspace.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
@@ -777,7 +778,10 @@ export class MailService implements MailApi {
     const current = (): boolean => !this.closed && this.googleCredentials.get(a.id) === credentials;
     const credentials: MailCredentials = this.gmail.credentials(a.email, grant, current, (replacement) => {
       const row = this.requireAccount(a.id);
-      this.store.saveAccount(row, sealGrant(this.vault, row, replacement));
+      // Ob der Kalender dazugehört, steht in der gespeicherten Anmeldung (er lässt sich ohne neue Anmeldung trennen):
+      // ein erneuertes Token bringt ihn nicht zurück.
+      const { calendar: _was, ...rest } = replacement;
+      this.store.saveAccount(row, sealGrant(this.vault, row, { ...rest, ...(this.grantOf(row)?.calendar ? { calendar: true as const } : {}) }));
     }, first);
     this.googleCredentials.set(a.id, credentials);
     return credentials;
@@ -822,6 +826,40 @@ export class MailService implements MailApi {
     });
   }
 
+  private grantOf(a: AccountRow) {
+    const blob = this.store.sealedPassword(a.id);
+    return blob ? readGrant(this.vault, a, blob) : undefined;
+  }
+
+  /**
+   * Google Calendar mit derselben Anmeldung (Abnahme 22.12.2026): je Gmail-Konto, dessen Zustimmung den Kalender
+   * einschließt, ein Token-Geber für CalDAV (caldav.ts). Das Token bleibt im Server; ein angehaltenes Postfach hält
+   * den Kalender nicht an. Scheitert die Erneuerung, sagt der Fehler, ob neu angemeldet werden muss.
+   */
+  gmailCalendars(): Array<{ id: string; mailbox: string; user: string; token(fresh?: boolean): Promise<string>; remove(): void }> {
+    if (this.closed) return [];
+    return this.store.accounts().flatMap(a => {
+      if (!this.grantOf(a)?.calendar) return [];
+      // Trennen ohne neue Anmeldung: Based nutzt den Kalender nicht mehr; Postfach, Kontakte und Werkzeuge bleiben.
+      const remove = () => {
+        const row = this.store.getAccount(a.id), grant = row && this.grantOf(row);
+        if (!row || !grant?.calendar) return;
+        const { calendar: _was, ...rest } = grant;
+        this.store.saveAccount(row, sealGrant(this.vault, row, rest));
+      };
+      return [{ id: "google-" + a.id, mailbox: a.id, user: a.email, remove, token: async (fresh?: boolean) => {
+        const row = this.closed ? undefined : this.store.getAccount(a.id);
+        const credentials = row && this.grantOf(row)?.calendar ? this.credentials(row) : undefined;
+        if (!credentials?.accessToken) throw new CalDavError(GOOGLE_CALENDAR_SIGN_IN, 401);
+        try { return await credentials.accessToken(fresh); } catch (e) {
+          throw e instanceof MailTransportError && e.kind !== "auth"
+            ? new CalDavError("Google could not be reached. Check the connection of your Based server and try again.", 0)
+            : new CalDavError(GOOGLE_CALENDAR_SIGN_IN, 401);
+        }
+      } }];
+    });
+  }
+
   private workspaceGrant(accountID: string) {
     const a = this.requireAccount(accountID);
     const blob = this.store.sealedPassword(accountID);
@@ -841,18 +879,25 @@ export class MailService implements MailApi {
       () => !this.closed && this.googleCredentials.get(a.id) === credentials && this.store.getAccount(a.id)?.paused === false, signal);
   }
 
-  startGmail(input: GmailStart) {
+  startGmail(given: GmailStart) {
+    const old = given.accountID ? this.grantOf(this.requireAccount(given.accountID)) : undefined;
+    // „Google Calendar“ zu einer bestehenden Anmeldung: eine erneute Zustimmung, und was nicht genannt ist, bleibt –
+    // Kontakte, Kalender und die Werkzeuge samt ihren Schlüsseln (die Verknüpfungen der Geräte gelten weiter).
+    const input: GmailStart = given.keep && old ? { ...given, includeContacts: given.includeContacts ?? !!old.contactsID,
+      includeCalendar: given.includeCalendar ?? !!old.calendar, workspace: given.workspace ?? old.workspace ?? [] } : given;
     if (input.accountID && !input.workspace && this.workspaceServices(input.accountID).length)
       throw new MailError("Update Based to review Workspace tools before signing in again.", 409);
     const client = this.googleClient(input.accountID);
     if (input.accountID && input.includeContacts === undefined && this.contactsID(this.requireAccount(input.accountID)))
       throw new MailError("Update Based to choose whether to keep Google Contacts when signing in again.", 409);
+    if (input.accountID && input.includeCalendar === undefined && old?.calendar)
+      throw new MailError("Update Based to choose whether to keep Google Calendar when signing in again.", 409);
     const email = input.accountID ? this.requireAccount(input.accountID).email : input.email;
     return this.gmail.begin({ ...input, email }, client);
   }
 
   async finishGmail(state: string, code: string, hasStandaloneContacts?: (email: string) => boolean): Promise<MailAccount> {
-    const { email, accountID, grant, access, includeContacts } = await this.gmail.finish(state, code);
+    const { email, accountID, grant, access, includeContacts, includeCalendar } = await this.gmail.finish(state, code);
     const duplicate = () => includeContacts && hasStandaloneContacts?.(email);
     const conflict = () => new MailError("Google Contacts is already connected. Sign in with Gmail only or disconnect the separate contact account first.", 409);
     if (duplicate()) throw conflict();
@@ -877,9 +922,9 @@ export class MailService implements MailApi {
       if (old && !old.paused && this.started && !this.closed) this.worker(id).start();
       throw conflict();
     }
-    const saved: GmailGrant = includeContacts ? { ...grant,
+    const saved: GmailGrant = { ...grant, ...(includeCalendar ? { calendar: true as const } : {}), ...(includeContacts ? {
       contactsID: (old && this.contactsID(old)) || "gmail-" + randomBytes(12).toString("hex"),
-    } : grant;
+    } : {}) };
     this.store.saveAccount(row, sealGrant(this.vault, row, saved));
     this.googleLogin(row, saved, access);
     this.bump();

@@ -11,7 +11,7 @@ export interface MailCredentials {
   user: string;
   password: string;
   /** Liefert für jede neue IMAP-, IDLE- oder SMTP-Verbindung ein gültiges XOAUTH2-Token. */
-  accessToken?: () => Promise<string>;
+  accessToken?: (fresh?: boolean) => Promise<string>;
   imap: MailServerSettings;
   smtp: MailServerSettings;
 }

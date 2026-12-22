@@ -4,6 +4,10 @@
 // Kalender mit Schreibrecht (iCloud und andere CalDAV-Server) in der App. Konto und Passwort liegen beim
 // Based-Server (`/calendar/v1/accounts`, verschlüsselt); Browser dürfen CalDAV nicht direkt. Die App kennt nur die
 // Liste der Konten und gibt dem Chat die Werkzeuge `calendar_*`, die der Server ausführt.
+//
+// Google Calendar (Abnahme 22.12.2026) steht in derselben Liste (`auth: "google"`): der Server öffnet ihn mit seiner
+// Google-Anmeldung über CalDAV. Die Ansicht liest und schreibt ihn wie jedes andere Konto; der Chat bekommt für ihn
+// keine Werkzeuge (dafür sind Googles MCP-Server da, „Google Workspace tools“). Anmelden: ./googleCalendar.tsx.
 import { CALDAV_PRESETS } from "@based/brain/calendar";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
@@ -12,6 +16,7 @@ import { serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
+import { addGoogleCalendar, GoogleCalendarForm } from "./googleCalendar.js";
 import { caldavStore } from "./caldavStore.js";
 
 // Der Speicher der Konten und Termine liegt ohne Oberfläche in ./caldavStore.ts (wird schon beim Start gebraucht).
@@ -70,8 +75,12 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
   );
 }
 
+/** Kennung des Angebots „Google Calendar“ (Marktplatz, connections/providers.ts). */
+export const GOOGLE_CALENDAR_OFFER = "caldav:google";
+
 /** Angebot, über das ein CalDAV-Konto kam (Logo, „schon verbunden“ im Marktplatz), nach der Adresse des Servers. */
-export function caldavOffer(server: string): string {
+export function caldavOffer(server: string, auth?: "google"): string {
+  if (auth === "google") return GOOGLE_CALENDAR_OFFER;
   if (server === CALDAV_PRESETS.icloud.server) return "account:icloud";
   if (server === CALDAV_PRESETS.infomaniak.server) return "caldav:infomaniak";
   if (server === CALDAV_PRESETS.fastmail.server) return "account:fastmail";
@@ -85,14 +94,32 @@ export function caldavConnectionSource(): ConnectionSource {
     id: "caldav",
     subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
     getVersion: () => version,
-    items: () => store.getState().accounts.map((a): ConnectionItem => ({
-      ...(caldavOffer(a.server) ? { offerID: caldavOffer(a.server)! } : {}),
-      id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(store.getState().server?.url)}`, icon: "calendar",
-      state: store.getState().failed ? "reconnect" : "configured",
-      stateText: store.getState().failed ? "Could not refresh calendars" : "CalDAV · access depends on the calendar",
-      actions: [{ id: "reconnect", label: "Check again", run: () => store.load(true) }, { id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password. The calendar itself does not change.", run: () => store.remove(a.id) }],
-    })),
+    items: () => store.getState().accounts.map((a): ConnectionItem => {
+      const { failed, problems, server } = store.getState();
+      const google = a.auth === "google";
+      const problem = problems.find((p) => p.account === a.id);
+      // Ein Grund je Konto geht vor: dann ist nur dieses Konto gestört, nicht alle.
+      const broken = problem !== undefined || (failed === true && !problems.length);
+      return {
+        offerID: caldavOffer(a.server, a.auth),
+        id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",
+        state: broken ? "reconnect" : "configured",
+        stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar · read and write" : "CalDAV · access depends on the calendar"),
+        actions: [
+          google && problem?.signIn && a.mailbox
+            ? { id: "reconnect", label: "Sign in again", run: async () => { await addGoogleCalendar(a.mailbox!); } }
+            : { id: "reconnect", label: "Check again", run: () => store.load(true) },
+          // Nicht „remove“: in der gemeinsamen Zeile mit Gmail nimmt „Remove“ die ganze Anmeldung weg (der Kalender geht
+          // dann mit, siehe caldavStore), das hier trennt nur den Kalender.
+          google
+            ? { id: "disconnect-calendar", label: "Disconnect calendar", danger: true, confirm: "Based stops showing and changing the calendars of this Google account. Mail and contacts stay connected, and nothing changes in Google Calendar. To withdraw the permission itself, remove Based in your Google Account under Third-party connections.", run: () => store.remove(a.id) }
+            : { id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password. The calendar itself does not change.", run: () => store.remove(a.id) },
+        ],
+      };
+    }),
     offers: () => [
+      // Google Calendar mit der Google-Anmeldung des Servers (dieselbe wie Gmail): ./googleCalendar.tsx
+      { id: GOOGLE_CALENDAR_OFFER, group: "accounts", name: "Google Calendar", purpose: "Your Google calendars, read and write, with the Google sign-in of your Based server.", icon: "calendar", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "write"], Form: GoogleCalendarForm },
       // iCloud mit Mail und Kalender in einem: connections/accountSource.tsx (Etappe 2)
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
       // Infomaniak (gewünscht in der Abnahme E1): Kalender über CalDAV mit der Infomaniak-Kennung. Mail hat dort ein

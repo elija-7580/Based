@@ -65,6 +65,7 @@ import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell
 import { sameRoute, type History, type PaneHistory, type Route } from "./shell/router.js";
 import { calendarStore } from "./calendar/store.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
+import { ideaFiling, IdeaFilingHost } from "./capture/FilingDialog.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { AreaTopbar, SplitMenu } from "./shell/AreaTopbar.js";
@@ -717,6 +718,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
+      {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
@@ -754,6 +756,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "dashboard") navigate({ name: "home" });
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
+          else if (id === "ideaFiling") ideaFiling.open();
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}

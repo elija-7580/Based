@@ -1198,9 +1198,10 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   .crumb-menu-item:is(:hover, :focus) .page-crumb-key { visibility: visible; }
   .crumb-menu-item { font-size: var(--type-ui-size); }
 }
-/* WebKit kann die Unschärfe auslassen. Auch dann darf Text hinter einem Menü nicht mitlesbar sein. */
+/* Menüs am Desktop sind wieder Glas (Elijá, 22.12.2026): die Seite scheint durch. WebKit kann die Unschärfe
+   auslassen; mit 60 % Fläche bleibt der Text im Menü auch dann klar vor dem Text dahinter lesbar. */
 @media (pointer: fine) {
-  html[data-material="glass"]:not([data-phone]) { --glass-fill: color-mix(in srgb, var(--surface-card) 94%, transparent); }
+  html[data-material="glass"]:not([data-phone]) { --glass-fill: color-mix(in srgb, var(--surface-card) 60%, transparent); }
 }
 
 /* Leave the keys and the next message readable while Undo is still available. */

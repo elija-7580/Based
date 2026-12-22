@@ -16,6 +16,9 @@ function savedBy(v: Args[string] | undefined): { id: string; name: string } | un
   return typeof o.id === "string" && o.id && typeof o.name === "string" ? { id: o.id, name: o.name } : undefined;
 }
 
+/** So viele Merksätze nimmt ein `remember`-Aufruf mit `facts` höchstens. */
+export const MEMORY_BATCH_MAX = 20;
+
 export function brainTools(ctx: ToolCtx): ToolDef[] {
   const titleOf = (id: string): string => `“${plainText(ctx.store.blocks.get(id)?.text ?? []).trim() || "Untitled"}”`;
   const { store } = ctx;
@@ -141,10 +144,12 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           source: str("Id of the page the fact comes from"),
           replaces: str("Active memory id to supersede. Keeps type and page links unless supplied."),
           detail: { type: "string", maxLength: 4000, description: "More context as Markdown" },
+          facts: { type: "array", minItems: 1, maxItems: MEMORY_BATCH_MAX, items: { type: "object" }, description: "Several at once: objects with the same fields" },
           saved_by: { type: "object" }, // setzt attributeMemories in Agenten-Läufen
-        }, ["fact"]),
+        }, []),
       },
       run: (a) => {
+        const one = (a: Args): string => {
         const fact = needStr(a, "fact");
         const detail = optStr(a, "detail");
         const replaces = optStr(a, "replaces");
@@ -162,6 +167,21 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;
         if (r.outcome === "linked") return `Already remembered: “${r.title}” (id: ${r.id}). Added the new links.`;
         return `Remembered (id: ${r.id})${r.status === "To review" ? " as “To review”: it looks private, so it only counts once the user sets it to Active in Based" : ""}${replaces ? `; the old memory is now Superseded` : ""}.`;
+        };
+        if (a.facts === undefined) return one(a);
+        // Gesammelte Merksätze eines Laufs (eine Freigabe für alle): jeder für sich, einer mit Fehler hält die anderen nicht auf.
+        if (!Array.isArray(a.facts) || a.facts.length === 0 || a.facts.length > MEMORY_BATCH_MAX) throw new ToolError(`facts needs 1 to ${MEMORY_BATCH_MAX} entries.`);
+        return a.facts.map((f, i) => {
+          if (f === null || typeof f !== "object" || Array.isArray(f)) return `${i + 1}. Skipped: not an object with a fact.`;
+          try {
+            const own = (f as Args).detail;
+            const detail = [typeof own === "string" ? own : "", typeof a.detail === "string" ? a.detail : ""].filter(Boolean).join("\n\n");
+            return `${i + 1}. ${one({ ...(f as Args), saved_by: a.saved_by, ...(detail ? { detail } : {}) } as Args)}`;
+          } catch (e) {
+            if (e instanceof ToolError) return `${i + 1}. Not saved: ${e.message}`;
+            throw e;
+          }
+        }).join("\n");
       },
     },
     {
