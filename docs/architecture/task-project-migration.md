@@ -104,3 +104,22 @@ idempotent).
    wäre eine Änderung am Tracker-Schema und an `projectScope` in der Web-App; nicht Teil dieses Branches.
 
 Nicht gemacht: Projekte aus Tracker-Optionen anlegen oder umgekehrt, Optionen umbenennen, Zeilen umschreiben.
+
+## Nachtrag 22.12.2026 · Ein Projekt (Elija: „zu einer Sache machen“)
+
+Bedingung: beim Lesen zusammenführen, keine bestehenden Daten umschreiben. Der Schritt „Connect“ entfällt.
+
+- **Regel** (`domain.resolveProjectLinks`): Optionen eines Agenten-Projekts = ausdrückliche Verbindungen
+  (`trackerOptions`) ∪ die Option, die oben `suggested` heißt (genau ein Agenten-Projekt und genau eine Option mit
+  demselben normalisierten Namen; die Option gehört keinem anderen Projekt ausdrücklich). Die ausdrückliche
+  Verbindung ist die stärkere Aussage und hält ein Umbenennen aus. Mehrdeutiges (`ambiguous`) wird nie
+  zusammengeführt; die Projektseite zeigt dafür „Choose…“ und schreibt nur dann die ausdrückliche Verbindung.
+- **Leser**, die darüber gehen: `listProjects` (Zähler, `linked` auf beiden Seiten), `projectTasks`, `projectsWork`
+  (Projektbaum auf Home), `projectOfOption` (Rückrichtung für Tasks → Projects), `projectRoadmap`, `setProjectOption`
+  beim Anlegen einer Aufgabe. `listTasks` filtert weiter nur nach der Option (`projectOptionID`).
+- **Schreiben:** nichts beim Lesen. `trackerOptions` entsteht, wo ohnehin geschrieben wird (`createTask` für ein
+  Projekt) oder wenn der Mensch bei mehreren Kandidaten wählt. Eine Tracker-Option ohne Agenten-Projekt bleibt, was
+  sie ist; es wird kein Agenten-Projekt von selbst angelegt.
+- **Roadmap:** Meilensteine als optionales Feld `milestones` am Projekt (`domain/roadmap.ts`,
+  `docs/data-format.md`); Befehle `project.roadmap`, `project.milestone.add|update|remove` (`ROADMAP_COMMANDS`, noch nicht
+  als MCP-Werkzeuge freigegeben – eigene Entscheidung).

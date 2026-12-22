@@ -11,11 +11,11 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
-import { agentPerson, hasPageTitle, isTrashed, objectLink, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { agentPerson, hasPageTitle, isTrashed, objectLink, personRef, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
-import { statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { rowAgents, statusGroup, statusProperty, TASK_ROW_TEXT_MAX, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 import { getRecord, isAgentDeviceID, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { createTask, setProjectOption } from "./taskCreate.js";
@@ -140,4 +140,45 @@ function addAssignee(store: WorkspaceStore, db: Database, rowID: string, value: 
   const cur = c?.[0] === "person" && Array.isArray(c[1]) ? (c[1] as unknown[]).filter((v): v is string => typeof v === "string") : [];
   if (cur.includes(value)) return;
   setValue(store, rowID, p.id, pv("person", [...cur, value]));
+}
+
+/** Wer an einer Aufgabe arbeitet, für die Vorschau auf Home (22.12.2026): Werte wie im Feld (`agent:<id>`, `squad:<id>`). */
+export interface TaskAssignees {
+  /** Zeile eines Aufgaben-Trackers, die noch offen ist: man kann sie einem Agenten oder Squad geben. */
+  assignable: boolean;
+  assignees: string[];
+}
+
+export function taskAssignees(store: WorkspaceStore, rowID: string): TaskAssignees {
+  const row = store.blocks.get(rowID);
+  const db = taskRowDatabase(store, row);
+  if (!row || !db) return { assignable: false, assignees: [] };
+  const status = statusProperty(db);
+  const group = status ? statusGroup(row, status) : undefined;
+  const closed = !!status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1;
+  return { assignable: !store.isReadOnly && !closed, assignees: rowAgents(row, db) };
+}
+
+/**
+ * Agenten und Squads aus den Personen-Feldern der Aufgabe nehmen (Menschen bleiben stehen). Ein gewöhnlicher,
+ * rückgängig machbarer Zell-Edit wie im Bereich Tasks; Läufe fasst der Befehl nicht an. Antwort: die entfernten Werte.
+ */
+export function unassignTask(store: WorkspaceStore, rowID: string): string[] {
+  if (store.isReadOnly) return [];
+  const db = taskRowDatabase(store, store.blocks.get(rowID));
+  if (!db) return [];
+  const removed: string[] = [];
+  store.atomic("Unassign task", () => {
+    for (const p of db.properties) {
+      if (p.type !== "person") continue;
+      const c = valueCase(store.blocks.get(rowID)?.values?.[p.id]);
+      if (c?.[0] !== "person" || !Array.isArray(c[1])) continue;
+      const cur = (c[1] as unknown[]).filter((v): v is string => typeof v === "string");
+      const keep = cur.filter((v) => !personRef(v));
+      if (keep.length === cur.length) continue;
+      for (const v of cur) if (personRef(v) && !removed.includes(v)) removed.push(v);
+      setValue(store, rowID, p.id, pv("person", keep));
+    }
+  });
+  return removed;
 }

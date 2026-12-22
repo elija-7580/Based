@@ -215,7 +215,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
-      case "undo": if (toast || marking.current) undo(); else return; break;
+      // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der U verloren geht.
+      case "undo": undo(); break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
       case "view": setView(k.view); break;
       case "clearSelection": if (selected) setSelected(undefined); else return; break;
