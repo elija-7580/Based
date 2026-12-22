@@ -103,6 +103,9 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
+  const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
+  const ownLocal = own.status === "running" && !!saved && own.url === saved.url;
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
   const connected = !!saved;
@@ -311,7 +314,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {/* Geräte koppeln (QR-Code) und Geräteliste: bei jedem Server, den dieses Gerät verwalten darf. Vorher nur bei
             https-Adressen; ein Server im Tailnet (http://100.x…) hatte dann weder QR-Code noch „Revoke“. */}
-        <WebDevices key={saved.url + saved.token} server={saved} />
+        {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
       </> : null}
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
       {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge simultaneous edits to a paragraph across devices. Applies to pages you open next."
