@@ -34,6 +34,8 @@ import { SuggestionQueue } from "./ForYouScreen.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
+import { useSwipeDone } from "../phone/useSwipeDone.js";
 
 const ALL = "all";
 const UNREAD = "unread";
@@ -66,6 +68,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const writable = state.status.state !== "readonly";
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
+  // Am Telefon erledigt Wischen nach links die Zeile (phone/useSwipeDone.ts); der Knopf bleibt der eine Weg dahinter.
+  useSwipeDone(listRef, useIsPhone());
   const rootRef = useRef<HTMLDivElement>(null);
   const hasRows = (snap?.notifications?.length ?? 0) > 0;
   const sideShown = useAreaSidebarShown();
