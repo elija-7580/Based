@@ -1,61 +1,61 @@
-success 53321e0c5e8e7c25b0e399447afeed4e178150e0
+success 888295b2acc812f7c1a6a82e8802241c8c2df95f
+  ✓  206 [webkit] › e2e/chat-artifacts.spec.ts:169:1 › downloadable documents, sandboxed SVG and responsive preview controls (3.8s)
+  ✓  207 [webkit] › e2e/chat-conversation.spec.ts:61:1 › Regenerate behält die alte Fassung zum Blättern (4.1s)
+  ✓  208 [webkit] › e2e/chat-artifacts.spec.ts:184:1 › live counts require opt-in per preview and never enter the source (3.9s)
+  ✓  209 [webkit] › e2e/chat-conversation.spec.ts:75:1 › Slash-Befehle: Menü, Tab vervollständigt, /rename benennt, /compact fasst zusammen (4.1s)
+  ✓  210 [webkit] › e2e/chat-artifacts.spec.ts:202:1 › only a saved page can receive feedback or enter the existing sharing flow (4.3s)
+  ✓  212 [webkit] › e2e/chat-artifacts.spec.ts:220:1 › a script error offers a repair draft, without sending or exposing error text (2.8s)
+  ✓  211 [webkit] › e2e/chat-conversation.spec.ts:99:1 › Anheften über das Menü einer Zeile; Suche filtert (4.7s)
+  ✓  213 [webkit] › e2e/chat-artifacts.spec.ts:229:1 › selected edits travel with the revision request and named AI revisions have a diff (3.8s)
+  ✓  214 [webkit] › e2e/chat-conversation.spec.ts:143:1 › /research: Schritte als Karten, Bericht mit Quellen, als Seite speichern (4.8s)
+  ✓  215 [webkit] › e2e/chat-artifacts.spec.ts:241:1 › remember state is opt-in, isolated per source, survives reopening and can be erased (5.5s)
+  ✓  216 [webkit] › e2e/chat-conversation.spec.ts:165:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage (5.0s)
+  -  218 [webkit] › e2e/chat-conversation.spec.ts:194:1 › Screenshots web-chat-actions-*
+  ✓  217 [webkit] › e2e/chat-artifacts.spec.ts:268:1 › app JSON save survives restart and does not enter the source (3.8s)
+  -  219 [webkit] › e2e/chat-conversation.spec.ts:228:1 › Screenshots web-chat-research-*
+  ✓  220 [webkit] › e2e/chat-artifacts.spec.ts:283:1 › separate page threads follow a saved artifact and stay out of the document (5.4s)
+  ✓  221 [webkit] › e2e/chat-focus.spec.ts:19:1 › schedule without sending, retain the draft, open and pause the saved routine (3.9s)
+  ✓  223 [webkit] › e2e/chat-focus.spec.ts:48:1 › a project schedule retains its project without submitting a request (2.5s)
+  ✓  222 [webkit] › e2e/chat-artifacts.spec.ts:309:1 › MCP data needs two user choices, refresh uses fixed arguments, disconnect clears the app (4.9s)
+  ✓  224 [webkit] › e2e/chat-focus.spec.ts:68:1 › read steps stay quiet, details and scheduling are available from a message (3.7s)
+  ✓  225 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (390) (3.2s)
+  ✓  226 [webkit] › e2e/chat-focus.spec.ts:90:1 › long answers follow the stream until the reader scrolls up (3.0s)
+  ✓  227 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (1280) (3.5s)
+  ✓  228 [webkit] › e2e/chat-focus.spec.ts:109:1 › a paid task requires separate approval and switching cadence resets it (2.9s)
+  ✓  229 [webkit] › e2e/chat-project.spec.ts:38:1 › project requests and drafts remain separate from general chat (4.0s)
+  ✓  230 [webkit] › e2e/chat-focus.spec.ts:131:1 › thinking shows elapsed time and stops without leaving a live indicator (3.6s)
+  ✓  231 [webkit] › e2e/chat-project.spec.ts:76:1 › an assignment from a page links its task and run back to that page (2.4s)
+  ✓  232 [webkit] › e2e/chat-focus.spec.ts:146:1 › reviewing a request jumps to the approval without allowing the write (3.0s)
+  ✓  233 [webkit] › e2e/chat-project.spec.ts:99:1 › databases and boards delegate inline to a squad or main agent, once per submit (4.5s)
+  ✓  234 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (3.5s)
+  ✓  235 [webkit] › e2e/chat-project.spec.ts:133:1 › pages, databases and boards never offer assignments with AI disabled (2.1s)
+  ✓  236 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (3.5s)
+(node:22517) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  236 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (8.4s)
-  ✓  237 [webkit] › e2e/chatgpt.spec.ts:54:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (5.6s)
-(node:22649) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  238 [webkit] › e2e/chat.spec.ts:123:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (3.0s)
-  ✓  240 [webkit] › e2e/chat.spec.ts:145:1 › Fehler mit Retry (3.1s)
-  ✓  239 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (6.7s)
-  ✓  241 [webkit] › e2e/chat.spec.ts:157:1 › Vollseite und zurück ins Panel (3.7s)
-  ✓  243 [webkit] › e2e/chat.spec.ts:173:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (3.7s)
-  -  244 [webkit] › e2e/chat.spec.ts:191:1 › Screenshots web-chat-*
-  ✓  242 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (6.7s)
-  ✓  246 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (2.9s)
-  ✓  245 [webkit] › e2e/chat.spec.ts:233:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (6.1s)
-  ✓  247 [webkit] › e2e/chat.spec.ts:233:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (3.9s)
-  ✓  248 [webkit] › e2e/chat.spec.ts:310:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (2.7s)
-  ✓  249 [webkit] › e2e/chat.spec.ts:310:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (2.5s)
-  ✓  250 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 900 · light (3.4s)
-  ✓  251 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 900 · dark (3.4s)
-  ✓  252 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1280 · light (3.6s)
-  ✓  253 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1280 · dark (3.7s)
-  ✓  254 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1728 · light (3.7s)
-  ✓  255 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1728 · dark (3.5s)
-  ✓  256 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 390 · light (3.6s)
-  ✓  257 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 390 · dark (3.5s)
-  ✓  258 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 430 · light (3.6s)
-  ✓  259 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 430 · dark (3.5s)
-  ✓  260 [webkit] › e2e/chat.spec.ts:432:1 › model setup paths preserve a request and show one action on Home (2.5s)
-  ✓  261 [webkit] › e2e/chat.spec.ts:454:1 › model setup paths return to the unsent assignment (1.6s)
+{"t":"2026-12-22T01:16:30.865Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  237 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (8.1s)
+  ✓  238 [webkit] › e2e/chatgpt.spec.ts:54:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (5.8s)
+  ✓  239 [webkit] › e2e/chat.spec.ts:123:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (3.7s)
+  ✓  240 [webkit] › e2e/chat.spec.ts:145:1 › Fehler mit Retry (2.1s)
+  ✓  241 [webkit] › e2e/chat.spec.ts:157:1 › Vollseite und zurück ins Panel (2.6s)
+  ✓  242 [webkit] › e2e/chat.spec.ts:173:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (2.7s)
+  -  243 [webkit] › e2e/chat.spec.ts:191:1 › Screenshots web-chat-*
+  ✓  244 [webkit] › e2e/chat.spec.ts:233:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (5.1s)
+  ✓  245 [webkit] › e2e/chat.spec.ts:233:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (4.6s)
+  ✓  246 [webkit] › e2e/chat.spec.ts:310:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (3.0s)
+  ✓  247 [webkit] › e2e/chat.spec.ts:310:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (2.8s)
+  ✓  248 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 900 · light (3.6s)
+  ✓  249 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 900 · dark (3.6s)
+  ✓  250 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1280 · light (4.0s)
+  ✓  251 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1280 · dark (3.9s)
+  ✓  252 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1728 · light (3.7s)
+  ✓  253 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 1728 · dark (3.9s)
+  ✓  254 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 390 · light (3.7s)
+  ✓  255 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 390 · dark (3.7s)
+  ✓  256 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 430 · light (3.8s)
+  ✓  257 [webkit] › e2e/chat.spec.ts:373:5 › Draft through setup · 430 · dark (3.7s)
+  ✓  258 [webkit] › e2e/chat.spec.ts:432:1 › model setup paths preserve a request and show one action on Home (2.1s)
+  ✓  259 [webkit] › e2e/chat.spec.ts:454:1 › model setup paths return to the unsent assignment (2.3s)
 
-
-  1) [webkit] › e2e/chat-conversation.spec.ts:165:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' })
-    Expected substring: "Skill"
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' }) with timeout 5000ms
-      - waiting for getByTestId('chat-panel').getByTestId('chat-commands').getByRole('option').filter({ hasText: '/packing-list' })
-
-
-      185 |   await input(page).fill("/pack");
-      186 |   const option = panel(page).getByTestId("chat-commands").getByRole("option").filter({ hasText: "/packing-list" });
-    > 187 |   await expect(option).toContainText("Skill");
-          |                        ^
-      188 |   await input(page).press("Enter");
-      189 |   await expect(input(page)).toHaveValue("");
-      190 |   await expect(panel(page).getByTestId("skill-chip")).toHaveAttribute("data-skill", "Packing list");
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-conversation.spec.ts:187:24
-
-    Error Context: test-results/chat-conversation--researc-6146a-ntwort-dann-per-als-Vorlage-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/chat-conversation.spec.ts:165:1 › /research ohne Frage erklärt sich; /remember speichert; Skill aus einer Antwort, dann per / als Vorlage 
   21 skipped
-  238 passed (9.2m)
+  238 passed (9.9m)
