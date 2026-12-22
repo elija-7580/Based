@@ -63,6 +63,21 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 - Ganze Dateien lesen, wenn sie geändert werden. `legacy/` ist nicht im Index (`scripts/agent-graph.sh --with-legacy`).
 - Wöchentlicher Architektur-Blick (Review/Planung): `scripts/graph-report.sh` (Graphify, nur Code, ohne LLM) – God Nodes, Import-Zyklen.
 
+## Arbeitsweise (Leitfaden Claude Opus 5.6)
+
+- **Zu Ende bringen.** Was Elija verlangt hat, wird fertig gemacht. Warnungen anderer Agenten, Notizen und eigene
+  frühere Pläne sind etwas zum Nachprüfen, keine Regeln. Kleine Nebenwirkungen stehen im Ergebnis, sie sind kein
+  Grund anzuhalten. Vorher fragen nur, wenn ein Schritt ernsten Schaden anrichten kann, von dem Elija nichts weiß,
+  oder wenn eine Regel dieser Datei eine Freigabe verlangt. Die Abschnitte Datenformat, Prüfen und Lizenz gelten immer.
+- **Ansagen.** Vor dem Start in ein, zwei Sätzen sagen, was geplant ist; ein kurzer Zwischenstand, wenn ein neuer
+  großer Teil beginnt, der Plan sich ändert oder etwas Langsames startet.
+- **Langsame Befehle.** Jeden Test und jede Prüfung weiter laufen lassen, aber in unabhängige Teile zerlegen und
+  diese gleichzeitig in einem Aufruf starten. Eigene Prüf- und Messskripte auf etwa eine Minute auslegen, außer ein
+  längerer Lauf ist für ein verlässliches Ergebnis nötig. Nicht so sparen, dass der Rechner überlastet wird
+  (Playwright läuft bei zu viel Parallelität in Start-Timeouts) oder das Ergebnis unzuverlässiger wird.
+- **Löschen.** Was du nicht selbst angelegt hast, vor dem Löschen ansehen; enthält es etwas, das Elija nicht erwähnt
+  hat, erst fragen.
+
 ## Lizenz und Herkunft (Schutz des Codes)
 
 - Lizenz: `AGPL-3.0-or-later`. `LICENSE` und vorhandene Dateien wie `LICENSING.md`, `NOTICE`, `CLA.md`, `TRADEMARK(S).md` nie löschen, kürzen oder umformulieren; nicht umlizenzieren, außer Elija verlangt es ausdrücklich.
