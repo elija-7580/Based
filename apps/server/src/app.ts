@@ -204,7 +204,8 @@ export function createApp(opts: AppOptions): App {
   // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
-  const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
+  // Google Calendar nimmt die Google-Anmeldung des Postfachs (mail.gmailCalendars); ohne Mail gibt es sie nicht.
+  const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}), ...(opts.mail === false ? {} : { google: () => mail.gmailCalendars() }) });
   const ledger = new EffectLedger(db, opts.nowMillis);
   // GitHub (github.ts): vor dem Scheduler, damit Läufe auf dem Server die Werkzeuge bekommen. Token und Webhook-Geheimnis
   // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
@@ -465,10 +466,11 @@ export function createApp(opts: AppOptions): App {
   registerBookingRoutes(router, {
     db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
     providers: opts.caldav === false ? undefined : {
-      accounts: () => caldav.accounts().map((account) => account.id),
+      // Auch Google Calendar zählt für freie Zeiten; ein Konto, das gerade nicht zu lesen ist, hält die Buchung an.
+      accounts: () => caldav.listed().map((account) => account.id),
       async busy(from, to, zone) {
         if (caldav.accounts().some((account) => !caldav.credentials(account.id))) throw new Error("Calendar unavailable");
-        const result = await caldav.events(from, to, zone);
+        const result = await caldav.events(from, to, zone, { strict: true });
         if (!result.calendars.length) throw new Error("No calendars available");
         return result.events;
       },
@@ -486,7 +488,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
-    registerMailRoutes(router, mail, contactsSync);
+    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false);
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));

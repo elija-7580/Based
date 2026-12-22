@@ -14,7 +14,7 @@ import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
-import { fetchGuestMe, guestAccessChange, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
@@ -134,6 +134,11 @@ if (handleOAuthReturn()) {
         diagnosticsLog.add("warning", "guest link no longer works");
         return showGuestRevoked();
       }
+      if (guestHasNothing(me)) {
+        // Der Zugang gilt noch, nennt aber keine Seite mehr (Zugriff entzogen): ein Satz statt einer leeren Gast-Ansicht.
+        diagnosticsLog.add("warning", "guest access names no page");
+        return showGuestRevoked(true);
+      }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
       syncConfig.set({ url: config.server, token: config.secret });
@@ -227,15 +232,15 @@ async function showAnywherePanel() {
   );
 }
 
-function showGuestRevoked() {
+function showGuestRevoked(removed = false) {
   const root = document.getElementById("root");
   if (!root) throw new Error("#root is missing");
-  document.title = "Link no longer works · Based";
+  document.title = removed ? "No longer shared · Based" : "Link no longer works · Based";
   const appearance = appearanceStore.get();
   createRoot(root).render(
     <StrictMode>
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <GuestRevoked onOpenBased={() => location.replace(location.pathname)} />
+        <GuestRevoked removed={removed} onOpenBased={() => location.replace(location.pathname)} />
       </Theme>
     </StrictMode>,
   );
@@ -293,7 +298,8 @@ function start(guest: GuestBoot | undefined) {
       const changed = guestAccessChange(me);
       if (!changed) return;
       diagnosticsLog.add("info", "guest role changed while open");
-      keepGuestNotice(changed);
+      // Nichts mehr geteilt: das Neuladen zeigt den Satz dazu selbst (showGuestRevoked), ein Hinweis bliebe liegen.
+      if (!guestHasNothing(me)) keepGuestNotice(changed);
       location.reload();
     },
   }) : undefined;

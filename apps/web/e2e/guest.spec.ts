@@ -179,7 +179,8 @@ test("BSD-282: Gast mit „Can edit“ bekommt kein endgültiges Löschen angebo
   await expect(page.getByRole("button", { name: "Empty Trash…" })).toHaveCount(0);
   // Papierkorb: Hinweis statt „endgültig löschen“
   await go({ name: "trash" });
-  await expect(page.getByText("until the owner deletes them")).toBeVisible();
+  // Runde 3: dieser Server lässt dem Gast, was er selbst gelöscht hat – der Satz sagt, was er dort tun kann.
+  await expect(page.getByTestId("trash-hint")).toHaveText("Pages deleted through this link. Restore them here; only the owner can delete them forever.");
   await expect(page.getByRole("button", { name: /Delete .*forever|Empty Trash/ })).toHaveCount(0);
 });
 

@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../icons.js";
 // Only local icons and exact built-in identifiers. Never infer a brand from a user's connection name.
 const logos: Record<string, string> = {
   "account:icloud": "apple", "calendar:icloud": "apple", "contacts:icloud": "apple", icloud: "apple",
-  "mail:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive", google: "google",
+  "mail:google": "google", "caldav:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive", google: "google",
   "tool:google-workspace": "google", "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
   "tool:google-gmail": "google", "tool:google-calendar": "google", "tool:google-tasks": "google",
   "tool:github": "github", "github:issues": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
