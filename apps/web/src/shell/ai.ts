@@ -15,7 +15,13 @@ declare const __BASED_AI_DEFAULT__: boolean | undefined;
 export const AI_OPTION: boolean = typeof __BASED_AI_OPTION__ === "boolean" ? __BASED_AI_OPTION__ : true;
 const AI_DEFAULT: boolean = typeof __BASED_AI_DEFAULT__ === "boolean" ? __BASED_AI_DEFAULT__ : false;
 
-const KEY = "based.ai";
+const KEY = "based.ai.enabled";
+/**
+ * Bis Dezember 2026 lag der Schalter unter dem Schlüssel, unter dem `chat/aiConfig.ts` die Modelle speichert: ein
+ * gewähltes Modell schaltete AI beim nächsten Laden aus, der Schalter löschte Anbieter und Modellwahl. Steht dort noch
+ * ein Boolean, war es der Schalter; er zieht um, bevor die Modelle ihn überschreiben.
+ */
+const OLD_KEY = "based.ai";
 
 /** Reine Regel (getestet): AI ist an, wenn der Build sie anbietet und die gespeicherte Wahl (sonst der Standard) an ist. */
 export function aiOn(option: boolean, stored: unknown, fallback: boolean): boolean {
@@ -23,10 +29,14 @@ export function aiOn(option: boolean, stored: unknown, fallback: boolean): boole
   return typeof stored === "boolean" ? stored : fallback;
 }
 
-function readStored(): unknown {
+export function readStored(storage: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.localStorage): unknown {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
-    return raw ? (JSON.parse(raw) as unknown) : undefined;
+    const raw = storage?.getItem(KEY);
+    if (raw) return JSON.parse(raw) as unknown;
+    const old = storage?.getItem(OLD_KEY);
+    if (old !== "true" && old !== "false") return undefined;
+    storage?.setItem(KEY, old);
+    return old === "true";
   } catch {
     return undefined;
   }
