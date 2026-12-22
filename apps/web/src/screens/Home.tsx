@@ -55,6 +55,7 @@ import "../home/home.css";
 import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
+import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
 import { PhoneStart } from "../phone/PhoneStart.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
@@ -706,6 +707,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
         {phone && state.ready && section === "pages" && !selected && <>
+          {commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
           <PhoneStart now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} /> }))}
