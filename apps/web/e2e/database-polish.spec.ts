@@ -21,10 +21,19 @@ test("Inline-Tabelle: leere Titel bleiben leer, Zelleneditor ist ein BasedField,
   // Zeilen ohne Titel: kein „Untitled“ in der Tabelle
   await expect(db.locator(".dbui-cell.title").first()).toBeVisible();
   await expect(db.locator(".dbui-cell.title", { hasText: "Untitled" })).toHaveCount(0);
-  // Titel der Datenbank leer: Platzhalter unsichtbar, solange die Maus nicht darüber ist
+  // Titel der Datenbank leer: Platzhalter unsichtbar, solange weder die Maus darüber noch der Fokus im Titel ist
+  // (styles.css, BSD-375: „beim Überfahren oder im Fokus erscheint der Platzhalter“).
   await page.mouse.move(5, 815);
   const title = db.getByLabel("Database title");
   const placeholder = () => title.evaluate((el) => getComputedStyle(el, "::placeholder").color);
+  // Seit der Abnahme vom 22.12.2026 steht der Fokus nach „/database“ im Titel (gleich benennen): dort ist der
+  // Platzhalter zu sehen, auch ohne Maus – sonst tippte man in ein unsichtbares Feld.
+  await expect(title).toBeFocused();
+  await expect.poll(placeholder).not.toBe("rgba(0, 0, 0, 0)");
+  // Fokus in den Seitentitel, Maus wieder weg: jetzt ist er unsichtbar
+  await page.getByLabel("Page title").click();
+  await expect(title).not.toBeFocused();
+  await page.mouse.move(5, 815);
   await expect.poll(placeholder).toBe("rgba(0, 0, 0, 0)");
   await db.hover();
   await expect.poll(placeholder).not.toBe("rgba(0, 0, 0, 0)");
