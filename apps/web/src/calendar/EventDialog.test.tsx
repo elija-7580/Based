@@ -48,7 +48,9 @@ afterEach(() => {
   Object.assign(proto, { showModal, close });
 });
 function save() {
-  flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, key: "Enter", cancelable: true })));
+  // Das Formular steht auf der Seite: ⌘↵ gilt darin, nicht im ganzen Fenster
+  const form = document.querySelector("[data-testid=event-dialog]")!;
+  flushSync(() => form.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, key: "Enter", cancelable: true, bubbles: true })));
 }
 
 it("shows guests, notes and the actual link in a read-only calendar without enabling writes", () => {

@@ -35,7 +35,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
     const el = root.current;
     if (!el) return;
     if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>(TEXT) ?? el).focus({ preventScroll: true });
-    el.firstElementChild?.scrollIntoView({ block: "nearest" });
+    el.firstElementChild?.scrollIntoView?.({ block: "nearest" });
     const submits = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.isComposing;
     // Knöpfe und Ankreuzfelder verbrauchen Enter selbst, deshalb schon beim Hineinlaufen abfangen
     const early = (e: KeyboardEvent) => {
