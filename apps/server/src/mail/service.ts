@@ -14,7 +14,7 @@ import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailI
 import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
-  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFolder, type MailFolderRole,
+  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailFolder, type MailFolderRole,
   type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
@@ -26,6 +26,8 @@ import { sanitizeMailHtml } from "./sanitize.js";
 import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
+import { flagColorChange, flagColorIndex, flagColorName, flagColorOf } from "./flags.js";
+import { parseSearch, remoteSearches, type SearchQuery } from "./search.js";
 import { MailMarks, type DueReminder } from "./marks.js";
 import { postOneClick } from "./unsubscribe.js";
 import * as review from "./review.js";
@@ -441,8 +443,8 @@ class AccountWorker {
           const known = index.get(r.uid);
           if (!known) continue;
           seen.add(r.uid);
-          const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered");
-          if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered) { store.setFlags(known.id, { unread, flagged, answered }); changed = true; }
+          const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered"), flagColor = flagColorOf(r.flags);
+          if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered || known.flagColor !== flagColor) { store.setFlags(known.id, { unread, flagged, flagColor, answered }); changed = true; }
         }
         for (const [uid, known] of index) if (!seen.has(uid)) gone.push(known.id);
         if (gone.length > 0) { store.deleteMessages(gone); changed = true; }
@@ -599,7 +601,7 @@ class AccountWorker {
     return {
       id, accountId: account.id, folder, uid: env.uid, threadId, messageId, inReplyTo: env.inReplyTo, references: env.references,
       from: env.from ?? { address: "" }, to: env.to, cc: env.cc, subject: env.subject, snippet: preview, date: env.date,
-      unread: !env.flags.includes("\\Seen"), flagged: env.flags.includes("\\Flagged"), answered: env.flags.includes("\\Answered"), hasAttachments: env.hasAttachments,
+      unread: !env.flags.includes("\\Seen"), flagged: env.flags.includes("\\Flagged"), flagColor: flagColorOf(env.flags), answered: env.flags.includes("\\Answered"), hasAttachments: env.hasAttachments,
     };
   }
 }
@@ -1153,7 +1155,7 @@ export class MailService implements MailApi {
   private static summary(m: MessageRow): MailMessageSummary {
     return {
       id: m.id, accountId: m.accountId, folder: m.folder, threadId: m.threadId, from: m.from, to: m.to, cc: m.cc, subject: m.subject, snippet: m.snippet,
-      date: m.date, unread: m.unread, flagged: m.flagged, answered: m.answered, hasAttachments: m.hasAttachments,
+      date: m.date, unread: m.unread, flagged: m.flagged, ...(m.flagged ? { flagColor: flagColorName(m.flagColor ?? 0) } : {}), answered: m.answered, hasAttachments: m.hasAttachments,
     };
   }
 
@@ -1177,7 +1179,7 @@ export class MailService implements MailApi {
     }
     return {
       id: newest.threadId, accountId: newest.accountId, subject: rows[0]!.subject, participants, recipients, snippet: newest.snippet, date: newest.date, count: rows.length,
-      unread: rows.some((m) => m.unread), flagged: rows.some((m) => m.flagged), hasAttachments: rows.some((m) => m.hasAttachments), messageIds: rows.map((m) => m.id),
+      unread: rows.some((m) => m.unread), flagged: rows.some((m) => m.flagged), ...(rows.some((m) => m.flagged) ? { flagColor: flagColorName(rows.filter((m) => m.flagged).at(-1)!.flagColor ?? 0) } : {}), hasAttachments: rows.some((m) => m.hasAttachments), messageIds: rows.map((m) => m.id),
     };
   }
 
@@ -1203,8 +1205,7 @@ export class MailService implements MailApi {
       }
       folders.push({ accountId: f.accountId, path: f.path });
     }
-    const terms = (query.q?.toLowerCase().match(/(?:[^"\s]*"[^"]*"|[^\s"]+)/g) ?? [])
-      .map(term => term.replaceAll('"', "")).filter(Boolean).slice(0, 12);
+    const terms = parseSearch(query.q);
     const senders = vip ? this.marks.senders().filter((s) => s.vip).map((s) => s.address) : undefined;
     if (senders?.length === 0) return { threads: [], more: false };
     const inbox = folders.length > 0 && folders.every((f) => this.store.getFolder(f.accountId, f.path)?.role === "inbox");
@@ -1250,7 +1251,7 @@ export class MailService implements MailApi {
     const waiting = this.marks.reminders(accounts.map((a) => a.id)).filter((r) => !r.reminder.due).slice(0, 500);
     if (!waiting.length || query.before !== undefined) return { threads: [], more: false };
     const folders = accounts.flatMap((a) => this.store.folders(a.id)).filter((f) => f.role !== "trash" && f.role !== "junk" && f.role !== "drafts");
-    const terms = (query.q?.toLowerCase().split(/\s+/) ?? []).filter(Boolean).slice(0, 12);
+    const terms = parseSearch(query.q);
     const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, threadIds: waiting.map((r) => r.threadId), limit: 500 });
     return { threads: this.withMarks(groups).sort((a, b) => a.reminder!.at - b.reminder!.at), more: false };
   }
@@ -1333,11 +1334,10 @@ export class MailService implements MailApi {
   private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown> }>();
 
   /** `done`: Treffer stehen im Zwischenspeicher (oder es gab nichts zu fragen); `running`: der Mailserver sucht noch. */
-  private async searchServer(folders: readonly { accountId: string; path: string }[], terms: readonly string[]): Promise<"done" | "running"> {
-    const { criteria, words } = remoteCriteria(terms);
-    if (criteria.length === 0) return "done";
+  private async searchServer(folders: readonly { accountId: string; path: string }[], query: SearchQuery): Promise<"done" | "running"> {
+    const searches = remoteSearches(query).map((terms) => ({ terms, ...remoteCriteria(terms) })).filter((s) => s.criteria.length > 0);
     const jobs: Promise<unknown>[] = [];
-    for (const f of folders) {
+    for (const { f, terms, criteria, words } of folders.flatMap((f) => searches.map((s) => ({ f, ...s })))) {
       const w = this.workers.get(f.accountId);
       if (!w?.connected) continue;
       const key = [f.accountId, f.path, ...terms].join("\n");
@@ -1593,13 +1593,16 @@ export class MailService implements MailApi {
     return w;
   }
 
-  async setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void> {
+  async setFlags(ids: readonly string[], change: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void> {
+    // Eine Farbe setzt die Flagge mit; ohne Farbe ist eine neue Flagge rot, und Entfernen räumt die Farbe weg.
+    const flagged = change.flagColor ? true : change.flagged;
+    const flags = { unread: change.unread, flagged, flagColor: change.flagColor ? flagColorIndex(change.flagColor) : flagged === false ? 0 : undefined };
     if (flags.unread === undefined && flags.flagged === undefined) throw new MailError("Nothing to change.", 400);
     const groups = this.groups(ids);
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
     let failure: unknown;
     for (const g of groups) {
-      const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged));
+      const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged) || (flags.flagColor !== undefined && (m.flagColor ?? 0) !== flags.flagColor));
       if (changed.length === 0) continue;
       let w: AccountWorker;
       try { w = this.requireWorker(g.accountId); } catch (e) { failure ??= e; continue; }
@@ -1612,11 +1615,12 @@ export class MailService implements MailApi {
       const add: string[] = [], remove: string[] = [];
       if (flags.unread !== undefined) (flags.unread ? remove : add).push("\\Seen");
       if (flags.flagged !== undefined) (flags.flagged ? add : remove).push("\\Flagged");
+      if (flags.flagColor !== undefined) { const bits = flagColorChange(flags.flagColor); add.push(...bits.add); remove.push(...bits.remove); }
       try {
         await w.run((s) => s.setFlags(g.folder, changed.map((m) => m.uid), { add, remove }));
         // Ein Abgleich, der vor dem Befehl an der Reihe war, hat den alten Stand vom Server zurückgeschrieben – noch einmal setzen.
         const now = new Map(this.store.getMessages(changed.map((m) => m.id)).map((m) => [m.id, m]));
-        const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged)); });
+        const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged) || (flags.flagColor !== undefined && (n.flagColor ?? 0) !== flags.flagColor)); });
         if (stale.length > 0) {
           this.store.transaction(() => {
             for (const m of stale) this.store.setFlags(m.id, flags);
@@ -1626,7 +1630,7 @@ export class MailService implements MailApi {
         }
       } catch (e) {
         this.store.transaction(() => {
-          for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged });
+          for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged, flagColor: m.flagColor ?? 0 });
           this.store.adjustUnread(g.accountId, g.folder, -unreadDelta);
         });
         this.bump();
@@ -1760,6 +1764,30 @@ export class MailService implements MailApi {
     if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
     const { compose, original, recipients } = await this.outgoing(input, account, true);
     return this.submit(account, compose, recipients, original);
+  }
+
+  /**
+   * „Redirect“ wie in Apple Mail: die ursprünglichen Bytes gehen unverändert an andere, davor nur `Resent-*`
+   * (RFC 5322, 3.6.6). Es entsteht keine Kopie in „Gesendet“; der Empfänger sieht den ursprünglichen Absender.
+   */
+  async redirect(messageId: string, to: readonly MailAddress[]): Promise<void> {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("The original message is no longer available.", 404);
+    const recipients = [...new Set(to.map((a) => a.address.trim()).filter(Boolean))];
+    if (!recipients.length) throw new MailError("Add at least one recipient.", 400);
+    const account = this.requireAccount(m.accountId);
+    if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
+    const source = await this.source(m.id);
+    const creds = this.credentials(this.requireAccount(account.id));
+    if (!creds) throw new MailError("The saved password can no longer be read. Enter it again in the account settings.", 409, "password");
+    const head = [`Resent-Date: ${new Date(this.now()).toUTCString().replace("GMT", "+0000")}`, `Resent-From: <${account.email}>`, `Resent-To: ${recipients.map((r) => `<${r}>`).join(",\r\n ")}`, `Resent-Message-ID: ${newMessageId(account.email)}`];
+    try {
+      await this.transport.sendMail(creds, { from: account.email, to: recipients, raw: Buffer.concat([Buffer.from(head.join("\r\n") + "\r\n"), source]) });
+    } catch (e) {
+      this.log.warning("mail: redirect failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
+      throw describeFailure(e, account, 502);
+    }
+    this.log.info("mail: redirected", { recipients: recipients.length });
   }
 
   private async submit(account: AccountRow, compose: ComposeInput, recipients: string[], original: MessageRow | undefined, begin?: () => void, accepted?: () => void) {

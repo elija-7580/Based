@@ -110,9 +110,15 @@ export interface MailMessageSummary {
   date: number;
   unread: boolean;
   flagged: boolean;
+  /** Farbe der Flagge, wenn es eine gibt; fehlt bei älteren Servern. */
+  flagColor?: MailFlagColor | undefined;
   answered: boolean;
   hasAttachments: boolean;
 }
+
+/** Farben der Flagge wie in Apple Mail, in der Reihenfolge ihrer Kennzeichen am Mailserver. */
+export const MAIL_FLAG_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
+export type MailFlagColor = (typeof MAIL_FLAG_COLORS)[number];
 
 export interface MailAttachment {
   id: string;
@@ -194,6 +200,8 @@ export interface MailThreadSummary {
   count: number;
   unread: boolean;
   flagged: boolean;
+  /** Farbe der neuesten Flagge; fehlt ohne Flagge und bei älteren Servern. */
+  flagColor?: MailFlagColor | undefined;
   hasAttachments: boolean;
   /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. Leer, wenn nur eine Erinnerung sie dort zeigt. */
   messageIds: string[];
@@ -309,7 +317,8 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
- *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
+ *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?, flagColor?} → {ok: true}  (`flagColor` setzt die Flagge mit)
+ *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
@@ -340,7 +349,7 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   threads(query?: MailThreadQuery): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
   thread(id: string): Promise<MailThread>;
   message(id: string): Promise<MailMessage>;
-  setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void>;
+  setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
   move(ids: readonly string[], to: string): Promise<void>;
   /** Erinnern (`remind: null` hebt auf) und stumm schalten. Kennungen von Unterhaltungen. Fehlt bei älteren Servern, wie die drei darunter. */
@@ -349,6 +358,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   setSender?(address: string, patch: MailSenderPatch): Promise<MailSender>;
   /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
   unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
+  /** Eine Mail unverändert an andere weiterreichen („Redirect“): Absender und Inhalt bleiben, Antworten gehen an den Absender. */
+  redirect?(messageId: string, to: readonly MailAddress[]): Promise<void>;
   send(input: MailSendInput): Promise<void>;
   saveDraft(input: MailSendInput): Promise<void>;
   wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;

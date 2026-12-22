@@ -65,6 +65,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     mark: async (ids, change) => { await call("POST", "/mail/v1/threads/marks", { ids, ...change }); },
     senders: async () => (await call<{ senders: MailSender[] }>("GET", "/mail/v1/senders")).senders,
     setSender: async (address, patch) => (await call<{ sender: MailSender }>("POST", "/mail/v1/senders", { address, ...patch })).sender,
+    redirect: async (m, to) => { await call("POST", `/mail/v1/messages/${id(m)}/redirect`, { to }); },
     unsubscribe: async (m) => (await call<{ unsubscribe: MailUnsubscribe }>("POST", `/mail/v1/messages/${id(m)}/unsubscribe`, {})).unsubscribe,
     delivery: {
       enqueue: payload => call("POST", "/mail/v1/delivery", payload),

@@ -6,6 +6,7 @@
 // siehe docs/mail-scheduling.md. Passwörter und Versandaufträge stehen verschlüsselt darin
 // (AES-256-GCM); der Schlüssel liegt in einer eigenen Datei `<db>.mail.key` (0600), damit eine Kopie der SQLite-Datei
 // allein kein Passwort verrät.
+import type { SearchQuery } from "./search.js";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { MailAccountState, MailAddress, MailAttachment, MailFolderRole, MailServerSettings, MailSignature } from "@based/brain/mail";
@@ -123,6 +124,8 @@ export interface MessageRow {
   date: number;
   unread: boolean;
   flagged: boolean;
+  /** Farbe der Flagge als Zahl (`flags.ts`). */
+  flagColor?: number | undefined;
   answered: boolean;
   hasAttachments: boolean;
   body?: MessageBody | undefined;
@@ -146,12 +149,12 @@ export function searchText(m: Pick<MessageRow, "from" | "to" | "subject" | "snip
   return [m.from.name ?? "", m.from.address, ...m.to.map((a) => `${a.name ?? ""} ${a.address}`), m.subject, m.snippet, (text ?? "").slice(0, 20_000)].join("\n").toLowerCase();
 }
 
-const MESSAGE_COLUMNS = "id, account_id, folder, uid, thread_id, message_id, in_reply_to, refs, sender, recipients, cc, subject, snippet, date, unread, flagged, answered, has_attachments";
+const MESSAGE_COLUMNS = "id, account_id, folder, uid, thread_id, message_id, in_reply_to, refs, sender, recipients, cc, subject, snippet, date, unread, flagged, answered, has_attachments, flag_color";
 
 export interface ThreadFilter {
   /** (Konto, Ordner)-Paare, in denen gesucht wird. */
   folders: readonly { accountId: string; path: string }[];
-  terms?: readonly string[] | undefined;
+  terms?: SearchQuery | undefined;
   unread?: boolean | undefined;
   flagged?: boolean | undefined;
   before?: number | undefined;
@@ -228,6 +231,7 @@ export class MailStore {
     // nicht zum Fenster der neuesten n, wird beim Kürzen nicht angefasst und verfällt nach einigen Tagen ohne Zugriff.
     const messages = new Set(this.db.all("PRAGMA table_info(mail_messages)").map((r) => str(r.name)));
     if (!messages.has("extra_at")) this.db.exec("ALTER TABLE mail_messages ADD COLUMN extra_at REAL");
+    if (!messages.has("flag_color")) this.db.exec("ALTER TABLE mail_messages ADD COLUMN flag_color INTEGER NOT NULL DEFAULT 0");
   }
 
   /** Mehrere Schreibzugriffe als einer (schneller, und ein Abbruch lässt nichts Halbes zurück). */
@@ -359,7 +363,7 @@ export class MailStore {
       messageId: opt(r.message_id), inReplyTo: opt(r.in_reply_to), references: parse<string[]>(r.refs, []),
       from: parse<MailAddress>(r.sender, { address: "" }), to: parse<MailAddress[]>(r.recipients, []), cc: parse<MailAddress[]>(r.cc, []),
       subject: str(r.subject), snippet: str(r.snippet), date: num(r.date),
-      unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1, hasAttachments: num(r.has_attachments) === 1,
+      unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1, hasAttachments: num(r.has_attachments) === 1, flagColor: num(r.flag_color),
     };
   }
   private withBody(r: SqlRow): MessageRow {
@@ -394,10 +398,10 @@ export class MailStore {
       .map((a) => ({ email: a.address, atMs: num(r.date) })));
   }
   /** UID → (Kennung, Flags) eines Ordners, für den Abgleich. */
-  folderIndex(accountId: string, folder: string): Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }> {
-    const out = new Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }>();
-    for (const r of this.db.all("SELECT id, uid, unread, flagged, answered FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL", [accountId, folder]))
-      out.set(num(r.uid), { id: str(r.id), unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1 });
+  folderIndex(accountId: string, folder: string): Map<number, { id: string; unread: boolean; flagged: boolean; flagColor: number; answered: boolean }> {
+    const out = new Map<number, { id: string; unread: boolean; flagged: boolean; flagColor: number; answered: boolean }>();
+    for (const r of this.db.all("SELECT id, uid, unread, flagged, flag_color, answered FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NULL", [accountId, folder]))
+      out.set(num(r.uid), { id: str(r.id), unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, flagColor: num(r.flag_color), answered: num(r.answered) === 1 });
     return out;
   }
   /** Unterhaltung einer schon bekannten Mail mit dieser Message-ID (im selben Konto). */
@@ -407,16 +411,17 @@ export class MailStore {
   /** Neu anlegen oder Kopf und Flags auffrischen; ein zwischengespeicherter Inhalt bleibt. */
   upsertMessage(m: MessageRow, extraAt?: number) {
     this.db.run(
-      `INSERT INTO mail_messages(${MESSAGE_COLUMNS}, search, extra_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET thread_id = excluded.thread_id, unread = excluded.unread, flagged = excluded.flagged, answered = excluded.answered, extra_at = excluded.extra_at`,
+      `INSERT INTO mail_messages(${MESSAGE_COLUMNS}, search, extra_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET thread_id = excluded.thread_id, unread = excluded.unread, flagged = excluded.flagged, flag_color = excluded.flag_color, answered = excluded.answered, extra_at = excluded.extra_at`,
       [m.id, m.accountId, m.folder, m.uid, m.threadId, m.messageId?.toLowerCase() ?? null, m.inReplyTo ?? null, JSON.stringify(m.references), JSON.stringify(m.from), JSON.stringify(m.to), JSON.stringify(m.cc),
-        m.subject, m.snippet, m.date, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.answered ? 1 : 0, m.hasAttachments ? 1 : 0, searchText(m), extraAt ?? null],
+        m.subject, m.snippet, m.date, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.answered ? 1 : 0, m.hasAttachments ? 1 : 0, m.flagColor ?? 0, searchText(m), extraAt ?? null],
     );
     if (m.body) this.saveBody(m, m.body);
   }
-  setFlags(id: string, flags: { unread?: boolean | undefined; flagged?: boolean | undefined; answered?: boolean | undefined }) {
+  setFlags(id: string, flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: number | undefined; answered?: boolean | undefined }) {
     const sets: string[] = [], values: SqlValue[] = [];
     for (const k of ["unread", "flagged", "answered"] as const) if (flags[k] !== undefined) { sets.push(`${k} = ?`); values.push(flags[k] ? 1 : 0); }
+    if (flags.flagColor !== undefined) { sets.push("flag_color = ?"); values.push(flags.flagColor); }
     if (sets.length > 0) this.db.run(`UPDATE mail_messages SET ${sets.join(", ")} WHERE id = ?`, [...values, id]);
   }
   deleteMessages(ids: readonly string[]) {
@@ -516,8 +521,7 @@ export class MailStore {
     if (filter.terms?.length) {
       // Bind every value. Operators are confined to a fixed set of expressions, and all terms
       // must match the same message even when a thread contains many unrelated replies.
-      const predicates = filter.terms.map(raw => {
-        const term = raw.toLowerCase();
+      const predicate = (term: string): string => {
         if (term === "has:attachment") return "has_attachments=1";
         if (term === "is:flagged") return "flagged=1";
         if (term === "is:unread") return "unread=1";
@@ -534,8 +538,11 @@ export class MailStore {
         if (field?.[1] === "to") return "instr(lower(recipients || ' ' || cc), ?) > 0";
         if (field?.[1] === "subject") return "instr(lower(subject), ?) > 0";
         return "instr(search, ?) > 0";
-      });
-      having.push("SUM(CASE WHEN " + predicates.join(" AND ") + " THEN 1 ELSE 0 END) > 0");
+      };
+      const excluded = filter.terms.filter((g) => g.every((t) => t.not) && g.length === 1), wanted = filter.terms.filter((g) => !excluded.includes(g));
+      if (wanted.length) having.push("SUM(CASE WHEN " + wanted.map((g) => "(" + g.map((t) => (t.not ? `NOT (${predicate(t.text)})` : predicate(t.text))).join(" OR ") + ")").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
+      // Ausgeschlossen ist eine Unterhaltung, sobald eine ihrer Nachrichten im Ordner passt.
+      for (const [t] of excluded) having.push(`SUM(CASE WHEN ${predicate(t!.text)} THEN 1 ELSE 0 END) = 0`);
     }
     if (filter.before !== undefined) {
       if (filter.beforeId) {
