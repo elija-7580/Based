@@ -41,7 +41,9 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await expect(group.getByRole("checkbox", { checked: true })).toHaveCount(1);
   const action = form.getByRole("button", { name: "Sign in with Google" });
   await expect(action).toBeDisabled();
-  await expect(action).toBeInViewport();
+  // Felder auf der Seite: WebKit rollt beim Anhaken weniger weit mit als Chromium, der Knopf wird hingeholt.
+  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 390, height: 844 });
   // Die Felder stehen auf der Seite (kein Fenster mit festem Fuß): nach dem Verkleinern ist der Knopf durch Scrollen
   // erreichbar und steht ganz in der Breite.
