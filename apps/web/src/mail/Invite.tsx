@@ -4,7 +4,7 @@
 // Mail: Termineinladungen an der Stelle der Nachricht (Maßstab Apple Mail). Oben steht, was wann ist und ob man da Zeit
 // hat; „Accept“ und „Maybe“ antworten dem Einladenden und tragen den Termin in den Based-Kalender ein, „Decline“ nimmt ihn
 // wieder heraus. Steht derselbe Termin schon in einem verbundenen Kalender, kommt kein zweiter dazu.
-import { deviceZone, fromWall, type CalendarEvent } from "@based/brain/calendar";
+import { deviceZone, fromWall, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import type { MailInvite, MailInviteAnswer, MailMessage } from "@based/brain/mail";
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -127,7 +127,7 @@ export function InviteNote({ m, store, client }: { m: MailMessage; store: MailSt
   const state = invite.method === "cancel" ? `${host ?? "The organizer"} cancelled this event.`
     : invite.later === "cancelled" ? "This event was cancelled later." : invite.later ? "A newer message changes this event."
     : [invite.answer && !again ? SAID[invite.answer] : undefined,
-      linked ? "It is in your Based calendar." : twin ? `It is already in ${twin.calendar ? `“${twin.calendar}”` : "your calendar"}.` : undefined,
+      linked ? "It is in your Based calendar." : twin ? `It is already in ${twin.calendarID === LOCAL_CALENDAR.id ? "your Based calendar" : twin.calendar ? `“${twin.calendar}”` : "your calendar"}.` : undefined,
       linked && invite.repeats && !invite.recurrence ? "Only the first date was added." : undefined,
       invite.answer !== "declined" && !past && events ? clash ? `Overlaps with “${clash.title}”.` : linked || twin ? undefined : "Nothing else is planned then." : undefined,
       past ? "This event is over." : undefined].filter(Boolean).join(" ");

@@ -20,8 +20,9 @@ const calls = (page: Page, method: string) => page.evaluate((m) => (globalThis a
 /** Termine mit diesem Titel im Kalender (Wochenansicht). */
 const planned = async (page: Page) => {
   await page.evaluate(() => { location.hash = "#calendar"; });
-  await expect(page.getByTestId("calendar-screen").or(page.locator(".calendar-screen")).first()).toBeVisible();
-  return page.locator(".panel").getByText("Kick-off house project");
+  await expect(page.getByTestId("calendar-screen")).toBeVisible();
+  await expect(page.getByTestId("calendar-count")).not.toContainText("Loading");
+  return page.getByTestId("calendar-screen").getByText("Kick-off house project");
 };
 const button = (page: Page, name: string) => page.getByTestId("mail-invite").getByRole("button", { name, exact: true });
 
@@ -92,5 +93,9 @@ test("Mail: Einladung in allen Größen, hell und dunkel", async ({ page }, info
     await button(page, "Accept").click();
     await expect(page.getByTestId("mail-invite-state")).toContainText("You accepted.");
     for (const size of SIZES) { await page.setViewportSize(size); await shot("accepted", size.width); }
+    // Der Workspace überlebt das Neuladen: ohne das stünde der Termin im zweiten Durchgang schon da.
+    await button(page, "Change answer").click();
+    await button(page, "Decline").click();
+    await expect(page.getByTestId("mail-invite-state")).toHaveText("You declined.");
   }
 });
