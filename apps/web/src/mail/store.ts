@@ -29,6 +29,8 @@ export type ComposeMode = "new" | "reply" | "replyAll" | "forward";
 export interface MailDraft {
   delivery?: DeliveryChoice;
   restoredHTML?: string | undefined;
+  /** Eigener Teil mit Formatierung (bereinigtes HTML aus `RichBody`); fehlt es, ist die Nachricht reiner Text. `text` hält immer die Textfassung. */
+  html?: string | undefined;
   files?: readonly File[];
   original?: { id: string; files: import("@based/brain/mail").MailAttachment[] };
   included?: readonly string[];

@@ -193,6 +193,19 @@
 .mail-body { display: flex; flex-direction: column; min-width: 0; padding-top: var(--space-1); }
 .mail-body .astryx-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .mail-body textarea { resize: none; padding-inline: 0; font-size: var(--type-body-size); line-height: var(--type-ui-leading); }
+/* Formatierter Text: Leiste über dem Feld, darunter eine Haarlinie; das Feld selbst ohne Rahmen wie das Textfeld. */
+.mail-rich { display: flex; flex-direction: column; min-width: 0; }
+.mail-rich-bar { display: flex; flex-wrap: wrap; gap: var(--space-half); padding-bottom: var(--space-1); border-bottom: 1px solid var(--line); user-select: none; }
+.mail-rich-link { display: flex; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
+.mail-rich-link > :first-child { flex: 1; min-width: 0; }
+.mail-rich-text { min-height: calc(10 * var(--type-ui-leading)); padding-block: var(--space-2); outline: none; font-size: var(--type-body-size); line-height: var(--type-ui-leading); overflow-wrap: anywhere; }
+.mail-rich-text:empty::before, .mail-rich-text:has(> div:only-child > br:only-child)::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; float: left; height: 0; }
+.mail-rich-text ul, .mail-rich-text ol { margin: 0; padding-inline-start: var(--space-5); }
+.mail-rich-text ul { list-style: disc; }
+.mail-rich-text ol { list-style: decimal; }
+.mail-rich-text blockquote { margin: 0; padding-inline-start: var(--space-3); color: var(--muted); border-inline-start: 1px solid var(--line); }
+.mail-rich-text a { color: var(--accent); text-decoration: underline; }
+.mail-rich-quoted { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Signatur: leise Vorschau unter dem Text (Text gedämpft, HTML im abgeschotteten Rahmen fester Höhe) */
 .mail-signature { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin-top: var(--space-2); }
 .mail-signature-text { margin: 0; color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); white-space: pre-wrap; overflow-wrap: anywhere; }

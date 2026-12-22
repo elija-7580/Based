@@ -1649,3 +1649,100 @@ test("j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der erste
   await expect(first).toBeFocused();
   await expect(first).toHaveAttribute("aria-selected", "true");
 });
+
+for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (${theme})`, async ({ page, browserName }) => {
+  await start(page, { accounts: 1 }, { theme });
+  await page.getByTestId("mail-row").filter({ hasText: "Quarterly numbers are in" }).click();
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  // Ohne „Format“ bleibt es beim Textfeld; der Schalter stellt um und zurück, der Text bleibt.
+  await page.keyboard.type("Hi Lena,");
+  await composer.getByTestId("mail-format-toggle").click();
+  const rich = composer.getByRole("textbox", { name: "Message" });
+  await expect(rich).toBeFocused();
+  await expect(rich).toContainText("Hi Lena,");
+  await expect(composer.getByTestId("mail-rich-quoted")).toContainText("wrote:");
+  await expect(composer.getByRole("toolbar", { name: "Format" })).toBeVisible();
+
+  // Fett per Taste, Liste per Knopf, Link über die Zeile unter der Leiste.
+  await page.keyboard.press(`${MOD}+End`);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press(`${MOD}+b`);
+  await expect(composer.getByTestId("mail-format-bold")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Page 3");
+  await page.keyboard.press(`${MOD}+b`);
+  await page.keyboard.type(" looks right.");
+  await page.keyboard.press("Enter");
+  await composer.getByTestId("mail-format-insertUnorderedList").click();
+  await page.keyboard.type("numbers");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("chart");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Source: ");
+  await composer.getByTestId("mail-format-link").click();
+  const address = composer.getByLabel("Link address");
+  await expect(address).toBeFocused();
+  await address.fill("java script:alert(1)");
+  await address.press("Enter");
+  await expect(composer.getByTestId("mail-format-link-row")).toContainText("Use a web address");
+  await address.fill("example.org/q4");
+  await address.press("Enter");
+  await expect(rich.getByRole("link", { name: "example.org/q4" })).toHaveAttribute("href", "https://example.org/q4");
+  await expect(rich.locator("b, strong")).toHaveText("Page 3");
+  await expect(rich.locator("li")).toHaveText(["numbers", "chart"]);
+
+  await page.mouse.move(1, 1);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  // Listenpunkte sind zu sehen (der Reset der App nimmt sie Listen sonst weg).
+  expect(await rich.locator("ul").evaluate((el) => getComputedStyle(el).listStyleType)).toBe("disc");
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  const axe = await new AxeBuilder({ page }).include("[data-testid=mail-composer]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-${theme}-${size.width}.png` });
+    }
+  }
+
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
+  expect(sent).toHaveLength(1);
+  const { text, html } = sent[0]!;
+  expect(text.startsWith("Hi Lena,\nPage 3 looks right.\n- numbers\n- chart\nSource: example.org/q4 (https://example.org/q4)")).toBe(true);
+  expect(text).toContain("wrote:\n> ");
+  expect(html).toContain("<b>Page 3</b>");
+  expect(html).toContain("<ul><li>numbers</li><li>chart</li></ul>");
+  expect(html).toContain(`<a href="https://example.org/q4">example.org/q4</a>`);
+  expect(html).toContain("<blockquote>");
+  expect(html).not.toMatch(/style=|<span|<script/);
+});
+
+test("Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await page.keyboard.press("c");
+  const composer = page.getByTestId("mail-composer");
+  await composer.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example,");
+  await composer.getByLabel("Subject").fill("Paste");
+  await composer.getByTestId("mail-format-toggle").click();
+  const rich = composer.getByRole("textbox", { name: "Message" });
+  await rich.click();
+  await rich.evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/html", `<p style="color:red" onclick="x()">Hello <b>there</b><img src="https://tracker.example/p.gif"><script>alert(1)</script></p>`);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(rich.locator("b")).toHaveText("there");
+  expect(await rich.evaluate((el) => el.innerHTML)).not.toMatch(/style|onclick|img|script/);
+  await composer.getByTestId("mail-format-toggle").click();
+  await expect(composer.getByLabel("Message")).toHaveValue("Hello there");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
+  expect(sent[0]).toMatchObject({ text: "Hello there" });
+  expect(sent[0]!.html).toBeUndefined();
+});

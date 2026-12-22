@@ -1,6 +1,15 @@
 // Icons nach v8: Linien auf 24-px-Raster, 2 px, runde Enden; aktive Navigation gefüllt. Kein Sparkle für KI.
 
 const P = {
+  // Formatleiste im Mail-Schreibfeld; dieselben Zeichen wie in der Formatleiste des Editors (packages/editor/src/ui/menuIcons.tsx).
+  bold: "M7 5h5.5a3.5 3.5 0 0 1 0 7H7zM7 12h6.5a3.5 3.5 0 0 1 0 7H7z",
+  italic: "M10 5h8M6 19h8M14 5l-4 14",
+  underline: "M7 4.5v6a5 5 0 0 0 10 0v-6M5.5 20h13",
+  strike: "M5 12h14M16 7.5c-.7-1.7-2.2-3-4.2-3-2.4 0-4.3 1.4-4.3 3.4 0 .9.4 1.6 1.1 2.1M8 16.5c.7 1.7 2.2 3 4.3 3 2.4 0 4.2-1.4 4.2-3.4 0-.6-.2-1.2-.5-1.6",
+  listBullets: "M5 7h.01M5 12h.01M5 17h.01M9.5 7H20M9.5 12H20M9.5 17H20",
+  listNumbers: "M4 5.5 5.5 5v4M4 14.6a1.2 1.2 0 0 1 2.3.4c0 1-2.3 1.6-2.3 3h2.5M10.5 7H20M10.5 16H20",
+  quote: "M4.5 12.5H8V8H4.5v4.5c0 2 .8 3.3 2.5 4M13 12.5h3.5V8H13v4.5c0 2 .8 3.3 2.5 4",
+  clearFormat: "M6 6V5h11v1M11.5 5 9 19M7 19h4M14.5 14.5l5 5M19.5 14.5l-5 5",
   home: "M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z",
   homeDoor: "M10 20.5v-5h4v5",
   // Ausschnitte für gefüllte Zeichen (Handy-Leiste): ohne sie wird aus dem Haken, der Linie oder der Klappe ein Fleck.

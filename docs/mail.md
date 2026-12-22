@@ -330,6 +330,24 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 
+### Formatierter Text beim Schreiben
+
+„Format“ (Aa neben „Discard“) stellt das Textfeld auf ein Schreibfeld mit Formatleiste um: fett (⌘B), kursiv (⌘I),
+unterstrichen (⌘U), durchgestrichen, Listen, Zitat, Link, „Remove formatting“. Der Link bekommt seine Adresse in einer
+Zeile unter der Leiste (kein Fenster); erlaubt sind http, https und mailto. Noch einmal „Format“ stellt zurück, der Text
+bleibt (Listen als „- “, Links als „Text (Adresse)“).
+
+- `RichBody.tsx` ist ein `contenteditable`; alles, was hineinkommt (Tippen, Einfügen), läuft durch `sanitizeRich`
+  (`richText.ts`): nur `b i u s a ul ol li br div p blockquote`, kein Attribut außer `href`. Bilder und Stile aus der
+  Zwischenablage fallen weg. Der Server bereinigt beim Senden noch einmal.
+- Der Entwurf hält `html` (eigener Teil) und weiter `text` (Textfassung aus `richToText`); alles Übrige (behalten auf dem
+  Gerät, Entwurf sichern, Zitat erkennen) arbeitet wie bisher mit `text`. Bearbeitet wird nur der eigene Teil, das Zitat
+  einer Antwort steht darunter und geht unverändert mit.
+- Gesendet wird `multipart/alternative`: `withSignature` (brain) setzt eigenen Teil, Signatur und Zitat zusammen, mit
+  `html` auch ohne HTML-Signatur.
+- Noch nicht: Schriftgröße und Farbe, Bilder im Text, Erwähnungen mit „@“ im formatierten Feld, Formatierung eines im
+  Postfach gesicherten Entwurfs wieder öffnen (er kommt als Text zurück).
+
 ### Eigene Ordner verwalten
 
 Wie „New Mailbox…“, „Rename Mailbox…“ und „Delete Mailbox…“ in Apple Mail (22.12.2026). Anlegen: „+“ an „More“ in der
