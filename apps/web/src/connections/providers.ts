@@ -68,6 +68,7 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   // Ohne festen Anbieter
   mail: { name: "Other email account", purpose: "Any other mailbox with IMAP and SMTP, for example Outlook or your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Password or app password", keywords: ["imap", "smtp", "mail", "email", "outlook", "gmx", "yahoo", "own domain"] },
   "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other calendars with a CalDAV address, read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "nextcloud", "mailbox.org", "write", "events"] },
+  "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
   "calendar:ics": link(undefined, "Calendar link", "Subscribe to any calendar by its iCal (.ics) link, for example Outlook. Based shows its events and cannot change them.", ["outlook", "other"]),
 };
 

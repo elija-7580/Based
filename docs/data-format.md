@@ -67,6 +67,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Einzeln erlaubter Aufruf (22. 12. 2026) | additiv: optionales `run.grantedCall` (`name`, `arguments`) zwischen „Allow“ und Ausführung. Es wird beim Schreiben verbraucht und bei jedem Zustandswechsel gelöscht. | Ältere Apps und Server übergehen das Feld und lehnen außerhalb der Schreibziele weiter ab. |
 | Sprachnotiz (22. 12. 2026) | additiv: optionales `meeting.voiceNote` (Ja/Nein) an der Aufnahme. Nach der Spracherkennung bekommen Aufnahme und Seite den Anfang des Gesagten als Titel, solange sie noch den von Based vergebenen tragen. | Ältere Apps erkennen Sprachnotizen weiter am Titel „Voice note …“; eine umbenannte steht dort unter Meetings. Bestehende Records bleiben unverändert. |
 | Erwähnungen in Textzellen und Seitenkommentaren (22. 12. 2026) | Keine neue Form. Eine Textzelle mit „@“ speichert vorhandenen Rich Text: Läufe, der Titel als Text mit Link `based://<art>/<id>` (`m.link`); ohne Erwähnung bleibt der Wert der String. Ein Seitenkommentar behält seinen `body` als String mit `[Titel](based://<art>/<id>)`, wie der Kommentar an einer Aufgabe. Rückverweise sind abgeleitet (Link-Index, Beziehungs-Index). | Ältere Apps zeigen in der Zelle den Titel als Text und im Kommentar die Klartextform. Geschrieben wird nur die Zelle oder der Kommentar, den jemand ändert; keine Migration. |
+| Zielseite einer Routine (22. 12. 2026) | additiv: optionales `targetPageID` am Record `agentSchedule`. Läufe dieser Routine dürfen an genau diese Seite ohne Rückfrage anhängen. Nur der Mensch setzt das Feld (Dialog der Routine), kein Werkzeug. | Ältere Apps und Server kennen das Feld nicht: dort fragt der Lauf wie bisher oder wird abgelehnt. Bestehende Routinen bleiben unverändert und ohne Zielseite. |
 | Datei `based.sqlite` | Records als Zeilen, fest; Spalten und Indizes darüber sind abgeleitet (ADR 0017 B) | Index-Aufbau beim Start, keine Umstellung der Daten |
 | Kompakte Records, Umschlag für Ende-zu-Ende (ADR 0017 C) | geplant vor Based Cloud – nach dem Grundsatz unten: beides lesen, Neues schreiben | bestehende Records bleiben, wie sie sind |
 | Ort der Daten am Mac | OPFS im Datenbereich der App (`~/Library/WebKit/<Kennung>/`); natives SQLite geplant | Umzug der Datei, kein Formatwechsel |
@@ -258,6 +259,15 @@ Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angeleg
 Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.
+
+### GitHub an der Aufgabe · 22.12.2026 (Abnahme Runde 2)
+
+Nur additiv, keine Migration, bestehende Records bleiben, wie sie sind.
+
+- `agentTask.githubIssue.labels?: string[]` (höchstens 20 Namen) und `githubIssue.pulls?: {number, title, state, checks?, updatedAt}[]` (höchstens 10). `state` ist eine offene Aufzählung (`open`, `draft`, `merged`, `closed`), `checks` ebenso (`passing`, `failing`, `running`); Unbekanntes wird als Text gezeigt. `updatedAt` in Unix-Millisekunden. Fehlen die Felder, gibt es keine Labels bzw. Pull Requests.
+- Im Aufgaben-Tracker entstehen bei Bedarf zwei gewöhnliche Eigenschaften: „Labels“ (`multiSelect`, Optionen nach Label-Namen) und „Pull request“ (`text`, Rich-Text mit Link). Sie werden über Typ und Namen gefunden, nicht über eine feste Kennung; wer sie umbenennt, bekommt beim nächsten Wert eine neue. Geschrieben wird nur an Zeilen, deren Wert sich geändert hat.
+- Ein Kommentar von GitHub ist ein gewöhnlicher `taskComment` mit `author: "github:<login>"` (offene Schreibweise des bestehenden Feldes) und der Kennung `derivedID("github-comment", rowID, String(commentID))`; die Erstellzeit des Records ist die Zeit bei GitHub, der Text ist auf 4.000 Zeichen gekürzt. Ältere Apps zeigen ihn als Kommentar mit unbekanntem Verfasser. Er wird nie als Erwähnung ausgewertet.
+- Zugangsdaten stehen nicht im Workspace: Token, Webhook-Geheimnis und Zuordnung liegen in `<db>.github.json` (Token und Geheimnis verschlüsselt) und `<db>.github.key` neben der Server-Datenbank. Beide Dateien gehören dem Server, gehen nicht in den Sync und können gelöscht werden; dann gelten wieder die Umgebungsvariablen.
 
 ### Sprachnotizen: fester Ort, Server-Transkript, Zwischenstand der Aufnahme · 22.12.2026
 

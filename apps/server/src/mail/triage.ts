@@ -52,7 +52,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const cause = causeOf(run.data);
     // A queued local-only delivery must not silently switch provider after the rule changes or is removed.
     if (!schedule?.enabled || schedule.agentID !== run.data.agentID || schedule.projectID !== run.data.projectID ||
-      run.data.instructions !== routineInstructions(schedule.prompt, schedule.condition, cause))
+      run.data.instructions !== routineInstructions(schedule.prompt, schedule.condition, cause, schedule.targetPageID))
       throw new Error("The mail routine has changed. Check its agent and project.");
     const prompt = schedule.prompt.trim();
     const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(prompt)?.[1] ?? "";

@@ -14,7 +14,7 @@ const logos: Record<string, string> = {
   "mail:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive", google: "google",
   "tool:google-workspace": "google", "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
   "tool:google-gmail": "google", "tool:google-calendar": "google", "tool:google-tasks": "google",
-  "tool:github": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
+  "tool:github": "github", "github:issues": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
   "tool:stripe": "stripe", "tool:dropbox": "dropbox", "model:openai": "open-ai", "model:chatgpt": "open-ai",
 };
 
