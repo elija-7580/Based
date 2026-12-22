@@ -25,6 +25,8 @@ async function setup(page: Page) {
   await page.getByRole("option", { name: "Database", exact: true }).click();
   const db = page.locator(".shell-database.inline");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
+  // Abnahme F4: die neue Datenbank ist gleich zu benennen – der Fokus steht im Titel, nicht im Leeren.
+  await expect(db.getByLabel("Database title")).toBeFocused();
   await seedRows(page);
   return { db };
 }
@@ -63,7 +65,9 @@ test("Inline-Tabelle: keine eigene Bildlaufleiste, Load more, Werkzeuge beim Üb
   await more.click();
   await expect(rows).toHaveCount(28);
   await expect(more).toHaveCount(0);
-  // Werkzeuge gedimmt, beim Überfahren voll (Entscheidung 14. 11.)
+  // Werkzeuge gedimmt, beim Überfahren voll (Entscheidung 14. 11.). Der Fokus steht nach dem Einfügen im Titel der
+  // Datenbank; mit Fokus bleiben die Werkzeuge voll, deshalb zuerst in den Text davor.
+  await page.getByText("Notes before the table.").click();
   await page.locator(".page-title").hover();
   await expect(db.locator(".dbui-actions")).toHaveCSS("opacity", "0.45");
   await db.hover();

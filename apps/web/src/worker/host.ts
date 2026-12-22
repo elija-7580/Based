@@ -1411,12 +1411,20 @@ export class StoreHost {
   connected(id: string): ConnectedItem[] {
     const store = this.store;
     const ref = domain.objectRefOf(store, id);
-    if (!ref) return [];
+    const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
+    if (!ref) {
+      // Abnahme G-3 (BSD-685): Ein Mail-Gespräch ist kein Record im Workspace (undurchsichtige Kennung), seine Liste
+      // blieb deshalb immer leer. Wer es erwähnt (`based://mail/<id>`), steht jetzt auch dort unter „Connected“.
+      return this.linkIndex().backlinks(store, id).flatMap((from): ConnectedItem[] => {
+        const f = domain.objectRefOf(store, from);
+        const type = f ? kind(f.type) : "";
+        return f && type ? [{ direction: "in", kind: "reference", label: "mention", type, id: f.id, title: domain.objectTitle(store, f) || "Untitled" }] : [];
+      });
+    }
     if (!this.relations) { this.relations = new domain.RelationIndex(store); this.relations.attach(); }
     const c = domain.relationsOf(this.relations, ref, { links: this.linkIndex() });
     const out: ConnectedItem[] = [];
     const byID = new Map<string, ConnectedItem>();
-    const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
     for (const [direction, list] of [["out", c.outgoing], ["in", c.incoming]] as const) {
       for (const r of list) {
         const other = direction === "out" ? r.to : r.from;

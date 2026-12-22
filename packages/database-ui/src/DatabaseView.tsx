@@ -310,7 +310,18 @@ function Title() {
     ? <h2 className="dbui-title">{text || "Untitled"}</h2>
     : <textarea ref={field} className="dbui-title" aria-label="Database title" placeholder="Untitled" value={text} rows={1} spellCheck={false}
         onChange={(e) => { const t = e.target.value.replace(/[\r\n]+/g, " "); setText(t); setDatabaseTitle(store, db.id, t); }}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />;
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          // Enter verliert den Fokus nicht ins Leere: in der leeren Tabelle beginnt die erste Zeile (wie beim Titel der
+          // vollen Seite), sonst steht der Fokus in der Tabelle.
+          const root = e.currentTarget.closest(".dbui-root");
+          const add = root?.querySelector("[data-row-id]") ? null : root?.querySelector<HTMLElement>(".dbui-new-row");
+          const grid = root?.querySelector<HTMLElement>("[role=grid]");
+          if (add) add.click();
+          else if (grid) grid.focus({ preventScroll: true });
+          else e.currentTarget.blur();
+        }} />;
 }
 
 /** Offener Peek: Reihenfolge laut seiner Ansicht (nur gerechnet, solange er offen ist), Vor/Zurück, Kürzel. */

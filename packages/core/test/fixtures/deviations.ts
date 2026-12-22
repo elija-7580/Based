@@ -19,6 +19,33 @@ const mapBlocks = (swift: unknown, f: (x: Block) => Block) => {
   return withBlocks(swift, walk((swift as { blocks: Block[] }).blocks));
 };
 
+/**
+ * Abnahme F3 (22.12.2026): Status-Optionen aus einer CSV stehen nach ihrem Namen in „To-do“, „In progress“ oder
+ * „Complete“ und tragen Notions Standardfarben (wie der HTML-Weg). Swift legt alle unter „To-do“.
+ */
+const statusByName = (swift: unknown): unknown => {
+  const x = JSON.parse(JSON.stringify(swift)) as unknown;
+  const DONE = ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"], DOING = ["progress", "doing", "arbeit", "review", "active", "started"];
+  const kind = (n: string) => { const l = n.toLowerCase(); return DONE.some((k) => l.includes(k)) ? "done" : DOING.some((k) => l.includes(k)) && !l.includes("not started") ? "doing" : "todo"; };
+  let g = 0;
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (v === null || typeof v !== "object") return;
+    const o = v as { type?: string; options?: { id: string; name: string; color: string }[]; statusGroups?: unknown[] };
+    if (o.type === "status" && Array.isArray(o.options) && Array.isArray(o.statusGroups)) {
+      const options = o.options;
+      for (const opt of options) opt.color = { todo: "gray", doing: "blue", done: "green" }[kind(opt.name)]!;
+      o.statusGroups = ([["todo", "To-do", "gray"], ["doing", "In progress", "blue"], ["done", "Complete", "green"]] as const)
+        .map(([k, name, color]) => ({ color, id: `g${++g}`, name, optionIDs: options.filter((x) => kind(x.name) === k).map((x) => x.id) }));
+      return;
+    }
+    Object.values(v).forEach(walk);
+  };
+  walk(x);
+  return x;
+};
+const STATUS_REASON = "Abnahme F3 (22.12.2026): Status aus CSV nach Namen gruppiert („Done“ ist erledigt) statt alles unter „To-do“";
+
 /** Datei (relativ zu fixtures/) → Fallname → Abweichung. */
 export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
   "export/export.utc.json": {
@@ -51,13 +78,26 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
       output: (swift) => mapBlocks(swift, (x) => (x.type === "quote" && x.text === "[!unknown] x" ? { ...x, type: "callout", text: "x", props: { icon: "💡", color: "grayBackground" } } : x)),
     },
     "Einzelne Markdown- und CSV-Dateien": {
-      reason: "BSD-563 (Import-Prüfung): eine .txt-Datei heißt als Seite „Readme“, nicht „Readme.txt“",
-      output: (swift) => JSON.parse(JSON.stringify(swift).replace('"text":"Readme.txt"', '"text":"Readme"')) as unknown,
+      reason: "BSD-563 (Import-Prüfung): eine .txt-Datei heißt als Seite „Readme“, nicht „Readme.txt“; " + STATUS_REASON,
+      output: (swift) => statusByName(JSON.parse(JSON.stringify(swift).replace('"text":"Readme.txt"', '"text":"Readme"')) as unknown),
     },
+    "Notion-Markdown-Export (Ordner)": { reason: STATUS_REASON, output: statusByName },
+    "Notion-Markdown-Export (ZIP mit Teil-Archiv)": { reason: STATUS_REASON, output: statusByName },
     "parse: Einrückung nach Code (Swift: Code-Block fällt weg)": {
       reason: "BSD-183: Code-Block vor eingerückter Zeile bleibt erhalten",
       output: (swift) =>
         withBlocks(swift, [b("code", "x", [], { language: "plain text" }), b("text", "indented after code"), b("text", "next")]),
+    },
+  },
+  "import/notion-html.utc.json": {
+    // Swift zeigt eine verknüpfte Ansicht stillschweigend ohne ihren Filter.
+    "Notion-HTML-Export: Sonderfälle": {
+      reason: "Abnahme F3 (22.12.2026): der Bericht sagt, dass verknüpfte Ansichten alle Zeilen der Quelle zeigen (Filter stehen nicht im Export)",
+      output: (swift) => {
+        const x = JSON.parse(JSON.stringify(swift)) as { report: { warnings: string[] } };
+        x.report.warnings.push("1 linked database view shows all rows of the source database — filters and sorting of a view aren't part of the export");
+        return x;
+      },
     },
   },
 };

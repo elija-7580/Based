@@ -63,6 +63,28 @@ den die vorhandenen Importer lesen:
 Eine neue Quelle ist damit eine Datei in `foreign/` plus eine Zeile in `foreign/index.ts` und ein Test mit einem
 echten Export.
 
+## Notion-Datenbanken vollständig (Abnahme F3, 22.12.2026)
+
+Geprüft mit einem Export, wie ein Nutzer ihn hat (`packages/core/test/fixtures/notion-real-export.ts`, Test
+`notion-real-export.test.ts`, im Browser `apps/web/e2e/abnahme-datenbanken.spec.ts`): Datenbanken mit Relationen
+untereinander, verknüpfte Ansichten auf Seiten, eine Vorlagenseite mit leeren Inline-Datenbanken, Unterseiten und
+Datenbanken in Zeilen, in beiden Formaten, ZIP im ZIP.
+
+- **Verknüpfte Ansicht** (Notion schreibt sie als eigene CSV bzw. als leere Tabelle mit CSV daneben): sie zeigt die
+  Zeilen der Quelle, statt eine zweite, leere oder namenlose Datenbank zu werden. Erkannt wird sie an denselben
+  Zeilentiteln und Spalten wie genau eine andere Datenbank, die die Zeilenseiten hat. Filter und Sortierung einer
+  Ansicht stehen nicht im Export; der Bericht sagt das („… linked database views show all rows of the source …“).
+- **Zeile ↔ Zeilenseite** (Markdown & CSV): erst über den Dateinamen, dann ohne Sonderzeichen, dann über die
+  Überschrift der Seite; bei gleichen Titeln entscheiden die Eigenschaftszeilen der Seite. Zeilenseiten, die in der
+  CSV einer gefilterten Ansicht fehlen, werden Zeilen mit Hinweis im Bericht – kein Inhalt fällt weg.
+- **Status aus der CSV**: Optionen stehen nach ihrem Namen in „To-do“, „In progress“ oder „Complete“ („Done“ gilt
+  nicht mehr als offen). **Datei-Spalten**: liegen alle genannten Dateien im Export, wird die Spalte „Files“ und
+  die Dateien kommen in den Speicher.
+- **Personen im HTML**: der Name ohne den Anfangsbuchstaben des Bildchens.
+- **Ordner ohne Notion-ID** neben einer Datei mit ID werden als deren Ordner gelesen. Diese Form ist eine Toleranz:
+  sie ist an keinem echten Export nachgeprüft.
+- Die Import-Kennungen sind unverändert (siehe oben); ein zweiter Import legt nichts doppelt an.
+
 ## Regeln
 
 - Notions Teil-Archive sind ein Export: sie kommen in einen Baum, egal ob in einem äußeren ZIP oder einzeln gewählt.
