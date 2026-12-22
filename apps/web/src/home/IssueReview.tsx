@@ -9,7 +9,7 @@ import { syncConfig } from "../shell/storage.js";
 type Preview = Awaited<ReturnType<typeof reviewGitHubTask>>;
 type Task = AgentSnapshot["tasks"][number];
 
-export function IssueReview({ task, writable }: { task: Task; writable: boolean }) {
+export function IssueReview({ task, writable, titled = true }: { task: Task; writable: boolean; /** false: der Name steht schon darüber; vor dem Schließen wird er trotzdem gezeigt. */ titled?: boolean }) {
   const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const link = task.data.githubIssue;
   const [result, setResult] = useState<{ server: typeof server; version: string; preview?: Preview; message?: string; state?: "closed" | "pending" }>();
@@ -49,8 +49,8 @@ export function IssueReview({ task, writable }: { task: Task; writable: boolean 
     }
   }
   return <section className="panel-box" aria-label="GitHub issue" style={{ overflowWrap: "anywhere" }}>
-    <strong>{link.repo} #{link.number}</strong>
-    <span>{preview?.issue.title ?? link.title}</span>
+    {titled || preview ? <><strong>{link.repo} #{link.number}</strong>
+    <span>{preview?.issue.title ?? link.title}</span></> : null}
     {closed || pending ? <span role="status">{closed ? "Closed on GitHub" : "Closure requested. Waiting for GitHub."}</span>
       : !server || !writable ? <span className="t-desc">Connect to your writable server to review this issue.</span>
       : preview ? preview.issue.closeOnDone ? <>
