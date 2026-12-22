@@ -3,7 +3,7 @@
 import { BasedField } from "@based/ui/astryx";
 import { DateField, TimeField } from "@based/ui/native";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   addOption, insertMention, isTaskTracker, pv, startsMention, rowsOf, setRelation, setValue, titleOf, valueCase,
   personLabel, type Block, type DateValue, type PropertySchema,
@@ -61,15 +61,15 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const [picking, setPicking] = useState<{ text: string; start: number; range: [number, number] }>();
   const isPicking = picking !== undefined;
   useEffect(() => (isPicking ? holdPopovers() : undefined), [isPicking]);
+  // Sofort, nicht im nächsten Bild: sonst landet gleich Weitergetipptes in WebKit an der alten Stelle (wie in
+  // apps/web useComposeMention).
   const endPicking = (cursor?: number) => {
-    setPicking(undefined);
+    flushSync(() => setPicking(undefined));
     if (!picking) return;
-    requestAnimationFrame(() => {
-      const el = field.current;
-      if (!el?.isConnected) return;
-      el.focus({ preventScroll: true });
-      try { el.setSelectionRange(cursor ?? picking.start, cursor ?? picking.range[1]); } catch { /* Feldtyp ohne Auswahl */ }
-    });
+    const el = field.current;
+    if (!el?.isConnected) return;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(cursor ?? picking.start, cursor ?? picking.range[1]); } catch { /* Feldtyp ohne Auswahl */ }
   };
   const onInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
@@ -143,7 +143,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
               onPick: (ref) => {
                 if (field.current?.value !== picking.text) return endPicking();
                 const next = insertMention(picking.text, picking.range, ref);
-                setText(next.text);
+                flushSync(() => setText(next.text));
                 endPicking(next.cursor);
               },
             }), document.body)}</>
