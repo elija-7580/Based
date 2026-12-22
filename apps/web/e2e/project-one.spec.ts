@@ -12,8 +12,9 @@ import { expect, test, type Page } from "@playwright/test";
 type Hooks = { __based: { client: { agents(a: unknown): Promise<unknown> } } };
 const agents = <T,>(page: Page, action: unknown) => page.evaluate((a) => (globalThis as unknown as Hooks).__based.client.agents(a), action) as Promise<T>;
 
+// Über den Hash, nicht über „/“: ein Neuladen verliert in WebKit ohne dauerhaftes Profil die eben angelegten Daten.
 async function openHome(page: Page) {
-  await page.goto("/");
+  await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("home")).toBeVisible();
 }
@@ -131,7 +132,7 @@ test("Zwei gleichnamige Projekte: nichts wird zusammengeführt, „Choose…“ 
   await expect(tasks.getByRole("button", { name: "Choose…" })).toHaveCount(0);
 });
 
-test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledigt markieren, bleibt nach dem Neuladen", async ({ page }) => {
+test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledigt markieren, bleibt nach dem Neuladen", async ({ page, browserName }) => {
   await openHome(page);
   const project = await agents<{ id: string }>(page, { op: "createProject", name: "Launch", goal: "Ship the new site" });
   await openTasks(page);
@@ -220,7 +221,8 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
 
   // nach dem Neuladen noch da
   await page.goto(`/#project-${project.id}`);
-  await page.reload();
+  // WebKit hat OPFS nur im dauerhaften Profil (wie home.spec.ts)
+  if (browserName !== "webkit") await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(milestones).toHaveCount(2);
   await expect(milestones.nth(0)).toContainText("Private beta");

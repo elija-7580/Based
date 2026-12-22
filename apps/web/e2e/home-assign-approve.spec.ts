@@ -15,8 +15,9 @@ const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as Hooks).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
 const agents = <T,>(page: Page, action: unknown) => page.evaluate((a) => (globalThis as unknown as Hooks).__based.client.agents(a), action) as Promise<T>;
 
+// Über den Hash, nicht über „/“: ein Neuladen verliert in WebKit ohne dauerhaftes Profil die eben angelegten Daten.
 async function openHome(page: Page) {
-  await page.goto("/");
+  await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("home")).toBeVisible();
   await page.waitForFunction(() => "__basedTasks" in globalThis);
