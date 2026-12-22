@@ -27,7 +27,7 @@ export function RunApproval({ client, snap, run, title, approval, agents, onNavi
     <ApprovalDetails input={approval.input} />
     {run.data.kind === "request"
       ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} />
-      : <BasedApproval testID="run-approval" denyLabel="No"
+      : <BasedApproval testID="run-approval"
         always={canRemember}
         text={`${title} wants to use ${approval.name.replace(/_/g, " ")}.`}
         onAnswer={async (choice) => {

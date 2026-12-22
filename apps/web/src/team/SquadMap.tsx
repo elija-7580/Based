@@ -48,7 +48,7 @@ function Decision({ id, title, input, preview, answer }: {
     <strong>{title}</strong>
     <pre tabIndex={0} aria-label="Request details">{input}</pre>
     <ChangePreview text={preview} />
-    <BasedButton label="Allow once" keys="A" disabled={busy} onClick={() => submit(true)} />
+    <BasedButton label="Allow" keys="A" disabled={busy} onClick={() => submit(true)} />
     <BasedButton label="Deny" keys="D" variant="ghost" disabled={busy} onClick={() => submit(false)} />
     {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
   </section>;
