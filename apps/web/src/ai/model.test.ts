@@ -42,7 +42,7 @@ describe("G1", () => {
     const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
     expect(restored.activeModel()?.ref).toBe("mistral/mock");
     rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/billed" } });
-    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("Choose another one") });
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("Choose another model") });
     restored.setModel("openai/billed");
     expect(restored.activeModel()?.ref).toBe("openai/billed");
   });

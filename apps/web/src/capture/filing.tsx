@@ -34,7 +34,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
     if (target) void workspaceAPI<IdeaRule>(target, ideaRoute, undefined, controller.signal).then(value => {
       if (!controller.signal.aborted) setChoice({ server: target, rule: value });
     }).catch(() => {
-      if (!controller.signal.aborted) setMessage("Couldn't load the filing rule. Check the server connection, then open it again.");
+      if (!controller.signal.aborted) setMessage("Couldn't load filing. Check the server connection and open it again.");
     });
     return () => controller.abort();
   }, [target]);
@@ -48,13 +48,13 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
         dailyLimit: rule.dailyLimit ?? 10, model: rule.model ?? "subscription" });
       back();
     } catch {
-      setMessage("The server didn't confirm the change. Check the connection and the destination pages.");
+      setMessage("Change not confirmed. Check the connection and the destination pages.");
     } finally { writing.current = false; setBusy(false); }
   }
 
   function picker(field: "parentID" | "voiceParentID", label: string) {
     const selected = rule?.[field] ?? "";
-    const options = [{ id: "", label: field === "parentID" ? "Choose a page" : "Finished text only" }];
+    const options = [{ id: "", label: field === "parentID" ? "Choose page" : "Transcripts only" }];
     const name = (id: string) => {
       const title = client.title(id);
       const parent = outline?.nodes[id]?.parent;
@@ -75,7 +75,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
   return <>
     <p className="idea-hint" role={message ? "alert" : "status"}>{message || (!target ? "Connect your server in Sync & server first."
       : !rule ? "Loading the rule from the server…" : busy ? "Saving the rule…"
-      : "New text and finished transcripts go to your subscription. Choose a voice page to transcribe WAV recordings on your server.")}</p>
+      : "New text and finished transcripts go to your subscription. Choosing a voice page turns on local WAV transcription on the server.")}</p>
     {rule && !busy && <>
       <BasedField type="search" label="Filter pages" labelHidden placeholder="Filter pages" value={filter} onChange={setFilter} autoFocus />
       <div className="idea-choices">{picker("parentID", "Text")}{picker("voiceParentID", "Voice")}</div>

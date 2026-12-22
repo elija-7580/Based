@@ -5,7 +5,7 @@
 // BSD-595: Unterpfade statt "@based/brain" – der ganze Einstieg zöge Anbieter und Agenten-Werkzeuge in den Start-Chunk.
 import { FixedTranscriber, MEETING_SUMMARY_SYSTEM, MeetingRecorder, MIC_HINT_MAC, type CapturedTrack, type FixedLine, type Transcriber } from "@based/brain/meeting";
 import { ScriptedEngine, type ChatEngine, type ScriptStep } from "@based/brain/engine";
-import { meetingInfo, type WorkspaceStore } from "@based/core";
+import { meetingInfo, nameImportedMeeting, type WorkspaceStore } from "@based/core";
 import type { MeetingHost, MeetingHostState } from "@based/editor";
 import type { AiConfig } from "../chat/aiConfig.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
@@ -18,6 +18,7 @@ import { onBattery, watchPower } from "./power.js";
 import { meetingTranscribePref, pendingTranscripts } from "../shell/storage.js";
 import { onTranscriptionChanged, serverWhisper, whisperReady, type ServerAccess } from "./whisper.js";
 import { transcriptionServers } from "./servers.js";
+import { holdMeeting, recoverMeetings, settleInterrupted } from "./interrupted.js";
 import { localServer } from "../desktop/localServer.js";
 
 export interface MeetingTestHooks {
@@ -49,11 +50,21 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   let serverTranscriber: Transcriber | undefined;
   let probedFor = "";
   // Feedback 17. 11.: auch der lokale Server der Mac-App (zuerst), nicht nur der verbundene; der erste, der bereit ist.
-  const probeServer = async (force = false) => {
+  // Wer schon fragt, wird mit erwartet: ein Import gleich nach dem Start bekäme sonst nie ein Transkript. Ein Server, der
+  // gerade nicht bereit war, wird nach einer halben Minute wieder gefragt.
+  let probing: Promise<void> | undefined;
+  let probedAt = 0;
+  const probeServer = (force = false): Promise<void> => {
+    if (probing && !force) return probing;
+    const mine = probe(force).finally(() => { if (probing === mine) probing = undefined; });
+    return (probing = mine);
+  };
+  const probe = async (force: boolean) => {
     const servers = await transcriptionServers();
     const key = servers.map((s) => `${s.url}\n${s.token}`).join("\n\n");
-    if (!force && key === probedFor) return;
+    if (!force && key === probedFor && (serverTranscriber || !servers.length || Date.now() - probedAt < 30_000)) return;
     probedFor = key;
+    probedAt = Date.now();
     let found: ServerAccess | undefined;
     for (const s of servers) if (await whisperReady(s)) { found = s; break; }
     if (probedFor !== key) return; // inzwischen neu gefragt
@@ -163,6 +174,16 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   }
   syncWatch();
   setTimeout(() => void drain(), 10_000);
+  let letGo: (() => void) | undefined;
+  const recover = () => void recoverMeetings(async ({ page, meeting }) => {
+    const r = await client.openPage(page);
+    try { if (settleInterrupted(r.store, meeting)) queue(page, meeting, true); } finally { r.close(); }
+  }).then(() => drain());
+  const whenReady = client.subscribe(() => {
+    if (!client.getState().ready) return;
+    whenReady();
+    recover();
+  });
   const remember = (store: WorkspaceStore, meetingID: string) => {
     if (meetingInfo(store, meetingID)?.transcribePending) queue(store.containingPage(meetingID), meetingID, true);
     else completed(store, meetingID);
@@ -183,6 +204,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Die Aufnahme läuft weiter, wenn die Seite geschlossen wird: solange hält der Dienst die Seiten-Replik offen.
   let held: PageReplica | undefined;
   let heldPage: string | undefined;
+  let unwatchPage: (() => void) | undefined;
   const hold = async (store: WorkspaceStore, meetingID: string): Promise<WorkspaceStore> => {
     const page = store.containingPage(meetingID);
     heldPage = page;
@@ -190,12 +212,20 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     try {
       const r = await client.openPage(page);
       held = r;
+      // Seite der laufenden Aufnahme im Papierkorb: Mikrofon aus. Das bis dahin Gesagte liegt mit auf der Seite.
+      unwatchPage = r.store.observe(() => {
+        if (r.store.blocks.get(page)?.trashedAt === undefined) return;
+        unwatchPage?.();
+        setTimeout(() => void host.stop().catch(() => undefined));
+      });
       return r.store === store ? store : r.store;
     } catch {
       return store;
     }
   };
   const release = () => {
+    unwatchPage?.();
+    unwatchPage = undefined;
     held?.close();
     held = undefined;
     heldPage = undefined;
@@ -217,7 +247,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   };
   (globalThis as { __basedMeeting?: MeetingTestHooks }).__basedMeeting = hooks;
 
-  return {
+  const host: WebMeetingHost = {
     getState() {
       if (!cached) {
         const r = recorder.getState();
@@ -244,6 +274,11 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       lastStore = target;
       await recorder.start(target, meetingID, opts);
       if (!recorder.getState().recording) release();
+      else {
+        const page = target.containingPage(meetingID);
+        letGo?.();
+        letGo = page ? holdMeeting({ page, meeting: meetingID }) : undefined;
+      }
     },
     async startOnPage(pageID) {
       if (recorder.getState().recording) return false;
@@ -280,9 +315,15 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         const store = r.store;
         const meetingID = store.descendants(pageID).find((id) => store.blocks.get(id)?.type === "meeting");
         if (!meetingID) return false;
-        const ok = await recorder.importRecording(store, meetingID, file);
-        if (ok) remember(store, meetingID);
-        return ok;
+        // Vor dem Transkribieren: das kann dauern, und die Zeile in Calls steht so lange schon da.
+        await probeServer().catch(() => undefined);
+        if (!meetingInfo(store, meetingID)?.tracks?.length) nameImportedMeeting(store, meetingID, file.name);
+        const done = holdMeeting({ page: pageID, meeting: meetingID });
+        try {
+          const ok = await recorder.importRecording(store, meetingID, file);
+          if (ok) remember(store, meetingID);
+          return ok;
+        } finally { done(); }
       } finally {
         r?.close();
       }
@@ -295,6 +336,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       try {
         await recorder.stop();
       } finally {
+        letGo?.();
+        letGo = undefined;
         if (id && store) remember(store, id);
         release();
       }
@@ -311,4 +354,5 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     },
     stopPlayback: () => player.stop(),
   };
+  return host;
 }

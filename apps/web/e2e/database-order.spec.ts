@@ -110,6 +110,20 @@ test("Eine neue Zeile bleibt da, auch wenn der Filter sie nicht zeigt", async ({
   await expect(rows).toHaveCount(0);
 });
 
+test("„+ New“ und sofort lostippen: kein Buchstabe geht verloren", async ({ page }) => {
+  await open(page);
+  // Klick und erste Zeichen in einem Zug, bevor ein Bild gezeichnet ist
+  await page.locator(".dbui-new-row").evaluate((el: HTMLElement) => {
+    el.focus(); el.click();
+    for (const key of "Fr") document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator(".dbui-popover").locator("input, textarea").first()).toHaveValue("Fr");
+  await page.keyboard.type("esh");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".dbui-vrow[data-row-id]")).toHaveCount(4);
+  await expect(page.locator(".dbui-vrow[data-row-id]").last()).toContainText("Fresh");
+});
+
 test.describe("Handy", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("Reiter und Werkzeuge der Datenbank sind mindestens 44 px hoch", async ({ page }) => {

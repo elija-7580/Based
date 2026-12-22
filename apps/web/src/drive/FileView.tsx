@@ -24,6 +24,7 @@ import type { DriveRoute } from "./route.js";
 import { Connected } from "../components/Connected.js";
 import { confirmLeave, useDraftOwner } from "../shell/draftGuard.js";
 import { sharedObjectActions } from "../shell/objects.js";
+import { offerUndo } from "../shell/pageUndo.js";
 import "./drive.css";
 
 const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
@@ -126,21 +127,31 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     if (!draft) return;
     void confirmLeave(owner).then((ok) => { if (ok) setDraft(undefined); });
   };
+  // Wie in der Liste: sagen, was passiert ist, und den Weg zurück anbieten (auch ⌘Z).
+  const trash = () => void run(async () => {
+    await client.drive({ op: "trash", ids: [file.id] });
+    offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }));
+    onNavigate(back);
+  });
+  const moveTo = (to: string | undefined, label: string) => void run(async () => {
+    const n = await client.drive<number>({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) });
+    if (n > 0) offerUndo(`Moved to ${to ? `“${label}”` : "My Drive"}`, () => client.drive({ op: "move", ids: [file.id], ...(parent ? { folderID: parent } : {}) }));
+  });
   const menu = (at: HTMLElement) => {
     const entries: MenuEntry[] = trashed
       ? [{ label: "Restore", icon: "restore", run: () => void run(() => client.drive({ op: "restore", ids: [file.id] })) }]
       : [
           { label: "Rename…", icon: "edit", run: () => setRenaming(true) },
-          { label: "Move to…", icon: "move", run: () => showMenu(moveTargets(snap, [file.id], ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => void run(() => client.drive({ op: "move", ids: [file.id], ...(t.id ? { folderID: t.id } : {}) })) })), at, { label: "Move to" }) },
+          { label: "Move to…", icon: "move", run: () => showMenu(moveTargets(snap, [file.id], ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => moveTo(t.id, t.label) })), at, { label: "Move to" }) },
           { label: file.starred ? "Remove star" : "Star", icon: "star", run: () => void run(() => client.drive({ op: "star", ids: [file.id], on: !file.starred })) },
           ...sharedObjectActions({ type: "file", id: file.id }, at).map((a): MenuEntry => ({ label: a.label, ...(a.icon ? { icon: a.icon } : {}), run: a.run })),
           { separator: true },
-          { label: "Move to Trash", icon: "trash", danger: true, run: () => void run(async () => { await client.drive({ op: "trash", ids: [file.id] }); onNavigate(back); }) },
+          { label: "Move to Trash", icon: "trash", danger: true, run: () => trash() },
         ];
     showMenu(entries, at, { label: file.name });
   };
 
-  const moveMenu = (at: HTMLElement) => showMenu(moveTargets(snap, [file.id], ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => void run(() => client.drive({ op: "move", ids: [file.id], ...(t.id ? { folderID: t.id } : {}) })) })), at, { label: "Move to" });
+  const moveMenu = (at: HTMLElement) => showMenu(moveTargets(snap, [file.id], ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => moveTo(t.id, t.label) })), at, { label: "Move to" });
   keys.current = (e) => {
     if (!driveKeyFree(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const done = () => { e.preventDefault(); e.stopPropagation(); };
@@ -150,6 +161,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       const next = siblingFile(ix, file, d);
       if (next) { done(); onNavigate({ name: "drive", file: next.id }); }
     };
+    if (e.repeat && !e.key.startsWith("Arrow")) return;
     if (draft) return; // beim Bearbeiten gehören die Tasten dem Textfeld
     if (e.key === "Enter" && editable && !(e.target as Element | null)?.closest?.("button, a")) { done(); startEdit(); return; }
     switch (e.key) {
@@ -165,7 +177,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       case "r": case "F2": done(); setRenaming(true); return;
       case "b": done(); void run(() => client.drive({ op: "star", ids: [file.id], on: !file.starred })); return;
       case "m": if (anchor) { done(); moveMenu(anchor); } return;
-      case "e": case "Delete": case "Backspace": done(); void run(async () => { await client.drive({ op: "trash", ids: [file.id] }); onNavigate(back); }); return;
+      case "e": case "Delete": case "Backspace": done(); trash(); return;
     }
   };
 
@@ -243,7 +255,7 @@ function Viewer({ file, bytes, page, onDownload }: { file: DriveFile; bytes: Arr
   if (preview.kind === "text") {
     return (
       <div className="drive-file-text" data-testid="drive-text" tabIndex={0} aria-label={`${file.name}, text`}>
-        <pre>{preview.text}</pre>
+        {preview.text ? <pre>{preview.text}</pre> : <p className="t-desc">This file is empty.</p>}
         {preview.truncated ? <p className="t-desc">This is the beginning of the file. Download it to see everything.</p> : null}
       </div>
     );

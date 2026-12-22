@@ -16,6 +16,7 @@ import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { MoveDialog } from "./MoveDialog.js";
 import { DeleteTeamspaceDialog, TeamspaceDialog, type TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
@@ -33,7 +34,6 @@ import { AI_OPTION } from "../shell/ai.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import type { SyncState } from "../worker/protocol.js";
 import { HybridImportPill } from "./NotionHybrid.js";
 import { movedText, movedToTrash, runUndoable } from "../shell/pageUndo.js";
 import { beginDock } from "../shell/docking.js";
@@ -54,17 +54,6 @@ function rowHeight(): number {
   const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-6"));
   return Number.isFinite(v) && v > 0 ? v : 32;
 }
-
-export const SYNC_LABEL: Record<SyncState, string> = {
-  starting: "Opening…",
-  local: "On this device",
-  syncing: "Syncing…",
-  synced: "Synced",
-  offline: "Offline",
-  error: "Sync error",
-  readonly: "Read-only",
-  memory: "Not saved",
-};
 
 interface Props {
   split: boolean;
@@ -588,7 +577,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
-    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} ${n.badge === "1" ? "page" : "pages"}`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} {...(n.id === "search" && !railOnly ? {} : { onContextMenu: onNavMenu(n.id), "aria-keyshortcuts": "Shift+F10", ...navDrag(n.id, list, n.go) })}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
@@ -1291,7 +1280,7 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
   out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "Shared link, in memory" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
-  out.push({ label: "Status", value: status.detail ? `${SYNC_LABEL[status.state]} · ${status.detail}` : SYNC_LABEL[status.state] });
+  out.push({ label: "Status", value: syncText(status) });
   if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
   if (status.clockSkew) out.push({ label: "Clock", value: `This device is ${Math.abs(Math.round(status.clockSkew))} s ${status.clockSkew > 0 ? "behind" : "ahead of"} the server` });

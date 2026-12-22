@@ -68,7 +68,8 @@ function speech(raw: string, markup: boolean): Pick<Cue, "text" | "speaker"> {
 export function parseTranscript(name: string, source: string): Cue[] {
   const ext = name.split(".").pop()?.toLowerCase();
   const content = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-  if (!content || content.includes("\u0000") || content.length > MAX_TRANSCRIPT_BYTES) throw new Error("Choose a UTF-8 transcript up to 4 MB.");
+  if (!content) throw new Error("This file is empty. Choose another one.");
+  if (content.includes("\u0000") || content.length > MAX_TRANSCRIPT_BYTES) throw new Error("Choose a UTF-8 transcript up to 4 MB.");
   let cues: Cue[] = [];
   if (ext === "json") {
     const data = JSON.parse(content) as { version?: unknown; segments?: unknown };

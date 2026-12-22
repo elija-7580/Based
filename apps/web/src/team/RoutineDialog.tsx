@@ -170,7 +170,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             <BasedField label="Name" value={form.name} onChange={(v) => set({ name: v })} placeholder="Morning briefing" autoFocus={!preset && !id} required {...err("name")} onEnter={save} />
             {!id && !preset && !form.prompt ? <BasedButton label="Prepare mail triage" variant="ghost" onClick={() => set({
               start: MAIL_EVENT, name: form.name || "Mail triage",
-              prompt: "[mail:triage] Summarize the email, create a task and prepare a reply in the language of the email.",
+              prompt: "[mail:triage] Summarize the email, add a task and prepare a reply.",
             })} /> : null}
             <div className="routine-pickers" data-testid="routine-start">
               <BasedPicker label="Starts" options={startOptions} value={form.start} onChange={(v) => set({ start: v as StartKind })} testID="routine-starts" />

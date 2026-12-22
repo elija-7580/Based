@@ -211,5 +211,7 @@ test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async
     await row.dblclick();
     await expect(page).toHaveURL(new RegExp("#page-" + fixture.pageID));
     await expect(page.getByRole("button", { name: "Page comments, 1" })).toBeVisible();
+    // Ohne Stelle im Text geht das Gespräch gleich mit auf.
+    await expect(page.getByRole("dialog", { name: "Comments" })).toContainText("@main bleibt Text");
   } finally { child.kill(); }
 });

@@ -191,11 +191,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         }, { undoable: false });
       });
     };
-    if (!permitted()) return record("waiting", "The main agent can't write to the destination page. Allow access or choose another page.");
+    if (!permitted()) return record("waiting", "The main agent can't write to the destination page. Allow it or choose another page.");
     if (!manual && toMs(data.at) > now() + 60_000) return record("waiting", "Check device time and confirm this capture.");
     let text = content(page, data);
     if (!text && audio?.mime === "audio/wav" && setting.voiceParentID) {
-      if (!ASSET_HASH.test(audio.id)) return record("failed", "This recording is invalid. Record it again.");
+      if (!ASSET_HASH.test(audio.id)) return record("failed", "Invalid recording. Record it again.");
       const meeting = recording(page, audio.id);
       if (!meeting) return record("waiting", "Waiting for the full recording.");
       const asset = opts.assets.locate(audio.id);
@@ -203,7 +203,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         pendingAudio.set(id, audio.id);
         return record("waiting", "Waiting for the audio file from the device.");
       }
-      if (asset.size > TRANSCRIBE_BODY_LIMIT || asset.size !== audio.size) return record("failed", "The recording is too large or incomplete. Check the file.");
+      if (asset.size > TRANSCRIBE_BODY_LIMIT || asset.size !== audio.size) return record("failed", "Recording is too large or incomplete. Check the original.");
       const currentRecording = () => {
         if (!sameRule()) return false;
         const fresh = receipt(id, setting, !!manual)?.data;
@@ -243,7 +243,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       const plan = choice?.ref;
       if (!sameRule()) return;
       if (!plan || !/^(?:claude\/auto|chatgpt\/(auto|low|high))$/.test(plan)) {
-        return record("waiting", choice?.fix ?? "On the server: docker compose exec based codex login --device-auth");
+        return record("waiting", choice?.fix ?? "On the server, run docker compose exec based codex login --device-auth to sign in.");
       }
       model = plan;
     }
@@ -262,8 +262,8 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
     if (!selected || selected.modelRef !== model) return record("waiting", model.startsWith("claude/")
-      ? "On the server: docker compose exec based claude, then /login"
-      : "On the server: docker compose exec based codex login --device-auth");
+      ? "On the server, run docker compose exec based claude and enter /login."
+      : "On the server, run docker compose exec based codex login --device-auth to sign in.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);

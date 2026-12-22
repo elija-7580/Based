@@ -135,6 +135,18 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     if (s.cursor && !store.getState().openId && (idleFocus(a) || a!.closest(".mail-rows"))) focusRow(s.cursor);
   }, [s.cursor, focusRow, store]);
 
+  // Nach „Undo“ oder neuer Post ordnen sich die Zeilen neu, der Zeiger bleibt aber derselbe: ging dabei die fokussierte
+  // Zeile verloren, holt sie sich den Fokus zurück, bevor die Hülle ihn auffängt (die nächste Taste landete im Suchfeld).
+  const inRows = useRef(false);
+  useEffect(() => {
+    const note = (e: FocusEvent) => { inRows.current = e.target instanceof Element && !!e.target.closest(".mail-rows"); };
+    document.addEventListener("focusin", note, true);
+    return () => document.removeEventListener("focusin", note, true);
+  }, []);
+  useLayoutEffect(() => {
+    if (inRows.current && s.cursor && !s.openId && idleFocus(document.activeElement)) focusRow(s.cursor);
+  }, [s.threads, s.cursor, s.openId, focusRow]);
+
   // Geschlossen (Esc, Zurück, archiviert): der Fokus geht zurück auf die Zeile. Geöffnet: die Lesefläche ersetzt die
   // Liste, der Fokus geht mit – außer er steht schon in der Lesefläche (Knopf „Next“, „Archive“).
   const wasOpen = useRef<string | undefined>(undefined);
@@ -278,6 +290,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else if (shared.kind === "done") act.archive();
         return;
       }
+      // Gehaltene Tasten blättern (oben), sie löschen, markieren oder antworten nicht reihenweise.
+      if (e.repeat && ((e.key.length === 1 && e.key !== " ") || e.key === "Backspace" || e.key === "Delete")) { done(); return; }
       switch (e.key) {
         case "Enter":
           if (inReader || !onRow) return;

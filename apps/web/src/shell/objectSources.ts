@@ -7,7 +7,7 @@ import { aiEnabled } from "./ai.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
 import type { CustomersOverview } from "../worker/customers.js";
-import { registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
+import { objectsChanged, registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -15,7 +15,6 @@ const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "n
 export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
   page: "Seitenverzeichnis (pageDirectory.ts)",
   task: "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
-  event: "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)",
 };
 
 export function registerBuiltinObjectSources(client: StoreClient): () => void {
@@ -39,11 +38,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     }),
     registerObjectSource({
       type: "person",
-      list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email })),
+      list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email, archived: p.archived })),
     }),
     registerObjectSource({
       type: "company",
-      list: async () => (await overview()).companies.filter((c) => !c.archived).map((c): ObjectEntry => ({ id: c.id, title: c.name, detail: c.domains[0] })),
+      list: async () => (await overview()).companies.map((c): ObjectEntry => ({ id: c.id, title: c.name, detail: c.domains[0], archived: c.archived })),
     }),
     registerObjectSource({
       type: "call",
@@ -66,6 +65,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
       list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
       search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number }>>({ op: "searchRuns", q, limit: 8 })).map((r) => ({ id: r.id, title: r.title, detail: day(r.updatedAt) })),
+    }),
+    registerObjectSource({
+      type: "event",
+      // Nur Termine des Based-Kalenders: ihre ID gilt auf jedem Gerät. Die aus iCal/CalDAV kommen je Gerät (Etappe 4).
+      list: async () => (await client.agents<Array<{ id: string; title: string; startMs: number }>>({ op: "calendarIndex" })).map((e) => ({ id: e.id, title: e.title, detail: day(e.startMs) })),
     }),
     registerObjectSource({
       type: "agent",
@@ -96,5 +100,13 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       },
     }),
   ];
+  offs.push(client.subscribeObjects(() => objectsChanged(["person", "company", "call"])));
+  let files = client.getState().drive;
+  offs.push(client.subscribe(() => {
+    const now = client.getState().drive;
+    if (now === files) return;
+    files = now;
+    objectsChanged(["file", "folder"]);
+  }));
   return () => { for (const off of offs) off(); };
 }

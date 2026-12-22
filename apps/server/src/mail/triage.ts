@@ -47,13 +47,13 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const run = req.runID ? agents.run(req.runID) : undefined;
     if (!run || causeOf(run.data)?.mailTriage !== true) return factory(req);
     const row = receipt(run);
-    if (!row) throw new Error("The email for this run is missing on the server. Check your inbox.");
+    if (!row) throw new Error("The email for this run is missing on this server. Check your inbox.");
     const schedule = agents.schedules().find(s => s.id === run.data.scheduleID)?.data;
     const cause = causeOf(run.data);
     // A queued local-only delivery must not silently switch provider after the rule changes or is removed.
     if (!schedule?.enabled || schedule.agentID !== run.data.agentID || schedule.projectID !== run.data.projectID ||
       run.data.instructions !== routineInstructions(schedule.prompt, schedule.condition, cause))
-      throw new Error("The mail routine has changed. Check its agent, project and prompt.");
+      throw new Error("The mail routine has changed. Check its agent and project.");
     const prompt = schedule.prompt.trim();
     const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(prompt)?.[1] ?? "";
     const calendar = flags.includes("[calendar:review]");
@@ -65,7 +65,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         throw new Error("This mail run is no longer active.");
       const scope = writeScope(store, run.data.agentID);
       if (scope && !scope.databases.some(target => target?.id === WORKSPACE_TASKS_DATABASE_ID))
-        throw new Error("This agent can't write to Tasks. Allow access and try again.");
+        throw new Error("This agent can't write to the task list. Allow it in the agent's settings.");
     };
     checkTarget();
     const account = String(row.account_id);
@@ -73,11 +73,11 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     for (const name of ["mail_read", "mail_draft", "add_row"]) {
       const rule = await req.policy.rules?.({ name, id: name, arguments: { account, message: source } });
       if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
-        throw new Error("The mail routine needs permission to read mail, save drafts and create tasks.");
+        throw new Error("The mail routine needs permission to read mail, save drafts and add tasks.");
     }
     const saved = row.answer ? String(row.answer) : "";
     const taskID = typeof run.data.mailTaskID === "string" ? run.data.mailTaskID : undefined;
-    if (run.data.resume && (!calendar || !saved || !taskID)) throw new Error("The proposed time is no longer available. Check the email.");
+    if (run.data.resume && (!calendar || !saved || !taskID)) throw new Error("The proposed time is no longer available.");
     // A completed inference is journaled locally. Resuming an approval never calls the model or fetches the mail.
     const model = saved ? undefined : await factory({ ...req, policy: { mode: "plan", rules: () => "deny", approve: async () => false } });
     const modelRef = model?.modelRef ?? run.data.modelRef;
@@ -92,7 +92,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         let raw = saved;
         if (model) {
           const message = await mail.message(source);
-          if (message.accountId !== account) throw new Error("The email belongs to another account. Check the mail account.");
+          if (message.accountId !== account) throw new Error("Check the mail account.");
           const instructions = calendar ? calendarFormat : format;
           const prompt = request.prompt + "\n" + instructions + "\n" +
             JSON.stringify({ subject: message.subject, text: message.text.slice(0, 12000) });
@@ -110,7 +110,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
             if (e.type === "failed") { yield e; return; }
             if (e.type === "text") raw += e.text;
             if (e.type === "started" || e.type === "usage") yield e;
-            if (raw.length > 20000) throw new Error("The model's answer was too long. Try again.");
+            if (raw.length > 20000) throw new Error("The model's answer is too long. Try again.");
           }
         }
         signal.throwIfAborted();
@@ -131,10 +131,10 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
             answer = parsed;
           } else answer = output.parse(data);
         }
-        catch { throw new Error("The model's answer was incomplete. No draft or task was created."); }
+        catch { throw new Error("The model's answer is incomplete. No draft or task was created."); }
         db.run("UPDATE mail_triage SET answer=? WHERE run=? AND answer IS NULL", [JSON.stringify(answer), run.id]);
         const delivery = receipt(run);
-        if (!delivery) throw new Error("The mail account is no longer connected. Connect it again.");
+        if (!delivery) throw new Error("The mail account is no longer connected.");
         source = String(delivery.source);
         checkTarget();
         const prior = db.all("SELECT body, state FROM mail_reply_review WHERE source=? AND account_id=?", [source, account])[0];
@@ -148,12 +148,12 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         const id = taskID ?? store.withActor(author, () => store.atomic("Mail task", () => {
           const tracker = ensureWorkspaceTasks(store);
           if (!tracker || isTrashed(store, tracker.blockID) || store.databases.get(tracker.databaseID)?.locked)
-            throw new Error("Couldn't add a task. Check that Tasks is unlocked and not in the Trash.");
+            throw new Error("Check the task list. It is locked, in Trash or missing.");
           const task = addRow(store, tracker.databaseID, { title: answer.task, template: "" });
-          if (!task) throw new Error("Couldn't save the task. Try again.");
+          if (!task) throw new Error("Couldn't save the task.");
           store.transact("Link task", tx => updateRecord<RunData>(tx, RUN_TYPE, run.id, d => { d.mailTaskID = task; }));
           const message = mail.store.getMessage(source);
-          if (!message || message.accountId !== account) throw new Error("The email is no longer in this account. Check the mail account.");
+          if (!message || message.accountId !== account) throw new Error("Check the mail account.");
           linkMailTask(mail, store, account, message.threadId, task, run.id);
           return task;
         }));

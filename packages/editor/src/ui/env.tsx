@@ -79,6 +79,8 @@ export interface ObjectDirectory {
   search(query: string, unavailable?: (type: string) => void): Promise<ObjectMentionRef[]>;
   /** Titel und Icon einer erwähnten Adresse; `undefined`, solange unbekannt (dann gilt der gespeicherte Text). */
   get(link: string): ObjectMentionRef | undefined;
+  /** Soll diese Zeile beim Einfügen nicht vorgeschlagen werden (archivierte Person oder Firma)? Vorhandene Erwähnungen bleiben gültig. */
+  hidden?(id: string): boolean;
   /** Klick auf die Erwähnung. */
   open(link: string): void;
   /** Meldet, wenn sich Titel geändert haben (Erwähnungen zeichnen sich dann neu). */
@@ -117,7 +119,7 @@ export const EnvContext = createContext<EditorEnv | null>(null);
 
 export function useEnv(): EditorEnv {
   const env = useContext(EnvContext);
-  if (!env) throw new Error("Based-Block ohne PageEditor");
+  if (!env) throw new Error("Based block without PageEditor");
   return env;
 }
 
