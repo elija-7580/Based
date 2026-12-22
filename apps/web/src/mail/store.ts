@@ -1014,8 +1014,12 @@ export class MailStore {
 
   /** Solange jemand verbunden ist (Bildschirm, Seitenleiste), läuft der Long-Poll. Rückgabe: trennen. */
   connect(): () => void {
+    // Schon verbunden (Mail wieder geöffnet): was der Server inzwischen getan hat, meldet der Long-Poll nicht mehr – sein
+    // erster Stand ist nur der Ausgangspunkt, und ohne offene Mail holt er nichts nach. „Scheduled 1“ blieb so stehen.
+    const again = this.holders === 0 && !!this.api && this.state.availability === "ready" && this.state.accounts.length > 0;
     this.holders++;
     void this.init();
+    if (again) void this.refresh();
     this.runLoop();
     let done = false;
     return () => {
