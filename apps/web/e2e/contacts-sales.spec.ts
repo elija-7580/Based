@@ -99,7 +99,8 @@ for (const theme of ["light", "dark"] as const) {
     const details = page.getByTestId("customer-details");
     await details.getByLabel("Job title").fill("Head of Sales");
     await details.getByLabel("Job title").press("Enter");
-    await expect(record(page).locator(".cust-record-title")).toContainText("Head of Sales · jane.doe@acme.com · Acme");
+    // Rolle, Adresse, Nummer, Firma: die Nummer steht seit dem 22.12.2026 mit oben (am Handy antippbar, „Call“).
+    await expect(record(page).locator(".cust-record-title")).toContainText("Head of Sales · jane.doe@acme.com · +43 660 1000000 · Acme");
     await details.getByTestId("customer-rhythm").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Every week" }).click();
     await expect(page.getByTestId("customer-due")).toContainText("Stay in touch: in 7 days");
