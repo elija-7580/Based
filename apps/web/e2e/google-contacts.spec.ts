@@ -21,8 +21,8 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#prefs-connections");
   await page.getByTestId("connections").waitFor({ timeout: 120_000 });
-  await page.getByRole("button", { name: "Google services" }).click();
-  await page.getByRole("menuitem", { name: /Gmail in Based Mail/ }).click();
+  // Abnahme K2: Gmail ist ein eigenes Angebot in der Gruppe „Google“ (vorher im Menü „Google services“).
+  await page.getByRole("button", { name: "Connect Gmail", exact: true }).click();
   const form = page.getByTestId("mail-google-form");
   const include = form.getByRole("checkbox", { name: /Include Google Contacts/ });
   await expect(include).toHaveCount(1);
