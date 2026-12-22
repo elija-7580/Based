@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { keyReach, marketCategories, marketplace, offerFacts, partCategory, searchOffers } from "./model.js";
 import { afterConnect, GOOGLE_WORKSPACE, LISTINGS, listOffer, offerStatus, PROVIDER_FAMILIES, withoutBundled, withoutBundles } from "./providers.js";
-import type { ConnectionItem, ConnectionOffer } from "./sources.js";
+import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 // Abnahme K2/K3 (22.12.2026): die Ordnung des Marktplatzes als Regel an der Registry. Vorher fand „Google“ zehn Zeilen,
 // darunter einen Nur-Lesen-Link namens „Google Calendar“; Gmail stand unter „Email (IMAP)“.
@@ -136,4 +136,14 @@ describe("Was schon verbunden ist (K3)", () => {
     expect(keyReach("anthropic", [{ id: "anthropic", ready: true }])).toBe("also set up on your server");
     expect(keyReach("anthropic", [{ id: "anthropic", ready: false }])).toContain("this device only");
   });
+});
+
+it("die Registry liefert die Angebote schon benannt und in der Reihenfolge der Regel (auch für die geführte Einrichtung)", () => {
+  const off = registerConnectionSource({ id: "test-order", subscribe: () => () => {}, getVersion: () => 0, items: () => [], offers: () => SOURCES });
+  try {
+    const mine = connectionSources.offers().filter((o) => SOURCES.some((r) => r.id === o.id));
+    expect(names(mine.filter((o) => o.id.startsWith("mail") || o.id.startsWith("account:")))).toEqual(["Gmail", "iCloud Mail and Calendar", "Infomaniak Mail", "Fastmail Mail and Calendar", "Other email account"]);
+    // Was die Regel nicht kennt, behält seinen Platz hinter dem Geordneten.
+    expect(names(mine).slice(-4)).toEqual(["Google Drive", "Calendar (Google Workspace)", "Notion", "Anthropic"]);
+  } finally { off(); }
 });
