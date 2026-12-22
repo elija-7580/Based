@@ -32,7 +32,8 @@ interface Props {
   recent: RecentEntry[];
   /** Offene Seite: bietet „In this page“ an. */
   currentPage?: { id: string; title: string } | undefined;
-  onOpen: (id: string) => void;
+  /** `block`: Stelle auf der Seite, wenn nur ihr Text passt. */
+  onOpen: (id: string, block?: string) => void;
   onClose: () => void;
   /** BSD-281: Befehle („All tasks“, „Graph“, „Settings“ …) – alles bleibt über ⌘K erreichbar. */
   onCommand?: (id: string) => void;
@@ -67,6 +68,16 @@ const OBJECT_ICON: Record<string, IconName> = {
   person: "person", company: "buildings", call: "phone", mail: "mail", file: "page", folder: "folder", project: "flag",
   agent: "agent", squad: "teamspace", run: "agent", plan: "graph", event: "calendar", routine: "sync", chat: "chat",
 };
+
+/**
+ * Personen, Dateien, Aufnahmen usw. stehen hinter den Seiten. Wer aber genau ihren Namen tippt („angebot.pdf“), meint sie:
+ * Dann stehen sie vorn, damit Enter nicht eine nur ähnliche Seite öffnet. Eine Seite mit genau diesem Namen geht vor.
+ */
+export function namesFirst<T extends { title: string }>(q: string, pages: readonly { title: string }[], others: readonly T[]): { ahead: T[]; rest: T[] } {
+  const same = (x: { title: string }) => q !== "" && fold(x.title.trim()) === fold(q.trim());
+  if (pages.some(same)) return { ahead: [], rest: [...others] };
+  return { ahead: others.filter(same), rest: others.filter((o) => !same(o)) };
+}
 
 /** Das Ding hinter einem Treffer (Seiten und Zeilen sind Seiten; Befehle haben keins). */
 export function refOfItem(it: Item): ObjectRef | undefined {
@@ -228,7 +239,8 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const functions = quick.more.filter((c) => !named.includes(c));
   const first = [...quick.create, ...named, ...commands];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
-  const items: Item[] = [...first.map((c) => ({ command: c })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
+  const { ahead, rest } = namesFirst(q, pageItems.map((it) => "object" in it ? it.object : it as QuickFindHit), others.filter(o => !matched.has(o.link)));
+  const items: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => {
     if ("command" in it) return "command:" + it.command.id;
@@ -267,9 +279,10 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     opened.current = true;
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
-    const route = ref && routeOfObject(ref);
+    const block = "pageID" in it ? it.blockID : undefined;
+    const route = ref && routeOfObject(block ? { ...ref, block } : ref);
     if (objects && route && (how || "object" in it)) { onClose(); objects.open(route, how); return; }
-    if (!("object" in it)) onOpen(it.pageID);
+    if (!("object" in it)) onOpen(it.pageID, block);
   };
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {
@@ -357,7 +370,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   }, [canAct, cur, active, showKeys]);
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
-    : hits ? (!items.length ? "" : hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
+    : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
     : q ? "Searching…" : pages.length ? "Recent" : jumps.length ? "Go to" : "";
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

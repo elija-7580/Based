@@ -128,9 +128,9 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
   const blocked = providers.find(p => p.summary.includes("BASED_CODING_ENV"));
   const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === "codex login");
-  const fix = login?.fix === "codex login" ? "On the server, sign in with docker compose exec based codex login --device-auth." :
+  const fix = login?.fix === "codex login" ? "On the server, run docker compose exec based codex login --device-auth to sign in." :
     login?.fix === "claude" ? "On the server, run docker compose exec based claude and enter /login." :
-    blocked ? "Remove the API access from BASED_CODING_ENV and restart the server." :
+    blocked ? "Remove the API credential from BASED_CODING_ENV and restart the server." :
     missing ? "Set " + missing.fix + " on the server." :
     "Check the model on the server and start the server with --coding-root.";
   return { ready: false, fix } as const;

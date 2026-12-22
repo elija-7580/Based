@@ -191,19 +191,19 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         }, { undoable: false });
       });
     };
-    if (!permitted()) return record("waiting", "The destination page is not shared with the main agent.");
+    if (!permitted()) return record("waiting", "The main agent can't write to the destination page. Allow it or choose another page.");
     if (!manual && toMs(data.at) > now() + 60_000) return record("waiting", "Check device time and confirm this capture.");
     let text = content(page, data);
     if (!text && audio?.mime === "audio/wav" && setting.voiceParentID) {
-      if (!ASSET_HASH.test(audio.id)) return record("failed", "Invalid recording.");
+      if (!ASSET_HASH.test(audio.id)) return record("failed", "Invalid recording. Record it again.");
       const meeting = recording(page, audio.id);
-      if (!meeting) return record("waiting", "Waiting for the complete recording.");
+      if (!meeting) return record("waiting", "Waiting for the full recording.");
       const asset = opts.assets.locate(audio.id);
       if (!asset) {
         pendingAudio.set(id, audio.id);
         return record("waiting", "Waiting for the audio file from the device.");
       }
-      if (asset.size > TRANSCRIBE_BODY_LIMIT || asset.size !== audio.size) return record("failed", "Check the size of the recording.");
+      if (asset.size > TRANSCRIBE_BODY_LIMIT || asset.size !== audio.size) return record("failed", "Recording is too large or incomplete. Check the original.");
       const currentRecording = () => {
         if (!sameRule()) return false;
         const fresh = receipt(id, setting, !!manual)?.data;
@@ -214,18 +214,18 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         if (!currentRecording()) return;
         if (!transcribe) {
           if (opts.transcribe) waitForModel(id);
-          return record("waiting", "Set up Whisper and the speech model on the server.");
+          return record("waiting", "Set up Whisper and a voice model on the server.");
         }
         record("waiting", "Transcribing on the server.");
         const wav = await readFile(asset.path);
         if (!currentRecording()) return;
         const lines = await transcribe(wav);
         if (!currentRecording()) return;
-        if (!lines.length) return record("failed", "No speech recognized. Check the recording.");
+        if (!lines.length) return record("failed", "No speech found. Check the recording.");
         replaceTranscript(store, meeting, lines.map(({ start, end, text: t }) => ({ id: randomUUID(), s: start, e: end, t })), "whisper.cpp");
         text = content(page, data);
       } catch {
-        if (currentRecording()) record("failed", "Transcription failed. Check the recording and the speech model.");
+        if (currentRecording()) record("failed", "Transcription failed. Check the recording and the voice model.");
         return;
       }
     }
@@ -243,7 +243,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       const plan = choice?.ref;
       if (!sameRule()) return;
       if (!plan || !/^(?:claude\/auto|chatgpt\/(auto|low|high))$/.test(plan)) {
-        return record("waiting", choice?.fix ?? "On the server, sign in with docker compose exec based codex login --device-auth.");
+        return record("waiting", choice?.fix ?? "On the server, run docker compose exec based codex login --device-auth to sign in.");
       }
       model = plan;
     }
@@ -263,7 +263,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     }
     if (!selected || selected.modelRef !== model) return record("waiting", model.startsWith("claude/")
       ? "On the server, run docker compose exec based claude and enter /login."
-      : "On the server, sign in with docker compose exec based codex login --device-auth.");
+      : "On the server, run docker compose exec based codex login --device-auth to sign in.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);

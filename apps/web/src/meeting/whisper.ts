@@ -27,7 +27,14 @@ async function decodeInBrowser(data: unknown): Promise<{ channels: Float32Array[
 }
 
 export function serverWhisper(cfg: ServerAccess, opts: { fetcher?: typeof fetch; decode?: localModels.WhisperTranscriberOptions["decode"] } = {}) {
-  const fetcher = opts.fetcher ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const raw = opts.fetcher ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  // „Failed to fetch“ (Chrome) oder „Load failed“ (Safari) sagt niemandem, was zu tun ist.
+  const fetcher: typeof fetch = async (...a) => {
+    try { return await raw(...a); } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      throw new Error("Your Based server can’t be reached. Check the connection and try again.", { cause: e });
+    }
+  };
   return new localModels.WhisperServerTranscriber({
     id: "whisper.cpp (server)",
     decode: opts.decode ?? decodeInBrowser,

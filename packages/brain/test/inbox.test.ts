@@ -8,6 +8,7 @@ import {
   AgentStore, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
   suggestionList, suggestionSections, toMs, unreadCount,
 } from "../src/index.js";
+import { withoutMarkdown } from "../src/inbox/notifications.js";
 import type { CalendarEvent } from "../src/calendar/index.js";
 import type { DueItem } from "../src/home/index.js";
 import { WorkspaceTools } from "../src/tools.js";
@@ -376,5 +377,13 @@ describe("Sprachnotiz im Eingang", () => {
     expect(inbox.notifications().map((n) => n.data.title).sort()).toEqual(["Voice note ideas for the newsletter", expect.stringMatching(/^Voice note — /)]);
     store.transact("Rename", (tx) => tx.update(titled, (b) => { b.text = "Etwas anderes"; }));
     expect(titles()).toContain("Voice note ideas for the newsletter");
+  });
+});
+
+describe("Text einer Meldung", () => {
+  it("zeigt Ergebnisse von Agenten ohne Markdown-Zeichen, lässt aber gewöhnliche Zeichen stehen", () => {
+    expect(withoutMarkdown("The plan has **three steps**: `collect`, *compare*. ## Next See [offer](https://a.at/x)."))
+      .toBe("The plan has three steps: collect, compare. Next See offer.");
+    expect(withoutMarkdown("3 * 4 * 5, file_name_v2.md, #42")).toBe("3 * 4 * 5, file_name_v2.md, #42");
   });
 });

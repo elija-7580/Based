@@ -4,7 +4,7 @@ import { personVCard } from "@based/brain/crm";
 import { describe, expect, it } from "vitest";
 import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
-import { companiesCSV, companiesFromCSV, contactsFromCSV, parseCSV, peopleCSV, toCSV } from "./csv.js";
+import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, parseCSV, peopleCSV, toCSV } from "./csv.js";
 import { companyNameFromDomain, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeDomain, normalizeEmail, parseDomains, personNameFromEmail } from "./domains.js";
 import { DEFAULT_SORT, durationLabel, filterCompanies, filterPeople, initial, matchCalls, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor } from "./model.js";
 
@@ -74,6 +74,8 @@ describe("Listen", () => {
 
   it("Zeiten, Kachel-Buchstabe, Dauer, Ansicht aus der Route", () => {
     expect(relativeTime(NOW - 20_000, NOW)).toBe("Just now");
+    expect(relativeTime(NOW + 45_000, NOW)).toBe("Just now");
+    expect(relativeTime(NOW + 5 * 3_600_000, NOW)).not.toBe("Just now");
     expect(relativeTime(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
     expect(relativeTime(NOW - 3 * 3_600_000, NOW)).toBe("3 h ago");
     expect(relativeTime(NOW - 30 * 3_600_000, NOW)).toBe("Yesterday");
@@ -119,6 +121,18 @@ describe("CSV", () => {
       rows: [{ name: "Jane Doe", email: "jane@acme.com", phone: "+1 555 0100" }, { email: "omar@acme.com" }], skipped: 1,
     });
     expect(contactsFromCSV("Company\nAcme")).toEqual({ error: "Add a Name or an Email column." });
+  });
+
+  it("Outlook-Spalten und mehrere Adressen in einer Zelle", () => {
+    expect(contactsFromCSV("First Name,Last Name,E-mail Address,Business Phone\nJane,Doe,jane@acme.com,+1 555 0100\nOmar,Reed,omar@acme.com ::: omar@home.org,+1 555 0101 ::: +1 555 0102\n")).toEqual({
+      rows: [{ name: "Jane Doe", email: "jane@acme.com", phone: "+1 555 0100" }, { name: "Omar Reed", email: "omar@acme.com", phone: "+1 555 0101" }], skipped: 0,
+    });
+  });
+
+  it("Dateien aus Excel (Windows-1252, UTF-16) behalten ihre Umlaute", () => {
+    expect(decodeText(new Uint8Array([0x4a, 0xf6, 0x72, 0x67]))).toBe("Jörg");
+    expect(decodeText(new TextEncoder().encode("Jörg"))).toBe("Jörg");
+    expect(decodeText(new Uint8Array([0xff, 0xfe, 0x4a, 0, 0xf6, 0]))).toBe("Jö");
   });
 
   it("schreiben: Zellen mit Komma, Anführungszeichen oder Umbruch werden eingefasst; was geschrieben wird, lässt sich wieder lesen", () => {

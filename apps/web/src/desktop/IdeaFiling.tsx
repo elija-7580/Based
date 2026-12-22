@@ -41,10 +41,10 @@ export function VoiceModel() {
   if (!server) return null;
   const status = state?.server === server ? state.status : undefined;
   const base = status?.models?.find(m => m.id === "whisper-base");
-  const hint = error ? "Aktion fehlgeschlagen. Prüfe die Serververbindung." : state?.server !== server ? "Prüfe Sprachmodell…"
-    : !status ? "Sprachstatus nicht erreichbar." : status.ready ? "Bereit für WAV."
-    : !status.engineInstalled ? "Auf diesem Server fehlt whisper.cpp." : status.model.downloading ? "Modell wird geladen…"
-    : status.model.error || "Kein aktives Sprachmodell.";
+  const hint = error ? "That didn't work. Check the server connection." : state?.server !== server ? "Checking the voice model…"
+    : !status ? "Couldn't check the voice model." : status.ready ? "Ready for WAV."
+    : !status.engineInstalled ? "whisper.cpp isn't installed on this server." : status.model.downloading ? "Downloading the model…"
+    : status.model.error || "No voice model selected.";
   const update = async () => {
     if (!base || busy || syncConfig.get() !== server) return;
     setBusy(true);
@@ -58,13 +58,13 @@ export function VoiceModel() {
       setConfirm(false);
     }
   };
-  return <div ref={controls} tabIndex={-1} role="group" aria-label="Sprachmodell"><Row label="Sprache auf dem verbundenen Server" hint={<span role="status">{hint}</span>}>
-    {state?.server === server && !status && <BasedButton label="Erneut prüfen" onClick={() => { setState(undefined); setAttempt(n => n + 1); }} />}
+  return <div ref={controls} tabIndex={-1} role="group" aria-label="Voice model"><Row label="Voice on the connected server" hint={<span role="status">{hint}</span>}>
+    {state?.server === server && !status && <BasedButton label="Check again" onClick={() => { setState(undefined); setAttempt(n => n + 1); }} />}
     {base && status?.engineInstalled && !status.ready && !status.model.downloading &&
       (confirm ? <>
-        <BasedButton label="Abbrechen" disabled={busy} onClick={() => { restore.current = true; setConfirm(false); }} />
-        <BasedButton label={base.installed ? "Auswahl bestätigen" : "Download bestätigen"} busy={busy} onClick={() => void update()} />
-      </> : <BasedButton label={base.installed ? "whisper-base wählen" : "whisper-base laden…"} onClick={() => { restore.current = true; setConfirm(true); }} />)}
+        <BasedButton label="Cancel" disabled={busy} onClick={() => { restore.current = true; setConfirm(false); }} />
+        <BasedButton label={base.installed ? "Confirm choice" : "Confirm download"} busy={busy} onClick={() => void update()} />
+      </> : <BasedButton label={base.installed ? "Use whisper-base" : "Download whisper-base…"} onClick={() => { restore.current = true; setConfirm(true); }} />)}
   </Row></div>;
 }
 
@@ -75,7 +75,7 @@ export function IdeaFiling({ client }: { client: StoreClient }) {
     <Row label="Ideas in Inbox" hint="Choose destination pages and a voice model for your subscription.">
       <BasedButton label="Set up filing" onClick={() => setOpen(true)} />
     </Row>
-    {open && <BasedDialog open onClose={close} title="Ablage für Ideen" testID="idea-filing">
+    {open && <BasedDialog open onClose={close} title="Idea filing" testID="idea-filing">
       <div className="idea-settings"><Filing client={client} back={close} /><VoiceModel /></div>
     </BasedDialog>}
   </>;

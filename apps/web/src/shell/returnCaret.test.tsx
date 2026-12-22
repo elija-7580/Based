@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { useReturnCaret } from "@based/ui/native";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, test } from "vitest";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function Dialog({ open }: { open: boolean }) {
+  useReturnCaret(open);
+  return null;
+}
+
+test("nach einem Dialog steht die Schreibmarke wieder dort, wo man geschrieben hat – nicht am Anfang", async () => {
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  // jsdom kennt isContentEditable nicht
+  Object.defineProperty(field, "isContentEditable", { value: true });
+  field.textContent = "hallo welt";
+  const inside = document.createElement("input");
+  const host = document.createElement("div");
+  document.body.append(field, inside, host);
+  const root = createRoot(host);
+  const sel = document.getSelection()!, text = field.firstChild!;
+  await act(async () => root.render(<Dialog open={false} />));
+  field.focus();
+  sel.collapse(text, 8);
+  await act(async () => root.render(<Dialog open />));
+  inside.focus();
+  // So gibt der Browser den Fokus zurück: ins Feld, Marke ganz vorn
+  await act(async () => root.render(<Dialog open={false} />));
+  sel.collapse(text, 0);
+  field.focus();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(sel.anchorOffset).toBe(8);
+  // Wer danach selbst an den Anfang geht, bleibt dort
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  sel.collapse(text, 0);
+  await new Promise((r) => setTimeout(r, 300));
+  expect(sel.anchorOffset).toBe(0);
+  await act(async () => root.unmount());
+  field.remove(); inside.remove(); host.remove();
+});

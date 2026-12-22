@@ -11,7 +11,7 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "lint": "eslint .",
+    "lint": "eslint . && node ci/language-guard.mjs",
     "e2e": "pnpm --filter @based/web e2e"
   },
   "devDependencies": {

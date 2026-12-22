@@ -49,6 +49,13 @@ describe("Drive", () => {
     const f = drive.addFile(asset("a", "a.pdf"));
     store.transact("fremd", (tx) => tx.update(f.id, (b) => { (b.props as Record<string, Record<string, unknown>>).file!.future = { x: 1 }; }), { undoable: false });
     expect(drive.rename(f.id, "  Offer / final.pdf ").name).toBe("Offer - final.pdf");
+    // Die Endung geht nie verloren, eine andere bekannte Endung bleibt
+    for (const [typed, name] of [["Offer", "Offer.pdf"], ["Report 12.2026", "Report 12.2026.pdf"], ["Dr. Berger", "Dr. Berger.pdf"], ["Offer.PDF", "Offer.PDF"], ["Offer.txt", "Offer.txt"], ["Offer.docx", "Offer.docx"], ["Offer.", "Offer.pdf"]] as const) {
+      drive.rename(f.id, "x.pdf");
+      expect(drive.rename(f.id, typed).name).toBe(name);
+    }
+    expect(drive.rename(drive.addFile(asset("m", "Makefile")).id, "Build").name).toBe("Build");
+    expect(drive.rename(drive.createFolder("a.b").id, "Folder").name).toBe("Folder");
     expect(() => drive.rename(f.id, " ")).toThrow("Give it a name.");
     drive.star([f.id], true);
     expect(drive.snapshot().files[0]).toMatchObject({ starred: true, asset: { name: "a.pdf" } });

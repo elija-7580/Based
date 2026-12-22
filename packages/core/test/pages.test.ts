@@ -98,6 +98,17 @@ describe("Seiten", () => {
     expect(s.blocks.size).toBe(0);
   });
 
+  it("Eltern- und Unterseite zusammen wiederherstellen: die Reihenfolge der Auswahl ist egal", () => {
+    for (const ids of [["a", "b"], ["b", "a"]]) {
+      const { s } = make([blk("a", "w", "a0"), blk("b", "b:a", "a0")]);
+      trashPages(s, ["b"]);
+      trashPages(s, ["a"]);
+      restorePages(s, ids);
+      expect(s.blocks.get("b")?.parent).toBe("b:a");
+      expect(trashedPages(s)).toEqual([]);
+    }
+  });
+
   it("Wiederherstellen stempelt den Inhalt neu", () => {
     const { s } = make([blk("a", "w", "a0"), blk("t", "b:a", "a0", "text")]);
     trashPages(s, ["a"]);

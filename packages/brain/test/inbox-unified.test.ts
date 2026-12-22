@@ -131,6 +131,17 @@ describe("Kommentare an Seiten", () => {
     s.inbox.sync();
     expect(list(s).items.map((x) => x.title)).toEqual(["Lea replied"]);
 
+    // Kommentar an einer Textstelle: die Meldung kennt den Block, auch für Antworten.
+    s.inbox.done(s.inbox.notifications().map((n) => n.id));
+    const placed = postPageComment(s.store, page, { author: "link", name: "Guest" }, "Which month?", undefined, { blockID: "b1", quote: "in March", start: 3 })!;
+    s.inbox.sync();
+    expect(list(s).items).toMatchObject([{ target: { type: "page", id: page, blockID: "b1" } }]);
+    s.inbox.done(s.inbox.notifications().map((n) => n.id));
+    postPageComment(s.store, page, { author: "user", name: "Lea" }, "May", placed.id);
+    s.inbox.sync();
+    expect(list(s).items).toMatchObject([{ title: "Lea replied", target: { type: "page", id: page, blockID: "b1" } }]);
+    s.inbox.done(s.inbox.notifications().map((n) => n.id));
+
     const gone = createPage(s.store, { title: "Old" });
     postPageComment(s.store, gone, { author: "link", name: "Guest" }, "Hello");
     trashPages(s.store, [gone]);

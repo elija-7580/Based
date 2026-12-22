@@ -225,6 +225,11 @@ export function App({ client, history }: { client: StoreClient; history: History
     else if (wantsSplit()) history.openBeside(r);
     else history.navigate(r);
   }, [history, ai]);
+  /** Dieselbe Ansicht schreibt ihre Adresse fort (Reiter, gezeigter Termin): kein neuer Schritt für „Zurück“. */
+  const settle = useCallback((r: Route) => {
+    const now = history.route;
+    if (now.name === r.name && (!("id" in r) || !("id" in now) || now.id === r.id)) history.navigate(r, { replace: true });
+  }, [history]);
   const desktopSplit = useSyncExternalStore(history.subscribe, () => history.split);
   const split = phone ? undefined : desktopSplit;
   const activeTab = useSyncExternalStore(history.subscribe, () => history.activeID);
@@ -268,6 +273,11 @@ export function App({ client, history }: { client: StoreClient; history: History
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
   }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
+  // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
+  // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
+  useEffect(() => {
+    if (welcome && state.ready && state.outline && !state.outline.nodes[welcome.page]) firstRun.done();
+  }, [welcome, state.ready, state.outline]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
@@ -388,9 +398,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
   // Öffnen und Link kopieren für Objekt-Befehle: Rechtsklick und Aktionen in ⌘K (gleiche Liste, shell/objects.ts).
   const objectCtx = useMemo<ObjectContext>(() => ({
-    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
+    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : navigate(r)),
     copy: (text: string) => void copyWithNote(text),
-  }), [history]);
+  }), [history, navigate]);
   useEffect(() => { setObjectContext(objectCtx); return () => setObjectContext(undefined); }, [objectCtx]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
@@ -575,7 +585,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
-    screen = <TasksScreen onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} />;
+    screen = <TasksScreen request={route.request} onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} />;
   } else if (route.name === "team" && route.tab === "projects") {
     screen = <Projects client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "team") {
@@ -583,15 +593,15 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "mail") {
     screen = <MailScreen client={client} onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
-    screen = <CalendarScreen client={client} onNavigate={navigate} />;
+    screen = <CalendarScreen client={client} onNavigate={navigate} eventID={route.event} onSettle={settle} />;
   } else if (route.name === "calls") {
     screen = <CallsScreen key={route.voice ? "voice" : "all"} initialFilter={route.voice ? "voice" : "all"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "call") {
-    screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customers") {
     screen = <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customer") {
-    screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} tabID={route.tab} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} navigate={navigate} setup={route.setup} />;
   } else if (route.name === "notifications") {
@@ -683,7 +693,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}
+      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);

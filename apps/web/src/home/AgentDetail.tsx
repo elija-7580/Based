@@ -82,7 +82,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key === "Escape" && e.target instanceof HTMLTextAreaElement && root.current?.contains(e.target)) { e.target.blur(); return; }
-      if (ownsPlainKeys(e.target)) return;
+      if (e.repeat || ownsPlainKeys(e.target)) return;
       const k = keys.current;
       const run = (f: (() => void) | undefined) => { if (f) { e.preventDefault(); f(); } };
       if (!e.shiftKey && e.key === "r") run(k.retry);

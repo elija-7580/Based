@@ -12,6 +12,7 @@
 // Ein Ereignis feuert erst, wenn sein Gegenstand eine Weile ruhig war (eine neue Seite hat dann Titel und Inhalt).
 import { isTrashed, meetingTranscript, authorKindOf, containingPage, databaseOfRow, parseKey, plainText, type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
+import { P } from "../crm/customers.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import { dataOf, SCHEDULE_TYPE, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
 
@@ -186,11 +187,17 @@ export function valueLabel(prop: PropertySchema | undefined, raw: unknown): stri
 
 const propertyOf = (db: Database | undefined, id: string | undefined) => (id ? db?.properties.find((p) => p.id === id) : undefined);
 
+/**
+ * „Last contacted“ und „Last interaction“ rücken mit jeder Mail von selbst vor (`noteMailContacts`). Das ist keine Änderung
+ * an der Person: sonst liefe eine Routine „Zeile geändert“ je Mail einmal. Wer genau diese Spalte wählt, bekommt sie.
+ */
+const MAIL_DATES = new Set<string>([P.lastContacted, P.last]);
+
 /** Woran „hat sich geändert“ hängt: die eine Property oder Titel und alle Werte. */
 function rowPrint(store: WorkspaceStore, row: Block, t: RoutineTrigger): string {
   if (t.propertyID) return valueLabel(propertyOf(databaseOfRow(store, row.id), t.propertyID), row.values?.[t.propertyID]);
   const values = row.values ?? {};
-  return plainText(row.text) + "\u0000" + Object.keys(values).sort().map((k) => k + "=" + JSON.stringify(values[k])).join("\u0000");
+  return plainText(row.text) + "\u0000" + Object.keys(values).filter((k) => !MAIL_DATES.has(k)).sort().map((k) => k + "=" + JSON.stringify(values[k])).join("\u0000");
 }
 
 const isRow = (b: Block) => b.type === "page" && b.parent.startsWith("d:");
