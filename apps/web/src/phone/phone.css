@@ -247,6 +247,10 @@ html[data-phone] .based-toast {
 @container topbar (max-width: 19rem) {
   .shell[data-phone] .page-topbar .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
 }
+/* Search adds a full touch target. Keep the path readable below the controls. */
+@container topbar (max-width: 29rem) {
+  .shell[data-phone] .page-topbar:has([data-testid="phone-search"]) .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
+}
 @container topbar (max-width: 24rem) {
   .shell[data-phone] .page-topbar:has([data-testid="page-comments"]) .breadcrumb,
   .shell[data-phone] .page-topbar .breadcrumb:has(.crumb-more) { order: 1; flex-basis: 100%; }

@@ -150,6 +150,11 @@ function NewPaletteContent({ commands, onClose, quickNotes }: { quickNotes?: boo
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New" className="qf create-palette" data-testid="new-palette"
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;
+          // A hardware keyboard can also be used after tapping +. Only run visible actions.
+          if (quickNotes && !draft && !query && e.target === e.currentTarget && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            const index = items.findIndex(c => c.id === prefs.slots[Number(e.key) - 1]);
+            if (index >= 0) { e.preventDefault(); run(index); }
+          }
           if (e.key === "Escape") { e.preventDefault(); cancel(); }
           if (e.key !== "Tab") return;
           const stops = e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled), [role=slider]");
@@ -256,7 +261,7 @@ function NewPaletteContent({ commands, onClose, quickNotes }: { quickNotes?: boo
           </div>
           <ul id={listID} role="listbox" aria-label="Commands" className="qf-list">
             {items.map((c, i) => {
-              const digit = quickNotes || query ? 0 : prefs.slots.indexOf(c.id) + 1;
+              const digit = query ? 0 : prefs.slots.indexOf(c.id) + 1;
               const heading = quickNotes || query ? "" : i === pinned.length ? "More actions" : i === 0 ? "Quick create" : "";
               return <li key={c.id} role="presentation">
                 {heading && <div className="qf-head t-meta" aria-hidden="true">{heading}</div>}
@@ -267,7 +272,7 @@ function NewPaletteContent({ commands, onClose, quickNotes }: { quickNotes?: boo
                   <Icon name={c.icon} size={18} />
                   <span className="grow"><strong>{c.title}</strong></span>
                   {c.id === prefs.direct ? <BasedKeys keys="Mod+N" /> : c.hint && <BasedKeys keys={c.hint} />}
-                  {digit > 0 && <span className="qf-digit" aria-hidden="true"><BasedKeys keys={String(digit)} /></span>}
+                  {!quickNotes && digit > 0 && <span className="qf-digit" aria-hidden="true"><BasedKeys keys={String(digit)} /></span>}
                 </div>
               </li>;
             })}
