@@ -17,7 +17,7 @@ import { displayName, formatAddress, mailSourceID, type MailAttachment, type Mai
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
@@ -31,7 +31,8 @@ import { emlFilename } from "./attachments.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
-import { MailboxDialog, ownMailbox } from "./Mailbox.js";
+import { MailboxDialog, MailboxForm, ownMailbox } from "./Mailbox.js";
+import { NEW_DRAFT } from "./store.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
@@ -271,10 +272,11 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // Auch der Kopf der Mail-Fläche (Compose, Scheduled, More): nach dem Schließen eines Dialogs steht der Fokus
       // wieder auf seinem Knopf, und j, e, c und / müssen weiter gelten – sonst ist die Tastatur dort tot.
       if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]") && !el.closest(".panel")?.contains(t)) return;
-      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment")) return;
+      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment, .based-form")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();
+      if (st.accountDialog || st.signatureDialog || st.composing === NEW_DRAFT) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
         // ⌘Z nimmt das letzte Archivieren oder Löschen zurück, solange der Hinweis steht.
@@ -357,13 +359,18 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
+  // Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste, nicht in einem Fenster darüber (Elija 22.12.2026)
+  const naming = s.mailboxDialog !== undefined && s.mailboxDialog.mode !== "delete";
+  const filling = s.accountDialog !== undefined || s.signatureDialog !== undefined || naming || s.composing === NEW_DRAFT;
+  const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
+  const windows = <MailboxDialog store={store} />;
 
   if (!ready) {
     return (
       <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
-        <Blank s={s} store={store} onNavigate={onNavigate} />
         {dialogs}
+        <div className="form-behind" hidden={filling}><Blank s={s} store={store} onNavigate={onNavigate} /></div>
+        {toast}{windows}
       </div>
     );
   }
@@ -374,12 +381,13 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: "C", label: "compose" }, { keys: "/", label: "search" }]} />
         : narrow && !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
       <MailSidebar s={s} store={store} />
-      <div className="mail-main" data-list-keys="open done select">
+      {dialogs}
+      <div className="mail-main" data-list-keys="open done select" hidden={filling}>
         <ThreadList client={client} s={s} store={store} act={act} compact={compact || split} tabs={!sideShown} split={split} layout={wide ? layout : undefined} onLayout={chooseLayout} />
         {split && !s.openId ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list. J and K move, Enter opens." /></section> : null}
         {s.openId ? <Reader client={client} s={s} store={store} act={act} /> : null}
       </div>
-      {dialogs}
+      {toast}{windows}
     </div>
   );
 }
@@ -469,11 +477,11 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   if (!d || (d.mode === "edit" && !account)) return null;
   return (
     <>
-      <BasedDialog open={!removing} onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} form width={480} testID="mail-account-dialog">
+      <BasedInlineForm onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
           {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
-      </BasedDialog>
+      </BasedInlineForm>
       {account ? (
         <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
           description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."

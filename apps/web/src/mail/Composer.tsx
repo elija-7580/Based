@@ -9,7 +9,7 @@
 import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { RichBody } from "./RichBody.js";
 import { textToRich } from "./richText.js";
@@ -230,9 +230,9 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
   };
   return (
     <>
-      <BasedDialog open={open && !asking} onClose={close} title="New message" form busy={s.sending} width={640} testID="mail-compose-dialog">
+      {open ? <BasedInlineForm onClose={close} title="New message" busy={s.sending} testID="mail-compose-dialog">
         <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
-      </BasedDialog>
+      </BasedInlineForm> : null}
       <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="Unsaved changes will be lost. To keep them, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />
     </>

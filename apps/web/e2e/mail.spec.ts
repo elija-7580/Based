@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Locator } from "@playwright/test";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
@@ -913,7 +913,7 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
     expect(b.y).toBeGreaterThanOrEqual(0);
     expect(b.y + b.height).toBeLessThanOrEqual(600);
     // … und liegt ganz im Dialog, mit Rand darunter (war am unteren Rand angeschnitten)
-    const d = (await page.locator("dialog[open]").last().boundingBox())!;
+    const d = (await page.locator(".mail-fill").boundingBox())!;
     expect(b.y + b.height).toBeLessThanOrEqual(d.y + d.height - 8);
   };
   await inside("Connect");
@@ -1745,4 +1745,32 @@ test("Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den T
   const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
   expect(sent[0]).toMatchObject({ text: "Hello there" });
   expect(sent[0]!.html).toBeUndefined();
+});
+
+// Elija 22.12.2026: weniger Fenster. Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste.
+test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await page.goto("/#mail");
+  await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  const fill = page.locator(".mail-fill");
+  const noWindow = async () => { await expect(fill).toBeVisible(); await expect(page.locator("dialog[open]")).toHaveCount(0); await expect(page.locator(".mail-main")).toBeHidden(); };
+  await page.keyboard.press("c");
+  await noWindow();
+  // Der Nachrichtentext beginnt an derselben Kante wie „Subject“ (stand in der Beschriftungsspalte des Formulars eingerückt).
+  const left = async (l: Locator) => Math.round((await l.boundingBox())!.x);
+  expect(Math.abs(await left(fill.locator(".mail-body textarea")) - await left(fill.locator(".mail-sheet")))).toBeLessThanOrEqual(2);
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
+  await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  for (const name of ["Signature…", "Add account"]) {
+    await page.getByRole("button", { name }).click();
+    await noWindow();
+    await page.keyboard.press("Escape");
+    await expect(fill).toBeHidden();
+  }
+  await page.getByTestId("mail-new-mailbox").click();
+  await noWindow();
+  await expect(fill.getByLabel("Name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
 });

@@ -21,6 +21,9 @@
 .mail[data-layout="split"] .mail-main > .mail-reader { grid-area: 1 / 2; }
 .mail-reader-none { align-items: center; justify-content: center; }
 
+.mail-main[hidden], .mail-fill[hidden] { display: none; }
+.mail-fill { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-6); user-select: auto; -webkit-user-select: auto; }
+
 /* Zustände ohne Liste: leer, kein Server, Fehler */
 .mail-blank { align-items: center; justify-content: center; padding-bottom: var(--space-4); }
 .mail-blank > .mail-main { align-self: stretch; }
@@ -192,6 +195,8 @@
 .mail-line .astryx-field > .astryx-field-label { grid-column: 1; margin: 0; padding: 0; color: var(--muted); font-weight: var(--type-ui-weight); }
 .mail-body { display: flex; flex-direction: column; min-width: 0; padding-top: var(--space-1); }
 .mail-body .astryx-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Im Formular auf der Seite: das Schreibfeld ist ein Blatt ohne Beschriftungsspalte, der Text beginnt an der linken Kante. */
+.based-form .mail-body .astryx-field { display: block; }
 .mail-body textarea { resize: none; padding-inline: 0; font-size: var(--type-body-size); line-height: var(--type-ui-leading); }
 /* Formatierter Text: Leiste über dem Feld, darunter eine Haarlinie; das Feld selbst ohne Rahmen wie das Textfeld. */
 .mail-rich { display: flex; flex-direction: column; min-width: 0; }

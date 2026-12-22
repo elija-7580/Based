@@ -230,7 +230,7 @@ bearbeiten und gemeinsam speichern. Vor dem Versand kannst du die Auswahl für e
   `MailSendInput.html` (Text als Absätze, Signatur, Zitat als `<blockquote>`). Mit `html` bereinigt der Server es noch
   einmal und verschickt `multipart/alternative` (Text und HTML); `data:`-Bilder gehen als eingebettete Anhänge mit
   (`cid:`), weil viele Postfächer `data:` nicht zeigen. Ohne `html` bleibt es bei reinem Text.
-- **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet den Dialog (`mail/Signature.tsx`):
+- **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet das Formular anstelle der Liste (`mail/Signature.tsx`):
   Umschalter „Plain text | HTML“, bei HTML ein Code-Feld mit Vorschau im selben abgeschotteten Rahmen wie Mail-Inhalte.
   Gespeichert werden die bearbeiteten Kontexte gemeinsam; ⌘↵ speichert, Esc schließt. Beim Schreiben steht die Signatur des gewählten
   Absenders als leise Vorschau unter dem Text; das Häkchen „Signature“ gilt je Entwurf (`MailDraft.signature`). Der
@@ -306,7 +306,7 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   Liste. Die Liste bleibt hinter der Lesefläche stehen: „Back“ findet Rollposition und Zeile wieder. Öffnen, Blättern
   und Schließen setzen die Adresse (`onNavigate`), „Zurück“ des Browsers schließt die Unterhaltung.
 - **Schreiben:** ein Blatt statt eines Formulars – To, Cc/Bcc und Subject als Zeilen mit leiser Beschriftung auf
-  einer Fläche, darunter der Text; unten Discard, Save draft und Send (⌘↵). Neue Mail als Dialog, Antwort in der
+  einer Fläche, darunter der Text; unten Discard, Save draft und Send (⌘↵). Neue Mail anstelle der Liste (kein Fenster), Antwort in der
   Lesespalte.
 - **Schmal:** Container-Abfragen am Bereich (`.mail`, `container: mail`): der Absender wird schmaler, unter 34 rem
   fällt die Vorschau weg.
@@ -445,3 +445,10 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 - Meldet der IMAP-Server einen unvollständigen Abruf oder übersteigt die Nachricht das Downloadlimit von normalerweise 25 MiB, bricht der Abruf ab.
 - Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
   API-Anbieter. Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
+
+### Ohne Fenster (Elija, 22.12.2026: weniger Popups)
+
+Neue Nachricht, Konto, Signatur und der Name eines Ordners stehen als `BasedInlineForm` anstelle der Liste
+(`.mail-fill` in `MailScreen.tsx`, die Liste ist solange `hidden`). Esc oder „Cancel“ führt zur Liste zurück, ⌘↵ sendet
+bzw. speichert. Fenster bleiben die Rückfragen (Ordner löschen, Entwurf verwerfen) und die Auswahl für „@“; Esc in so
+einem Fenster schließt nur dieses, nicht das Formular darunter. „New task“ im Bereich „Connected“ steht dort als Zeile.
