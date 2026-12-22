@@ -51,8 +51,6 @@ export interface ToolHost {
   isWrite(name: string): boolean;
   /** The host itself records the intent synchronously after validating the target, before mutating. */
   recordsWrites?(name: string): boolean;
-  /** Lehnt der Host diesen Aufruf ohnehin ab (Schreibziele)? Dann wird niemand erst um Erlaubnis gefragt. */
-  refuses?(name: string, input: JSONValue): Promise<ToolResult | undefined>;
   call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult>;
   /**
    * Kurze Werkzeugliste (tools/gateway.ts): nur diese Namen sieht das Modell; den Rest erreicht es über `more_tools`
@@ -146,8 +144,6 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
   const needsAsk = always || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
-    const refused = await host.refuses?.(call.name, call.arguments as JSONValue);
-    if (refused) return refused;
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };
     emit({ type: "permissionRequest", id: call.id, name: call.name });
     const ok = await raceAbort(policy.approve(call), signal);

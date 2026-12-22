@@ -203,6 +203,8 @@ export interface RunPatch {
   /** BSD-168: wartende Freigabe setzen bzw. mit `null` entfernen. */
   approval?: RunData["approval"] | null;
   resume?: RunData["resume"] | null;
+  /** Einzeln erlaubter Aufruf; jeder Wechsel des Zustands löscht ihn. */
+  grantedCall?: RunData["grantedCall"];
 }
 
 /** Neuer Run: Pflichtfelder, Rest optional (Zeit und Kosten setzt der Store). */
@@ -810,6 +812,8 @@ export class AgentStore {
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;
       else if (patch.resume) d.resume = patch.resume;
+      if (patch.grantedCall) d.grantedCall = patch.grantedCall;
+      else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {
         const u = d.usage ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
         d.usage = { inputTokens: u.inputTokens + patch.addUsage.inputTokens, outputTokens: u.outputTokens + patch.addUsage.outputTokens, costUSD: u.costUSD + patch.addUsage.costUSD };
