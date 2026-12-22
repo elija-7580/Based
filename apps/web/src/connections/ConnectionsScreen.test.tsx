@@ -44,7 +44,7 @@ test("MCP view keeps the catalogue out of the way and opens details without reco
     expect(host.textContent).toContain("Example server");
     click("Hide integrations");
     click("Tracker");
-    expect(document.querySelector("dialog[open]")?.textContent).toContain("Server address");
+    expect(document.querySelector("[data-testid=connection-dialog]")?.textContent).toContain("Server address");
     expect(reconnect).not.toHaveBeenCalled();
   } finally {
     root.unmount();

@@ -22,6 +22,14 @@ export interface SettingsPageDef {
    * yet“ (sie nennt dann nur AI-Funktionen) fällt ohne AI weg.
    */
   ai?: "page" | "missing";
+  /**
+   * Elijá, 22.12.2026 („Einstellungen … Vorbild Notion“, früher „versteckter“): die Leiste nennt nur noch wenige
+   * Einträge. Eine Seite mit `under` steht nicht mehr selbst in der Leiste, sondern als Reiter auf der Seite `under`
+   * (Preferences: Appearance · Home & pages · Meeting notes · Language & region). Kennung und Adresse bleiben.
+   */
+  under?: string;
+  /** Name in der Leiste, wenn die Seite andere unter sich hat („Preferences“ statt „Appearance“). */
+  navTitle?: string;
 }
 
 /** Was die Ansicht über den AI-Schalter weiß; fehlt `ai`, gilt an. */
@@ -47,16 +55,16 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "teamspaces", group: "workspace", title: "Teamspaces", summary: "Shared areas of the workspace.", missing: ["Default teamspace", "Who may create teamspaces"] },
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
   { id: "import", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
-  { id: "appearance", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
-  { id: "editor", group: "app", title: "Home & pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
-  { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
-  { id: "language", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
+  { id: "appearance", navTitle: "Preferences", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
+  { id: "editor", under: "appearance", group: "app", title: "Home & pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
+  { id: "meetings", under: "appearance", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
+  { id: "language", under: "appearance", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
   { id: "account", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
-  { id: "ai-apps", group: "system", title: "Connect AI apps", summary: "Use Based from Claude Code, Claude Desktop, Cursor and other MCP apps.", missing: [] },
-  { id: "updates", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
-  { id: "diagnostics", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
-  { id: "billing", group: "system", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
-  { id: "about", group: "system", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
+  { id: "ai-apps", under: "connections", group: "system", title: "Connect AI apps", summary: "Use Based from Claude Code, Claude Desktop, Cursor and other MCP apps.", missing: [] },
+  { id: "updates", under: "about", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
+  { id: "diagnostics", under: "about", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
+  { id: "billing", under: "about", group: "system", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
+  { id: "about", group: "app", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
 ];
 
 export const DEFAULT_SETTINGS_PAGE = "appearance";
@@ -104,12 +112,25 @@ export function listedSettingsPages(pages: readonly SettingsPageDef[], registry:
   return pages.filter((p) => registry.status(p.id, opts) !== "unavailable");
 }
 
+const isTab = (page: SettingsPageDef, pages: readonly SettingsPageDef[]) => page.under !== undefined && pages.some((p) => p.id === page.under);
+
+/** Die Seite, unter der `page` in der Leiste steht (sie selbst, wenn sie dort steht). */
+export const settingsHome = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef =>
+  (isTab(page, pages) ? pages.find((p) => p.id === page.under) : undefined) ?? page;
+
+/** Reiter der Seite: sie selbst und alles, was unter ihr steht. Weniger als zwei = keine Reiter. */
+export function settingsTabs(page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef[] {
+  const home = settingsHome(page, pages);
+  const tabs = [home, ...pages.filter((p) => p.under === home.id)];
+  return tabs.length > 1 ? tabs : [];
+}
+
 /** Device storage is a subpage of the connection screen. Keep its URL and search results intact. */
 export function settingsNavigation(pages: readonly SettingsPageDef[]) {
   const deviceUnderSync = pages.some((p) => p.id === "sync");
   return SETTINGS_GROUPS.map((group) => ({
     ...group,
-    pages: pages.filter((page) => page.group === group.id && !(deviceUnderSync && page.id === "account")),
+    pages: pages.filter((page) => page.group === group.id && !(deviceUnderSync && page.id === "account") && !isTab(page, pages)),
   })).filter((group) => group.pages.length > 0);
 }
 

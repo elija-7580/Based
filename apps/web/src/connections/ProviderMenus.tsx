@@ -1,30 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { IconView } from "@based/editor";
-import { BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
+import { useState } from "react";
+import { BasedButton, type BasedMenuItem } from "@based/ui/astryx";
 import { AI_OPTION } from "../shell/ai.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { googleServices } from "./googleWorkspace.js";
+import { CLOUD, GOOGLE_G, logoFor } from "./logoMarks.js";
 import type { ConnectionAction, ConnectionItem, ConnectionOffer } from "./sources.js";
 
-// Only local icons and exact built-in identifiers. Never infer a brand from a user's connection name.
-const logos: Record<string, string> = {
-  "account:icloud": "apple", "calendar:icloud": "apple", "contacts:icloud": "apple",
-  "mail:google": "google", "calendar:google": "google", "contacts:google": "google", "tool:google-drive": "google-drive",
-  "tool:google-workspace": "google", "tool:google-docs": "google", "tool:google-sheets": "google", "tool:google-slides": "google",
-  "tool:google-gmail": "google", "tool:google-calendar": "google", "tool:google-tasks": "google",
-  "tool:github": "github", "tool:notion": "notion", "tool:slack": "slack", "tool:figma": "figma",
-  "tool:stripe": "stripe", "tool:dropbox": "dropbox", "model:openai": "open-ai", "model:chatgpt": "open-ai",
-};
-
+// Only local marks and exact built-in identifiers (./logoMarks.ts). Never infer a brand from a user's connection name.
 export function ConnectionIcon({ offer, fallback }: { offer: string | undefined; fallback: IconName }) {
-  const logo = offer && logos[offer];
+  const logo = logoFor(offer);
   if (!logo) return <Icon name={fallback} />;
+  if (logo.kind === "letter") return <span className="conn-logo conn-letter" aria-hidden="true">{logo.letter}</span>;
   return <span className="conn-logo" aria-hidden="true">
-    <IconView icon={`phosphor:${logo}-logo:gray`} fallback={<Icon name={fallback} />} />
+    {logo.kind === "google" ? <svg viewBox="0 0 48 48">{GOOGLE_G.map((g) => <path key={g.color} d={g.d} fill={g.color} />)}</svg>
+      : logo.kind === "cloud" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d={CLOUD} /></svg>
+      : <svg viewBox="0 0 24 24"><path d={logo.mark.d} fill={logo.mark.color ?? "currentColor"} /></svg>}
   </span>;
 }
 
@@ -43,6 +38,12 @@ export function providerCatalog(offers: ConnectionOffer[]): ConnectionOffer[] {
     : googleServices.some(s => "tool:" + s.id === offer.id) ? [] : [offer]);
 }
 
+/** What the Google and iCloud cards already offer: not listed a second time below them (search still finds each). */
+const IN_ACCOUNT_CARDS = new Set(["account:icloud", "contacts:icloud", "calendar:icloud", "contacts:google", "calendar:google", "tool:google-workspace"]);
+export function withoutAccountCards(offers: ConnectionOffer[]): ConnectionOffer[] {
+  return offers.filter(o => !IN_ACCOUNT_CARDS.has(o.id));
+}
+
 export function ProviderMenus({ offers, connections, ai, onAdd, onAction, navigate }: {
   offers: ConnectionOffer[];
   connections: ConnectionItem[];
@@ -51,6 +52,7 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
   onAction(item: ConnectionItem, action: ConnectionAction): void;
   navigate(route: Route): void;
 }) {
+  const [open, setOpen] = useState<"google" | "icloud">();
   const item = (id: string, label: string, description: string): BasedMenuItem[] => {
     const offer = offers.find(o => o.id === id);
     if (!offer) return [];
@@ -86,20 +88,24 @@ export function ProviderMenus({ offers, connections, ai, onAdd, onAction, naviga
     ...item("contacts:google", "Contacts only", "Alternative · 1 sign-in without Gmail"),
     ...item("calendar:google", "Calendar subscription", "No sign-in · Read-only link"),
   ];
-  return <section className="conn-provider-menus" aria-label="Sign-ins per account">
-    <div className="conn-provider">
-      <div className="conn-provider-head">
-        <span><BasedMenu label="Apple services" title={<><ConnectionIcon offer="account:icloud" fallback="mail" />Apple</>} items={apple} /></span>
-        <strong>1 app password</strong>
-      </div>
-      <span className="t-desc">Mail and calendars share one login. Contacts and Mac folders need permission only.</span>
-    </div>
-    <div className="conn-provider">
-      <div className="conn-provider-head">
-        <span><BasedMenu label="Google services" title={<><ConnectionIcon offer="contacts:google" fallback="mail" />Google</>} items={google} /></span>
-        <strong>{AI_OPTION && workspace ? "1–2 sign-ins" : "1 sign-in"}</strong>
-      </div>
-      <span className="t-desc">Gmail and Contacts can share a sign-in.{AI_OPTION && workspace && ai ? " Add chat tools during Gmail setup on updated servers. Drive signs in separately." : ""}</span>
-    </div>
-  </section>;
+  // Elijá, 22.12.2026 („popups reduzieren … eher so einzelne Felder“): die Auswahl klappt in der Karte auf, kein Menü.
+  const card = (id: "google" | "icloud", name: string, label: string, text: string, how: string, items: BasedMenuItem[]) => {
+    const on = open === id;
+    return <li className="conn-card" aria-label={name} data-open={on || undefined} data-testid={"connection-account-" + id}
+      onClick={(e) => { if (!on && !(e.target as Element).closest("button")) setOpen(id); }}>
+      <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={id} fallback="mail" /></span><strong>{name}</strong>
+        <BasedButton label={on ? "Close" : "Connect"} ariaLabel={on ? `Close ${name}` : label} variant={on ? "ghost" : "secondary"} onClick={() => setOpen(on ? undefined : id)} /></span>
+      <span className="t-desc">{text}</span>
+      {on ? <ul className="conn-choices" aria-label={label}>
+        {items.filter((i) => i.label).map((i) => <li key={String(i.label)} className="conn-choice">
+          <span className="conn-text"><strong>{i.label}</strong>{i.description ? <span className="t-desc">{i.description}</span> : null}</span>
+          <BasedButton label="Choose" ariaLabel={String(i.label)} onClick={() => { setOpen(undefined); i.onSelect?.(); }} />
+        </li>)}
+      </ul> : <span className="t-meta conn-how">{how}</span>}
+    </li>;
+  };
+  return <>
+    {card("google", "Google", "Google services", `Gmail, Contacts, Calendar${AI_OPTION && workspace ? " and Workspace tools" : ""}.`, "Sign in with Google", google)}
+    {card("icloud", "iCloud", "Apple services", "Mail, calendars and contacts.", "1 app password", apple)}
+  </>;
 }
