@@ -235,6 +235,7 @@ describe("AiConfig", () => {
     expect(e.label).toBe("ChatGPT (Codex, high)");
     expect(calls).toEqual([]);
     // unbekannte Stufen fallen beim Laden weg
+    local.clear(); // Simulate a fresh device with only the legacy entry.
     local.set("based.ai", JSON.stringify({ v: 1, providers: { chatgpt: { baseURL: "", models: ["auto", "gpt-9"] } }, permission: "ask" }));
     expect(new AiConfig({ storage, secrets: () => secrets }).getState().settings.providers.chatgpt.models).toEqual(["auto"]);
     cfg.setChatGPT(false);

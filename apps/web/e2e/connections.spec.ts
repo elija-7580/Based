@@ -59,7 +59,8 @@ for (const theme of ["light", "dark"] as const) {
     await addCalendar(page, "Other calendar", "https://calendar.test/long.ics");
     await page.getByRole("button", { name: "Connect Anthropic" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Load models" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Edit server or enter model IDs" }).click();
     await dialog.getByLabel("API key").fill("sk-test-key");
     await dialog.getByLabel("Models").fill("model-a, model-b");
     await shoot(page, browserName, `dialog-${theme}-1280`);
@@ -112,7 +113,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
-    await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/]);
+    await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/, /OpenRouter/]);
     await search.fill("zzzz");
     await expect(page.getByTestId("connections-no-results")).toContainText("Nothing matches “zzzz”.");
     await shoot(page, browserName, `no-results-${theme}-1280`);
@@ -131,15 +132,17 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar", async ({ page }) => {
+test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar", async ({ page, browserName }) => {
   await open(page, "#prefs-my-connections");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "connections");
+  // macOS WebKit skips buttons with Tab by default. Option-Tab includes them.
+  const tab = process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab";
   // Tab aus dem Suchfeld erreicht den Kategorie-Filter, dann den ersten „Connect“-Knopf; Enter öffnet den Dialog,
   // Escape schließt ihn wieder
   await page.getByRole("searchbox", { name: "Search connections" }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(page.getByTestId("connections-category").getByRole("button")).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   // Erstes Angebot seit Etappe 2: das iCloud-Konto (Mail und Kalender mit einer Anmeldung)
   await expect(page.getByRole("button", { name: "Connect iCloud", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");

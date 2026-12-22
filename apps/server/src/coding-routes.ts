@@ -6,6 +6,8 @@ import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliT
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
+import { registerChatGPTLogin } from "./chatgpt-login.js";
+import { registerClaudeLogin } from "./claude-login.js";
 import { approvedValues, chatgptStatusOf, claudeStatusOf, type CodingHost } from "./plan-backend.js";
 import { error, json, type RouteResult, type Router } from "./router.js";
 
@@ -187,8 +189,10 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   });
 
   // MARK: BSD-257 „Mit ChatGPT anmelden“: Codex-Login für Chat und Agenten (Based liest keine Token)
+  registerChatGPTLogin(router, coding, host);
   router.add("GET", "/coding/chatgpt", async () => json(await chatgptStatusOf(coding, host)));
   // MARK: Claude-Abo über Claude Code: gleicher Weg wie ChatGPT über Codex (Based liest keine Token)
+  registerClaudeLogin(router, coding, host);
   router.add("GET", "/coding/claude", async () => json(await claudeStatusOf(coding, host)));
   router.add("POST", "/coding/doctor/:agent/test", async ({ params }) => {
     const agent = coding.agents().find((a) => a.id === params.agent);

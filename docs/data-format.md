@@ -243,3 +243,9 @@ Bei expliziter Gerätewahl liegen die Daten von `agentRun` in `props.deviceRun` 
 Der verschlüsselte Peer-Sync speichert seine lokalen Fortschrittsmarken in bestehenden Metaeinträgen mit dem Präfix `peer.v1.`. Keine Änderung am Dateiformat oder an vorhandenen Workspace-Daten.
 
 Die optionale Python-Bibliothek liegt lokal unter `<db>.python/programs.sqlite` oder im gewählten privaten Verzeichnis. Sie enthält Namen, Quelltext und Revisionskennung. Die verschlüsselten Replay-Dateien und ihr Schlüssel liegen außerhalb der Workspace-Datei. Die normalen Aufträge und Chatverläufe können weiterhin Werkzeugargumente und Antworten enthalten. Siehe [Agentenausführung](architecture/device-runtime.md).
+
+### Verlauf des Servers und Mail-Entwürfe · 22.12.2026
+
+Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
+
+Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.

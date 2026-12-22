@@ -42,6 +42,7 @@ export type AgentAction =
   /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
   | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
+  | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
   | { op: "searchRuns"; q: string; limit?: number }
@@ -266,6 +267,8 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
+      case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, "Review and propose a response."));
       case "callTranscribed": return this.routines.transcribed(a.id);
       case "callTasks": return domain.openCallTasks(this.store, a.email);
       case "finishCallTask": return this.checked(() => domain.finishCallTask({

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Claude-Abo anmelden, ohne Terminal: Claude Code auf dem verbundenen Rechner führt die Anmeldung aus und
+// speichert sie selbst. Based öffnet nur dessen Anmeldeseite und reicht den Code weiter.
+import type { CodingClient } from "@based/brain";
+import { CodeSignIn, type CodeFlow } from "./CodeSignIn.js";
+
+type Target = CodingClient["opts"];
+type Reply = { url?: string; ticket?: string; state?: string };
+
+async function request(target: Target, body: Record<string, unknown>, signal?: AbortSignal): Promise<Reply> {
+  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + "/coding/claude/login", {
+    method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+    headers: { Authorization: "Bearer " + target.token, "Content-Type": "application/json" },
+    body: JSON.stringify(body), signal: signal ?? null,
+  });
+  if (!response.ok) throw response.status;
+  return await response.json() as Reply;
+}
+
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("")); }, { once: true });
+});
+
+export function claudeFlow(target: Target, pollMs = 2000): CodeFlow {
+  let ticket: string | undefined;
+  let sent = false;
+  return {
+    async start(signal) {
+      let reply: Reply;
+      try { reply = await request(target, { action: "start" }, signal); } catch (e) {
+        throw new Error(e === 404 ? "Update your Based server to sign in from here." :
+          e === 409 ? "Check for another sign-in window or an existing account." : "");
+      }
+      ticket = reply.ticket;
+      if (!ticket) throw new Error("");
+      return reply.url;
+    },
+    async submit(code, signal) {
+      sent = true;
+      try { await request(target, { action: "code", ticket, code }, signal); } catch {
+        throw new Error("This sign-in expired. Start again to get a new code.");
+      }
+    },
+    async settled(signal) {
+      for (;;) {
+        await wait(pollMs, signal);
+        const { state } = await request(target, { action: "poll", ticket }, signal);
+        if (state === "complete") { ticket = undefined; return; }
+        if (state !== "waiting") {
+          ticket = undefined;
+          throw new Error(sent ? "Claude did not accept that code. Start again to get a new one." : "");
+        }
+      }
+    },
+    cancel() {
+      if (ticket) void request(target, { action: "cancel", ticket }).catch(() => {});
+      ticket = undefined;
+    },
+  };
+}
+
+export function ClaudeLogin({ target, local, onReady }: { target: Target; local: boolean; onReady: () => void }) {
+  return <CodeSignIn testID="claude-login" resetKey={target.url + "\n" + target.token} site="claude.ai" onReady={onReady} autoOpen={!local}
+    flow={() => claudeFlow(target)}
+    startLabel={local ? "Sign in with Claude" : "Sign in on server"}
+    intro={local ? "Sign in to your Claude subscription on this Mac." :
+      "This connects your Claude subscription to the shared Based server. Server agents can use it too."} />;
+}
