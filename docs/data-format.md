@@ -291,6 +291,8 @@ Geräteknoten, bis die Notiz im Workspace steht oder verworfen wurde. Es gehört
 Seit dem Abend des 22.12. gilt das auch für Meetings: je Spur ein Eintrag mit optionalem `meeting` (Seite, Block, Spur,
 Beginn). Der nächste Start legt sie als gewöhnliche Spuren in `meeting.tracks`; `meeting.error` trägt dann den Hinweis, bis
 wohin die Aufnahme reicht. Kein Record ändert seine Form. Den Eintrag löscht erst die gespeicherte Spur.
+Systemton der Mac-App über 15 Minuten besteht aus mehreren Spuren `system` mit fortlaufendem `offset` neben einer Spur
+`microphone`. Mehrere Spuren gab es schon (weiter aufnehmen); ältere Versionen spielen an der Naht nur das Mikrofon weiter.
 
 ### 22.12.2026 · Papierkorb eines Gastes
 

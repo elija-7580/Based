@@ -4,7 +4,7 @@
 // Wiedergabe einer Aufnahme auf der Call-Seite: Start/Pause, Springen, Tempo, Position. Spielt wie meeting/player.ts
 // alle Spuren der Stelle gleichzeitig (Mikrofon + geteilter Ton) und geht am Ende einer Teilaufnahme zur nächsten.
 import type { MeetingTrack } from "@based/core";
-import { tracksAt } from "../meeting/player.js";
+import { followPieces, tracksAt, type Voice } from "../meeting/player.js";
 
 export interface CallPlayerState {
   position: number;
@@ -25,8 +25,7 @@ export function totalSeconds(tracks: readonly MeetingTrack[], duration: number |
 export class CallPlayer {
   private state: CallPlayerState = { position: 0, playing: false, loading: false, rate: 1, error: undefined };
   private listeners = new Set<() => void>();
-  private audios: { el: HTMLAudioElement; offset: number }[] = [];
-  private groupOffset: number | undefined;
+  private audios: Voice[] = [];
   private token = 0;
 
   constructor(private readonly url: (assetID: string) => Promise<string>, private tracks: readonly MeetingTrack[], private total: number) {}
@@ -80,9 +79,8 @@ export class CallPlayer {
       this.set({ position: seconds, playing: false, loading: false, error: "This call has no recording." });
       return;
     }
-    const offset = chosen[0]!.offset;
     try {
-      if (this.groupOffset !== offset || this.audios.length === 0) {
+      if (this.audios.length !== chosen.length || chosen.some((t) => !this.audios.some((a) => a.track.asset.id === t.asset.id && a.track.offset === t.offset))) {
         this.unload(false);
         this.set({ position: seconds, loading: true, playing: false });
         const urls = await Promise.all(chosen.map((t) => this.url(t.asset.id)));
@@ -90,18 +88,22 @@ export class CallPlayer {
         this.audios = chosen.map((t, i) => {
           const el = new Audio(urls[i]);
           el.preload = "auto";
-          return { el, offset: t.offset };
+          return { el, track: t };
         });
-        this.groupOffset = offset;
         const lead = this.audios[0]!;
-        lead.el.addEventListener("timeupdate", () => {
-          if (this.audios[0] === lead && this.state.playing) this.set({ position: lead.offset + lead.el.currentTime });
+        for (const a of this.audios) followPieces(a, lead, this.tracks, this.url, (from, to) => {
+          if (this.audios[0] !== lead || !this.audios.includes(from)) return false;
+          this.audios = this.audios.map((x) => (x === from ? to : x));
+          return true;
         });
-        lead.el.addEventListener("ended", () => { if (this.audios[0] === lead) this.ended(lead.offset); });
+        lead.el.addEventListener("timeupdate", () => {
+          if (this.audios[0] === lead && this.state.playing) this.set({ position: lead.track.offset + lead.el.currentTime });
+        });
+        lead.el.addEventListener("ended", () => { if (this.audios[0] === lead) this.ended(lead.track); });
       }
-      await Promise.all(this.audios.map(async ({ el, offset: o }) => {
+      await Promise.all(this.audios.map(async ({ el, track }) => {
         el.playbackRate = this.state.rate;
-        el.currentTime = Math.max(0, seconds - o);
+        el.currentTime = Math.max(0, seconds - track.offset);
         await el.play();
       }));
       if (token === this.token) this.set({ position: seconds, playing: true, loading: false, error: undefined });
@@ -113,8 +115,10 @@ export class CallPlayer {
   }
 
   /** Teilaufnahme zu Ende: mit der nächsten weiter, sonst anhalten. */
-  private ended(offset: number) {
-    const next = Math.min(...this.tracks.map((t) => t.offset).filter((o) => o > offset));
+  private ended(lead: MeetingTrack) {
+    // Dateien, die neben der führenden Spur lagen, sind schon gelaufen.
+    const from = lead.offset + Math.max(0, (lead.duration ?? 0) - 1);
+    const next = Math.min(...this.tracks.map((t) => t.offset).filter((o) => o > lead.offset && o >= from));
     if (Number.isFinite(next)) void this.play(next);
     else this.set({ playing: false, position: this.total });
   }
@@ -126,7 +130,6 @@ export class CallPlayer {
       a.el.removeAttribute("src");
     }
     this.audios = [];
-    this.groupOffset = undefined;
   }
 
   dispose() {
