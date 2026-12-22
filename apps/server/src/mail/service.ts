@@ -26,7 +26,7 @@ import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, ty
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import * as review from "./review.js";
-import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
+import { definitelyNotSent, MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
 const deliveryRoute = (a: AccountRow) => JSON.stringify([a.email, a.user, a.imap.host, a.smtp.host, a.smtp.port, a.smtp.secure]);
 
@@ -87,6 +87,16 @@ export function describeFailure(e: unknown, ctx: { email: string; imap: { host: 
   const server = e.side === "imap" ? ctx.imap : ctx.smtp;
   const label = e.side === "imap" ? "Incoming mail (IMAP)" : "Outgoing mail (SMTP)";
   const where = `${server.host}:${server.port}`;
+  // Ausdrückliche Ablehnungen mit bekanntem Grund: sagen, was los ist und was zu tun ist.
+  const who = e.recipients?.length ? e.recipients.join(", ") : undefined;
+  switch (e.reason) {
+    case "mailbox-full": return new MailError(`The mailbox of ${who ?? "a recipient"} is full, so the message was not accepted. Nothing was sent. Reach them another way or try again later.`, status);
+    case "unknown-recipient": return new MailError(`The mail server does not know ${who ?? "one of the recipients"}. Nothing was sent. Check the address.`, status);
+    case "too-large": return new MailError("The message is too large for the mail server. Nothing was sent. Remove or shrink attachments and send again.", status);
+    case "temporary": return new MailError(`The mail server (${server.host}) is not accepting messages right now. Nothing was sent. Try again in a few minutes.`, status);
+    case "own-quota": return new MailError(`Your mailbox on ${server.host} is full. Delete or move mail there to make room, then try again.`, status);
+    default:
+  }
   switch (e.kind) {
     case "oversize": return new MailError("The complete message exceeds the server download limit. Open it in your provider’s mail app.", 413);
     case "auth": {
@@ -1199,7 +1209,7 @@ export class MailService implements MailApi {
   private actionError(e: unknown, accountId: string, fallback: string): MailError {
     if (e instanceof MailError) return e;
     const a = this.store.getAccount(accountId);
-    if (e instanceof MailTransportError && a && e.kind !== "other" && e.kind !== "rejected") return describeFailure(e, a, 502);
+    if (e instanceof MailTransportError && a && (e.reason || (e.kind !== "other" && e.kind !== "rejected"))) return describeFailure(e, a, 502);
     return new MailError(fallback, 502);
   }
 
@@ -1328,7 +1338,9 @@ export class MailService implements MailApi {
     } catch (e) {
       this.log.warning("mail: send failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
       if (creds.accessToken && e instanceof MailTransportError && e.kind === "auth") throw new MailError("Sign in with Google again.", 409);
-      throw describeFailure(e, account, 502);
+      // Für die Warteschlange (delivery.ts): vor dem Übertragen gescheitert oder ausdrücklich abgelehnt heißt „nicht
+      // gesendet“ mit Grund – nicht „Zustellung ungewiss“.
+      throw Object.assign(describeFailure(e, account, 502), definitelyNotSent(e) ? { notSent: true } : {});
     }
     accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });

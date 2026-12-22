@@ -159,6 +159,9 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     set(value);
   }
 
+  // Die Fassung, die dieser Dialog zeigt: der Server schreibt nur, wenn der Termin seither nicht woanders geändert wurde.
+  const seen: Record<string, string> = event?.etag ? { ifVersion: event.etag } : {};
+
   async function run(action: () => Promise<unknown>, message: string, created?: { title: string; startMs: number }) {
     if (sending.current) return;
     sending.current = true;
@@ -187,7 +190,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         ? { kind: "update", ref: event.ref, fields: data, ...(series ? { scope } : {}) }
         : { kind: "create", fields: data } })
       : event?.ref
-        ? caldavStore().run("calendar_update_event", { id: event.ref, ...input })
+        ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
       series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.",
       event ? undefined : { title: common.title, startMs: range.startMs });
@@ -198,7 +201,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     if (!ref || !target) return;
     return run(() => local
       ? client.agents({ op: "calendarChange", change: { kind: "delete", ref, ...(series ? { scope } : {}) } })
-      : caldavStore().run("calendar_delete_event", { id: ref }),
+      : caldavStore().run("calendar_delete_event", { id: ref, ...seen }),
       series ? instance ? "Occurrence deleted." : "Series deleted." : "Event deleted.");
   }
 

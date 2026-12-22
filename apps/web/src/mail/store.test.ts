@@ -437,6 +437,28 @@ describe("Call follow-up from a draft", () => {
     store.reviewCopy(draft);
     expect(store.getState().drafts[NEW_DRAFT]?.text).toBe("My edits");
     expect(f.calls).not.toContain("send");
+    expect(f.calls).not.toContain("move");
+  });
+  // Abnahme D2: vorher blieb der gesicherte Entwurf nach dem Senden der Kopie in Drafts liegen (doppelt, erneut sendbar).
+  it("moves the saved draft to Trash once its copy was sent or saved again", async () => {
+    const f = fake();
+    f.api.folders = async () => [{ accountId: "a", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }];
+    const moves: Array<{ ids: readonly string[]; to: string }> = [];
+    f.api.move = async (ids, to) => { moves.push({ ids, to }); };
+    const store = await ready(f);
+    const draft = message(1, { from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }] });
+    const input = { accountId: "a", to: [{ address: "dana@example.org" }], subject: draft.subject, text: "My edits" };
+    store.reviewCopy(draft);
+    expect(await store.send(NEW_DRAFT, input)).toBe(true);
+    expect(moves).toEqual([{ ids: ["m1"], to: "trash" }]);
+    store.reviewCopy(draft);
+    expect(await store.saveDraft(NEW_DRAFT, input)).toBe(true);
+    expect(moves).toHaveLength(2);
+    // Eine neue Nachricht ohne Vorlage verschiebt nichts.
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "dana@example.org", text: "Hi" });
+    expect(await store.send(NEW_DRAFT, input)).toBe(true);
+    expect(moves).toHaveLength(2);
   });
   it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {
     const f = fake(), store = await ready(f);

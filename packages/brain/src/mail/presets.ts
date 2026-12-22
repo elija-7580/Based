@@ -77,6 +77,14 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
   },
   { provider: "IONOS", domains: ["ionos.de", "online.de", "onlinehome.de", "1und1.de"], imap: tls("imap.ionos.de"), smtp: tls("smtp.ionos.de", 465) },
   { provider: "IONOS", domains: ["ionos.com", "ionos.co.uk"], imap: tls("imap.ionos.com"), smtp: tls("smtp.ionos.com", 465) },
+  {
+    // Quellen (Infomaniak, offizielle Hilfe): https://www.infomaniak.com/en/support/faq/2427 (IMAP mail.infomaniak.com
+    // 993 SSL, SMTP mail.infomaniak.com 587 STARTTLS, Benutzer = ganze Adresse, Passwort der Adresse) und
+    // https://news.infomaniak.com/en/create-free-email-address (freie Adressen @ik.me, @ikmail.com, @etik.com).
+    provider: "Infomaniak", domains: ["ik.me", "ikmail.com", "etik.com"],
+    imap: tls("mail.infomaniak.com"), smtp: starttls("mail.infomaniak.com"),
+    note: "Use the password of this email address (set in the Infomaniak Manager under Mail Service), not the password of your Infomaniak account.",
+  },
   { provider: "Strato", domains: ["strato.de"], imap: tls("imap.strato.de"), smtp: tls("smtp.strato.de", 465) },
   { provider: "Zoho Mail", domains: ["zoho.com", "zohomail.com"], imap: tls("imap.zoho.com"), smtp: tls("smtp.zoho.com", 465), appPassword: { label: "Create a Zoho application-specific password", url: "https://accounts.zoho.com" }, note: ZOHO_NOTE },
   { provider: "Zoho Mail", domains: ["zoho.eu", "zohomail.eu"], imap: tls("imap.zoho.eu"), smtp: tls("smtp.zoho.eu", 465), appPassword: { label: "Create a Zoho application-specific password", url: "https://accounts.zoho.eu" }, note: ZOHO_NOTE },
@@ -94,6 +102,14 @@ export function mailPreset(email: string): MailPreset | undefined {
   const domain = domainOf(email);
   if (!domain) return undefined;
   const hit = MAIL_PROVIDERS.find((p) => p.domains.includes(domain));
+  if (!hit) return undefined;
+  const { domains: _domains, ...preset } = hit;
+  return { ...preset, ...(preset.imap ? { imap: { ...preset.imap } } : {}), ...(preset.smtp ? { smtp: { ...preset.smtp } } : {}) };
+}
+
+/** Voreinstellung eines Anbieters nach Namen – für Adressen auf eigener Domain (Infomaniak, IONOS, Strato …). */
+export function mailProviderPreset(provider: string): MailPreset | undefined {
+  const hit = MAIL_PROVIDERS.find((p) => p.provider === provider);
   if (!hit) return undefined;
   const { domains: _domains, ...preset } = hit;
   return { ...preset, ...(preset.imap ? { imap: { ...preset.imap } } : {}), ...(preset.smtp ? { smtp: { ...preset.smtp } } : {}) };

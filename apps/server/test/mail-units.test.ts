@@ -15,7 +15,7 @@ import { sanitizeMailHtml, scrubCss } from "../src/mail/sanitize.js";
 import { describeFailure } from "../src/mail/service.js";
 import { openNodeDatabase } from "@based/sync/node";
 import { MailStore, MailVault, messageIdFor, type MessageRow } from "../src/mail/store.js";
-import { MailTransportError, type RemoteFolder } from "../src/mail/transport.js";
+import { definitelyNotSent, MailTransportError, type RemoteFolder } from "../src/mail/transport.js";
 
 describe("Mail: HTML bereinigen", () => {
   it("Skripte, Formulare, Rahmen, Ereignis-Attribute und javascript:-Adressen fallen weg", () => {
@@ -224,6 +224,27 @@ describe("Mail: Fehlermeldungen", () => {
     expect(classifyError(Object.assign(new Error("x"), { code: "NoConnection" }), "imap").kind).toBe("network");
     expect(classifyError(Object.assign(new Error("x"), { code: "EENVELOPE", responseCode: 550 }), "smtp").kind).toBe("rejected");
     expect(classifyError(new Error("?"), "imap").kind).toBe("other");
+  });
+  // Abnahme D1/D2: „Postfach voll“, „Adresse unbekannt“, „gerade nicht“ und „zu groß“ stehen als solche da.
+  it("nennt bei einer Ablehnung den Grund und was zu tun ist, ohne den Wortlaut des Servers", () => {
+    const c = ctx("imap.example.org");
+    const smtp = (responseCode: number, response: string, extra: object = {}) => classifyError(Object.assign(new Error(`Can't send mail - all recipients were rejected: ${response}`), { code: "EENVELOPE", responseCode, response, ...extra }), "smtp");
+    const full = smtp(552, "552 5.2.2 Mailbox full for secret-internal-id", { rejected: ["kim@x.example"] });
+    expect(full).toMatchObject({ kind: "rejected", reason: "mailbox-full", recipients: ["kim@x.example"] });
+    expect(describeFailure(full, c).message).toBe("The mailbox of kim@x.example is full, so the message was not accepted. Nothing was sent. Reach them another way or try again later.");
+    expect(describeFailure(full, c).message).not.toContain("secret");
+    expect(describeFailure(smtp(550, "550 5.1.1 User unknown", { rejected: ["kmi@x.example"] }), c).message).toBe("The mail server does not know kmi@x.example. Nothing was sent. Check the address.");
+    expect(describeFailure(smtp(451, "451 4.3.0 Try again later"), c).message).toBe("The mail server (smtp.example.org) is not accepting messages right now. Nothing was sent. Try again in a few minutes.");
+    expect(describeFailure(classifyError(Object.assign(new Error("Message failed: 552 5.3.4 Message size exceeds fixed limit"), { code: "EMESSAGE", responseCode: 552, response: "552 5.3.4 Message size exceeds fixed limit" }), "smtp"), c).message).toMatch(/too large .* Remove or shrink attachments/);
+    // Ohne erkennbaren Grund bleibt die allgemeine Meldung.
+    expect(describeFailure(classifyError(Object.assign(new Error("x"), { code: "EMESSAGE" }), "smtp"), c).message).toBe("The mail server did not accept the message. Check the recipients and try again.");
+    // Das eigene Postfach ist voll (IMAP APPEND/COPY): sagen, wo Platz zu schaffen ist.
+    const quota = classifyError(Object.assign(new Error("Command failed"), { serverResponseCode: "OVERQUOTA", responseText: "Quota exceeded" }), "imap");
+    expect(quota.reason).toBe("own-quota");
+    expect(describeFailure(quota, c).message).toBe("Your mailbox on imap.example.org is full. Delete or move mail there to make room, then try again.");
+    expect(definitelyNotSent(full)).toBe(true);
+    expect(definitelyNotSent(classifyError(Object.assign(new Error("x"), { code: "ECONNRESET" }), "smtp"))).toBe(false);
+    expect(definitelyNotSent(quota)).toBe(false);
   });
 });
 

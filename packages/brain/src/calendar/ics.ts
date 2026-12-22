@@ -47,6 +47,9 @@ export interface CalendarEvent {
   ref?: string;
   /** Mit `ref`: Gäste oder Wiederholung – in Based nicht änderbar. */
   locked?: boolean;
+  /** Mit `ref`: Fassung der Datei auf dem Server (ETag), als der Termin gelesen wurde. Wer ändert, gibt sie mit:
+   *  hat inzwischen ein anderes Gerät den Termin geändert, wird nichts überschrieben. */
+  etag?: string;
 }
 
 export type CalendarEventFields = Pick<CalendarEvent, "title" | "startMs" | "endMs" | "allDay" | "location" | "taskID"
