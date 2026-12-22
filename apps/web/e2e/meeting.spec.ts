@@ -487,3 +487,18 @@ test("⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem
   await expect(block(page)).toHaveAttribute("data-status", "done", { timeout: 15_000 });
   await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible();
 });
+
+// 22.12.2026: Wer die Seite mitten in der Aufnahme löschte, ließ das Mikrofon an.
+test("Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte bleibt auf der Seite", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright-WebKit hat kein Fake-Mikrofon; Aufnahme nur in Chromium geprüft.");
+  await fresh(page);
+  await newPageWithMeeting(page, "Deleted while recording");
+  await block(page).getByRole("button", { name: "Start recording" }).click();
+  await expect(block(page)).toHaveAttribute("data-recording", "true", { timeout: 15_000 });
+  await page.waitForTimeout(800);
+  const id = await page.evaluate(() => location.hash.replace("#page-", ""));
+  await command(page, { op: "trash", ids: [id] });
+  await expect(block(page)).not.toHaveAttribute("data-recording", "true", { timeout: 15_000 });
+  await command(page, { op: "restore", ids: [id] });
+  await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible();
+});
