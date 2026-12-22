@@ -4,7 +4,7 @@
 // Kontakte-Abgleich mit dem Handy: ein Adressbuch bei iCloud, Fastmail, Infomaniak, Nextcloud … über CardDAV
 // (RFC 6352) lesen und schreiben. Nur das Protokoll; den Weg ins Netz gibt der Aufrufer als `fetch` (am Server).
 // Fehler und Multistatus wie beim Kalender (calendar/caldav.ts), kein fremder Code.
-import { CalDavError, parseMultistatus, type CalDavCredentials, type CalDavFetch } from "../calendar/caldav.js";
+import { CalDavError, parseMultistatus, unreachableHint, type CalDavCredentials, type CalDavFetch } from "../calendar/caldav.js";
 
 /** Bekannte Anbieter: CardDAV-Startadresse zum CalDAV-Konto mit demselben Login. */
 export const CARDDAV_SERVERS: ReadonlyArray<{ calendar: RegExp; server: string }> = [
@@ -56,7 +56,7 @@ export class CardDavClient {
     try {
       res = await this.fetchFn(url, { method, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
     } catch (e) {
-      throw new CalDavError(`The contacts server could not be reached${e instanceof Error && e.message ? ` (${e.message})` : ""}.`, 0);
+      throw new CalDavError(`The contacts server could not be reached. ${unreachableHint(e)}`, 0);
     }
     if (res.status === 401 || res.status === 403) throw new CalDavError("The contacts server did not accept the name or password. For iCloud, use an app-specific password.", res.status);
     if (res.status === 412) throw new CalDavError("The contact was changed somewhere else in the meantime.", 412);
