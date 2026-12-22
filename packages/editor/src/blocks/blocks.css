@@ -267,31 +267,41 @@
 /* Fläche unter dem letzten Block einer Spalte bis zum Ende der Spaltenzeile: Klick schreibt dort weiter (wie Notion). */
 .bx2-col-tail { flex: 1 0 0; cursor: text; }
 
-/* Eine durchgehende Markierung am Textrand. Sie erfasst auch leere Absätze,
-   ohne Zeilenbreite, Einrückung oder die Farbe des Inhalts zu verändern.
-   Gerade Enden vermeiden die Neuberechnung aller Geschwister beim Aufziehen. */
-.bx2-block[data-selected]::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  inset-block: 0;
-  inset-inline-start: calc(-1 * var(--space-1));
-  inline-size: var(--space-half);
-  background: var(--ink-2);
-}
+/* Auswahl: der ganze Block liegt in einem Kasten mit runden Ecken (wie bis 15.12.2026; Elijá, 22.12.: keine Linie
+   links). Der Kasten ist eine Schicht über dem Block: er erfasst auch leere Absätze und ändert weder Zeilenbreite
+   noch Einrückung oder Blockfarbe. */
 .bx2-block[data-selected]::after {
   content: "";
   position: absolute;
   pointer-events: none;
   inset-block: 0;
-  inset-inline-start: calc(-1 * var(--space-1));
-  inline-size: min(100%, 24rem);
-  background: linear-gradient(to right, color-mix(in srgb, var(--ink) 7%, transparent), transparent);
+  inset-inline: calc(-1 * var(--space-1));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
+/* Aufeinanderfolgende ausgewählte Blöcke bilden einen Kasten. Der folgende Block ist oben eckig und füllt die
+   beiden runden Ecken seines Vorgängers. Bewusst ohne `:has()`: das rechnete beim Aufziehen alle Geschwister neu
+   (300 Blöcke: 184 ms statt 30 ms je Bewegung). */
+.bx2-block[data-selected] + .bx2-block[data-selected]::after { border-start-start-radius: 0; border-start-end-radius: 0; }
+.bx2-block[data-selected] + .bx2-block[data-selected]::before {
+  --sel: color-mix(in srgb, var(--ink) 7%, transparent);
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline: calc(-1 * var(--space-1));
+  inset-block-start: calc(-1 * var(--radius-sm));
+  block-size: var(--radius-sm);
+  background:
+    radial-gradient(circle at 100% 0, transparent var(--radius-sm), var(--sel) 0) left / var(--radius-sm) var(--radius-sm) no-repeat,
+    radial-gradient(circle at 0 0, transparent var(--radius-sm), var(--sel) 0) right / var(--radius-sm) var(--radius-sm) no-repeat;
+}
+/* Kinder eines ausgewählten Blocks liegen schon in dessen Kasten. */
+.bx2-block[data-selected] .bx2-block[data-selected]::after, .bx2-block[data-selected] .bx2-block[data-selected]::before { content: none; }
 /* Kopf und Fuß einer Tabelle kleben (`z-index` 2) und schnitten die Markierung in Streifen (22.12.2026). */
-.bx2-block[data-type="databaseInline"][data-selected]::before, .bx2-block[data-type="databaseInline"][data-selected]::after { z-index: 3; }
+.bx2-block[data-type="databaseInline"][data-selected]::after { z-index: 3; }
 @media (forced-colors: active) {
-  .bx2-block[data-selected]::before { background: Highlight; forced-color-adjust: none; }
+  .bx2-block[data-selected]::after { background: none; border: 1px solid Highlight; forced-color-adjust: none; }
+  .bx2-block[data-selected]::before { content: none; }
 }
 .bx2-block[data-dragging] { opacity: 0.35; }
 .bx2-drop {

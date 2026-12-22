@@ -54,6 +54,15 @@ ersetzt sie die Liste.
 
 **10 · Telefon.** Dieselbe Kopfzeile; passen die Aktionen nicht neben den Titel, brechen sie darunter um.
 
+**11 · Seite: Auswahl und Menüs (Elija, 22. 12. 2026: „wie wir es hatten … glassy … ganz umrandet“).** Ein ausgewählter
+Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
+sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
+ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+
+**12 · Fläche als Karte (Elija, 22. 12. 2026).** Am Desktop liegt die Fläche jedes Bereichs als weiße Karte
+(`radius-xl`, feine Kante `line`, kein weicher Schatten) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
+stehen frei darüber, die Bereichsleiste hat keine Linie zur Karte. Am Telefon bleibt die Fläche randlos.
+
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
 Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf jedem Screen dieselbe Ordnung. Ein Test in
@@ -398,7 +407,7 @@ Der Tastaturfokus liegt auf dem echten Zeilentitel. X ändert den Zustand der Ch
 
 `ModelState` kombiniert den vorhandenen sekundären Textstil mit einer einzelnen Aktion `BasedButton` in der Größe der übrigen Aktionen. Ohne eigenen Hintergrund. Das Element darf im vorhandenen Steuerelement für die Planung nur die Aktion enthalten, wenn der Zustand bereits genannt ist. In Chat, Anruf, Agenten, Zuweisung, Auftrag, Planung und Vorschlägen zeigt es den gemeinsamen Zustand. Während die Konfiguration geladen wird, erscheint keine Aufforderung zur Einrichtung. Das Design-Kit enthält ein Beispiel für eine ausstehende Zuweisung. Farben und Schriftwahl kommen aus den vorhandenen Text- und Knopftokens. O06 und die Vorbilder stehen in der Designübersicht.
 
-Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen.
+Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen. Dieselbe Zeile ist der Hinweis der Hülle über jeder Ansicht (`.shell-alert`, `shell/SyncDenied.tsx`): ein Satz, eine Aktion (sekundär), davor der Statuspunkt der Seitenleiste; nur für Zustände, die der Nutzer überall erfahren muss (Gerät vom Server abgewiesen).
 
 Im Zuweisungsdialog verwendet die Einrichtung denselben `BasedDialog` und den vorhandenen Inhalt `AiSettingsSection`. Währenddessen ruht das Tastenkürzel zum Zuweisen. Die normale Chat-Eingabe behält beim Wechsel die Bearbeitungsanzeige.
 

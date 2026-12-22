@@ -10,10 +10,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
 import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
-import { browserTabsStorage, History } from "./shell/router.js";
+import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
+import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
-import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
@@ -55,6 +56,7 @@ import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
+import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import type { RowActivityProps } from "./slots.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
@@ -65,8 +67,8 @@ import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
+/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
+function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 capturePairingFragment();
 registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
@@ -118,10 +120,7 @@ if (handleOAuthReturn()) {
   // Feedback 18. 11.: kleines Fenster „Meeting detected“ – nur dieses, ohne Speicher-Worker und ohne Tabs.
   void showMeetingPrompt();
 } else if (share) {
-  void rememberGuest(secretVault(), share).then(
-    (id) => location.replace(`${location.pathname}?guest=${id}`),
-    () => location.replace(location.pathname),
-  );
+  void openShare(share);
 } else {
   const id = guestIDFromSearch(location.search);
   if (!id) void startOwner();
@@ -138,6 +137,11 @@ if (handleOAuthReturn()) {
         diagnosticsLog.add("warning", "guest link no longer works");
         return showGuestRevoked();
       }
+      if (guestHasNothing(me)) {
+        // Der Zugang gilt noch, nennt aber keine Seite mehr (Zugriff entzogen): ein Satz statt einer leeren Gast-Ansicht.
+        diagnosticsLog.add("warning", "guest access names no page");
+        return showGuestRevoked(true);
+      }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
       syncConfig.set({ url: config.server, token: config.secret });
@@ -145,6 +149,27 @@ if (handleOAuthReturn()) {
       start({ id, config, me, start: guestStartPage(config, me) });
     });
   }
+}
+
+/** In den Gast-Modus für diesen Link: Konfiguration verschlüsselt ablegen, den Tab unter `?guest=<id>` neu laden. */
+function enterGuest(config: GuestConfig) {
+  void rememberGuest(secretVault(), config).then(
+    (id) => location.replace(`${location.pathname}?guest=${id}`),
+    () => location.replace(location.pathname),
+  );
+}
+
+/**
+ * Start mit einem Teilen-Link (shell/shareLinks.ts): Ist dieser Browser mit demselben Server verbunden, ist es der
+ * eigene Workspace – die Seite öffnet dort, mit allen Rechten. Sonst der Gast-Modus (zeigt auch, wenn der Link nicht
+ * mehr gilt).
+ */
+async function openShare(config: GuestConfig) {
+  const own = await syncConfig.load().catch(() => undefined);
+  const target = await resolveShare(config, { guest: false, server: own?.url }).catch(() => ({ kind: "guest" as const }));
+  if (target.kind !== "page") return enterGuest(config);
+  history.replaceState(null, "", `${location.pathname}#${routeToHash({ name: "page", id: target.id })}`);
+  return startOwner();
 }
 
 // Choose the server before creating the worker, its first page or its protocol-specific file.
@@ -210,22 +235,22 @@ async function showAnywherePanel() {
   );
 }
 
-function showGuestRevoked() {
+function showGuestRevoked(removed = false) {
   const root = document.getElementById("root");
   if (!root) throw new Error("#root is missing");
-  document.title = "Link no longer works · Based";
+  document.title = removed ? "No longer shared · Based" : "Link no longer works · Based";
   const appearance = appearanceStore.get();
   createRoot(root).render(
     <StrictMode>
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <GuestRevoked onOpenBased={() => location.replace(location.pathname)} />
+        <GuestRevoked removed={removed} onOpenBased={() => location.replace(location.pathname)} />
       </Theme>
     </StrictMode>,
   );
 }
 
 function start(guest: GuestBoot | undefined) {
-  if (guest) setGuestAccess(guest.me);
+  if (guest) setGuestAccess(guest.me, guest.start);
   const devices = guest ? guestDeviceNode(guest.id) : deviceNode;
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
@@ -248,11 +273,40 @@ function start(guest: GuestBoot | undefined) {
     },
   });
   const client = new StoreClient(link);
+  // Teilen-Link in diesem schon offenen Tab (eingefügt, angeklickt, über „Open in Based“): vor dem Router anmelden,
+  // der die Adresse sonst für unbekannt hält und Home zeigt. Eigener Workspace → die Seite öffnet hier; sonst wechselt
+  // der Tab in den Gast-Modus (shell/shareLinks.ts; der eigene Workspace bleibt im Browser liegen).
+  installShareLinks(window, {
+    tab: () => ({ guest: !!guest, server: guest ? undefined : syncConfig.get()?.url }),
+    openPage(id) {
+      // Der Browser hat für den Link schon einen Eintrag angelegt: dessen Adresse wird die der Seite, und der Router
+      // nimmt sie wie jede von Hand geänderte Adresse.
+      window.history.replaceState(null, "", "#" + routeToHash({ name: "page", id }));
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    },
+    enterGuest,
+    gone() {
+      window.history.back();
+      client.showNotice("This link no longer works. The owner turned it off, or it was removed.");
+    },
+  });
   client.onSlowRequest = noteStoreRequest;
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
-  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }) : undefined;
+  // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
+  // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
+  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }, {
+    onAccess(me) {
+      const changed = guestAccessChange(me);
+      if (!changed) return;
+      diagnosticsLog.add("info", "guest role changed while open");
+      // Nichts mehr geteilt: das Neuladen zeigt den Satz dazu selbst (showGuestRevoked), ein Hinweis bliebe liegen.
+      if (!guestHasNothing(me)) keepGuestNotice(changed);
+      location.reload();
+    },
+  }) : undefined;
+  if (guest) { const kept = takeGuestNotice(); if (kept) client.showNotice(kept); }
   // BSD-227: Wechsel des Sync-/Speicherzustands ins Diagnose-Log (Zustand und Fehlertext, geschwärzt).
   {
     let last = "";
@@ -276,6 +330,7 @@ function start(guest: GuestBoot | undefined) {
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
+  connectTaskGithub(client);
   connectTaskSubtasks(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;

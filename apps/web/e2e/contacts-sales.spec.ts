@@ -181,7 +181,7 @@ for (const theme of ["light", "dark"] as const) {
       (globalThis as unknown as { __based: { calendarICS?: (u: string) => Promise<string> } }).__based.calendarICS = async () => work;
     });
     const settings = page.getByTestId("settings-page");
-    await settings.getByRole("button", { name: "Connect Google Calendar" }).click();
+    await settings.getByRole("button", { name: "Connect Google calendar link" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
     await dialog.getByRole("button", { name: "Connect calendar" }).click();
