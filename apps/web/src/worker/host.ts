@@ -96,7 +96,8 @@ import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
-import { addWelcomeGuides, untouchedWelcomePages, WELCOME, WELCOME_LINES, yieldWelcomePages } from "./welcomeGuides.js";
+import { addWelcomeGuides } from "./welcomeGuides.js";
+import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
@@ -322,7 +323,6 @@ export class StoreHost {
           if (msg.decline && this.ws?.persistence.meta(SERVER_CONSENT_KEY) === msg.decline) {
             this.ws.persistence.setMeta(SERVER_CONSENT_KEY, undefined);
           }
-          this.ownWelcome = msg.sync && this.neverSynced() ? untouchedWelcomePages(this.store) : [];
           this.startSync(msg.sync);
           // The acknowledgement must also work across tabs where status broadcasts can arrive later.
           reply(!this.sync?.serverChange);
@@ -460,7 +460,7 @@ export class StoreHost {
     let homePageID: string | undefined;
     // Erststart ohne Daten und ohne Server: leerer Workspace mit einer Willkommensseite.
     const created = store.blocks.size === 0 && !sync?.url && !store.isReadOnly;
-    if (created) homePageID = this.createWelcome();
+    if (created) homePageID = createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
     // Einmal je Datei (ADR 0017 Stufe B: der Durchlauf über alle Blöcke lüde sonst bei jedem Start den ganzen Workspace).
@@ -502,21 +502,6 @@ export class StoreHost {
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
     if (homePageID) out.homePageID = homePageID;
     return out;
-  }
-
-  private createWelcome(): string {
-    const store = this.store;
-    return store.transact("Welcome", (tx) => {
-      const id = insertPage(store, tx, { title: WELCOME });
-      const lines = WELCOME_LINES;
-      const keys = keysBetween(lines.length, undefined, undefined);
-      const now = store.now();
-      lines.forEach(([type, text], i) => {
-        const b: Block = { id: crypto.randomUUID().toUpperCase(), type, parent: "b:" + id, sk: keys[i]!, text, createdAt: now, updatedAt: now };
-        tx.put({ kind: "block", data: b });
-      });
-      return id;
-    }, { undoable: false });
   }
 
   // MARK: Befehle
@@ -1800,6 +1785,10 @@ export class StoreHost {
           this.assets?.configure(this.assetsOnHold);
           this.assetsOnHold = undefined;
         }
+        if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
+          await dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch).catch(() => undefined);
+          if (this.sync !== sync) return;
+        }
         if (everything) await this.assets?.enqueueAll();
         await this.assets?.flush();
       },
@@ -1979,31 +1968,11 @@ export class StoreHost {
     this.historyTimer = undefined;
   }
 
-  /** Eigene, unveränderte Startseite vor der ersten Verbindung mit einem Server (nur für deren erste Runde). */
-  private ownWelcome: string[] = [];
-
-  private neverSynced(): boolean {
-    const p = this.ws?.persistence;
-    return !!p && p.metaInt(PULLED_KEY) === 0 && p.metaInt(PUSHED_KEY) === 0;
-  }
-
-  /**
-   * Ein neues Gerät hat seine Startseite angelegt, bevor es verbunden wurde; der Workspace vom Server bringt seine mit.
-   * Dann stünde „Welcome to Based“ zweimal da. Nur die eigene, noch unveränderte und nirgends offene Seite weicht, und
-   * nur einer älteren – so können sich zwei Geräte nie gegenseitig die letzte nehmen. Sonst bleiben beide stehen.
-   */
-  private yieldWelcome() {
-    const own = this.ownWelcome;
-    this.ownWelcome = [];
-    if (own.length && !this.store.isReadOnly) yieldWelcomePages(this.store, own.filter((id) => !this.openPages.has(id)));
-  }
-
   private onSyncStatus(s: string) {
     const online = this.opts.online?.() ?? true;
     if (s.startsWith("Synced")) {
       this.syncState = "synced";
       this.syncDetail = s;
-      this.yieldWelcome();
     } else if (s === SERVER_CHANGE_PAUSED) {
       // Kein Fehler des Speichers („readonly“): der Sync wartet auf eine Entscheidung, `status().serverChange` sagt welche.
       this.syncState = "error";

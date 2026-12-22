@@ -6,22 +6,11 @@
 // replica/features.csv, die sie abdeckt (welcomeGuides.test.ts prüft: nur Zeilen mit beta = beta, und jede solche
 // Zeile ist abgedeckt). Auf beta ohne ausgeblendete Funktionen (shell/beta.ts) und ohne AI.
 // BSD-662: Whiteboard gehört zur Beta (Elija 23.11.), Gruppe „Boards“ nur, solange das Gate es zeigt.
-import { insertPage, keyOf, keysBetween, type Block, type WorkspaceStore } from "@based/core";
+import { insertPage, keysBetween, type Block, type WorkspaceStore } from "@based/core";
 import { AI_OPTION } from "../shell/ai.js";
 import { CHANNEL, featureVisible, type Channel, type GatedFeature } from "../shell/beta.js";
 
 type Line = readonly [type: string, text: string];
-
-/** Die Startseite eines frischen Workspace (host.ts `createWelcome`). */
-export const WELCOME = "Welcome to Based";
-export const WELCOME_LINES: readonly Line[] = [
-  ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
-  ["heading2", "Start here"],
-  ["todo", "Create a page with + next to Private in the sidebar"],
-  ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-  ["todo", "Drag pages in the sidebar to reorder or nest them"],
-  ["todo", "Pages you delete wait in the Trash"],
-];
 
 export interface WelcomeGuide {
   readonly title: string;
@@ -235,37 +224,4 @@ export function addWelcomeGuides(store: WorkspaceStore, parentID: string): strin
     });
     return id;
   }, { undoable: false }));
-}
-
-/** Felder eines Blocks, den nur Based angelegt hat. Alles andere (Häkchen, Icon, Favorit, Papierkorb …) kam vom Nutzer. */
-const PLAIN = new Set(["id", "type", "parent", "sk", "text", "createdAt", "updatedAt", "createdBy", "updatedBy", "stamp"]);
-const plain = (b: Block | undefined): b is Block => b !== undefined && Object.keys(b).every((k) => PLAIN.has(k));
-
-/** Steht auf der Seite genau, was Based geschrieben hat? Unterseiten nur bei der Startseite, und nur die Anleitungen. */
-function untouched(store: WorkspaceStore, id: string, lines: readonly Line[], guides: readonly WelcomeGuide[]): boolean {
-  if (!plain(store.blocks.get(id))) return false;
-  const text: Block[] = [], pages: Block[] = [];
-  for (const c of store.children("b:" + id)) {
-    const b = store.blocks.get(c);
-    if (!plain(b)) return false;
-    (b.type === "page" ? pages : text).push(b);
-  }
-  return text.length === lines.length && text.every((b, i) => b.type === lines[i]![0] && b.text === lines[i]![1] && store.children("b:" + b.id).length === 0)
-    && pages.every((p) => guides.some((g) => g.title === p.text && untouched(store, p.id, g.lines, [])));
-}
-
-const welcomePages = (store: WorkspaceStore): string[] => store.children("w").filter((id) => {
-  const b = store.blocks.get(id);
-  return b?.type === "page" && b.text === WELCOME && b.trashedAt === undefined && !b.props?.teamspace;
-});
-
-export const untouchedWelcomePages = (store: WorkspaceStore): string[] =>
-  welcomePages(store).filter((id) => untouched(store, id, WELCOME_LINES, WELCOME_GUIDES));
-
-/** Von `own` weicht, was noch unverändert ist und neben einer älteren Startseite steht. Gibt die entfernten Seiten zurück. */
-export function yieldWelcomePages(store: WorkspaceStore, own: readonly string[]): string[] {
-  const made = (id: string) => store.blocks.get(id)!.createdAt;
-  const gone = untouchedWelcomePages(store).filter((id) => own.includes(id) && welcomePages(store).some((o) => !own.includes(o) && made(o) < made(id)));
-  if (gone.length) store.transact("Welcome", (tx) => { for (const id of gone) for (const x of [id, ...store.descendants(id)]) tx.remove(keyOf("block", x)); }, { undoable: false });
-  return gone;
 }
