@@ -213,14 +213,14 @@ html[data-shell="desktop"] .shell[data-settings]:not([data-phone]) > .main { pad
 }
 html[data-shell="desktop"]:has(.shell[data-settings] > .main) .titlebar-drag-top { height: var(--space-3); }
 
-/* With a single pane, the breadcrumb row can share the macOS title bar. */
-[data-shell="desktop"][data-sidebar="rail"] .shell:not([data-settings]) > .main:not(:has(> .tabbar)):has(> .panes:not(.split) > .panel > .topbar:first-child) {
+/* Only a single document can share the title bar. Area headers keep the full window control inset. */
+[data-shell="desktop"][data-sidebar="rail"] .shell:not([data-settings]) > .main:not(:has(> .tabbar)):has(> .panes:not(.split) > .panel > .page-topbar:first-child) {
   padding-top: 0;
-  & > .panes > .panel > .topbar {
+  & > .panes > .panel > .page-topbar {
     padding-inline-start: calc(2 * var(--space-7) - var(--rail-width) + var(--space-3));
     min-height: var(--titlebar-row);
   }
 }
-[data-shell="desktop"][data-sidebar="rail"]:has(.shell:not([data-settings]) .panes:not(.split) > .panel > .topbar:first-child) .titlebar-drag-top {
+[data-shell="desktop"][data-sidebar="rail"]:has(.shell:not([data-settings]) .panes:not(.split) > .panel > .page-topbar:first-child) .titlebar-drag-top {
   height: var(--space-2);
 }
