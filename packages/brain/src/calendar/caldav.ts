@@ -2,12 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // „KI überall, auch schreiben“ (Elijá, 11.12.2026): Kalender lesen UND schreiben über CalDAV (RFC 4791) – iCloud,
-// Fastmail, Nextcloud und jeder andere CalDAV-Server mit Benutzername und (App-)Passwort. Google Calendar läuft nicht
-// hierüber, sondern über Googles MCP-Server auf der Verbindungen-Seite.
+// Fastmail, Nextcloud und jeder andere CalDAV-Server mit Benutzername und (App-)Passwort.
+//
+// Google Calendar (Abnahme 22.12.2026, Elijá: „Kalender Google und iCloud am wichtigsten“) läuft für die
+// Kalender-Ansicht ebenfalls hierüber: Google bietet CalDAV nur mit OAuth (`Authorization: Bearer …`), das Token
+// kommt aus der Google-Anmeldung des Based-Servers (`googleCalDavClient`). Agenten erreichen Google Calendar weiter
+// nur über Googles MCP-Server (docs/connections.md, „Google Workspace“).
 //
 // Hier steht nur das Protokoll, ohne Netz und ohne Speicher: Anfragen bauen, Antworten (Multistatus) lesen, Termine
 // als iCalendar schreiben. Den Weg ins Netz gibt der Aufrufer als `fetch` (am Server, weil Browser CalDAV nicht
 // direkt dürfen). Nach Verhalten von RFC 4791/6638 gebaut, kein fremder Code.
+
+/** `fresh`: das zuletzt gelieferte Token wurde abgelehnt (401) – ein neues holen statt des gemerkten. */
+export type CalDavBearer = (fresh?: boolean) => Promise<string>;
 
 export interface CalDavCredentials {
   /** Startadresse, z. B. https://caldav.icloud.com/ */
@@ -15,6 +22,9 @@ export interface CalDavCredentials {
   user: string;
   password: string;
 }
+
+/** OAuth statt Passwort (Google Calendar): das Token gibt der Aufrufer, samt Erneuerung. */
+export interface CalDavBearerCredentials { server: string; user: string; bearer: CalDavBearer }
 
 export interface CalDavCalendar {
   /** Volle Adresse der Sammlung, mit „/“ am Ende. */
@@ -50,8 +60,24 @@ export const CALDAV_PRESETS = {
   infomaniak: { name: "Infomaniak", server: "https://sync.infomaniak.com/", help: "Use your Infomaniak ID (for example AB12345, not your email address) and an application password from the Infomaniak Manager. Infomaniak shows both at config.infomaniak.com." },
 } as const;
 
+/** Google Calendar über CalDAV (developers.google.com/workspace/calendar/caldav/v2/guide): nur https, nur OAuth 2.0. */
+export const GOOGLE_CALDAV_HOST = "apidata.googleusercontent.com";
+const GOOGLE_CALDAV = `https://${GOOGLE_CALDAV_HOST}/caldav/v2/`;
+/** Prinzipal eines Google-Kontos; die Kennung des Hauptkalenders ist die Mailadresse. */
+export const googleCalDavServer = (email: string) => `${GOOGLE_CALDAV}${encodeURIComponent(email)}/user`;
+/** Der Hauptkalender, wie Google ihn dokumentiert – Rückfall, falls die Suche der Kalender nichts liefert. */
+export const googleCalDavPrimary = (email: string) => `${GOOGLE_CALDAV}${encodeURIComponent(email)}/events/`;
+/** OAuth-Scope, den Googles CalDAV verlangt (Lesen und Schreiben). */
+export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar";
+
+/** Sätze für die Google-Anmeldung (Bearer). Der erste endet auf das, was die Oberfläche als Knopf anbietet. */
+export const GOOGLE_CALENDAR_SIGN_IN = "Google no longer lets Based use this calendar. Sign in again to bring it back.";
+const GOOGLE_CALENDAR_DENIED = "Google refused access to this calendar. Check that the CalDAV API is enabled for your Google client and that Calendar was allowed when signing in.";
+const GOOGLE_CALENDAR_READ_ONLY = "Google did not allow this change. The calendar may be read-only for your account.";
+
 /** Was bei einer abgelehnten Anmeldung zu tun ist – je Anbieter, erkannt an Server oder Benutzername. */
 function authHint(server: string, user: string): string {
+  if (/googleusercontent\.com|google\.com/i.test(server)) return "Google calendars need a Google sign-in instead of a password: choose Google Calendar in Connections.";
   if (/icloud\.com/i.test(server) || /@(icloud|me|mac)\.com$/i.test(user)) return "For iCloud, use an app-specific password.";
   if (/infomaniak\.com/i.test(server)) return "For Infomaniak, use your Infomaniak ID (for example AB12345) as the user name and an application password.";
   if (/fastmail\.com/i.test(server)) return "For Fastmail, use an app password.";
@@ -109,19 +135,39 @@ export function calendarQuery(fromMs: number, toMs: number): string {
 }
 
 export class CalDavClient {
-  private readonly auth: string;
-  constructor(private readonly creds: CalDavCredentials, private readonly fetch: CalDavFetch) {
-    this.auth = "Basic " + btoa(unescape(encodeURIComponent(`${creds.user}:${creds.password}`)));
+  /** Basic steht fest; ein Bearer-Token wird je Anfrage geholt (es läuft ab und wird erneuert). */
+  private readonly basic: string | undefined;
+  private readonly bearer: CalDavBearer | undefined;
+  constructor(private readonly creds: CalDavCredentials | CalDavBearerCredentials, private readonly fetch: CalDavFetch) {
+    if ("bearer" in creds) this.bearer = creds.bearer;
+    else this.basic = "Basic " + btoa(unescape(encodeURIComponent(`${creds.user}:${creds.password}`)));
+  }
+
+  private async authorization(fresh = false): Promise<string> {
+    if (!this.bearer) return this.basic!;
+    try {
+      return "Bearer " + await this.bearer(fresh);
+    } catch (e) {
+      // Der Aufrufer sagt selbst, was fehlt (Netz weg, Zustimmung widerrufen); alles andere heißt: neu anmelden.
+      throw e instanceof CalDavError ? e : new CalDavError(GOOGLE_CALENDAR_SIGN_IN, 401);
+    }
   }
 
   private async request(method: string, url: string, o: { body?: string; depth?: "0" | "1"; headers?: Record<string, string> } = {}) {
-    const headers: Record<string, string> = { Authorization: this.auth, ...(o.depth ? { Depth: o.depth } : {}), ...(o.body ? { "Content-Type": method === "PUT" ? "text/calendar; charset=utf-8" : "application/xml; charset=utf-8" } : {}), ...(o.headers ?? {}) };
-    let res: Awaited<ReturnType<CalDavFetch>>;
-    try {
-      res = await this.fetch(url, { method, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
-    } catch (e) {
-      throw new CalDavError(`The calendar server could not be reached. ${unreachableHint(e)}`, 0);
-    }
+    const send = async (fresh: boolean) => {
+      const headers: Record<string, string> = { Authorization: await this.authorization(fresh), ...(o.depth ? { Depth: o.depth } : {}), ...(o.body ? { "Content-Type": method === "PUT" ? "text/calendar; charset=utf-8" : "application/xml; charset=utf-8" } : {}), ...(o.headers ?? {}) };
+      try {
+        return await this.fetch(url, { method, headers, ...(o.body !== undefined ? { body: o.body } : {}) });
+      } catch (e) {
+        if (e instanceof CalDavError) throw e;
+        throw new CalDavError(`The calendar server could not be reached. ${unreachableHint(e)}`, 0);
+      }
+    };
+    let res = await send(false);
+    // Abgelaufen oder zurückgezogen, obwohl es nach der Uhr noch galt: genau einmal mit einem neuen Token wiederholen.
+    if (res.status === 401 && this.bearer) res = await send(true);
+    if (this.bearer && res.status === 401) throw new CalDavError(GOOGLE_CALENDAR_SIGN_IN, 401);
+    if (this.bearer && res.status === 403) throw new CalDavError(method === "PUT" || method === "DELETE" ? GOOGLE_CALENDAR_READ_ONLY : GOOGLE_CALENDAR_DENIED, 403);
     if (res.status === 401 || res.status === 403) throw new CalDavError(`The calendar server did not accept the name or password. ${authHint(this.creds.server, this.creds.user)}`, res.status);
     if (res.status === 412) throw new CalDavError("The event was changed somewhere else in the meantime. Read it again and retry.", 412);
     if (res.status === 404) throw new CalDavError("Not found on the calendar server.", 404);
@@ -173,14 +219,48 @@ export class CalDavClient {
     return { url, ...(etag ? { etag } : {}), ics: await res.text() };
   }
 
-  /** Neu anlegen (`etag` fehlt: nur, wenn es die Datei noch nicht gibt) oder ändern (nur, wenn sie unverändert ist). */
+  /**
+   * Neu anlegen (`etag` fehlt: nur, wenn es die Datei noch nicht gibt) oder ändern (nur, wenn sie unverändert ist).
+   * Google kennt von den `If-*`-Köpfen nur `If-Match` (CalDAV API Developer's Guide); neu angelegt wird dort ohne
+   * Vorbedingung – die Adresse trägt eine frische UID, eine Datei unter ihr gibt es nicht.
+   */
   async put(url: string, ics: string, etag?: string): Promise<string | undefined> {
-    const res = await this.request("PUT", url, { body: ics, headers: etag ? { "If-Match": etag } : { "If-None-Match": "*" } });
+    const res = await this.request("PUT", url, { body: ics, headers: etag ? { "If-Match": etag } : this.bearer ? {} : { "If-None-Match": "*" } });
     return res.headers.get("etag") ?? undefined;
   }
 
   async delete(url: string, etag?: string): Promise<void> {
     await this.request("DELETE", url, etag ? { headers: { "If-Match": etag } } : {});
+  }
+}
+
+/**
+ * Google Calendar: derselbe Client mit Bearer statt Passwort. Zwei Dinge sind anders als bei einem Passwort-Konto:
+ * das Token geht nur an Googles CalDAV-Host (eine Adresse aus einer Antwort kann es nie woandershin tragen), und
+ * liefert die Suche der Kalender nichts Brauchbares, gilt der dokumentierte Hauptkalender des Kontos.
+ */
+export function googleCalDavClient(email: string, bearer: CalDavBearer, fetch: CalDavFetch): CalDavClient {
+  const guarded: CalDavFetch = (url, init) => {
+    const target = URL.canParse(url) ? new URL(url) : undefined;
+    if (!target || target.protocol !== "https:" || target.hostname !== GOOGLE_CALDAV_HOST || target.port || target.username || target.password) {
+      throw new CalDavError("Unexpected calendar server address.", 400);
+    }
+    return fetch(url, init);
+  };
+  return new GoogleCalDavClient({ server: googleCalDavServer(email), user: email, bearer }, guarded);
+}
+
+class GoogleCalDavClient extends CalDavClient {
+  constructor(private readonly account: CalDavBearerCredentials, fetch: CalDavFetch) { super(account, fetch); }
+  override async calendars(): Promise<CalDavCalendar[]> {
+    try {
+      const found = await super.calendars();
+      if (found.length) return found;
+    } catch (e) {
+      // Anmeldung, Freigabe und Netz sind echte Gründe; nur „hier gibt es keine Suche“ führt zum Hauptkalender.
+      if (!(e instanceof CalDavError) || [0, 401, 403].includes(e.status) || e.status >= 500) throw e;
+    }
+    return [{ url: googleCalDavPrimary(this.account.user), name: this.account.user, readOnly: false }];
   }
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { NotificationData } from "@based/brain";
+import { toMs, type NotificationData } from "@based/brain";
 import { BasedButton, BasedConfirm } from "@based/ui/astryx";
 import { ideaProgress, ideaRoute } from "../capture/filing.js";
 import { syncConfig } from "../shell/storage.js";
@@ -70,12 +70,49 @@ export function ideaLabel(data: NotificationData) {
   return state === "filed" || state === "transcribed" || state === "synced" ? stages[state] : stages.saved;
 }
 
+/** What `GET /agents/v1/capture-ideas` reports: is a filing rule on, can the server develop ideas, since when. */
+export type IdeaRuleState = { enabled: boolean; available?: boolean; since?: number };
+
+/**
+ * Why an idea the server has not picked up stays in Inbox (Abnahme Runde 2, A5): without this line the row only said
+ * “Saved locally”, also when nothing would ever happen to it. `rule` is undefined while unknown.
+ */
+export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaRuleState | undefined): { text: string; setup?: true } | undefined {
+  const idea = data.captureIdea;
+  if (data.kind !== "capture" || !idea || idea.runID || idea.status !== "waiting" || data.state === "done") return undefined;
+  if (!connected) return { text: "Ideas are developed and filed by your server. Connect one under Sync & server.", setup: true };
+  if (!rule) return undefined;
+  if (!rule.enabled) return { text: "Idea filing is off, so this stays in Inbox.", setup: true };
+  if (rule.available === false) return { text: "Idea filing is on, but your server has no subscription connected.", setup: true };
+  if (rule.since !== undefined && Number.isFinite(data.at) && toMs(data.at) < rule.since) return { text: "Saved before idea filing was turned on, so it stays in Inbox." };
+  return { text: "Waiting for your server to develop it." };
+}
+
+// One request per server for rows opened in quick succession. Not longer: the rule may just have been set up.
+const rules = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, { at: number; rule: Promise<IdeaRuleState | undefined> }>();
+function ideaRule(target: NonNullable<ReturnType<typeof syncConfig.get>>) {
+  const hit = rules.get(target);
+  if (hit && Date.now() - hit.at < 2_000) return hit.rule;
+  const rule = workspaceAPI<IdeaRuleState>(target, ideaRoute).catch(() => undefined);
+  rules.set(target, { at: Date.now(), rule });
+  return rule;
+}
+
 // Keep a confirmed retry for the lifetime of this connection and receipt, including
 // when the preview is closed. A newer receipt can offer a fresh decision.
 const accepted = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, Map<string, number>>();
 
-export function IdeaStatus({ id, data, writable, revision }: { id: string; data: NotificationData; writable: boolean; revision: number }) {
+export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: string; data: NotificationData; writable: boolean; revision: number; onFiling?: () => void }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const [rule, setRule] = useState<{ target: typeof target; rule: IdeaRuleState | undefined }>();
+  const unclaimed = !data.captureIdea?.runID && data.captureIdea?.status === "waiting";
+  useEffect(() => {
+    if (!target || !unclaimed) return;
+    let live = true;
+    void ideaRule(target).then(value => { if (live) setRule({ target, rule: value }); });
+    return () => { live = false; };
+  }, [target, unclaimed]);
+  const hint = ideaHint(data, !!target, rule?.target === target ? rule?.rule : undefined);
   const [checking, setChecking] = useState<typeof target>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -107,7 +144,8 @@ export function IdeaStatus({ id, data, writable, revision }: { id: string; data:
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested && !busy ? " · Retry requested." : failed && message ? " · " + message : ""}</span>
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested && !busy ? " · Retry requested." : failed && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
+    {hint?.setup && onFiling ? <BasedButton label="Set up filing" onClick={onFiling} /> : null}
     {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
     {writable && failed && checking && checking === target ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
