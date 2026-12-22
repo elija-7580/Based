@@ -21,7 +21,9 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   await expect(nav(page).getByTestId("sync-status")).toBeVisible();
   await expect(tools.getByRole("button")).toHaveCount(2);
   await expect(nav(page).getByRole("button", { name: "Coding" })).toHaveCount(0);
-  await expect(nav(page).getByRole("button", { name: "Graph" })).toHaveCount(0);
+  // Graph hat kein Symbol in der schmalen Leiste, steht aber als Ort unten in der Seitenleiste (22.12.2026).
+  await expect(nav(page).getByTestId("rail").getByRole("button", { name: "Graph" })).toHaveCount(0);
+  await expect(nav(page).getByTestId("sidebar-graph")).toBeVisible();
   const rail = (await nav(page).getByTestId("rail").boundingBox())!;
   // eigene schmale Leiste ganz links; der Bereich steht daneben
   expect(Math.round(rail.width)).toBe(48);
@@ -49,7 +51,7 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   const grid = calendar.locator('[aria-label="Time grid"]');
   await expect(grid).toBeVisible();
   await expect(grid).toHaveAttribute("data-count", "7");
-  const createEvent = page.getByTestId("area-topbar").getByRole("button", { name: "New event", exact: true });
+  const createEvent = page.getByTestId("area-topbar").getByRole("button", { name: /^New event/ });
   await expect(createEvent).toBeEnabled();
   await createEvent.click();
   const editor = page.getByTestId("event-dialog");
@@ -61,9 +63,9 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   // Graph als Reiter der Library, und zurück
   await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   await expect(page.getByTestId("graph")).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Pages" }).click();
+  await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
 
   // ⌘K: Befehle

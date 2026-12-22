@@ -109,7 +109,7 @@ function NewCompanyDialogContent({ client, onClose, onDone, data }: DialogProps 
       <div className="cust-form">
         <BasedField label="Company name" placeholder={suggestion || "Acme"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
         <BasedField label="Domain" value={domain} onChange={setDomain} placeholder="acme.com" hint={existing ? `Already in Companies as ${companyLabel(existing)}. No duplicate will be created.`
-            : suggestion ? `Save ${name.trim() || suggestion} with domain ${normalized}.` : "Optional. A work domain links new contacts automatically."}
+            : suggestion ? `Save ${name.trim() || suggestion} with domain ${normalized}.` : "Optional. A work domain links new people automatically."}
           {...(badDomain ? { error: personal ? "Use a company domain or leave this blank." : "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
@@ -141,8 +141,8 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
     }
   };
   return (
-    <RecordSheet onClose={onClose} title={company ? `New contact at ${company.name}` : "New contact"} busy={busy} testID="customers-new-contact"
-      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open contact" : "Create contact"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
+    <RecordSheet onClose={onClose} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open person" : "Create person"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <div className="cust-form">
         <BasedField label="Name" placeholder={normalized ? personNameFromEmail(normalized) : "Jane Doe"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
         <BasedField label="Email" type="email" value={email} onChange={setEmail} placeholder="jane@acme.com"
@@ -161,7 +161,7 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
 
 const TRACKS: readonly { id: Tracks; label: string; description: string }[] = [
   { id: "company", label: "Companies", description: "One row per company: deals, accounts, partners" },
-  { id: "contact", label: "Contacts", description: "One row per person: hiring, outreach, follow-ups" },
+  { id: "contact", label: "People", description: "One row per person: hiring, outreach, follow-ups" },
 ];
 
 export const NewPipelineDialog = guarded("NewPipelineDialog", NewPipelineDialogContent);
@@ -194,7 +194,7 @@ function NewPipelineDialogContent({ client, onClose, onDone }: DialogProps & { o
 }
 
 /**
- * „Add deal“ / „Add contact“: Man tippt Name, Domain oder Adresse. Passt genau eine bekannte Firma oder Person, wird
+ * „Add deal“ / „Add person“: Man tippt Name, Domain oder Adresse. Passt genau eine bekannte Firma oder Person, wird
  * sie genommen; sonst legt der Dialog sie an. Darunter steht, was passieren wird.
  */
 export const AddEntryDialog = guarded("AddEntryDialog", AddEntryDialogContent);
@@ -215,7 +215,7 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
     const email = normalizeEmail(low);
     return data.people.find((p) => !p.archived && (p.name.toLowerCase() === low || (email !== undefined && p.email === email)));
   }, [q, company, data]);
-  const noun = company ? "company" : "contact";
+  const noun = company ? "company" : "person";
   const plan = !q ? "" : match
     ? `Adds ${"domains" in match ? companyLabel(match) : personLabel(match)} to ${pipeline.name}.`
     : `No ${noun} with this ${company ? "name or domain" : "name or address"} yet. It will be created and added to ${pipeline.name}.`;
@@ -234,7 +234,7 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
       }
       const r = await client.customers<AddEntryResult>({ op: "addEntry", pipelineID: pipeline.id, recordID: id, stageID: stage });
       if ("error" in r) {
-        setError(r.error === "exists" ? "This contact is already in this pipeline." : "This pipeline is gone. Close and try again.");
+        setError(r.error === "exists" ? "This person is already in this pipeline." : "This pipeline is gone. Close and try again.");
         setBusy(false);
         return;
       }
@@ -244,12 +244,12 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
       setBusy(false);
     }
   };
-  const title = company ? "Add deal" : "Add contact";
+  const title = company ? "Add deal" : "Add person";
   return (
     <RecordSheet onClose={onClose} title={title} subtitle={pipeline.name} busy={busy} testID="customers-add-entry"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={title} variant="primary" busy={busy} disabled={!q} onClick={() => void save()} /></>}>
       <div className="cust-form">
-        <BasedField label={company ? "Company" : "Contact"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
+        <BasedField label={company ? "Company" : "Person"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
         {pipeline.stages.length ? <BasedPicker label="Stage" options={pipeline.stages.map((s) => ({ id: s.id, label: s.name }))} value={stage} onChange={setStage} /> : null}
         {plan ? <p className="t-desc" data-testid="customers-entry-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}

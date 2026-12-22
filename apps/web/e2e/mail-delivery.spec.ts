@@ -7,7 +7,7 @@ test("Undo restores a message, schedule and cancel reopen the signed draft with 
   await page.addInitScript(installMailFake, { accounts: 1, signature: "plain", scheduled: true } as const);
   await page.route(/weeklybrief\.example/, route => route.abort());
   await page.goto("/#mail");
-  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  await page.getByRole("button", { name: /^Compose/ }).click();
   const draft = page.getByTestId("mail-compose-dialog");
   await draft.getByLabel("To", { exact: true }).fill("ann@example.org");
   await draft.getByLabel("Subject").fill("Weekend plans");
@@ -35,7 +35,7 @@ test("Undo restores a message, schedule and cancel reopen the signed draft with 
 test("A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately", async ({ page }) => {
   await page.addInitScript(installMailFake, { accounts: 1, signature: "plain", scheduled: true } as const);
   await page.goto("/#mail");
-  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  await page.getByRole("button", { name: /^Compose/ }).click();
   const draft = page.getByTestId("mail-compose-dialog");
   const delivery = draft.getByTestId("mail-delivery").getByRole("button");
   await expect(delivery).toContainText("10 s to undo");

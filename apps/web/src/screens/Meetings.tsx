@@ -1,5 +1,6 @@
 // BSD-281: Reiter „Meetings“ der Library – alle Meeting-Notizen (Meeting-Blöcke) mit Seite, Datum, Dauer und Zustand,
 // neueste zuerst. Ein Klick öffnet die Seite; „New meeting“ legt wie ⌘N → Meeting notes eine neue an.
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -28,6 +29,7 @@ function minutes(sec: number): string {
 }
 
 export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: Props) {
+  const sideShown = useAreaSidebarShown();
   const [items, setItems] = useState<MeetingListItem[] | undefined>();
   useEffect(() => {
     if (!state.ready) return;
@@ -47,11 +49,9 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
-      <AreaActions>
-        <p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
-        <Button variant="secondary" label="New meeting" onClick={onNewMeeting} />
-      </AreaActions>
-      <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>
+      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
+        main={{ label: "New meeting", onClick: onNewMeeting }} />
+      {sideShown ? null : <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>}
       {items && items.length > 0 ? (
         <div className="meet-find" role="group" aria-label="Find meetings">
           <BasedField label="Search meetings" labelHidden placeholder="Search meetings" value={text} onChange={setText} />

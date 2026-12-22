@@ -7,7 +7,7 @@
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
-import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
 import { RunApproval } from "../home/RunApproval.js";
@@ -38,6 +38,7 @@ interface Props {
   /** Wunsch, eine Aufgabe zu vergeben (N, A, ⌘K): öffnet das Formular in der Vorschau. */
   request: { to: Assignee | "auto" } | undefined;
   onAssign: (to: Assignee | "auto") => void;
+  onNewAgent: () => void;
   /** Formular zu: der Wunsch ist erledigt und öffnet es beim nächsten Besuch nicht wieder. */
   onAssignDone: () => void;
   /** Die Tasten dieser Ansicht; gedrückt werden sie über useTeamKeys. */
@@ -161,6 +162,7 @@ export function AgentsView(p: Props) {
                 </span>} />
             ))}
           </ul>
+          {readOnly ? null : <BasedNavRow label="New agent" icon={<Icon name="plus" size={16} />} onClick={p.onNewAgent} />}
         </nav>
 
         <section className="agents-col agents-tasks" aria-label="Agent tasks">
@@ -180,7 +182,7 @@ export function AgentsView(p: Props) {
                   : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
                 {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: "A" })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
               </span>
-            </> : <span className="agents-bar-actions"><BasedButton label="All runs" keys="7" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "runs" })} /></span>}
+            </> : null}
           </header>
           <div className="agents-note">{composing ? null : <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />}</div>
           {all === 0 ? (

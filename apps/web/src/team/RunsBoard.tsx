@@ -185,6 +185,22 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
         <BasedPicker label="Agent" options={[{ id: ALL, label: "All agents" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={agentID} onChange={setAgentID} defaultValue={ALL} testID="team-runs-agent" />
         {agentID !== ALL ? <BasedButton label={muted ? `Unmute ${agentLabel}` : `Mute ${agentLabel}`} variant="ghost" keys="M" onClick={toggleMute} /> : null}
         {query || agentID !== ALL ? <span className="t-meta runs-found" data-testid="team-runs-found">{total} {total === 1 ? "run" : "runs"}</span> : null}
+        {/* Aktionen der gewählten Karte stehen fest rechts in der Leiste, nicht unter dem Board (22.12.2026). */}
+        {picked.size ? (
+          <span className="runs-selected" data-testid="team-runs-bulk">
+            <span className="t-desc runs-selected-text">{picked.size} selected</span>
+            {bulk.unread.length ? <BasedButton label="Mark read" variant="ghost" onClick={() => readAll(bulk.unread)} /> : null}
+            {bulk.retry.length ? <BasedButton label={`Retry ${bulk.retry.length}`} keys="R" onClick={() => retryAll(bulk.retry)} /> : null}
+            {bulk.stop.length ? <BasedButton label={`Stop ${bulk.stop.length}`} variant="danger" keys="Shift+Backspace" onClick={() => stopAll(bulk.stop)} /> : null}
+            <BasedButton label="Clear" variant="ghost" keys="Esc" onClick={() => setPicked(new Set())} />
+          </span>
+        ) : selected && (canRetry(selected) || canStop(selected)) ? (
+          <span className="runs-selected" data-testid="team-runs-selected">
+            <span className="t-desc runs-selected-text">{selected.title}</span>
+            {canRetry(selected) ? <BasedButton label="Retry" keys="R" ariaLabel={`Retry ${selected.title}`} onClick={() => retry(selected)} /> : null}
+            {canStop(selected) ? <BasedButton label="Stop" variant="danger" keys="Shift+Backspace" ariaLabel={`Stop ${selected.title}`} onClick={() => stop(selected)} /> : null}
+          </span>
+        ) : null}
       </div>
       {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
       <div className="runs-board" ref={board} role="group" aria-label="Runs by state" data-arrow-nav="off" onKeyDown={onBoardKey}
@@ -215,21 +231,6 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
           </section>
         ))}
       </div>
-      {picked.size ? (
-        <p className="runs-selected" data-testid="team-runs-bulk">
-          <span className="t-desc runs-selected-text">{picked.size} selected</span>
-          {bulk.unread.length ? <BasedButton label="Mark read" variant="ghost" onClick={() => readAll(bulk.unread)} /> : null}
-          {bulk.retry.length ? <BasedButton label={`Retry ${bulk.retry.length}`} keys="R" onClick={() => retryAll(bulk.retry)} /> : null}
-          {bulk.stop.length ? <BasedButton label={`Stop ${bulk.stop.length}`} variant="danger" keys="Shift+Backspace" onClick={() => stopAll(bulk.stop)} /> : null}
-          <BasedButton label="Clear" variant="ghost" keys="Esc" onClick={() => setPicked(new Set())} />
-        </p>
-      ) : selected && (canRetry(selected) || canStop(selected)) ? (
-        <p className="runs-selected" data-testid="team-runs-selected">
-          <span className="t-desc runs-selected-text">{selected.title}</span>
-          {canRetry(selected) ? <BasedButton label="Retry" keys="R" ariaLabel={`Retry ${selected.title}`} onClick={() => retry(selected)} /> : null}
-          {canStop(selected) ? <BasedButton label="Stop" variant="danger" keys="Shift+Backspace" ariaLabel={`Stop ${selected.title}`} onClick={() => stop(selected)} /> : null}
-        </p>
-      ) : null}
       {/* Höchstens sechs Tasten: bewegen, Spalte, öffnen, die eine Aktion der Karte, Suche, Reiter */}
       <AreaKeys testID="team-keys" hints={[
         { keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, { keys: "X", label: "select" },

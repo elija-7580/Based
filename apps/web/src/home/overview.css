@@ -149,6 +149,8 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .composer-bar:has(> .home-planner > .based-inline-status) { flex-wrap: wrap; }
   html:not([data-phone]) .home .composer-bar > .home-planner:has(> .based-inline-status) { display: contents; }
   html:not([data-phone]) .home .composer-bar > .home-planner > .based-inline-status { order: -1; flex: 1 0 100%; flex-wrap: nowrap; padding-inline-start: var(--space-1); }
+  /* Das Projekt gibt Platz ab, damit „Senden“ in der Zeile bleibt. */
+  html:not([data-phone]) .home .composer-bar > .home-planner > .based-picker { flex: 1 1 4rem; max-width: max-content; }
   html:not([data-phone]) .home .composer-bar > .home-planner:has(> .based-inline-status) + * { margin-inline-start: auto; }
   html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr) 16rem; }
   html:not([data-phone]) .home :is(.home-top, .home-side, .home-bottom) { padding-inline: var(--space-4); }

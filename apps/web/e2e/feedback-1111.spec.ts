@@ -95,7 +95,7 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
 
 const openGraph = async (page: Page) => {
   await nav(page).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
 };
 const pos = (page: Page, id: string) => page.getByTestId("graph-canvas").evaluate((el, i) => (el as unknown as { __basedGraph: { layoutPosition(id: string): { x: number; y: number } | undefined } }).__basedGraph.layoutPosition(i), id);
 
