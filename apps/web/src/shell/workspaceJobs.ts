@@ -12,11 +12,11 @@ export const jobs = {
 export type Job = keyof typeof jobs;
 export type ManualAction = Job | "linkedTask";
 
+/** Befehle im Rechtsklick- und Zeilenmenü. „Notify me“ (Text an sich selbst) und „Update rows“ (JSON) sind Werkzeuge für
+ *  Agenten und stehen in keinem Menü; „Add to Dev Log“ gehört zur Seite und steht nur in deren „More“ (22.12.2026). */
 export function jobsFor(type: string, external: boolean): Job[] {
   if (type === "run" && external) return ["update_run"];
   if (type === "person") return ["person_context"];
-  // `update_rows` bleibt ein Werkzeug für Agenten: von Hand ändert man mehrere Zeilen über die Auswahl in der Tabelle,
-  // nicht über ein JSON-Feld im Menü.
-  if (type === "page" || type === "task") return ["recall", "add_log", "notify_user"];
+  if (type === "page" || type === "task") return ["recall"];
   return [];
 }

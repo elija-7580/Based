@@ -71,7 +71,7 @@ test("Personal Home and agent overview remain separate", async ({ page, browserN
   await expect(page).toHaveURL(saved);
 });
 
-test("CRM belongs to Library, and calls and meetings share the calendar header", async ({ page }) => {
+test("People belongs to Library, and calls and meetings share the calendar header", async ({ page }) => {
   const rail = page.getByTestId("rail");
   await rail.getByRole("button", { name: "Library" }).click();
   await page.getByTestId("sidebar-people").click();

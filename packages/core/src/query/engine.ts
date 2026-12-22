@@ -462,12 +462,38 @@ export class QueryEngine {
     return result;
   }
 
+  /** Gerade angelegte Zeilen je Ansicht, die ihr Filter nicht zeigen würde (nur im Speicher dieser Engine). */
+  private kept = new Map<string, { filter: string; rows: Set<string> }>();
+
+  /**
+   * Eine eben in dieser Ansicht angelegte Zeile bleibt sichtbar, auch wenn sie den Filter noch nicht erfüllt (z. B.
+   * „Points > 5“): sonst verschwände sie beim Anlegen. Erfüllt sie ihn einmal, gilt ab da der Filter; ändert sich der
+   * Filter oder lädt die Seite neu, ebenso.
+   */
+  keep(view: DatabaseView, rowID: string) {
+    if (!view.filter?.items.length) return;
+    const filter = JSON.stringify(view.filter);
+    const at = this.kept.get(view.id);
+    if (at?.filter === filter) at.rows.add(rowID);
+    else this.kept.set(view.id, { filter, rows: new Set([rowID]) });
+    this.results.clear();
+  }
+
   private compute(view: DatabaseView, search?: string | null): QueryResult {
     const db = this.store.databases.get(view.databaseID);
     if (!db) return { rows: [] };
     let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true);
     const filter = view.filter as unknown as FilterGroupWire | undefined;
-    if (filter && filter.items.length > 0) rows = rows.filter(this.groupPredicate(filter, db));
+    if (filter && filter.items.length > 0) {
+      const matches = this.groupPredicate(filter, db);
+      const at = this.kept.get(view.id);
+      const kept = at?.rows.size && at.filter === JSON.stringify(view.filter) ? at.rows : undefined;
+      rows = rows.filter(!kept ? matches : (r) => {
+        if (!matches(r)) return kept.has(r.id);
+        kept.delete(r.id);
+        return true;
+      });
+    }
     const q = search?.replace(/^[ \t]+|[ \t]+$/g, "");
     if (q) rows = rows.filter((r) => this.matchesSearch(r, q, db));
     rows = this.sorted(rows, view.sorts ?? [], db);
