@@ -19,7 +19,7 @@ async function shots(page: Page, name: string, theme: string) {
     await page.waitForTimeout(200);
     // Der Dialog bleibt im Fenster, nichts läuft waagrecht über.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const box = await page.getByRole("dialog").boundingBox();
+    const box = await page.getByTestId("team-routine-form").boundingBox();
     if (box) { expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1); }
     if (dir) await page.screenshot({ path: `${dir}/r2-routine-result-${name}-${theme}-${size.width}.png` });
   }
@@ -36,7 +36,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForFunction(() => "__basedTasks" in globalThis);
     await page.getByTestId("team-tab-routines").click();
     await agents(page, { op: "saveMain", patch: { mode: "askEdits" } });
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("team-routine-form");
 
     await page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Morning briefing" }).click();
     const picker = dialog.getByTestId("routine-result-page");
