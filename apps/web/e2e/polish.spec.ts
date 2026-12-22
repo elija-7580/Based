@@ -21,12 +21,14 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
     const dock = (await page.locator(".home-dock").boundingBox())!;
     expect(dock.y + dock.height).toBeLessThanOrEqual(height);
   }
-  // Auch im großen Fenster steht der Composer oben: unter der Begrüßung, über Liste und rechter Spalte.
+  // Auch im großen Fenster schwebt der Composer unten auf der Bühne (Elija, 22.12.2026: „Der Main Agent sollte unten
+  // sein“), die Liste steht rechts daneben.
   await page.setViewportSize({ width: 1280, height: 1100 });
   const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
-  const greet = await box(".home-greet"), dock = await box(".home-dock"), main = await box(".home-main"), side = await box(".home-side");
+  const home = await box("[data-testid=home]"), greet = await box(".home-greet"), dock = await box(".home-dock"), main = await box(".home-main");
   expect(dock.y).toBeGreaterThanOrEqual(greet.y + greet.height);
-  expect(Math.min(main.y, side.y)).toBeGreaterThanOrEqual(dock.y + dock.height);
+  expect(home.y + home.height - (dock.y + dock.height)).toBeLessThanOrEqual(24);
+  expect(dock.x + dock.width).toBeLessThanOrEqual(main.x + 1);
 });
 
 test("Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus", async ({ page }) => {
@@ -805,7 +807,6 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
         }
       }
       expect(await home.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `kein waagrechtes Rollen (${w})`).toBe(true);
-      const greet = await box(".home-greet"), dock = await box(".home-dock");
       if (w === 1280) {
         if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `../../docs/design/screens/web-home-chat-open-${theme}.png` });
       } else {
@@ -815,13 +816,15 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       }
       // In beiden Größen bleibt der Composer ohne Scrollen im Fenster.
       await expect.poll(async () => { const d = await box(".home-dock .composer"); return d.y + d.height; }, { message: `Composer im Fenster (${w}, ${theme})` }).toBeLessThanOrEqual(h + 0.5);
-      // der Leertext der Liste steht unter der Begrüßung und überdeckt den Composer nicht
+      // der Leertext der Liste überdeckt weder die Begrüßung noch den Composer (daneben oder untereinander)
       const empty = page.getByTestId("home-empty");
       if (await empty.isVisible()) {
-        const e = (await empty.boundingBox())!;
-        expect(e.y, `Leertext unter der Begrüßung (${w})`).toBeGreaterThanOrEqual(greet.y + greet.height - 0.5);
-        const inGreet = e.y + e.height <= dock.y + 0.5, below = e.y >= dock.y + dock.height - 0.5;
-        expect(inGreet || below, `Leertext überdeckt den Composer nicht (${w})`).toBe(true);
+        // In einer Spalte schwebt der Composer über dem Rollbereich: ans Ende gerollt liegt nichts mehr darunter.
+        await home.locator(".home-inner").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        const e = (await empty.boundingBox())!, greet = await box(".home-greet"), dock = await box(".home-dock");
+        const apart = (b: typeof e) => e.x >= b.x + b.width - 0.5 || e.x + e.width <= b.x + 0.5 || e.y >= b.y + b.height - 0.5 || e.y + e.height <= b.y + 0.5;
+        expect(apart(greet), `Leertext überdeckt die Begrüßung nicht (${w})`).toBe(true);
+        expect(apart(dock), `Leertext überdeckt den Composer nicht (${w})`).toBe(true);
       }
     }
   }

@@ -725,7 +725,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         </>
       )}
       </>}
-      {phone && !selected && section === "pages" && prefs.notes ? (
+      {phone && !selected && section === "pages" ? (
             <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
                 {!!favorites.length && <BasedActionStrip label="Favorites" testID="home-favorites">
                   {favorites.map(pageButton)}

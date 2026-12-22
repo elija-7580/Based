@@ -116,7 +116,7 @@ html:not([data-phone]) .home {
   .home-dock .composer-field { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-xl); box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-float); }
   .home-dock .composer-input { padding-inline: var(--space-1); }
   .home-dock .composer-bar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-  .home-dock .composer-bar > .home-planner { order: -1; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin-inline-end: auto; overflow: hidden; }
+  .home-dock .composer-bar > .home-planner { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin-inline-end: auto; overflow: hidden; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   .home-main > .home-list { flex: 1 1 0; }
@@ -157,7 +157,7 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
 html[data-phone] .home .home-dock .composer-field { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
 html[data-phone] .home .home-dock .composer-input { flex: 1; min-width: 0; padding-block: calc((var(--control-lg) - 1lh) / 2); }
 html[data-phone] .home .home-dock .composer-bar { flex: none; gap: var(--space-1); }
-html[data-phone] .home .home-bottom { position: sticky; bottom: calc(-1 * var(--space-3)); order: 9; z-index: 1; background: var(--bg); margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); }
+html[data-phone] .home .home-bottom { position: sticky; bottom: calc(-1 * var(--space-3)); order: 9; z-index: 1; background: var(--bg); margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); box-shadow: 0 var(--space-7) 0 var(--bg); }
 html[data-phone] .home .home-dock .composer { padding: 0; background: none; }
 html[data-phone] .home .home-dock:not(:focus-within, :has([aria-expanded="true"])) .home-planner { display: none; }
 html[data-phone] .home:not([data-selected]) .home-main > :is(.work-views, .home-list, .home-empty, .home-keys) { order: 2; }
