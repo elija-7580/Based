@@ -136,8 +136,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         name: "remember",
         description:
           "Save one durable fact about the user, their projects or people as a memory (one self-contained sentence). Call `recall` first. " +
-          "Duplicates are skipped. If a fact changed, pass the old memory's id as `replaces`. Private facts (health, money) wait for the user's review. " +
-          "Several facts at once: pass `facts`, a list of objects with the same fields.",
+          "Duplicates are skipped. If a fact changed, pass the old memory's id as `replaces`. Private facts (health, money) wait for the user's review.",
         inputSchema: obj({
           fact: { type: "string", minLength: 1, maxLength: 2000 },
           type: { type: "string", enum: [...MEMORY_KINDS], description: "Profile, Preference, Work, People or Notes (default Notes)" },
@@ -145,7 +144,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           source: str("Id of the page the fact comes from"),
           replaces: str("Active memory id to supersede. Keeps type and page links unless supplied."),
           detail: { type: "string", maxLength: 4000, description: "More context as Markdown" },
-          facts: { type: "array", minItems: 1, maxItems: MEMORY_BATCH_MAX, items: { type: "object" }, description: "Several facts in one call, each with fact and optionally type, about, source, replaces, detail" },
+          facts: { type: "array", minItems: 1, maxItems: MEMORY_BATCH_MAX, items: { type: "object" }, description: "Several at once: objects with the same fields" },
           saved_by: { type: "object" }, // setzt attributeMemories in Agenten-Läufen
         }, []),
       },
