@@ -9,7 +9,7 @@ import { pendingReviews } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -42,6 +42,9 @@ export type AgentAction =
   | { op: "clearExamples" }
   | { op: "runs" }
   /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
+  /** Home-Vorschau: wer an der Aufgabe arbeitet (Antwort: TaskAssignees), und Agenten/Squads aus ihrem Feld nehmen (Antwort: entfernte Werte). */
+  | { op: "taskAssignees"; rowID: string }
+  | { op: "unassignTask"; rowID: string }
   | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
@@ -85,9 +88,18 @@ export type AgentAction =
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
-  /** Projektseite: Aufgaben des Projekts aus dem Tracker (verbundene Option „Project“) und der Vorschlag zum Verbinden. */
+  /** Projektseite: Aufgaben des Projekts aus dem Tracker (seine Option „Project“) und, nur bei Mehrdeutigkeit, die Kandidaten zur Wahl. */
   | { op: "projectTasks"; id: string }
   | { op: "linkProjectOption"; id: string; databaseID: string; optionID: string }
+  /** Ein Projekt (22.12.2026): Aufgaben je Projekt für den Baum auf Home, Zähler für die Projektliste, Option → Projekt für Tasks. */
+  | { op: "projectsWork" }
+  | { op: "projectViews" }
+  | { op: "projectLinks" }
+  /** Roadmap: Meilensteine am Projekt (domain/roadmap.ts). `nowMs` vom Aufrufer, damit „heute“ sein Tag ist. */
+  | { op: "projectRoadmap"; id: string; nowMs: number }
+  | { op: "addMilestone"; id: string; name: string; day: string }
+  | { op: "updateMilestone"; id: string; milestoneID: string; patch: domain.MilestonePatch; nowMs: number }
+  | { op: "removeMilestone"; id: string; milestoneID: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -274,6 +286,8 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "taskAssignees": return taskAssignees(this.store, a.rowID);
+      case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
       case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, "Review and propose a response."));
       case "callTranscribed": return this.routines.transcribed(a.id);
@@ -371,6 +385,13 @@ export class AgentHost {
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
+      case "projectsWork": return domain.projectsWork(this.store);
+      case "projectViews": return domain.listProjects(this.store);
+      case "projectLinks": return domain.resolveProjectLinks(this.store).all();
+      case "projectRoadmap": return domain.projectRoadmap(this.store, a.id, a.nowMs);
+      case "addMilestone": return this.checked(() => domain.addMilestone(this.store, a.id, { name: a.name, day: a.day }));
+      case "updateMilestone": return this.checked(() => domain.updateMilestone(this.store, a.id, a.milestoneID, a.patch, a.nowMs));
+      case "removeMilestone": return this.checked(() => domain.removeMilestone(this.store, a.id, a.milestoneID));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();

@@ -1,5 +1,5 @@
 // BSD-155: Werte zwischen Zellen-Editoren und dem Speicherformat umwandeln (rein, ohne React).
-import { percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+import { mentionSource, mentionValue, percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
 
 const { fromJSDate, toJSDate } = values;
 
@@ -35,7 +35,8 @@ export function editText(row: Block, p: PropertySchema): string {
   if (p.type === "title") return plainText(row.text);
   const c = valueCase(row.values?.[p.id]);
   if (!c) return "";
-  if (c[0] === "text") return plainText(c[1] as Block["text"]);
+  // Abnahme G-3: Erwähnungen stehen im Feld in der Klartextform `[Titel](based://<art>/<id>)`, wie in Kommentaren.
+  if (c[0] === "text") return p.type === "text" ? mentionSource(c[1] as Block["text"]) : plainText(c[1] as Block["text"]);
   // BSD-564: Prozent wird bearbeitet, wie es dasteht (25), gespeichert bleibt der Anteil (0.25)
   if (c[0] === "number") return p.numberFormat === "percent" ? String(percentShown(c[1] as number)) : String(c[1]);
   if (c[0] === "place") {
@@ -62,6 +63,8 @@ export function parseTextInput(type: string, s: string, numberFormat?: string): 
     const n = parseNumberInput(t);
     return n === undefined ? undefined : pv("number", n);
   }
+  // Text mit Erwähnung wird Rich Text mit Link (vorhandene Form); ohne bleibt es der String wie bisher.
+  if (type === "text") return pv("text", mentionValue(t));
   return pv(type === "title" ? "text" : type, t);
 }
 

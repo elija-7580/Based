@@ -21,8 +21,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot } from "@based/brain";
-import { idleFocus } from "../shell/idleFocus.js";
+import { githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot, type DelegateResult, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -33,13 +32,13 @@ import { Composer } from "../components/Composer.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
-import { projectMap, type MapStep } from "../home/mapSteps.js";
+import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedDialog, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
-import { derivedID } from "@based/core";
+import { derivedID, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
@@ -49,7 +48,11 @@ import { workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { HomeList } from "../home/HomeList.js";
-import { HomePreview } from "../home/HomePreview.js";
+import { ASSIGN_KEY, HomePreview, type PreviewAssign } from "../home/HomePreview.js";
+import { assignables } from "../tasks/assignees.js";
+import { statusLabel } from "../team/model.js";
+import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
+import { aiSetting } from "../shell/ai.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -168,6 +171,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
   // BSD-686: offene Kästchen aus allen Seiten (Gruppe „To-dos in pages“), mit denselben Auslösern neu geholt
   const [openTodos, setOpenTodos] = useState<readonly DueItem[]>([]);
+  // Aufgaben der Projekte für den Projektbaum (22.12.2026, „ein Projekt“), mit denselben Auslösern neu geholt
+  const [projectWork, setProjectWork] = useState<ProjectsWork>();
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
@@ -179,6 +184,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
+    client.agents<ProjectsWork>({ op: "projectsWork" }).then((x) => { if (live) setProjectWork(x); }, () => undefined);
     Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos()]).then(([a, b, o, t]) => {
       if (!live) return;
       setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
@@ -186,7 +192,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       setOpenTodos(t.items);
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, state.agents?.projects]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
@@ -369,13 +375,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const followable = selectedRun && state.status.state !== "readonly" && isRunFinished(selectedRun.data.status)
     && (selectedRun.data.kind === "subagent" || selectedRun.data.kind === "schedule") ? selectedRun : undefined;
   const following = followable && followRun === followable.id ? followable : undefined;
-  const runTaskRow = typeof selectedRun?.data.taskRowID === "string" && selectedRun.data.taskRowID !== selected?.pageID ? selectedRun.data.taskRowID : undefined;
+  // Auch ein wartender oder laufender Lauf führt zu seiner Aufgabe (nach „Assign“ steht er gewählt in der Liste).
+  const itemRun = selectedRun ?? ((selected?.kind === "running" || selected?.kind === "queued") && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined);
+  const runTaskRow = typeof itemRun?.data.taskRowID === "string" && itemRun.data.taskRowID !== selected?.pageID ? itemRun.data.taskRowID : undefined;
   followTarget.current = following?.id;
   const startFollowUp = followable ? () => {
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
   } : undefined;
-  const [toast, setToast] = useState<{ text: string; undo: () => void }>();
+  const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const closeToast = useCallback(() => setToast(undefined), []);
 
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
@@ -499,8 +507,58 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const gh = sourceTask?.data.githubIssue;
   const issueRowID = gh && sourceTask?.data.projectID ? githubIssueRowID(sourceTask.data.projectID, gh.repo, gh.number) : undefined;
   const issueRow = issueRowID && state.titles.has(issueRowID) ? issueRowID : undefined;
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp };
+  // MARK: Zuweisen in der Vorschau (Abnahme B4, 22.12.2026). Derselbe Weg wie „Assign task“ und das Feld „Assignee“
+  // im Bereich Tasks (`delegate` → assignTask): der Agent steht danach im Feld der Aufgabe, der Lauf zeigt auf sie.
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const assignRow = !phone && ai && snap && state.status.state !== "readonly" && !isGuest()
+    ? (selected?.kind === "due" && !selected.due?.todoID ? selected.pageID : runTaskRow) : undefined;
+  const [assignInfo, setAssignInfo] = useState<{ rowID: string } & TaskAssignees>();
+  const [assignRev, setAssignRev] = useState(0);
+  useEffect(() => {
+    if (!assignRow) return;
+    let live = true;
+    client.agents<TaskAssignees>({ op: "taskAssignees", rowID: assignRow }).then((info) => { if (live) setAssignInfo({ rowID: assignRow, ...info }); }, () => undefined);
+    return () => { live = false; };
+  }, [client, assignRow, assignRev, dueRev, snap?.runs]);
+  const assignTo = (rowID: string, value: string, name: string) => act(async () => {
+    const ref = personRef(value);
+    if (!ref) return;
+    const result = await client.agents<DelegateResult>({ op: "delegate", to: ref.kind === "agent" ? { agentID: ref.id } : { squadID: ref.id }, text: "", rowID });
+    if (result.status === "rejected") throw new Error(result.message);
+    setAssignRev((n) => n + 1);
+    setDueRev((n) => n + 1);
+    window.dispatchEvent(new Event("based:relations-changed"));
+    // Der Lauf steht gewählt in der Liste, während er von „Queued“ über „Running“ nach „Finished“ wandert.
+    setStep(undefined); setFollowRun(undefined); setWantRun(result.run.id);
+    setToast(result.status === "duplicate" ? { text: `Already assigned to ${name}` }
+      : { text: `Assigned to ${name}`, undo: () => unassign(rowID, true) });
+  });
+  const unassign = (rowID: string, quiet = false) => act(async () => {
+    const removed = await client.agents<string[]>({ op: "unassignTask", rowID });
+    // Wer nicht mehr zuständig ist, arbeitet auch nicht weiter: offene Läufe dieser Zuständigen an der Aufgabe enden.
+    for (const r of snap?.runs ?? []) {
+      if (r.data.taskRowID !== rowID || isRunFinished(r.data.status) || typeof r.data.assignee !== "string" || !removed.includes(r.data.assignee)) continue;
+      rt.agents.cancel(r.id);
+      await client.agents({ op: "updateRun", id: r.id, patch: { status: "cancelled", lease: null } });
+    }
+    setAssignRev((n) => n + 1);
+    setDueRev((n) => n + 1);
+    if (!quiet) setToast({ text: "Unassigned" });
+  });
+  const assignOptions = useMemo(() => assignables(snap), [snap]);
+  const assign: PreviewAssign | undefined = assignRow && assignInfo?.rowID === assignRow && (assignInfo.assignable || assignInfo.assignees.length) && assignOptions.length ? (() => {
+    const name = (v: string) => assignOptions.find((o) => o.value === v)?.name ?? (personRef(v)?.kind === "squad" ? "Squad" : "Agent");
+    const runs = (snap?.runs ?? []).filter((r) => r.data.taskRowID === assignRow && typeof r.data.assignee === "string" && assignInfo.assignees.includes(r.data.assignee));
+    const run = runs.find((r) => !isRunFinished(r.data.status)) ?? runs[runs.length - 1];
+    return {
+      assigned: assignInfo.assignees.map(name), status: run ? statusLabel(run.data.status) : undefined,
+      options: assignInfo.assignable ? assignOptions.map((o) => ({ ...o, assigned: assignInfo.assignees.includes(o.value) })) : [],
+      onAssign: (value) => assignTo(assignRow, value, name(value)), onUnassign: () => unassign(assignRow),
+    };
+  })() : undefined;
+  const openAssign = assign ? () => homeRef.current?.querySelector<HTMLButtonElement>('[data-testid="home-preview-assign"] button:not(:disabled)')?.click() : undefined;
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -552,17 +610,18 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       if (keysBlocked(e) || document.documentElement.dataset.chord) return;
       const t = e.target instanceof Element ? e.target : null;
       // Pfeile und Enter gehören einem fokussierten Knopf; in der Liste oder ohne Fokus steuern sie die Auswahl
-      // Nach einem Wechsel hierher steht der Fokus auf der Hälfte selbst, nicht auf body – auch dort gelten alle Tasten.
-      const idle = idleFocus(t);
-      const free = idle || !!t?.closest("[role=listbox]");
+      const free = idleFocus(t) || !!t?.closest("[role=listbox]");
+      // Buchstaben, die an einem Knopf der Vorschau stehen (A, D, R, F, W), gelten überall, wo niemand schreibt und
+      // nichts eigene Tasten hat – auch auf einem Knopf, im Kopf der Fläche oder in der Leiste (shell/idleFocus.ts).
+      const anywhere = areaKeysApply(t);
       const move = e.key === "j" || (free && e.key === "ArrowDown") ? 1 : e.key === "k" || (free && e.key === "ArrowUp") ? -1 : 0;
       if (e.key === "q" && k.canCapture && !e.repeat) {
         e.preventDefault();
         flushSync(() => setCapture(true));
-      } else if (e.key === "r" && k.retry && free && !e.repeat) {
+      } else if (e.key === "r" && k.retry && anywhere && !e.repeat) {
         e.preventDefault();
         k.retry();
-      } else if (e.key === "f" && k.startFollowUp && free && !e.repeat) {
+      } else if (e.key === "f" && k.startFollowUp && anywhere && !e.repeat) {
         e.preventDefault();
         k.startFollowUp();
       } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
@@ -592,11 +651,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
-      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (idle || !!t?.closest(".home-list")) && !e.repeat && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
-        // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab
+      } else if (e.key === ASSIGN_KEY.toLowerCase() && k.openAssign && anywhere && !e.repeat) {
         e.preventDefault();
-        k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");
-      } else if (e.key === "z" && k.toast) {
+        k.openAssign();
+      } else if (e.key === "z" && k.toast?.undo) {
         e.preventDefault();
         k.toast.undo();
         setToast(undefined);
@@ -642,7 +700,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     ...(retry ? [{ keys: "R", label: "retry" }] : []),
     ...(selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
     ...(startFollowUp ? [{ keys: "F", label: "follow up" }] : []),
-    ...(toast ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
+    ...(assign ? [{ keys: ASSIGN_KEY, label: "assign" }] : []),
+    ...(toast?.undo ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
   ];
   const sentence = prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
                 {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
@@ -715,6 +774,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!selectedKey && !step) selectKey(item.key);
   }, [requested?.id, stage, list, phone]);
   const openStep = (next: MapStep) => {
+    // Eine Aufgabe ohne Lauf: ihre Zeile in der Liste zeigt die Vorschau (abhaken, „Open task“); sonst öffnet sie sich selbst.
+    if (next.rowID && !next.runID) {
+      const row = list.items.find((it) => it.due?.rowID === next.rowID);
+      if (row) setSelectedKey(row.key);
+      else onOpenPage(next.rowID);
+      return;
+    }
     const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
     if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
@@ -731,7 +797,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
   const projects = prefs.projects && snap ? shown === "request" ? requestCard : <>
     {phone && requestCard}
-    <WorkStage client={client} snap={snap} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
+    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); if (!phone) homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} />
   </> : null;
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
@@ -838,7 +904,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {selected ? (
         <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
-          onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined}
+          onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined} />
       ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
@@ -888,7 +954,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }
       }} />}
       <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
-        action={toast ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo(); setToast(undefined); }} /> : undefined}>
+        action={toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>
         {toast?.text}
       </BasedToast>
     </div>

@@ -7,7 +7,7 @@
 // fällige Zeilen, Termine), wie sie zu Zeilen je Entität werden, Filter und Datums-Gruppen. Geschrieben wird in
 // ./store.ts. Zeiten im Record in Swift-Sekunden wie überall im Store; die reinen Funktionen rechnen in ms.
 import { approvalText } from "../agents/approvalText.js";
-import { derivedID } from "@based/core";
+import { derivedID, mentionPlain } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
@@ -224,7 +224,7 @@ export interface PageCommentSource {
 /** Wie bei Antworten von Agenten: nur die letzten zwei Tage, Kennung aus der des Kommentars. */
 export function commentNotifications(items: readonly PageCommentSource[], nowMs: number): NotificationDraft[] {
   return items.filter((c) => toMs(c.at) >= nowMs - RUN_NOTIFY_WINDOW_MS).map((c) => draft(["comment", c.id], {
-    kind: "comment", at: c.at, key: `page:${c.pageID}`, title: `${c.name} ${c.threadID ? "replied" : "commented"}`, subject: clip(c.pageTitle, 120) ?? "Untitled", body: clip(c.body),
+    kind: "comment", at: c.at, key: `page:${c.pageID}`, title: `${c.name} ${c.threadID ? "replied" : "commented"}`, subject: clip(c.pageTitle, 120) ?? "Untitled", body: clip(mentionPlain(c.body)),
     actor: { kind: "person", name: c.name }, target: { type: "page", id: c.pageID, ...(c.blockID ? { blockID: c.blockID } : {}) }, commentID: c.id,
   }));
 }

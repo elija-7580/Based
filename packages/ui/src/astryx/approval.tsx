@@ -80,7 +80,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   useEffect(() => {
     if (!active || done) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || ownsKeys(e.target) || behindModal(root.current, document)) return;
+      // mitten in einer Tastenfolge der Hülle (g a = „Go to Agents“) gehört die Taste ihr; gehaltene Taste antwortet nicht
+      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document)) return;
       const c = approvalKey(e, always);
       if (!c) return;
       e.preventDefault();
