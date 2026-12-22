@@ -183,14 +183,19 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     const data = { ...common, ...range, allDay: time.allDay, taskID: task,
       zone: time.allDay ? deviceZone() : time.zone, ...(recurrence !== undefined ? { recurrence } : {}) };
     const input = { ...common, ...caldavTimes(time, range) };
+    // Änderungen an Based-Terminen gehen zurück wie Löschen und Ziehen; der Hinweis mit „Undo“ ist der gemeinsame (PageUndo).
+    if (local && event?.ref) {
+      const ref = event.ref;
+      void run(() => changeEventUndoable(client, { kind: "update", ref, fields: data, ...(series ? { scope } : {}) },
+        series ? instance ? "Occurrence updated" : "Series updated" : "Event updated"));
+      return;
+    }
     void run(() => local
-      ? client.agents({ op: "calendarChange", change: event?.ref
-        ? { kind: "update", ref: event.ref, fields: data, ...(series ? { scope } : {}) }
-        : { kind: "create", fields: data } })
+      ? client.agents({ op: "calendarChange", change: { kind: "create", fields: data } })
       : event?.ref
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
-      series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.",
+      event ? "Event updated." : "Event created.",
       event ? undefined : { title: common.title, startMs: range.startMs });
   }
 

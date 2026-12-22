@@ -27,7 +27,8 @@ const event: CalendarEvent = {
 };
 
 const agents = vi.fn(async () => []);
-const client = { agents } as unknown as StoreClient;
+const command = vi.fn(async () => ({ ok: true, step: "w:1" }));
+const client = { agents, command } as unknown as StoreClient;
 const props = { client, calendars: [LOCAL_CALENDAR], onClose: vi.fn() };
 const proto = HTMLDialogElement.prototype;
 const { showModal, close } = proto;
@@ -72,9 +73,9 @@ it("updates only the selected occurrence by default and leaves recurrence untouc
   flushSync(() => root.render(<EventDialog {...props} event={event} />));
   save();
   const { title, startMs, endMs, notes, url, free, zone, allDay } = event;
-  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+  expect(command).toHaveBeenCalledWith({ op: "undoable", command: { op: "calendar", change: {
     kind: "update", ref: event.ref, scope: "occurrence", fields: { title, startMs, endMs, notes, url, free, zone, allDay, location: "", taskID: "" },
-  } });
+  } } });
 });
 
 it("switches to the original series, preserving its first date and avoiding accidental copies of exceptions", () => {
@@ -83,9 +84,9 @@ it("switches to the original series, preserving its first date and avoiding acci
   expect(allDates).toBeDefined();
   flushSync(() => allDates!.click());
   save();
-  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+  expect(command).toHaveBeenCalledWith({ op: "undoable", command: { op: "calendar", change: {
     kind: "update", ref: event.ref, scope: "series", fields: expect.objectContaining({ ...seriesFields, url: "", recurrence: event.recurrence }),
-  } });
+  } } });
 });
 
 it("sends the inclusive last date and explicit free/busy, link and notes through CalDAV", () => {
@@ -142,4 +143,29 @@ it("creates an actual series from the picker, then removes one occurrence withou
   expect(step.text).toBe("Occurrence deleted");
   store.undoStep(Number((step.undo as { step: string }).step.split(":")[1]));
   expect(workspaceEvents(store, range)).toEqual(events);
+});
+
+it.each([["occurrence", "Occurrence updated"], ["series", "Series updated"]] as const)("a changed %s goes back with Undo", async (scope, text) => {
+  const store = new WorkspaceStore({ node: "editor", persistence: new MemoryPersistence() });
+  const localClient = {
+    agents: async () => [],
+    command: async ({ command: c }: { command: { change: EventChange } }) => { changeWorkspaceEvent(store, c.change); return { ok: true, step: "w:" + store.lastUndoStep }; },
+  } as unknown as StoreClient;
+  const startMs = new Date(2026, 11, 7, 9).getTime();
+  const range = { fromMs: startMs, toMs: startMs + 3 * 86_400_000 };
+  changeWorkspaceEvent(store, { kind: "create", fields: { title: "Study", startMs, endMs: startMs + 3_600_000, allDay: false, recurrence: { frequency: "daily" } } });
+  const before = workspaceEvents(store, range);
+  flushSync(() => root.render(<EventDialog {...props} client={localClient} event={before[1]!} />));
+  if (scope === "series") flushSync(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Entire series")!.click());
+  const input = document.querySelector<HTMLInputElement>("input")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Reading");
+  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+  save();
+  // Kein eigener Hinweis des Kalenders: „… · Undo“ ist der gemeinsame.
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith(undefined));
+  expect(workspaceEvents(store, range).map((e) => e.title)).toEqual(scope === "series" ? ["Reading", "Reading", "Reading"] : ["Study", "Reading", "Study"]);
+  const step = takeStep()!;
+  expect(step.text).toBe(text);
+  store.undoStep(Number((step.undo as { step: string }).step.split(":")[1]));
+  expect(workspaceEvents(store, range)).toEqual(before);
 });
