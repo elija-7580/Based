@@ -84,3 +84,28 @@ test("Ein falsches Token bleibt nicht als Verbindung stehen, und der Zustand zei
   await expect(section).not.toContainText("Saved in this browser.");
   await expect(section).not.toContainText("Sync resumes when the server is online.");
 });
+
+test("Ein angefangener Text zieht vom Chat-Panel auf die Vollseite und zurück mit", async ({ page }) => {
+  await start(page);
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.getByTestId("chat-panel").getByLabel("Ask Based").fill("Half a thought");
+  await page.getByTestId("chat-panel").getByRole("button", { name: "Open as page" }).click();
+  await expect(page.getByTestId("chat-page").getByLabel("Ask Based")).toHaveValue("Half a thought");
+  await page.getByTestId("chat-page").getByRole("button", { name: "Open as side panel" }).click();
+  await expect(page.getByTestId("chat-panel").getByLabel("Ask Based")).toHaveValue("Half a thought");
+});
+
+test("„Delete forever“ auf einer Seite im Papierkorb fragt nach, wie im Papierkorb selbst", async ({ page }) => {
+  await start(page);
+  const id = await create(page, "Old notes");
+  await page.evaluate((i) => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "trash", ids: [i] }), id);
+  await go(page, "#page-" + id);
+  const banner = page.locator(".trash-banner");
+  await banner.getByRole("button", { name: "Delete forever" }).click();
+  await expect(page.getByRole("button", { name: "Trash, 1 page", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(banner.getByRole("button", { name: "Restore" })).toBeVisible();
+  await banner.getByRole("button", { name: "Delete forever" }).click();
+  await banner.getByRole("button", { name: "Delete this page forever" }).click();
+  await expect(page.getByTestId("trash-empty")).toBeVisible();
+});
