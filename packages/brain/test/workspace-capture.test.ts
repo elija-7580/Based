@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { MemoryPersistence, plainText, trashPages, VOICE_NOTES_PAGE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { importAppointments, changeWorkspaceEvent, workspaceEvents } from "../src/calendar/workspace.js";
 import { fromMs, listRecords } from "../src/agents/records.js";
@@ -75,5 +75,39 @@ describe("Inbox transfers", () => {
     // Eine geteilte Audiodatei mit eigenem Namen behält ihn.
     const shared = saveQuickCapture(store, { id: "memo", at, source: "share", duration: 3, asset: { ...asset, id: "c".repeat(64), name: "Interview Anna.m4a" } });
     expect(store.blocks.get(shared)?.text).toBe("Interview Anna.m4a");
+  });
+});
+// Abnahme Runde 2 (22.12.2026): Sprachnotizen haben einen festen Ort statt je einer Seite oben in der Seitenleiste.
+describe("Voice notes have one place", () => {
+  const voice = (id: string, n = 1) => ({ id, at: at + n, source: "inbox" as const, duration: 2,
+    asset: { id: String(n).repeat(64), name: "Voice note · 10:15:00.webm", mime: "audio/webm", size: 900 } });
+  it("collects recordings under “Voice notes”, newest first, and leaves other captures where they were", () => {
+    const a = open("mac");
+    const first = saveQuickCapture(a, voice("one", 1)), second = saveQuickCapture(a, voice("two", 2));
+    const text = saveQuickCapture(a, { id: "t", at, source: "inbox", text: "Buy seeds" });
+    expect(plainText(a.blocks.get(VOICE_NOTES_PAGE_ID)?.text)).toBe("Voice notes");
+    expect(a.children("b:" + VOICE_NOTES_PAGE_ID)).toEqual([second, first]);
+    expect(a.children("w")).toContain(text);
+    expect(a.children("w")).not.toContain(first);
+    // Ein Schritt: Rückgängig nimmt Notiz, Beleg und beim ersten Mal auch die Sammelseite zurück.
+    expect(receipts(a)).toHaveLength(3);
+  });
+  it("two devices that record before syncing end up with one “Voice notes” page", () => {
+    const a = open("mac"), b = open("phone");
+    const one = saveQuickCapture(a, voice("one", 1)), two = saveQuickCapture(b, voice("two", 2));
+    a.applyRemote(b.allRecords());
+    b.applyRemote(a.allRecords());
+    for (const store of [a, b]) {
+      expect(store.children("w").filter(id => plainText(store.blocks.get(id)?.text) === "Voice notes")).toEqual([VOICE_NOTES_PAGE_ID]);
+      expect([...store.children("b:" + VOICE_NOTES_PAGE_ID)].sort()).toEqual([one, two].sort());
+    }
+  });
+  it("deleting the page switches the fixed place off: new notes land at the top level as before", () => {
+    const a = open("mac");
+    saveQuickCapture(a, voice("one", 1));
+    trashPages(a, [VOICE_NOTES_PAGE_ID]);
+    const later = saveQuickCapture(a, voice("two", 2));
+    expect(a.children("w")).toContain(later);
+    expect(a.children("b:" + VOICE_NOTES_PAGE_ID)).not.toContain(later);
   });
 });

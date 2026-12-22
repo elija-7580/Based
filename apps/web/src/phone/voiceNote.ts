@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { journalRecording } from "../capture/recordingJournal.js";
+import { isGuest } from "../shell/guest.js";
+import { deviceNode } from "../shell/storage.js";
+
 // A quick note has no meeting, live transcription or system audio. Own the stream from
 // permission through the final data event, including cancellation and interrupted recordings.
-export async function recordNote(signal: AbortSignal, finished: (file: File, seconds: number) => void) {
+// Every chunk is written to the device as it arrives (capture/recordingJournal.ts), so a recording survives the app
+// being closed before Stop. `finished` gets the id under which those chunks are kept; phone/recovery.ts drops them
+// once the note is saved or discarded.
+export async function recordNote(signal: AbortSignal, finished: (file: File, seconds: number, id: string) => void) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const release = () => stream.getTracks().forEach(track => track.stop());
   if (signal.aborted || document.hidden) { release(); return; }
@@ -13,6 +20,8 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     let bytes = 0, stopped = false, delivered = false;
     const start = performance.now();
     const elapsed = () => (performance.now() - start) / 1000;
+    const id = crypto.randomUUID();
+    const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now());
     const deliver = () => {
       if (delivered) return;
       delivered = true;
@@ -20,7 +29,10 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
       const mime = (recorder.mimeType || chunks[0]?.type || "audio/webm").split(";")[0]!;
       const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm";
       const name = "Voice note · " + new Date().toLocaleTimeString() + "." + ext;
-      finished(new File(chunks, name, { type: mime }), elapsed());
+      const file = new File(chunks, name, { type: mime });
+      // Nothing recorded: nothing to recover either.
+      void (file.size ? journal.close() : journal.discard());
+      finished(file, elapsed(), id);
     };
     const stop = () => {
       if (stopped || delivered) return;
@@ -32,6 +44,7 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     recorder.ondataavailable = event => {
       if (!event.data.size) return;
       chunks.push(event.data);
+      journal.append(event.data, elapsed());
       bytes += event.data.size;
       if (bytes >= 60 * 1024 * 1024) stop(); // leave room for the last chunk before the Inbox size limit
     };

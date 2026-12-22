@@ -33,7 +33,7 @@ import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
-import { guestMayEdit, isGuest, mayDeleteForever } from "../shell/guest.js";
+import { guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever } from "../shell/guest.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
@@ -231,15 +231,18 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const pendingImport = importPendingSource(page) !== undefined;
   useEffect(() => { if (pendingImport) hybridImport.prioritize(pageID); }, [pendingImport, pageID]);
   // BSD-235: Gast mit „Can view“/„Can comment“ liest nur (Elternseite aus der Seitenleiste, Zeilen über ihre Datenbank).
-  const guestReadOnly = !guestMayEdit(pageID, (id) => {
+  const parentOf = (id: string) => {
     const viaOutline = outline?.nodes[id]?.parent;
     if (viaOutline) return viaOutline;
     const b = store?.blocks.get(id);
     if (b?.parent.startsWith("d:")) return store?.databases.get(b.parent.slice(2))?.blockID;
     return b?.parent.startsWith("b:") ? store?.containingPage(b.parent.slice(2)) : undefined;
-  });
+  };
+  const guestReadOnly = !guestMayEdit(pageID, parentOf);
   const readOnly = storeReadOnly || format.locked || pendingImport || guestReadOnly;
   const guest = isGuest();
+  // Gast-Tab: der Kopf sagt, wessen Seite das ist und was der Gast darf („Shared by Acme · Can edit“).
+  const sharedNotice = guest ? guestNoticeParts(guestRole(pageID, parentOf)) : undefined;
 
   // Breadcrumb: Abschnitt und Elternseiten aus der Seitenleisten-Struktur.
   const crumbs: { id?: string; section?: string; label: string }[] = [];
@@ -260,7 +263,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     for (let p = node.parent, n = 0; p && n < 100; p = outline?.nodes[p]?.parent, n++) chain.unshift(p);
     const section = outline?.sections.find((s) => s.id === node.section);
     // Elija 22.11.2026 (wie auf der Website „Private / Projects“): der Abschnitt steht immer im Pfad, auch wenn es nur einen gibt.
-    if (section) crumbs.push({ label: section.name, section: sectionKey(section.id) });
+    // Ein Gast sieht keinen Abschnitt des Besitzers („Private /“): sein Pfad beginnt bei der geteilten Seite.
+    if (section && !guest) crumbs.push({ label: section.name, section: sectionKey(section.id) });
     for (const id of chain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
   }
 
@@ -364,7 +368,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : isGuest() && state.status.state === "memory" ? "Shared link" : SYNC_LABEL[state.status.state]}</span>
+        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
         {board ? assign : null}
         {page && !trashed ? (
           <>

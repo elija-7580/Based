@@ -145,7 +145,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
-      if (staged) await forgetVoice(item);
+      if (item.file) await forgetVoice(item);
       show("saved");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
@@ -173,14 +173,14 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     permission.current = request;
     show("starting");
     try {
-      const session = await recordNote(request.signal, (file, duration) => {
+      const session = await recordNote(request.signal, (file, duration, id) => {
         recording.current = undefined;
         if (!file.size) {
           setError("No audio recorded. Check your microphone.");
           show("error");
           return;
         }
-        void save({ id: crypto.randomUUID(), source: "inbox", at: Date.now(), duration, file });
+        void save({ id, source: "inbox", at: Date.now(), duration, file });
       });
       if (request.signal.aborted) return;
       if (!session) { show(undefined); return; }

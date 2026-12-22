@@ -58,9 +58,10 @@ const LETTERS: Record<string, string> = {
 /** Zeichen zu einer festen Kennung (Angebot oder Anbieter); `undefined` = das allgemeine Symbol der Zeile. */
 export function logoFor(id: string | undefined): LogoKind | undefined {
   if (!id) return undefined;
-  if (id === "google" || /^(mail|calendar|contacts):google$/.test(id) || id.startsWith("tool:google-")) return { kind: "google" };
-  if (id === "icloud" || /^(account|calendar|contacts):icloud$/.test(id)) return { kind: "cloud" };
-  if (/^(account|contacts|calendar):infomaniak$/.test(id)) return { kind: "mark", mark: MARKS.infomaniak! };
+  // Jeder Teil eines Anbieters trägt dessen Zeichen (mail:, calendar:, caldav:, contacts:, account:), auch künftige wie caldav:google.
+  if (id === "google" || /^[a-z]+:google$/.test(id) || id.startsWith("tool:google-")) return { kind: "google" };
+  if (id === "icloud" || /^[a-z]+:icloud$/.test(id)) return { kind: "cloud" };
+  if (/^[a-z]+:infomaniak$/.test(id)) return { kind: "mark", mark: MARKS.infomaniak! };
   // „GitHub issues and pull requests“ am Server (PR 324): eigene Kennung, damit das Katalog-Angebot tool:github nicht als verbunden gilt.
   if (id === "github:issues") return { kind: "mark", mark: MARKS.github! };
   const [group, name] = id.split(":");

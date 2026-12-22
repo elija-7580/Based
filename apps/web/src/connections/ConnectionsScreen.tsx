@@ -167,6 +167,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
       if (cmd === "open" && target?.closest?.("button, a")) return;
+      if (e.repeat && cmd !== "next" && cmd !== "prev") return;
       // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
       if (openOverlay(document, "[role=menu], [role=listbox]") || Array.from(document.querySelectorAll("dialog[open]")).some(shown)) return;
       const row = rows.find((r) => r.key === current);
