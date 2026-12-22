@@ -174,7 +174,7 @@ input::placeholder { color: var(--muted); }
    Desktop-Hülle steht er in dieser Zeile rechts neben der Ampel, auf einer Linie mit ihr (tauri.conf.json). */
 .sidebar-show { position: fixed; top: var(--space-3); left: var(--space-3); z-index: 31; }
 [data-shell="desktop"] .sidebar-show { left: calc(var(--space-8) + var(--space-5)); }
-[data-sidebar="hidden"] .main:not(:has(> .tabbar)) { padding-top: var(--titlebar-row); }
+[data-shell="desktop"][data-sidebar="hidden"] .main:not(:has(> .tabbar)) { padding-top: var(--titlebar-row); }
 [data-sidebar="hidden"] .tabbar { padding-left: calc(var(--space-6) + var(--space-2)); }
 [data-shell="desktop"][data-sidebar="hidden"] .tabbar { padding-left: calc(var(--space-8) + var(--space-7) + var(--space-3)); }
 .brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-4); }
@@ -805,6 +805,8 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
 html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
+/* Die Seite liegt als Karte mit Abstand zum Fensterrand: ohne Tab-Leiste rückt der Knopf mit ihrer Kopfzeile nach unten. */
+html:not([data-shell="desktop"]) .shell:not([data-phone]):not(:has(.main > .tabbar)) .sidebar-show { top: calc(var(--space-2) + (var(--topbar-height) - var(--control-md)) / 2); left: calc(var(--space-2) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
