@@ -6,6 +6,7 @@ import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
+import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
@@ -152,7 +153,8 @@ export class AgentHost {
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
   constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
     this.agents = new AgentStore(store);
-    this.routines = new RoutineWatcher(store, () => this.agents.schedules());
+    const file: unknown = store.persistence;
+    this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});
     this.inbox = new InboxStore(store, this.agents);
     this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
   }
@@ -192,7 +194,19 @@ export class AgentHost {
     this.routines.prime();
     if (this.store.isReadOnly) return 0;
     let fired = 0;
-    for (const f of this.routines.due(nowMs)) if (this.agents.fireRoutine(f.routineID, f.cause, nowMs)) fired += 1;
+    const failed = new Set<string>();
+    for (const f of this.routines.due(nowMs)) {
+      try {
+        if (this.agents.fireRoutine(f.routineID, f.cause, nowMs)) fired += 1;
+      } catch (e) {
+        // ein Fehler hält die anderen Routinen nicht auf; nach drei Versuchen steht er als gescheiterter Lauf da
+        console.warn("routine:", e);
+        if (!f.journalKey) continue;
+        failed.add(f.journalKey);
+        if ((f.failures ?? 0) >= 2) try { this.agents.failRoutineDelivery(f.routineID, f.cause); failed.delete(f.journalKey); } catch { /* nächster Takt */ }
+      }
+    }
+    this.routines.acknowledge(!this.store.isReadOnly, failed);
     return fired;
   }
 

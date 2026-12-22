@@ -48,6 +48,32 @@ function setup(file: string) {
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe("Aufträge über den Store-Worker", () => {
+  it("holt Ereignisse in der Ruhezeit nach dem Schließen der App nach, genau einmal", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-routine-pending-"));
+    dirs.push(dir);
+    const file = join(dir, "workspace.sqlite");
+    type Runs = { runs: { id: string; data: { trigger?: { event?: string; subjectTitle?: string } } }[] };
+    const eventRuns = async (c: StoreClient) => (await c.agents<Runs>({ op: "snapshot" })).runs.filter((r) => r.data.trigger?.event === "page.created");
+    const start = async () => { const w = setup(file); await w.client.init({}); return w; };
+
+    const first = await start();
+    await first.client.agents({ op: "createSchedule", name: "Sort", when: "", prompt: "File it", trigger: { kind: "event", event: "page.created" } });
+    await first.client.command({ op: "createPage", title: "Written just before closing" });
+    await settle();
+    expect(await first.client.agents({ op: "routinesFlush" })).toBe(0); // noch in der Ruhezeit
+    first.host.stop();
+
+    const second = await start();
+    expect(await second.client.agents({ op: "routinesFlush", nowMs: Date.now() + 120_000 })).toBe(1);
+    expect((await eventRuns(second.client)).map((r) => r.data.trigger?.subjectTitle)).toEqual(["Written just before closing"]);
+    await settle();
+    second.host.stop();
+
+    const third = await start();
+    expect(await third.client.agents({ op: "routinesFlush", nowMs: Date.now() + 240_000 })).toBe(0);
+    expect(await eventRuns(third.client)).toHaveLength(1);
+  });
+
   it("persists agent-attributed memories and skills across a SQLite restart without giving chat direct write access", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-agent-memory-"));
     dirs.push(dir);

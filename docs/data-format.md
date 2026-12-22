@@ -162,6 +162,8 @@ Am bestehenden `agentRun` sind `modelRef` (Anbieter/Modell für Fortsetzung und 
 
 Neue serverseitige SQLite-Tabelle `server_routine_pending` für noch nicht entschiedene Ereignisse während der Ruhezeit. Der Start legt sie mit `CREATE TABLE IF NOT EXISTS` an. Sie enthält je Auslöser Schlüssel, Typ, Routine, Ziel, Zeitpunkt und bei Zeilenänderungen den vorherigen Vergleichswert. Nach der Entscheidung und Speicherung des Laufs entfällt der Eintrag. Kein neuer Sync-Datensatz und kein Versionswechsel.
 
+Seit dem 22.12.2026 hält auch die App solche Ereignisse, im `meta`-Wert `routines.pending` der lokalen Datei (JSON, Schlüssel und Felder wie in der Servertabelle, fehlt ohne Wartendes). Er gehört dem Gerät, geht nicht in den Sync, und ältere Versionen lesen ihn nicht.
+
 Die ebenfalls automatisch angelegte Tabelle `server_routine_calendar` hält pro aktiver Server-Kalenderroutine die letzte Prüfung in Millisekunden fest. Nach einem Ausfall hat ein bereits begonnener Termin eine Ausfallmeldung mit `trigger.missedMeeting: true`. Diese Meldung startet keine nachträgliche Vorbereitung.
 
 ### 17.12.2026 · GitHub-Aufträge

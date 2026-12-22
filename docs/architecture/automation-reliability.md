@@ -60,13 +60,12 @@ eine Zeitzone für Uhrzeiten und fragt vor dem Anlegen, das Feld steht in `docs/
 
 Am 22. 12. 2026 mit dem Code abgeglichen:
 
-- **Ereignisse in der Ruhezeit ohne Server.** Der Server führt ein Journal (`routine-journal.ts`) und holt Ereignisse nach
-  einem Neustart nach. Die App allein, ohne Server, merkt sie sich 60 bzw. 15 s nur im Speicher: wird sie in dieser Zeit
-  geschlossen, geht das Ereignis verloren.
 - **Alte Routinen ohne Zone** rechnen weiter in der Zone des ausführenden Geräts, bis jemand die Uhrzeit ändert.
   Kein automatisches Nachtragen, weil das jeden Workspace umschriebe.
 
-Erledigt: Legt ein Agent eine Routine an oder ändert er sie, braucht das eine Freigabe, außer der Hauptagent tut es ohne
+Erledigt: Ereignisse in der Ruhezeit (60 bzw. 15 s) gehen auch ohne Server nicht mehr verloren, wenn die App in dieser
+Zeit schließt. Die App hält sie in der lokalen Datei (`apps/web/src/worker/routineJournal.ts`) und holt sie beim nächsten
+Öffnen nach; die feste Lauf-ID verhindert einen zweiten Lauf, falls ein Server schneller war. Legt ein Agent eine Routine an oder ändert er sie, braucht das eine Freigabe, außer der Hauptagent tut es ohne
 Projekt und mit ausdrücklich erlaubter Regel (`agentRunner.ts`, `rules`). Ein gelöschter Ereignis-Lauf entsteht nicht neu,
 weil `fireRoutine` auch die gelöschten Kennungen prüft.
 
