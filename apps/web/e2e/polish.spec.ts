@@ -31,6 +31,17 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
   expect(dock.x + dock.width).toBeLessThanOrEqual(main.x + 1);
 });
 
+// 22.12.2026: In 900 × 600 war „Events“ am Rand der Tagesspalte abgeschnitten und „No model“ auf „N…“ gekürzt.
+test("Home in 900 × 600: Umschalter der Liste und Modellauswahl stehen ganz da", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await fresh(page);
+  const column = (await page.locator(".home-main").boundingBox())!;
+  const events = (await page.getByRole("radio", { name: "Events" }).boundingBox())!;
+  expect(events.x + events.width).toBeLessThanOrEqual(column.x + column.width);
+  const model = page.getByTestId("home-planner").getByText("No model", { exact: true });
+  expect(await model.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test("Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
@@ -1336,7 +1347,7 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   await page.locator("main .panel").first().focus();
   expect(await page.locator("main .panel").first().evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
 
-  await page.goto("/#library");
+  await page.goto("/#customers");
   const crumb = page.getByTestId("area-topbar").locator(".crumb-label").first();
   expect(await crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

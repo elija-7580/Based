@@ -63,7 +63,6 @@ html[data-phone] .home .home-list { max-height: max(18rem, 52dvh); overflow-y: a
 
 @media (max-width: 23rem) {
   html[data-phone] .home .home-title h1 { font-size: var(--type-heading-size); }
-  html[data-phone] .home .agenda-strip { margin-inline: calc(-1 * var(--space-2)); }
 }
 
 html[data-phone] .home .home-notes .astryx-button { padding-inline: var(--space-2); }
