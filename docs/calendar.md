@@ -64,5 +64,11 @@ und Löschen als `ifVersion` mit; hat inzwischen ein anderes Programm den Termin
 meldet „This event was changed in another app since it was opened …“. Die Ansicht lädt danach neu. Ohne `ifVersion`
 (Agenten) gilt die gerade gelesene Fassung (`If-Match`).
 
+**Auffrischen:** Die App holt die Termine der CalDAV-Konten beim Start (nicht erst beim Öffnen des Kalenders) und danach
+zusammen mit den Abos höchstens alle zehn Minuten (`calendarStore().refresh()`, angestoßen von Home und alle 30 s von den
+Routinen). So stehen sie auf Home, und eine Routine „Before a calendar event“ sieht auch einen Termin, den ein anderes
+Programm angelegt oder verschoben hat. Ein Termin, der weniger als zehn Minuten vor seinem Vorlauf woanders entsteht, kann
+entsprechend später gemeldet werden. Test: `apps/web/e2e/buchung-abnahme.spec.ts`.
+
 **Wochenbeginn:** Vorgabe ist die rollende Woche: die Wochenansicht beginnt am gewählten Tag. Wer „Start the week on the selected
 day“ (More → Calendars) abschaltet, bekommt die Woche ab dem eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach Sprache).
