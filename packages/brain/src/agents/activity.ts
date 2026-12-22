@@ -14,15 +14,15 @@ export function retryBlock(d: RunData, task?: TaskData): string | undefined {
     if (blocked) return blocked;
   }
   if (d.writeAttempt) return `“${d.writeAttempt}” was already started. Check what it changed, then start a new task if needed.`;
-  if (d.external || d.kind === "request" || d.kind === "chat" || d.captureIdea) return "This run started somewhere else. Check it there.";
+  if (d.external || d.kind === "request" || d.kind === "chat" || d.captureIdea) return "Check this where it was started.";
   if (d.loopGuard || d.result?.startsWith("Skipped:")) return "This run was skipped. Check its trigger.";
-  if (d.chatID && !d.writeTracking) return "Based can't tell if this older run changed anything. Check its log first.";
+  if (d.chatID && !d.writeTracking) return "This older run has no record of what it changed. Check its transcript first.";
   return undefined;
 }
 
 export function taskRetryBlock(task: TaskData) {
   if (task.githubIssue?.closeRequestedFor !== undefined || task.githubIssue?.state === "closed" || (task.githubIssue && task.state === "done"))
-    return "Check on GitHub whether the issue was closed.";
+    return "Check whether the issue is closed on GitHub first.";
   if (task.state === "failed" && (task.applied?.length || task.delegatedRunIDs?.length || task.undo?.length))
     return "This task already made changes or started other runs. Check the result first.";
   return undefined;
@@ -40,8 +40,8 @@ export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now
     task?.githubIssue ? "github.issue" : d.external ? "external" : d.taskID ? "task" : d.kind);
   const end = d.endedAt === undefined ? (isRunFinished(d.status) ? toMs(run.updatedAt) : nowMs) : toMs(d.endedAt);
   const durationMs = d.durationMs ?? Math.max(0, Math.round(end - toMs(d.startedAt)));
-  const blocked = retryBlock(d, task) ?? (!planActive ? "The plan isn't active. Start it first." :
-    d.kind === "main" && task?.runID !== run.id ? "This task has a newer run. Open that one." : undefined);
+  const blocked = retryBlock(d, task) ?? (!planActive ? "The plan is not active." :
+    d.kind === "main" && task?.runID !== run.id ? "The task has changed." : undefined);
   return {
     id: run.id, attempt: d.retryCount ?? 0, status: d.status, model: d.modelRef || d.model, trigger, durationMs,
     result: d.result, reason: d.status === "failed" || d.status === "cancelled" ? d.result : undefined,

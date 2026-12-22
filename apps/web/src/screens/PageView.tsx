@@ -28,7 +28,7 @@ import { ShareButton } from "../components/Share.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
-import { SYNC_LABEL } from "../components/Sidebar.js";
+import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
@@ -406,7 +406,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             assign: assign ? () => setAssignment(pageID) : undefined,
             copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
-            duplicate: guestReadOnly ? undefined : () => void client.command({ op: "duplicate", ids: [pageID] }),
+            // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
+            duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
             move: guestReadOnly ? undefined : () => setMoving(true),
             favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
             exportPage: () => setExporting(true),
@@ -438,16 +439,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       ) : null}
       {trashed ? (
-        <div className="trash-banner" role="status">
-          <span>This page is in the Trash.</span>
-          <button type="button" className="btn" onClick={() => void client.command({ op: "restore", ids: [pageID] })}>Restore</button>
-          {mayDeleteForever() ? (
-            <button type="button" className="btn ghost" onClick={() => {
-              void client.command({ op: "deleteForever", ids: [pageID] });
-              onNavigate({ name: "trash" });
-            }}>Delete forever</button>
-          ) : null}
-        </div>
+        <TrashedBanner key={pageID} client={client} pageID={pageID} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
@@ -511,7 +503,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             <BasedDetailPanel title={
               <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             } fields={parentID && Properties && store && (
-              parentDB ? <Properties key={pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
+              parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
                 : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
             )} />
@@ -530,6 +522,29 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       )}
       {exporting ? <ExportDialog client={client} pageID={pageID} onClose={() => setExporting(false)} /> : null}
     </>
+  );
+}
+
+/** Eine Seite im Papierkorb. Wie dort (BSD-505) fragt „Delete forever“ an Ort und Stelle nach: ein Klick löscht nichts. */
+function TrashedBanner({ client, pageID, onDeleted }: { client: StoreClient; pageID: string; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const actions = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (asking) actions.current?.querySelector("button")?.focus(); }, [asking]);
+  return (
+    <div className="trash-banner" role="status">
+      <span>This page is in the Trash.</span>
+      {asking ? (
+        <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
+          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID] }); onDeleted(); }} />
+          <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
+        </span>
+      ) : (
+        <>
+          <BasedButton label="Restore" onClick={() => void client.command({ op: "restore", ids: [pageID] })} />
+          {mayDeleteForever() ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(true)} /> : null}
+        </>
+      )}
+    </div>
   );
 }
 

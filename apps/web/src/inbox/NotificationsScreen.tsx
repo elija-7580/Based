@@ -25,6 +25,7 @@ import { desktopAlerts } from "./alerts.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { InboxApproval, useInboxApproval } from "./InboxApproval.js";
@@ -65,7 +66,15 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const hasRows = (snap?.notifications?.length ?? 0) > 0;
   const sideShown = useAreaSidebarShown();
+
+  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== root)) return;
+    (listRef.current ?? root).focus({ preventScroll: true });
+  }, [hasRows]);
 
   useEffect(() => {
     if (!state.ready) return;
@@ -84,17 +93,6 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
 
-  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt. Verschwindet sie
-  // (leere Ansicht), übernimmt der Bereich; in WebKit lag der Fokus sonst auf der Hülle, und 1 bis 4 taten nichts mehr.
-  const listed = rows.length > 0;
-  const entered = useRef(false);
-  useLayoutEffect(() => {
-    const root = rootRef.current, active = document.activeElement;
-    if (!root || (active && root.contains(active) && active !== root)) return;
-    if (entered.current && active !== root && !idleFocus(active)) return;
-    entered.current = true;
-    (listRef.current ?? root).focus({ preventScroll: true });
-  }, [listed, view]);
   // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
   useBackStep(!!current, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;
@@ -113,6 +111,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useEffect(() => {
     if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+  // Schmal verschwindet die Liste hinter der Vorschau und mit ihr der Fokus: E, U und Enter gelten weiter.
+  useLayoutEffect(() => {
+    const root = rootRef.current, list = listRef.current;
+    if (!root || (!idleFocus(document.activeElement) && document.activeElement !== list)) return;
+    if (current) { if (!list?.getClientRects().length) root.focus({ preventScroll: true }); }
+    // Leere Ansicht (Ideas ohne Einträge): die Liste ist weg, der Bereich hält die Tasten – 1 führt zurück zu All
+    else if (document.activeElement !== list && hasRows) (list ?? root).focus({ preventScroll: true });
+  }, [current?.key, hasRows, rows.length > 0, view]);
 
   const open = useCallback((row: InboxRow) => {
     const capture = captures.get(row.head.id)?.data;
@@ -124,6 +130,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       return;
     }
     const route = targetRoute(target);
+    // Ein Kommentar zur ganzen Seite hat keine Stelle im Text: die Seite geht mit ihren Kommentaren auf.
+    if (row.head.kind === "comment" && route?.name === "page" && !route.block) openTalkOn(route.id);
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
@@ -407,6 +415,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
         <BasedCheck label="Routines" description="A routine ran" checked={!muted.includes("routines")} onChange={(v) => toggle("routines", v)} />
         <BasedCheck label="Due tasks" description="A row in a database is due today or overdue" checked={!muted.includes("tasks")} onChange={(v) => toggle("tasks", v)} />
         <BasedCheck label="Calendar" description="An event starts within 15 minutes" checked={!muted.includes("calendar")} onChange={(v) => toggle("calendar", v)} />
+        <BasedCheck label="Comments" description="Someone comments on a page you share" checked={!muted.includes("comments")} onChange={(v) => toggle("comments", v)} />
       </fieldset>
       <fieldset className="team-members">
         <legend className="t-meta">On this device</legend>

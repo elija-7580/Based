@@ -8,6 +8,7 @@ export * from "./model/records.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
+export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";
@@ -169,7 +170,7 @@ export { CODE_LANGUAGES, CODE_VIEWS, codeLanguageID, codePreviewKind, codeView, 
 export type { SyntaxKind, SyntaxToken } from "./editor/syntax.js";
 export { embedTarget } from "./editor/embed.js";
 export type { EmbedTarget } from "./editor/embed.js";
-export { LinkIndex, backlinksTo, containingPage, linkedPages, mentionedPages } from "./store/links.js";
+export { LINK_HINTS, LinkIndex, backlinksTo, containingPage, linkedPages, mentionedPages } from "./store/links.js";
 export { syncedCopies, syncedDependencies, syncedInstances, syncedOriginal, syncedPasteProblem, trashedRoot, unsyncCopy } from "./store/synced.js";
 export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)
@@ -183,8 +184,8 @@ export type {
 } from "./model/meeting.js";
 export {
   addMeetingContext, addMeetingTrack, appendTranscript, applyMeetingSummary, applySpeakerTurns, createMeeting, editTranscript, findMeetingSection, insertMeetingAfter,
-  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, captureTextParts, CAPTURE_TITLE_CHARS,
-  meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle,
+  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, pageHoldsOnly, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, captureTextParts, CAPTURE_TITLE_CHARS,
+  meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle, nameImportedMeeting, titleFromFileName,
   setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
 } from "./store/meeting-ops.js";
 export type { CreateMeetingOptions } from "./store/meeting-ops.js";

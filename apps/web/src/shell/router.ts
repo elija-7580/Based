@@ -15,19 +15,22 @@ export type Route =
   /** Vollseiten-Chat (BSD-159). */
   | { name: "chat"; id?: string; message?: string; projectID?: string }
   /** Aufträge des Hauptagenten (BSD-195). */
-  | { name: "tasks" }
+  /** `request`: dieser Auftrag, unter „Requests“ aufgeschlagen (Ziel einer Meldung, 22.12.2026). */
+  | { name: "tasks"; request?: string }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
   /** `item`: Agent, Squad oder Routine, die im Reiter gewählt und sichtbar werden (Codex-Review F04–F06). */
   | { name: "team"; plan?: string; tab?: string; item?: string }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
-  | { name: "calendar" }
+  /** `event`: diesen Termin zeigen; der Kalender öffnet ihn und schreibt die Adresse wieder auf #calendar. */
+  | { name: "calendar"; event?: string }
   /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
   | { name: "calls"; voice?: boolean }
-  | { name: "call"; id: string }
+  /** `view`: offener Reiter, fehlt für den ersten; „Zurück“ landet wieder auf ihm (ebenso `tab` einer Person oder Firma). */
+  | { name: "call"; id: string; view?: "transcript" }
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
   /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
-  | { name: "customer"; id: string; kind?: "company" }
+  | { name: "customer"; id: string; kind?: "company"; tab?: CustomerTab }
   | { name: "connections"; setup?: "welcome" | "guided" }
   | { name: "mail"; thread?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
@@ -42,6 +45,10 @@ export type Route =
   | { name: "project"; id: string }
   /** BSD-101: `block` = Sprungziel auf der Seite („Copy link to block“). */
   | { name: "page"; id: string; block?: string };
+
+/** Reiter einer Person oder Firma, die in der Adresse stehen („overview“ ist der erste und fehlt). */
+const CUSTOMER_TABS = ["people", "timeline", "calls", "notes"] as const;
+export type CustomerTab = (typeof CUSTOMER_TABS)[number];
 
 /**
  * Codex-Review F01/F03 (13.12.2026): jede Kennung wird für sich kodiert und beim Lesen nachsichtig dekodiert. Eine
@@ -62,13 +69,13 @@ export function routeToHash(r: Route): string {
     case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
     case "chat": return r.projectID ? "chat-project/" + enc(r.projectID) : r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
-    case "tasks": return "tasks";
+    case "tasks": return r.request ? "tasks/" + enc(r.request) : "tasks";
     case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
-    case "calendar": return "calendar";
+    case "calendar": return r.event ? "calendar/" + enc(r.event) : "calendar";
     case "calls": return r.voice ? "voice-notes" : "calls";
-    case "call": return "call-" + enc(r.id);
+    case "call": return "call-" + enc(r.id) + (r.view ? "/" + r.view : "");
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
-    case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id);
+    case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id) + (r.tab ? "/" + r.tab : "");
     case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + enc(r.thread) : "mail";
     case "foryou": return "foryou";
@@ -102,6 +109,14 @@ export function routeFromHash(hash: string): Route {
   const teamItem = /^team-([a-z]+)\/(.+)$/.exec(h);
   if (teamItem) return { name: "team", tab: teamItem[1]!, item: dec(teamItem[2]!) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: dec(h.slice(8)) };
+  if (h.startsWith("tasks/") && h.length > 6) return { name: "tasks", request: dec(h.slice(6)) };
+  if (h.startsWith("calendar/") && h.length > 9) return { name: "calendar", event: dec(h.slice(9)) };
+  // Nur bekannte Reiter am Ende zählen; sonst gehört ein „/“ wie bisher zur Kennung.
+  const transcript = /^call-(.+)\/transcript$/.exec(h);
+  if (transcript) return { name: "call", id: dec(transcript[1]!), view: "transcript" };
+  const record = /^(customer|company)-(.+)\/([a-z]+)$/.exec(h);
+  const tab = CUSTOMER_TABS.find((t) => t === record?.[3]);
+  if (record && tab) return { name: "customer", id: dec(record[2]!), ...(record[1] === "company" ? { kind: "company" as const } : {}), tab };
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: dec(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: dec(h.slice(10)) };
   if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: dec(h.slice(9)) };
@@ -150,6 +165,8 @@ function isDetail(r: Route): boolean {
   switch (r.name) {
     case "page": case "agent": case "project": case "call": case "customer": case "settings": return true;
     case "mail": return !!r.thread;
+    case "tasks": return !!r.request;
+    case "calendar": return !!r.event;
     case "chat": return !!(r.id || r.projectID);
     case "notifications": return !!r.request;
     case "drive": return !!r.file;

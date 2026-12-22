@@ -79,6 +79,11 @@ test("GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seiten
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 820 });
 
+  // Nach dem Klick in die Leiste holt J den Fokus aufs Board
+  await page.getByTestId("tasks-nav-issues").click();
+  await page.keyboard.press("j");
+  await expect(page.locator("[data-issue]:focus")).toHaveCount(1);
+
   // L wechselt die Spalte, Enter öffnet das Seitenblatt mit dem ganzen Ergebnis, Escape führt zur Karte zurück
   await col("new").first().focus();
   for (const key of ["l", "l", "l"]) await page.keyboard.press(key);

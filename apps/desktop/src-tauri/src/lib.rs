@@ -64,7 +64,7 @@ fn register_voice_note(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn webview_configuration_without_writing_tools() -> objc2::rc::Retained<objc2_web_kit::WKWebViewConfiguration> {
     use objc2::{msg_send, sel, MainThreadMarker};
-    let mtm = MainThreadMarker::new().expect("Fenster werden im Hauptthread angelegt");
+    let mtm = MainThreadMarker::new().expect("Windows are created on the main thread");
     let config = unsafe { objc2_web_kit::WKWebViewConfiguration::new(mtm) };
     // NSWritingToolsBehaviorNone = -1 (NSInteger)
     let supported: bool = unsafe { msg_send![&*config, respondsToSelector: sel!(setWritingToolsBehavior:)] };
@@ -579,7 +579,7 @@ pub fn run() {
             _ => {}
         })
         .build(tauri::generate_context!())
-        .expect("Based Next konnte nicht starten")
+        .expect("Based Next could not start")
         .run(|app, event| {
             // Klick aufs Dock-Symbol bei ausgeblendetem Fenster.
             #[cfg(target_os = "macos")]

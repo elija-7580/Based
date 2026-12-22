@@ -42,9 +42,9 @@ function VoiceModel() {
   const status = state?.server === server ? state.status : undefined;
   const base = status?.models?.find(m => m.id === "whisper-base");
   const hint = error ? "That didn't work. Check the server connection." : state?.server !== server ? "Checking the voice model…"
-    : !status ? "Couldn't check the voice model on your server." : status.ready ? "Ready for WAV recordings."
-    : !status.engineInstalled ? "This server needs whisper.cpp. Install it, then check again." : status.model.downloading ? "Downloading the model…"
-    : status.model.error || "No voice model is active.";
+    : !status ? "Couldn't check the voice model." : status.ready ? "Ready for WAV."
+    : !status.engineInstalled ? "whisper.cpp isn't installed on this server." : status.model.downloading ? "Downloading the model…"
+    : status.model.error || "No voice model selected.";
   const update = async () => {
     if (!base || busy || syncConfig.get() !== server) return;
     setBusy(true);
@@ -63,7 +63,7 @@ function VoiceModel() {
     {base && status?.engineInstalled && !status.ready && !status.model.downloading &&
       (confirm ? <>
         <BasedButton label="Cancel" disabled={busy} onClick={() => { restore.current = true; setConfirm(false); }} />
-        <BasedButton label={base.installed ? "Confirm selection" : "Confirm download"} busy={busy} onClick={() => void update()} />
+        <BasedButton label={base.installed ? "Confirm choice" : "Confirm download"} busy={busy} onClick={() => void update()} />
       </> : <BasedButton label={base.installed ? "Use whisper-base" : "Download whisper-base…"} onClick={() => { restore.current = true; setConfirm(true); }} />)}
   </Row></div>;
 }
@@ -75,7 +75,7 @@ export function IdeaFiling({ client }: { client: StoreClient }) {
     <Row label="Ideas in Inbox" hint="Choose destination pages and a voice model for your subscription.">
       <BasedButton label="Set up filing" onClick={() => setOpen(true)} />
     </Row>
-    {open && <BasedDialog open onClose={close} title="Filing for ideas" testID="idea-filing">
+    {open && <BasedDialog open onClose={close} title="Idea filing" testID="idea-filing">
       <div className="idea-settings"><Filing client={client} back={close} /><VoiceModel /></div>
     </BasedDialog>}
   </>;

@@ -45,17 +45,17 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
 
   const available = status?.persistent && status.state !== "readonly" && !error;
   const blocked = !available || !!busy || saved;
-  const message = error || status?.state === "readonly" ? "Can't save right now. Check the storage in Based."
-    : status.state === "starting" ? "Opening local storage…" : !available ? "This window can't keep data. Open Based in a normal window."
+  const message = error || status?.state === "readonly" ? "Saving is blocked. Check storage in Based."
+    : status.state === "starting" ? "Opening local storage…" : !available ? "No permanent storage. Open Based in a regular window."
     : status.state === "local" ? "Stays on this device." : status.state === "offline" || status.state === "error"
-      ? "Offline. Based will sync later." : "Saves to this device first.";
+      ? "Offline. Based syncs later." : "Saved on this device first.";
 
   function edit(text: string) {
     const next = { ...item, id: crypto.randomUUID(), text };
     setItem(next);
     setProblem("");
     try { localStorage.setItem(key, JSON.stringify(next)); }
-    catch { setProblem("Draft not saved. Save the idea before you close this window."); }
+    catch { setProblem("Draft not backed up. Save the idea before you close."); }
   }
 
   async function start() {
@@ -74,7 +74,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
   async function save() {
     if (locked.current || saved || (!mic && (blocked || (!audio && !item.text.trim())))) return;
     locked.current = true;
-    setBusy("Saving to this device…");
+    setBusy("Saving on this device…");
     setProblem("");
     let recording = audio;
     try {
@@ -101,7 +101,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
       setTimeout(() => { void closePanel().catch(() => undefined); }, 400);
     } catch {
       setProblem(mic && !recording ? "The recording is empty. Check the microphone and try again."
-        : "Couldn't confirm the save. Keep this window open and try again.");
+        : "Not confirmed as saved. Keep this window open and try again.");
       locked.current = false;
     } finally { setBusy(""); }
   }
@@ -134,11 +134,11 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     };
   });
 
-  return <section className="idea-window" aria-label="Capture an idea" onKeyDown={e => e.stopPropagation()}>
-    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Saved on this device. You'll find the idea in Inbox.</p> : <>
-      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Couldn't confirm the save. Try again." : message)}</p>
+  return <section className="idea-window" aria-label="Capture idea" onKeyDown={e => e.stopPropagation()}>
+    {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Saved on this device. Find the idea in Inbox.</p> : <>
+      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Not confirmed as saved. Try again." : message)}</p>
       {mic ? <RecordingBlock recording compact status="recording">
-        <span className="t-desc">{paused ? "Paused" : "Recording"}</span>
+        <span className="t-desc">{paused ? "Paused" : "Microphone on"}</span>
         <span className="t-meta">{timecode(seconds)} / 5:00</span>
         <RecordingControls paused={paused} stop={() => void save()} toggle={() => {
           if (paused) mic.resume(); else mic.pause();

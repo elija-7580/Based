@@ -4,6 +4,8 @@
 .task-card { position: relative; list-style: none; }
 .task-card[data-state="question"] > *, .task-card[data-state="proposal"] > * { box-shadow: 0 0 0 1.5px var(--ink); border-radius: var(--radius-lg); }
 .task-card[data-state="done"] .task-input, .task-card[data-state="undone"] .task-input, .task-card[data-state="filed"] .task-input { color: var(--muted); }
+/* Ziel einer Meldung („Open task“) */
+.task-card[data-target] > * { background: var(--selected); }
 .task-input { white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-plan { list-style: none; margin: 0; padding: 0; }
 .task-answer {

@@ -22,6 +22,7 @@ import {
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { inboxRows, toMs, type AgentSnapshot } from "@based/brain";
+import { idleFocus } from "../shell/idleFocus.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -496,7 +497,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       if (keysBlocked(e) || document.documentElement.dataset.chord) return;
       const t = e.target instanceof Element ? e.target : null;
       // Pfeile und Enter gehören einem fokussierten Knopf; in der Liste oder ohne Fokus steuern sie die Auswahl
-      const free = !t || t === document.body || !!t.closest("[role=listbox]");
+      // Nach einem Wechsel hierher steht der Fokus auf der Hälfte selbst, nicht auf body – auch dort gelten alle Tasten.
+      const idle = idleFocus(t);
+      const free = idle || !!t?.closest("[role=listbox]");
       const move = e.key === "j" || (free && e.key === "ArrowDown") ? 1 : e.key === "k" || (free && e.key === "ArrowUp") ? -1 : 0;
       if (e.key === "q" && k.canCapture && !e.repeat) {
         e.preventDefault();
@@ -531,7 +534,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
-      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (t === document.body || !!t?.closest(".home-list")) && !e.repeat && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
+      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (idle || !!t?.closest(".home-list")) && !e.repeat && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
         // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab
         e.preventDefault();
         k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");

@@ -385,3 +385,34 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
   await page.keyboard.press("Escape");
   await expect(list.locator("[data-picked]")).toHaveCount(0);
 });
+
+test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und U gelten auch im schmalen Fenster", async ({ page }) => {
+  await open(page, "notifications", "light");
+  await seed(page);
+  const rows = page.getByTestId("notifications-list").getByRole("option");
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
+  await page.evaluate(async () => {
+    type Client = { agents: (a: unknown) => Promise<unknown>; getState: () => { agents?: { notifications?: { id: string }[] } } };
+    const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+    await c.agents({ op: "inboxSeen", ids: c.getState().agents!.notifications!.map((n) => n.id) });
+  });
+  await page.goto("/#home");
+  await expect(page.getByTestId("notifications-screen")).toHaveCount(0);
+  await page.goto("/#notifications");
+  await expect(rows.first()).toBeVisible();
+  const n = await rows.count();
+  await page.keyboard.press("3");
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.press("1");
+  await expect(rows).toHaveCount(n);
+  // Schmal steht die Vorschau an Stelle der Liste; die Tasten bleiben
+  await page.setViewportSize({ width: 900, height: 600 });
+  await rows.nth(1).click();
+  await expect(page.getByTestId("notifications-detail")).toBeVisible();
+  // auch verdeckte Zeilen zählen
+  const all = page.getByTestId("notifications-list").locator("[role=option]");
+  await page.keyboard.press("e");
+  await expect(all).toHaveCount(n - 1);
+  await page.keyboard.press("u");
+  await expect(all).toHaveCount(n);
+});

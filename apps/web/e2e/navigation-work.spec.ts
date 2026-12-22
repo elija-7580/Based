@@ -194,7 +194,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   await page.getByRole("button", { name: "Set up filing" }).click();
   const dialog = page.getByTestId("idea-filing");
   await expect(dialog.getByRole("button", { name: "Turn on rule" })).toBeDisabled();
-  await expect(dialog).toContainText("Couldn't check the voice model on your server.");
+  await expect(dialog).toContainText("Couldn't check the voice model.");
   reachable = true;
   await dialog.getByRole("button", { name: "Check again" }).click();
   await dialog.getByRole("button", { name: "Download whisper-base…" }).click();

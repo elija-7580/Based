@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { dropTarget, filterSlash, sectionColor, SLASH_ITEMS } from "../src/index.js";
 import { BLOCK_ICON_PATHS, isBlockIcon } from "../src/blocks/icons.js";
-import { uploadedProps } from "../src/blocks/BlockEditor.js";
+import { fileBlockType, uploadedProps } from "../src/blocks/BlockEditor.js";
 
 const row = (id: string, top: number, bottom: number, extra: Partial<{ left: number; right: number; nestable: boolean; columnable: boolean }> = {}) =>
   ({ id, top, bottom, wholeBottom: bottom, left: 100, right: 700, nestable: true, columnable: true, ...extra });
@@ -94,5 +94,18 @@ describe("uploadedProps", () => {
   });
   it("andere Adresse bleibt url, ein älteres Asset fällt weg", () => {
     expect(uploadedProps("https://example.com/a.png", { name: "a.png", type: "image/png", size: 3 })).toEqual({ url: "https://example.com/a.png", asset: undefined });
+  });
+});
+
+describe("Eingefügte und abgelegte Dateien", () => {
+  it("jede Datei bekommt den Block ihrer Art, unbekannte den Dateiblock", () => {
+    const type = (name: string, t = "") => fileBlockType({ name, type: t });
+    expect(type("a.png", "image/png")).toBe("image");
+    expect(type("a.mp4", "video/mp4")).toBe("video");
+    expect(type("a.m4a", "audio/mp4")).toBe("audio");
+    expect(type("a.pdf", "application/pdf")).toBe("pdf");
+    expect(type("Scan.PDF")).toBe("pdf");
+    expect(type("Vertrag.docx", "application/vnd.openxmlformats-officedocument")).toBe("file");
+    expect(type("ohne-endung")).toBe("file");
   });
 });

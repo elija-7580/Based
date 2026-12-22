@@ -140,13 +140,13 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
         await panel.getByRole("button", { name: "Pause", exact: true }).click();
         await panel.getByRole("button", { name: "Resume" }).click();
         await panel.getByRole("button", { name: "Stop", exact: true }).click();
-        await expect(panel.getByRole("alert")).toContainText("Couldn't confirm");
+        await expect(panel.getByRole("alert")).toContainText("Not confirmed as saved");
         if (!interrupted) await panel.getByRole("button", { name: "Save again" }).click();
       } else await field.press("Enter");
       if (interrupted) {
-        await expect(panel.getByRole("alert")).toContainText("Couldn't confirm");
+        await expect(panel.getByRole("alert")).toContainText("Not confirmed as saved");
         if (!voice) await expect(field).toBeDisabled();
-      } else await expect(panel.getByRole("status").filter({ hasText: "Saved on this device" })).toBeVisible();
+      } else await expect(panel.getByRole("status").filter({ hasText: "Saved on this device. Find" })).toBeVisible();
       ids.unshift(await panel.evaluate(() => localStorage.getItem("test-last-id")!));
       await panel.close();
     }

@@ -12,7 +12,7 @@ export function resolveModel(config: AiConfig = aiConfig()) {
   } as const;
   if (config.needsDeviceModel()) return {
     ready: false, checking: false, settings: "connections",
-    fix: "Selected model on this device isn't ready. Pick another.",
+    fix: "Check the selected model on this device or choose another one.",
   } as const;
   const status = config.serverModel();
   return {

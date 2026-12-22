@@ -143,7 +143,7 @@ it("leaves a visible reason until a server engine is available", async () => {
   const { start, deliver } = setup();
   const before = await start(null);
   await deliver();
-  await until(() => before.agents.runs()[0]?.data.result?.includes("AI subscription"));
+  await until(() => before.agents.runs()[0]?.data.result?.includes("Waiting for a subscription"));
   await before.stop();
   const after = await start();
   await after.verify();

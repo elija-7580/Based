@@ -18,7 +18,7 @@ export { openCalendar, openTimeList, setCalendarWeekStart } from "./calendar.js"
 export { DateCalendar, DateField, TimeField, type CalendarKeys } from "./fields.js";
 export * from "./logic.js";
 export { installNoWritingTools } from "./writingTools.js";
-export { useReturnFocus } from "./returnFocus.js";
+export { useReturnCaret, useReturnFocus } from "./returnFocus.js";
 export { openOverlay } from "./openOverlay.js";
 
 let uninstall: (() => void) | undefined;

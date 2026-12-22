@@ -28,12 +28,12 @@ type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: Serve
 
 function loginHint(body: Providers) {
   return body.providers?.some(p => p?.id === "chatgpt") ?
-    "On the server: docker compose exec based codex login --device-auth" :
-    "On the server: docker compose exec based claude, then /login";
+    "On the server, run docker compose exec based codex login --device-auth to sign in." :
+    "On the server, run docker compose exec based claude and enter /login.";
 }
 
 function resolveResponse(body?: Providers): ServerModel {
-  if (!body) return { fix: "Can't reach the server. Check Sync & server." };
+  if (!body) return { fix: "Can't reach the server. Check the connection in Sync & server." };
   const m = body.model;
   if (m?.ready === false) return { fix: typeof m.fix === "string" && m.fix || loginHint(body) };
   if (m?.ready === true && typeof m.ref === "string" && /^[-\w]+\/.+/.test(m.ref)) {

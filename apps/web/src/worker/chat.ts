@@ -38,6 +38,11 @@ export interface ChatLoaded {
   events: StoredChatEvent[];
 }
 
+/** Gelöschter Chat: Kennung des Schritts, mit der `undoStep` ihn zurückholt. */
+export interface ChatDeleted {
+  step: string;
+}
+
 export interface ToolCatalog {
   specs: ToolSpec[];
   /** Namen der Werkzeuge, die schreiben. */
@@ -55,7 +60,8 @@ export class ChatHost {
   private ids = new Set<string>();
   private dirty = false;
 
-  constructor(private readonly store: WorkspaceStore, searchIndex: () => SearchIndex, history?: () => HistoryHost | undefined) {
+  /** `stepScope`: Kennung des Workers vor der Schrittnummer (host.ts, Befehl `undoStep`). */
+  constructor(private readonly store: WorkspaceStore, searchIndex: () => SearchIndex, history?: () => HistoryHost | undefined, private readonly stepScope = "") {
     this.chats = new ChatStore(store);
     // Dieselbe Werkzeug-Schicht wie der MCP-Server (docs/agent-parity.md, Regel 1). Ohne „brain“ und „agents“: Erinnerungen,
     // Skills, Läufe und Freigaben führt der Chat der App über eigene Hosts (agentbrain/tools.ts, worker/agents.ts).
@@ -97,7 +103,10 @@ export class ChatHost {
       case "rename": return this.checked(() => this.chats.rename(a.id, a.title));
       case "pin": return this.checked(() => this.chats.setPinned(a.id, a.pinned));
       case "fork": return this.checked(() => this.chats.fork(a.id, a.upTo, a.title));
-      case "delete": return this.checked(() => this.chats.delete(a.id));
+      case "delete": return this.checked(() => {
+        this.chats.delete(a.id);
+        return { step: `${this.stepScope}:${this.store.lastUndoStep}` } satisfies ChatDeleted;
+      });
       case "toolSpecs": return this.tools().then((t) => {
         // Alle Werkzeuge sind aufrufbar; das Modell bekommt nur die kurze Liste (Kern + more_tools/run_tool).
         const h = t.host();
