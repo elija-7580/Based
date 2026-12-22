@@ -3,12 +3,13 @@
 //
 // Kontakte und Vertrieb: Beziehungen (ein Record je Beziehung), Verlauf, In Kontakt bleiben, Zusammenführen, Prognose
 // und die Werkzeuge für Agenten – auf einem Store im Speicher.
-import { MemoryPersistence, WorkspaceStore, isTrashed } from "@based/core";
+import { MemoryPersistence, WorkspaceStore, createPage, dbops, isTrashed, makeBlock, plainText, setRelation } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview,
+  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview, privateNote, setPrivateNote,
   network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, suggestContacts, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
+import * as domain from "../src/domain/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
 const fresh = (node = "t") => new WorkspaceStore({ node, persistence: new MemoryPersistence() });
@@ -191,6 +192,66 @@ describe("Dubletten zusammenführen", () => {
     store.undo();
     expect(isTrashed(store, twin), "ein Undo-Schritt").toBe(false);
     expect(merge(store, jane, jane)).toBe(false);
+  });
+
+  it("Zusammenführen verliert nichts: Notizen, private Notiz, Verbindungen, Erwähnungen, abweichende Angaben – und Undo stellt alles her", () => {
+    const store = fresh();
+    const jane = createContact(store, { name: "Jane Doe", email: "jane@acme.com", linkCompany: false }).id;
+    const twin = createContact(store, { name: "Jane Doe", email: "jane@private.example", phone: "+43 1 5550000", linkCompany: false }).id;
+    const mei = createContact(store, { name: "Mei Chen", linkCompany: false }).id;
+    const page = createPage(store, { title: "Kickoff" })!, other = createPage(store, { title: "Offsite" })!;
+    const text = (parent: string, sk: string, t: unknown) => {
+      const id = crypto.randomUUID().toUpperCase();
+      store.transact("t", (tx) => tx.put({ kind: "block", data: makeBlock({ id, type: "text", parent: "b:" + parent, sk, text: t as string }, store.now()) }));
+      return id;
+    };
+    text(jane, "a", "Likes tea");
+    const note = text(twin, "a", "Met in Vienna");
+    text(note, "a", "At the fair");
+    const mention = text(page, "a", [{ t: "Jane", mention: { link: { _0: `based://person/${twin}` } } }]);
+    setPrivateNote(store, jane, { body: "Direct", agents: true });
+    setPrivateNote(store, twin, { body: "Prefers calls" });
+    domain.linkObjects(store, twin, page, "Contact");
+    domain.linkObjects(store, twin, other);
+    domain.linkObjects(store, jane, other);
+    domain.linkObjects(store, jane, twin);
+    link(store, { fromID: jane, toID: mei, type: "Knows" });
+    link(store, { fromID: mei, toID: twin, type: "Knows", note: "School" });
+    // eigene Datenbank mit einer Relation auf Personen und eine eigene Spalte an „People“
+    dbops.addProperty(store, PEOPLE_DB_ID, "Friends", "relation");
+    const friends = store.databases.get(PEOPLE_DB_ID)!.properties.find((p) => p.name === "Friends")!.id;
+    dbops.setRelationTarget(store, PEOPLE_DB_ID, friends, PEOPLE_DB_ID);
+    setRelation(store, twin, friends, [mei]);
+    setRelation(store, mei, friends, [twin]);
+    const hiring = createPipeline(store, "Hiring", "contact");
+    const mine = (addEntry(store, hiring.id, jane) as { rowID: string }).rowID, theirs = (addEntry(store, hiring.id, twin) as { rowID: string }).rowID;
+    text(theirs, "a", "Salary discussed");
+    dbops.setValue(store, theirs, P.revenue, dbops.pv("number", 500));
+
+    // Inhalt jedes Records; Zeitstempel zählen beim Vergleich nicht
+    const snapshot = () => Object.fromEntries([...store.blocks.keys()].sort().map((id) => {
+      const { stamp: _s, updatedAt: _u, updatedBy: _b, ...rest } = store.blocks.get(id)! as Record<string, unknown> & { id: string };
+      return [id, rest];
+    }));
+    const before = snapshot(), step = store.lastUndoStep;
+    expect(merge(store, jane, twin)).toBe(true);
+    const lines = (id: string) => store.children("b:" + id).map((c) => plainText(store.blocks.get(c)!.text));
+    expect(lines(jane)).toEqual(["Likes tea", "Met in Vienna", "Also from the merged record: Email: jane@private.example"]);
+    expect(lines(note)).toEqual(["At the fair"]);
+    expect(recordDetail(store, jane)).toMatchObject({ person: { email: "jane@acme.com", phone: "+43 1 5550000" } });
+    expect(privateNote(store, jane), "ein Teil war nicht für Agenten: das Ganze ist es auch nicht").toMatchObject({ body: "Direct\n\nPrefers calls", agents: false });
+    expect(domain.objectLinks(store).map((l) => [[l.data.a.id, l.data.b.id].sort(), l.data.label])).toEqual(expect.arrayContaining([[[jane, page].sort(), "Contact"], [[jane, other].sort(), undefined]]));
+    expect(domain.objectLinks(store).length).toBe(2);
+    expect(JSON.stringify(store.blocks.get(mention)!.text)).toContain(`based://person/${jane}`);
+    expect(relationsOf(store, jane)).toMatchObject([{ personID: mei, note: "School" }]);
+    expect(store.blocks.get(jane)!.values![friends]).toEqual({ relation: { _0: [mei] } });
+    expect(store.blocks.get(mei)!.values![friends]).toEqual({ relation: { _0: [jane] } });
+    expect(lines(mine)).toEqual(["Salary discussed"]);
+    expect(store.blocks.get(mine)!.values![P.revenue]).toEqual({ number: { _0: 500 } });
+
+    expect(store.lastUndoStep).not.toBe(step);
+    store.undo();
+    expect(snapshot()).toEqual(before);
   });
 
   it("Firmen: Domains werden vereint, Personen und Deals ziehen um", () => {

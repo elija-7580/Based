@@ -13,6 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
@@ -365,43 +366,52 @@ export function duplicatesOf(store: WorkspaceStore, id: string): (PersonItem | C
     .filter((p) => (name !== "" && p.name.trim().toLowerCase() === name) || (phone.length >= 6 && digits(p.phone) === phone));
 }
 
+/** Spalten mit eigener Regel beim Zusammenführen: Archivzustand bleibt, Datum rückt vor, Domains und Personen kommen zusammen. */
+const OWN_RULES: ReadonlySet<string> = new Set([P.archived, P.last, P.lastContacted, P.domain, P.people]);
+
+/** Dieselbe Beziehung stand an beiden Personen: die Notiz der entfallenden Zeile bleibt erhalten. */
+function absorbEdge(store: WorkspaceStore, keepID: string, dropID: string) {
+  const mine = plainText(store.blocks.get(keepID)?.text ?? "").trim(), theirs = plainText(store.blocks.get(dropID)?.text ?? "").trim();
+  if (theirs && theirs !== mine) dbops.setRowTitle(store, keepID, mine ? `${mine} · ${theirs}` : theirs);
+}
+
 /**
  * `dropID` in `keepID` zusammenführen (beide Personen oder beide Firmen). Der behaltene Record gewinnt; was bei ihm
- * leer ist, kommt vom anderen. Deals, Beziehungen und (bei Firmen) Personen ziehen um, der andere Record geht in den
- * Papierkorb. Ein Undo-Schritt.
+ * leer ist, kommt vom anderen. Deals, Beziehungen, (bei Firmen) Personen, Notizen, private Notiz, Verbindungen von
+ * Hand und Erwähnungen ziehen um (absorb.ts), der andere Record geht in den Papierkorb. Ein Undo-Schritt.
  */
 export function merge(store: WorkspaceStore, keepID: string, dropID: string): boolean {
   const keep = store.blocks.get(keepID), drop = store.blocks.get(dropID);
   if (keepID === dropID || !isRow(keep) || !isRow(drop) || keep.parent !== drop.parent) return false;
   const company = isCompany(keep);
   if (!company && !isPerson(keep)) return false;
-  const db = store.databases.get(company ? COMPANIES_DB_ID : PEOPLE_DB_ID)!;
   store.atomic(company ? "Merge companies" : "Merge people", () => {
-    if (!plainText(keep.text ?? "").trim() && plainText(drop.text ?? "").trim()) dbops.setRowTitle(store, keepID, plainText(drop.text ?? "").trim());
-    for (const p of db.properties) {
-      if (p.id === "title" || p.id === P.archived || p.type === "relation") continue;
-      const mine = keep.values?.[p.id], theirs = drop.values?.[p.id];
-      if (p.id === P.domain) {
-        const all = [...new Set([...parseDomains(textOf(keep, P.domain)), ...parseDomains(textOf(drop, P.domain))])];
-        if (all.length) dbops.setValue(store, keepID, P.domain, pv("text", all.join(", ")));
-      } else if (p.id === P.last || p.id === P.lastContacted) {
-        const t = dateMs(drop, p.id);
-        if (t !== undefined && t > (dateMs(keep, p.id) ?? 0)) dbops.setValue(store, keepID, p.id, dateValue(t));
-      } else if (mine === undefined && theirs !== undefined) dbops.setValue(store, keepID, p.id, theirs);
+    absorbRow(store, keepID, dropID, OWN_RULES);
+    if (company) {
+      const all = [...new Set([...parseDomains(textOf(keep, P.domain)), ...parseDomains(textOf(drop, P.domain))])];
+      if (all.length) dbops.setValue(store, keepID, P.domain, pv("text", all.join(", ")));
+    }
+    for (const id of [P.last, P.lastContacted]) {
+      const t = dateMs(drop, id);
+      if (t !== undefined && t > (dateMs(keep, id) ?? 0)) dbops.setValue(store, keepID, id, dateValue(t));
     }
     if (company) {
       for (const person of related(drop, P.people)) if (isRow(store.blocks.get(person))) setRelation(store, person, P.company, [keepID]);
     } else {
-      if (related(keep, P.company).length === 0 && related(drop, P.company).length) setRelation(store, keepID, P.company, related(drop, P.company));
       // Beziehungen umhängen; was dadurch doppelt oder zur Beziehung mit sich selbst würde, entfällt.
-      const seen = new Set(edges(store).filter((e) => ends(e).from !== dropID && ends(e).to !== dropID).map((e) => { const x = ends(e); return `${x.kind}|${x.from}|${x.to}`; }));
+      const seen = new Map(edges(store).filter((e) => ends(e).from !== dropID && ends(e).to !== dropID).map((e) => { const x = ends(e); return [`${x.kind}|${x.from}|${x.to}`, e.id] as const; }));
       for (const e of edges(store)) {
         const x = ends(e);
         if (x.from !== dropID && x.to !== dropID) continue;
         const from = x.from === dropID ? keepID : x.from!, to = x.to === dropID ? keepID : x.to!;
         const symmetric = !RELATION_TYPES.find((t) => t.id === x.kind)?.reverse;
-        if (from === to || seen.has(`${x.kind}|${from}|${to}`) || (symmetric && seen.has(`${x.kind}|${to}|${from}`))) { trashPages(store, [e.id]); continue; }
-        seen.add(`${x.kind}|${from}|${to}`);
+        const twin = seen.get(`${x.kind}|${from}|${to}`) ?? (symmetric ? seen.get(`${x.kind}|${to}|${from}`) : undefined);
+        if (from === to || twin) {
+          if (twin && from !== to) absorbEdge(store, twin, e.id);
+          trashPages(store, [e.id]);
+          continue;
+        }
+        seen.set(`${x.kind}|${from}|${to}`, e.id);
         if (x.from === dropID) setRelation(store, e.id, P.from, [keepID]);
         if (x.to === dropID) setRelation(store, e.id, P.to, [keepID]);
       }
@@ -409,14 +419,24 @@ export function merge(store: WorkspaceStore, keepID: string, dropID: string): bo
     for (const p of listPipelines(store)) {
       if ((p.tracks === "company") !== company) continue;
       const rows = liveRows(store, p.id);
-      const has = rows.some((r) => related(r, P.record).includes(keepID));
+      const has = rows.find((r) => related(r, P.record).includes(keepID));
       for (const r of rows) {
         if (!related(r, P.record).includes(dropID)) continue;
-        // Eine Person steht in einer Pipeline nur einmal.
-        if (!company && has) trashPages(store, [r.id]);
+        // Eine Person steht in einer Pipeline nur einmal: der Eintrag der behaltenen bekommt, was ihm fehlt.
+        if (!company && has) {
+          absorbRow(store, has.id, r.id, new Set([P.record]));
+          absorbLinks(store, has.id, r.id);
+          absorbIncoming(store, has.id, r.id);
+          absorbMentions(store, has.id, r.id);
+          trashPages(store, [r.id]);
+        }
         else setRelation(store, r.id, P.record, [keepID]);
       }
     }
+    absorbPrivateNote(store, keepID, dropID);
+    absorbLinks(store, keepID, dropID);
+    absorbIncoming(store, keepID, dropID);
+    absorbMentions(store, keepID, dropID);
     trashPages(store, [dropID]);
   });
   return true;

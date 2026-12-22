@@ -169,7 +169,7 @@ export { CODE_LANGUAGES, CODE_VIEWS, codeLanguageID, codePreviewKind, codeView, 
 export type { SyntaxKind, SyntaxToken } from "./editor/syntax.js";
 export { embedTarget } from "./editor/embed.js";
 export type { EmbedTarget } from "./editor/embed.js";
-export { LinkIndex, backlinksTo, containingPage, linkedPages, mentionedPages } from "./store/links.js";
+export { LINK_HINTS, LinkIndex, backlinksTo, containingPage, linkedPages, mentionedPages } from "./store/links.js";
 export { syncedCopies, syncedDependencies, syncedInstances, syncedOriginal, syncedPasteProblem, trashedRoot, unsyncCopy } from "./store/synced.js";
 export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)

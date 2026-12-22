@@ -444,7 +444,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
       {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
       {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
-        description={`${title} stays. Details it lacks, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
+        description={`${title} stays. Details it lacks, notes, links, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
       {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
