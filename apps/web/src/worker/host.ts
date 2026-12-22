@@ -92,7 +92,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
@@ -109,7 +109,7 @@ import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { LINKS_DB_ID, customersRequest } from "./customers.js";
-import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
@@ -381,6 +381,14 @@ export class StoreHost {
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
+        case "liveTextWaiting":
+          if (msg.waiting) this.liveTextTabs.add(msg.tab);
+          else this.liveTextTabs.delete(msg.tab);
+          if (this.liveTextTabs.size === 0) this.liveTextSettled?.();
+          // Getrennt, obwohl der Server sonst erreichbar sein kann: gleich eine Runde, sie verbindet wieder.
+          else if (msg.waiting) void this.sync?.syncNow();
+          reply(true);
+          break;
         case "pendingLocal": reply(this.pendingLocal(msg.rootID)); break;
         case "ydocSave": this.ydocs.put(msg.rootID, msg.state); reply(true); break;
         case "memoryEmbeddings": {
@@ -420,6 +428,9 @@ export class StoreHost {
   private pendingLocal(rootID: string): boolean {
     const ws = this.ws;
     if (!ws || !this.sync) return false;
+    // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
+    // Text des Servers kann älter sein als der hiesige.
+    if (this.sync.serverChange || this.syncState === "offline" || this.syncState === "error" || ws.persistence.metaInt(PUSH_ALL_KEY) > 0) return true;
     const store = ws.store;
     const inRoot = (id: string): boolean => {
       let cur: string | undefined = id;
@@ -442,6 +453,26 @@ export class StoreHost {
       if (page.length < 1000) return false;
       after = page[page.length - 1]!.seq;
     }
+  }
+
+  /** Tabs mit getrenntem Echtzeit-Text (packages/editor/src/yjs/collab.ts, `settle`). */
+  private readonly liveTextTabs = new Set<string>();
+  private liveTextSettled: (() => void) | undefined;
+
+  /** Vor dem Push: jeder Tab gleicht seinen Echtzeit-Text zuerst ab oder verwirft ihn. */
+  private async settleLiveText(discard: boolean): Promise<void> {
+    if (!discard && this.liveTextTabs.size === 0) return;
+    this.opts.post({ type: "liveText", discard, at: Date.now() });
+    if (this.liveTextTabs.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await new Promise<void>((done) => {
+      this.liveTextSettled = done;
+      timer = setTimeout(done, LIVE_TEXT_WAIT_MS);
+    });
+    clearTimeout(timer);
+    this.liveTextSettled = undefined;
+    // Wer jetzt noch fehlt, ist geschlossen oder eingefroren und verwirft beim Aufwachen.
+    this.liveTextTabs.clear();
   }
 
   /** Auslöser, die den ganzen Workspace geladen haben (`storeInfo`). */
@@ -1836,6 +1867,8 @@ export class StoreHost {
           await dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch).catch(() => undefined);
           if (this.sync !== sync) return;
         }
+        await this.settleLiveText(everything);
+        if (this.sync !== sync) return;
         if (everything) await this.assets?.enqueueAll();
         await this.assets?.flush();
       },

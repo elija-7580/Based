@@ -258,6 +258,7 @@ export class StoreClient {
       case "status": this.set({ status: ev.status }); return;
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
       case "agents": this.set({ agents: ev.snapshot }); return;
@@ -652,6 +653,13 @@ export class StoreClient {
    */
   localModels(action: LocalModelAction, consent: readonly LocalModelPurpose[]): Promise<LocalModelInfo[]> {
     return this.request<LocalModelInfo[]>({ type: "localModels", action, consent: [...consent] });
+  }
+
+  /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
+  onLiveText: ((discard: boolean, at: number) => void) | undefined;
+
+  liveTextWaiting(tab: string, waiting: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "liveTextWaiting", tab, waiting });
   }
 
   pendingLocal(rootID: string): Promise<boolean> {

@@ -84,10 +84,17 @@ async function same(a: Page, b: Page) {
   return records(b);
 }
 
+/** Hält neue Verbindungen des Echtzeit-Texts an, bis der Test sie freigibt. */
+let gate: Promise<void> | undefined, openGate = () => {};
+const closeGate = () => { gate = new Promise((r) => (openGate = () => { gate = undefined; r(); })); };
 async function device(type: BrowserType, name: string, baseURL: string, welcome = false): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await type.launchPersistentContext(join(root, name), { baseURL, viewport: { width: 1280, height: 820 }, ...(type.name() === "chromium" && process.env.BASED_CHROMIUM ? { executablePath: process.env.BASED_CHROMIUM } : {}) });
   if (welcome) await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
   ctx.setDefaultTimeout(30_000);
+  await ctx.routeWebSocket(/\/collab/, async (ws) => {
+    await gate;
+    try { ws.connectToServer(); } catch { /* inzwischen aufgegeben */ }
+  });
   const page = ctx.pages()[0] ?? await ctx.newPage();
   await page.goto("/");
   return { ctx, page };
@@ -256,6 +263,8 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     copyFileSync(join(root, "yesterday.collab.sqlite"), join(root, "server.collab.sqlite"));
     rmSync(join(root, "server.assets"), { recursive: true, force: true });
     copyFileSync(join(root, "yesterday.sqlite"), db);
+    // Der Echtzeit-Text kommt später zurück als der Sync: früher stand der Text danach doppelt da.
+    closeGate();
     await startServer(port);
     for (const p of [a, b]) {
       const dialog = p.getByTestId("server-change");
@@ -269,6 +278,8 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     const onServer = new Map(at.records.map((r) => [`${r.kind}:${r.data.id}`, JSON.stringify(r.data)]));
     expect([...device.keys()].filter((k) => !onServer.has(k))).toEqual([]);
     expect([...onServer.values()].join("\n")).toContain("After the backup");
+    openGate();
+    await a.waitForTimeout(5000); // die Echtzeit-Verbindung kommt erst jetzt dazu
     expect(await (await fetch(`${url}/sync/v2/asset/${fileHash}/status`, { headers })).json()).toMatchObject({ complete: true });
     // Der gemeinsam getippte Text ist noch da, und zwar einmal
     for (const p of [a, b]) {
@@ -281,6 +292,20 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await b.keyboard.press("End");
     await b.keyboard.type(" restore");
     await expect(await open(a)).toHaveText("Before after restore", { timeout: 20_000 });
+    await same(a, b);
+    // Server weg, A tippt in der offenen Seite weiter, Server wieder da
+    await stopServer("SIGKILL");
+    closeGate();
+    await a.getByTestId("block-editor").locator("[data-editable-id]").first().click();
+    await a.keyboard.press("End");
+    await a.keyboard.type(" offline");
+    await startServer(port);
+    for (const p of [a, b]) await expect(p.getByTestId("block-editor").locator("[data-editable-id]").first()).toHaveText("Before after restore offline", { timeout: 40_000 });
+    openGate();
+    // Ohne Neuladen kommt der Echtzeit-Text von selbst zurück, und der Text steht weiter einmal da
+    for (const p of [a, b]) await expect(p.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 60_000 });
+    await a.waitForTimeout(3000);
+    for (const p of [a, b]) await expect(await open(p)).toHaveText("Before after restore offline");
     await same(a, b);
   });
   await test.step("Drittes Gerät, erst lokal gestartet und dann verbunden: keine zweite Willkommensseite", async () => {
