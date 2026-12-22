@@ -97,7 +97,7 @@ test("Aufziehen rechts neben kurzem Text und aus einer leeren Zeile wählt Blöc
 
 for (const theme of ["light", "dark"] as const) {
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
-    test(`Dezente Zeilenauswahl ohne Rechteck oder Griffleiste (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
+    test(`Zeilenauswahl als ganzer Kasten, ohne Linie links, Rechteck oder Griffleiste (${theme}, ${size.width}×${size.height})`, async ({ page, browserName }) => {
       await pageWith(page, theme, size);
       await typeLines(page, ["Plan the trip", "Book flights", "Pack", "Call Ana"]);
       const a = await textEnd(page, 0);
@@ -110,13 +110,19 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator(".bx2-marquee")).toHaveCount(0);
       const rows = editor(page).locator(".bx2-block[data-selected]");
       const feedback = await rows.evaluateAll(els => els.map(el => ({
-        rail: parseFloat(getComputedStyle(el, "::before").width),
+        rail: getComputedStyle(el, "::before").content,
+        box: parseFloat(getComputedStyle(el, "::after").width) / el.getBoundingClientRect().width,
+        radius: parseFloat(getComputedStyle(el, "::after").borderTopLeftRadius),
+        fill: getComputedStyle(el, "::after").backgroundColor,
         row: getComputedStyle(el).backgroundColor,
         gutter: getComputedStyle(el.querySelector(":scope > .bx2-gutter")!).opacity,
       })));
       for (const f of feedback) {
-        expect(f.rail).toBeGreaterThan(0);
-        expect(f.rail).toBeLessThanOrEqual(3);
+        // Elijá, 22.12.2026: keine Linie links; der ausgewählte Block ist ganz umschlossen.
+        expect(f.rail).toBe("none");
+        expect(f.box).toBeGreaterThanOrEqual(1);
+        expect(f.radius).toBeGreaterThan(0);
+        expect(f.fill).not.toBe("rgba(0, 0, 0, 0)");
         expect(f.row).toBe("rgba(0, 0, 0, 0)");
         expect(f.gutter).toBe("0");
       }

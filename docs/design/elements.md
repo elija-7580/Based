@@ -54,6 +54,11 @@ ersetzt sie die Liste.
 
 **10 · Telefon.** Dieselbe Kopfzeile; passen die Aktionen nicht neben den Titel, brechen sie darunter um.
 
+**11 · Seite: Auswahl und Menüs (Elija, 22. 12. 2026: „wie wir es hatten … glassy … ganz umrandet“).** Ein ausgewählter
+Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
+sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Tests:
+`e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
 Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf jedem Screen dieselbe Ordnung. Ein Test in
