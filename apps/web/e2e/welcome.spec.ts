@@ -576,7 +576,7 @@ test("First launch opens the workspace directly, with bottom navigation and proj
     await expect(page.getByTestId("home")).toBeVisible();
     await page.getByTestId("phone-sections").getByText("Ask", { exact: true }).click();
     await page.getByTestId("home-flow").getByRole("button", { name: "New project" }).click();
-    const dialog = page.getByRole("dialog", { name: "New project" });
+    const dialog = page.getByRole("form", { name: "New project" });
     await dialog.getByRole("textbox", { name: /Name/ }).fill("Studio review");
     await dialog.getByRole("textbox", { name: "Goal" }).fill("Choose the cover");
     await dialog.getByRole("button", { name: /^Create project/ }).click();

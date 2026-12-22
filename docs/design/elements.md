@@ -63,6 +63,17 @@ ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spe
 (`radius-xl`, feine Kante `line`, kein weicher Schatten) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
 stehen frei darüber, die Bereichsleiste hat keine Linie zur Karte. Am Telefon bleibt die Fläche randlos.
 
+### Fenster nur im Notfall (seit 22. 12. 2026)
+
+Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor ein `BasedDialog` entsteht, gilt diese Reihenfolge:
+
+1. **Ein Wert** wird dort geändert, wo er steht: `BasedInlineName` in der Zeile oder im Titel, `BasedPicker` für eine Wahl.
+2. **Mehrere Angaben** stehen als `BasedInlineForm` auf der Seite: Anlegen und Bearbeiten anstelle der Liste, Einzelnes zu
+   einem Objekt unter dessen Kopf, Termine in der Spalte neben dem Kalender. Dahinter Liegendes bleibt eingehängt (`.form-behind`).
+3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.
+4. **Ein Fenster** bleibt für: Löschen und anderes Unumkehrbares (`BasedConfirm`), Freigaben nach außen, Anmeldung und Codes,
+   Wechsel des Servers und die Suche nach einem Ziel (⌘K, Verschieben).
+
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
 Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf jedem Screen dieselbe Ordnung. Ein Test in
@@ -326,6 +337,8 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Menü** | `BasedMenu` | Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`. Zeile: Höhe `md`, Radius `radius-md`, optional Icon-Kachel 24 (Icon 16), Text `ui`, rechts Häkchen, Tastenkappe oder Pfeil. Mit Beschreibung: zweizeilig, 44 px. Gruppenüberschrift `meta`. Aktive Zeile `surface-raised`, gewählter Eintrag mit Häkchen. Breiten 240 oder 320 px, höchstens 10 Zeilen hoch, dann rollen. Suchfeld ab 9 Einträgen, oben, als Feld (siehe oben). Jede Liste, aus der man wählt, ist dieses Menü: Slash, @, Blockmenü, „Turn into“, Sprache im Code-Block, Filter, Sortierung, Spaltenmenü, Kontextmenü, `<select>` |
 | **Seiten-Kachel** | `PageTile` / `.page-tile` (Seitenleiste, Pfad über der Seite samt Menü, „Recent“ auf Home) | Seite oder Datenbank ohne eigenes Icon: Kachel 20 × 20, Radius `radius-sm`, Icon 14 in `ink-2`. Fläche automatisch aus der ID der Seite (`shell/pageTint.ts`), eine von fünf: `status-neutral`, `board-highlight-sky`, `-rose`, `-mint`, `-lilac`. Nie Gelb (Marker = Agentenarbeit). Nichts wird gespeichert. Ein eigenes Icon (Emoji, Phosphor) ersetzt die Kachel |
 | **Popover** | `BasedPopover` | Fläche und Schatten wie das Menü, Innenabstand `space-3`. Für kleine Formulare am Auslöser (Link, Farbe, Datum) |
+| **Formular an der Stelle** | `BasedInlineForm` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Steht im Seitenfluss, wo das Ergebnis erscheint: anstelle der Liste, unter dem Kopf eines Objekts oder in der Spalte daneben. Titel `t-section`, ab 34rem Breite Beschriftung links und Feld rechts, sonst übereinander. Haarlinie über den Aktionen, primäre ganz rechts. Kein Kasten, keine Abdunklung. Höchstbreite 46rem. Escape schließt, ⌘↵ speichert, der Fokus geht ins erste Feld und danach zurück. Einzeltasten des Bereichs ruhen darin |
+| **Name an der Stelle** | `BasedInlineName` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Ein Feld genau dort, wo der Name steht (Zeile oder Titel). Der alte Name ist markiert, bei Dateien ohne Endung. Enter und Verlassen speichern, Escape verwirft. Ein Fehler steht am Feld |
 | **Dialog** | `BasedDialog`, `BasedConfirm` | Fläche `surface-card`, Radius `radius-xl`, Breite 480 px (Formular 640), Titel `heading`, Aktionen rechts unten, primäre ganz rechts. Abdunklung dahinter. `required` (seit 22. 12. 2026): für Inhalte, die es nur einmal gibt (Recovery-Codes) – schließt nur über die eigenen Knöpfe, kein ×, kein Esc, kein Klick daneben |
 | **Seitenblatt** | `BasedSheet` (neu; Zeile öffnen, Verlauf, Teilen) | rechte Kante, Breite 480 px, Fläche `bg`, `shadow-float`, schließt mit Escape |
 | **Tooltip** | `title` → `@based/ui/native` | Fläche Tinte, Text `button-ink` in `meta`, Radius `radius-sm`, Höhe 24. Nennt Name und Tastenkürzel, nie einen Satz |

@@ -53,7 +53,7 @@ Umschalter als Attribute am Wurzelelement: `data-theme`, `data-typeface="based"`
 
 | Wo | Wie |
 |---|---|
-| Absatz/Block, den ein Agent schrieb | 3-px-Strich `marker-strong` im Rand + Tag **Based** in der Randspalte mit Herkunft („aus deiner Aufnahme“) |
+| Absatz/Block, den ein Agent schrieb | Tag **Based** mit Herkunft („aus deiner Aufnahme“). Kein Strich am linken Rand (Elijá, 22. 12. 2026) |
 | Textstelle im eigenen Text | `marker`-Fläche hinter der Stelle |
 | Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | Punkt `marker-strong` (6 px): Zeile vorn, Karte oben rechts. Kein Strich am linken Rand (Elijá, 22. 12. 2026) |
 | Graph-Knoten | `marker`-Füllung, `marker-strong`-Kontur |

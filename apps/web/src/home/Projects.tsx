@@ -78,7 +78,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
-      <AreaActions main={writable ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
+      <AreaActions main={writable && !adding && !editing ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
+      {editing && writable ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
+        : adding && writable ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
+      <div className="form-behind" hidden={writable && (adding || !!editing)}>
       <p className="t-desc portfolio-summary">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?
@@ -132,8 +135,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
             </li>)}</ol>}
         </BasedShowMore>
       </>)}
-      {editing && writable ? <ProjectEditDialog client={client} project={editing} onClose={() => setEdit("")} /> : null}
-      {adding && writable ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
+      </div>
     </section>
   </div>;
 }

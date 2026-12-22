@@ -66,6 +66,11 @@ async function exercisePicker(page: Page) {
   await search.press("Enter");
   await expect(trigger).toBeFocused();
   await expect(trigger).toContainText("ChatGPT · High · Subscription");
+  // Schmal bleibt der Name in einer Zeile und wird hinten gekürzt; vorher brach er mitten im Wort um (22.12.2026).
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 380, height: wide.height });
+  await expect.poll(() => trigger.locator("span").evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))).toBe(1);
+  await page.setViewportSize(wide);
   await expect(input).toHaveValue("A draft");
   await expect(page.locator(".composer-bar")).toContainText("Plan first");
   await page.reload();
