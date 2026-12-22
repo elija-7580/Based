@@ -42,9 +42,9 @@ for (const theme of ["light", "dark"] as const) {
       if (browserName === "chromium" && name !== "Library") await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-head-${name.toLowerCase()}-${theme}.png` });
     }
     expect(wrong).toEqual([]);
-    // Settings behält den eigenen Titel über seinen Feldern (20 / 600)
+    // Settings behält den eigenen Titel über seinen Feldern (20 / 650)
     await page.evaluate(() => { location.hash = "#prefs-appearance"; });
-    await expect.poll(async () => { const h = await head(page); return `${h.size}/${h.weight}`; }).toBe("20px/600");
+    await expect.poll(async () => { const h = await head(page); return `${h.size}/${h.weight}`; }).toBe("20px/650");
   });
 }
 
@@ -62,7 +62,7 @@ test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie die Filte
     const switcher = root.getByRole("radiogroup", { name: "Library view" });
     await expect(title).toBeVisible();
     // 22.12.2026 „Ordnung der Knöpfe“: solange die Leiste die Orte zeigt, steht kein zweiter Umschalter im Screen
-    await expect(page.getByTestId("sidebar-graph")).toBeVisible();
+    await expect(page.getByTestId("rail-more")).toBeVisible();
     await expect(switcher).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+\\");
     await expect(switcher).toBeVisible();

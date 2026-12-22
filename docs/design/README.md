@@ -1,20 +1,20 @@
 # Designsprache „Based Default“
 
-Stand 9. 11. 2026, entschieden mit Elija (ADR 0012, Nachtrag v8/v9). Quelle der Werte: `packages/design-tokens/tokens.json`;
+Stand 22. 12. 2026 (v13), entschieden mit Elija (ADR 0012, Nachträge v8/v9/v13). Quelle der Werte: `packages/design-tokens/tokens.json`;
 das teilbare Brand-Book liegt als Design-System-Artefakt „Based“ in Claude, die Entwürfe auf dem Canvas
 „Based – Design“.
 
 **Bedienelemente:** Größe, Schrift, Zustände und Einblendungen jedes Elements stehen verbindlich in
-[`elements.md`](elements.md) (Element-System v12, 21. 12. 2026).
+[`elements.md`](elements.md) (Element-System v13, 22. 12. 2026).
 
 ## Grundsätze
 
-1. **Leise im Standard, aber greifbar.** Systemschrift, neutrale Flächen — getrennt wird mit Haarlinien (`line`),
-   nicht mit grauen Kacheln oder Pillen (Vorbild Macro und Notion, mit Elija am 21. 12. 2026 entschieden; die Regeln
-   Schritt für Schritt stehen am Anfang von [`elements.md`](elements.md)). Blau heißt ausgewählt, neu oder die eine
-   Entscheidung. Aussehen folgt der Funktion: erst klären, was man an der Stelle tut.
-2. **Ein Signal.** Der Marker (weicher Textmarker-Ton) bedeutet überall genau eins: *ein Agent hat das
-   geschrieben oder geändert.* Nie Deko, nie Button-Farbe, nie Status ohne Agentenbezug.
+1. **Der feste Grund unter deiner Arbeit.** Systemschrift, weiße Flächen bis an den Rand, eine Linie dazwischen, keine
+   Kacheln. Weich wie Apple, geordnet wie Notion, schnell wie Linear. Aussehen folgt der Funktion: erst klären, was man an
+   der Stelle tut. Die Regeln Schritt für Schritt stehen am Anfang von [`elements.md`](elements.md).
+2. **Ein Zeichen, eine Farbe.** Der Kreis zeigt überall den Stand: offen, in Arbeit, wartet auf dich, fertig. Blau heißt
+   „das wartet auf dich“, „das ist neu“ oder „die eine Entscheidung“. Der Marker (Textmarker-Ton) steht nur hinter Text,
+   den ein Agent in einer Seite geschrieben hat; nie Deko, nie Button-Farbe, nie Status.
 3. **Charakter auf Wunsch.** Stärke steckt im Theme, nicht im Standard: *Font → Based* schaltet Schibsted
    Grotesk ein – eine Schrift für alles: Oberfläche, Seiten, Ansichten, Meldungen (seit 23. 11. 2026; Literata ist
    nur noch die Seiten-Schrift „Serif“, auf jedem System dieselbe), *Stil → Bold* größere Titel und kräftige Überschriften (seit 18. 11. 2026 zwei
@@ -32,16 +32,16 @@ erfolgreiche Apps (Obsidian, Bear) sind im Standard ruhig und lassen sich tief a
 
 | Bereich | Werte |
 |---|---|
-| Flächen | `canvas` #F6F6F6 / #111111 (Grund) · `bg` #FFFFFF / #191919 (Seite) · `surface-raised` #F4F4F4 / #242424 (Überfahren, Kacheln hinter Icons) · `sidebar` · `selected` · `line` |
-| Text | `ink` #1C1C1C / #EBEBEB · `ink-2` (Seitentext) · `muted` #6A6A6A / #A3A3A3 (≥4,5:1 auf allen Flächen) |
-| Aktion | `button` = Blau (#2369B3 / #2F74BE), eine primäre Aktion pro Ansicht; `accent-soft` für die Auswahl |
-| Fokus, Auswahl | `focus-ring` blau (Tastatur-Fokus, fokussierte Tabelle, Zelleneditor, markiertes Medium) · `selection-bg` (markierter Text) – nie Marker (BSD-367) · `accent-soft` (gewählte Zeile) · `selected` (Überfahren, Menüeinträge, neutral) |
-| Signal | `marker` #F1DE8A (Fläche, Tag) · `marker-strong` #E0C24A (3-px-Strich) · `marker-calm` |
-| Status | Ready, Review, Blocked, Neutral als Tönungen mit Tinte; „In progress“ = Marker |
+| Flächen | `bg` = `canvas` #FFFFFF / #1C1C1E (jede Fläche) · `sidebar` #F5F5F7 / #262628 (die einzige getönte Spalte) · `surface-raised` #F2F2F5 / #2E2E31 (Überfahren, Marken) · `surface-card` #FFFFFF / #2A2A2D (obenauf) · `selected` #E8E8ED / #3A3A3E · `line` #EBEBEF / #303033 |
+| Text | `ink` #1D1D1F / #F5F5F7 · `ink-2` (Seitentext) · `muted` #6E6E73 / #A3A3AA (≥4,5:1 auf allen Flächen) |
+| Aktion | `button` = Blau (#0A66F0 / #1470F5), eine primäre Aktion pro Ansicht; `accent` #0A66F0 / #5CA3FF für Text, Punkt und Icon; `accent-soft` für die Auswahl mit Vorschau |
+| Fokus, Auswahl | `focus-ring` blau (Tastatur-Fokus, fokussierte Tabelle, Zelleneditor, markiertes Medium, Einfügestelle beim Ziehen) · `selection-bg` (markierter Text) – nie Marker (BSD-367) · `accent-soft` (gewählte Zeile) · `selected` (Ort in der Navigation) |
+| Signal | `marker` #F1DE8A (Fläche, Tag) · `marker-strong` #E0C24A (Strich am Absatz) · `marker-calm`, nur für Text von Agenten in Seiten |
+| Status | Kreis: `ring` (offen), `ink` (in Arbeit), `button` (wartet auf dich), `tick` (fertig), `danger` (gescheitert); immer mit Wort |
 | Schrift | Default: Systemschrift, Titel 32/650, Text 16/1.68, Beschreibung 13/450 +0,005 em, Meta 12/500 +0,01 em, Tab-Label 10,5/600 +0,02 em · Font Based: Schibsted Grotesk überall · Seiten-Schrift Serif: Literata · Stil Bold: Titel 40/800, Text 17/1.7 · Mono 11,5 für Daten |
 | Bedienelemente | `control-md` 32 (Standard) · `control-sm` 28 (nur dichte Daten) · `control-lg` 40 · `keycap` 20 · Beschriftung `label` 14/500 |
-| Abstände | 4-px-Raster `space-1…8` · Seitenbreite 720 px · Randspalte 120 px · Icon-Leiste 56 px (`--rail-width`) + Bereichsleiste 200 px (verstellbar, zusammen 232–536 px, Standard 256) |
-| Radien | 3 (Tags) · 6 (Code) · 10 (Nav, Kacheln) · 14 (Zeilen in Gruppen) · 18 (Karten, Gruppen, Popover) · 36 (Sheets) · Pille (Buttons, Picker, Tab-Leiste) · Icon 23 % |
+| Abstände | 4-px-Raster `space-1…8` · Seitenbreite 720 px · Randspalte 120 px · eine Leiste, Standard 256 px, verstellbar; eingeklappt 48 px |
+| Radien | 4 (Tags) · 6 (Code, Blockauswahl) · 9 (Zeilen, Knöpfe, Felder) · 12 (Menüs, Karten) · 14 (Schwebendes) · 36 (Sheets) · Pille (Zähler, Gesichter) · Icon 23 % |
 | Icons | 2 px Strich, 24-px-Raster, runde Enden; Navigation zusätzlich gefüllt im aktiven Zustand; Touch-Ziel ≥ 44 px |
 | Material | `data-material="glass"` auf Apple-Plattformen (Blur 22 px, Sättigung 180 %); sonst solid |
 | Bewegung | 120/180 ms, ease-out, nur Deckkraft und Position |
@@ -55,20 +55,19 @@ Umschalter als Attribute am Wurzelelement: `data-theme`, `data-typeface="based"`
 |---|---|
 | Absatz/Block, den ein Agent schrieb | 3-px-Strich `marker-strong` im Rand + Tag **Based** in der Randspalte mit Herkunft („aus deiner Aufnahme“) |
 | Textstelle im eigenen Text | `marker`-Fläche hinter der Stelle |
-| Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | 3-px-Strich am linken Rand |
+| Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | ruhiger Punkt in `muted` mit dem Namen „Changed by Based“ (seit 22. 12. 2026, kein Gelb) |
 | Graph-Knoten | `marker`-Füllung, `marker-strong`-Kontur |
-| Nachricht des Hauptagenten auf Home | 3-px-Strich links |
 
 Nie auf Buttons, Überschriften, Hintergründen, Fehlern oder für etwas, das ein Mensch getan hat. Der Marker
 trägt Bedeutung nie allein: Tag, Tooltip und Screenreader-Label sagen es in Worten.
 
 ## Flächen und Elemente (v8)
 
-- Desktop: Seitenleiste auf `canvas`, die Seite als Panel (`bg`, `shadow-panel`, Radius 16). Aktiver Nav-Eintrag
-  = weiße Pille mit gefülltem Icon; Zähler als Badge.
+- Desktop: eine Leiste auf `sidebar`, daneben die Seite auf `bg` bis an den Rand, eine Linie dazwischen. Aktiver Eintrag
+  = `selected`, Name 600, Icon gefüllt; Zähler als Zahl in `accent`, wenn etwas neu ist.
 - Tabs (Web/Desktop): ab dem zweiten Tab eine Leiste über dem Panel auf `canvas`; aktiver Tab wie der aktive
   Nav-Eintrag (`bg` + `shadow-panel`), Radius 10, Schließen-× erst beim Überfahren. Ziehen zeigt die Einfügestelle als
-  `marker-strong`-Strich. ⌘-Klick/Mittelklick öffnet im Hintergrund, ⌘T/⌘W wo der Browser sie durchlässt.
+  Linie in `focus-ring`. ⌘-Klick/Mittelklick öffnet im Hintergrund, ⌘T/⌘W wo der Browser sie durchlässt.
 - Listen sind Zeilen mit Haarlinie (`.group.lines`), 32 px hoch, ohne graue Fläche.
 - Composer: graue Fassung, weißes Feld, darin Pillen **Agent · Compute · Permission** (Icon-Kreis + Label +
   Pfeil). Menüs: Popover mit Icon-Kacheln, Beschreibung, Häkchen; Compute = Auto/Fast/Deep/„Specific model…“,
@@ -126,21 +125,16 @@ Web-Ansicht — offene Architekturfrage.
   Liste: Zeilen hängen ihren Innenabstand heraus. Galerie: Karten ohne Bild sind eine ruhige Fläche ohne leeres Cover.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
-- **Hülle (11. 12. 2026, Aufbau wie Macro):** ganz links die Icon-Leiste (56 px, `canvas`): oben „Create“, dann ein
-  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, Connections, For you, Notifications –, unten Trash und
-  Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
-  Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
-  dazu, nicht als Zeile im Seitenbaum.
-  Passen nicht alle Bereiche in die Höhe, stehen die letzten hinter „More“ (`foldRail` in `shell/sidebarNav.ts`);
-  der offene Bereich bleibt sichtbar, Trash und Settings bleiben unten.
-- **Leiste je Bereich (11. 12. 2026):** ein Bereich zeigt seine eigene Leiste, indem sein Screen `<AreaSidebar>` rendert
-  (`shell/areaSidebar.tsx`): Abschnitte (`AreaSection`) mit Zeilen (`BasedNavRow`) – Ordner, Kalender, Ansichten,
-  Filter. Sie steht an der Stelle des Seitenbaums; Bereiche ohne eigene Leiste zeigen den Baum. In der geteilten
-  Ansicht gilt die Leiste der aktiven Hälfte. → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück, ↑/↓ durch
-  die Zeilen. Calendar ist das Muster (`calendar/CalendarScreen.tsx`).
-  ⌘\ blendet nur diese Leiste aus, die Icon-Leiste bleibt; „Show sidebar“ steht dann oben in der Icon-Leiste
-  (Überfahren zeigt die Leiste als Karte daneben). Im schmalen Fenster (unter 860 px) klappt weiter alles ein.
-  Nach `g` oder `s` zeigt die Kurzanzeige nach 350 ms die Folgetasten (`chordHint` in `shell/goKeys.ts`).
+- **Hülle (22. 12. 2026):** eine beschriftete Leiste mit neun Bereichen, „More“ für die selteneren, darunter Favorites und
+  Private, unten Sync, Papierkorb und Einstellungen. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts` dazu.
+  Rechtsklick pinnt, verschiebt oder blendet aus, Ziehen sortiert um; das gilt pro Gerät. ⌘\ klappt auf eine schmale
+  Spalte mit Symbolen ein; „Show sidebar“ steht dann oben darin (Überfahren zeigt die Leiste daneben). Zeichen in Zeilen
+  ohne eigenes Icon sind Strichzeichen in `muted`.
+- **Leiste je Bereich (22. 12. 2026):** ein Screen rendert `<AreaSidebar sub={…}>` (`shell/areaSidebar.tsx`). `sub` sind die
+  Orte des Bereichs (Task list, Requests …) und stehen eingerückt unter seiner Zeile; `children` sind Listen, die nur dort
+  gebraucht werden (Kalender, Ordner, Chats), und stehen anstelle des Seitenbaums. In der geteilten Ansicht gilt die
+  Leiste der aktiven Hälfte. ↑/↓ durch die Zeilen; aus dem Seitenbaum führt ← zum offenen Bereich. Im schmalen Fenster
+  (unter 860 px) klappt alles ein.
 - **Eingang (11. 12. 2026, Aufbau wie Macro):** zwei Bereiche in der Icon-Leiste. „Notifications“ zeigt, was passiert
   ist: links die Liste (eine Zeile je Sache, mehrere Meldungen zur selben Sache als Stapel mit „n more“, Trenner nach
   Zeit, ungelesen = Punkt in Tinte links und fetter Titel), rechts die Vorschau als ruhige Fläche (`surface`); ist der

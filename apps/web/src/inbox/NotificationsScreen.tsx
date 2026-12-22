@@ -29,7 +29,7 @@ import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
-import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 

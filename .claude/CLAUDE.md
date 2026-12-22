@@ -8,7 +8,7 @@ Für Based Next gelten zuerst die Regeln aus `docs/design/README.md` (Designspra
 `docs/design/elements.md` (Element-System) und `docs/design/astryx.md`. Wo der Astryx-Block unten dem widerspricht, gewinnt Based:
 
 - Vor jeder sichtbaren Änderung den Skill `.claude/skills/based-design/SKILL.md` lesen und befolgen.
-- **Pflicht für jede Oberfläche:** `docs/design/elements.md` (Element-System v12). Jedes Bedienelement kommt aus
+- **Pflicht für jede Oberfläche:** `docs/design/elements.md` (Element-System v13). Jedes Bedienelement kommt aus
   dessen Abschnitt 4. Standardgröße `md` (32 px), `size="sm"` nur in `packages/database-ui`; Anklickbares mindestens
   14 px; höchstens ein Fokusrahmen zur Zeit; nur die vier Einblendungen mit ihren Zeiten, keine neuen `@keyframes`.
   Fehlt ein Element, wird zuerst `elements.md` und das Design-Kit erweitert, dann gebaut.

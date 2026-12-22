@@ -52,7 +52,6 @@ interface Props {
 }
 
 const TONE = { working: "active", needsYou: "danger", queued: "muted", idle: "muted" } as const;
-const ENDED = { done: "check", failed: "close", stopped: "stop" } as const;
 /** `data-status` wie an den anderen Listen der Läufe. */
 const STATUS = { danger: "needsYou", active: "running", queued: "queued", done: "done", failed: "failed", stopped: "cancelled" } as const;
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));

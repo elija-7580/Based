@@ -1320,15 +1320,11 @@ test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page 
 // Elija 15.12.2026 („da passt das nicht vom allgemeinen Aufbau“): ein Gerüst für alle Bereiche – die Bereiche in der
 // Icon-Leiste tragen ihren Namen, neben der Icon-Leiste steht genau eine Leiste (auch in Einstellungen und Chat), um
 // den Inhalt liegt kein Fokusrahmen, und der Pfad wiederholt den Bereich nicht.
-test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
+test("Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   const rail = page.getByTestId("rail");
-  // Die schmale Leiste zeigt im Standard nur Icons (Name als Hinweis); „Show area names“ stellt die Namen darunter.
-  await expect(rail.locator(".rail-label")).toHaveCount(0);
-  await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
-  await page.reload();
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // 22.12.2026: die offene Leiste trägt immer Namen, ohne Einstellung.
   for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
     await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
   }
@@ -1457,7 +1453,6 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
 // Audit 21.12.2026
 test("Sidebar labels keep their descenders, and route headings show no focus ring", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.goto("/#library");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const labels = page.locator(".rail-label:visible");

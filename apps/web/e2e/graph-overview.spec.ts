@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "@playwright/test";
 import type { GraphResult } from "../src/worker/protocol.js";
+import { openMoreArea } from "./more-areas.js";
 
 test("Large graph keeps the controls clear, groups leaves and reveals search hits", async ({ page, browserName }) => {
   await page.goto("/#library");
@@ -20,7 +21,7 @@ test("Large graph keeps the controls clear, groups leaves and reveals search hit
       return { graph, totalNodes: graph.nodes.length, totalEdges: graph.edges.length, took: 0 };
     };
   });
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   const graph = page.getByTestId("graph");
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toHaveAttribute("data-nodes", "20000");

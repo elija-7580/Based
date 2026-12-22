@@ -8,7 +8,7 @@ import { circleOf, StatusCircle } from "@based/ui";
 import type { AgentSnapshot } from "@based/brain";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { taskBadges, type TaskBadge } from "./taskBadges.js";
+import { taskBadges } from "./taskBadges.js";
 
 // Tabelle (15.12.2026): dort hängt das Abzeichen in der Namenszelle – vorher sah man in „All tasks“ nicht, dass ein
 // Lauf gescheitert ist oder wartet. Die Zeile selbst ist ein Raster aus Zellen und nimmt kein weiteres Kind auf.

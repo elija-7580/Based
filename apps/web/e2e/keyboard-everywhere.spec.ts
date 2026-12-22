@@ -73,11 +73,11 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   }
   expect(seen).toContain("Private");
 
-  // Links die senkrechte Icon-Leiste: ↓/↑ gehen durch die Bereiche bis zu den Werkzeugen am Fuß.
+  // Oben in der Leiste die Bereiche: ↓/↑ gehen durch die Bereiche bis zu den Werkzeugen am Fuß.
   const areas = page.getByTestId("rail");
-  await areas.getByRole("button", { name: "Library" }).focus();
+  await areas.getByRole("button", { name: "Tasks" }).focus();
   await page.keyboard.press("ArrowDown");
-  await expect(areas.getByRole("button", { name: "Tasks" })).toBeFocused();
+  await expect(areas.getByRole("button", { name: "Projects" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(areas.getByRole("button", { name: /^Inbox/ })).toBeFocused();
@@ -85,25 +85,23 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await expect(areas.getByRole("button", { name: "Home" })).toBeFocused();
   const tools = page.getByRole("group", { name: "Workspace tools" });
   await tools.getByRole("button", { name: /^Trash/ }).focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
-  // → führt aus der Icon-Leiste in die Leiste des Bereichs daneben, ← zurück
-  await areas.getByRole("button", { name: "Library" }).focus();
   await page.keyboard.press("ArrowRight");
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
+  await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
+  // Unter den Bereichen folgt der Seitenbaum: ↓ aus „More“ hinein, ← von ganz außen zurück zu den Bereichen
+  await areas.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("[role=tree]"))).toBe(true);
+  await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=rail]"))).toBe(true);
-  // Alle drei Direktziele am Fuß der Library sind auch mit der Tastatur erreichbar.
-  const drive = page.getByTestId("sidebar-drive");
-  const people = page.getByTestId("sidebar-people");
-  const meetings = page.getByTestId("sidebar-meetings");
-  await drive.focus();
-  await page.keyboard.press("ArrowUp");
-  await expect(people).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(meetings).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem").last()).toBeFocused();
+  // Die selteneren Bereiche in „More“ sind auch mit der Tastatur erreichbar; Esc gibt den Fokus zurück.
+  await areas.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("sidebar-drive")).toBeVisible();
+  for (let i = 0; i < 8 && !(await page.getByTestId("sidebar-drive").evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("sidebar-drive")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(areas.getByRole("button", { name: "More" })).toBeFocused();
 
   // Enter öffnet die Seite, Esc geht in die Seite zurück
   await page.getByRole("treeitem", { name: /Welcome/ }).focus();

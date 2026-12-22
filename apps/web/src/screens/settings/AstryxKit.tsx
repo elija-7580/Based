@@ -5,6 +5,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { ProgressCircle, StatusCircle } from "@based/ui";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -51,6 +52,17 @@ export function AstryxKit() {
             <BasedIconButton label="Close" tooltip="Close (Esc)" icon={<Icon name="close" size={16} />} />
             <BasedIconButton label="Add to Favorites" pressed={false} icon={<Icon name="star" size={16} />} />
             <Badge label="3" />
+          </HStack>
+        </Card>
+      </VStack>
+
+      <VStack gap={2}>
+        <Heading level={2}>Status</Heading>
+        <Card>
+          <HStack gap={4} wrap="wrap" vAlign="center">
+            {([["open", "Open"], ["running", "In progress"], ["needs", "Needs you"], ["done", "Done"], ["failed", "Failed"], ["stopped", "Stopped"]] as const).map(([state, word]) =>
+              <HStack key={state} gap={2} vAlign="center"><StatusCircle state={state} /><Text>{word}</Text></HStack>)}
+            <HStack gap={2} vAlign="center"><ProgressCircle part={0.25} /><Text>1 of 4</Text></HStack>
           </HStack>
         </Card>
       </VStack>

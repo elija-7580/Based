@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 /* Eine Leiste (22.12.2026, elements.md „Leiste“): Kopf, Create, Bereiche mit Unterseiten, Seitenbaum, Fuß. */
 .sidebar .sidebar-view {
-  --nav-row: calc(var(--space-6) - var(--space-half));
+  --nav-row: var(--control-md);
   padding: var(--space-3) var(--space-3) var(--space-2);
   gap: 0;
   min-height: 0;
@@ -40,8 +40,8 @@
 .sidebar-view .workspace-nav[data-sub] .rail-btn[aria-current="page"]:not(:hover) { background: none; }
 .sidebar-view .rail-btn:focus-visible { outline-offset: calc(-1 * var(--space-half)); }
 .sidebar-view .workspace-nav .rail-btn .nav-icon-badge { position: static; min-width: 0; padding: 0; transform: none; background: none; color: var(--accent); font-size: var(--type-description-size); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
-.sidebar-view .workspace-nav .rail-btn.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--ink); }
-.sidebar-view .workspace-nav .rail-btn.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--ink); }
+.sidebar-view .workspace-nav .rail-btn.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--focus-ring); }
+.sidebar-view .workspace-nav .rail-btn.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 .area-sub-slot { flex: none; }
 .area-sidebar.area-sub { gap: 0; }
 .sidebar-view .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
@@ -55,8 +55,8 @@
 .sidebar-view .workspace-tools .rail-btn[aria-current="page"] { background: var(--selected); color: var(--accent); }
 .sidebar-view .workspace-tools .rail-btn > * { pointer-events: none; }
 .sidebar-view .workspace-tools .rail-btn .nav-icon-badge { display: none; }
-.sidebar-view .workspace-tools .rail-btn.nav-drop-before { box-shadow: inset var(--space-half) 0 var(--ink); }
-.sidebar-view .workspace-tools .rail-btn.nav-drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 var(--ink); }
+.sidebar-view .workspace-tools .rail-btn.nav-drop-before { box-shadow: inset var(--space-half) 0 var(--focus-ring); }
+.sidebar-view .workspace-tools .rail-btn.nav-drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 /* Seitenbaum: dieselbe Kante wie die Bereiche, die offene Seite in Grau (Blau ist nur, was auf dich wartet, und Knöpfe). */
 .sidebar-view .tree, .sidebar-view .area-slot { min-height: calc(3 * var(--space-6)); margin-top: var(--space-3); }
 .sidebar-view .tree-header { padding-inline-start: var(--space-3); }

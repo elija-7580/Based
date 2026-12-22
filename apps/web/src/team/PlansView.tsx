@@ -22,7 +22,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { BudgetDialog, PlanStepsDialog } from "./PlanDialogs.js";
 import { TAB_KEYS } from "./tabs.js";
-import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile, type TileTone } from "./planGraph.js";
+import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile } from "./planGraph.js";
 
 const euro = (n: number) => `€${n.toFixed(2)}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

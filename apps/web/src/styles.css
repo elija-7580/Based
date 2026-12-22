@@ -95,7 +95,7 @@ input::placeholder { color: var(--muted); }
 .rail-gap { flex: 1 1 0; }
 /* „More“: was oben nicht passt (kleines Fenster, viele Bereiche), steht im Menü neben diesem Knopf. */
 .rail-more { display: contents; }
-.rail .rail-more button { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
+.rail .rail-more button { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail .icon-btn.rail-btn { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); color: var(--muted); }

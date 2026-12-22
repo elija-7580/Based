@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openMoreArea } from "./more-areas.js";
 
 // Shell-Parität mit der Swift-App: Library (Filter, Bulk-Papierkorb), Teamspaces (anlegen, Seite verschieben, nach
 // Neuladen noch da), HTML-Export als Download, Import eines ZIPs mit Bild (Bildblock zeigt das Bild), Graph auf
@@ -222,7 +223,7 @@ test("Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet", async ({ pag
   await command(page, { op: "seed", count: 120, prefix: "Note" });
   // BSD-281: Graph ist ein Reiter der Library
   await page.getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   const canvas = page.getByTestId("graph-canvas");
   // Der Graph füllt sich asynchron aus dem Worker (erst 0 Knoten): warten statt einmal lesen.
   await expect.poll(async () => Number(await canvas.getAttribute("data-nodes")), { timeout: 15_000 }).toBeGreaterThanOrEqual(124);
@@ -251,7 +252,7 @@ test("Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet", async ({ pag
 
   // BSD-238 Teil 3: Graph per Tastatur – Pfeil wählt (erst den wichtigsten Knoten, dann Nachbarn), Enter öffnet
   await page.getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
   await canvas.focus();
   await page.keyboard.press("Escape");
@@ -274,7 +275,7 @@ test("Graph bleibt mit 5.000 Seiten bedienbar", { tag: "@perf" }, async ({ page 
   await command(page, { op: "seed", count: 5000, prefix: "Bulk" });
   // BSD-281: Graph ist ein Reiter der Library
   await page.getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toHaveAttribute("data-nodes", /^50\d\d$/, { timeout: 20_000 });
   // Das Layout rechnet im Worker; der Hauptthread zeichnet nur: die Arbeit je Frame bleibt klein.
