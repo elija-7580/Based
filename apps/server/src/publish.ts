@@ -53,7 +53,7 @@ export function htmlResponse(html: string, status = 200, csp = PAGE_CSP): RouteR
 
 /** Kleine Info-Seite (abgelaufen, nicht gefunden, Einladung) im Stil der Exporte. */
 export function messagePage(title: string, bodyHTML: string, status = 200): RouteResult {
-  const css = `${exportStylesheet()}\n.notice { max-width: 420px; } .muted { color: var(--muted); }\ninput, button { font: inherit; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; margin-top: var(--space-3); }\nbutton { background: var(--ink); color: var(--bg); border: none; cursor: pointer; }\ncode.token { display: block; padding: var(--space-3); word-break: break-all; margin: var(--space-3) 0; }`;
+  const css = `${exportStylesheet()}\n.notice { max-width: 420px; } .muted { color: var(--muted); }\ninput, button { font: inherit; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; margin-top: var(--space-3); }\nbutton { background: var(--ink); color: var(--bg); border: none; cursor: pointer; }\ncode.token { display: block; padding: var(--space-3); word-break: break-all; margin: var(--space-3) 0; }\na.open { display: block; text-align: center; text-decoration: none; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: var(--bg); }`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -134,15 +134,30 @@ ${error ? `<p class="muted" role="alert">${escapeText(error)}</p>` : ""}`,
   );
 }
 
-/** Nach dem Beitritt: der Geräte-Token, einmal sichtbar, und wie man ihn in Based einträgt. */
-export function joinedPage(title: string, token: string, serverURL: string): RouteResult {
+/**
+ * Nach dem Beitritt. Mit Web-Client (`--web-url`): ein Knopf „Open in Based“ und der persönliche Link, einmal sichtbar.
+ * Ohne: Server-Adresse und Token, und ehrlich dazu, dass zum Öffnen die Adresse der Based-Web-App fehlt. Der Token
+ * gehört nicht in Settings → Sync & server (dort gelten nur Geräte-Token); er öffnet die Seite im Gast-Modus.
+ */
+export function joinedPage(title: string, token: string, serverURL: string, openURL?: string): RouteResult {
+  const t = escapeText(title === "" ? "Untitled" : title);
+  if (openURL) {
+    return messagePage(
+      "You're in",
+      `<p>You can now open “${t}”.</p>
+<p><a class="open" href="${escapeAttribute(openURL)}" data-based-open>Open in Based</a></p>
+<p class="muted">Your personal link, shown only once. Bookmark it or keep it somewhere safe — it works like a password for this shared page.</p>
+<code class="token" data-testid="guest-link">${escapeText(openURL)}</code>`,
+    );
+  }
   return messagePage(
     "You're in",
-    `<p>You can now open “${escapeText(title === "" ? "Untitled" : title)}” in Based.</p>
-<p class="muted">In Based, open Settings → Sync &amp; server and connect with:</p>
-<p>Server URL</p><code class="token">${escapeText(serverURL)}</code>
-<p>Token</p><code class="token" data-testid="device-token">${escapeText(token)}</code>
-<p class="muted">This token is shown only once. Keep it private — it works like a password for this shared page.</p>`,
+    `<p>You have access to “${t}”.</p>
+<p class="muted">This server doesn't know the address of its Based web app yet, so it can't open the page for you. Ask the person who invited you for that address and open it followed by:</p>
+<code class="token" data-testid="guest-fragment">/#/share/${escapeText(encodeURIComponent(`${serverURL}/s/${token}`))}</code>
+<p class="muted">Server URL</p><code class="token">${escapeText(serverURL)}</code>
+<p class="muted">Token</p><code class="token" data-testid="device-token">${escapeText(token)}</code>
+<p class="muted">The token is shown only once. Keep it private — it works like a password for this shared page.</p>`,
   );
 }
 

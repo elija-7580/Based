@@ -16,7 +16,7 @@ import { plainText, rowsOf, valueCase, type Database, type PropertySchema, type 
 import { getRecord, listRecordsOf, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, updateRecord, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
-import { taskTrackers } from "./tasks.js";
+import { listTasks, taskTrackers, TaskIndex, type TaskPhase } from "./tasks.js";
 
 export type ProjectRef = { kind: "agent"; id: string } | { kind: "option"; databaseID: string; optionID: string };
 
@@ -159,6 +159,66 @@ export function proposeProjectLinks(store: WorkspaceStore): LinkProposal[] {
     const state: LinkProposalState = same.length === 1 && optionsPerName.get(norm(o.name)) === 1 ? "suggested" : "ambiguous";
     return { option: o, state, candidates };
   });
+}
+
+/** Eine Aufgabe in der Liste eines Agenten-Projekts. */
+export interface ProjectTaskRow {
+  id: string;
+  title: string;
+  phase: TaskPhase;
+  /** Name der Status-Option („In progress“). */
+  status?: string;
+  dueMs?: number;
+  /** Namen der Zuständigen. */
+  assignees: string[];
+}
+
+export interface ProjectTasks {
+  /** Verbundene Optionen mit Namen (die Liste rechts in Tasks → Projects). */
+  linked: (TrackerOptionLink & { name: string })[];
+  /** Genau eine noch freie Option gleichen Namens: dem Menschen zum Verbinden zeigen, nichts geschieht von selbst. */
+  suggestion?: TrackerOptionLink & { name: string };
+  /** Offenes zuerst (nach Fälligkeit, ohne Datum zuletzt), danach Abgeschlossenes. */
+  tasks: ProjectTaskRow[];
+  open: number;
+  done: number;
+}
+
+const CLOSED: ReadonlySet<TaskPhase> = new Set<TaskPhase>(["done", "cancelled"]);
+
+/**
+ * Aufgaben eines Agenten-Projekts (Abnahme 22.12.2026, „Projekte mit Roadmap“): die Zeilen der Tracker, deren Auswahl
+ * „Project“ ausdrücklich mit dem Projekt verbunden ist. Die Projektseite zeigte bisher nur Läufe und Aufträge, die
+ * Aufgaben desselben Vorhabens standen unverbunden im Bereich Tasks. Liest nur.
+ */
+export function projectTasks(store: WorkspaceStore, projectID: string): ProjectTasks | undefined {
+  const p = getRecord<ProjectData>(store, PROJECT_TYPE, projectID);
+  if (!p) return undefined;
+  const trackers = new Map(taskTrackers(store).map((db) => [db.id, db]));
+  const linked: ProjectTasks["linked"] = [];
+  for (const l of trackerLinks(p.data)) {
+    const db = trackers.get(l.databaseID);
+    const o = db && projectProperty(db)?.options?.find((x) => x.id === l.optionID);
+    if (o) linked.push({ databaseID: l.databaseID, optionID: l.optionID, name: o.name });
+  }
+  const ix = new TaskIndex(store);
+  const tasks: ProjectTaskRow[] = [];
+  for (const l of linked) {
+    for (const v of listTasks(store, { kinds: ["row"], databaseID: l.databaseID, projectOptionID: l.optionID, limit: 1000 }, ix).items) {
+      tasks.push({
+        id: v.ref.id, title: v.title || "Untitled", phase: v.phase, ...(v.status?.name ? { status: v.status.name } : {}),
+        ...(v.dueMs !== undefined ? { dueMs: v.dueMs } : {}), assignees: v.assignees.map((a) => a.name),
+      });
+    }
+  }
+  const closed = (t: ProjectTaskRow) => CLOSED.has(t.phase);
+  tasks.sort((a, b) => Number(closed(a)) - Number(closed(b)) || (a.dueMs ?? Infinity) - (b.dueMs ?? Infinity) || a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
+  const s = proposeProjectLinks(store).find((x) => x.state === "suggested" && x.candidates[0]?.id === projectID);
+  const done = tasks.filter(closed).length;
+  return {
+    linked, tasks, open: tasks.length - done, done,
+    ...(s ? { suggestion: { databaseID: s.option.databaseID, optionID: s.option.optionID, name: s.option.name } } : {}),
+  };
 }
 
 /**

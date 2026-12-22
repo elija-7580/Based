@@ -5,7 +5,7 @@
 // Ein Feld „Name oder E-Mail“ lädt ein, „General access“ ist eine Wahl (nur Eingeladene / jeder mit dem Link + Rolle),
 // „Copy link“ geht immer. Die Server-API bleibt unverändert (docs/sharing.md): ein Access-Link ist „jeder mit dem Link“,
 // ein Invite mit einer Nutzung ist eine Einladung an eine Person.
-import type { PageAccess, ShareLinkInfo, ShareRole } from "@based/sync";
+import { ShareAPIError, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
 
 export type GeneralAccess =
   | { mode: "restricted" }
@@ -81,4 +81,32 @@ export function shareHost(base?: string): string | undefined {
     if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && !url.search && !url.hash) return url.host;
   } catch { /* An incomplete server address can be corrected in Settings. */ }
   return undefined;
+}
+
+/**
+ * Rolle eines Links an Ort und Stelle ändern (POST /share/v1/links/<id>/role): der Link bleibt derselbe, wer ihn schon
+ * hat, bekommt die neue Rolle. `false`: der Server kennt den Weg noch nicht (älter) oder den Link nicht mehr – dann
+ * ersetzt das Panel den Link wie früher. Andere Fehler kommen als `ShareAPIError` (Meldung über `shareErrorMessage`).
+ */
+export async function changeLinkRole(server: { url: string; token: string }, linkID: string, role: ShareRole, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
+  const res = await fetcher(`${server.url.replace(/\/+$/, "")}/share/v1/links/${encodeURIComponent(linkID)}/role`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+  if (res.ok) return true;
+  if (res.status === 404 || res.status === 405) return false;
+  const data = (await res.json().catch(() => undefined)) as { error?: string } | undefined;
+  throw new ShareAPIError(res.status, data?.error ?? "");
+}
+
+/**
+ * Hinweis im Panel, wenn der Server die Adresse seiner Web-App nicht kennt (`guestApp: false` in /share/v1/me): Links
+ * öffnen dann nur die Leseansicht, Eingeladene können die Seite nicht in Based öffnen. `undefined` (älterer Server,
+ * noch nicht geladen) sagt nichts.
+ */
+export function guestAppHint(guestApp: boolean | undefined): string | undefined {
+  return guestApp === false
+    ? "People you share with can only read this page in their browser. To let them comment and edit, set the address of your Based web app on the server (BASED_WEB_URL)."
+    : undefined;
 }

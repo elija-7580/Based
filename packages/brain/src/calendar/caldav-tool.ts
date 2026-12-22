@@ -49,6 +49,13 @@ const DRAFT_PROPS = {
   free: { type: "boolean", description: "Whether this event leaves the time available for other appointments." },
 } as const;
 
+/** Fassung (ETag), die der Aufrufer zuletzt gesehen hat: die Kalenderansicht gibt sie mit, damit eine Änderung von
+ *  einem anderen Gerät nicht still überschrieben wird. Ohne sie gilt wie bisher die gerade geladene Fassung. */
+const IF_VERSION = { type: "string", description: "Optional: version (etag) of the event as last seen. If the event changed since, nothing is written." } as const;
+export const CALDAV_CHANGED_ELSEWHERE = "This event was changed in another app since it was opened. Nothing was saved. Open the event again to see the latest version, then repeat your change.";
+/** `W/"abc"`, `"abc"` und `abc` meinen dieselbe Fassung (REPORT und GET schreiben sie verschieden). */
+const sameVersion = (a: string, b: string) => { const n = (x: string) => x.trim().replace(/^W\//, "").replace(/^"|"$/g, ""); return n(a) === n(b); };
+
 export const CALDAV_TOOL_SPECS: ToolSpec[] = [
   {
     name: CALDAV_CALENDARS_TOOL,
@@ -84,7 +91,7 @@ export const CALDAV_TOOL_SPECS: ToolSpec[] = [
     description: "Change an event (title, time, place, notes). Only the fields you pass change. Repeating events and events with guests cannot be changed here – tell the user to change those in their calendar.",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "Event id from calendar_find." }, ...DRAFT_PROPS },
+      properties: { id: { type: "string", description: "Event id from calendar_find." }, ...DRAFT_PROPS, ifVersion: IF_VERSION },
       required: ["id"],
       additionalProperties: false,
     },
@@ -105,7 +112,7 @@ export const CALDAV_TOOL_SPECS: ToolSpec[] = [
   {
     name: CALDAV_DELETE_TOOL,
     description: "Delete an event for good (guests get a cancellation). Always asks the user first.",
-    inputSchema: { type: "object", properties: { id: { type: "string", description: "Event id from calendar_find." } }, required: ["id"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "Event id from calendar_find." }, ifVersion: IF_VERSION }, required: ["id"], additionalProperties: false },
   },
 ];
 
@@ -148,6 +155,9 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
     const hit = cals.find((c) => c.url === name) ?? cals.find((c) => c.name.toLowerCase() === name.toLowerCase());
     return hit ?? `No ${writable ? "writable " : ""}calendar "${name}". Calendars: ${cals.map((c) => c.name).join(", ")}.`;
   };
+
+  /** Hat sich der Termin geändert, seit der Aufrufer ihn gelesen hat? Nur wenn beide Fassungen bekannt sind. */
+  const stale = (a: Args, etag: string | undefined) => { const seen = str(a.ifVersion); return !!seen && !!etag && !sameVersion(seen, etag); };
 
   /** Termin samt Kalender; nur Adressen in verbundenen Kalendern. */
   const load = async (id: string) => {
@@ -256,6 +266,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const got = await load(id);
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
+        if (stale(a, got.obj.etag)) return fail(CALDAV_CHANGED_ELSEWHERE);
         if (isRecurring(got.obj.ics)) return fail("This is a repeating event. Changing it here could change every occurrence; ask the user to change it in their calendar app.");
         const base = current(got.obj);
         if (!base) return fail("This event could not be read.");
@@ -283,6 +294,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const got = await load(id);
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
+        if (stale(a, got.obj.etag)) return fail(CALDAV_CHANGED_ELSEWHERE);
         if (isRecurring(got.obj.ics)) return fail("Deleting this calendar file would remove the entire series. Choose an occurrence or series in your calendar provider.");
         const title = current(got.obj)?.title ?? "the event";
         await api.delete(got.obj.url, got.obj.etag);

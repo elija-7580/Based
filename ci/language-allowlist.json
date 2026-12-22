@@ -170,6 +170,13 @@
         "fertig"
       ]
     },
+    "packages/core/src/interop/notion-import.ts": {
+      "reason": "Status-Optionen deutscher Notion-Exporte erkennen (erledigt, läuft)",
+      "texts": [
+        "erledigt",
+        "fertig"
+      ]
+    },
     "packages/database-ui/src/context.tsx": {
       "reason": "Interner Programmierfehler; packages/database-ui ist gerade in anderer Arbeit",
       "texts": [

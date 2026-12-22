@@ -3,6 +3,11 @@
 const P = {
   home: "M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z",
   homeDoor: "M10 20.5v-5h4v5",
+  // Ausschnitte für gefüllte Zeichen (Handy-Leiste): ohne sie wird aus dem Haken, der Linie oder der Klappe ein Fleck.
+  tasksCheck: "M8.5 12.3l2.4 2.4 4.6-4.9",
+  calendarRule: "M5.2 10h13.6",
+  mailFlap: "M5.6 8.3 12 13l6.4-4.7",
+  driveRule: "M4.2 13h15.6",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.6-4.6",
   inbox: "M4 13 6.6 6.2A1.5 1.5 0 0 1 8 5.2h8a1.5 1.5 0 0 1 1.4 1L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18zM4 13h4.5l1.5 2.5h4l1.5-2.5H20",
   agent: "M12 3.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5a7.5 7.5 0 0 1 15 0z",
@@ -108,7 +113,7 @@ export function Icon({ name, size = 20, filled = false, cut }: { name: IconName;
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" style={{ flex: "none" }}>
       <path d={P[name]} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      {cut && filled ? <path d={P[cut]} fill="none" stroke="var(--bg)" strokeWidth={2} strokeLinecap="round" /> : null}
+      {cut && filled ? <path d={P[cut]} fill="none" stroke="var(--bg)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /> : null}
     </svg>
   );
 }

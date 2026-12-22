@@ -50,7 +50,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker, ensureWorkspaceTasks, addRow,
+  createDatabase, createTaskTracker, ensureWorkspaceTasks,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -102,8 +102,8 @@ import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems, openTasks } from "@based/brain/home";
-import { domain, localModels } from "@based/brain";
+import { doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
+import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
@@ -220,6 +220,9 @@ export class StoreHost {
   private links: LinkIndex | undefined;
   private relations: domain.RelationIndex | undefined;
   private linksDirty = new Set<RecordKeyString>();
+  /** Offene Kästchen für Home (BSD-686): beim ersten Gebrauch gesucht, danach inkrementell (wie der Backlink-Index). */
+  private todos: OpenTodoIndex | undefined;
+  private todosDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
    * Je offener Seite, was ihre Replik außer dem eigenen Teilbaum führt. `related`: Ziel-Datenbanken von Relationen
@@ -307,6 +310,14 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
+        case "openTodos": reply(this.todoIndex().list(this.store)); break;
+        case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
+        case "todoToTask": {
+          const made = todoToTask(this.store, msg.blockID);
+          if (!made.ok) throw new Error(made.message);
+          reply(made.rowID);
+          break;
+        }
         case "meetings": reply(this.meetings()); break;
         case "calls": reply(await callsRequest(this.store, msg.q)); break;
         case "customers": reply(await customersRequest(this.store, msg.q)); break;
@@ -574,13 +585,11 @@ export class StoreHost {
         const title = c.title.trim();
         if (!title || store.isReadOnly) throw new Error("Enter a title in a writable workspace.");
         const id = store.atomic("New linked task", () => {
-          const tracker = ensureWorkspaceTasks(store);
-          if (!tracker || store.blocks.get(tracker.blockID)?.trashedAt !== undefined || store.databases.get(tracker.databaseID)?.locked) {
-            throw new Error("Restore or unlock the Tasks database first.");
-          }
-          const row = addRow(store, tracker.databaseID, { title });
-          if (!row || "error" in domain.linkObjects(store, c.from, row)) throw new Error("The source can’t be linked.");
-          return row;
+          // Derselbe Weg wie überall (brain agents/taskCreate.ts): eine Zeile im Tracker des Bereichs „Tasks“.
+          const made = createTask(store, { title });
+          if (!made.ok) throw new Error(made.message);
+          if ("error" in domain.linkObjects(store, c.from, made.rowID)) throw new Error("The source can’t be linked.");
+          return made.rowID;
         });
         if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
         return id;
@@ -828,6 +837,7 @@ export class StoreHost {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (this.links && kind === "block") this.linksDirty.add(key);
+      if (this.todos && kind === "block") this.todosDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
         this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
@@ -1390,6 +1400,22 @@ export class StoreHost {
     return out;
   }
 
+  /**
+   * BSD-686: offene Kästchen für Home – einmal gesucht (mit Fast start aus der Datei, ohne den Workspace zu laden,
+   * ADR 0017 Stufe B), danach wie der Link-Index mit den Änderungen nachgeführt.
+   */
+  private todoIndex(): OpenTodoIndex {
+    const store = this.store;
+    if (!this.todos) {
+      this.todos = OpenTodoIndex.fromStore(store);
+      this.todosDirty.clear();
+    } else if (this.todosDirty.size) {
+      this.todos.apply(store, this.todosDirty);
+      this.todosDirty.clear();
+    }
+    return this.todos;
+  }
+
   private linkIndex(): LinkIndex {
     const store = this.store;
     if (!this.links) {
@@ -1413,12 +1439,20 @@ export class StoreHost {
   connected(id: string): ConnectedItem[] {
     const store = this.store;
     const ref = domain.objectRefOf(store, id);
-    if (!ref) return [];
+    const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
+    if (!ref) {
+      // Abnahme G-3 (BSD-685): Ein Mail-Gespräch ist kein Record im Workspace (undurchsichtige Kennung), seine Liste
+      // blieb deshalb immer leer. Wer es erwähnt (`based://mail/<id>`), steht jetzt auch dort unter „Connected“.
+      return this.linkIndex().backlinks(store, id).flatMap((from): ConnectedItem[] => {
+        const f = domain.objectRefOf(store, from);
+        const type = f ? kind(f.type) : "";
+        return f && type ? [{ direction: "in", kind: "reference", label: "mention", type, id: f.id, title: domain.objectTitle(store, f) || "Untitled" }] : [];
+      });
+    }
     if (!this.relations) { this.relations = new domain.RelationIndex(store); this.relations.attach(); }
     const c = domain.relationsOf(this.relations, ref, { links: this.linkIndex() });
     const out: ConnectedItem[] = [];
     const byID = new Map<string, ConnectedItem>();
-    const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
     for (const [direction, list] of [["out", c.outgoing], ["in", c.incoming]] as const) {
       for (const r of list) {
         const other = direction === "out" ? r.to : r.from;

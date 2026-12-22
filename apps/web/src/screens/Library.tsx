@@ -30,6 +30,7 @@ import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import "./library.css";
 import { objectAttr } from "../shell/objects.js";
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 
 const KIND_LABEL: Record<LibraryKind, string> = { page: "Page", database: "Database", row: "Row" };
 const KIND_ICON: Record<LibraryKind, IconName> = { page: "page", database: "database", row: "page" };
@@ -50,8 +51,11 @@ const SORTS: { id: LibrarySort; label: string }[] = [
 /** Richtung, mit der eine Sortierung anfängt: Daten neueste zuerst, Titel A→Z. */
 const defaultAscending = (s: LibrarySort) => s === "title";
 
+/** Am Handy ist jede Zeile ein Ziel für den Daumen (44 px); sonst die Bedienhöhe. */
+const PHONE_ROW = 44;
 function rowHeight(): number {
   if (typeof document === "undefined") return 32;
+  if (typeof matchMedia === "function" && matchMedia(PHONE_LAYOUT_QUERY).matches) return PHONE_ROW;
   const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-md"));
   return Number.isFinite(v) && v > 0 ? v : 32;
 }

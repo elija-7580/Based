@@ -62,11 +62,14 @@ describe("CalDAV am Server", () => {
     expect(String(found.data.text)).toContain("Call Mom");
 
     const from = Date.parse("2026-12-13T00:00:00Z");
-    const ev = await (await fetch(`${app.url}/calendar/v1/events?from=${from}&to=${from + 86_400_000}&zone=Europe/Berlin`, { headers: auth })).json() as { calendars: unknown[]; events: Array<{ title: string; ref?: string; locked?: boolean; calendar?: string }> };
+    const ev = await (await fetch(`${app.url}/calendar/v1/events?from=${from}&to=${from + 86_400_000}&zone=Europe/Berlin`, { headers: auth })).json() as { calendars: unknown[]; events: Array<{ title: string; ref?: string; locked?: boolean; calendar?: string; etag?: string }> };
     expect(ev.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", name: "Home", readOnly: false }]);
     expect(ev.events).toMatchObject([{ title: "Call Mom", calendar: "Home" }]);
     expect(ev.events[0]!.ref).toMatch(/^https:\/\/caldav\.icloud\.com\/h\/home\//);
     expect(ev.events[0]!.locked).toBeUndefined();
+    // Die Fassung geht mit an die Ansicht: der Dialog gibt sie beim Speichern zurück (ifVersion), damit eine
+    // Änderung von einem anderen Gerät nicht still überschrieben wird.
+    expect(ev.events[0]!.etag).toBe('"1"');
     expect((await fetch(`${app.url}/calendar/v1/events?from=1&to=0`, { headers: auth })).status).toBe(400);
 
     const list = await (await fetch(`${app.url}/calendar/v1/accounts`, { headers: auth })).json() as { accounts: Array<{ id: string }> };

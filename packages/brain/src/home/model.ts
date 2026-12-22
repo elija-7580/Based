@@ -10,7 +10,7 @@ import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
-import { isFinished, needsUser, type TaskData } from "../agents/task.js";
+import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
 
@@ -69,6 +69,8 @@ export interface TaskCardView {
   canUndo: boolean;
   /** Erste neue Seite (Open page). */
   pageID?: string;
+  /** Erste neue Aufgabe im Tracker (Open task). */
+  taskRowID?: string;
   /** Unteragenten-Lauf, den der Auftrag gestartet hat. */
   runID?: string;
   reviewSteps?: { id: string; title: string; status: string }[];
@@ -117,7 +119,7 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
     undone: "Undone",
   }[phase];
   const view: TaskCardView = {
-    id: task.id, phase, input: d.input, head, plan, reasons,
+    id: task.id, phase, input: requestTitle(d), head, plan, reasons,
     canConfirm: plan.some((a) => !a.blocked), aboutBudget: reasons.some((r) => /budget|limit/i.test(r)),
     canUndo: d.state === "done" && (d.undo?.length ?? 0) > 0,
     flight: phase === "handedOff" ? "ring" : actions.some((a) => a.type === "schedule") && phase === "done" ? "planned" : phase === "done" || phase === "fallback" || phase === "answered" ? "done" : "none",
@@ -129,6 +131,9 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   if (d.waiting) view.waiting = d.waiting;
   const page = firstTarget(d, "create_page");
   if (page) view.pageID = page;
+  // Nur, wenn die Aktion lief: ein abgelehnter oder noch nicht bestätigter Plan hat keine Aufgabe.
+  const row = d.plan?.actions.find((x) => x.type === "create_task" && d.applied?.includes(x.id));
+  if (row && d.targets?.[row.id] && d.state === "done") view.taskRowID = d.targets[row.id]!;
   if (spawned) view.runID = spawned.id;
   if (d.state === "question" && d.delegatedRunIDs?.length) {
     const byID = new Map(runs.map((r) => [r.id, r]));
@@ -145,13 +150,18 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
 /** Wie lange eine erledigte Karte (mit Undo) am Composer bleibt, bevor sie ins Ziel fliegt. */
 export const CARD_HOLD_MS = 8000;
 
+/** Aufträge, die nicht in der App eingegeben wurden (Server-Import aus GitHub, Werkzeug `create_task` über MCP). */
+const fromOutside = (t: TaskData): boolean => t.githubIssue !== undefined || t.source === "GitHub" || t.source === "mcp";
+
 /**
  * Welche Auftragskarte über dem Composer steht: der neueste Auftrag, solange er noch nicht weiß, wohin er gehört
  * (arbeitet, fragt, schlägt vor, ist gescheitert, ist eine beantwortete Frage) – erledigte Aufträge noch `holdMs`
  * lang (Undo), dann fliegen sie. Weggelegte (`dismissed`) nie. Gibt auch zurück, wann sich das ändert.
  */
 export function composerTask(tasks: readonly TaskView[], runs: readonly Rec<RunData>[], nowMs: number, dismissed: ReadonlySet<string>, holdMs = CARD_HOLD_MS): { id?: string; until?: number } {
-  const newest = [...tasks].sort((a, b) => b.data.createdAt - a.data.createdAt)[0];
+  // Was von außen kommt (GitHub-Issue, MCP), hat niemand am Composer getippt: es steht in der Liste („Needs you“),
+  // sonst zählt die Liste eine wartende Frage zu wenig und die Karte verdrängt den eigenen Auftrag.
+  const newest = tasks.filter((t) => !fromOutside(t.data)).sort((a, b) => b.data.createdAt - a.data.createdAt)[0];
   if (!newest || dismissed.has(newest.id)) return {};
   // A return belongs to the decision list, even after restart. Keep the composer free for unrelated work.
   if (newest.data.state === "question" && newest.data.delegatedRunIDs?.length) return {};
@@ -290,7 +300,8 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
     };
     const detail = card.answer !== undefined && card.phase === "answered" ? "Answered" : card.result ?? card.error;
     if (detail) c.detail = detail;
-    if (card.pageID) c.pageID = card.pageID;
+    // Ergebnis öffnen, ohne Home zu verlassen: die neue Seite, sonst die neue Aufgabe (Vorschau und „Open“).
+    if (card.pageID ?? card.taskRowID) c.pageID = (card.pageID ?? card.taskRowID)!;
     if (c.state === "failed" && t.data.runID) c.runID = t.data.runID;
     if (t.data.projectID) c.projectID = t.data.projectID;
     done.push(c);
@@ -347,7 +358,8 @@ export function homeModel(i: HomeInput): HomeModel {
       continue;
     }
     if (isRunFinished(d.status)) continue;
-    if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
+    // Eine Idee, die auf ihr Transkript oder das Modell wartet, braucht niemanden: ihre Quittung im Eingang nennt den Grund.
+    if (d.status === "needsYou" && !d.captureIdea && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
       needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
     } else if (d.status === "queued" && !asking(r)) {
       const card = ringCard(r);

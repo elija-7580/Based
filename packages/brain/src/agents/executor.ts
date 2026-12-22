@@ -20,6 +20,7 @@ import { PLAN_TYPE, type PlanNode } from "./graph.js";
 import { graphNodes, graphWaves, type PlannedAction, type ValidPlan } from "./plan.js";
 import { deviceTimeZone, nextFire, parseSchedule } from "./schedule.js";
 import type { Decision, UndoEntry } from "./task.js";
+import { createTask, writableTracker } from "./taskCreate.js";
 
 export class ExecutionError extends Error {
   constructor(message: string) {
@@ -39,7 +40,7 @@ export function assignTargets(plan: ValidPlan, existing: Record<string, string> 
       out[a.id + ":project"] ??= makeRecordID();
       out[a.id + ":page"] ??= makeRecordID();
     }
-    if ((a.type === "create_page" || a.type === "create_task" || a.type === "file_to_project") && "projectID" in a && a.projectID) out[a.id + ":page"] ??= makeRecordID();
+    if ((a.type === "create_page" || a.type === "file_to_project") && "projectID" in a && a.projectID) out[a.id + ":page"] ??= makeRecordID();
   }
   return out;
 }
@@ -125,6 +126,12 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
   let captured: Tx | undefined;
   const preexisting: string[] = [];
   const name = x.plan.summary ? `Main agent: ${x.plan.summary}` : "Main agent";
+  // Der Tracker des Bereichs „Tasks“ entsteht vor dem Plan, nicht in seinem Undo-Schritt: „Undo“ an der Karte nimmt
+  // die Aufgabe zurück, nie den Tracker mit den Aufgaben anderer.
+  if (x.plan.actions.some((a) => a.type === "create_task" && runs(a) && !store.blocks.has(x.targets[a.id] ?? ""))) {
+    const tracker = writableTracker(store);
+    if ("message" in tracker) throw new ExecutionError(tracker.message);
+  }
   store.atomic(name, () => store.transact(name, (tx) => {
     captured = tx;
     for (const a of x.plan.actions) {
@@ -160,11 +167,12 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
           break;
         }
         case "create_task": {
-          const page = a.projectID ? projectPage(store, tx, a.projectID, x.targets[a.id + ":page"]) : ensureInbox(store, tx);
+          // Eine Aufgabe ist überall dasselbe: eine Zeile im Tracker des Bereichs „Tasks“ (taskCreate.ts), mit
+          // Fälligkeit und Projekt als Feldern. Vorher: ein Kästchen in der Inbox, das Tasks nie zeigte.
+          const made = createTask(store, { id: target, title: a.title, ...(a.due ? { due: a.due } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) });
+          if (!made.ok) throw new ExecutionError(made.message);
           if (a.projectID) projectID ??= a.projectID;
-          const due = a.due ? ` — due ${a.due.slice(0, 10)}` : "";
-          appendBlock(store, tx, page, { id: target, type: "todo", text: a.title + due, props: { checked: false, fromTask: x.taskID } as Block["props"] & object });
-          lines.push(`Task “${a.title}”${due}`);
+          lines.push(`Task “${a.title}”${a.due ? ` — due ${a.due.slice(0, 10)}` : ""}`);
           break;
         }
         case "file_to_project": {

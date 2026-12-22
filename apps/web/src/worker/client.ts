@@ -470,6 +470,21 @@ export class StoreClient {
     return this.request({ type: "completeDue", rowID });
   }
 
+  /** Startseite (BSD-686): offene Kästchen aus allen Seiten, zuletzt geänderte zuerst. */
+  openTodos(): Promise<{ items: DueItem[]; total: number }> {
+    return this.request({ type: "openTodos" });
+  }
+
+  /** Startseite: ein Kästchen in seiner Seite abhaken. Rückgängig mit „undo“. */
+  completeTodo(blockID: string): Promise<boolean> {
+    return this.request({ type: "completeTodo", blockID });
+  }
+
+  /** Startseite: aus einem Kästchen eine Aufgabe im Bereich Tasks machen (mit der Seite verbunden, Kästchen abgehakt). */
+  todoToTask(blockID: string): Promise<string> {
+    return this.request({ type: "todoToTask", blockID });
+  }
+
   // MARK: Agenten (BSD-195/196/160)
 
   /** Eine Anfrage an die Agenten-Records im Worker (worker/agents.ts). */

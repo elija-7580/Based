@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { derivedID } from "@based/core";
+import { derivedID, isGeneratedVoiceTitle } from "@based/core";
 import type { NotificationData, unreadCount } from "@based/brain/inbox";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { editorClient } from "../editorSlot.js";
@@ -264,6 +264,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       {panel === "retry" ? <BasedButton variant="secondary" label="Download a copy" onClick={exportDraft} /> : null}
       {panel === "saved" ? <>
         <span role="status">Saved on this device</span>
+        {/* Sobald der Text da ist, heißt die Notiz nach dem Gesagten: das zeigt, dass die Aufnahme verstanden wurde. */}
+        {saved && draft.current?.file && !isGeneratedVoiceTitle(saved.title) ? <strong data-testid="phone-heard">{saved.title}</strong> : null}
         {saved ? receipt(saved) : <small>Waiting for filing · Outside the recent Inbox preview</small>}
         {draft.current?.file ? <Playback client={client} file={draft.current.file} /> : play(saved)}
       </> : null}

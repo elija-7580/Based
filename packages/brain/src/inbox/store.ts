@@ -6,7 +6,7 @@
 // erledigen, Altes nach 30 Tagen entfernen) – jede App und der Server dürfen das beliebig oft tun: derselbe Anlass
 // hat dieselbe ID, nichts entsteht doppelt. Jede Methode schreibt in höchstens einer Transaktion, ohne Undo-Schritt.
 import type { WorkspaceStore } from "@based/core";
-import { isTrashed, makeRecordID, plainText } from "@based/core";
+import { isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText } from "@based/core";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
 import { COMMENT_TYPE, type CommentData } from "../agents/taskComments.js";
 import type { CalendarEvent } from "../calendar/ics.js";
@@ -136,11 +136,31 @@ export class InboxStore {
     }, { undoable: false });
   }
 
+  /**
+   * Eine Sprachnotiz heißt nach der Spracherkennung nach dem Gesagten; ihre Quittung trägt noch „Voice note — …“.
+   * Für die Anzeige gilt der Titel der Seite (der Record bleibt, wie er ist), damit man die Notizen im Eingang
+   * auseinanderhalten kann.
+   */
+  private named(n: Rec<NotificationData>): Rec<NotificationData> {
+    const d = n.data;
+    if (d.kind !== "capture" || d.target?.type !== "page" || !isGeneratedVoiceTitle(d.title)) return n;
+    this.lent.add(d.target.id);
+    const title = plainText(this.store.blocks.get(d.target.id)?.text).trim();
+    return title && title !== d.title ? { ...n, data: { ...d, title } } : n;
+  }
+
+  /** Seiten, deren Titel im letzten Stand eine Quittung benannt hat (oder benennen wird). */
+  private lent = new Set<string>();
+
+  /** Ändert sich diese Seite, braucht der Eingang einen neuen Stand: ihr Titel steht auf einer Quittung. */
+  showsTitleOf(pageID: string) { return this.lent.has(pageID); }
+
   snapshot(): InboxSnapshot {
     const { notifications, suggestions } = this.scan();
+    this.lent.clear();
     const recent = fromMs(this.nowMs() - SNAPSHOT_DONE_MS);
     return {
-      notifications: notifications.filter((n) => n.data.state !== "done" || (!n.data.resolved && (n.data.doneAt ?? 0) > recent)).slice(0, SNAPSHOT_MAX),
+      notifications: notifications.filter((n) => n.data.state !== "done" || (!n.data.resolved && (n.data.doneAt ?? 0) > recent)).slice(0, SNAPSHOT_MAX).map((n) => this.named(n)),
       suggestions: suggestions.filter((s) => isWaiting(s.data) || ((s.data.status === "done" || s.data.status === "dismissed") && s.data.stateChangedAt > recent)).slice(0, SNAPSHOT_MAX),
       inboxPrefs: this.prefs(),
     };

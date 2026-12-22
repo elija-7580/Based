@@ -4,7 +4,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { derivedID, makeRecordID, type WorkspaceStore } from "@based/core";
 import {
-  AgentStore, getRecord, listRecords, newTask, NOTE_OPTION, PROJECT_TYPE, putRecord, TASK_TYPE, taskTitle, updateRecord,
+  AgentStore, getRecord, listRecords, mirrorIssueTask, newTask, NOTE_OPTION, PROJECT_TYPE, putRecord, TASK_TYPE, taskTitle, updateRecord,
   type ProjectData, type TaskData,
 } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
@@ -14,6 +14,8 @@ import { error, json, type Router } from "./router.js";
 export interface GitHubConfig {
   projects: Record<string, string>;
   closeOnDone?: string[];
+  /** Repositories whose issues stay requests only (`"tasks": false`). By default every open issue is also a row in Tasks. */
+  noTasks?: string[];
   /** Short intervals are used by fixture servers only. */
   reconcileMs?: number;
   secret?: string;
@@ -32,16 +34,17 @@ export function githubFromEnv(env: Readonly<Record<string, string | undefined>>)
   const projects = parse(env.BASED_GITHUB_PROJECTS ?? "");
   const secret = env.BASED_GITHUB_WEBHOOK_SECRET?.trim(), token = env.BASED_GITHUB_TOKEN?.trim();
   if (!object(projects) || (!secret && !token)) return;
-  const mapping: Record<string, string> = {}, closeOnDone: string[] = [];
+  const mapping: Record<string, string> = {}, closeOnDone: string[] = [], noTasks: string[] = [];
   for (const [name, value] of Object.entries(projects)) {
     const repo = name.toLowerCase();
     const id = object(value) ? value.projectID : value;
     if (!repoName.test(name) || [".", ".."].includes(repo.split("/")[1]!) || typeof id !== "string" || !id.trim() || mapping[repo]) return;
     mapping[repo] = id;
     if (object(value) && value.closeOnDone === true) closeOnDone.push(repo);
+    if (object(value) && value.tasks === false) noTasks.push(repo);
   }
   if (!Object.keys(mapping).length) return;
-  return { projects: mapping, ...(closeOnDone.length ? { closeOnDone } : {}), ...(secret ? { secret } : {}), ...(token ? { token } : {}) };
+  return { projects: mapping, ...(closeOnDone.length ? { closeOnDone } : {}), ...(noTasks.length ? { noTasks } : {}), ...(secret ? { secret } : {}), ...(token ? { token } : {}) };
 }
 
 type Issue = NonNullable<TaskData["githubIssue"]>;
@@ -60,7 +63,18 @@ function revision(issue: Issue) {
   return derivedID("github-revision", issue.repo, String(issue.number), String(issue.updatedAt), String(issue.sequence ?? 0), issue.state, issue.title);
 }
 
-function importIssue(store: WorkspaceStore, projectID: string, issue: Issue, pull = false, action?: unknown, deliveryID?: unknown) {
+/** Import an issue as a request and, unless the repository opted out, mirror it as a row in the Tasks tracker (BSD-678). */
+function importIssue(store: WorkspaceStore, projectID: string, issue: Issue, pull = false, action?: unknown, deliveryID?: unknown, tasks = true) {
+  const previous = getRecord<TaskData>(store, TASK_TYPE, derivedID("github-issue", projectID, issue.repo, String(issue.number)))?.data.githubIssue;
+  const before = previous ? { title: previous.title, state: previous.state } : undefined;
+  const changed = importRequest(store, projectID, issue, pull, action, deliveryID);
+  if (changed && tasks) {
+    mirrorIssueTask(store, { projectID, repo: issue.repo, number: issue.number, title: issue.title, state: issue.state, ...(before ? { previous: before } : {}) });
+  }
+  return changed;
+}
+
+function importRequest(store: WorkspaceStore, projectID: string, issue: Issue, pull = false, action?: unknown, deliveryID?: unknown) {
   const project = getRecord<ProjectData>(store, PROJECT_TYPE, projectID);
   if (!project || store.isReadOnly) return false;
   const id = derivedID("github-issue", projectID, issue.repo, String(issue.number));
@@ -135,6 +149,8 @@ export function registerGithub(
   const projects = new Map(Object.entries(config?.projects ?? {}).filter(([repo]) => repoName.test(repo) &&
     ![".", ".."].includes(repo.split("/")[1]!)).map(([repo, id]) => [repo.toLowerCase(), id]));
   const secret = config?.secret, token = config?.token;
+  const noTasks = new Set(config?.noTasks ?? []);
+  const asTask = (repo: string) => !noTasks.has(repo);
   if (secret && projects.size) {
     router.add("POST", "/github/v1/webhook", ({ req, body }) => {
       if (req.headers["content-encoding"] && req.headers["content-encoding"] !== "identity") return error("unsupported encoding", 415);
@@ -152,7 +168,7 @@ export function registerGithub(
       const issue = readIssue(data.issue, repo, now());
       if (!issue) return error("invalid issue", 400);
       if (store.isReadOnly || !getRecord(store, PROJECT_TYPE, projectID)) return error("project unavailable", 409);
-      return json({ accepted: importIssue(store, projectID, issue, false, data.action, req.headers["x-github-delivery"]) });
+      return json({ accepted: importIssue(store, projectID, issue, false, data.action, req.headers["x-github-delivery"], asTask(repo)) });
     }, { access: "public", bodyLimit: 512 * 1024 });
   }
   const stop = new AbortController();
@@ -205,7 +221,7 @@ export function registerGithub(
           if (object(item) && typeof item.updated_at === "string") newest = Math.max(newest, Date.parse(item.updated_at) || 0);
           const issue = readIssue(item, repo, now());
           if (!issue) continue;
-          if (importIssue(store, projectID, issue, true)) imported++;
+          if (importIssue(store, projectID, issue, true, undefined, undefined, asTask(repo))) imported++;
         }
         if (entries.length < 100) {
           current.etag = newest === current.since && page === 1 ? etag : "";
@@ -273,7 +289,7 @@ export function registerGithub(
       const pendingNow = pendingClose(id);
       if (!pendingNow || revision(pendingNow.issue) !== revision(issue)) return;
       if (latest.state === "closed" || latest.updatedAt !== issue.updatedAt || latest.title !== issue.title) {
-        importIssue(store, projectID, latest, true);
+        importIssue(store, projectID, latest, true, undefined, undefined, asTask(issue.repo));
         current.closeError = latest.state === "closed" ? "" : "The issue changed. Review the new version before closing.";
         return;
       }
@@ -293,7 +309,7 @@ export function registerGithub(
       if (!updated || updated.number !== issue.number || updated.state !== "closed" || signal.aborted) throw new Error();
       ledger.finish(key, "done");
       claimed = false;
-      importIssue(store, projectID, updated);
+      importIssue(store, projectID, updated, false, undefined, undefined, asTask(issue.repo));
       current.closeError = "";
     } catch {
       current.closeError = "Closure not confirmed. Check the issue on GitHub before another attempt.";
@@ -375,7 +391,7 @@ export function registerGithub(
         const linked = tasks.filter(({ data }) => data.githubIssue?.repo === repo && data.projectID === projectID);
         const latest = linked.map((t) => t.data.githubIssue!).sort((a, b) => b.receivedAt - a.receivedAt)[0];
         const problem = !getRecord(store, PROJECT_TYPE, projectID) ? "Project unavailable. Check BASED_GITHUB_PROJECTS." : state.error;
-        return { repo, projectID, count: linked.length, closeOnDone: allowClose.has(repo), truncated: state.truncated,
+        return { repo, projectID, count: linked.length, closeOnDone: allowClose.has(repo), tasks: asTask(repo), truncated: state.truncated,
           pending: linked.filter((t) => closing.has(t.id)).map((t) => t.id),
           needsReview: linked.filter((t) => !closing.has(t.id) && pendingClose(t.id)).map((t) => t.id),
           ...(state.lastPullAt ? { lastPullAt: state.lastPullAt } : {}), ...(problem ? { error: problem } : {}),

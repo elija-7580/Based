@@ -93,7 +93,7 @@ export class CalDavAccounts {
     for (const c of cals) {
       for (const obj of await this.api.objects(c.url, fromMs, toMs)) {
         const locked = c.readOnly || hasGuests(obj.ics) || isRecurring(obj.ics);
-        for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) events.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: obj.url, ...(locked ? { locked: true } : {}) });
+        for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) events.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: obj.url, ...(obj.etag ? { etag: obj.etag } : {}), ...(locked ? { locked: true } : {}) });
       }
     }
     return { calendars: cals.map((c) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: events.sort((a, b) => a.startMs - b.startMs) };

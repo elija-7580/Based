@@ -25,6 +25,7 @@ import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js"
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../shell/pairing.js";
+import { accessDenied } from "../../shell/syncProblem.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
 import { BackgroundWork } from "../../home/BackgroundWork.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
@@ -34,7 +35,7 @@ import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { AccountGroup } from "./AccountGroup.js";
-import { accountConfigured, signIn, type AccountInfo } from "../../shell/account.js";
+import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
 import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
@@ -102,6 +103,9 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
+  const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
+  const ownLocal = own.status === "running" && !!saved && own.url === saved.url;
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
   const connected = !!saved;
@@ -122,6 +126,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [chosen, setChosen] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
+  // Passwort vergessen: ein Wiederherstellungs-Code setzt hier ein neues, wie auf dem Startbildschirm.
+  const [recover, setRecover] = useState(false);
+  const [code, setCode] = useState("");
+  // Der Server nimmt dieses Gerät nicht mehr an (abgemeldet, widerrufen): ein Satz und der Weg zurück statt „HTTP 401“.
+  const denied = connected && status.state === "error" && accessDenied(status.detail);
   useEffect(() => {
     if (connected || ticket || chosen || saving || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
     let live = true;
@@ -214,11 +223,18 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     if (signingIn) {
       const form = validateSyncForm({ url, token: "account" });
       if (!form.ok) return setError(form.error);
+      const weak = recover ? passwordHint(password) : undefined;
+      if (weak) return setError(weak);
       setSaving(true);
       setError(undefined);
       // Erst die Adresse prüfen (HTTPS oder Tailnet), dann das Passwort schicken; verbunden wird mit dem Geräte-Token.
-      void (async () => signIn(joinTarget(form.config).url, login, password))().then((device) => {
+      void (async () => {
+        const server = joinTarget(form.config).url;
+        return recover ? recoverAccount(server, login, code, password) : signIn(server, login, password);
+      })().then((device) => {
         setPassword("");
+        setCode("");
+        setRecover(false);
         setToken(device.token);
         setURL(device.url);
         setSaving(false);
@@ -276,7 +292,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
-            <BasedField label="Password" type="password" autoComplete="current-password" value={password} disabled={saving} onChange={setPassword} />
+            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once." /> : null}
+            <BasedField label={recover ? "New password" : "Password"} type="password" autoComplete={recover ? "new-password" : "current-password"} value={password} disabled={saving} onChange={setPassword} {...(recover ? { hint: "At least 12 characters." } : {})} />
           </> : null}
           {!signingIn && !ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
@@ -287,8 +304,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               !pairing.code ? <>
-                <BasedButton label={signingIn ? "Sign in" : "Connect"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password : !token.trim())} />
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setError(undefined); }} /> : null}
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) : !token.trim())} />
+                {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => { setRecover(!recover); setPassword(""); setError(undefined); }} /> : null}
+                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
@@ -299,11 +317,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} onInfo={setAccount}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} onInfo={setAccount} denied={denied}
         onSession={async (token) => { await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
-      {saved && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
+      {saved && !denied && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
-        {saved.url.startsWith("https://") ? <WebDevices key={saved.url} server={saved} /> : null}
+        {/* Geräte koppeln (QR-Code) und Geräteliste: bei jedem Server, den dieses Gerät verwalten darf. Vorher nur bei
+            https-Adressen; ein Server im Tailnet (http://100.x…) hatte dann weder QR-Code noch „Revoke“. */}
+        {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
       </> : null}
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
       {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description={connected ? "Merge simultaneous edits to a paragraph across devices. Applies to pages you open next." : "Merges simultaneous edits to a paragraph across devices. Connect a server first."}

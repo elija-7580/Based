@@ -1,7 +1,7 @@
 // Wiederholen bei Überlast / Rate-Limit / wackligem Netz mit exponentiellem Backoff und Jitter (Swift `RetryPolicy`,
 // BSD-46). Nur vor dem ersten Token: sobald Ausgabe gezeigt wurde, würde ein Retry sie wiederholen. Dazu das
 // gestreamte HTTP mit injizierbarem `fetch`.
-import { AbortError, AIError, isAbort } from "./messages.js";
+import { AbortError, AIError, httpErrorText, isAbort } from "./messages.js";
 import { SSEParser, type SSEEvent } from "./sse.js";
 
 /** Gescheiterte HTTP-Antwort mit dem, was der Retry braucht. */
@@ -11,7 +11,7 @@ export class HTTPFailure extends Error {
     readonly body: string,
     readonly retryAfter?: number,
   ) {
-    super(`HTTP ${status}: ${body.slice(0, 400)}`);
+    super(httpErrorText(status, body));
     this.name = "HTTPFailure";
   }
 }

@@ -445,6 +445,8 @@ export class MeetingRecorder {
     }
     this.errors.delete(meetingID); // ein neuer Versuch: der Fehler vom letzten gilt nicht mehr
     this.set({ processing: [...this.state.processing, meetingID] });
+    // Ein neuer Versuch beginnt ohne die Meldung des letzten (sonst stünde sie nach dem Erfolg noch da).
+    this.errors.delete(meetingID);
     try {
       const audio: TrackAudio[] = [];
       for (const [index, t] of tracks.entries()) {

@@ -57,6 +57,7 @@ GET  /share/v1/resolve?path=/s/…      page behind a share URL (owner; the app 
 GET  /share/v1/pages/<pageID>         access list (full access)
 POST /share/v1/links                  {pageID, kind: access|invite|publish, role, label?, expiresInDays?, uses?}
 POST /share/v1/links/<id>/revoke
+POST /share/v1/links/<id>/role        {role} – change the role of an access or invite link in place; the link stays
 POST /share/v1/grants                 {userID, pageID, role | null}
 GET  /.well-known/apple-app-site-association
 ```
@@ -98,21 +99,33 @@ server stays the reference until it is switched off.
   `/p/<id>/<page>/html/<block>` with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …`
   (opaque origin, no network). Embeds of other sites don't load on published pages (frame-src `'self'`).
   Publishing a page twice returns the same link; links to pages outside the area become plain text.
-- **Access links** (`/s/<secret>`) open a read-only rendering in the browser; to edit, the secret is used as the
-  token in Based (Settings → Sync & server). **Invites** show a form (no JavaScript); joining shows the device token
-  once, with the server URL to connect with.
+- **Access links** (`/s/<secret>`) open a read-only rendering in the browser; commenting and editing happen in the
+  web client's guest mode (below). **Invites** show a form (no JavaScript). After joining, with `--web-url` the page
+  shows **Open in Based** and the personal link once (`<web-url>/#/share/<server>/s/<bdu_ token>`): the guest mode
+  takes the person's token like a link secret. Without `--web-url` it shows server URL and token and says that the
+  address of the Based web app is missing. The token does not go into Settings → Sync & server (only device tokens
+  are accepted there).
+- **Changing rights:** `POST /share/v1/links/<id>/role` changes the role of an existing link (same rules as creating
+  one: needs full access, never more than the caller has, anonymous links never "full", published links stay
+  read-only, a revoked link stays dead). Whoever already has the link keeps it and gets the new role on the next
+  request.
+- `/share/v1/me` also returns `guestApp` (does the server know its web app, `--web-url`?). If not, the share panel
+  says that people can only read in the browser. The origin of `--web-url` gets CORS headers.
 - **Guest mode (BSD-235, part 1):** with `--web-url` / `BASED_WEB_URL` (address of the web client), the read-only
   page of an access link shows "Open in Based" linking to `<web-url>/#/share/<share URL>` – the link travels in the
   fragment, which browsers never send to a server. `GET /share/v1/resolve?path=/s/…|/p/…` (owner) returns
   `{kind, linkID, pageID, rootPageID, role, title}`. Pages whose parent the device doesn't know (a guest only syncs the
-  shared area) appear in the sidebar under "Shared with you". The web client's guest boot is part 2.
+  shared area) appear in the sidebar under "Shared with you". The web client boots as a guest from that address
+  (`apps/web/src/shell/guest.ts`): own store, sync with the link secret or the invited person's token, start on the
+  shared page.
 - Link URLs are built by the client from the server URL it is connected to (`path` in the API answer); the TS
   server needs no `BASED_PUBLIC_URL` for that. Universal Links (`apple-app-site-association`) are not served yet.
 
 In the web client: **Share** in the page header (`apps/web/src/components/Share.tsx`, rules in `shareModel.ts`, HTTP
 in `@based/sync` `ShareAPI`). Mapping onto the server model: an invite = invite link with `uses: 1` and the typed name
 or email as `label` (listed as "Invited" until it's used); "Anyone with the link" = the page's active access link
-(changing its role revokes it and makes a new one); "Copy link" makes a view-only access link if there is none. Link
+(changing its role keeps the link – `changeLinkRole` in `shareModel.ts`; only a server without that route gets the
+old behaviour, a new link replacing the old one); "Copy link" makes a view-only access link if there is none. Link
 secrets exist on the server only as hashes, so the device keeps them encrypted in its secret store
 (`share.link.<linkID>`, `shell/secrets.ts`) to copy them again later.
 Without a connected sync server the panel says so and offers the way to Settings.
