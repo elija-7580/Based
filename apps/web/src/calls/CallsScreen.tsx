@@ -6,7 +6,7 @@
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
 import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { timecode } from "@based/core";
@@ -155,15 +155,14 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
       <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
-        <AreaActions>
-          <p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? filter === "all" ? countLabel(total) : String(rows.length) : ""}</p>
-          <BasedMenu label={meetings ? "New meeting" : "New call"} variant="secondary" align="end" items={[
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? filter === "all" ? countLabel(total) : String(rows.length) : ""}</p>}
+          // Meetings, Calls und Voice notes sind Filter derselben Liste: das Anlegen heißt überall gleich.
+          main={{ label: "New meeting", items: [
             { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
             { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
             { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord },
             { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
-          ]} />
-        </AreaActions>
+          ] }} />
         <div className="calls-bar">
           {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "all")} items={[...FILTERS]} />}
           <span className="calls-search">

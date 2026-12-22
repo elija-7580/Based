@@ -13,7 +13,7 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
@@ -231,15 +231,17 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </AreaSection>
         ) : null}
       </AreaSidebar>
-      <AreaActions>
-        <p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
-        {writable ? <BasedButton label="Capture" ariaLabel="Capture" keys="Q" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
-        {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
-        <BasedMenu label="Clear" align="end" items={[
+      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>}
+        // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
+        main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
+        more={[
           { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
           { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
-        ]} />
-        <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
+          {},
+          { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
+          { label: "Notification settings…", onSelect: () => setSettings(true) },
+        ]}>
+        {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
       </AreaActions>
       {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
         setCapture(undefined);
@@ -247,7 +249,6 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       }} /> : null}
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" || v === "suggestions" ? v : "all")} items={[...(showSuggestions ? WITH_SUGGESTIONS : STATUS)]} />
-        <BasedButton label="AI requests" variant="ghost" onClick={() => setReview(true)} />
         {status === "suggestions" ? null : <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />}
       </div>
       {picked.size > 0 ? (

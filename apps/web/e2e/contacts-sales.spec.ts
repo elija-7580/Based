@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Kontakte und Vertrieb in „Customers“ (Elija 11.12.2026): Beziehungen zwischen Personen (ein Record, beide Seiten
@@ -145,10 +146,10 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, "customers");
     const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;;", "FN:Jane Doe", "ORG:Acme;", "TITLE:Head of Sales", "item1.EMAIL;type=INTERNET:jane@acme.com", "TEL;type=CELL:+43 660 1234567", "END:VCARD",
       "BEGIN:VCARD", "VERSION:3.0", "FN:Omar Haddad", "ORG:Initech", "END:VCARD", "BEGIN:VCARD", "VERSION:3.0", "NOTE:empty", "END:VCARD"].join("\r\n");
-    await page.getByTestId("area-topbar").getByRole("button", { name: "Import and export" }).click();
-    await expect(page.getByRole("menuitem", { name: /^Import contacts/ })).toContainText("vCard from iCloud or Google Contacts");
+    await areaMore(page);
+    await expect(page.getByRole("menuitem", { name: /^Import people/ })).toContainText("vCard from iCloud or Google Contacts");
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("menuitem", { name: /^Import contacts/ }).click();
+    await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
     await expect(page.getByTestId("customers-notice")).toContainText("2 contacts added, 1 skipped");
     await expect(page.getByTestId("customers-people").locator("li")).toHaveCount(2);

@@ -10,14 +10,14 @@ import { WriteTargets } from "./WriteTargets.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
-import { AreaActions, PrimaryAction } from "../shell/AreaActions.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -146,20 +146,18 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       <TeamSidebar snap={snap} now={now} current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
-        <AreaActions>
-          {tab === "agents" ? <>
-            <BasedButton label="New agent" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} />
-            {readOnly ? null : <PrimaryAction><BasedButton label="Assign task" variant="primary" keys="N" onClick={() => assign("auto")} disabled={!snap} /></PrimaryAction>}
-          </> : null}
-          {tab === "squads" && !editingSquad ? <BasedButton label="New squad" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
-          {tab === "routines" ? <BasedButton label="New routine" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
-          {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
-          {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
-        </AreaActions>
+        <AreaActions main={!snap || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
+          // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
+          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign("auto") }
+          : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
+          : tab === "squads" && !editingSquad ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
+          : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
+          : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />
         {editingSquad && snap ? <SquadEditor key={editing.id ?? "new"} client={client} snap={snap} id={editing.id}
           onClose={() => setEditing(undefined)} onCreated={id => assign({ squadID: id })} /> : null}
-        {tab === "squads" && snap ? <div hidden={editingSquad}>
-          <TaskAssignment client={client} snap={snap} requested={recipient} onAssigned={() => setRecipient(undefined)}
+        {tab === "squads" && snap ? <div hidden={editingSquad || !recipient}>
+          {/* Erst nach „Assign task“ an einem Squad: vorher stand das Formular leer über der Liste (22.12.2026). */}
+          <TaskAssignment client={client} snap={snap} requested={recipient} onAssigned={() => undefined} onCancel={() => setRecipient(undefined)}
             ready={ui.ready} readOnly={readOnly} onNavigate={onNavigate} />
         </div> : null}
         {usageWarn.length ? (
@@ -172,7 +170,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
         {tab === "agents" ? (
           snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
-            keys={agentKeys} onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
+            keys={agentKeys} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
@@ -187,7 +185,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : editingSquad ? null : squads.length === 0 ? (
-          <p className="t-desc" data-testid="team-squads-empty">Create a squad to share tasks between agents.</p>
+          <BasedEmpty testID="team-squads-empty" icon={<Icon name="teamspace" />} title="No squads yet" description="A squad is a group of agents with a lead. Give it a task and the lead shares it out."
+            action={{ label: "New squad", keys: "N", onClick: () => setEditing({ kind: "squad" }) }} />
         ) : (
           <ul className="team-rows" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (

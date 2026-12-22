@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useEffect, useState } from "react";
-import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
+import { useRef, useEffect, useState } from "react";
+import { BasedButton, BasedDialog, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { openExternal } from "../desktop.js";
 import { copyText } from "../shell/copyText.js";
@@ -99,17 +99,21 @@ function Review({ link }: { link: Link }) {
   </article>;
 }
 
-export function GithubReview({ text, launcher = false }: { text: string; launcher?: boolean }) {
+/** `request`: ohne eigenen Knopf, jeder neue Wert öffnet den Dialog (Menü „More“ im Chat). */
+export function GithubReview({ text, request }: { text: string; request?: number }) {
   const [open, setOpen] = useState(false);
   const [url, setURL] = useState("");
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
   const candidate = githubLink(text);
   const link = githubLink(url);
-  if (!candidate && !launcher) return null;
   const show = () => { setMessage(""); setURL(candidate?.url ?? ""); setOpen(true); };
+  const latest = useRef(show);
+  latest.current = show;
+  useEffect(() => { if (request) latest.current(); }, [request]);
+  if (!candidate && request === undefined) return null;
   return <>
-    {launcher ? <BasedIconButton label="Open GitHub link" tooltip="Open GitHub link" icon={<Icon name="branch" size={16} />} onClick={show} /> :
+    {request !== undefined ? null :
       <BasedButton icon={<Icon name="branch" size={16} />} label={candidate!.repo + " #" + candidate!.number} onClick={show} />}
     {open && <BasedDialog open onClose={() => setOpen(false)} width={720} title={link ? link.repo + " #" + link.number : "GitHub"} testID="github-review"
       actions={link && <>

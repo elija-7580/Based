@@ -9,7 +9,7 @@ import { LibraryTabs } from "../components/LibraryTabs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
-import { BasedButton, BasedEmpty, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
@@ -314,11 +314,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     );
     // Leerer Bereich: derselbe Baustein wie in Calendar, Drive, Mail (Polish 12.12.).
     return at.list === "people" ? (
-      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a contact; a work address links them to their company."
-        action={{ label: "Add contact", onClick: () => setEditing({ kind: "contact" }) }} />
+      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a person; a work address links them to their company."
+        action={{ label: "New person", onClick: () => setEditing({ kind: "contact" }) }} />
     ) : (
-      <BasedEmpty testID="customers-empty" icon={<Icon name="buildings" />} title="No customers yet" description="Add a company, or import a list of companies from a CSV file."
-        action={{ label: "Add company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import CSV", onClick: () => pickFile("companies") }} />
+      <BasedEmpty testID="customers-empty" icon={<Icon name="buildings" />} title="No companies yet" description="Add a company, or import a list of companies from a CSV file."
+        action={{ label: "New company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import companies…", onClick: () => pickFile("companies") }} />
     );
   };
 
@@ -375,57 +375,46 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       onNavigate({ name: "page", id: pageID, block });
     } catch (error) { setNotice(message(error)); }
   };
-  const newDatabase = async () => {
-    try {
-      const id = await client.command<string | undefined>({ op: "createDatabase", rows: 0 });
-      if (id) onOpenPage(id);
-      else setNotice("Could not create a database.");
-    } catch (error) { setNotice(message(error)); }
-  };
 
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
       <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
-        <AreaActions>
-          {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. */}
-          {title !== listName ? <span className="t-meta area-count">{title}</span> : null}
-          <p className="t-meta area-count" data-head-count="" data-testid="customers-count">{total}</p>
-          {source && !readOnly ? <BasedIconButton label={favorite ? "Remove database from Favorites" : "Add database to Favorites"}
-              tooltip={favorite ? "Remove from Favorites" : "Add to Favorites"} pressed={!!favorite}
-              icon={<Icon name="star" size={18} filled={!!favorite} />} onClick={() => void openSource(source.id, !favorite)} /> : null}
-          {source ? <BasedMenu label="Database" icon={<Icon name="database" size={16} />} variant="ghost" align="end" items={[
-            { label: "Open as database", description: "Edit properties, rows and views", onSelect: () => void openSource(source.id) },
-            { label: "Embed in page…", description: "Same rows, independent filters and layout", disabled: readOnly, onSelect: () => setEmbedding(source.id) },
-          ]} /> : null}
-          <BasedMenu label="Import and export" icon={<Icon name="export" size={16} />} variant="ghost" align="end" items={[
+        <AreaActions count={<>
+            {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. */}
+            {title !== listName ? <span className="t-meta area-count">{title}</span> : null}
+            <p className="t-meta area-count" data-head-count="" data-testid="customers-count">{total}</p>
+          </>}
+          // Angelegt wird, was die Liste zeigt; alles andere steht unter „Create“ in der Leiste (C).
+          main={at.list === "people" ? { label: "New person", onClick: () => setEditing({ kind: "contact" }) }
+            : at.list === "companies" ? { label: "New company", onClick: () => setEditing({ kind: "company" }) }
+            : at.list === "pipelines" && pipeline ? { label: pipeline.tracks === "company" ? "New deal" : "New person", onClick: () => setEditing({ kind: "entry", pipeline }) }
+            : { label: "New pipeline", onClick: () => setEditing({ kind: "pipeline" }) }}
+          more={[
+            ...(at.list === "pipelines" && pipeline ? [{ label: "New pipeline…", description: "Stages for deals or another repeatable process", onSelect: () => setEditing({ kind: "pipeline" }) }, {}] : []),
+            ...(source ? [
+              { label: "Open as database", description: "Edit properties, rows and views", onSelect: () => void openSource(source.id) },
+              { label: "Embed in page…", description: "Same rows, independent filters and layout", disabled: readOnly, onSelect: () => setEmbedding(source.id) },
+              ...(readOnly ? [] : [{ label: favorite ? "Remove from Favorites" : "Add to Favorites", onSelect: () => void openSource(source.id, !favorite) }]),
+              {},
+            ] : []),
             { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
-            { label: "Import contacts…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
+            { label: "Import people…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
             { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
             { label: "Contacts on your phone…", description: "Sync with the Contacts app on iPhone and Mac", onSelect: () => setPhone(true) },
             {},
             { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
-            { label: "Export vCards", description: "Active people in one .vcf file", onSelect: () => saveFile("contacts.vcf", (data?.people ?? []).filter((p) => !p.archived).map(personVCard).join("")), disabled: !data?.people.some((p) => !p.archived) },
             { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
+            { label: "Export vCards", description: "Active people in one .vcf file", onSelect: () => saveFile("contacts.vcf", (data?.people ?? []).filter((p) => !p.archived).map(personVCard).join("")), disabled: !data?.people.some((p) => !p.archived) },
           ]} />
-          <BasedMenu label="New" variant="secondary" align="end" items={[
-            { label: "Company", description: "An organization, its people and your deals with it", onSelect: () => setEditing({ kind: "company" }) },
-            { label: "Contact", description: "A person, linked to their company", onSelect: () => setEditing({ kind: "contact" }) },
-            { label: "Pipeline", description: "Stages for deals or another repeatable process", onSelect: () => setEditing({ kind: "pipeline" }) },
-            {},
-            { label: "Blank database", description: "Start with your own properties in Private", disabled: readOnly, onSelect: () => void newDatabase() },
-          ]} />
-        </AreaActions>
         <div className="cust-bar">
-          <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />
+          {sideShown ? null : <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />}
           {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>
-                {pipelines.length > 1 ? <BasedPicker label="Pipeline" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value={pipeline.id} onChange={(id) => go("pipelines", id)} testID="customers-pipeline-picker" /> : null}
-                <BasedButton label={pipeline.tracks === "company" ? "Add deal" : "Add contact"} icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "entry", pipeline })} />
-                <BasedButton label="New pipeline" variant="ghost" onClick={() => setEditing({ kind: "pipeline" })} />
+                {pipelines.length > 1 && !sideShown ? <BasedPicker label="Pipeline" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value={pipeline.id} onChange={(id) => go("pipelines", id)} testID="customers-pipeline-picker" /> : null}
               </>
             ) : null
           ) : at.list === "sales" ? null : (
@@ -456,7 +445,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         ) : rows.length === 0 ? emptyList(rows.length) : (
           <section className="cust-list" aria-label={at.list === "people" ? "People" : "Companies"}>
             <div className="cust-head">
-              <span className="cust-col-main"><SortHead label={at.list === "people" ? "Person" : "Customer"} column="name" sort={sort} onSort={setSort} /></span>
+              <span className="cust-col-main"><SortHead label={at.list === "people" ? "Person" : "Company"} column="name" sort={sort} onSort={setSort} /></span>
               {at.list === "people" ? <span className="t-meta cust-col-side">Company</span> : null}
               <span className="cust-col-time"><SortHead label={at.list === "people" ? "Last contacted" : "Last interaction"} column="last" sort={sort} onSort={setSort} /></span>
             </div>

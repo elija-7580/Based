@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMain, areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 async function capture(page: Page, screen: string, theme: string) {
@@ -20,7 +21,7 @@ for (const theme of ["light", "dark"]) {
     const screen = page.getByTestId("customers-screen");
     const head = page.getByTestId("area-topbar");
     await expect(screen).toHaveAttribute("data-loaded", "");
-    await screen.getByRole("button", { name: "Add company" }).click();
+    await areaMain(page, "New company").click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Domain").fill("https://www.acme.com/pricing");
     await expect(dialog.getByLabel("Company name")).toHaveAttribute("placeholder", "Acme");
@@ -28,9 +29,9 @@ for (const theme of ["light", "dark"]) {
     await dialog.getByRole("button", { name: "Create company" }).click();
     await expect(page.getByTestId("customer-name")).toHaveText("Acme");
     await page.goto("/#customers-companies");
-    await head.getByRole("button", { name: "Add database to Favorites" }).click();
-    await expect(head.getByRole("button", { name: "Remove database from Favorites" })).toBeVisible();
-    await head.getByRole("button", { name: "Database", exact: true }).click();
+    await areaMore(page, /^Add to Favorites/);
+    await areaMore(page);
+    await expect(page.getByRole("menuitem", { name: "Remove from Favorites" })).toBeVisible();
     await page.getByRole("menuitem", { name: /^Open as database/ }).click();
     await expect(page).toHaveURL(/#page-/);
     await expect(page.getByText("Acme", { exact: true }).first()).toBeVisible();
@@ -43,9 +44,8 @@ for (const theme of ["light", "dark"]) {
     });
     await page.goto("/#customers-companies");
     await expect(head.getByText("Partners", { exact: true })).toBeVisible();
-    await head.getByRole("button", { name: "Remove database from Favorites" }).click();
-    await head.getByRole("button", { name: "Database", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Embed in page/ }).click();
+    await areaMore(page, /^Remove from Favorites/);
+    await areaMore(page, /^Embed in page/);
     await page.getByTestId("page-picker").getByText("Daily notes").click();
     await expect(page).toHaveURL(/#page-/);
     await expect(page.getByText("Acme", { exact: true }).first()).toBeVisible();

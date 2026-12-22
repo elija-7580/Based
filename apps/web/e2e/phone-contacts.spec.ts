@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -50,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.evaluate(() => (globalThis as unknown as { __based: { client: { customers: (q: unknown) => Promise<unknown> } } }).__based.client.customers({ op: "createContact", name: "Anna Berger", email: "anna@berger.at", phone: "+43 660 1234567" }));
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
-    await page.getByRole("button", { name: "Import and export" }).click();
+    await areaMore(page);
     await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
     const dialog = page.getByTestId("phone-dialog");
     // Abgleich mit iCloud (14.12.): ohne Konto unter Connections ein Weg dorthin
@@ -81,7 +82,7 @@ test("Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-
   }, [serverURL, TOKEN] as const);
   await page.goto("/#customers-people");
   await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
-  await page.getByRole("button", { name: "Import and export" }).click();
+  await areaMore(page);
   await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
   await page.getByTestId("phone-dialog").getByRole("button", { name: "Add iCloud…" }).click();
   await expect(page.getByTestId("phone-dialog")).toHaveCount(0);
@@ -106,7 +107,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
-    await page.getByRole("button", { name: "Import and export" }).click();
+    await areaMore(page);
     await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
     const dialog = page.getByTestId("phone-dialog");
     await expect(dialog.getByTestId("phone-sync-status")).toHaveText("Off");

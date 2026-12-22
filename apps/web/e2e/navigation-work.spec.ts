@@ -90,7 +90,7 @@ test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ p
   const dialog = page.getByTestId("customers-new-contact");
   await dialog.getByLabel("Name").fill("Quentin Quickfind");
   await dialog.getByLabel("Email").fill("quentin@example.com");
-  await dialog.getByRole("button", { name: "Create contact" }).click();
+  await dialog.getByRole("button", { name: "Create person" }).click();
   await expect(page).toHaveURL(/#customer-/);
   await page.goto("/#library");
   await expect(page.getByTestId("library")).toBeVisible();

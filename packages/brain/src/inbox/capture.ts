@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { blockCommands, captureTextParts, createMeeting, createPage, derivedID, isGeneratedVoiceTitle, voiceNoteTitleFor, type WorkspaceStore } from "@based/core";
+import { blockCommands, captureTextParts, captureVoiceTitleFor, createMeeting, createPage, derivedID, isGeneratedVoiceTitle, type WorkspaceStore } from "@based/core";
 import { fromMs, putRecord } from "../agents/records.js";
 import { NOTIFICATION_TYPE, type NotificationData } from "./notifications.js";
 
@@ -43,7 +43,7 @@ export function saveQuickCapture(store: WorkspaceStore, item: QuickCapture) {
   const source = item.source === "watch" ? "Apple Watch" : item.source === "share" ? "Share" : item.source === "mcp" ? "MCP" : "Inbox";
   const audio = asset?.mime?.startsWith("audio/") === true;
   // Der Dateiname der eigenen Aufnahme ist kein Titel; nach der Spracherkennung heißt sie nach ihrem Inhalt.
-  const title = (text ? captureTextParts(text).title : audio && isGeneratedVoiceTitle(asset.name) ? voiceNoteTitleFor(new Date(item.at)) : asset?.name || kind).slice(0, 180);
+  const title = (text ? captureTextParts(text).title : audio && isGeneratedVoiceTitle(asset.name) ? captureVoiceTitleFor(new Date(item.at)) : asset?.name || kind).slice(0, 180);
   const at = fromMs(item.at);
   const data: NotificationData = {
     v: 1, kind: "capture", captureID: item.id, state: "unseen", at, key: "page:" + page, title, actor: { kind: "system", name: source },

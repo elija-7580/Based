@@ -61,6 +61,10 @@ test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie die Filte
     const title = page.getByTestId("area-topbar").locator("h1");
     const switcher = root.getByRole("radiogroup", { name: "Library view" });
     await expect(title).toBeVisible();
+    // 22.12.2026 „Ordnung der Knöpfe“: solange die Leiste die Orte zeigt, steht kein zweiter Umschalter im Screen
+    await expect(page.getByTestId("sidebar-graph")).toBeVisible();
+    await expect(switcher).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+\\");
     await expect(switcher).toBeVisible();
     const t = (await title.boundingBox())!, s = (await switcher.boundingBox())!;
     expect(s.y, hash).toBeGreaterThanOrEqual(t.y + t.height - 1);

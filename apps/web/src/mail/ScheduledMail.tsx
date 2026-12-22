@@ -123,15 +123,15 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
   </BasedDialog>;
 }
 
-export function ScheduledMail({ store }: { store: MailStore }) {
-  const [open, setOpen] = useState(false);
+/** `quiet`: ohne Wartendes kein Knopf; die Liste öffnet dann das Menü „More“ (open/onOpen). */
+export function ScheduledMail({ store, open, onOpen: setOpen, quiet }: { store: MailStore; open: boolean; onOpen: (open: boolean) => void; quiet: boolean }) {
   const queue = store.deliveryApi(), accounts = store.getState().accounts;
   if (!queue || !accounts.some(a => a.delivery)) return null;
   const pending = accounts.reduce((n, a) => n + (a.delivery?.pending ?? 0), 0);
   const attention = accounts.reduce((n, a) => n + (a.delivery?.attention ?? 0), 0);
   return <>
-    <BasedButton label={attention ? "Scheduled · " + attention + " to check" : pending ? "Scheduled " + pending : "Scheduled"}
-      onClick={() => setOpen(true)} />
+    {quiet && !attention && !pending ? null : <BasedButton label={attention ? "Scheduled · " + attention + " to check" : pending ? "Scheduled " + pending : "Scheduled"}
+      onClick={() => setOpen(true)} />}
     {open && <DeliveryList store={store} queue={queue} onClose={() => setOpen(false)} />}
   </>;
 }

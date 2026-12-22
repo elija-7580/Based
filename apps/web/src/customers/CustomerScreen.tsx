@@ -196,7 +196,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   const pipelineItems: BasedMenuItem[] = [
     ...fitting.map((p) => ({ label: p.name, description: p.stages[0] ? `Starts at ${p.stages[0].name}` : "Pipeline", onSelect: () => void addTo(p) })),
     ...(fitting.length ? [{}] : []),
-    { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No contact pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
+    { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
   const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
   const subtitle = company
@@ -378,7 +378,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
           <section className="cust-section cust-list" aria-label="People" data-testid="customer-people">
             <div className="cust-section-head">
               <h2 className="t-section">People</h2>
-              <BasedButton label="Add contact" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />
+              <BasedButton label="Add person" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />
             </div>
             {detail.people.length ? (
               <ul className="group">

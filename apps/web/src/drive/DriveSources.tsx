@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedDialog, BasedLinkRow, BasedMenu } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedLinkRow } from "@based/ui/astryx";
 import type { AgentSnapshot } from "@based/brain";
 import { computerRoots, type ComputerRoot } from "./computer.js";
 import { isTauri } from "../desktop.js";
@@ -14,15 +14,17 @@ import { googleAccess, subscribeGoogleAccess } from "./googleAccess.js";
 import { driveReview } from "../team/routines.js";
 
 const Routine = lazy(() => import("../team/RoutineDialog.js").then(m => ({ default: m.RoutineDialog })));
-type Panel = "icloud" | "google" | "automate";
+export type DrivePanel = "icloud" | "google" | "automate";
 
 /** Show actual account state separately from the permissions for each agent. */
-export function DriveSources({ client, navigate, google }: {
+export function DriveSources({ client, navigate, google, panel, show }: {
+  /** Offenes Blatt; auch das Menü „More“ der Kopfzeile öffnet es. */
+  panel: DrivePanel | undefined;
+  show: (panel: DrivePanel | undefined) => void;
   client: StoreClient;
   navigate: (r: Route) => void;
   google: {connected: boolean; onOpen: () => void} | undefined;
 }) {
-  const [panel, show] = useState<Panel>();
   const [roots, update] = useState<ComputerRoot[]>();
   const [snap, setSnap] = useState<AgentSnapshot>();
   const [error, setError] = useState("");
@@ -65,12 +67,6 @@ export function DriveSources({ client, navigate, google }: {
   const list = googleTab ? desktopGoogle : cloud;
   return <section className="drive-sources" aria-label="Connected storage">
     <div className="drive-sources-head"><span className="t-meta">Cloud storage</span>
-      <BasedMenu label="Agent access" variant="ghost" align="end" items={[
-        {label:"iCloud Drive",description:"Manage access to Mac folders",onSelect:()=>show("icloud")},
-        {label:"Google Drive",description:"Choose folders and permissions",onSelect:()=>show("google")},
-        {},{label:"Review changed files",description:"Set up a recurring agent task",onSelect:()=>show("automate")},
-        {label:"All connections",onSelect:()=>go({name:"connections"})},
-      ]}/>
     </div>
     <div className="drive-source-grid">
       <BasedLinkRow label="iCloud Drive" snippet={cloud.length ? count(cloud.length) : "Choose folders on your Mac"} icon={<DriveSourceIcon google={false}/>}

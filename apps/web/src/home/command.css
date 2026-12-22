@@ -59,7 +59,6 @@
 .portfolio-work { display: grid; margin-left: var(--space-4); border-left: thin solid var(--control-border); padding-left: var(--space-2); min-width: 0; }
 .portfolio-row[data-waiting] .portfolio-work { border-left-color: var(--marker-strong); }
 .portfolio-foot { margin-left: var(--space-6); justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-4); font-variant-numeric: tabular-nums; }
-.portfolio-foot > :last-child { margin-left: auto; }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
 @container portfolio (max-width: 38rem) {
   .portfolio-inner { padding: var(--space-4); }
