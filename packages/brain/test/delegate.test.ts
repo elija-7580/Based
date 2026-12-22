@@ -4,13 +4,37 @@
 import { createBoardPage, createDatabase, createPage, addRow, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { createContact } from "../src/crm/customers.js";
-import { domain, AgentStore, delegateTask, fromMs, splitTaskText } from "../src/index.js";
+import { domain, AgentStore, delegateTask, fromMs, splitTaskText, taskAssignees, unassignTask } from "../src/index.js";
 
 function open() {
   let t = fromMs(Date.UTC(2026, 11, 13, 8));
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
   return { store, agents: new AgentStore(store) };
 }
+
+describe("taskAssignees / unassignTask (Home-Vorschau)", () => {
+  it("nennt die Zuständigen einer Aufgabe und nimmt Agenten wieder heraus, ohne den Lauf anzufassen", () => {
+    const { store, agents } = open();
+    const agentID = agents.createAgent({ name: "Researcher" }).id;
+    const made = delegateTask(store, agents, { to: { agentID }, text: "Compare calendar APIs" });
+    if (made.status !== "assigned") throw new Error(made.status);
+    expect(taskAssignees(store, made.rowID)).toEqual({ assignable: true, assignees: ["agent:" + agentID] });
+    expect(unassignTask(store, made.rowID)).toEqual(["agent:" + agentID]);
+    expect(taskAssignees(store, made.rowID)).toEqual({ assignable: true, assignees: [] });
+    expect(unassignTask(store, made.rowID)).toEqual([]);
+    expect(agents.runs().filter((r) => r.data.taskRowID === made.rowID)).toHaveLength(1);
+    // dieselbe Zuweisung noch einmal: der Lauf von vorher zählt (ein Lauf je Aufgabe und Zuständigem)
+    expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
+    expect(taskAssignees(store, made.rowID).assignees).toEqual(["agent:" + agentID]);
+  });
+
+  it("keine Aufgabe: nicht zuweisbar", () => {
+    const { store } = open();
+    const pageID = createPage(store, { parent: "w", title: "Notes" });
+    expect(taskAssignees(store, pageID)).toEqual({ assignable: false, assignees: [] });
+    expect(unassignTask(store, pageID)).toEqual([]);
+  });
+});
 
 describe("delegateTask", () => {
   it("passes the original standalone instruction once and retains its row and source blocks", () => {
