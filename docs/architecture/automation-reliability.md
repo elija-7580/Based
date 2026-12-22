@@ -58,17 +58,17 @@ eine Zeitzone für Uhrzeiten und fragt vor dem Anlegen, das Feld steht in `docs/
 
 ## Offene Risiken
 
-- **Rechte über create_schedule.** Das Werkzeug legt Routinen des Hauptagenten an. Kann ein Agent mit engeren Regeln
-  es aufrufen, läuft seine Routine später mit den Regeln des Hauptagenten. Vorschlag: Routinen, die ein Agent anlegt,
-  laufen als dieser Agent (`agentID` = Aufrufer), und der Aufrufer darf `agentID` nicht auf einen anderen setzen.
-  Liegt in `tools/` und braucht eine Entscheidung.
-- **Ereignisse in der Ruhezeit** (60 s / 15 s) liegen nur im Speicher des `RoutineWatcher`. Wird Based in dieser Zeit
+Am 22. 12. 2026 mit dem Code abgeglichen:
+
+- **Ereignisse in der Ruhezeit ohne Server.** Der Server führt ein Journal (`routine-journal.ts`) und holt Ereignisse nach
+  einem Neustart nach. Die App allein, ohne Server, merkt sie sich 60 bzw. 15 s nur im Speicher: wird sie in dieser Zeit
   geschlossen, geht das Ereignis verloren.
-- **Tombstone und feste Lauf-ID.** Löscht jemand einen Ereignis-Lauf und dasselbe Ereignis kommt wieder (gleicher
-  Schlüssel), entsteht derselbe Record erneut. Wie der Sync einen neuen Record unter einer gelöschten ID behandelt,
-  ist nicht mit zwei Geräten geprüft.
 - **Alte Routinen ohne Zone** rechnen weiter in der Zone des ausführenden Geräts, bis jemand die Uhrzeit ändert.
   Kein automatisches Nachtragen, weil das jeden Workspace umschriebe.
+
+Erledigt: Legt ein Agent eine Routine an oder ändert er sie, braucht das eine Freigabe, außer der Hauptagent tut es ohne
+Projekt und mit ausdrücklich erlaubter Regel (`agentRunner.ts`, `rules`). Ein gelöschter Ereignis-Lauf entsteht nicht neu,
+weil `fireRoutine` auch die gelöschten Kennungen prüft.
 
 ## Performance (Auftrag 7)
 
