@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ → Reiter „Routines“ (Elija 11.12.2026): die Routinen mit dem, was sie startet (Uhr oder Ereignis),
 // wer sie ausführt und wie der letzte Lauf ausging; je Zeile „Run now“, Pause/Resume und Edit. Darunter die Vorlagen.
-// Der Dialog liegt in ./RoutineDialog.tsx, gerechnet wird in ./routines.ts.
+// Das Formular liegt in ./RoutineEditor.tsx, gerechnet wird in ./routines.ts.
 import { triggerOf, type AgentSnapshot, type RoutineTrigger } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";

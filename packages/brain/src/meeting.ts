@@ -4,7 +4,7 @@
 // Aufnahme, Transkription und Ablage kommen als Schnittstellen herein: im Browser MediaRecorder + Asset-Speicher,
 // in Tests Fakes. Ohne Transcriber funktionieren Aufnahme und Notizen mit Zeitstempel trotzdem.
 import {
-  addMeetingTrack, appendTranscript, applyMeetingSummary, findMeetingSection, meetingContextText, meetingInfo, meetingNotesText,
+  addMeetingTrack, appendTranscript, applyMeetingSummary, findMeetingSection, isRecordingCutNote, meetingContextText, meetingInfo, meetingNotesText,
   meetingTranscript, meetingVocabulary, mergedSpeakers, ME_SPEAKER, OTHERS_SPEAKER, parseKey, plainText, replaceTranscript,
   setMeetingStatus, stampNote, transcriptText, unstampedNotes, updateMeeting,
   type AudioTrackRole, type MeetingTrack, type SpeakerTurn, type StoreChange, type TranscriptSegment, type WorkspaceStore,
@@ -122,6 +122,8 @@ export interface CaptureOptions {
   onChunk: (chunk: AudioChunk) => void;
   /** Hinweis, der erst während der Aufnahme entsteht (z. B. „vom Systemton kommt nichts“). */
   onWarning?: ((message: string) => void) | undefined;
+  /** Wofür aufgenommen wird: der Host sichert die Stücke schon während der Aufnahme unter diesem Meeting. */
+  meeting?: { id: string; /** Beginn dieser Aufnahme im Meeting (Sekunden). */ offset: number } | undefined;
 }
 
 export type CaptureFactory = (opts: CaptureOptions) => Promise<AudioCapture>;
@@ -290,6 +292,11 @@ export class MeetingRecorder {
     return this.errors.get(meetingID);
   }
 
+  /** Der Host hat behoben, was die Meldung sagt (z. B. den Ton nachträglich gespeichert). */
+  clearError(meetingID: string) {
+    if (this.errors.delete(meetingID)) this.set({});
+  }
+
   /** Aktuelle Position der laufenden Aufnahme im Meeting. */
   elapsed(): number {
     const s = this.session;
@@ -314,6 +321,7 @@ export class MeetingRecorder {
     try {
       capture = await this.o.capture({
         systemAudio: opts.systemAudio === true,
+        meeting: { id: meetingID, offset: base },
         onChunk,
         onWarning: (warning) => {
           if (box.session && this.session === box.session) this.set({ warning });
@@ -432,15 +440,21 @@ export class MeetingRecorder {
    */
   async finalize(store: WorkspaceStore, meetingID: string, opts: { force?: boolean } = {}): Promise<void> {
     const info = meetingInfo(store, meetingID);
+    // „done“ räumt Meldungen weg. Dass die Aufnahme vor dem Ende abriss, bleibt auch mit Transkript wahr.
+    const cut = isRecordingCutNote(info?.error) ? info?.error : undefined;
+    const done = () => {
+      setMeetingStatus(store, meetingID, "done");
+      if (cut) updateMeeting(store, meetingID, (m) => { m.error = cut; }, { name: "Meeting status", undoable: false });
+    };
     const transcriber = this.o.transcriber?.();
     const tracks = info?.tracks ?? [];
     if (!info || !transcriber || tracks.length === 0 || this.state.processing.includes(meetingID)) {
-      if (info && info.status !== "done") setMeetingStatus(store, meetingID, "done");
+      if (info && info.status !== "done") done();
       return;
     }
     if (!opts.force && (await this.o.deferTranscription?.()) === true) {
       updateMeeting(store, meetingID, (m) => { m.transcribePending = true; }, { name: "Transcribe later", undoable: false });
-      setMeetingStatus(store, meetingID, "done");
+      done();
       return;
     }
     this.errors.delete(meetingID); // ein neuer Versuch: der Fehler vom letzten gilt nicht mehr
@@ -462,7 +476,7 @@ export class MeetingRecorder {
         const used = [...segments].sort((a, b) => a.s - b.s).map((x) => x.sp).filter((x): x is string => x !== undefined);
         m.speakers = mergedSpeakers(m.speakers ?? [], used);
       }, { name: "Speakers", undoable: false });
-      setMeetingStatus(store, meetingID, "done");
+      done();
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       const msg = why.startsWith("Transcription failed") ? why : "Transcription failed: " + why; // der Server sagt es schon so

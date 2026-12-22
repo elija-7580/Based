@@ -6,7 +6,7 @@
 // (Taste E), über dieselbe Aktion `updateProject` wie die Einstellungen.
 import { guarded } from "../shell/ViewBoundary.js";
 import type { ProjectData, ProjectStatus, Rec } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useState } from "react";
 import "./home.css";
 import { useBackgroundWork } from "./BackgroundWork.js";
@@ -36,7 +36,7 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
   const [advanced, setAdvanced] = useState(initialRules.split("\n").some((s) => s.trim() && !PROJECT_RULES.some((r) => r.line === s)));
   const rulesChanged = rules !== initialRules;
   const ruleError = rulesChanged && (project.data.permissions ?? "") !== initialRules
-    ? "The project rules changed elsewhere. Reopen this dialog to edit the latest rules."
+    ? "The project rules changed elsewhere. Cancel and edit again to get the latest rules."
     : rulesChanged ? projectRuleError(rules) : undefined;
   const json = rules.trimStart().startsWith("{");
   const [name, setName] = useState(project.name);
@@ -64,7 +64,7 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
     client.agents({ op: "updateProject", id: project.id, patch }).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   return (
-    <BasedDialog open onClose={onClose} title="Edit project" subtitle={project.name} form busy={busy} onSubmit={save} testID="project-edit-dialog"
+    <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label="Save" variant="primary" keys="Mod+Enter" busy={busy} disabled={invalid} onClick={save} /></>}>
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} />
       <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What this project is for and when it's done" />
@@ -95,6 +95,6 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
             {...(ruleError ? { error: ruleError } : {})} />
         ) : null}
       </section>
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

@@ -51,7 +51,7 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: {
       if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const doc = el.ownerDocument;
       // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Prüfung wie die Hülle)
-      if (ownsPlainKeys(e.target)) return;
+      if (ownsPlainKeys(e.target) || el.querySelector(".based-form")) return;
       // Gehalten bewegt nur: „Run now“ oder „Stop“ laufen je Druck genau einmal.
       if (e.repeat && !/^([hjkl]|Arrow\w+)$/.test(e.key)) return;
       // „g“ und „s“ beginnen eine Tastenfolge der Hülle; die Taste danach nimmt sie selbst (shell/goKeys.ts).

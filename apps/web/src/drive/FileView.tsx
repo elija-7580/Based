@@ -8,7 +8,7 @@
 import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewFile, previewKind, splitExtension, type DriveFile, type DriveSnapshot, type FilePreview } from "@based/core";
 import { isWritableText } from "@based/brain/drive";
 import { saveDriveText } from "./aiTools.js";
-import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedInlineName, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
 import { focusRenderedRoute } from "../shell/arrowNav.js";
@@ -187,7 +187,9 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       <header className="drive-file-head">
         <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back)} testID="drive-file-back" />
         <div className="drive-file-title">
-          <h1 className="t-heading" title={file.name} data-route-focus="" tabIndex={-1}>{file.name}</h1>
+          {renaming ? <BasedInlineName label="File name" value={file.name} select={splitExtension(file.name)[0].length} testID="drive-name"
+            onClose={() => setRenaming(false)} onSave={(name) => client.drive({ op: "rename", id: file.id, name })} />
+            : <h1 className="t-heading" title={file.name} data-route-focus="" tabIndex={-1}>{file.name}</h1>}
           <p className="t-meta" data-testid="drive-file-meta">
             {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), KIND_LABEL[kind], typeof file.asset.size === "number" ? formatBytes(file.asset.size) : "", `Added ${longDate(fromSwift(file.createdAt))}`].filter(Boolean).join(" · ")}
           </p>
@@ -227,7 +229,6 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       {/* Codex-Review F20: auch eine Datei hat „Connected“ (Aufgaben, Projekte, Personen, Calls) – als Spalte rechts, I */}
       {side ? <aside className="drive-file-side" aria-label="Connected"><Connected client={client} id={file.id} title={file.name} readOnly={trashed} /></aside> : null}
       </div>
-      {renaming ? <RenameDialog name={file.name} onClose={() => setRenaming(false)} onSubmit={(name) => client.drive({ op: "rename", id: file.id, name })} /> : null}
       <BasedToast key={note?.id} open={note !== undefined} onClose={() => setNote(undefined)} testID="drive-toast">{note?.text}</BasedToast>
     </div>
   );
@@ -291,24 +292,4 @@ function useBlobURL(bytes: ArrayBuffer | undefined): string | undefined {
     return () => URL.revokeObjectURL(u);
   }, [bytes]);
   return url;
-}
-
-function RenameDialog({ name: initial, onClose, onSubmit }: { name: string; onClose: () => void; onSubmit: (name: string) => Promise<unknown> }) {
-  const [name, setName] = useState(initial);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); input.current?.setSelectionRange(0, splitExtension(initial)[0].length); }, [initial]);
-  const submit = async () => {
-    if (busy) return;
-    if (!name.trim()) { setError("Give it a name."); return; }
-    setBusy(true);
-    try { await onSubmit(name); onClose(); } catch (e) { setError(message(e)); setBusy(false); }
-  };
-  return (
-    <BasedDialog open onClose={onClose} title="Rename file" form busy={busy} testID="drive-name-dialog"
-      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label="Rename" variant="primary" busy={busy} onClick={() => void submit()} /></>}>
-      <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} onEnter={() => void submit()} inputRef={input} autoFocus {...(error ? { error } : {})} />
-    </BasedDialog>
-  );
 }

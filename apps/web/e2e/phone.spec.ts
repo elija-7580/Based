@@ -93,7 +93,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
       return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
         && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("button") === item;
     }));
-    expect(targets).toEqual([true, true, true, true, true]);
+    expect(targets).toEqual([true, true, true, true, true, true]);
   }
   await page.getByTestId("phone-notifications").tap();
   await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { addMeetingTrack, appendTranscript, createMeeting, meetingInfo, MemoryPersistence, setMeetingStatus, WorkspaceStore } from "@based/core";
+import { addMeetingTrack, appendTranscript, createMeeting, meetingInfo, MemoryPersistence, recordingCutNote, setMeetingStatus, WorkspaceStore, type MeetingStatus } from "@based/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { activeMeetings } from "../shell/storage.js";
-import { holdMeeting, RECORDING_LOST, recoverMeetings, settleInterrupted } from "./interrupted.js";
+import { holdMeeting, RECORDING_KEPT, RECORDING_LOST, recoverMeetings, restoreTracks, settleInterrupted } from "./interrupted.js";
+import type { RecoveredTrack } from "../capture/recordingJournal.js";
 
 /** Web Locks über „Tabs“ hinweg, ohne Warteschlange. */
 function fakeLocks() {
@@ -40,6 +41,15 @@ describe("Unterbrochene Aufnahme", () => {
     expect(activeMeetings.get()).toEqual([]);
   });
 
+  it("ein Mitschnitt auf dem Gerät zählt auch ohne Eintrag in der Liste, jedes Meeting einmal", async () => {
+    const locks = fakeLocks();
+    const a = { page: "p", meeting: "a" }, b = { page: "p", meeting: "b" };
+    activeMeetings.set([a]);
+    const heal = vi.fn(async () => undefined);
+    await recoverMeetings(heal, locks, [a, b]);
+    expect(heal.mock.calls).toEqual([[a], [b]]);
+  });
+
   it("sagt, was fehlt: Ton verloren, Transkript nachzuholen oder nichts", () => {
     const s = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
     const track = { role: "upload" as const, asset: { id: "x", name: "a.wav" }, offset: 0, duration: 5 };
@@ -58,5 +68,52 @@ describe("Unterbrochene Aufnahme", () => {
     expect(make("processing", true, true)).toEqual(["done", undefined, undefined, false]);
     expect(make("failed", true)).toEqual(["done", undefined, true, true]); // Neuladen hat die Anfrage abgebrochen
     expect(make("done", true)).toEqual(["done", undefined, undefined, false]);
+  });
+
+  const tape = (id: string, role: "microphone" | "system", duration: number, offset = 0): RecoveredTrack =>
+    ({ id, role, offset, duration, page: "p", meeting: "m", mime: "audio/webm", name: role + ".webm", data: new Blob([id]) });
+  const setup = (status: MeetingStatus) => {
+    const s = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const m = createMeeting(s, { parent: "w", title: "Call" });
+    setMeetingStatus(s, m, status);
+    return { s, m, info: () => meetingInfo(s, m)! };
+  };
+  const save = async (t: RecoveredTrack) => ({ id: "hash-" + t.id, name: t.name });
+
+  it("legt beide Spuren bis zum letzten gesicherten Stück in den Block und sagt, bis wohin", async () => {
+    const { s, m, info } = setup("recording");
+    const r = await restoreTracks(s, m, [tape("a", "microphone", 754.4), tape("b", "system", 753.9)], save);
+    expect(r).toEqual({ added: 2, saved: ["a", "b"], failed: false });
+    expect(settleInterrupted(s, m, r)).toBe(true);
+    expect(info().tracks?.map((t) => [t.role, t.offset, t.duration])).toEqual([["microphone", 0, 754.4], ["system", 0, 753.9]]);
+    expect([info().status, info().error, info().transcribePending]).toEqual(["done", recordingCutNote("12:34"), true]);
+  });
+
+  it("nach Abbruch zwischen Speichern und Aufräumen kommt keine zweite Spur dazu und kein falscher Hinweis", async () => {
+    const { s, m, info } = setup("recording");
+    addMeetingTrack(s, m, { role: "microphone", asset: { id: "hash-a", name: "a" }, offset: 0, duration: 5 });
+    const r = await restoreTracks(s, m, [tape("a", "microphone", 5)], save);
+    expect(r).toEqual({ added: 0, saved: ["a"], failed: false });
+    expect(settleInterrupted(s, m, r)).toBe(true);
+    expect([info().tracks?.length, info().status, info().error]).toEqual([1, "done", undefined]);
+  });
+
+  it("gleicher Inhalt ist nicht dieselbe Spur: zwei stumme Aufnahmen haben dieselbe Datei", async () => {
+    const { s, m, info } = setup("recording");
+    const silent = async () => ({ id: "hash-silent", name: "system.wav" });
+    await restoreTracks(s, m, [tape("a", "microphone", 5), tape("b", "system", 5), tape("c", "system", 5, 5)], silent);
+    expect(info().tracks?.map((t) => [t.role, t.offset])).toEqual([["microphone", 0], ["system", 0], ["system", 5]]);
+  });
+
+  it("lässt sich der Ton nicht ablegen, bleibt er liegen; der zweite Versuch räumt die Meldung weg", async () => {
+    const { s, m, info } = setup("recording");
+    const full = await restoreTracks(s, m, [tape("a", "microphone", 60)], () => Promise.reject(new Error("quota")));
+    expect(full).toEqual({ added: 0, saved: [], failed: true });
+    expect(settleInterrupted(s, m, full)).toBe(false);
+    // „Continue recording“ beginnt hinter der Minute, die noch nachkommt
+    expect([info().status, info().error, info().duration]).toEqual(["failed", RECORDING_KEPT, 60]);
+    const again = await restoreTracks(s, m, [tape("a", "microphone", 60)], save);
+    expect(settleInterrupted(s, m, again)).toBe(true);
+    expect([info().status, info().error, info().tracks?.length]).toEqual(["done", undefined, 1]);
   });
 });

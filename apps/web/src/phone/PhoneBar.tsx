@@ -9,10 +9,12 @@ import { PhoneGestures } from "./PhoneGestures.js";
 import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
+import { QUICK_NOTE } from "./PhoneQuickActions.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
+import "./skin.css";
 
 interface PhoneBarProps {
   writable?: boolean;
@@ -169,6 +171,13 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
           {onCreate ? (
             <div className="phone-create">
               <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />} onClick={onCreate} />
+            </div>
+          ) : null}
+          {/* Eine Idee ist einen Daumen entfernt: das Mikrofon nimmt sofort auf (Elija, 22.12.2026). */}
+          {quickNote && active !== "library" && active !== "calls" ? (
+            <div className="phone-speak">
+              <BasedIconButton label="Record an idea" testID="phone-speak" icon={<Icon name="mic" size={24} />}
+                onClick={() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "voice" }))} />
             </div>
           ) : null}
         </div>
