@@ -130,7 +130,7 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     const subject = clip(d.title || r.name, 120);
     if (d.status === "needsYou") {
       const call = d.approval?.callID ?? "";
-      out.push(draft(["needsYou", r.id, call], { kind: "needsYou", at: r.updatedAt, key: `${target.type}:${target.id}`, title: d.kind === "request" ? "A tool asks for your approval" : `${who} needs your approval`, subject, body: clip(d.approval?.name ? approvalText(d.approval.name) : undefined), actor, target }));
+      out.push(draft(["needsYou", r.id, call], { kind: "needsYou", at: r.updatedAt, key: `${target.type}:${target.id}`, title: d.kind === "request" ? "A tool asks for your approval" : `${who} needs your approval`, subject, body: clip(d.approval?.name ? approvalText(d.approval.name, d.approval.arguments) : undefined), actor, target }));
       continue;
     }
     const skipped = d.kind === "schedule" && d.status === "cancelled" && d.result?.startsWith("Skipped:");

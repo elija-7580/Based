@@ -6,6 +6,30 @@ The Connections area (`#connections`, `g o`) lists what Based is connected to an
 can be connected: calendars, mail, AI models and MCP servers whose tools Based's AI and agents use. Code:
 `apps/web/src/connections/`, catalog `packages/brain/src/mcp/catalog.ts`.
 
+## Order of the marketplace
+
+One rule for every provider, in one file (`apps/web/src/connections/providers.ts`); the sources still supply the forms
+and the offer ids, which never change (deep links and `connectIntent` use them).
+
+- A provider with several parts (Google, iCloud, Infomaniak, Fastmail) is one group at the top of the marketplace, with
+  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", the tool
+  categories, "Agent tools" and "AI models".
+- An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
+  A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
+  "Google Calendar". That name belongs to the entry that connects the calendar itself (read and write, see below).
+- Every entry says where it works ("Works in Mail", "Works in Calendar and Home"), whether Based writes there and how
+  to sign in. After connecting, the note repeats where it works and that the row manages or removes it, and the new row
+  is selected. If the first check fails (wrong MCP token), the note gives the row's reason instead.
+- What is already connected stands at the offer ("Connected · me@icloud.com", button "Add another"), so nobody signs
+  in twice by accident. A calendar link counts by its host.
+- Google's seven tools are one entry ("Google Workspace tools", one sign-in) under "All connections" and single
+  entries under "MCP servers".
+- The category filter also filters by part (Mail, Calendar, Contacts). Empty areas jump there:
+  `connectIntent.set("part:calendar")` from Calendar, `"part:contacts"` from People.
+- Places are not actions: Guided setup, Sync & server, Apps with access and Cloud storage are in the head's "More".
+
+A new provider or part gets its line in `LISTINGS` there, not a new menu.
+
 ## Signing in with the browser (OAuth)
 
 Remote MCP servers that support MCP authorization (OAuth 2.1 with PKCE and dynamic client registration) need no app
@@ -35,11 +59,36 @@ client, personal mode is enough) and pastes its ID and secret into the first Goo
 Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
 `gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
 
+## Google Calendar
+
+**Google Calendar** (offer `caldav:google`) shows the Google calendars in Calendar and on Home, read and write. There
+is no second Google sign-in: the calendar rides on the one the Based server holds for Gmail (scope
+`https://www.googleapis.com/auth/calendar` added to the same grant), and the server talks to Google's CalDAV endpoint
+(`https://apidata.googleusercontent.com/caldav/v2/…`) with the OAuth access token as Bearer. Reading, creating,
+changing and deleting use the same CalDAV client as iCloud, including `If-Match` (a change made elsewhere is never
+overwritten). Google's CalDAV rules are followed: no `If-None-Match` on create, no Basic auth.
+
+- A Gmail sign-in exists: "Google Calendar" asks Google once more ("Sign in with Google") and keeps mail, contacts and
+  tools as they are (`keep` on `POST /mail/v1/gmail/start`). No second account; the row reads "… · Mail and Calendar".
+- No Google sign-in yet: the dialog shows the Gmail form with **Include Google Calendar** checked and says that mailbox
+  and calendars connect together. A calendar without Gmail is not possible yet.
+- The Google Cloud project needs the **CalDAV API** enabled, next to the web client Gmail already uses.
+- Google gives no access-rights information over CalDAV, so a subscribed calendar looks writable; a refused change reads
+  "Google did not allow this change. The calendar may be read-only for your account."
+- Consent withdrawn or expired: the row and the Calendar warning line say "Google no longer lets Based use this
+  calendar. Sign in again to bring it back." with **Sign in again**. An expired access token is renewed silently.
+- **Manage → Disconnect calendar** drops only the calendar; **Remove** drops the whole sign-in.
+- Chat and agents get no tools from this connection (Workspace AI terms above): the server serves it only to the
+  Calendar view (`view: true` on `POST /calendar/v1/tool`). Agents use "Google Workspace tools". A routine's
+  "before a calendar event" trigger still sees these events, because it reads the same list the view shows.
+
+Played through against a local fake (`apps/server/test/google-stack.ts`, `apps/web/e2e/google-kalender.spec.ts`).
+
 ## Gmail and Google Contacts
 
-Choose **Google → Gmail in Based Mail → Include Google Contacts** for one server sign-in. The optional People API
-scope shares the encrypted mailbox grant. Enable two-way sync in **Google → Enable contact sync** after reviewing
-the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
+Choose **Gmail → Include Google Contacts** in the marketplace for one server sign-in. The optional People API
+scope shares the encrypted mailbox grant. Enable two-way sync in the account row's **Manage → Enable contact sync**
+after reviewing the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
 The contacts-only form no longer asks for a Google client when the server already has one (`BASED_GMAIL_CLIENT_ID` /
 `_SECRET`, the client Gmail uses): it shows "Sign in with Google" only; "Use a different Google client" brings the two
 fields back. So Google needs at most two entries: the web client on the server (Gmail, Contacts, Workspace tools
@@ -53,7 +102,13 @@ Calendar or Tasks to that same consent. Each tool starts in chat only. Google to
 A local binding for each service is kept in the device vault. The server accepts tool requests only for the
 selected catalogue entries. Signing in again replaces those bindings. Pause Gmail to suspend the linked tools.
 
-Direct device sign-in is still available and remains necessary for Drive with its folder controls.
+Direct device sign-in is still available and remains necessary for Drive with its folder controls. When the
+server already has a Google client, the "Google Workspace tools" dialog says so and offers "Use the server sign-in"
+(the Gmail form), so nobody creates a second Google client for Docs, Sheets, Slides, Gmail, Calendar or Tasks.
+
+An API key for a model is stored on the device. Its row says whether the connected server has the same provider
+("also set up on your server") or not ("this device only, agents on your server need their own key",
+`keyReach` in `connections/model.ts`). Based does not copy a key from the device to the server.
 Existing direct connections keep their own grants. See [Gmail setup](mail-google.md).
 
 ## Writing

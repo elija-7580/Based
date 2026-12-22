@@ -231,6 +231,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .topbar .history-buttons :is(:disabled, [aria-disabled="true"]),
 .shell[data-phone] .topbar .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
 .shell[data-phone] .page-topbar { flex-wrap: wrap; justify-content: flex-end; }
+/* Gast-Ansicht: was der Gast darf, steht nicht im „…“-Menü – es bleibt neben dem Titel stehen. */
+.shell[data-phone] .page-topbar .spacer:has(> .guest-notice) { display: block; flex: none; }
 .shell[data-phone] .page-topbar .history-buttons { margin-inline-end: auto; }
 .shell[data-phone] .page-topbar > button { min-width: var(--phone-hit); min-height: var(--phone-hit); }
 .shell[data-phone] .page-topbar .breadcrumb { flex: 1 1 0; align-items: center; }

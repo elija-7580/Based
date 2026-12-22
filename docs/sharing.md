@@ -15,7 +15,7 @@ roles on several levels, the highest wins.
 | Role | Can |
 |---|---|
 | **Full access** | edit, delete pages for good, share further (never above their own role), revoke, change others' roles |
-| **Can edit** | edit content, add and move blocks *within* the shared area, move pages to the Trash (not delete them for good, BSD-282) |
+| **Can edit** | edit content, add and move blocks *within* the shared area, move pages to the Trash and restore the ones they trashed themselves (not delete them for good, BSD-282) |
 | **Can comment** | read and post plain-text comments on ordinary pages through the authenticated share API |
 | **Can view** | read |
 
@@ -92,6 +92,16 @@ server stays the reference until it is switched off.
   views, but not a page, a database row or a database, nothing inside one it tries to delete, and no block that
   would still hold a page afterwards. Those go to the Trash instead (`trashedAt`, an ordinary edit). Assets: guests read only files referenced from
   readable records and upload only with an edit role somewhere.
+- **A guest's own Trash (22 Dec 2026):** the Trash is outside every shared area, with one exception. When the push
+  of a guest with **Can edit** puts a page into the Trash, the server notes who did it (table `share_trashed`:
+  block, `link:<id>` or `user:<id>`, the `trashedAt` of that push; the principal comes from the token, never from
+  the record). That guest keeps reading the page and its content and may push it back without `trashedAt`. The note
+  holds only while the record carries exactly that `trashedAt` and the guest still has an edit role; a trashed
+  ancestor that somebody else trashed hides everything below it. Everything else in the Trash – the owner's, another
+  guest's – stays unreadable *and* unwritable: a push that restores it, edits inside it, moves something in or out of
+  it or deletes it comes back in `rejected`. A page that leaves the Trash is sent to guests like a page that moved
+  into their area (`share_moves`), so it is back without a reload. All holders of one anonymous link are one
+  principal and share that Trash. `/share/v1/me` says `ownTrash: true` on servers that do this.
 - **Publish:** `/p/<id>[/<page>]` is rendered with the core HTML exporter (`exportHTMLPage`, `offline: true`) and the
   token stylesheet from `@based/design-tokens/export-css` — no scripts, no fonts or scripts from other servers.
   CSP `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'; …`.
@@ -118,6 +128,34 @@ server stays the reference until it is switched off.
   shared area) appear in the sidebar under "Shared with you". The web client boots as a guest from that address
   (`apps/web/src/shell/guest.ts`): own store, sync with the link secret or the invited person's token, start on the
   shared page.
+- **What a guest sees (22 Dec 2026):** only what is shared. One rule table decides it,
+  `apps/web/src/shell/guestScope.ts` (`guestAllowsRoute`, `guestAllowsCommand`, `guestAllowsShortcut`,
+  `guestAllowsKey`), and shell, sidebar, ⌘K, the shortcut sheet and the keyboard all ask it through `isGuest()` –
+  no per-button checks. A guest tab has no areas, no icon rail, no Create, no Settings and no AI; routes into the
+  owner's areas (typed by hand, from a shortcut or from ⌘K) lead back to the shared page. The sidebar head names the
+  workspace the page comes from (`workspace` in `/share/v1/me`, optional; the default name "My Workspace" is not
+  sent), the page header says "Shared by <workspace> · Can edit" (narrow header and phone: the role only), and
+  "Open Based" at the foot of the sidebar leaves the guest view for the browser's own workspace. A guest who trashed
+  pages gets a "Trash" row above it (only while there is something in it, and only if the server says `ownTrash`):
+  the usual Trash screen with "Restore", without "Delete forever"; "Moved to Trash · Undo" and ⌘Z work as for the
+  owner. Restoring a page also restores the trashed pages above it (`shell/guestTrash.ts`). In the sidebar menu a
+  guest gets no Favorites, no "Set as Home" and no quick moves; without an edit role also no Rename, Add, Duplicate,
+  Move and Trash.
+- **The open page is gone (22 Dec 2026):** when the owner trashes the page a guest has open, its title stays and
+  one sentence says "The owner deleted this page" with the way on – "Back to “<shared page>”" if only a sub-page is
+  gone, "Open Based" if the link has nothing left to show. When the owner restores it, it is back without a reload.
+  A page the tab never saw says "This page isn’t shared with you" instead. An invited person whose access was
+  removed keeps a valid token that names no page: "This page is no longer shared with you".
+- **A share link in a tab that is already open** (`#/share/…` pasted, clicked or reached through "Open in Based";
+  `apps/web/src/shell/shareLinks.ts`): if the tab syncs with the same server, the link points into the user's own
+  workspace and the page opens right there – nobody becomes a guest of their own pages, and the session stays as it
+  is (use a private window to see the page as a guest). Any other tab (another server, local only) switches to the
+  guest view; the own workspace stays in the browser and "Open Based" returns to it. A link that was turned off says
+  so in one sentence and the tab stays where it was.
+- **Role changed while the page is open:** the guest tab asks `/share/v1/me` every 15 s, when the window gets focus
+  and after a sync error. A revoked link shows "This link no longer works"; a changed role reloads the tab and says
+  "The owner changed your access to “Can view”." (a guest store lives in memory, so nothing the server no longer
+  accepts keeps looking saved).
 - Link URLs are built by the client from the server URL it is connected to (`path` in the API answer); the TS
   server needs no `BASED_PUBLIC_URL` for that. Universal Links (`apple-app-site-association`) are not served yet.
 

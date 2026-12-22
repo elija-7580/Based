@@ -9,6 +9,7 @@ import type { PaletteCommand } from "../components/NewPalette.js";
 import { settingsRegistry } from "../screens/settings/registry.js";
 import { TABS, type Tab } from "../team/tabs.js";
 import { CHANNEL, commandVisible, settingsPageVisible, type Channel } from "./beta.js";
+import { guestAllowsRoute } from "./guestScope.js";
 import { hiddenRoute } from "./hiddenRoute.js";
 import { routeFromHash, routeToHash, type Route } from "./router.js";
 import { listedSettingsPages, searchSettings, SETTINGS_PAGES, visibleSettingsPages } from "./settings.js";
@@ -53,9 +54,11 @@ const GO = "go:", CREATE = "create:", SETTING = "setting:";
 /** Wer mit „new“ beginnt, will anlegen: diese Treffer stehen vor den Seiten. */
 export const isCreating = (query: string) => /^(?:new|create|add|import|upload|record)\s+\S/i.test(query.trim());
 
-export function quickCommands(query: string, opts: { ai: boolean; create: readonly PaletteCommand[]; channel?: Channel }): { create: QuickCommand[]; more: QuickCommand[] } {
+export function quickCommands(query: string, opts: { ai: boolean; create: readonly PaletteCommand[]; channel?: Channel; guest?: boolean }): { create: QuickCommand[]; more: QuickCommand[] } {
   const q = words(query);
   if (!q.length || (q.length === 1 && q[0]!.length < 2)) return { create: [], more: [] };
+  // Ein Gast legt nichts an, hat keine Bereiche und keine Einstellungen (shell/guestScope.ts): ⌘K findet nur Seiten.
+  if (!guestAllowsRoute({ name: "settings" }, opts.guest)) return { create: [], more: [] };
   const channel = opts.channel ?? CHANNEL;
   const ranked = <T,>(list: readonly T[], of: (x: T) => number) => list.map((x) => ({ x, s: of(x) })).filter((r) => r.s > 0).sort((a, b) => b.s - a.s).map((r) => r.x);
   // „create task“, „add person“: dasselbe wie „new …“

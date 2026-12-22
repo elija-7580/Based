@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { CALDAV_PRESETS, CalDavClient, caldavApiOf, caldavToolHost, eventICS, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, type CalDavFetch } from "../src/calendar/index.js";
+import { CALDAV_PRESETS, CalDavClient, CalDavError, caldavApiOf, caldavToolHost, eventICS, GOOGLE_CALENDAR_SIGN_IN, googleCalDavClient, googleCalDavPrimary, googleCalDavServer, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
 import { mustAsk } from "../src/index.js";
 
 /** Ein kleiner CalDAV-Server im Speicher (Verhalten wie iCloud: Principal → Home → Kalender). */
@@ -221,4 +221,141 @@ it("does not overwrite or delete an event that changed elsewhere since it was re
   expect(s.files.get(id)!.ics).toContain("LOCATION:Room 4");
   // Ohne ifVersion (Agent): wie bisher die gerade gelesene Fassung.
   expect((await host.call("calendar_update_event", { id, title: "Budget" })).isError).toBe(false);
+});
+
+// Abnahme K2 (22.12.2026): „The calendar server could not be reached (fetch failed).“ sagte niemandem, was zu tun ist.
+describe("CalDAV nicht erreichbar", () => {
+  it("nennt statt der Transportmeldung, was zu prüfen ist", async () => {
+    const down: CalDavFetch = async () => { throw new TypeError("fetch failed"); };
+    const client = new CalDavClient({ server: "https://dav.example/", user: "ann", password: "x" }, down);
+    await expect(client.calendars()).rejects.toThrow("The calendar server could not be reached. Check the address and that the server is online.");
+    expect(unreachableHint(new Error("Calendar servers on your own network are not allowed"))).toBe("Calendar servers on your own network are not allowed.");
+    expect(unreachableHint(undefined)).toBe("Check the address and that the server is online.");
+  });
+
+  // MARK: Google Calendar – derselbe Client mit OAuth-Bearer (Abnahme 22.12.2026)
+
+  /** Googles CalDAV im Kleinen: nur Bearer, Tokens laufen ab, von den If-Köpfen nur If-Match. */
+  function google(opts: { discovery?: boolean } = {}) {
+    const valid = new Set(["t1"]);
+    const calls: Array<{ method: string; url: string; headers: Record<string, string> }> = [];
+    const files = new Map<string, { ics: string; etag: string }>();
+    let n = 0;
+    const ms = (body: string) => `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:caldav="urn:ietf:params:xml:ns:caldav">${body}</D:multistatus>`;
+    const ok = (href: string, prop: string) => `<D:response><D:href>${href}</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop>${prop}</D:prop></D:propstat></D:response>`;
+    const res = (status: number, body = "", headers: Record<string, string> = {}) => ({ status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, text: async () => body });
+    const fetch: CalDavFetch = async (url, init) => {
+      calls.push({ method: init.method, url, headers: init.headers });
+      const token = /^Bearer (.+)$/.exec(init.headers.Authorization ?? "")?.[1];
+      if (!token || !valid.has(token)) return res(401);
+      if (init.headers["If-None-Match"] !== undefined) return res(400);
+      const path = new URL(url).pathname;
+      if (init.method === "PROPFIND" && path === "/caldav/v2/ann%40gmail.com/user") {
+        if (opts.discovery === false) return res(207, ms(ok(path, "")));
+        return res(207, ms(ok(path, `<D:current-user-principal><D:href>${path}</D:href></D:current-user-principal><caldav:calendar-home-set><D:href>/caldav/v2/ann%40gmail.com/</D:href></caldav:calendar-home-set>`)));
+      }
+      if (init.method === "PROPFIND" && path === "/caldav/v2/ann%40gmail.com/") {
+        const cal = (href: string, name: string) => ok(href, `<D:displayname>${name}</D:displayname><D:resourcetype><D:collection/><caldav:calendar/></D:resourcetype>`);
+        return res(207, ms(cal("/caldav/v2/ann%40gmail.com/events/", "ann@gmail.com") + cal("/caldav/v2/team%40group.calendar.google.com/events/", "Team")));
+      }
+      if (init.method === "REPORT") return res(207, ms([...files].filter(([u]) => u.startsWith(url)).map(([u, f]) => ok(new URL(u).pathname, `<D:getetag>${f.etag}</D:getetag><caldav:calendar-data><![CDATA[${f.ics}]]></caldav:calendar-data>`)).join("")));
+      const f = files.get(url);
+      if (init.method === "GET") return f ? res(200, f.ics, { etag: f.etag }) : res(404);
+      if (init.method === "PUT") {
+        if (init.headers["If-Match"] && init.headers["If-Match"] !== f?.etag) return res(412);
+        const etag = `"g${++n}"`;
+        files.set(url, { ics: init.body ?? "", etag });
+        return res(f ? 204 : 201, "", { etag });
+      }
+      if (init.method === "DELETE") { files.delete(url); return res(204); }
+      return res(405);
+    };
+    return { valid, calls, files, fetch };
+  }
+
+  it("Google: Bearer statt Basic, Kalender über den Prinzipal, Anlegen ohne If-None-Match, Ändern mit If-Match", async () => {
+    const g = google();
+    const client = googleCalDavClient("ann@gmail.com", async () => "t1", g.fetch);
+    expect(googleCalDavServer("ann@gmail.com")).toBe("https://apidata.googleusercontent.com/caldav/v2/ann%40gmail.com/user");
+    const cals = await client.calendars();
+    // Google meldet keine Rechte (RFC 3744 fehlt dort): alle Kalender gelten als schreibbar, bis Google ablehnt.
+    expect(cals).toEqual([
+      { url: "https://apidata.googleusercontent.com/caldav/v2/ann%40gmail.com/events/", name: "ann@gmail.com", readOnly: false },
+      { url: "https://apidata.googleusercontent.com/caldav/v2/team%40group.calendar.google.com/events/", name: "Team", readOnly: false },
+    ]);
+    expect(g.calls.every((c) => c.headers.Authorization === "Bearer t1")).toBe(true);
+
+    const host = caldavToolHost(caldavApiOf(async () => [{ info: { id: "g1", name: "Google Calendar", user: "ann@gmail.com", server: googleCalDavServer("ann@gmail.com"), auth: "google" as const }, client }]), { now: () => NOW, zone: "Europe/Berlin" });
+    const created = await host.call("calendar_create_event", { title: "Dentist", start: "2026-12-14T09:00:00+01:00" });
+    expect(created.isError).toBe(false);
+    const id = /id: (\S+)/.exec(created.text)![1]!;
+    expect(id.startsWith(cals[0]!.url)).toBe(true);
+    expect(g.calls.at(-1)!.headers).not.toHaveProperty("If-None-Match");
+    expect((await host.call("calendar_update_event", { id, title: "Dentist (moved)", ifVersion: '"g1"' })).text).toBe('Updated "Dentist (moved)".');
+    expect(g.calls.at(-1)!.headers["If-Match"]).toBe('"g1"');
+    // Fassung von gestern: nichts wird geschrieben.
+    const stale = await host.call("calendar_update_event", { id, title: "Overwritten", ifVersion: '"g1"' });
+    expect(stale.isError).toBe(true);
+    expect(g.files.get(id)!.ics).toContain("SUMMARY:Dentist (moved)");
+  });
+
+  it("Google: ein abgelehntes Token wird genau einmal erneuert; hilft das nicht, heißt es „Sign in again“", async () => {
+    const g = google();
+    const asked: boolean[] = [];
+    let current = "expired";
+    const client = googleCalDavClient("ann@gmail.com", async (fresh) => { asked.push(fresh === true); if (fresh) current = "t1"; return current; }, g.fetch);
+    expect(await client.calendars()).toHaveLength(2);
+    // Erste Anfrage mit dem gemerkten Token (401), dann mit einem neuen; danach reicht das gemerkte.
+    expect(asked).toEqual([false, true, false, false]);
+    expect(g.calls.map((c) => c.headers.Authorization).slice(0, 2)).toEqual(["Bearer expired", "Bearer t1"]);
+
+    g.valid.clear();
+    const before = g.calls.length;
+    const failure = await client.calendars().catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(CalDavError);
+    expect(failure).toMatchObject({ status: 401, message: GOOGLE_CALENDAR_SIGN_IN });
+    expect(GOOGLE_CALENDAR_SIGN_IN).toBe("Google no longer lets Based use this calendar. Sign in again to bring it back.");
+    expect(g.calls.length - before).toBe(2);
+
+    // Die Erneuerung selbst scheitert (Zustimmung widerrufen): derselbe Satz, ohne Anfrage an den Kalender.
+    const revoked = googleCalDavClient("ann@gmail.com", async () => { throw new Error("invalid_grant"); }, g.fetch);
+    await expect(revoked.calendars()).rejects.toMatchObject({ status: 401, message: GOOGLE_CALENDAR_SIGN_IN });
+    // Was der Token-Geber selbst sagt (Netz weg), bleibt stehen.
+    const offline = googleCalDavClient("ann@gmail.com", async () => { throw new CalDavError("Google could not be reached.", 0); }, g.fetch);
+    await expect(offline.calendars()).rejects.toMatchObject({ status: 0, message: "Google could not be reached." });
+  });
+
+  it("Google: das Token geht nur an Googles CalDAV-Host; ohne Suche gilt der Hauptkalender; 403 sagt, was fehlt", async () => {
+    const sent: string[] = [];
+    const elsewhere = googleCalDavClient("ann@gmail.com", async () => "t1", async (url) => { sent.push(url); return { status: 207, headers: { get: () => null }, text: async () => "" }; });
+    await expect(elsewhere.get("https://evil.example/caldav/v2/x.ics")).rejects.toThrow("Unexpected calendar server address.");
+    await expect(elsewhere.get("http://apidata.googleusercontent.com/caldav/v2/x.ics")).rejects.toThrow("Unexpected calendar server address.");
+    expect(sent).toEqual([]);
+
+    const bare = googleCalDavClient("ann@gmail.com", async () => "t1", google({ discovery: false }).fetch);
+    expect(await bare.calendars()).toEqual([{ url: googleCalDavPrimary("ann@gmail.com"), name: "ann@gmail.com", readOnly: false }]);
+    expect(googleCalDavPrimary("ann@gmail.com")).toBe("https://apidata.googleusercontent.com/caldav/v2/ann%40gmail.com/events/");
+
+    const denied = (status: number) => googleCalDavClient("ann@gmail.com", async () => "t1", async () => ({ status, headers: { get: () => null }, text: async () => "" }));
+    await expect(denied(403).calendars()).rejects.toThrow(/CalDAV API is enabled/);
+    await expect(denied(403).put(googleCalDavPrimary("ann@gmail.com") + "x.ics", "BEGIN:VCALENDAR")).rejects.toThrow(/may be read-only/);
+    // Ein Passwort an Googles Adresse (das allgemeine CalDAV-Formular): der Hinweis nennt den richtigen Weg.
+    const basic = new CalDavClient({ server: googleCalDavServer("ann@gmail.com"), user: "ann@gmail.com", password: "pw" }, async () => ({ status: 401, headers: { get: () => null }, text: async () => "" }));
+    await expect(basic.calendars()).rejects.toThrow(/choose Google Calendar in Connections/);
+  });
+
+  it("ein Konto, das nicht antwortet, hält die anderen nicht auf; antwortet keines, ist das der Fehler", async () => {
+    const s = fakeServer();
+    const good = { info: { id: "a1", name: "iCloud", user: "ann@icloud.com", server: s.base }, client: new CalDavClient({ server: s.base, user: "ann@icloud.com", password: "pw" }, s.fetch) };
+    const bad = { info: { id: "g1", name: "Google Calendar", user: "ann@gmail.com", server: googleCalDavServer("ann@gmail.com"), auth: "google" as const }, client: googleCalDavClient("ann@gmail.com", async () => { throw new Error("revoked"); }, s.fetch) };
+    const api = caldavApiOf(async () => [bad, good]);
+    expect((await api.calendars()).map((c) => c.name)).toEqual(["Home & Family", "Holidays"]);
+    const parts = await api.byAccount();
+    expect(parts.map((p) => [p.info.id, p.calendars.length, p.error instanceof CalDavError])).toEqual([["g1", 0, true], ["a1", 2, false]]);
+    const host = caldavToolHost(api, { now: () => NOW, zone: "Europe/Berlin" });
+    expect((await host.call("calendar_create_event", { title: "Still works", start: "2026-12-14T09:00:00+01:00" })).isError).toBe(false);
+    const none = caldavApiOf(async () => [bad]);
+    await expect(none.calendars()).rejects.toMatchObject({ message: GOOGLE_CALENDAR_SIGN_IN });
+    expect((await caldavToolHost(none).call("calendar_list", {})).text).toBe("Calendar failed: " + GOOGLE_CALENDAR_SIGN_IN);
+  });
 });

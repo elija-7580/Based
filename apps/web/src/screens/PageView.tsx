@@ -33,7 +33,9 @@ import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
-import { guestMayEdit, isGuest, mayDeleteForever } from "../shell/guest.js";
+import { guestHome, guestKnownTitle, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
+import { GuestGone } from "../shell/GuestEmpty.js";
+import { restoreTargets } from "../shell/guestTrash.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
@@ -213,7 +215,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     }, () => { if (live) setSchemaError(true); });
     return () => { live = false; };
   }, [client, pageID, parentID, parentDB, Properties, schemaAttempt]);
-  const title = state.titles.get(pageID) ?? "";
+  const guest = isGuest();
+  // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
+  const liveTitle = state.titles.get(pageID);
+  useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
+  const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
+  const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
   const trashed = page?.trashedAt !== undefined;
   // BSD-201: Seiten-Optionen (Icon, Schrift, Small text, Full width, Sperre) aus den Block-Props.
@@ -231,15 +238,18 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const pendingImport = importPendingSource(page) !== undefined;
   useEffect(() => { if (pendingImport) hybridImport.prioritize(pageID); }, [pendingImport, pageID]);
   // BSD-235: Gast mit „Can view“/„Can comment“ liest nur (Elternseite aus der Seitenleiste, Zeilen über ihre Datenbank).
-  const guestReadOnly = !guestMayEdit(pageID, (id) => {
+  const parentOf = (id: string) => {
     const viaOutline = outline?.nodes[id]?.parent;
     if (viaOutline) return viaOutline;
     const b = store?.blocks.get(id);
     if (b?.parent.startsWith("d:")) return store?.databases.get(b.parent.slice(2))?.blockID;
     return b?.parent.startsWith("b:") ? store?.containingPage(b.parent.slice(2)) : undefined;
-  });
+  };
+  const guestReadOnly = !guestMayEdit(pageID, parentOf);
   const readOnly = storeReadOnly || format.locked || pendingImport || guestReadOnly;
-  const guest = isGuest();
+  // Gast-Tab: der Kopf sagt, wessen Seite das ist und was der Gast darf („Shared by Acme · Can edit“). Gibt es die
+  // Seite bei ihm nicht mehr, darf er dort auch nichts: dann steht nur, von wem sie kam.
+  const sharedNotice = guest ? guestNoticeParts(store && !page ? undefined : guestRole(pageID, parentOf)) : undefined;
 
   // Breadcrumb: Abschnitt und Elternseiten aus der Seitenleisten-Struktur.
   const crumbs: { id?: string; section?: string; label: string }[] = [];
@@ -260,7 +270,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     for (let p = node.parent, n = 0; p && n < 100; p = outline?.nodes[p]?.parent, n++) chain.unshift(p);
     const section = outline?.sections.find((s) => s.id === node.section);
     // Elija 22.11.2026 (wie auf der Website „Private / Projects“): der Abschnitt steht immer im Pfad, auch wenn es nur einen gibt.
-    if (section) crumbs.push({ label: section.name, section: sectionKey(section.id) });
+    // Ein Gast sieht keinen Abschnitt des Besitzers („Private /“): sein Pfad beginnt bei der geteilten Seite.
+    if (section && !guest) crumbs.push({ label: section.name, section: sectionKey(section.id) });
     for (const id of chain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
   }
 
@@ -305,6 +316,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <p className="t-desc">Couldn't open this page: {failed}</p>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  else if (!page && guest) {
+    // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
+    // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
+    const home = guestHome();
+    const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
+    body = <GuestGone known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
+  }
   else if (!page) body = <p className="t-desc">This page was deleted.</p>;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
@@ -364,7 +382,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : isGuest() && state.status.state === "memory" ? "Shared link" : SYNC_LABEL[state.status.state]}</span>
+        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
         {board ? assign : null}
         {page && !trashed ? (
           <>
@@ -439,7 +457,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </div>
       ) : null}
       {trashed ? (
-        <TrashedBanner key={pageID} client={client} pageID={pageID} onDeleted={() => onNavigate({ name: "trash" })} />
+        <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
@@ -457,8 +475,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
           <div className="page-head" data-object={"page:" + pageID}>
-            {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen. */}
-            {loading && state.status.state !== "readonly" ? <div className="page-icon-row" aria-hidden="true" /> : null}
+            {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
+                Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
+                dicht unter der Kopfzeile, und springt nicht, wenn der Besitzer die Rolle ändert. */}
+            {(loading && state.status.state !== "readonly") || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
             {icon || iconImage || (!readOnly && page) ? (
               <div className="page-icon-row">
                 {icon ? (
@@ -526,7 +546,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 }
 
 /** Eine Seite im Papierkorb. Wie dort (BSD-505) fragt „Delete forever“ an Ort und Stelle nach: ein Klick löscht nichts. */
-function TrashedBanner({ client, pageID, onDeleted }: { client: StoreClient; pageID: string; onDeleted: () => void }) {
+function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClient; pageID: string; trash: readonly { id: string }[]; onDeleted: () => void }) {
   const [asking, setAsking] = useState(false);
   const actions = useRef<HTMLSpanElement>(null);
   useEffect(() => { if (asking) actions.current?.querySelector("button")?.focus(); }, [asking]);
@@ -540,7 +560,7 @@ function TrashedBanner({ client, pageID, onDeleted }: { client: StoreClient; pag
         </span>
       ) : (
         <>
-          <BasedButton label="Restore" onClick={() => void client.command({ op: "restore", ids: [pageID] })} />
+          <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids }))} />
           {mayDeleteForever() ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(true)} /> : null}
         </>
       )}

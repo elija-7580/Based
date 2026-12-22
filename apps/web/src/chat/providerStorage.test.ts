@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+
+// Die beiden Module ziehen den halben Chat nach. Das erste Laden dauert auf einer vollen Maschine länger als ein
+// Testfall dauern darf und sagt nichts über das Geprüfte: hier einmal vorab, die Fälle laden danach aus dem Cache.
+beforeAll(async () => {
+  await import("../shell/ai.js");
+  await import("./aiConfig.js");
+  vi.resetModules();
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,5 +38,6 @@ for (const previous of [true, false, { providers: { ollama: { models: ["local"] 
     vi.resetModules();
     expect((await import("../shell/ai.js")).aiSetting.get()).toBe(previous !== true);
     expect(data.get("based.ai")).toBe(JSON.stringify(previous));
-  });
+    // Der erste Durchlauf lädt aiConfig.js und alles dahinter kalt (in der CI 2–8 s); die Prüfung selbst ist kurz.
+  }, 30_000);
 }
