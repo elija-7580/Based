@@ -178,6 +178,25 @@ describe("Auftragskarte: Zustände", () => {
     expect(composerTask([handed], [run("r", { taskID: "h" })], NOW, new Set()).id).toBeUndefined();
     expect(composerTask([], [], NOW, new Set())).toEqual({});
   });
+
+  it("Composer-Karte: Aufträge von außen (GitHub, MCP) stehen nicht am Composer, sondern zählen unter „Needs you“", () => {
+    const question = { text: "Plan a response?", options: ["Plan a response", "File as note"] };
+    const issue12 = task("gh12", { state: "question", source: "GitHub", question, at: NOW - 2 * min });
+    const issue13 = task("gh13", { state: "question", source: "GitHub", question, at: NOW - min });
+    const mcp = task("mcp", { state: "question", source: "mcp", question, at: NOW - 1000 });
+    expect(composerTask([issue12, issue13, mcp], [], NOW, new Set())).toEqual({});
+    // der eigene Auftrag bleibt am Composer, auch wenn danach ein Issue hereinkommt
+    const own = task("own", { state: "understanding", source: "composer", at: NOW - 3 * min });
+    const c = composerTask([own, issue12, issue13], [], NOW, new Set());
+    expect(c.id).toBe("own");
+    const m = homeModel({ snapshot: snap({ tasks: [own, issue12, issue13] }), approvals: [], nowMs: NOW, frame: "today", ...(c.id ? { composerID: c.id } : {}) });
+    expect(m.needsYou.map((n) => n.id).sort()).toEqual(["task:gh12", "task:gh13"]);
+    // Titel der Anfrage ist das Issue, nicht die Anweisung an das Planungsmodell
+    const gh = task("gh", { state: "question", source: "GitHub", question, input: "Review this GitHub issue and propose a response.\n{\"url\":\"x\"}",
+      githubIssue: { repo: "publit/app", number: 12, title: "Departures board shows wrong platform", state: "open", updatedAt: 0, receivedAt: 0 } });
+    expect(taskCard(gh, []).input).toBe("publit/app #12 · Departures board shows wrong platform");
+    expect(taskCard(own, []).input).toBe("own");
+  });
 });
 
 describe("Startseite: Bogen, Kopf, Begrüßung", () => {
