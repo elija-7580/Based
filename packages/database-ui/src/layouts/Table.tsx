@@ -464,16 +464,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => {
     if (!pendingEdit) return;
     const i = rowIndex(pendingEdit);
-    if (i < 0) { setPendingEdit(null); return; }
+    if (i < 0) { typeAhead.current = null; setPendingEdit(null); return; }
     virtualizer.scrollToIndex(i, { align: "auto" });
     const id = requestAnimationFrame(() => {
       const titleCol = props.findIndex((p) => p.type === "title");
       setActive({ rowID: pendingEdit, col: Math.max(0, titleCol) });
-      beginEdit(pendingEdit, Math.max(0, titleCol));
+      // Getipptes nur in einen leeren Namen übernehmen; der Name aus einer Vorlage bleibt.
+      const blank = !plainText(store.blocks.get(pendingEdit)?.text);
+      beginEdit(pendingEdit, Math.max(0, titleCol), blank && typeAhead.current !== null ? typeAhead.current : undefined);
       setPendingEdit(null);
     });
     return () => cancelAnimationFrame(id);
-  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit]);
+  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store]);
 
   useLayoutEffect(() => {
     if (!requestEdit) return;
@@ -490,7 +492,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   const newRow = (groupID: string | null) => {
     const id = addRow(groupID);
-    if (id) setPendingEdit(id);
+    if (!id) return;
+    // Bis der Editor offen ist, vergehen ein paar Bilder. Der Fokus lag so lange auf „New“: wer gleich lostippte,
+    // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
+    typeAhead.current = "";
+    focusByPointer.current = true;
+    gridRef.current?.focus({ preventScroll: true });
+    focusByPointer.current = false;
+    setPendingEdit(id);
   };
 
   /** BSD-238: erste Zelle, wenn das Raster per Tastatur den Fokus bekommt und noch keine Zelle aktiv ist. */
