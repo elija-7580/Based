@@ -117,6 +117,8 @@ export interface RouterConfig {
   /** BSD-315: Geräte-Token des Besitzers (`bdo_…`) → Geräte-ID; gilt wie der Besitzer. */
   mcpClient?: ((token: string) => string | undefined) | undefined;
   ownerDevice?: ((token: string) => string | undefined) | undefined;
+  /** Gilt das Haupt-Token für diese Anfrage? Ohne: immer. Mit Based-Konto lässt es sich von außen abschalten (account.ts). */
+  mainToken?: ((req: IncomingMessage) => boolean) | undefined;
 }
 
 /** Pfade des öffentlichen Tors: Teilen-Links, veröffentlichte Seiten, Teilen-API und Sync für Gäste. */
@@ -212,11 +214,11 @@ export class Router {
    */
   private authenticate(req: IncomingMessage, token: string, route: Route): AuthResult<Caller<unknown> | undefined> {
     if (route.access === "public" && /^bd[a-z]_/.test(token) && !tokenEquals(token, this.config.token)) return { ok: true, value: undefined };
-    return this.guard.check(clientAddress(req), token, route.path, () => this.identify(token, route), (c) => ({ kind: c.kind === "shared" ? "guest" : c.kind, device: c.kind === "shared" ? undefined : c.device }));
+    return this.guard.check(clientAddress(req), token, route.path, () => this.identify(req, token, route), (c) => ({ kind: c.kind === "shared" ? "guest" : c.kind, device: c.kind === "shared" ? undefined : c.device }));
   }
 
-  private identify(token: string, route: Route): Caller<unknown> | undefined {
-    if (tokenEquals(token, this.config.token)) return { kind: "owner" };
+  private identify(req: IncomingMessage, token: string, route: Route): Caller<unknown> | undefined {
+    if (tokenEquals(token, this.config.token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
     if (route.access === "public") return undefined;
     if (token.startsWith("bdm_")) {
       const device = this.config.mcpClient?.(token);
