@@ -335,6 +335,23 @@ describe("Properties", () => {
 });
 
 describe("Ansichten", () => {
+  it("neue Liste, Board und Galerie zeigen die wichtigsten Felder, die Tabelle bleibt ohne Vorgabe", () => {
+    const s = fixture();
+    const db = s.databases.get("db")!;
+    const shown = (type: string) => {
+      const v = s.views.get(addView(s, "dbblk", type)!)!;
+      return { v, types: visiblePropertyIDs(v, db).map((id) => db.properties.find((p) => p.id === id)!.type) };
+    };
+    for (const type of ["list", "board", "gallery"]) {
+      const { v, types } = shown(type);
+      expect(types[0]).toBe("title");
+      expect(types.length).toBeLessThanOrEqual(4);
+      expect(types.slice(1).every((t) => ["status", "select", "person", "date", "multiSelect"].includes(t))).toBe(true);
+      expect(visiblePropertyIDs(v, db)).not.toContain(v.groupBy?.propertyID ?? "-");
+    }
+    expect(s.views.get(addView(s, "dbblk", "table")!)!.properties).toBeUndefined();
+  });
+
   it("addView legt fehlende Properties an; Tabs nach sortKey; deleteView behält die letzte", () => {
     const s = fixture();
     const cal = addView(s, "dbblk", "calendar")!;

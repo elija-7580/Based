@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .dbui-rules { display: contents; }
-.dbui-group-tool { display: inline-flex; align-items: center; }
 @media (pointer: coarse) {
   .dbui-root .dbui-group-tool { display: none; }
 }

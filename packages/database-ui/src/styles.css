@@ -312,8 +312,10 @@
 .dbui-board-col .dbui-new-row:hover { background: var(--bg); }
 .dbui-card {
   position: relative; background: var(--bg); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  display: flex; flex-direction: column; gap: var(--space-1); overflow: hidden; box-shadow: var(--shadow-control); min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-1); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); min-width: 0;
 }
+/* 22. 12. 2026: Karten sind weiß mit feiner Kante (v12, Punkt 2), auch in der Galerie; beim Überfahren wird die Kante kräftiger. */
+.dbui-card:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
 .dbui-card[draggable="true"] { cursor: grab; }
 .dbui-card-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--marker-width); }
 .dbui-card-bar.changed { background: var(--marker-strong); }
@@ -333,6 +335,8 @@
   border-radius: var(--radius-sm);
 }
 .dbui-list-row:hover { background: var(--surface-soft); }
+/* 22. 12. 2026 (v12, Punkt 2): ganzseitig trennt eine Haarlinie die Zeilen, wie in den übrigen Listen der App. */
+.dbui-root:not(.inline) .dbui-list-row { border-radius: 0; border-bottom: 1px solid var(--line); min-height: var(--dbui-row); }
 .dbui-list-row .dbui-agent-bar { left: 0; }
 /* Werkzeuge der Listenzeile (15.12.2026): wie in der Tabelle „Duplicate“ und „Delete“, vor dem Menü; nur Deckkraft, 120 ms. */
 .dbui-list-wrap { display: contents; }
@@ -343,6 +347,17 @@
 .dbui-list-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); color: var(--muted); line-height: 1; }
 .dbui-list-props { display: flex; gap: var(--space-3); align-items: center; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: var(--type-description-size); }
 .dbui-list-prop { display: inline-flex; max-width: calc(var(--space-8) * 3); overflow: hidden; }
+/* 22. 12. 2026: Felder der Liste stehen untereinander wie Spalten (feste Breite je Art), leere behalten ihren Platz. */
+.dbui-root:not(.inline) .dbui-body { container: dbui-body / inline-size; }
+@container dbui-body (min-width: 40rem) {
+  .dbui-list-prop { flex: 0 0 calc(var(--space-8) * 2); max-width: none; }
+  .dbui-list-prop:is([data-type="status"], [data-type="multiSelect"], [data-type="relation"], [data-type="text"]) { flex-basis: calc(var(--space-8) * 2 + var(--space-5)); }
+}
+@container dbui-body (min-width: 28rem) and (max-width: 39.99rem) {
+  /* Im kleinen Fenster geht der Name vor: nur die ersten zwei Felder, der Rest steht in der geöffneten Zeile. */
+  .dbui-list-prop { flex: 0 0 calc(var(--space-8) + var(--space-6)); max-width: none; }
+  .dbui-list-prop:nth-of-type(n + 3) { display: none; }
+}
 /* F28: Felder einer Listenzeile sind direkt bearbeitbar – Hover und Fokus zeigen das Feld als Fläche. */
 .dbui-list-prop.editable { cursor: pointer; border-radius: var(--radius-sm); }
 .dbui-list-prop.editable:hover { background: var(--surface-raised); }
@@ -357,8 +372,7 @@
 .dbui-gallery-wrap .dbui-new-row { padding-left: var(--space-3); border-radius: var(--radius-lg); }
 .dbui-gallery-row { display: grid; gap: var(--space-4); padding-bottom: var(--space-4); }
 .dbui-card.gallery { padding: 0; gap: 0; }
-/* Karte ohne Vorschau (Seite ohne Inhalt): eine Fläche statt Weiß auf Weiß mit Schatten nur unten. */
-.dbui-card.gallery:not(:has(.dbui-cover)) { background: var(--surface-raised); box-shadow: none; }
+
 .dbui-card-text { padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .dbui-cover { height: calc(var(--space-8) * 2); background: var(--surface-soft); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .dbui-card.size-small .dbui-cover { height: calc(var(--space-8) + var(--space-6)); }
@@ -451,7 +465,7 @@
 .dbui-back { border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
 .dbui-back .dbui-icon { transform: rotate(180deg); }
 .dbui-input, .dbui-select {
-  font: inherit; color: var(--ink); background: var(--surface-raised); border: 1px solid transparent; border-radius: var(--radius-md); min-height: var(--control-md);
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--control-edge); border-radius: var(--radius-control); min-height: var(--control-md);
   padding: 0 var(--space-3); min-width: 0;
 }
 textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; width: 100%; }
@@ -462,7 +476,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-input.bare { border: 0; flex: 1; min-width: calc(var(--space-8) + var(--space-5)); outline: none; }
 .dbui-input.small, .dbui-select.small { min-height: var(--space-5); font-size: var(--type-description-size); }
 .dbui-code { font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); }
-.dbui-option-field { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; padding: var(--space-1) var(--space-2); background: var(--surface-soft); border-radius: var(--radius-md); }
+.dbui-option-field { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); background: var(--bg); border: 1px solid var(--control-edge); border-radius: var(--radius-control); }
 .dbui-option-field .dbui-input.bare { background: transparent; }
 .dbui-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .dbui-field-label { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
@@ -485,7 +499,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .dbui-filter-editor { min-width: min(calc(var(--page-measure) - var(--space-8) * 2), calc(100vw - var(--space-5))); }
 .dbui-filter-group { display: flex; flex-direction: column; gap: var(--space-2); }
-.dbui-filter-group.nested { background: var(--surface-soft); border-radius: var(--radius-md); padding: var(--space-2); flex: 1; }
+.dbui-filter-group.nested { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-2); flex: 1; }
 .dbui-filter-line { display: flex; align-items: flex-start; gap: var(--space-2); }
 .dbui-filter-join { flex: none; width: calc(var(--space-8) + var(--space-2)); color: var(--muted); font-size: var(--type-meta-size); padding-top: var(--space-1); }
 /* BSD-621: Eine Bedingung bleibt eine Zeile – Eigenschaft und Operator in ihrer Breite, der Wert nimmt den Rest (und
@@ -514,9 +528,11 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-layouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
 .dbui-layout {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-md);
-  background: var(--surface-soft); font-size: var(--type-meta-size); color: var(--muted);
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--type-description-size); color: var(--ink-2);
 }
-.dbui-layout[aria-checked="true"] { background: var(--button); color: var(--button-ink); }
+.dbui-layout:hover { background: var(--surface-soft); }
+.dbui-layout[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dbui-pick-search { margin: 0 var(--space-1) var(--space-1); }
 .dbui-prop-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); }
 .dbui-prop-line .dbui-hint { margin: 0; }
 .dbui-hidden-groups { display: flex; flex-direction: column; }
@@ -538,12 +554,14 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-bar { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--dbui-inset) var(--space-2); flex-wrap: wrap; }
 .dbui-cal-title { font-size: var(--type-section-size); font-weight: var(--type-section-weight); letter-spacing: var(--type-section-tracking); margin-right: auto; min-width: calc(var(--space-8) * 3); }
 .dbui-cal-spacer { flex: 1; }
-.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-pill); background: var(--surface-raised); }
+/* Zurück, Today und Weiter bleiben zusammen, auch wenn die Leiste umbricht. */
+.dbui-cal-nav { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); }
 .dbui-seg-item {
-  min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
+  min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
   font-size: var(--type-description-size); font-weight: var(--type-description-weight);
 }
-.dbui-seg-item[aria-checked="true"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-control); }
+.dbui-seg-item[aria-checked="true"] { background: var(--selected); color: var(--ink); }
 .dbui-chip[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); }
 
 .dbui-cal-weekdays {
@@ -562,6 +580,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-day.creatable:hover { background: var(--surface-soft); }
 .dbui-cal-day-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); padding: 0 var(--space-1); }
 .dbui-cal-num {
+  white-space: nowrap;
   min-width: calc(var(--space-5) - var(--space-1)); height: calc(var(--space-5) - var(--space-1)); padding: 0 var(--space-1); border-radius: var(--radius-pill);
   display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); font-variant-numeric: tabular-nums; color: var(--ink-2);
 }
@@ -647,6 +666,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-bar.movable { cursor: grab; touch-action: none; }
 /* Balken in der Farbe des Status (wie basednotes.app); ohne Status oder neutral bleiben sie grau. */
 :is(.dbui-tl-bar, .dbui-cal-entry)[class*="tone-"] { background: var(--dbui-tone); }
+:is(.dbui-tl-bar, .dbui-cal-entry):is(.tone-gray, :not([class*="tone-"])):not(.dragging, .link-target) { box-shadow: inset 0 0 0 1px var(--control-edge); }
 :is(.dbui-tl-bar, .dbui-cal-entry)[class*="tone-"]:hover { background: color-mix(in srgb, var(--dbui-tone), var(--ink) 8%); }
 .dbui-tl-bar:hover { background: var(--selected); }
 .dbui-tl-bar.dragging { box-shadow: var(--shadow-float); z-index: 2; }
@@ -685,7 +705,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
   font-size: var(--type-meta-size); white-space: nowrap; overflow: hidden;
 }
 .dbui-tl-jump > span { overflow: hidden; text-overflow: ellipsis; }
-.dbui-tl-jump.after { margin-left: auto; right: var(--space-1); }
+.dbui-tl-jump.after { margin-left: auto; right: 0; }
 .dbui-tl-jump:hover { background: var(--surface-raised); color: var(--ink); }
 
 /* Popover in einem Top-Layer-Element (Dialog/Drawer der Shell): selbst im Top Layer (ui.tsx topLayerHost). */

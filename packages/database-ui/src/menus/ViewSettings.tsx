@@ -1,6 +1,6 @@
 // BSD-155: Einstellungen einer Ansicht (Swift ViewSettingsView): Name, Layout, Properties, Gruppierung,
 // Karten, Diagramm, Dashboard-Widgets, Sperre, Duplizieren/Löschen. Alles über Store-Transaktionen.
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
   CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, movePropertyInView, removeDashboardWidget,
@@ -13,6 +13,7 @@ import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
 import { groupProperty } from "../layouts/shared.js";
+import { PropertyPicker } from "./PropertyPicker.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
 export const LAYOUTS = ["table", "board", "list", "gallery", "chart", "calendar", "timeline", "form", "map"];
@@ -71,19 +72,24 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
 
 export const supportsGrouping = (type: string) => ["table", "board", "list", "gallery", "timeline"].includes(type);
 
+/** Gruppieren: ohne Gruppierung gleich die Liste der Felder, danach das gewählte Feld und seine Einzelheiten. */
 export function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: string; title: string }[] }) {
   const { store, db } = useDB();
   const g = view.groupBy;
-  const p = g ? db.properties.find((x) => x.id === g.propertyID) : undefined;
+  const p = groupProperty(db, view);
+  const [picking, setPicking] = useState(!p);
+  const chosen = useRef(false);
+  if (picking || !p) return (
+    <PropertyPicker title="Group by" selected={p?.id} properties={db.properties.filter((x) => !["button", "files", "relation", "rollup", "formula"].includes(x.type))}
+      onPick={(x) => { chosen.current = true; if (x.id !== g?.propertyID) setGroupBy(store, view.id, { propertyID: x.id }); setPicking(false); }}
+      none={view.type === "board" ? undefined : () => { setGroupBy(store, view.id, undefined); setPicking(true); }} />
+  );
   return (
     <section className="dbui-config-section" aria-label="Group">
-      <label className="dbui-field"><span className="dbui-field-label">Group by</span>
-        <select className="dbui-select" aria-label="Group by" value={g?.propertyID ?? ""} onChange={(e) => setGroupBy(store, view.id, e.target.value ? { propertyID: e.target.value } : undefined)}>
-          <option value="">None</option>
-          {db.properties.filter((x) => !["button", "files", "relation", "rollup", "formula"].includes(x.type)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
-      </label>
-      {g && p && ["date", "createdTime", "lastEditedTime"].includes(p.type) && (
+      <div className="dbui-settings-pages" role="menu" aria-label="Grouping">
+        <MenuItem icon={<Icon name="group" />} hint={p.name} more autoFocus={chosen.current} onClick={() => setPicking(true)}>Group by</MenuItem>
+      </div>
+      {g && ["date", "createdTime", "lastEditedTime"].includes(p.type) && (
         <label className="dbui-field"><span className="dbui-field-label">Date by</span>
           <select className="dbui-select" aria-label="Date grouping" value={g.dateGrouping ?? "relative"} onChange={(e) => setGroupBy(store, view.id, { ...g, dateGrouping: e.target.value as never })}>
             {["relative", "day", "week", "month", "year"].map((x) => <option key={x} value={x}>{x[0]!.toUpperCase() + x.slice(1)}</option>)}
@@ -94,7 +100,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
         <label className="dbui-field"><span className="dbui-field-label">Swimlanes</span>
           <select className="dbui-select" aria-label="Swimlanes" value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
             <option value="">None</option>
-            {db.properties.filter((x) => ["select", "status", "multiSelect", "person", "checkbox"].includes(x.type) && x.id !== (g?.propertyID ?? groupProperty(db, view)?.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {db.properties.filter((x) => ["select", "status", "multiSelect", "person", "checkbox"].includes(x.type) && x.id !== p.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
       )}
@@ -312,10 +318,17 @@ const CARD_SIZE_LABELS: Record<string, string> = { small: "Small", medium: "Medi
  * Properties, Gruppierung …, Sperre, Duplizieren/Löschen); die Einzelheiten stehen auf Unterseiten mit „Zurück“.
  * Vorher stand alles untereinander – das Popover war höher als das Fenster.
  */
-export function ViewSettings({ view, anchor, onClose, groups, onDeleted }: {
+export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelect, canDelete = true }: {
   view: DatabaseView; anchor: Anchor; onClose: () => void; groups: { id: string; title: string }[]; onDeleted?: () => void;
+  /** Eine duplizierte Ansicht gleich zeigen. */
+  onSelect?: ((id: string) => void) | undefined;
+  /** Die letzte Ansicht bleibt stehen. */
+  canDelete?: boolean | undefined;
 }) {
-  const { store, db } = useDB();
+  const { store, db, locked } = useDB();
+  const [name, setName] = useState(view.name);
+  const commit = () => { const n = name.trim(); if (n && n !== view.name) renameView(store, view.id, n); };
+  const close = () => { commit(); onClose(); };
   const isWidget = view.widgetOf !== undefined;
   const inline = useContext(InlineView) !== null && !isWidget;
   // `from` merkt sich die Zeile, aus der man kam: zurück auf der Übersicht bekommt sie den Fokus wieder.
@@ -327,18 +340,20 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted }: {
   if (t === "calendar" || t === "timeline") rows.push({ id: "dates", icon: "calendar", label: "Dates", value: calendarDateProperty(db, view)?.name ?? "None" });
   if (t === "map") rows.push({ id: "map", icon: "pin", label: "Map", value: mapProperty(db, view)?.name ?? "None" });
   if (!["dashboard", "chart", "calendar"].includes(t)) rows.push({ id: "properties", icon: "eye", label: "Properties", value: `${visiblePropertyIDs(view, db).length} shown` });
-  if (supportsGrouping(t)) rows.push({ id: "group", icon: "group", label: "Group", value: db.properties.find((p) => p.id === view.groupBy?.propertyID)?.name ?? "None" });
+  if (supportsGrouping(t)) rows.push({ id: "group", icon: "group", label: "Group", value: groupProperty(db, view)?.name ?? "None" });
   if (t === "board" || t === "gallery") rows.push({ id: "cards", icon: "gallery", label: "Cards", value: CARD_SIZE_LABELS[view.cardSize ?? "medium"] ?? "Medium" });
   // Wechselt das Layout, gibt es die offene Unterseite vielleicht nicht mehr (z. B. „Cards“ in der Tabelle).
   const page = nav.page === "main" || rows.some((r) => r.id === nav.page) ? nav.page : "main";
   const current = rows.find((r) => r.id === page);
   return (
-    <Popover anchor={anchor} onClose={onClose} className="dbui-view-settings" label="View settings" layoutKey={page}>
+    <Popover anchor={anchor} onClose={close} className="dbui-view-settings" label="View settings" layoutKey={page}>
       {page === "main" ? (
         <>
-          <label className="dbui-field"><span className="dbui-field-label">Name</span>
-            <input className="dbui-input" aria-label="View name" defaultValue={view.name} onBlur={(e) => renameView(store, view.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") renameView(store, view.id, e.currentTarget.value); }} />
-          </label>
+          <div className="dbui-option-field">
+            <span className="dbui-menu-icon" aria-hidden><Icon name={VIEW_ICONS[t] ?? "table"} /></span>
+            <input className="dbui-input bare" aria-label="View name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)} onBlur={commit}
+              onKeyDown={(e) => { if (e.key === "Enter") close(); }} />
+          </div>
           {rows.length > 0 && (
             <div className="dbui-settings-pages" role="menu" aria-label="View options">
               {rows.map((r) => <MenuItem key={r.id} icon={<Icon name={r.icon} />} hint={r.value} more autoFocus={nav.from === r.id} onClick={() => setNav({ page: r.id })}>{r.label}</MenuItem>)}
@@ -346,10 +361,10 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted }: {
           )}
           {t === "dashboard" && <DashboardSection view={view} />}
           <MenuSeparator />
-          {!isWidget && <Toggle label="Lock database" checked={db.locked === true} onChange={(on) => setDatabaseLocked(store, db.id, on)} />}
-          <div className="dbui-row-actions">
-            {!isWidget && <button type="button" className="dbui-btn ghost" onClick={() => { duplicateView(store, view.id); onClose(); }}><Icon name="copy" size={14} />Duplicate view</button>}
-            <button type="button" className="dbui-btn ghost danger" onClick={() => { deleteView(store, view.id); onClose(); onDeleted?.(); }}><Icon name="trash" size={14} />{isWidget ? "Remove widget" : "Delete view"}</button>
+          <div className="dbui-settings-pages" role="menu" aria-label="View actions">
+            {!isWidget && <MenuItem icon={<Icon name="copy" />} disabled={locked} testID="view-menu-duplicate" onClick={() => { const id = duplicateView(store, view.id); close(); if (id) onSelect?.(id); }}>Duplicate view</MenuItem>}
+            {!isWidget && <MenuItem icon={<Icon name="lock" />} selected={db.locked === true} onClick={() => setDatabaseLocked(store, db.id, db.locked !== true)}>Lock database</MenuItem>}
+            <MenuItem icon={<Icon name="trash" />} danger disabled={locked || !canDelete} testID="view-menu-delete" onClick={() => { deleteView(store, view.id); onClose(); onDeleted?.(); }}>{isWidget ? "Remove widget" : "Delete view"}</MenuItem>
           </div>
         </>
       ) : (
