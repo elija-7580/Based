@@ -177,7 +177,7 @@ export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)
 export {
   ME_SPEAKER, OTHERS_SPEAKER, TRANSCRIPT_CHUNK_SIZE, assignSpeakers, citations, secondsFromTimecode, segmentOrder, segmentsFromWords, speakerName,
-  speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
+  isRecordingCutNote, recordingCutNote, speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
 } from "./model/meeting.js";
 export type {
   AudioTrackRole, Citation, MeetingContextItem, MeetingInfo, MeetingSectionKind, MeetingSpeaker, MeetingStatus, MeetingTrack, SpeakerTurn,

@@ -4,7 +4,7 @@
 // den MeetingHost der App; ohne Host ist der Block nur lesbar. Logik (Records, Zeitstempel, Sprecher) liegt im Kern
 // und in @based/brain, hier nur die Ansicht. Hänger-Breadcrumbs (BSD-418) mit festen Namen, nie mit Inhalten.
 import {
-  addMeetingContext, citations, findMeetingSection, meetingInfo, meetingSection, meetingSummaryTexts, meetingTranscript, mergeSpeakers,
+  addMeetingContext, citations, findMeetingSection, isRecordingCutNote, meetingInfo, meetingSection, meetingSummaryTexts, meetingTranscript, mergeSpeakers,
   noteBreadcrumb, plainText, removeMeetingContext, renameSpeaker, setMeetingTitle, speakerName, speakerOf, stampedNotes, timecode,
   transcriptChunks, transcriptParagraphs, updateMeeting, type MeetingInfo, type MeetingSpeaker, type TranscriptParagraph, type WorkspaceStore,
 } from "@based/core";
@@ -186,7 +186,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
           </span>
         ) : null}
         {summarizing ? <span>Writing summary…</span> : null}
-        {error ? <span className="bx-meet-error" role="alert">{error}</span> : null}
+        {isRecordingCutNote(error) ? <span role="status">{error}</span> : error ? <span className="bx-meet-error" role="alert">{error}</span> : null}
         {/* Abnahme 22.12.: der zweite Versuch steht bei der Meldung, nicht erst im Reiter „Transcript“. */}
         {error?.startsWith("Transcription failed") && host?.transcribeNow && editable && hasTracks && !processing && !recordingHere ? (
           <BasedButton label="Try again" variant="ghost" onClick={() => {
