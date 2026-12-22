@@ -155,11 +155,11 @@ export function dateGroup(ms: number, now = new Date()): string {
 export type GroupedItem<T> = { kind: "group"; label: string } | { kind: "thread"; thread: T };
 
 /** Liste (neueste zuerst) mit einer Überschrift vor jeder neuen Gruppe. */
-export function groupByDate<T extends { date: number }>(threads: readonly T[], now = new Date()): GroupedItem<T>[] {
+export function groupByDate<T extends { date: number; sortAt?: number | undefined }>(threads: readonly T[], now = new Date()): GroupedItem<T>[] {
   const out: GroupedItem<T>[] = [];
   let last: string | undefined;
   for (const thread of threads) {
-    const label = dateGroup(thread.date, now);
+    const label = dateGroup(thread.sortAt ?? thread.date, now);
     if (label !== last) { out.push({ kind: "group", label }); last = label; }
     out.push({ kind: "thread", thread });
   }

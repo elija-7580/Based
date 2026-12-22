@@ -20,6 +20,15 @@ export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[
   { id: "trash", label: "Trash", icon: "trash" },
 ];
 
+/** Ansichten, die erst erscheinen, wenn es etwas zu zeigen gibt: Erinnerungen und VIP. */
+export function markViews(s: Pick<MailState, "accounts" | "senders" | "selection">): { id: string; label: string; icon: IconName; count: number }[] {
+  const waiting = s.accounts.filter((a) => !s.selection.accountId || a.id === s.selection.accountId).reduce((n, a) => n + (a.reminders ?? 0), 0);
+  return [
+    ...(waiting || s.selection.view === "reminders" ? [{ id: "reminders", label: "Reminders", icon: "history" as const, count: waiting }] : []),
+    ...(s.senders.some((x) => x.vip) || s.selection.view === "vip" ? [{ id: "vip", label: "VIP", icon: "star" as const, count: 0 }] : []),
+  ];
+}
+
 /** Konto, auf das sich Ordnerpfade beziehen: das gewählte, sonst das einzige. */
 export const folderAccount = (s: Pick<MailState, "accounts" | "selection">): string | undefined => s.selection.accountId ?? (s.accounts.length === 1 ? s.accounts[0]!.id : undefined);
 
@@ -28,6 +37,8 @@ export function viewLabel(s: Pick<MailState, "folders" | "selection">): string {
   const known = MAIL_VIEWS.find((v) => v.id === s.selection.view);
   if (known) return known.label;
   if (s.selection.view === "junk") return "Junk";
+  if (s.selection.view === "reminders") return "Reminders";
+  if (s.selection.view === "vip") return "VIP";
   return s.folders.find((f) => f.path === s.selection.view && (!s.selection.accountId || f.accountId === s.selection.accountId))?.name ?? s.selection.view;
 }
 
@@ -94,6 +105,9 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
       <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : "Mailboxes"}>
         {MAIL_VIEWS.map((v) => (
           <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
+        ))}
+        {markViews(s).map((v) => (
+          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={v.count} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} />
         ))}
       </AreaSection>
       {others.length || account ? (

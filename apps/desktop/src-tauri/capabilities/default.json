@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte der Fenster (Haupt- und Seitenfenster): Kern, Fenster ziehen (Titelleiste), Fenster schließen/ausblenden (⌘W beim letzten Tab, BSD-310), Seitenfenster öffnen, Menü, Updater, Zwischenablage (Based-Kontextmenü; Rückfragen sind Based-Dialoge), Neustart nach dem Update, HTTP nur zu Notion (API-Import, BSD-217: API und von Notion gehostete Dateien) und BSD-632: POST https://basednotes.app/api/report („Send to Based“). BSD-319: Dateien nur in ~/.config/based/reports (Fehlerberichte) lesen, schreiben, löschen; Bericht im Finder zeigen. BSD-456: Sicherung vor jedem App-Update in $APPDATA/pre-update (schreiben, umbenennen, zurücklesen, alte löschen). Feedback 18. 11.: Meeting erkannt – Hauptfenster zeigen/nach vorn holen, kleines Meeting-Fenster öffnen und schließen. Marktplatz (11. 12.): Anmeldung bei Verbindungen öffnet die Anmeldeseite der Anbieter aus dem Katalog (packages/brain/src/mcp/catalog.ts) im Standardbrowser, nur diese Adressen.",
+  "description": "Rechte der Fenster (Haupt- und Seitenfenster): Kern, Fenster ziehen (Titelleiste), Fenster schließen/ausblenden (⌘W beim letzten Tab, BSD-310), Seitenfenster öffnen, Menü, Updater, Zwischenablage (Based-Kontextmenü; Rückfragen sind Based-Dialoge), Neustart nach dem Update, HTTP nur zu Notion (API-Import, BSD-217: API und von Notion gehostete Dateien) und BSD-632: POST https://basednotes.app/api/report („Send to Based“). BSD-319: Dateien nur in ~/.config/based/reports (Fehlerberichte) lesen, schreiben, löschen; Bericht im Finder zeigen. BSD-456: Sicherung vor jedem App-Update in $APPDATA/pre-update (schreiben, umbenennen, zurücklesen, alte löschen). Feedback 18. 11.: Meeting erkannt – Hauptfenster zeigen/nach vorn holen, kleines Meeting-Fenster öffnen und schließen. Marktplatz (11. 12.): Anmeldung bei Verbindungen öffnet die Anmeldeseite der Anbieter aus dem Katalog (packages/brain/src/mcp/catalog.ts) im Standardbrowser, nur diese Adressen. Mail (22. 12.): Hinweise des Systems und die Zahl ungelesener Mails am Dock-Symbol.",
   "windows": [
     "main",
     "page-*"
@@ -14,6 +14,8 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-unminimize",
+    "core:window:allow-set-badge-count",
+    "notification:default",
     "core:webview:allow-create-webview-window",
     "core:menu:default",
     "updater:default",

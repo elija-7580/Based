@@ -8,14 +8,15 @@
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { whenText, type ReminderChoice } from "./remind.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
 export type MailAvailability = "loading" | "ready" | "no-server" | "server-too-old";
-/** Ansicht der Liste: eine Rolle, „flagged“ (markierte im Posteingang) oder der IMAP-Pfad eines anderen Ordners. */
+/** Ansicht der Liste: eine Rolle, „flagged“ oder „vip“ (im Posteingang), „reminders“ (woran Based noch erinnert) oder der IMAP-Pfad eines anderen Ordners. */
 export type MailView = string;
 export interface MailSelection {
   /** Ohne: alle Konten („All inboxes“). */
@@ -91,6 +92,10 @@ export interface MailState {
   openError?: string | undefined;
   /** Nachrichten, deren Bilder aus dem Netz geladen werden dürfen. */
   images: ReadonlySet<string>;
+  /** VIP, blockierte Absender und solche, deren Bilder immer geladen werden. */
+  senders: readonly MailSender[];
+  /** Anhang, der gerade statt der Unterhaltung zu sehen ist. */
+  preview?: { messageId: string; attachmentId: string } | undefined;
   /** Angefangene Mails: je Unterhaltung, „new“ für eine neue Mail. Bleiben auf diesem Gerät (draftKeeper.ts). */
   drafts: Readonly<Record<string, MailDraft>>;
   /** Welcher Entwurf gerade offen ist (Schlüssel in `drafts`). */
@@ -148,8 +153,12 @@ export function queryFor(sel: MailSelection): MailThreadQuery {
   };
 }
 
+/** Ansichten, die nur einen Teil des Posteingangs zeigen. */
+const INBOX_VIEWS = new Set(["flagged", "vip", "reminders"]);
 /** Ordner, aus dem die Liste stammt – dorthin führt „Undo“ zurück. */
-const originOf = (sel: MailSelection) => (sel.view === "flagged" ? "inbox" : sel.view);
+export const originOf = (sel: Pick<MailSelection, "view">) => (INBOX_VIEWS.has(sel.view) ? "inbox" : sel.view);
+/** Platz einer Unterhaltung in der Liste: eine fällige Erinnerung steht nach ihrer Zeit, nicht nach dem Datum der Mail. */
+const placeOf = (t: MailThreadSummary) => t.sortAt ?? t.date;
 
 export interface MailStoreOptions {
   /** Feste Schnittstelle (Tests). Sonst: Test-Haken `__based.mailApi`, lokaler Server der Mac-App, eingestellter Server. */
@@ -174,10 +183,10 @@ export class MailStore {
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
-    openLoading: false, images: new Set(), drafts: {}, sending: false, pending: 0,
+    openLoading: false, images: new Set(), senders: [], drafts: {}, sending: false, pending: 0,
   };
   private listeners = new Set<() => void>();
-  private eventListeners = new Set<(e: MailEvent) => void>();
+  private eventListeners = new Set<(e: MailEvent | MailReminderEvent) => void>();
   private api: MailApi | undefined;
   private server: Server | undefined;
   private starting: Promise<void> | undefined;
@@ -360,7 +369,7 @@ export class MailStore {
     if (this.state.accounts.length) {
       await this.restoreDrafts(generation);
       if (generation !== this.generation) return;
-      await Promise.all([this.loadFolders(), this.loadList()]);
+      await Promise.all([this.loadFolders(), this.loadList(), this.loadSenders()]);
     }
     this.runLoop();
   }
@@ -377,7 +386,7 @@ export class MailStore {
       this.openRun++; this.listRun++;
       this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
       clearTimeout(this.searchTimer);
-      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
+      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), senders: [], preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
@@ -522,7 +531,7 @@ export class MailStore {
         // Weiter unten Geladenes behalten: alles, was älter ist als die frische erste Seite.
         const ids = new Set(page.threads.map((t) => t.id));
         const oldest = page.threads.at(-1);
-        this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (t.date < oldest.date || (t.date === oldest.date && t.id > oldest.id)) && !ids.has(t.id))];
+        this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (placeOf(t) < placeOf(oldest) || (placeOf(t) === placeOf(oldest) && t.id > oldest.id)) && !ids.has(t.id))];
         this.publishThreads({ listLoading: false, error: undefined, searching: page.searching || undefined });
       } else {
         this.serverThreads = page.threads;
@@ -543,7 +552,7 @@ export class MailStore {
     const run = this.listRun;
     this.set({ loadingMore: true });
     try {
-      const page = await this.api.threads({ ...queryFor(s.selection), before: last.date, beforeId: last.id, limit: PAGE_SIZE });
+      const page = await this.api.threads({ ...queryFor(s.selection), before: placeOf(last), beforeId: last.id, limit: PAGE_SIZE });
       if (run !== this.listRun) return;
       const have = new Set(this.serverThreads.map((t) => t.id));
       this.serverThreads = [...this.serverThreads, ...page.threads.filter((t) => !have.has(t.id))];
@@ -560,7 +569,7 @@ export class MailStore {
     if (!this.api) return this.init(true);
     if (this.state.error) this.set({ listLoading: true, error: undefined });
     await this.loadAccounts();
-    await Promise.all([this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen()]);
+    await Promise.all([this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen(), this.loadSenders()]);
   }
 
   private async reloadOpen() {
@@ -588,7 +597,7 @@ export class MailStore {
     const moved = selection.view !== this.state.selection.view || selection.accountId !== this.state.selection.accountId;
     if (moved && patch.q === undefined) selection.q = "";
     this.openRun++;
-    this.set({ selection, picked: undefined, ...(moved ? { openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
+    this.set({ selection, picked: undefined, preview: undefined, ...(moved ? { openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
     void this.loadList();
   }
 
@@ -686,7 +695,7 @@ export class MailStore {
     if (!this.api) return;
     const run = ++this.openRun;
     const keep = this.state.open?.id === id ? this.state.open : undefined;
-    this.set({ openId: id, cursor: id, open: keep, openLoading: !keep, openError: undefined, composing: this.state.drafts[id] ? id : undefined, sendError: undefined });
+    this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, composing: this.state.drafts[id] ? id : undefined, sendError: undefined });
     try {
       const thread = await this.api.thread(id);
       if (run !== this.openRun) return;
@@ -700,10 +709,133 @@ export class MailStore {
 
   close() {
     this.openRun++;
-    this.set({ openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, sendError: undefined });
+    this.set({ preview: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, sendError: undefined });
   }
 
   allowImages(messageId: string) { this.set({ images: new Set([...this.state.images, messageId]) }); }
+
+  // MARK: Erinnern, stumm, Absender, Abbestellen (Maßstab Apple Mail)
+
+  /** Kennt der Server Erinnerungen, stumme Unterhaltungen, VIP und Blockieren? */
+  knowsMarks(): boolean { return !!this.api?.mark && this.state.accounts.some((a) => a.reminders !== undefined); }
+
+  private async loadSenders() {
+    const api = this.api;
+    if (!api?.senders || !this.knowsMarks()) return;
+    try { const senders = await api.senders(); if (api === this.api) this.set({ senders }); } catch { /* der alte Stand bleibt stehen */ }
+  }
+  sender(address: string): MailSender | undefined {
+    const key = address.trim().toLowerCase();
+    return this.state.senders.find((s) => s.address === key);
+  }
+
+  /**
+   * An Unterhaltungen erinnern (`null`: Erinnerung entfernen). Was dadurch die Liste verlässt, verschwindet sofort;
+   * „Undo“ stellt den Stand davor wieder her. `quiet`: ohne Hinweis (Archivieren einer fälligen Erinnerung).
+   */
+  async remind(ids: readonly string[], reminder: ReminderChoice | null, quiet = false): Promise<boolean> {
+    const api = this.api;
+    const rows = ids.flatMap((id) => this.summary(id) ?? []);
+    if (!api?.mark || !rows.length) return false;
+    const mark = api.mark.bind(api);
+    const view = this.state.selection.view, origin = originOf(this.state.selection);
+    // Nur eine Erinnerung hält sie hier: in keinem Posteingang liegt eine Nachricht davon.
+    const lifted = (id: string) => this.serverThreads.find((t) => t.id === id)?.messageIds.length === 0;
+    const leaves = rows.map((t) => t.id).filter((id) => (reminder ? origin === "inbox" && view !== "reminders" && reminder.kind === "later" : view === "reminders" || lifted(id)));
+    const { threads, openId, open } = this.state;
+    const last = threads.findIndex((t) => t.id === leaves.at(-1));
+    const stays = (t: MailThreadSummary | undefined) => t && !leaves.includes(t.id);
+    const next = threads.slice(last + 1).find(stays) ?? threads.slice(0, Math.max(last, 0)).reverse().find(stays);
+    const back = leaves.map((id) => this.patchOverlay(id, { removed: true }));
+    const closes = !!openId && leaves.includes(openId);
+    if (closes) this.openRun++;
+    this.publishThreads({
+      pending: this.state.pending + 1, ...(leaves.length ? { cursor: next?.id } : {}),
+      ...(closes ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
+    });
+    const settle = async () => { await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts(), this.reloadOpen()]); };
+    try {
+      await mark(rows.map((t) => t.id), { remind: reminder });
+      this.serverThreads = this.serverThreads.filter((t) => !leaves.includes(t.id));
+      for (const id of leaves) this.overlay.delete(id);
+      this.publishThreads({ pending: this.state.pending - 1 });
+    } catch (e) {
+      for (const f of back) f();
+      this.publishThreads({ pending: this.state.pending - 1, ...(closes && !this.state.openId ? { openId, open } : {}) });
+      this.toast(`The reminder could not be saved. ${message(e)}`, "error");
+      return false;
+    }
+    if (!quiet) {
+      this.undoAction = async () => {
+        try {
+          // Eine Erinnerung, deren Zeit schon da war, kommt gleich wieder.
+          for (const t of rows) await mark([t.id], { remind: t.reminder ? { kind: t.reminder.kind, at: Math.max(t.reminder.at, Date.now() + 1000) } : null });
+          this.toast(reminder ? "Reminder removed" : "Reminder set again", "info");
+        } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); }
+        await settle();
+      };
+      this.toast(!reminder ? "Reminder removed" : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder ${whenText(reminder.at)}, if no one replies`, "info", true);
+    }
+    await settle();
+    return true;
+  }
+
+  private async changeThread(id: string, change: MailMarkChange, done: string): Promise<void> {
+    const api = this.api;
+    if (!api?.mark) return;
+    try {
+      await api.mark([id], change);
+      const muted = change.muted || undefined;
+      this.serverThreads = this.serverThreads.map((t) => (t.id === id ? { ...t, muted } : t));
+      this.publishThreads(this.state.open?.id === id ? { open: { ...this.state.open, muted } } : {});
+      this.toast(done, "info");
+    } catch (e) { this.toast(message(e), "error"); }
+  }
+  /** Stumm: neue Antworten kommen an, melden sich aber nicht. */
+  setMuted(id: string, muted: boolean) { return this.changeThread(id, { muted }, muted ? "Muted. New replies arrive quietly." : "Notifications on for this conversation"); }
+
+  /** Regel für einen Absender (VIP, blockiert, Bilder immer laden). `false`: nicht gespeichert, der Grund steht im Hinweis. */
+  async setSender(address: string, patch: MailSenderPatch, done?: string): Promise<boolean> {
+    const api = this.api;
+    if (!api?.setSender) { this.toast("Update your Based server to keep settings for a sender.", "error"); return false; }
+    try {
+      await api.setSender(address, patch);
+      await this.loadSenders();
+      if (done) this.toast(done, "info");
+      return true;
+    } catch (e) { this.toast(message(e), "error"); return false; }
+  }
+
+  /** Absender blockieren; liegt die Unterhaltung im Posteingang, geht sie mit nach Junk. „Undo“ nimmt beides zurück. */
+  async block(id: string, address: string, name: string): Promise<void> {
+    if (!await this.setSender(address, { blocked: true, name })) return;
+    const back = originOf(this.state.selection) === "inbox" && this.serverThreads.find((t) => t.id === id)?.messageIds.length ? await this.moveOne(id, "junk") : undefined;
+    this.undoAction = async () => { if (await this.setSender(address, { blocked: false }, `${name} is no longer blocked`)) await back?.(true); await this.refresh(); };
+    this.toast(`${name} is blocked. New mail goes to Junk.`, "info", true);
+    void this.loadFolders();
+  }
+
+  /** Die Liste einer Nachricht abbestellen. `false`: nicht geschehen. */
+  async unsubscribe(messageId: string): Promise<boolean> {
+    const api = this.api;
+    if (!api?.unsubscribe) return false;
+    try {
+      const unsubscribe = await api.unsubscribe(messageId);
+      const open = this.state.open;
+      if (open) this.set({ open: { ...open, messages: open.messages.map((m) => (m.id === messageId ? { ...m, unsubscribe } : m)) } });
+      return true;
+    } catch (e) { this.toast(message(e), "error"); return false; }
+  }
+
+  showPreview(messageId: string, attachmentId: string) { this.set({ preview: { messageId, attachmentId } }); }
+  /** Zum vorigen oder nächsten Anhang derselben Nachricht. */
+  stepPreview(delta: 1 | -1) {
+    const p = this.state.preview;
+    const files = this.state.open?.messages.find((m) => m.id === p?.messageId)?.attachments.filter((a) => !a.inline) ?? [];
+    const next = files[files.findIndex((a) => a.id === p?.attachmentId) + delta];
+    if (p && next) this.showPreview(p.messageId, next.id);
+  }
+  closePreview() { this.set({ preview: undefined }); }
 
   private summary(id: string): MailThreadSummary | undefined {
     return this.serverThreads.find((t) => t.id === id) ?? (this.state.open?.id === id ? this.state.open : undefined);
@@ -775,6 +907,8 @@ export class MailStore {
 
   archive(id: string) { return this.move(id, "archive", "Archived"); }
   trash(id: string) { return this.move(id, "trash", "Moved to Trash"); }
+  /** In den Spam-Ordner, aus ihm heraus in den Posteingang. */
+  junk(id: string) { return originOf(this.state.selection) === "junk" ? this.move(id, "inbox", "Moved to Inbox") : this.move(id, "junk", "Moved to Junk"); }
 
   /**
    * Unterhaltung verschieben: sie verschwindet sofort aus der Liste, der Zeiger geht zur nächsten. Der Hinweis bietet
@@ -831,10 +965,15 @@ export class MailStore {
     const wasOpen = this.state.openId === id;
     // A conversation can include mail from Sent and Archive. Move only the rows in this mailbox.
     const moved = this.serverThreads.find(item => item.id === id)?.messageIds ?? this.messageIds(id);
+    if (!moved.length && t.reminder) {
+      if (to !== "archive") { this.toast("This conversation is only here as a reminder. Open it in its own mailbox to move it.", "error"); return undefined; }
+      const { kind } = t.reminder;
+      return await this.remind([id], null, true) ? async () => { await this.api?.mark?.([id], { remind: { kind, at: Date.now() + 1000 } }); } : undefined;
+    }
     if (wasOpen) this.openRun++;
     const ok = await this.optimistic(id, { removed: true }, api => api.move(moved, to), "Could not move the conversation.", {
       ...(t.unread ? this.bumpUnread(t, -1) : {}),
-      ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined } : {}),
+      ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
       cursor: next?.id,
     });
     return ok ? (quiet) => this.moveBack(t, moved, to, origin, quiet) : undefined;
@@ -854,6 +993,7 @@ export class MailStore {
         if (there.length === oldIds.length) ids = there.map((m) => m.id);
       }
       await api.move(ids, origin);
+      if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
       if (quiet) return;
       this.toast("Moved back", "info");
       await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]);
@@ -1170,8 +1310,11 @@ export class MailStore {
     };
   }
 
-  /** Ereignis „neue Mail“ (für Routinen und Agenten). Hält den Long-Poll am Laufen, solange jemand zuhört. */
-  onEvent(fn: (e: MailEvent) => void): () => void {
+  /** Ob Based auch im Hintergrund nach neuer Mail fragt (Benachrichtigungen sind an, `notify.ts`). */
+  background: () => boolean = () => false;
+
+  /** Neue Mail und fällige Erinnerungen. Hält den Long-Poll am Laufen, solange jemand zuhört. */
+  onEvent(fn: (e: MailEvent | MailReminderEvent) => void): () => void {
     this.eventListeners.add(fn);
     void this.init();
     this.runLoop();
@@ -1204,7 +1347,7 @@ export class MailStore {
     const ctrl = new AbortController();
     this.loop = ctrl;
     const sleep = this.opts.sleep ?? defaultSleep;
-    const hidden = this.opts.hidden ?? (() => typeof document !== "undefined" && document.visibilityState === "hidden");
+    const hidden = this.opts.hidden ?? (() => typeof document !== "undefined" && document.visibilityState === "hidden" && !this.background());
     const onVisibility = this.opts.onVisibility ?? ((fn: () => void) => {
       if (typeof document === "undefined") return () => undefined;
       document.addEventListener("visibilitychange", fn);
@@ -1240,7 +1383,7 @@ export class MailStore {
             // Der erste Stand ist der Ausgangspunkt: was vorher geschah, ist kein neues Ereignis.
             primed = true;
           } else if (changed) {
-            for (const e of res.events) for (const fn of this.eventListeners) { try { fn(e); } catch { /* ein Zuhörer hält die anderen nicht auf */ } }
+            for (const e of [...res.events, ...(res.reminders ?? [])]) for (const fn of this.eventListeners) { try { fn(e); } catch { /* ein Zuhörer hält die anderen nicht auf */ } }
             if (this.holders > 0) await this.refresh();
             else if (this.reviewHolders) await this.loadAccounts();
           } else if (Date.now() - started < 250) {

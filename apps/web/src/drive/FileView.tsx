@@ -5,19 +5,20 @@
 // Art – PDF (pdf.js, PdfView.tsx), Bild, Audio/Video, Text und Tabellen (Kern `previewFile`); alles andere bietet
 // den Download an. Die Bytes kommen aus dem Dateispeicher; fehlt die Datei noch (anderes Gerät, offline), steht der
 // Grund da und „Try again“.
-import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewFile, previewKind, splitExtension, type DriveFile, type DriveSnapshot, type FilePreview } from "@based/core";
+import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewKind, splitExtension, type DriveSnapshot } from "@based/core";
 import { isWritableText } from "@based/brain/drive";
 import { saveDriveText } from "./aiTools.js";
-import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
 import { focusRenderedRoute } from "../shell/arrowNav.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { fromSwift, longDate } from "../shell/format.js";
 import type { StoreClient } from "../worker/client.js";
 import { DriveSidebar } from "./DriveSidebar.js";
-import { downloadFile, loadFile, sniffedBlob, type FileBytes } from "./files.js";
+import { FilePreview, TEXT_LIMITS } from "./FilePreview.js";
+import { downloadFile, loadFile, type FileBytes } from "./files.js";
 import { driveKeyFree } from "./keys.js";
 import { driveKind, KIND_LABEL, moveTargets, siblingFile } from "./model.js";
 import type { DriveRoute } from "./route.js";
@@ -27,10 +28,6 @@ import { sharedObjectActions } from "../shell/objects.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import "./drive.css";
 
-const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
-
-/** Text und Tabellen: so viel wird höchstens gelesen und gezeigt. */
-const TEXT_LIMITS = { maxBytes: 2 * 1024 * 1024, maxRows: 2000, maxColumns: 60 };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute) => void; onLibrary?: (() => void) | undefined }) {
@@ -221,7 +218,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
                   else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
                 }} />
             </div>
-          ) : <Viewer file={file} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
+          ) : <FilePreview file={{ name: file.name, named, mime: file.asset.mime }} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
         )}
       </div>
       {/* Codex-Review F20: auch eine Datei hat „Connected“ (Aufgaben, Projekte, Personen, Calls) – als Spalte rechts, I */}
@@ -231,66 +228,6 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       <BasedToast key={note?.id} open={note !== undefined} onClose={() => setNote(undefined)} testID="drive-toast">{note?.text}</BasedToast>
     </div>
   );
-}
-
-function Viewer({ file, bytes, page, onDownload }: { file: DriveFile; bytes: ArrayBuffer; page?: number | undefined; onDownload: () => void }) {
-  // Die Anzeige richtet sich nach dem Namen beim Hochladen (die Bytes ändern sich durch Umbenennen nicht).
-  const named = splitExtension(file.name)[1] ? file.name : file.asset.name;
-  const kind = previewKind(named, file.asset.mime);
-  const preview: FilePreview = useMemo(
-    () => (kind === "text" || kind === "csv" ? previewFile({ name: named, ...(file.asset.mime ? { mime: file.asset.mime } : {}), bytes: new Uint8Array(bytes) }, TEXT_LIMITS) : { kind }),
-    [kind, named, file.asset.mime, bytes],
-  );
-  const url = useBlobURL(preview.kind === "image" || preview.kind === "audio" || preview.kind === "video" ? bytes : undefined);
-
-  if (preview.kind === "pdf") {
-    return (
-      <Suspense fallback={<p className="t-desc drive-file-note" role="status">Loading PDF…</p>}>
-        <PdfView bytes={bytes} name={file.name} startPage={page} />
-      </Suspense>
-    );
-  }
-  if (preview.kind === "image") return url ? <div className="drive-file-image" data-testid="drive-image"><img src={url} alt={file.name} draggable={false} /></div> : null;
-  if (preview.kind === "audio" || preview.kind === "video") return url ? <div className="drive-file-media" data-kind={preview.kind}><BasedMediaPlayer src={url} kind={preview.kind} label={file.name} testID="drive-media" /></div> : null;
-  if (preview.kind === "text") {
-    return (
-      <div className="drive-file-text" data-testid="drive-text" tabIndex={0} aria-label={`${file.name}, text`}>
-        {preview.text ? <pre>{preview.text}</pre> : <p className="t-desc">This file is empty.</p>}
-        {preview.truncated ? <p className="t-desc">This is the beginning of the file. Download it to see everything.</p> : null}
-      </div>
-    );
-  }
-  if (preview.kind === "csv") {
-    return (
-      <div className="drive-file-text" data-testid="drive-csv" tabIndex={0} aria-label={`${file.name}, table`}>
-        <table className="team-table drive-file-table">
-          <thead><tr>{preview.header.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
-          <tbody>{preview.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-        </table>
-        {preview.truncated ? <p className="t-desc">This is the beginning of the table. Download the file to see everything.</p> : null}
-      </div>
-    );
-  }
-  return (
-    <div className="drive-empty" data-testid="drive-no-preview">
-      <span className="tile"><Icon name="page" /></span>
-      <h2 className="t-section">No preview available</h2>
-      <p className="t-desc">Based can't show this kind of file yet. Download it to open it in another app.</p>
-      <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={onDownload} />
-    </div>
-  );
-}
-
-/** Blob-URL für die Lebensdauer der Anzeige. */
-function useBlobURL(bytes: ArrayBuffer | undefined): string | undefined {
-  const [url, setURL] = useState<string>();
-  useEffect(() => {
-    if (!bytes) { setURL(undefined); return; }
-    const u = URL.createObjectURL(sniffedBlob(bytes));
-    setURL(u);
-    return () => URL.revokeObjectURL(u);
-  }, [bytes]);
-  return url;
 }
 
 function RenameDialog({ name: initial, onClose, onSubmit }: { name: string; onClose: () => void; onSubmit: (name: string) => Promise<unknown> }) {

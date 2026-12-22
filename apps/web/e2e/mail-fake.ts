@@ -25,6 +25,8 @@ export interface MailFakeOptions {
   /** Das Konto „Work“ hat schon eine Signatur: reiner Text oder HTML mit Logo, Tabelle und Link. */
   signature?: "plain" | "html";
   replyReview?: boolean;
+  /** Server mit Erinnerungen, VIP, Blockieren und Abbestellen; dazu eine Mail mit Bild, Tabelle und PDF zum Ansehen. */
+  marks?: boolean;
   /** Das HTML dazu (die Funktion kommt ohne äußere Namen aus – der Test reicht `SIGNATURE_HTML` herein). */
   signatureHtml?: string;
 }
@@ -42,6 +44,8 @@ export interface MailFakeControl {
   drafts: unknown[];
   /** Neue Mail im Posteingang (löst den Long-Poll aus). */
   receive(subject?: string): void;
+  /** Eine gesetzte Erinnerung wird jetzt fällig. */
+  due(threadId: string): void;
   delay: number;
 }
 
@@ -50,7 +54,7 @@ export function installMailFake(opts: MailFakeOptions) {
   type Msg = {
     id: string; accountId: string; folder: string; threadId: string; from: Addr; to: Addr[]; cc: Addr[]; bcc: Addr[]; replyTo: Addr[];
     subject: string; snippet: string; date: number; unread: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean;
-    text: string; html?: string; remoteImages: boolean; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
+    text: string; html?: string; remoteImages: boolean; unsubscribe?: { how: string; to: string; url?: string; at?: number }; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
   };
   const HOUR = 3_600_000;
   const now = Date.now();
@@ -112,6 +116,15 @@ export function installMailFake(opts: MailFakeOptions) {
   add({ threadId: "t-news", from: p("The Weekly Brief", "hello@weeklybrief.example"), subject: "This week: five ideas for calmer mornings", date: now - 9 * HOUR, accountId: "home", remoteImages: true,
     text: "View in browser https://weeklybrief.example/v/8841?utm=mail\nFive ideas https://weeklybrief.example/c/1?utm=mail\nRead more https://weeklybrief.example/c/2?utm=mail\nUnsubscribe https://weeklybrief.example/u/8841",
     html: "<table width=\"100%\" bgcolor=\"#f4f1ea\"><tr><td align=\"center\"><table width=\"560\" style=\"background:#ffffff;color:#222222\"><tr><td><img src=\"https://weeklybrief.example/head.png\" width=\"560\" height=\"120\" alt=\"The Weekly Brief\"></td></tr><tr><td style=\"padding:24px;font-family:Georgia,serif\"><h1 style=\"margin:0 0 12px\">Five ideas for calmer mornings</h1><p>Start with the window open. Leave the phone in the hall. Write three lines before reading anything.</p><p><a href=\"https://weeklybrief.example/c/1\">Read the whole piece</a></p><img src=\"https://weeklybrief.example/photo.jpg\" width=\"512\" height=\"240\" alt=\"A desk by a window\"></td></tr></table></td></tr></table>" });
+  if (opts.marks) {
+    messages[messages.length - 1]!.unsubscribe = { how: "request", to: "weeklybrief.example" };
+    add({ threadId: "t-plans", from: mara, subject: "Floor plan and room list", date: now - 1 * HOUR, text: "Hi Ann,\n\nhere is the floor plan, the list of rooms and the contract. Tell me which room you would like.\n\nMara",
+      attachments: [
+        { id: "p1", filename: "Floor plan.png", contentType: "image/png", size: 48_210, inline: false },
+        { id: "p2", filename: "Rooms.csv", contentType: "text/csv", size: 64, inline: false },
+        { id: "p3", filename: "House contract.pdf", contentType: "application/pdf", size: 1_204, inline: false },
+      ] });
+  }
   // 7 … · gewöhnliche Mails
   const people = [lena, jonas, mara, tomas, p("Priya Raman", "priya@studio.example"), p("Dr. Felix Brandt", "brandt@praxis.example"), p("Ines Kowalski", "ines@verein.example"), p("Northwind Billing", "billing@northwind.example")];
   const subjects = ["Lunch on Friday?", "Invoice 2026-118", "Notes from the client call", "Your appointment on Monday", "Photos from the weekend", "Budget review moved", "Welcome to the team calendar", "Question about the proposal", "Train tickets for January", "Minutes of the board meeting"];
@@ -126,9 +139,10 @@ export function installMailFake(opts: MailFakeOptions) {
 
   if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
 
-  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
+  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive, due };
   let seq = 1;
   let events: unknown[] = [];
+  let reminderEvents: unknown[] = [];
   let waiters: (() => void)[] = [];
   const bump = () => { seq++; const w = waiters; waiters = []; for (const f of w) f(); };
 
@@ -157,6 +171,22 @@ export function installMailFake(opts: MailFakeOptions) {
   };
   const withUnread = () => accounts.map((a) => ({ ...a, unread: summaries(visible().filter((m) => m.accountId === a.id && m.folder === "INBOX")).filter((t) => t.unread).length }));
 
+  // Erinnerungen, stumme Unterhaltungen und Absender wie im Server (marks.ts), nur im Speicher.
+  const reminders = new Map<string, { kind: string; at: number; due: boolean }>();
+  const muted = new Set<string>();
+  const senders = new Map<string, { address: string; name?: string; vip: boolean; blocked: boolean; images: boolean }>();
+  const marked = <T extends { id: string; date: number; participants: Addr[] }>(t: T) => {
+    const r = reminders.get(t.id);
+    return { ...t, ...(r ? { reminder: r, ...(r.due ? { sortAt: r.at } : {}) } : {}), ...(muted.has(t.id) ? { muted: true } : {}), ...(t.participants.some((a) => senders.get(a.address)?.vip) ? { vip: true } : {}) };
+  };
+  function due(threadId: string) {
+    const r = reminders.get(threadId), m = messages.find((x) => x.threadId === threadId);
+    if (!r || !m) return;
+    r.due = true; r.at = Date.now();
+    reminderEvents.push({ type: "mail.reminder", accountId: m.accountId, threadId, kind: r.kind, subject: m.subject, from: m.from, at: r.at });
+    bump();
+  }
+
   const jobs = new Map<string, { entry: DeliveryEntry; input: MailSendInput }>();
   const delivery: MailDeliveryApi = {
     list: async () => Array.from(jobs.values(), job => job.entry),
@@ -184,7 +214,7 @@ export function installMailFake(opts: MailFakeOptions) {
     dismissReply: () => { reviewWaiting = false; bump(); },
     sendReviewed: () => { reviewWaiting = false; bump(); },
     accounts: () => withUnread().map((a, index) => ({
-      ...a, ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
+      ...a, ...(opts.marks ? { reminders: messages.filter((m, i) => m.accountId === a.id && reminders.get(m.threadId)?.due === false && messages.findIndex((x) => x.threadId === m.threadId) === i).length } : {}), ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
       ...(opts.scheduled ? { delivery: {
         pending: Array.from(jobs.values()).filter(j => j.entry.accountId === a.id && j.entry.state === "queued").length, attention: 0,
       } } : {}),
@@ -229,7 +259,12 @@ export function installMailFake(opts: MailFakeOptions) {
     threads: (q: { accountId?: string; folder?: string; q?: string; unread?: boolean; flagged?: boolean; before?: number; limit?: number } = {}) => {
       const folder = path(q.folder ?? "inbox");
       const needle = q.q?.toLowerCase();
-      let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && m.folder === folder));
+      const special = q.folder === "reminders" || q.folder === "vip" ? q.folder : undefined;
+      let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && m.folder === (special ? "INBOX" : folder))).map(marked);
+      const waits = (t: { id: string }) => reminders.get(t.id)?.due === false;
+      if (special === "reminders") list = list.filter(waits).sort((a, b) => reminders.get(a.id)!.at - reminders.get(b.id)!.at);
+      else if (folder === "INBOX") list = list.filter((t) => !(waits(t) && reminders.get(t.id)!.kind === "later")).sort((a, b) => ((b as { sortAt?: number }).sortAt ?? b.date) - ((a as { sortAt?: number }).sortAt ?? a.date));
+      if (special === "vip") list = list.filter((t) => (t as { vip?: boolean }).vip);
       if (needle) list = list.filter((t) => `${t.subject} ${t.snippet} ${t.participants.map((a) => `${a.name} ${a.address}`).join(" ")}`.toLowerCase().includes(needle));
       if (q.unread) list = list.filter((t) => t.unread);
       if (q.flagged) list = list.filter((t) => t.flagged);
@@ -240,7 +275,7 @@ export function installMailFake(opts: MailFakeOptions) {
     thread: (id: string) => {
       const ms = visible().filter((m) => m.threadId === id).sort((a, b) => a.date - b.date);
       if (!ms.length) throw error({ message: "This conversation no longer exists.", status: 404 });
-      return { ...summaries(ms)[0]!, messages: ms.map((m) => ({ ...m })) };
+      return { ...marked(summaries(ms)[0]!), messages: ms.map((m) => ({ ...m })) };
     },
     message: (id: string) => messages.find((m) => m.id === id),
     setFlags: (ids: string[], flags: { unread?: boolean; flagged?: boolean }) => {
@@ -266,6 +301,29 @@ export function installMailFake(opts: MailFakeOptions) {
     },
   };
 
+  if (opts.marks) Object.assign(impl, {
+    mark: (ids: string[], change: { remind?: { at: number; kind: string } | null; muted?: boolean }) => {
+      for (const id of ids) {
+        if (change.remind === null) reminders.delete(id);
+        else if (change.remind) reminders.set(id, { ...change.remind, due: false });
+        if (change.muted !== undefined) { if (change.muted) muted.add(id); else muted.delete(id); }
+      }
+      bump();
+    },
+    senders: () => [...senders.values()],
+    setSender: (address: string, patch: { name?: string; vip?: boolean; blocked?: boolean; images?: boolean }) => {
+      const next = { address, vip: false, blocked: false, images: false, ...senders.get(address), ...patch };
+      senders.set(address, next);
+      bump();
+      return next;
+    },
+    unsubscribe: (messageId: string) => {
+      const m = messages.find((x) => x.id === messageId)!;
+      m.unsubscribe = { ...m.unsubscribe!, at: Date.now() };
+      return m.unsubscribe;
+    },
+  });
+
   const api: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
   for (const [method, run] of Object.entries(impl)) {
     api[method] = async (...args: unknown[]) => {
@@ -280,16 +338,25 @@ export function installMailFake(opts: MailFakeOptions) {
     const { signal, timeoutSeconds } = (o ?? {}) as { signal?: AbortSignal; timeoutSeconds?: number };
     const f = control.fail.wait;
     if (f) { setTimeout(() => reject(error(f)), 50); return; }
-    const answer = () => { clearTimeout(timer); const out = { seq, events }; events = []; resolve(out); };
+    const answer = () => { clearTimeout(timer); const out = { seq, events, reminders: reminderEvents }; events = []; reminderEvents = []; resolve(out); };
     const timer = setTimeout(() => { waiters = waiters.filter((w) => w !== answer); answer(); }, (timeoutSeconds ?? 25) * 1000);
     if (seq !== after) { answer(); return; }
     waiters.push(answer);
     signal?.addEventListener("abort", () => { clearTimeout(timer); waiters = waiters.filter((w) => w !== answer); reject(Object.assign(new Error("aborted"), { name: "AbortError" })); });
   });
 
+  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 52>>stream\nBT /F1 28 Tf 72 740 Td (House contract) Tj ET       \nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+  const plan = async () => {
+    const c = Object.assign(document.createElement("canvas"), { width: 720, height: 420 }), g2 = c.getContext("2d")!;
+    g2.fillStyle = "#ffffff"; g2.fillRect(0, 0, 720, 420);
+    g2.strokeStyle = "#333333"; g2.lineWidth = 4;
+    for (const [x, y, w, h] of [[30, 30, 260, 180], [290, 30, 400, 180], [30, 210, 400, 180], [430, 210, 260, 180]] as const) g2.strokeRect(x, y, w, h);
+    return new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/png"));
+  };
+  const file = async (id: string) => (id === "p1" ? plan() : id === "p2" ? new Blob(["Room,Beds,Floor\nLake,2,1\nGarden,3,0\nAttic,1,2\n"]) : id === "p3" ? new Blob([pdf]) : new Blob([`attachment ${id}`], { type: "application/octet-stream" }));
   const g = globalThis as unknown as { __based?: Record<string, unknown>; __mailFake?: MailFakeControl };
   g.__mailFake = control;
-  const hooks = { mailApi: opts.scheduled ? { ...api, delivery } : api, mailDownload: async (_m: string, a: string) => new Blob([`attachment ${a}`], { type: "application/octet-stream" }) };
+  const hooks = { mailApi: opts.scheduled ? { ...api, delivery } : api, mailDownload: async (_m: string, a: string) => file(a) };
   let real: Record<string, unknown> | undefined = g.__based ? Object.assign(g.__based, hooks) : undefined;
   Object.defineProperty(globalThis, "__based", { configurable: true, get: () => real, set: (v: Record<string, unknown>) => { real = Object.assign(v, hooks); } });
 }
