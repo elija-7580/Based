@@ -15,13 +15,15 @@ import { assignTask } from "./taskAssignment.js";
 
 export const COMMENT_TYPE = "taskComment";
 export const COMMENT_MAX = 8000;
+/** Verfasser eines von GitHub gespiegelten Kommentars: `github:<login>`. Fremder Text, startet nie einen Lauf. */
+export const GITHUB_AUTHOR = "github:";
 /** Zuständiger-Wert der Läufe, die ein Kommentar ausgelöst hat. */
 export const COMMENT_ASSIGNEE = "comment:";
 
 export interface CommentData {
   v: 1;
   rowID: string;
-  /** „me“ (Mensch an diesem Workspace) oder `agent:<id>` / `squad:<id>`. Offen für mehr. */
+  /** „me“ (Mensch an diesem Workspace), `agent:<id>` / `squad:<id>` oder `github:<login>` (von GitHub gespiegelt, 22. 12. 2026). Offen für mehr. */
   author: string;
   body: string;
   /** Läufe, die der Kommentar über @Erwähnung gestartet hat. */
@@ -131,6 +133,7 @@ export function taskActivity(agents: AgentStore, rowID: string): ActivityItem[] 
   if (!taskRowDatabase(store, store.blocks.get(rowID))) return undefined;
   const name = (author: string) => {
     if (author === "me") return "You";
+    if (author.startsWith(GITHUB_AUTHOR)) return `${author.slice(GITHUB_AUTHOR.length)} on GitHub`;
     if (author.startsWith("squad:")) return agents.squads().find((q) => q.id === author.slice(6))?.name ?? "Removed squad";
     return agents.agentName(author.startsWith("agent:") ? author.slice(6) : author);
   };

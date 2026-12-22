@@ -89,6 +89,10 @@ export interface TaskData {
     deliveries?: string[];
     /** Only an explicit task completion, never the completion of a planning run. */
     closeRequestedFor?: number;
+    /** Label names on GitHub (22. 12. 2026, additive). Untrusted text; at most 20. */
+    labels?: string[];
+    /** Pull requests that reference this issue, newest first, at most 10 (additive). */
+    pulls?: GithubPull[];
   };
   undo?: UndoEntry[];
   /** Antworttext (Aktion answer). */
@@ -130,6 +134,20 @@ export function readTask(raw: unknown): TaskData | undefined {
  * Was als Titel einer Anfrage gezeigt wird. Bei einem GitHub-Issue ist `input` die Anweisung an das Planungsmodell
  * (samt JSON); lesbar ist „repo #12 · Titel“. Sonst das, was eingegeben wurde.
  */
+/** Zustand eines Pull Requests wie auf GitHub: Entwurf, offen, gemergt oder ohne Merge geschlossen. Offen für mehr. */
+export type GithubPullState = "open" | "draft" | "merged" | "closed";
+/** Alle Checks des letzten Commits zusammengefasst. Fehlt, solange es keine Checks gibt oder sie unbekannt sind. */
+export type GithubChecks = "passing" | "failing" | "running";
+export interface GithubPull {
+  number: number;
+  /** Untrusted text from GitHub. */
+  title: string;
+  state: GithubPullState;
+  checks?: GithubChecks;
+  /** Unix milliseconds. */
+  updatedAt: number;
+}
+
 export function requestTitle(d: Pick<TaskData, "input" | "githubIssue">): string {
   return d.githubIssue ? `${d.githubIssue.repo} #${d.githubIssue.number} · ${d.githubIssue.title}` : d.input;
 }

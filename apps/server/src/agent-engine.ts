@@ -30,6 +30,8 @@ export interface ServerModelOptions {
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
+  /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
+  github?: ToolHost | undefined;
 }
 
 /** Modell des Laufs („anthropic/<modell>“ oder nur „<modell>“), sonst das Standardmodell. */
@@ -47,7 +49,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   // sich nichts selbst frei). „team“ gehört dazu, damit die Leitung eines Squads mit `delegate_task` verteilen kann;
   // `WorkspaceTools.callForRun` lässt das nur der Leitung zu.
   const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] }); // kurze Liste für das Modell, alles aufrufbar
-  const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []));
+  const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []), ...(o.github ? [o.github] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
   return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy });
@@ -104,6 +106,8 @@ export interface ServerAgentConfig {
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
+  /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
+  github?: ToolHost | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -285,7 +289,7 @@ export class ServerAgents {
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
       const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
       const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
-        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(folders ? [folders] : []));
+        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
       return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(host, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });

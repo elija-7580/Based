@@ -23,6 +23,7 @@ export { checkTodo, createTask, githubIssueRowID, mirrorIssueTask, todoToTask, w
 export * from "./graph.js";
 export { repeatSuccessorID, repeatTask, type RepeatResult } from "./taskRepeat.js";
 export * from "./taskComments.js";
+export * from "./githubMirror.js";
 export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";
 export * from "./writeScope.js";
