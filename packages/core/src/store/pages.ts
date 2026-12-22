@@ -201,9 +201,18 @@ function restampSubtree(store: WorkspaceStore, id: string, tx: Tx, views = views
   }
 }
 
+function ancestorCount(store: WorkspaceStore, id: string): number {
+  let n = 0;
+  for (let p = parentPage(store, id); p && n < 10_000; p = parentPage(store, p)) n++;
+  return n;
+}
+
 /** Aus dem Papierkorb holen. Ist die Elternseite weg oder selbst im Papierkorb, kommt die Seite nach oben (Private). */
 export function restorePages(store: WorkspaceStore, ids: string[]) {
-  const roots = ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined);
+  // Äußere zuerst: kommen Eltern- und Unterseite zusammen zurück, liegt die Elternseite schon wieder da – egal in welcher
+  // Reihenfolge sie ausgewählt waren (sonst landete die Unterseite oben in Private).
+  const depth = new Map(ids.map((id) => [id, ancestorCount(store, id)]));
+  const roots = [...depth.keys()].filter((id) => store.blocks.get(id)?.trashedAt !== undefined).sort((a, b) => depth.get(a)! - depth.get(b)!);
   if (roots.length === 0) return;
   store.transact(roots.length === 1 ? "Restore" : `Restore ${roots.length} pages`, (tx) => {
     const views = viewsByBlock(store);
