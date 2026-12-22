@@ -122,7 +122,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
     {!advanced && list.length > 0 && <p className="t-desc" role="status">Selected models · {list.join(", ")}</p>}
     {advanced && <BasedTextArea label="Models" value={models} onChange={(v) => { setModels(v); reset(); }} rows={2} disabled={!!busy}
       placeholder={info.modelsPlaceholder} hint="Choose above or enter IDs separated by commas. The first is the default for a new connection." required />}
-    {(info.needsKey || info.optionalKey) && <ShareCheck share={share} disabled={!!busy} then="Chat on your other devices and your agents there can use it." />}
+    {(info.needsKey || info.optionalKey) && <ShareCheck share={share} disabled={!!busy} then="Chat on your other devices and your agents can use it." />}
     {error && <p className="chat-error t-desc" role="alert">{error}</p>}
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
       {onCancel && <BasedButton variant="ghost" label="Cancel" disabled={busy === "saving"} onClick={onCancel} />}

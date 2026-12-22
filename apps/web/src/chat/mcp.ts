@@ -151,7 +151,7 @@ export class McpRuntime {
       const before = provider ? this.renew(c, provider) : Promise.resolve();
       live.ready = before.then(() => conn.connect()).catch((e: unknown) => {
         if (this.live.get(c.id) !== live) return;
-        if (remote && String((e as Error)?.message ?? e).endsWith(SHARED_SIGN_IN)) { if (c.data.auth === "oauth") this.needsSignIn.add(c.id); else conn.lastError = "401"; }
+        if (remote && String((e as Error)?.message ?? e).endsWith(SHARED_SIGN_IN)) { if (c.data.auth === "oauth") this.needsSignIn.add(c.id); else conn.lastError = "The server did not accept the token. Check it and try again."; }
         else if (provider && (e instanceof SignInRequired || /sign in again|unauthorized|invalid_grant|401/i.test(String((e as Error)?.message ?? e)))) this.needsSignIn.add(c.id);
         else if (provider && conn.status !== "failed") { conn.status = "failed"; conn.lastError = String((e as Error)?.message ?? e).slice(0, 300); }
       }).finally(() => {

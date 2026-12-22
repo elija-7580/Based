@@ -136,14 +136,14 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">
         {entry ? `${entry.purpose} ` : "Any MCP server with a Streamable HTTP address. "}
-        Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents.
+        {share.offered ? "Tools are available in chat." : "Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents."}
       </p>
       <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required {...(entry ? {} : { autoFocus: true })} />
       {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
       <BasedField label="Token" type="password" value={token} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
         hint={entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
-      <ShareCheck share={share} disabled={busy} then="Agents there can use it once you let them." />
+      <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
     </ConnectionForm>
   );
 }
@@ -282,7 +282,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
-      {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google ? "Google Drive still signs in on each device." : "Agents there can use it once you let them."} />}
+      {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google ? "Google Drive still signs in on each device." : "Your agents can use it once you let them."} />}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
     </ConnectionForm>
   );
