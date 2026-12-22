@@ -312,6 +312,8 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
     await guest.keyboard.press("End");
     await guest.keyboard.type(" Agreed, says the guest.");
     await expect(page.getByTestId("page-content")).toContainText("Agreed, says the guest.", { timeout: 25_000 });
+    const titleTop = async () => Math.round((await guest.getByLabel("Page title").boundingBox())?.y ?? -1);
+    const whileEditing = await titleTop();
 
     // Besitzer nimmt das Bearbeiten weg: derselbe Link. Der Gast erfährt es (ein Satz), die Seite ist nur noch lesbar.
     await openShare();
@@ -325,6 +327,8 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
     await expect(content).toContainText("Agreed, says the guest.", { timeout: 20_000 });
     await expect(content.locator("[contenteditable='true']")).toHaveCount(0);
     await expect(guest.getByLabel("Page title")).not.toBeEditable();
+    // Der Titel steht, wo er stand – nicht dicht unter der Kopfzeile, weil die Zeile für das Icon fehlt.
+    expect(await titleTop()).toBe(whileEditing);
     await content.getByText("First clause of the contract").click();
     await guest.keyboard.type("more");
     await expect(content).not.toContainText("guest.more");

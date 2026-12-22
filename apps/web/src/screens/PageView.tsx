@@ -474,8 +474,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
           <div className="page-head" data-object={"page:" + pageID}>
-            {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen. */}
-            {(loading && state.status.state !== "readonly") || (guest && store && !page) ? <div className="page-icon-row" aria-hidden="true" /> : null}
+            {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
+                Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
+                dicht unter der Kopfzeile, und springt nicht, wenn der Besitzer die Rolle ändert. */}
+            {(loading && state.status.state !== "readonly") || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
             {icon || iconImage || (!readOnly && page) ? (
               <div className="page-icon-row">
                 {icon ? (
