@@ -100,18 +100,31 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("u");
     await expect(rows).toHaveCount(n);
 
-    // 2 = nur Ungelesene; was in diesem Besuch gelesen wurde, bleibt bis zum Verlassen stehen. 1 = alle
-    await page.keyboard.press("Escape");
+    // 2 = nur was auf eine Antwort wartet, 3 = Ideen, 1 = alle
     await page.keyboard.press("2");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Clean up the wiki");
+    await expect(screen.getByRole("radio", { name: "Needs you 1" })).toBeChecked();
+    await page.keyboard.press("3");
+    await expect(screen.getByTestId("notifications-empty")).toContainText("No ideas waiting");
+    await expect(screen).toBeFocused();
+    await page.keyboard.press("1");
+    await expect(rows).toHaveCount(n);
+
+    // Filter „Unread only“; was in diesem Besuch gelesen wurde, bleibt bis zum Verlassen stehen. 1 = alle
+    const filter = async (name: string) => { await screen.getByRole("button", { name: /^Filter:/ }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); };
+    await list.focus();
+    await page.keyboard.press("Escape");
+    await filter("Unread only");
     await expect(list.locator("[role=option]:not([data-unread])").first()).toBeVisible();
     await page.goto("/#home");
     await expect(screen).toHaveCount(0);
     await page.goto("/#notifications");
     await expect(rows.first()).toBeVisible();
-    await page.keyboard.press("2");
+    await filter("Unread only");
     await expect(list.locator("[role=option]:not([data-unread])")).toHaveCount(0);
     await expect.poll(() => rows.count()).toBeLessThan(n);
-    await page.keyboard.press("1");
+    await filter("Everything");
     await expect(rows).toHaveCount(n);
 
     // schmal: erst die Liste, nach der Wahl die Vorschau mit „Back“
@@ -217,6 +230,30 @@ for (const theme of ["light", "dark"] as const) {
     await expect(screen.locator(".foryou-row", { hasText: "Weekly review" })).toBeVisible();
   });
 }
+
+// Elijá, 22. 12. 2026: Eingang wie bei Linear – zwei Zeilen je Eintrag, Freigabe direkt beantworten
+test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu verlassen", async ({ page }) => {
+  await open(page, "notifications", "light");
+  await page.evaluate(async () => {
+    const t = (globalThis as unknown as { __basedTasks: { useRules: (n: number) => void; useAgentScript: (s: unknown[]) => void; runtime: { client: { agents: (a: unknown) => Promise<unknown> } } } }).__basedTasks;
+    t.useRules(0);
+    t.useAgentScript([{ tool: "create_page", input: { title: "Newsletter", markdown: "Hello" } }, { text: "Sent." }]);
+    await t.runtime.client.agents({ op: "assign", to: { agentID: "00000000-0000-4000-8000-0000000a6e17" }, task: "Write the newsletter" });
+  });
+  const row = page.getByTestId("notifications-list").getByRole("option", { name: /Write the newsletter/ });
+  await expect(row).toContainText("Main agent wants to create page", { timeout: 15_000 });
+  // oben die Aufgabe, darunter was passiert ist
+  const [title, detail] = await Promise.all([row.locator(".based-row-title").boundingBox(), row.locator(".based-row-desc").boundingBox()]);
+  expect(detail!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 2);
+  await page.keyboard.press("j");
+  const preview = page.getByTestId("notifications-detail");
+  await expect(preview.getByTestId("approval-details")).toContainText("Newsletter");
+  await expect(preview.getByTestId("run-approval").getByRole("button", { name: /^Allow( A)?$/ })).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(row).toContainText("Main agent finished", { timeout: 15_000 });
+  await expect(preview.getByTestId("run-approval")).toHaveCount(0);
+  await expect(page).toHaveURL(/#notifications$/);
+});
 
 test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async ({ page }) => {
   await open(page, "home", "light");
@@ -349,7 +386,7 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
   await expect(list.locator("[data-picked]")).toHaveCount(0);
 });
 
-test("Notifications: aus der leeren Ansicht „Unread“ führt 1 zurück zu allen, E und U gelten auch im schmalen Fenster", async ({ page }) => {
+test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und U gelten auch im schmalen Fenster", async ({ page }) => {
   await open(page, "notifications", "light");
   await seed(page);
   const rows = page.getByTestId("notifications-list").getByRole("option");
@@ -364,7 +401,7 @@ test("Notifications: aus der leeren Ansicht „Unread“ führt 1 zurück zu all
   await page.goto("/#notifications");
   await expect(rows.first()).toBeVisible();
   const n = await rows.count();
-  await page.keyboard.press("2");
+  await page.keyboard.press("3");
   await expect(rows).toHaveCount(0);
   await page.keyboard.press("1");
   await expect(rows).toHaveCount(n);
