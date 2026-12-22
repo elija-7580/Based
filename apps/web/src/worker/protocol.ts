@@ -360,6 +360,8 @@ export type Request =
   | { type: "ydocLoad"; rootID: string }
   /** BSD-252: hat die Seite lokale Änderungen, die noch nicht beim Server sind? */
   | { type: "pendingLocal"; rootID: string }
+  /** Echtzeit-Text dieses Tabs ist getrennt und wartet auf `liveText` (`true`) bzw. hat sich geklärt. */
+  | { type: "liveTextWaiting"; tab: string; waiting: boolean }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
   /** Without allow, this only reads the session setting and local installation status. */
@@ -443,6 +445,11 @@ export type Event =
   | { type: "status"; status: StatusInfo }
   /** Die Gerätekennung hat sich geändert (Hauptthread speichert sie in localStorage). */
   | { type: "device"; node: string }
+  /**
+   * Gleich gehen Records zum Server: getrennten Echtzeit-Text jetzt abgleichen oder verwerfen (`discard`: alles
+   * verwerfen). `at` (Date.now()): Kommt die Nachricht zu spät an (Tab eingefroren), wird verworfen.
+   */
+  | { type: "liveText"; discard: boolean; at: number }
   /** Die Chat-Liste hat sich geändert (lokal, anderer Tab oder Sync). */
   | { type: "chats"; chats: ChatInfo[] }
   /** Agenten-Records haben sich geändert (lokal, anderer Tab oder Sync). */
@@ -461,6 +468,9 @@ export type Event =
    * Date.now()). Damit nennt die Hänger-Liste bei einer wartenden Anfrage, worauf sie gewartet hat.
    */
   | { type: "busy"; op: string; ms: number; at: number };
+
+/** So lange wartet der Push auf getrennten Echtzeit-Text; ein Tab verwirft ihn etwas früher. */
+export const LIVE_TEXT_WAIT_MS = 4000;
 
 /** Ab dieser Dauer meldet der Worker eine Anfrage als „busy“ (Hänger-Diagnose). */
 export const BUSY_REPORT_MS = 400;
