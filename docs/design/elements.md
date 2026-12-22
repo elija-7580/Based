@@ -60,7 +60,7 @@ sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die 
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
 
 **12 · Fläche als Karte (Elija, 22. 12. 2026).** Am Desktop liegt die Fläche jedes Bereichs als weiße Karte
-(`radius-xl`, `shadow-panel`) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
+(`radius-xl`, feine Kante `line`, kein weicher Schatten) mit `space-2` Rand auf dem Grund `canvas`; bei geteilter Ansicht zwei Karten. Die Reiter
 stehen frei darüber, die Bereichsleiste hat keine Linie zur Karte. Am Telefon bleibt die Fläche randlos.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
