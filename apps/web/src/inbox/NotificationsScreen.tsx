@@ -103,12 +103,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
   // Schmal verschwindet die Liste hinter der Vorschau und mit ihr der Fokus: E, U und Enter gelten weiter.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current, list = listRef.current;
     if (!root || (document.activeElement !== document.body && document.activeElement !== list)) return;
     if (current) { if (!list?.getClientRects().length) root.focus({ preventScroll: true }); }
-    else if (document.activeElement === document.body && hasRows) list?.focus({ preventScroll: true });
-  }, [current?.key, hasRows]);
+    // Leere Ansicht (Unread ohne Einträge): die Liste ist weg, der Bereich hält die Tasten – 1 führt zurück zu All
+    else if (document.activeElement === document.body && hasRows) (list ?? root).focus({ preventScroll: true });
+  }, [current?.key, hasRows, rows.length > 0, status]);
 
   const open = useCallback((row: InboxRow) => {
     const capture = captures.get(row.head.id)?.data;

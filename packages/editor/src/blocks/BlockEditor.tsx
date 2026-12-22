@@ -1054,7 +1054,19 @@ export function BlockEditor(props: PageEditorProps) {
       ctrl.select(sel);
       return;
     }
-    if (mod && key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); return; }
+    if (mod && key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) store.redo(); else store.undo();
+      // Verschwinden dabei die ausgewählten Blöcke (Duplizieren zurückgenommen), geht die Auswahl zum Block davor:
+      // sonst wäre nichts mehr ausgewählt, und die nächste Taste ginge ins Leere.
+      const now = ctrl.order(), left = sel.filter((x) => now.includes(x));
+      if (left.length === sel.length) return;
+      const before = order.slice(0, order.indexOf(sel[0]!)).reverse().find((x) => now.includes(x)) ?? now[0];
+      if (left.length) ctrl.select(left);
+      else if (before) ctrl.select([before]);
+      else ctrl.clearSelection();
+      return;
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       e.preventDefault();
       const dir = key === "ArrowUp" ? -1 : 1;
