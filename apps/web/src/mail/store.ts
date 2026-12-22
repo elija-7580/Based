@@ -12,6 +12,7 @@ import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, ma
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
+import { unsentShelf } from "./unsent.js";
 
 export type MailAvailability = "loading" | "ready" | "no-server" | "server-too-old";
 /** Ansicht der Liste: eine Rolle, „flagged“ (markierte im Posteingang) oder der IMAP-Pfad eines anderen Ordners. */
@@ -46,6 +47,8 @@ export interface MailDraft {
   /** Signatur des Absenderkontos anhängen; fehlt die Angabe, gilt „ja“. */
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
+  /** Kennung des gesicherten Entwurfs (IMAP, Ordner Drafts), aus dem dieser Text stammt („Edit draft“). */
+  source?: string | undefined;
 }
 export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
@@ -142,6 +145,8 @@ export interface MailStoreOptions {
   sleep?: ((ms: number, signal: AbortSignal) => Promise<void>) | undefined;
   hidden?: (() => boolean) | undefined;
   onVisibility?: ((fn: () => void) => () => void) | undefined;
+  /** Unter welchem Namen angefangene Texte im Tab liegen (Tests). Sonst die Adresse des Servers. */
+  unsentScope?: string | undefined;
 }
 
 const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
@@ -212,10 +217,16 @@ export class MailStore {
   }
   getState = (): MailState => this.state;
 
-  private set(patch: Partial<MailState>) {
+  private set(patch: Partial<MailState>, keepUnsent = true) {
+    const before = this.state.drafts;
     this.state = { ...this.state, ...patch };
+    // Angefangene Texte überstehen ein Neuladen (mail/unsent.ts). Beim Wechsel des Servers wird nichts überschrieben.
+    if (keepUnsent && patch.drafts && patch.drafts !== before && this.state.availability === "ready") this.shelf().write(this.state.drafts, draftHasText);
     for (const fn of this.listeners) fn();
   }
+
+  /** Ablage der angefangenen Texte dieses Tabs, getrennt je Server (Attrappe und lokaler Server: „device“). */
+  private shelf() { return unsentShelf(this.server?.url ?? this.opts.unsentScope ?? (this.opts.api ? undefined : "device")); }
 
   // MARK: Server finden
 
@@ -249,7 +260,10 @@ export class MailStore {
     try {
       const accounts = await this.api.accounts();
       if (generation !== this.generation) return;
-      this.set({ availability: "ready", accounts });
+      // Was vor dem Neuladen angefangen war, steht wieder da: die Antwort öffnet sich mit ihrer Unterhaltung, die neue
+      // Nachricht mit „Compose“. Texte zu Konten, die es nicht mehr gibt, bleiben weg.
+      const kept = Object.keys(this.state.drafts).length ? {} : this.shelf().read(accounts.map((a) => a.id));
+      this.set({ availability: "ready", accounts, ...(Object.keys(kept).length ? { drafts: kept } : {}) }, false);
     } catch (e) {
       if (generation !== this.generation) return;
       this.starting = undefined;
@@ -274,7 +288,7 @@ export class MailStore {
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined,
-        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
+        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined }, false);
       void this.init(true);
     });
     let last = localServer().getState().status;
@@ -685,7 +699,7 @@ export class MailStore {
 
   // MARK: Schreiben
 
-  /** Copy only a plain draft from the connected sender. The original stays in IMAP. */
+  /** Copy only a plain draft from the connected sender. The original stays in IMAP until the copy is sent, scheduled or saved again. */
   canReview(m: MailMessage): boolean {
     return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
       && this.state.accounts.some((a) => a.id === m.accountId && a.email.toLowerCase() === m.from.address.toLowerCase())
@@ -696,8 +710,19 @@ export class MailStore {
   reviewCopy(m: MailMessage) {
     if (!this.canReview(m) || this.state.sending) return;
     if (draftHasText(this.state.drafts[NEW_DRAFT])) { this.notify("Finish the current message first."); return; }
-    const draft: MailDraft = { mode: "new", accountId: m.accountId, to: m.to[0]!.address, cc: "", bcc: "", showCc: false, subject: m.subject, text: m.text, initial: "", signature: false };
+    const draft: MailDraft = { mode: "new", accountId: m.accountId, to: m.to[0]!.address, cc: "", bcc: "", showCc: false, subject: m.subject, text: m.text, initial: "", signature: false, source: m.id };
     this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });
+  }
+
+  /**
+   * Abnahme D2: wurde die Kopie eines gesicherten Entwurfs gesendet, geplant oder neu gesichert, geht das Original in
+   * den Papierkorb. Vorher blieb es in Drafts liegen – dieselbe Mail stand doppelt da und ließ sich ein zweites Mal senden.
+   */
+  private retire(draft: MailDraft | undefined) {
+    const api = this.api, id = draft?.source;
+    if (!api || !id) return;
+    if (this.state.open?.messages.some((m) => m.id === id)) this.close();
+    void api.move([id], "trash").then(() => (this.api === api ? Promise.all([this.loadList(true), this.loadFolders()]) : undefined)).catch(() => undefined);
   }
 
   private defaultAccount(): string {
@@ -794,6 +819,7 @@ export class MailStore {
         throw new Error(entry.reason ?? "Delivery was cancelled.");
       }
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
+      this.retire(draft);
       void this.loadAccounts();
       if (entry.state !== "queued") {
         this.toast(entry.reason ?? (entry.state === "sent" ? "Sent" : "Already sending"), entry.state === "uncertain" ? "error" : "info");
@@ -833,6 +859,7 @@ export class MailStore {
       if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
       await api.send(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
+      this.retire(draft);
       this.toast("Sent", "info");
       if (afterSend) {
         try {
@@ -857,6 +884,7 @@ export class MailStore {
       if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
       await api.saveDraft(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
+      this.retire(draft);
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();
       return true;
