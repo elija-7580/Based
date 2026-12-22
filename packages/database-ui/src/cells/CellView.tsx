@@ -1,7 +1,7 @@
 // BSD-155: Anzeige einer Zelle für alle Property-Typen (Swift Views/Database/Cells.swift).
 import { memo, useContext, type ReactNode } from "react";
 import {
-  cellText, formatDateShort, formatNumber, formatValue, titleOf, valueCase,
+  cellText, formatDateShort, formatNumber, formatValue, mentionParts, titleOf, valueCase,
   type Block, type FormulaRun, type PropertySchema, type Value,
 } from "@based/core";
 import { ShellSlots, useDB, type FileHost } from "../context.js";
@@ -67,7 +67,7 @@ function openAsset(host: FileHost, id: string) {
 }
 
 function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmptyTitle }: CellViewProps): ReactNode {
-  const fileHost = useContext(ShellSlots).files;
+  const { files: fileHost, mentions } = useContext(ShellSlots);
   const { store, engine, db, onOpenPage, locked } = useDB();
   const cls = wrap ? "dbui-wrap" : "dbui-clip";
   switch (prop.type) {
@@ -125,6 +125,26 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
               : <span key={i} className="dbui-file"><Icon name="file" size={12} />{f.name}</span>)}
         </span>
       ) : null;
+    }
+    case "text": {
+      // Abnahme G-3: Erwähnte Dinge (Lauf mit `based://`-Link oder Klartextform) sind Sprünge an ihre Heimat in der
+      // App; alles andere bleibt der Text wie bisher. Ohne Host oder ohne Heimat: nur der Titel.
+      const c = valueCase(row.values?.[prop.id]);
+      const parts = c?.[0] === "text" ? mentionParts(c[1] as Block["text"]) : [];
+      if (!parts.some((p) => p.link !== undefined)) {
+        const v = engine.value(row, prop, db);
+        const t = v.t === "empty" ? "" : cellText(store, v);
+        return t ? <span className={cls}>{t}</span> : null;
+      }
+      return (
+        <span className={cls}>
+          {parts.map((p, i) => {
+            if (p.link === undefined) return p.text;
+            const href = mentions?.href(p.link);
+            return href ? <a key={i} className="dbui-link" href={href} data-object={`${p.ref.type}:${p.ref.id}`} onClick={(e) => e.stopPropagation()}>{p.text}</a> : p.text;
+          })}
+        </span>
+      );
     }
     case "url": case "email": case "phone": {
       const c = valueCase(row.values?.[prop.id]);
