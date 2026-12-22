@@ -371,5 +371,6 @@ test.describe("gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV"
     const tool = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Based itself", exact: true }));
     await expect(tool).toHaveAttribute("data-state", "reconnect");
     await expect(tool).toHaveAttribute("aria-current", "true");
+    await expect(tool).toBeInViewport({ ratio: 0.9 });
   });
 });
