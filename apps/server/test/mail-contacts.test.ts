@@ -45,6 +45,11 @@ it("erster Abgleich, neue Mail und Senden rücken vorhandene Personen vor; angel
     await app.mail.syncAccount((await app.mail.accounts())[0]!.id);
     expect(writes, "derselbe Stand noch einmal: nichts zu schreiben").toBe(2);
 
+    const late = createContact(store, { name: "Late", email: "stranger@globex.com", linkCompany: false }).id;
+    await app.mail.syncAccount((await app.mail.accounts())[0]!.id);
+    expect(last(late), "erst nach der Mail angelegt").toBe(now - DAY);
+    before[0]! += 1;
+
     await app.mail.send({ accountId: (await app.mail.accounts())[0]!.id, to: [{ address: "paul@gmail.com" }], cc: [{ address: "anna@berger.at" }, { address: ME }, { address: "new@initech.com" }], subject: "Hello", text: "Hi" });
     await until(() => (last(paul) ?? 0) >= now, "sent");
     expect(last(anna)).toBe(last(paul));

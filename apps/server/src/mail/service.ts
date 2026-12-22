@@ -30,7 +30,8 @@ import * as review from "./review.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
 /** Uhren gehen falsch: ein Datum aus der Zukunft bliebe für immer das letzte. Dann gilt der Eingang, sonst nichts. */
-const contactTime = (env: RemoteEnvelope, now: number) => [env.date, env.receivedAt].find((t): t is number => t !== undefined && t <= now + 10 * 60_000);
+const CLOCK_SLACK_MS = 10 * 60_000;
+const contactTime = (env: RemoteEnvelope, now: number) => [env.date, env.receivedAt].find((t): t is number => t !== undefined && t <= now + CLOCK_SLACK_MS);
 
 const deliveryRoute = (a: AccountRow) => JSON.stringify([a.email, a.user, a.imap.host, a.smtp.host, a.smtp.port, a.smtp.secure]);
 
@@ -348,6 +349,8 @@ class AccountWorker {
       }
     }
     this.lastFull = this.host.now();
+    // Auch, wer erst nach seiner Mail angelegt wurde (oder die Mail lag schon vor diesem Stand der App hier), rückt vor.
+    this.host.contacts(store.contacts(this.id, this.lastFull + CLOCK_SLACK_MS));
     const a = this.account();
     if (a?.firstSyncDone) { store.saveAccount({ ...a, syncedAt: this.host.now() }); this.host.bump(); }
     this.host.log.info("mail: synced", { folders: wanted.length, new: fresh });
