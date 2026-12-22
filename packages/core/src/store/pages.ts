@@ -6,6 +6,7 @@ import { isTrashed } from "../query/engine.js";
 import type { Block, Workspace } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { unlinkRemovedRows, valuesMatchingSchema } from "./database-ops.js";
+import { renameOnlyMeeting } from "./meeting-ops.js";
 import { keyOf, type Tx, type WorkspaceStore } from "./store.js";
 
 /** Seitenleisten-Abschnitt einer Seite oben: ein Teamspace oder „Private“. */
@@ -155,10 +156,13 @@ export function renamePage(store: WorkspaceStore, id: string, title: string) {
     return;
   }
   if ((typeof b.text === "string" ? b.text : undefined) === title || (title === "" && b.text === undefined)) return;
-  store.transact("Rename", (tx) => tx.update(id, (x) => {
-    if (title === "") delete x.text;
-    else x.text = title;
-  }), { coalesce: "rename:" + id });
+  store.transact("Rename", (tx) => {
+    renameOnlyMeeting(store, tx, id, title);
+    tx.update(id, (x) => {
+      if (title === "") delete x.text;
+      else x.text = title;
+    });
+  }, { coalesce: "rename:" + id });
 }
 
 /** Seiten in den Papierkorb (darin liegende verschwinden mit). Gibt die verschobenen Wurzeln zurück. */

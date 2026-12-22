@@ -31,6 +31,7 @@ import type { Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { offerUndo } from "../shell/pageUndo.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
 const CloudBrowser = lazy(() => import("./CloudBrowser.js").then((m) => ({ default: m.CloudBrowser })));
@@ -128,7 +129,11 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   }, [client, needle, snap?.files.length]);
   const matches = found?.files.reduce((n, f) => n + f.hits.length, 0) ?? 0;
 
-  const say = useCallback((text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(undo ? { undo } : {}) })), []);
+  // Der Rückweg steht auch in der gemeinsamen Liste (shell/pageUndo.ts), damit ⌘Z hier dasselbe zurücknimmt.
+  const say = useCallback((text: string, undo?: () => Promise<unknown>) => {
+    const back = undo && offerUndo(undefined, () => { setToast(undefined); return undo(); });
+    setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(back ? { undo: back } : {}) }));
+  }, []);
   const run = useCallback(async (body: () => Promise<unknown>) => {
     try { await body(); } catch (e) { say(message(e)); }
   }, [say]);
@@ -159,7 +164,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const trash = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "trash", ids: [...ids] });
     setSelected(new Set());
-    if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => void client.drive({ op: "restore", ids: [...ids] }));
+    if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => client.drive({ op: "restore", ids: [...ids] }));
   });
   const restore = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "restore", ids: [...ids] });
@@ -172,10 +177,10 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     const n = await client.drive<number>({ op: "move", ids: [...ids], ...(to ? { folderID: to } : {}) });
     setSelected(new Set());
     if (n === 0) return;
-    say(`Moved to ${label}`, () => {
+    say(`Moved to ${label}`, async () => {
       const groups = new Map<string | undefined, string[]>();
       for (const [id, parent] of before) groups.set(parent, [...(groups.get(parent) ?? []), id]);
-      for (const [parent, group] of groups) void client.drive({ op: "move", ids: group, ...(parent ? { folderID: parent } : {}) });
+      for (const [parent, group] of groups) await client.drive({ op: "move", ids: group, ...(parent ? { folderID: parent } : {}) });
     });
   });
   const star = (ids: readonly string[], on: boolean) => run(() => client.drive({ op: "star", ids: [...ids], on }));

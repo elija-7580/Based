@@ -74,6 +74,8 @@ describe("Listen", () => {
 
   it("Zeiten, Kachel-Buchstabe, Dauer, Ansicht aus der Route", () => {
     expect(relativeTime(NOW - 20_000, NOW)).toBe("Just now");
+    expect(relativeTime(NOW + 45_000, NOW)).toBe("Just now");
+    expect(relativeTime(NOW + 5 * 3_600_000, NOW)).not.toBe("Just now");
     expect(relativeTime(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
     expect(relativeTime(NOW - 3 * 3_600_000, NOW)).toBe("3 h ago");
     expect(relativeTime(NOW - 30 * 3_600_000, NOW)).toBe("Yesterday");

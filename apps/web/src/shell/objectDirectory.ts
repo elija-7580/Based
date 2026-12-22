@@ -84,6 +84,28 @@ async function listOf(source: ObjectSource, since = 0): Promise<ObjectEntry[]> {
   return entries;
 }
 
+const stale = new Set<string>();
+let reload: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Dinge dieser Arten haben sich geändert: Die nächste Suche liest neu (eine eben angelegte Person stünde sonst bis zu
+ * 15 Sekunden nicht im @-Menü), und sichtbare Erwähnungen bekommen den neuen Namen.
+ */
+export function objectsChanged(types: readonly string[]) {
+  for (const type of types) {
+    const hit = cache.get(type);
+    if (!hit) continue;
+    hit.at = 0;
+    stale.add(type);
+  }
+  if (!stale.size || !listeners.size || reload !== undefined) return;
+  reload = setTimeout(() => { reload = undefined; for (const type of [...stale]) refresh(type); }, 1000);
+}
+function refresh(type: string) {
+  const source = sources.get(type);
+  if (!stale.delete(type) || !source) return;
+  void listOf(source).catch(() => undefined);
+}
+
 const WORD_BREAK = /[\s\-_.@]/;
 
 /** Treffer bewerten: Anfang des Titels vor Wortanfang vor irgendwo; Angabe zählt schwächer. */
@@ -195,9 +217,12 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
     },
     get(link) {
       const known = titles.get(link);
-      if (known) return known;
-      // Unbekannt: Liste der Art im Hintergrund laden; die Erwähnung zeigt bis dahin den gespeicherten Text
       const ref = parseObjectLink(link);
+      if (known) {
+        if (ref && stale.has(ref.type)) refresh(ref.type);
+        return known;
+      }
+      // Unbekannt: Liste der Art im Hintergrund laden; die Erwähnung zeigt bis dahin den gespeicherten Text
       const source = ref && sources.get(ref.type);
       if (source?.list && !cache.get(source.type)?.loading) void listOf(source).catch(() => undefined);
       return undefined;
@@ -222,5 +247,8 @@ export function resetObjectDirectory(): void {
   cache.clear();
   titles.clear();
   listeners.clear();
+  stale.clear();
+  if (reload !== undefined) clearTimeout(reload);
+  reload = undefined;
   changed = false;
 }

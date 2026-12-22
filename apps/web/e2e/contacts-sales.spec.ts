@@ -134,7 +134,7 @@ for (const theme of ["light", "dark"] as const) {
     const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
     await expect(confirm).toContainText("Merge these people?");
     await confirm.getByRole("button", { name: "Merge" }).click();
-    await expect(page.getByTestId("customer-notice")).toContainText("Merged Jane Doe");
+    await expect(page.getByTestId("trash-toast")).toContainText("Merged Jane Doe");
     await expect(page.getByTestId("customer-duplicates")).toHaveCount(0);
     await expect(page.getByTestId("customer-relations").locator("li")).toHaveCount(1);
   });

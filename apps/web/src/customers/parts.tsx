@@ -5,6 +5,7 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedCheck, BasedDialogFooter, BasedField, BasedPicker, BasedSheet } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -20,13 +21,14 @@ export function useOverview(client: StoreClient, state: ShellState): { data: Cus
   const [data, setData] = useState<CustomersOverview>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
+  const revision = useObjectRevision(client);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     setFailed(false);
     client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(d); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, tick]);
+  }, [client, state.ready, state.titles, revision, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
   return { data, failed, reload };
 }
@@ -165,9 +167,10 @@ const TRACKS: readonly { id: Tracks; label: string; description: string }[] = [
 ];
 
 export const NewPipelineDialog = guarded("NewPipelineDialog", NewPipelineDialogContent);
-function NewPipelineDialogContent({ client, onClose, onDone }: DialogProps & { onDone: (p: PipelineInfo) => void }) {
+/** `tracks`: aus einer Firma oder Person heraus steht fest, was die Pipeline aufnimmt; dann entfällt die Wahl. */
+function NewPipelineDialogContent({ client, onClose, onDone, tracks: fixed }: DialogProps & { onDone: (p: PipelineInfo) => void; tracks?: Tracks }) {
   const [name, setName] = useState("");
-  const [tracks, setTracks] = useState<Tracks>("company");
+  const [tracks, setTracks] = useState<Tracks>(fixed ?? "company");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const ok = name.trim() !== "";
@@ -182,11 +185,11 @@ function NewPipelineDialogContent({ client, onClose, onDone }: DialogProps & { o
     }
   };
   return (
-    <RecordSheet onClose={onClose} title="New pipeline" subtitle="Choose what moves through the pipeline. You can edit the stages on the board." busy={busy} testID="customers-new-pipeline"
+    <RecordSheet onClose={onClose} title="New pipeline" subtitle={fixed ? `Tracks ${fixed === "company" ? "companies" : "contacts"}. You can edit the stages on the board.` : "Choose what moves through the pipeline. You can edit the stages on the board."} busy={busy} testID="customers-new-pipeline"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Create pipeline" variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <div className="cust-form">
         <BasedField label="Pipeline name" value={name} onChange={setName} placeholder="Sales" autoFocus onEnter={() => void save()} />
-        <BasedPicker label="Tracks" options={[...TRACKS]} value={tracks} onChange={(v) => setTracks(v === "contact" ? "contact" : "company")} />
+        {fixed ? null : <BasedPicker label="Tracks" options={[...TRACKS]} value={tracks} onChange={(v) => setTracks(v === "contact" ? "contact" : "company")} />}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
     </RecordSheet>

@@ -3699,6 +3699,8 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
             <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.detail || it.ref.title} link={it.ref.link} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
+              {/* Unterscheidet gleiche Namen (zwei „Max Muster“): Firma, Adresse oder Datum */}
+              {it.ref.detail ? <span className="bx2-menu-hint bx2-menu-path">{it.ref.detail}</span> : null}
             </BasedMenuOption>
           ) : it.kind === "page" ? (
             <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.title} onHover={onHover} onClick={() => onChoose(it)}>

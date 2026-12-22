@@ -7,7 +7,7 @@ import { aiEnabled } from "./ai.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
 import type { CustomersOverview } from "../worker/customers.js";
-import { registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
+import { objectsChanged, registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -96,5 +96,13 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       },
     }),
   ];
+  offs.push(client.subscribeObjects(() => objectsChanged(["person", "company", "call"])));
+  let files = client.getState().drive;
+  offs.push(client.subscribe(() => {
+    const now = client.getState().drive;
+    if (now === files) return;
+    files = now;
+    objectsChanged(["file", "folder"]);
+  }));
   return () => { for (const off of offs) off(); };
 }

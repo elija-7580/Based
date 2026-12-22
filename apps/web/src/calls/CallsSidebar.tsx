@@ -7,6 +7,7 @@ import { BasedNavRow } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { Icon } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
@@ -25,12 +26,13 @@ export function CallsSidebar({ client, state, calls: given, filter, onFilter, cu
 }) {
   const [own, setOwn] = useState<CallListItem[]>();
   const load = !onFilter;
+  const revision = useObjectRevision(client);
   useEffect(() => {
     if (!load || !state.ready) return;
     let live = true;
     client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setOwn(c); }, () => { if (live) setOwn([]); });
     return () => { live = false; };
-  }, [client, load, state.ready, state.titles, state.outline]);
+  }, [client, load, state.ready, state.titles, state.outline, revision]);
   const calls = given ?? own ?? [];
   return (
     <AreaSidebar label="Calls">

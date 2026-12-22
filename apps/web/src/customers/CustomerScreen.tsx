@@ -22,10 +22,12 @@ import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
+import { runUndoable } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch } from "../worker/customers.js";
-import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
+import { isPersonalDomain, normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
@@ -55,6 +57,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
   const [tick, setTick] = useState(0);
+  const revision = useObjectRevision(client);
   const [tab, setTab] = useState<Tab>("overview");
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
@@ -83,14 +86,14 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
     }, () => { if (live) setRecordFailed(true); });
     client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) setExtras(x); }, () => undefined);
     return () => { live = false; };
-  }, [client, recordID, state.ready, state.titles, tick]);
+  }, [client, recordID, state.ready, state.titles, revision, tick]);
 
   useEffect(() => {
     if (tab !== "calls" || !state.ready) return;
     let live = true;
     client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setCalls(c); }, () => { if (live) setCalls([]); });
     return () => { live = false; };
-  }, [client, tab, state.ready, state.titles]);
+  }, [client, tab, state.ready, state.titles, revision]);
 
   const reload = () => { setTick((n) => n + 1); reloadOverview(); };
   const update = async (patch: RecordPatch) => {
@@ -129,7 +132,10 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   const saved = draftOf(detail);
   const dirty = (Object.keys(saved) as (keyof Draft)[]).some((k) => saved[k].trim() !== draft[k].trim());
   const badEmail = !company && draft.email.trim() !== "" && !normalizeEmail(draft.email);
-  const badDomains = company && draft.domains.trim() !== "" && parseDomains(draft.domains).length === 0;
+  const typedDomains = company ? parseDomains(draft.domains) : [];
+  // Adressen wie gmail.com gehören keiner Firma; die Datenschicht lässt sie weg – das sagt schon das Feld.
+  const personalDomain = typedDomains.some((d) => isPersonalDomain(d));
+  const badDomains = company && draft.domains.trim() !== "" && (typedDomains.length === 0 || personalDomain);
   const set = (k: keyof Draft) => (v: string) => setDraft({ ...draft, [k]: v });
 
   const save = async () => {
@@ -159,8 +165,15 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
         }
       }
       await client.customers({ op: "update", id: recordID, patch });
-      setDraft(undefined);
-      prevRef.current = undefined;
+      // Den gespeicherten Stand gleich übernehmen, statt das Blatt kurz durch „Loading…“ zu ersetzen: sonst springt
+      // die Seite nach oben und der Fokus ist weg. Was inzwischen weitergetippt wurde, bleibt stehen.
+      const next = await client.customers<RecordDetail | null>({ op: "record", id: recordID });
+      if (next) {
+        prevRef.current = next;
+        setDetail(next);
+        const sent = draft;
+        setDraft((cur) => (cur === sent ? draftOf(next) : cur));
+      }
       reload();
     } catch (e) {
       setError(message(e));
@@ -202,16 +215,15 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
     reload();
   };
   const removeRelation = async (edgeID: string) => {
-    await client.customers({ op: "unlink", edgeID });
-    setNotice("Relationship removed");
+    await runUndoable(client, { op: "crm", q: { op: "unlink", edgeID } }, "Relationship removed");
     reload();
   };
   const mergeNow = async () => {
     if (!mergeFrom) return;
     const name = "domains" in mergeFrom ? companyLabel(mergeFrom) : personLabel(mergeFrom);
-    await client.customers({ op: "merge", keepID: recordID, dropID: mergeFrom.id });
+    const done = await runUndoable(client, { op: "crm", q: { op: "merge", keepID: recordID, dropID: mergeFrom.id } }, `Merged ${name} into this ${company ? "company" : "person"}`);
     setMergeFrom(undefined);
-    setNotice(`Merged ${name} into this ${company ? "company" : "person"}. Undo brings both back.`);
+    if (!done) setNotice(`${name} isn't in Customers anymore`);
     reload();
   };
 
@@ -335,7 +347,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
                 {company ? (
                   <>
                     <BasedField label="Website" value={draft.domains} onChange={set("domains")} placeholder="acme.com" hint="One or more domains, separated by commas. People with an address there belong to this company."
-                      {...(badDomains ? { error: "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
+                      {...(badDomains ? { error: personalDomain ? "Use a company domain or leave this blank." : "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
                     <BasedTextArea label="Description" value={draft.description} onChange={set("description")} rows={3} />
                   </>
                 ) : (
@@ -427,10 +439,10 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
       {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
         description={`${title} stays. Details it lacks, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
-      {dialog === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
+      {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
-        onConfirm={async () => { await client.customers({ op: "remove", id: recordID }); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
+        onConfirm={async () => { await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customer-notice">{notice}</BasedToast>
     </div>
   );

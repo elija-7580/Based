@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, TRANSCRIPT_CHUNK_SIZE, WorkspaceStore, addMeetingContext, appendTranscript, applyMeetingSummary, applySpeakerTurns, citations,
   createMeeting, createPage, encodeRecord, findMeetingSection, meetingContaining, meetingContextText, meetingInfo, meetingNotesText, meetingSection,
-  meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renameSpeaker, replaceTranscript, secondsFromTimecode, segmentsFromWords,
+  meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renamePage, renameSpeaker, replaceTranscript, secondsFromTimecode, segmentsFromWords,
   splitCitations, stampNote, stampedNotes, timecode, transcriptChunks, transcriptText, unstampedNotes, updateMeeting, type Block, type TranscriptSegment,
 } from "../src/index.js";
 
@@ -17,6 +17,30 @@ function store() {
 
 const kids = (s: WorkspaceStore, id: string) => s.children("b:" + id).map((c) => s.blocks.get(c)!);
 const seg = (id: string, s: number, e: number, t: string, extra: Partial<TranscriptSegment> = {}): TranscriptSegment => ({ id, s, e, t, ...extra });
+
+describe("Aufnahme und ihre Seite heißen gleich", () => {
+  it("Seite umbenennen nimmt die Aufnahme mit, solange nichts anderes auf ihr steht – ein Schritt", () => {
+    const { s } = store();
+    const page = createPage(s, { title: "Voice note — Nov 23" });
+    const m = createMeeting(s, { parent: "b:" + page, title: "Voice note — Nov 23" });
+    renamePage(s, page, "");
+    renamePage(s, page, "Newsletter idea");
+    expect(s.blocks.get(m)?.text).toBe("Newsletter idea");
+    // Ohne den alten Titel wäre sonst nicht mehr zu erkennen, dass es eine Sprachnotiz ist
+    expect(meetingInfo(s, m)?.voiceNote).toBe(true);
+    s.undo();
+    expect([s.blocks.get(page)?.text, s.blocks.get(m)?.text]).toEqual(["Voice note — Nov 23", "Voice note — Nov 23"]);
+  });
+  it("eigener Name der Aufnahme und Seiten mit mehr Inhalt bleiben, wie sie sind", () => {
+    const { s } = store();
+    const own = createPage(s, { title: "Weekly" }), a = createMeeting(s, { parent: "b:" + own, title: "Sync" });
+    const full = createPage(s, { title: "Trip" }), b = createMeeting(s, { parent: "b:" + full, title: "Trip" });
+    createPage(s, { parent: full, title: "Tickets" });
+    renamePage(s, own, "Weekly 2");
+    renamePage(s, full, "Trip 2");
+    expect([s.blocks.get(a)?.text, s.blocks.get(b)?.text]).toEqual(["Sync", "Trip"]);
+  });
+});
 
 describe("Meeting-Block", () => {
   it("legt Notizen und Zusammenfassung an und findet das Meeting von innen", () => {

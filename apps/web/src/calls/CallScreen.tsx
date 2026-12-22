@@ -26,6 +26,8 @@ import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
+import { runUndoable } from "../shell/pageUndo.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import "./calls.css";
 
@@ -68,12 +70,13 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 export const CallScreen = guarded("CallScreen", CallScreenContent);
 function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
+  const revision = useObjectRevision(client);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     client.calls<{ pageID: string } | undefined>({ op: "get", id: callID }).then((r) => { if (live) setFound(r ?? "missing"); }, () => { if (live) setFound("missing"); });
     return () => { live = false; };
-  }, [client, callID, state.ready, state.titles]);
+  }, [client, callID, state.ready, state.titles, revision]);
   const pageID = typeof found === "object" ? found.pageID : undefined;
   const store = useReplica(client, pageID);
   const [ref, wide] = useWide();
@@ -130,6 +133,8 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   }, [player]);
   const ps = useSyncExternalStore(player.subscribe, player.getState);
   const hasRecording = tracks.length > 0;
+  // Eine importierte Datei hat keinen Beginn, nur den Zeitpunkt des Imports: nicht „Not recorded yet“ über der Aufnahme.
+  const importedMs = hasRecording && startMs === undefined ? endMs : undefined;
 
   // MARK: Transkript
   const segments = useMemo(() => meetingTranscript(store, id), [store, id, store.revision]); // revision zählt Änderungen
@@ -218,7 +223,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   };
   const remove = async () => {
     player.pause();
-    await client.calls({ op: "delete", id });
+    await runUndoable(client, { op: "call", q: { op: "delete", id } }, `Deleted “${title}”`);
     setDeleting(false);
     onBack();
   };
@@ -270,7 +275,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
         </>
       ) : segments.length === 0 ? (
         <p className="t-desc call-note" data-testid="call-no-transcript">
-          {recordingHere ? "The summary is written from the transcript once you stop the recording."
+          {recordingHere ? "Once you stop the recording, you can generate a summary from the transcript."
             : processing ? "The transcript is being written. The summary comes after it."
             : !hasRecording ? "Nothing is recorded yet, so there is no transcript or summary."
             : hasTranscriber ? "This recording has no transcript yet."
@@ -341,13 +346,14 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
               { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
             ] : []),
             {},
-            { label: "Delete", danger: true, onSelect: () => setDeleting(true) },
+            // Sonst nähme das Mikrofon weiter auf, in eine Aufnahme, die im Papierkorb liegt.
+            { label: "Delete", danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
           ]} />
         </div>
       </div>
       <header className="call-head">
         <h1 className="t-heading" data-testid="call-title">{title}</h1>
-        <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
+        <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : importedMs !== undefined ? "Imported " + dateTimeLabel(importedMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
         {transcriptionError ? <p className="t-desc" role="alert">{transcriptionError}</p> : null}
         {missingSource ? <p className="t-desc" role="status">The original passage could not be verified. Review the meeting notes or transcript.</p> : null}
       </header>
@@ -395,8 +401,10 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
             <section className="call-section" aria-label="Details">
               <h2 className="t-section">Details</h2>
               <dl className="call-details" data-testid="call-details">
-                <dt>Started</dt><dd>{startMs !== undefined ? dateTimeLabel(startMs) : "–"}</dd>
-                <dt>Ended</dt><dd>{endMs !== undefined ? dateTimeLabel(endMs) : "–"}</dd>
+                {importedMs !== undefined ? <><dt>Imported</dt><dd>{dateTimeLabel(importedMs)}</dd></> : <>
+                  <dt>Started</dt><dd>{startMs !== undefined ? dateTimeLabel(startMs) : "–"}</dd>
+                  <dt>Ended</dt><dd>{endMs !== undefined ? dateTimeLabel(endMs) : "–"}</dd>
+                </>}
                 <dt>Duration</dt><dd>{recordingHere ? "In progress" : total > 0 ? durationLabel(total) : "–"}</dd>
                 <dt>Status</dt><dd>{recordingHere ? "In progress" : statusLabel(info?.status ?? "ready")}</dd>
                 {info?.attendees?.length ? <><dt>Attendees</dt><dd>{info.attendees.join(", ")}</dd></> : null}
