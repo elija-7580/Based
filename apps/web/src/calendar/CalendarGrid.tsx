@@ -27,6 +27,8 @@ interface GridProps {
   count:number; flow?:boolean; go:(day:number,view:View)=>void;
   task: { current:Task | undefined }; color:(id?:string)=>number;
   /** Fällige Aufgaben je Tag (dayTasks.ts). Ohne `finish` (nur lesen) stehen sie ohne Häkchen da. */
+  /** Mehr als ein Kalender: nur dann steht der Name des Kalenders an der Zeile der Liste. */
+  several?:boolean;
   tasks?:Map<number,DayTask[]>; finish?:((t:DayTask)=>void)|undefined; openTask?:(t:DayTask)=>void;
 }
 
@@ -143,7 +145,7 @@ export function CalendarGrid(p:GridProps) {
         {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={()=>p.open(e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
           tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} ref={p.selected===eventKey(e)?selected:null}>
           <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
-          <span className="t-meta">{e.calendar}</span>
+          {p.several ? <span className="t-meta">{e.calendar}</span> : null}
         </div>)}</section>;
     })}
   </div>;

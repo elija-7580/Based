@@ -266,6 +266,17 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");refresh(n=>n+1);}
     finally {setMoving(false);}
   };
+  // Löschen mit ⌫ oder Entf: Based-Termine sofort und mit Undo (eine Wiederholung nur dieses Vorkommen). Verbundene
+  // Kalender haben keinen Rückweg, dort öffnet die Taste den Termin, wo „Delete“ nachfragt.
+  const removeSelected=()=>{
+    if(!current || moving) return;
+    if(current.calendarID!==LOCAL_CALENDAR.id || !current.ref || !canWriteTo(LOCAL_CALENDAR.id)) {pick(current);return;}
+    setDraft(undefined);
+    void changeEventUndoable(client,{kind:"delete",ref:current.ref,...(current.seriesID?{scope:"occurrence" as const}:{})},current.seriesID?"Occurrence deleted":"Event deleted")
+      .then(()=>{setSel(undefined);refresh(n=>n+1);},(error:unknown)=>showToast(error instanceof Error?error.message:"Could not delete the event."));
+  };
+  const removeRef=useRef(removeSelected);
+  removeRef.current=removeSelected;
   const conflicts=useMemo(()=>clashes(events),[events]);
   const nextSlot=useMemo(()=>{
     if(incomplete || !canWrite || !included.length || query || !["day","week","list"].includes(view) || nextDay(offerStart,7)<=today) return;
@@ -383,6 +394,18 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
+  // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
+  useEffect(()=>{
+    if(!paneActive) return;
+    const on=(e:KeyboardEvent)=>{
+      if((e.key!=="Backspace" && e.key!=="Delete") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented) return;
+      if(dialog || panel || !sel || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
+      e.preventDefault();
+      removeRef.current();
+    };
+    document.addEventListener("keydown",on);
+    return ()=>document.removeEventListener("keydown",on);
+  },[paneActive,dialog,panel,sel]);
   // Ohne verbundenen Kalender führt „Connect a calendar“ direkt zu dem, was einen Kalender verbindet (Abnahme K2,
   // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
   const settings=()=>{ if(external===0) connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
@@ -434,9 +457,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
         <div className="cal-step">
-          <BasedIconButton label={"Previous "+unit} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1,span),view)} />
-          <BasedButton label="Today" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
-          <BasedIconButton label={"Next "+unit} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1,span),view)} />
+          <BasedIconButton label={"Previous "+unit} tooltip={"Previous "+unit+" ([)"} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1,span),view)} />
+          <BasedButton label="Today" keys="T" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
+          <BasedIconButton label={"Next "+unit} tooltip={"Next "+unit+" (])"} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1,span),view)} />
         </div>
       </header>
       <div className="cal-toolbar cal-controls">
@@ -469,7 +492,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
@@ -488,12 +511,13 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
           <span className="t-desc">{preview ? "Move to " + when({...current, ...preview}) : when(current)}</span>
         </div>
         {preview ? <div className="event-strip">
-          <BasedButton label="Cancel" variant="ghost" onClick={()=>{setDraft(undefined);body.current?.focus();}} />
-          <BasedButton label={current.seriesID ? "Move occurrence" : "Move event"} disabled={moving} onClick={apply} />
+          <BasedButton label="Cancel" keys="Escape" variant="ghost" onClick={()=>{setDraft(undefined);body.current?.focus();}} />
+          <BasedButton label={current.seriesID ? "Move occurrence" : "Move event"} keys="Enter" disabled={moving} onClick={apply} />
         </div> : <>
           <EventActions value={current.url ?? ""} location={current.location} notes={current.notes}
             onMeetingNotes={notesEnabled ? () => openNotes(current) : undefined} />
-          <BasedButton label="Open" onClick={() => pick(current)} />
+          {canWriteTo(current.calendarID??"") && current.ref ? <BasedButton label="Delete" keys="Backspace" variant="ghost" onClick={removeSelected} /> : null}
+          <BasedButton label="Open" keys="Enter" onClick={() => pick(current)} />
         </>}
       </section>}
     </div>

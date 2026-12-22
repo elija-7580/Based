@@ -80,9 +80,9 @@ test("Calendar sets: save the selection under a name, switch with 1 and 0, remov
     g.__based.calendarICS = async () => ["BEGIN:VCALENDAR", "X-WR-CALNAME:Work", "END:VCALENDAR"].join("\r\n");
   });
   await page.getByTestId("settings-page").getByRole("button", { name: "Connect Google calendar link" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
-  await dialog.getByRole("button", { name: "Connect calendar" }).click();
+  // Das Formular steht in der Zeile der Verbindung (früher ein Fenster).
+  await page.getByRole("textbox", { name: "Calendar link" }).fill("https://calendar.test/work.ics");
+  await page.getByRole("button", { name: /^Connect calendar/ }).click();
   await expect(page.getByTestId("connections-accounts")).toContainText("Work");
 
   const screen = await openCalendar(page);

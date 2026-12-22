@@ -117,6 +117,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "calendar.duplicate", label: "Duplicate the selected event", keys: "Mod+D", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.step", label: "Week: one day back or forward. Month: one week", keys: "Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.sets", label: "Switch to a saved calendar set, 0 shows all calendars", keys: "1–9 / 0", scope: "area", area: "Calendar", group: "Calendar" },
+  { id: "calendar.delete", label: "Delete the selected event (Based: with undo; connected calendars: opens it to confirm)", keys: "Backspace / Delete", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.today", label: "Go to today", keys: "T", scope: "area", area: "Calendar", group: "Calendar", hud: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
   { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },

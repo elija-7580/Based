@@ -128,3 +128,52 @@ test("Mod+D duplicates the selected event and Q opens Quick Entry", async ({ pag
   await expect(chips).toHaveCount(2);
   await expect(page.getByTestId("calendar-toast")).toContainText("Event duplicated");
 });
+
+test("Keys sit on the buttons: Today shows T, the selected event shows Enter and Backspace, Backspace deletes with undo", async ({ page, browserName }) => {
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  for (const line of ["Standup tomorrow 9:30 [15m]", "Design review tomorrow 14:00-15:30 @ Studio", "Lunch with Ana in 2 days 12-1 at Roma", "Offsite in 3 days allday"]) {
+    await field.fill(line);
+    await field.press("Enter");
+    await expect(field).toHaveValue("");
+  }
+  await field.press("Escape");
+  await page.keyboard.press("]");
+  const today = screen.getByRole("button", { name: /^Today/ });
+  await expect(today).toContainText("T");
+  await expect(today).toBeEnabled();
+  await page.keyboard.press("t");
+  await expect(today).toBeDisabled();
+
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("j");
+  const strip = screen.getByRole("region", { name: "Selected event" });
+  await expect(strip.getByRole("button", { name: /^Open/ })).toBeVisible();
+  await expect(strip.getByRole("button", { name: /^Delete/ })).toBeVisible();
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    expect(await noSideScroll(page)).toBe(true);
+    await expect(strip.getByRole("button", { name: /^Open/ })).toBeInViewport();
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+      await page.screenshot({ path: `../../docs/design/screens/web-calendar-selected-light-${size.width}.png` });
+  }
+  await page.setViewportSize(SIZES[0]!);
+  const picked = await strip.locator("strong").textContent();
+  const chip = screen.locator(".cal-event", { hasText: picked! });
+  await expect(chip).toHaveCount(1);
+  await page.keyboard.press("Backspace");
+  await expect(chip).toHaveCount(0);
+  // Kein Fenster, und Undo holt den Termin zurück.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(chip).toHaveCount(1);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const [key, name] of [["d", "day"], ["l", "list"], ["m", "month"]] as const) {
+      await screen.locator(".cal-body").focus();
+      await page.keyboard.press(key);
+      await page.screenshot({ path: `../../docs/design/screens/web-calendar-view-${name}-light-1280.png` });
+    }
+  }
+});

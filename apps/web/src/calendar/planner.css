@@ -45,7 +45,8 @@
 }
 .cal-hours[data-editable] { cursor:cell; }
 .cal-hours[data-weekend], .cal-date[data-weekend] { background-color:color-mix(in srgb,var(--surface-soft) 60%,transparent); }
-.cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
+/* In der Tagesansicht gibt es nur diese eine Spalte: dort keine Tönung. */
+.cal-layout:not([data-days="1"]) .cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
 .cal-event {
   --marker:var(--ink-2); position:absolute; overflow:hidden; min-height:1.4rem; padding:var(--space-1); cursor:pointer;
   color:var(--ink); border-radius:var(--radius-sm); border-left:3px solid var(--marker); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
@@ -96,7 +97,7 @@
 @container planner (max-width:40rem) {
   .cal-heading { flex-basis:100%; }
   .cal-toolbar { gap:var(--space-1); }
-  .cal-actions { flex:1; justify-content:space-between; }
+  .cal-actions { flex:1; justify-content:flex-end; }
   .cal-controls { flex-direction:column; align-items:stretch; }
   .cal-month { grid-auto-rows:minmax(3.5rem,1fr); }
   .cal-date { padding:0; align-items:center; }
@@ -135,7 +136,8 @@
   .cal-heading.trash-title h2 { width:100%; }
 }
 /* The selected event already has the focus outline. Avoid framing the whole calendar as well. */
-.cal-body:focus-visible:has(:is(.cal-list-item, .cal-event)[data-selected]) { outline: none; }
+/* Die Fläche nimmt den Fokus nur für die Tasten: kein Rahmen um den ganzen Kalender (höchstens ein Fokusrahmen zur Zeit). */
+.cal-body:focus-visible { outline: none; }
 /* Reserve enough room for three rows, with the overflow action beside the date. */
 @container planner (width > 40rem) {
   .cal-month { grid-auto-rows: minmax(calc(var(--control-lg) + var(--keycap) * 3 + var(--space-2)), 1fr); }

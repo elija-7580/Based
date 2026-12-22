@@ -135,7 +135,7 @@ const AT = re("(?:at|um|@|ab)\\s*(?:" + TIME + "|" + WORD + ")(?!\\s*[:.]?\\d)")
 const BARE = re("(\\d{1,2}):(\\d{2})\\s*(a\\.?m\\.?|p\\.?m\\.?|uhr|h)?");
 const SUFFIXED = re("(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?|uhr)");
 const NAMED = re(WORD);
-function findTime(text: string): { index: number; length: number; start: number; end?: number } | undefined {
+function findTime(text: string, datedAt = -1): { index: number; length: number; start: number; end?: number } | undefined {
   const range = RANGE.exec(text);
   if (range) {
     const [, h1, m1, s1, h2, m2, s2] = range;
@@ -144,7 +144,9 @@ function findTime(text: string): { index: number; length: number; start: number;
     let start = clock(h1, m1, s1 ?? (/[ap]/i.test(s2 ?? "") && +h1! <= +h2! ? s2 : undefined));
     if (!s1 && !s2 && start && h1!.length === 1 && +h1! > +h2!) start = { minute: +h1! * 60 + (m1 ? +m1 : 0), meridiem: true };
     // Zwei Zahlen ohne Doppelpunkt und Einheit sind keine Zeit („Room 2-3“).
-    const marked = !!(m1 || m2 || s1 || s2) || /^(?:from|von|at|um)/i.test(range[0]);
+    // Direkt nach einem Datum zählen sie doch: „tomorrow 12-1“, „Freitag 9-5“.
+    const dated = datedAt >= 0 && datedAt <= range.index && text.slice(datedAt, range.index).trim() === "";
+    const marked = !!(m1 || m2 || s1 || s2) || /^(?:from|von|at|um)/i.test(range[0]) || dated;
     if (start && end && marked) {
       let stop = end.minute;
       if (stop <= start.minute && stop + 720 <= 1440 && !end.meridiem) stop += 720;
@@ -242,7 +244,7 @@ export function parseQuickEntry(input: string, nowMs: number, fallbackDay?: numb
 
   const date = findDate(rest, today);
   if (date) cut(date);
-  const time = wholeDay ? undefined : findTime(rest);
+  const time = wholeDay ? undefined : findTime(rest, date ? date.index : -1);
   if (time) cut(time);
 
   // Ort: „@ Room 2“, „at Jimmys“ oder „in Library“ am Ende. Bei „in“ nur mit großem Anfang, sonst träfe es zu viel.

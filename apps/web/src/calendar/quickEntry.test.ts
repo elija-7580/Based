@@ -33,7 +33,10 @@ describe("parseQuickEntry", () => {
 
   it("reads durations, ranges and am/pm", () => {
     expect(read("Dentist at 2:00 Monday [45m]")).toMatchObject({ title: "Dentist", startMs: at(2026, 12, 28, 14), endMs: at(2026, 12, 28, 14, 45) });
-    expect(read("Workshop tomorrow 9-5")).toMatchObject({ title: "Workshop 9-5", allDay: true });
+    expect(read("Workshop tomorrow 9-5")).toMatchObject({ title: "Workshop", startMs: at(2026, 12, 23, 9), endMs: at(2026, 12, 23, 17) });
+    expect(read("Lunch with Ana tomorrow 12-1 at Roma")).toMatchObject({ title: "Lunch with Ana", location: "Roma", startMs: at(2026, 12, 23, 12), endMs: at(2026, 12, 23, 13) });
+    expect(read("Zahnarzt Freitag 9-10")).toMatchObject({ title: "Zahnarzt", startMs: at(2026, 12, 25, 9), endMs: at(2026, 12, 25, 10) });
+    expect(read("Meeting Room 2-3 tomorrow")).toMatchObject({ title: "Meeting Room 2-3", allDay: true });
     expect(read("Workshop tomorrow 9:00-17:00")).toMatchObject({ title: "Workshop", startMs: at(2026, 12, 23, 9), endMs: at(2026, 12, 23, 17) });
     expect(read("Call 2-3pm")).toMatchObject({ title: "Call", startMs: at(2026, 12, 22, 14), endMs: at(2026, 12, 22, 15) });
     expect(read("Standup 9:30am [1h 30m]")).toMatchObject({ startMs: at(2026, 12, 22, 9, 30), endMs: at(2026, 12, 22, 11) });

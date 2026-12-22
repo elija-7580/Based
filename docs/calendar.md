@@ -116,6 +116,14 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   Datenformat bleibt, fremde Kalender werden nicht verändert. Dafür gibt es keine eigene Zeit je Termin, und es
   erinnert nur ein Gerät, auf dem Based läuft. Code: `reminders.ts`, `EventReminders.tsx` (in `App.tsx`).
 
+- **Tasten an den Knöpfen** (Runde 3): „Today“ zeigt `T`, die Zeile des gewählten Termins `Enter` (Open) und `⌫`
+  (Delete), beim Verschieben `Enter` und `Esc`; die Pfeile nennen `[` und `]` im Tooltip. `⌫` oder `Entf` löscht einen
+  Based-Termin sofort und mit Undo (bei einer Wiederholung nur dieses Vorkommen); in verbundenen Kalendern öffnet die
+  Taste den Termin, weil es dort keinen Rückweg gibt und „Delete“ nachfragt.
+- **Anzeige** (Runde 3): die Kalenderfläche bekommt keinen Fokusrahmen (sie nimmt den Fokus nur für die Tasten), die
+  Tagesansicht tönt ihre eine Spalte nicht, die Liste nennt den Kalender nur, wenn es mehrere gibt. Quick Entry liest
+  zwei Zahlen direkt nach dem Datum als Uhrzeit („tomorrow 12-1“), sonst weiter nicht („Room 2-3“).
+
 Noch nicht gebaut (Reihenfolge): Erinnerung je Termin (braucht ein Feld im Termin bzw. VALARM), Wochenenden ausblenden
 und Arbeitszeiten, Vorschläge aus früheren Terminen, Mehrfachauswahl, Tags, Reisezeit, Quick Entry für Aufgaben,
 Menüleisten-App am Mac. Der Termin neben dem Raster (BusyCals Info Panel) kommt aus dem
