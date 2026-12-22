@@ -266,7 +266,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   }, [ai.loaded, config]);
 
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
-  const draftKey = JSON.stringify(["chat", mode, s.chatID]);
+  // Panel und Vollseite sind dasselbe Gespräch: „Open as page“ nimmt den angefangenen Text mit.
+  const draftKey = JSON.stringify(["chat", s.chatID]);
   const inputID = `chat-input-${mode}`;
   const [draft, setDraft] = useState("");
   // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.

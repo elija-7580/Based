@@ -481,9 +481,17 @@ export class ChatController {
    * er stehen – das Modell muss wissen, was es getan hat, sonst legt es dieselbe Seite noch einmal an.
    */
   async retry(): Promise<void> {
-    const ordinal = this.state.events.filter((e) => e.type === "userMessage").length;
+    const asked = () => this.state.events.filter((e) => e.type === "userMessage").length;
+    const id = this.state.chatID;
+    const ordinal = asked();
+    // Der Fehler steht schon da, während der Turn noch gespeichert wird: kurz warten, statt den Klick zu verschlucken.
+    if (this.state.running) {
+      await new Promise<void>((done) => {
+        const off = this.subscribe(() => { if (!this.state.running) { off(); done(); } });
+      });
+    }
     const text = this.userText(ordinal);
-    if (text === undefined || this.state.running) return;
+    if (text === undefined || this.state.chatID !== id || asked() !== ordinal) return;
     const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolResult");
     if (acted) this.queue.submit(text, { text });
     else await this.rewrite(ordinal, "again");

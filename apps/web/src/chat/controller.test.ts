@@ -47,6 +47,22 @@ describe("ChatController", () => {
     expect(c.answerText(2)).toBe("Two.");
   });
 
+  it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
+    const { c, idle } = setup([[{ fail: "overloaded" }], [{ text: "Here you go." }]]);
+    let retried: Promise<void> | undefined;
+    const off = c.subscribe(() => {
+      if (!retried && c.getState().running && c.getState().events.at(-1)?.type === "failed") retried = c.retry();
+    });
+    c.send("hello");
+    await idle();
+    off();
+    expect(retried).toBeDefined();
+    await retried;
+    await idle();
+    expect(c.answerText(1)).toBe("Here you go.");
+    expect(c.getState().events.filter((e) => e.type === "userMessage")).toHaveLength(1);
+  });
+
   it("Regenerate an der zweiten Frage ersetzt auch die gespeicherte Antwort", async () => {
     const { host, c, idle } = setup([[{ text: "A fairly long first answer in pieces." }], [{ text: "Another long answer in pieces." }], [{ text: "New." }]]);
     c.send("first");
