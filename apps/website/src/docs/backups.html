@@ -15,15 +15,13 @@
   tar czf /out/based-backup.tar.gz -C /backup .</code></pre>
 
 <h2>Restore</h2>
-<p>Stop the server, put a backup in place, start it again. Replace the date with the day you want.</p>
+<p>One script lists the backups and restores the day you want. It checks the backup first and keeps the current state in a folder <code>before-restore-…</code> in the data volume.</p>
 <pre><code>cd Based/deploy
-docker compose stop based
-docker run --rm -v deploy_based-data:/data -v deploy_based-backup:/backup alpine sh -c \
-  "rm -f /data/based.sqlite-wal /data/based.sqlite-shm &amp;&amp; \
-   cp /backup/based-2026-12-11.sqlite /data/based.sqlite &amp;&amp; \
-   chown 1000:1000 /data/based.sqlite"
-docker compose start based</code></pre>
-<p>I tested this on the server side: it comes back with the old state. What I have not tested is how devices behave that already hold newer changes than the backup. They keep their own copy, so nothing is lost on them, but I can't promise yet that everything merges back cleanly. If you restore after a real loss, connect the device with the newest data first.</p>
+./restore.sh
+./restore.sh 2026-12-21
+./restore.sh 2026-12-21 based-backup-key.txt   # encrypted backup</code></pre>
+<p>Afterwards each device asks once before it syncs. Choose “Merge and sync” and it sends back everything it has that the backup doesn't, files included. This is tested with two devices that held newer changes than the backup. Newer edits win on both sides. This needs a version of Based from 22 December 2026 or later on the server and the devices.</p>
+<p>The account and the list of devices are as old as the backup too. Devices you removed since then are allowed again, and devices you added need to sign in again. Unencrypted backups don't contain mail, calendar or contacts accounts.</p>
 
 <h2>Update</h2>
 <pre><code>cd Based

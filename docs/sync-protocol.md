@@ -100,6 +100,14 @@ up to this number may have been removed. A client whose `pulled` is above 0 but 
 again (`after=0`) after pushing its own changes, and then deletes the records the server no longer has (except
 ones changed locally during that sync and rows it can't decode). Clients treat a failing `info` as `oldestSeq = 0`.
 
+`boot` (optional, TS server, 22 Dec 2026) names the current start of the server. Every start adds a row
+(`id`, `start_seq`) to the table `server_boots`. A client remembers the last point it saw, `{boot, seq}` in
+`meta sync.v2.history`, and sends it back as `info?boot=<id>&at=<seq>`. The reply has `"restored": true` when that
+point is not part of this file's history: the start is unknown, or the next start began below `at`. That is how a
+restored backup is noticed even after the server has written past the client's cursor. When `info` named a `boot`, the
+client adds `boot=1` to `push` and `pull`; only then do those replies carry `boot`, so the client can tell whether
+they come from the start it just checked. Clients that don't send it get the same replies as before.
+
 `sync` (ADR 0017 A2, optional): what the server can do beyond the base protocol –
 `{"maxPage": 5000, "pageBytes": true, "gzip": true}`. A client uses a capability only when it is listed here; a
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
@@ -264,11 +272,13 @@ ignore them.
 - **A file belongs to one server, and changing it needs consent.** `meta sync.v2.server` holds the address
   `pushed` and `pulled` were counted against. If the configured address differs, the round stops before any request
   (`SyncServerChangeError`, reason `address`); if the address is the same but `info.seq` (and `oldestSeq`) are
-  below `pulled` (server restored from a backup or set up again), it stops after `info` and before push, pull or
+  below `pulled`, or `info` says `restored` (server restored from a backup or set up again), it stops after `info` and before push, pull or
   file upload (reason `behind`). Nothing is sent, nothing is pulled, cursors stay; going back to the old server
   continues as if nothing happened. Only after `approveServerChange` (kept in `meta sync.v2.serverConsent`, valid
   for exactly that address, used up by the next round, dropped if it was not needed) do the cursors start at 0:
-  every local change is pushed, everything is pulled, merged by last writer wins. Explicit deletions still apply. No consent is
+  everything on this device is pushed, including records and files it once received from the server or other devices
+  (`meta sync.v2.pushAll` holds the last own change number this applies to), everything is pulled, merged by last
+  writer wins. Explicit deletions still apply; a received deletion without a stamp is not sent. No consent is
   asked on the first connection, for a file without the key (written before this rule; it adopts the address and
   keeps its cursors), or when nothing was ever exchanged with the previous address (`pushed` and `pulled` both 0,
   e.g. a mistyped address). A confirmed observation of a server rollback is stored in
