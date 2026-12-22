@@ -73,7 +73,7 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: {
       }
       if (e.key === "n") {
         // nur die Kopfzeile des Bereichs („Assign task“, „New plan“ …), nie die Knöpfe im Kopf eines Plans (Start, Cancel)
-        const create = areaAction(el, true);
+        const create = areaAction(el);
         if (create) { e.preventDefault(); create.click(); }
         return;
       }

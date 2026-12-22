@@ -6,6 +6,7 @@ import { IssueReview } from "./IssueReview.js";
 import { reviewRun } from "../team/runReview.js";
 import { RunReplies } from "./HomeMailReview.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -15,7 +16,6 @@ import { agentDetail, runLanes } from "@based/brain/home";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
-import { Icon } from "../icons.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
@@ -143,12 +143,11 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
             <span className={r.status === "running" && !waiting ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
-            {waiting ? "Waiting for specialists" : r.status === "running" && here ? "running in this tab" : d.status}
+            {waiting ? "Waiting for specialists" : r.status === "running" && here ? "Running in this tab" : d.status.charAt(0).toUpperCase() + d.status.slice(1)}
           </span>
           <Heading level={1}>{d.title}</Heading>
           {(info?.status === "failed" || info?.status === "cancelled") && info.blocked && <p className="t-desc" role="status" style={{ overflowWrap: "anywhere" }}>Retry blocked · {info.blocked}</p>}
-          {info && <span className="t-desc">{[info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
-          {r.external && r.status !== "cancelled" && <BasedButton label="Update external run…" onClick={() => setReporting(true)} />}
+          {info && <span className="t-desc">{[info.trigger === "subagent" ? "" : info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
           {reporting && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
             <span className="tag">{d.kindLabel}</span>
@@ -157,13 +156,15 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {d.task ? <span className="tag">{`asked by you${d.task.data.source === "composer" ? " on Home" : d.task.data.source ? ` via ${d.task.data.source}` : ""} · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span> : null}
           </span>
           <span className="task-actions">
-            {r.chatID && finished ? <Button variant="secondary" label="Open transcript" onClick={() => openChat(r.chatID!)} /> : null}
-            {mailTask ? <BasedButton label="Open task" onClick={() => onNavigate({ name: "page", id: mailTask })} /> : null}
             {triage ? <RunReplies key={runID} client={client} accountID={typeof cause.mailAccountID === "string" ? cause.mailAccountID : undefined} mail={() => onNavigate({ name: "mail" })} /> : null}
-            {r.planID ? <BasedButton label="Open plan" ariaLabel="Open the plan this step belongs to" icon={<Icon name="graph" size={16} />} onClick={() => onNavigate({ name: "team", plan: r.planID! })} /> : null}
-            {retryable ? <BasedButton label="Retry" keys="R" onClick={retry} /> : null}
-            {!finished ? <BasedButton label="Stop" keys="Shift+Backspace" onClick={stop} /> : null}
           </span>
+          <AreaActions main={retryable ? { label: "Retry", keys: "R", icon: null, onClick: retry } : !finished ? { label: "Stop", keys: "Shift+Backspace", icon: null, onClick: stop } : undefined}
+            more={[
+              ...(r.chatID && finished ? [{ label: "Open transcript", onSelect: () => openChat(r.chatID!) }] : []),
+              ...(mailTask ? [{ label: "Open task", onSelect: () => onNavigate({ name: "page", id: mailTask }) }] : []),
+              ...(r.planID ? [{ label: "Open plan", description: "The plan this step belongs to", onSelect: () => onNavigate({ name: "team", plan: r.planID! }) }] : []),
+              ...(r.external && r.status !== "cancelled" ? [{ label: "Update external run…", description: "Report progress for an agent outside Based", onSelect: () => setReporting(true) }] : []),
+            ]} />
           <AreaKeys testID="agent-keys" hints={[
             ...(approvals.length && r.kind !== "request" ? [{ keys: "A / D", label: "allow or deny" }] : []),
             ...(retryable ? [{ keys: "R", label: "retry" }] : []),

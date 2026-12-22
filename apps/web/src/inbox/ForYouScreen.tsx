@@ -130,10 +130,8 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         </AreaSidebar>
         <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">
-            <AreaActions>
-              <p className="t-meta area-count" data-testid="foryou-date">{snap ? forYouDateLine(now, counts.today) : ""}</p>
-              <BasedButton label="Refresh" icon={<Icon name="restore" size={16} />} onClick={refresh} busy={refreshing} disabled={!snap} />
-            </AreaActions>
+            <AreaActions count={<p className="t-meta area-count" data-testid="foryou-date">{snap ? forYouDateLine(now, counts.today) : ""}</p>}
+              more={[{ label: refreshing ? "Refreshing…" : "Refresh suggestions", onSelect: refresh, disabled: !snap || refreshing }]} />
             <h2 className="t-label foryou-title">{title}</h2>
             {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
             {!snap ? null : rows.length === 0 ? (

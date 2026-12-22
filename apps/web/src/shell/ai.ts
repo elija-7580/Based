@@ -15,7 +15,8 @@ declare const __BASED_AI_DEFAULT__: boolean | undefined;
 export const AI_OPTION: boolean = typeof __BASED_AI_OPTION__ === "boolean" ? __BASED_AI_OPTION__ : true;
 const AI_DEFAULT: boolean = typeof __BASED_AI_DEFAULT__ === "boolean" ? __BASED_AI_DEFAULT__ : false;
 
-const KEY = "based.ai";
+// Older builds shared based.ai with model settings. Only a boolean represents consent.
+const KEY = "based.ai.enabled";
 
 /** Reine Regel (getestet): AI ist an, wenn der Build sie anbietet und die gespeicherte Wahl (sonst der Standard) an ist. */
 export function aiOn(option: boolean, stored: unknown, fallback: boolean): boolean {
@@ -25,7 +26,7 @@ export function aiOn(option: boolean, stored: unknown, fallback: boolean): boole
 
 function readStored(): unknown {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
+    const raw = globalThis.localStorage?.getItem(KEY) ?? globalThis.localStorage?.getItem("based.ai");
     return raw ? (JSON.parse(raw) as unknown) : undefined;
   } catch {
     return undefined;

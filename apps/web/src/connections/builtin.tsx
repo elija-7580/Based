@@ -360,7 +360,7 @@ const modelSource = (): ConnectionSource => {
     offers: () => PROVIDERS.filter((x) => !providerListed(like(x.kind))).map((x): ConnectionOffer => ({
       id: `model:${x.kind}`, group: "models", name: x.name, icon: "model",
       purpose: x.kind === "claude" ? "Your Claude subscription through Claude Code." : x.kind === "chatgpt" ? "Your ChatGPT plan through the Codex CLI." : x.hint + ".",
-      keywords: ["ai", "model", "api key", "llm", ...(x.kind === "anthropic" || x.kind === "claude" ? ["claude"] : []), ...(x.kind === "openai" || x.kind === "chatgpt" ? ["gpt", "codex"] : []), ...(x.kind === "compatible" ? ["openrouter", "lm studio", "mistral", "gemini", "groq"] : []), ...(x.kind === "ollama" ? ["local"] : [])],
+      keywords: ["ai", "model", "api key", "llm", ...(x.kind === "anthropic" || x.kind === "claude" ? ["claude"] : []), ...(x.kind === "openai" || x.kind === "chatgpt" ? ["gpt", "codex"] : []), ...(x.kind === "compatible" ? ["openrouter", "lm studio", "mistral", "gemini", "groq"] : []), ...(x.kind === "openrouter" ? ["claude", "gpt", "gemini", "sign in"] : []), ...(x.kind === "ollama" ? ["local"] : [])],
       Form: (p) => <ProviderForm config={config} kind={x.kind} {...p} />,
     })),
   });

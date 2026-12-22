@@ -1276,6 +1276,23 @@ export function deleteOption(store: WorkspaceStore, databaseID: string, property
 
 // MARK: Ansichten
 
+/** Felder, die eine neue Liste, ein Board oder eine Galerie neben dem Namen zeigt: was man beim Durchsehen braucht. */
+const GLANCE_TYPES = ["status", "select", "person", "date", "multiSelect"];
+const GLANCE_FIELDS = 3;
+
+/**
+ * 22. 12. 2026: Eine neue Liste, ein Board und eine Galerie zeigten nur Namen – alles andere musste man erst in den
+ * Einstellungen einschalten. Jetzt stehen die ersten Felder gleich da (ohne das Feld, nach dem gruppiert ist).
+ * Wird beim Anlegen gespeichert; vorhandene Ansichten bleiben, wie sie sind.
+ */
+function glanceProperties(v: DatabaseView, db: Database): DatabaseView["properties"] {
+  if (!["board", "list", "gallery"].includes(v.type)) return undefined;
+  // Wichtigste Arten zuerst auswählen, dann in der Reihenfolge der Datenbank zeigen.
+  const picked = new Set(GLANCE_TYPES.flatMap((t) => db.properties.filter((p) => p.type === t && p.id !== v.groupBy?.propertyID)).slice(0, GLANCE_FIELDS));
+  const shown = db.properties.filter((p) => picked.has(p));
+  return shown.length ? [titleProperty(db), ...shown].map((p) => ({ id: p.id, visible: true })) : undefined;
+}
+
 function viewDefaults(v: DatabaseView, db: Database) {
   const statusOrSelect = db.properties.find((p) => p.type === "status") ?? db.properties.find((p) => p.type === "select");
   switch (v.type) {
@@ -1290,6 +1307,8 @@ function viewDefaults(v: DatabaseView, db: Database) {
       break;
     }
   }
+  const fields = v.properties ? undefined : glanceProperties(v, db);
+  if (fields) v.properties = fields;
 }
 
 /** Neue Ansicht (Tab) eines Datenbank-Blocks; legt fehlende Status-/Datums-/Ort-Properties an wie Notion. */
@@ -1381,6 +1400,7 @@ export function setViewType(store: WorkspaceStore, viewID: string, type: string)
     if (type === "gallery" && !x.cardCover && probe.cardCover) x.cardCover = probe.cardCover;
     if (type === "chart" && !x.chart && probe.chart) x.chart = probe.chart;
     if (type === "map" && !x.mapPropertyID && probe.mapPropertyID) x.mapPropertyID = probe.mapPropertyID;
+    if (!x.properties && probe.properties) x.properties = probe.properties;
   }, "Change layout");
 }
 

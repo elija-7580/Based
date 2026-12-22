@@ -13,6 +13,7 @@ import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
 import "./breadcrumbs.css";
+import { useAreaSidebarShown } from "./areaSidebar.js";
 import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/model.js";
 import { driveSources } from "../drive/cloudTypes.js";
@@ -35,7 +36,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("library"), root: { name: "library" }, ...(route.kind === "company"
       ? { mid: { label: "Companies", route: { name: "customers", view: "companies" } }, place: "Company" }
-      : { mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" }) };
+      : { mid: { label: name("customers"), route: { name: "customers" } }, place: "Person" }) };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
     case "team": return route.plan ? { area: name("team"), root: { name: "team" }, place: "Plans" } : route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, mid: { label: "Runs", route: { name: "team", tab: "runs" } }, place: "Run" };
@@ -86,6 +87,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   route: Route; history: PaneHistory; onNavigate: (r: Route) => void; splitMenu?: React.ReactNode;
 }) {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
+  const sideShown = useAreaSidebarShown();
   const raw = areaCrumbs(route);
   if (!raw) return null;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
@@ -100,7 +102,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
     const panel = event.currentTarget.closest(".panel");
     // Library opens with the heading focused. A second visit via its breadcrumb
     // takes the user straight to the search field, keeping any active filters.
-    const search = route.name === "library" && panel?.querySelector<HTMLInputElement>('.lib-switch input[type="search"]');
+    const search = route.name === "library" && panel?.querySelector<HTMLInputElement>('.lib-search input[type="search"]');
     if (search) {
       search.focus();
       return;
@@ -128,12 +130,14 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
           </span>
         ))
       }>
-      {commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
+      {/* Orte eines Bereichs stehen in seiner Leiste; nur ohne Leiste übernimmt der Umschalter hier. */}
+      {!sideShown && commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
         <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name}
           items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }, { id: "calls", label: "Calls" }]}
           onChange={v => onNavigate({ name: v === "meetings" || v === "calls" ? v : "calendar" })} /></span>}
       <span className="area-actions" data-area-actions="" />
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
+      <span className="area-more" data-area-more="" />
     </BasedPageHeader>
   );
 }

@@ -109,3 +109,10 @@ test("Signatur: Developer ID vor Apple Development, eigene Angabe zuerst, ohne Z
   assert.equal(pick("     0 valid identities found"), "-");
   assert.equal(pick(`${dev}\n${id}`, "CCCC"), "CCCC");
 });
+
+test("Sicherung: jede Konten- und Schlüsseldatei des Servers steht in der verschlüsselten Tagessicherung", () => {
+  const day = fn("deploy/backup.sh", "encrypted_day");
+  for (const file of ["based.collab.sqlite", "based.mail.sqlite", "based.mail.key", "based.caldav.json", "based.caldav.key", "based.contacts.json", "based.contacts.key"])
+    assert.ok(day.includes(file), `${file} fehlt in deploy/backup.sh`);
+  for (const script of ["deploy/backup.sh", "deploy/restore.sh"]) execFileSync("sh", ["-n", join(root, script)]);
+});

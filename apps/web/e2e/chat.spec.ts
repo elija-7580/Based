@@ -160,13 +160,15 @@ test("Vollseite und zurück ins Panel", async ({ page }) => {
   await input(page).fill("Asked on Home");
   await input(page).press("Enter");
   await expect(panel(page).getByText("Answer from Home.")).toBeVisible();
-  await panel(page).getByRole("button", { name: "Open as page" }).click();
+  await panel(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as page" }).click();
   const full = page.getByTestId("chat-page");
   await expect(full).toBeVisible();
   await expect(full.getByText("Answer from Home.")).toBeVisible();
   // Die Chat-Liste steht seit 15.12.2026 in der Leiste des Bereichs, nicht mehr als zweite Spalte im Inhalt.
   await expect(page.getByTestId("chat-side").getByRole("listitem").filter({ hasText: "Asked on Home" })).toBeVisible();
-  await full.getByRole("button", { name: "Open as side panel" }).click();
+  await full.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as side panel" }).click();
   await expect(panel(page)).toBeVisible();
 });
 
@@ -174,8 +176,18 @@ test("Einstellungen: Schlüssel nie im Klartext im localStorage", async ({ page 
   await page.keyboard.press(`${mod}+j`);
   await panel(page).getByRole("button", { name: "Set up a model" }).click();
   const settings = panel(page).getByTestId("ai-settings");
+  await expect(settings.getByLabel("API key", { exact: true })).toHaveCount(0);
+  await settings.getByTestId("ai-provider").getByRole("button").click();
+  await page.getByRole("menuitem", { name: /Anthropic/ }).click();
+  await expect(settings.getByLabel("Server", { exact: true })).toHaveCount(0);
   await settings.getByLabel("API key").fill("sk-ant-test-secret-123");
-  await settings.getByLabel("Models").fill("my-model-a, my-model-b");
+  await page.route("https://api.anthropic.com/**", route => route.fulfill({
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    json: { data: [{ id: "my-model-a" }, { id: "my-model-b" }] },
+  }));
+  await settings.getByRole("button", { name: "Load models" }).click();
+  await settings.getByRole("button", { name: "my-model-a", exact: true }).click();
+  await expect(settings.getByLabel("Models", { exact: true })).toHaveCount(0);
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(settings.getByText("Saved", { exact: true })).toBeVisible();
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
@@ -212,7 +224,8 @@ test("Screenshots web-chat-*", async ({ page, browserName }) => {
     await expect(panel(page).getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-panel-${theme}.png` });
-    await panel(page).getByRole("button", { name: "Open as page" }).click();
+    await panel(page).getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open as page" }).click();
     await expect(page.getByTestId("chat-page").getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-page-${theme}.png` });

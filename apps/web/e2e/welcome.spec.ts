@@ -589,7 +589,8 @@ test("First launch opens the workspace directly, with bottom navigation and proj
     await search.fill("Missing");
     await expect(projects.getByText("No matching projects.")).toBeVisible();
     await search.fill("cover");
-    await projects.getByRole("button", { name: "Open chat for Studio review" }).click();
+    await projects.getByRole("button", { name: "More for Studio review" }).click();
+    await page.getByRole("menuitem", { name: "Open chat" }).click();
     await expect(page.getByRole("textbox", { name: "Ask the main agent" })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Context: Studio review" })).toBeVisible();

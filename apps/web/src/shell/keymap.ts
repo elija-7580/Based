@@ -124,6 +124,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.workflow", label: "Workflow: who works on a task in which status", keys: "W", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.issues.assign", label: "GitHub issues: assign to an agent", keys: "A", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.issues.github", label: "GitHub issues: open on GitHub", keys: "O", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“

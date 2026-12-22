@@ -47,7 +47,7 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
   hält die Sperre auch nach einem Neustart aufrecht, falls die Anfrage an `info` fehlschlägt.
 - In `packages/sync`: `pendingServerChange(persistence, url)`, `approveServerChange(persistence, url)`,
   `SyncClient.serverChange`, `SyncClient.approveServerChange()`, Option `onServerChange`, `SyncServerChangeError`.
-- Der Dialog zeigt das Ziel, die Anzahl lokaler Änderungseinträge und die Warteschlange für Uploads.
+- Der Dialog zeigt das Ziel, die Anzahl der Einträge auf diesem Gerät und die Warteschlange für Uploads.
   Explizite Löschungen und neuere Änderungen können Daten ersetzen. Die Übertragung ist nicht rückgängig zu machen.
 
 ## Bewertung der Architektur (P2)
@@ -81,8 +81,10 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
    neu gelesen.
 4. **Serverwechsel (Befund 10):** Die Bindung hängt an der Adresse. Derselbe Server unter neuer Adresse (IP → Name,
    anderer Port) fragt ebenfalls und führt nach der Zustimmung alles neu zusammen – sicher, aber unnötige Arbeit.
-   Ein anderer Server unter derselben Adresse wird nur erkannt, wenn sein Zähler unter dem Cursor liegt. Beides löst
-   eine Server-Kennung in `info` (zusätzliches Feld, noch nicht vorhanden). Die Mac-App und jede andere Hülle, die
+   Ein anderer oder zurückgespielter Server unter derselben Adresse wird seit 22.12.2026 immer erkannt, auch wenn er
+   schon weitergeschrieben hat (`boot` und `restored` in `info`, siehe sync-protocol.md; Tests
+   `apps/server/test/restored-server.test.ts` und `apps/web/e2e/two-devices.spec.ts`). Ältere Server ohne `boot`
+   erkennt das Gerät weiter nur am Zähler. Die Mac-App und jede andere Hülle, die
    `SyncClient` direkt startet, braucht den Dialog ebenfalls, sonst steht der Sync nach einem Wechsel still (mit
    Status, ohne Datenverlust).
 5. **Uhrkorrektur hat Sekunden-Auflösung** (Date-Header): Änderungen zweier Geräte innerhalb einer Sekunde können

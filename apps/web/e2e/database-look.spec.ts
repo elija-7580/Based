@@ -83,7 +83,7 @@ test("Ansichts-Tab: Klick auf den aktiven Tab öffnet das Menü – umbenennen, 
   const tabs = page.getByRole("tablist", { name: "Views" }).getByRole("tab");
   await expect(tabs).toHaveCount(1);
   await tabs.first().click();
-  const menu = page.getByRole("menu", { name: /^View / });
+  const menu = page.getByRole("dialog", { name: "View settings" });
   await expect(menu).toBeVisible();
   await expect(menu.getByTestId("view-menu-delete")).toBeDisabled();
   await menu.getByLabel("View name").fill("Alle");
@@ -108,10 +108,9 @@ test("Ansichts-Tab: Klick auf den aktiven Tab öffnet das Menü – umbenennen, 
   await tabs.nth(1).click({ button: "right" });
   await page.getByTestId("view-menu-delete").click();
   await expect(tabs).toHaveCount(1);
-  // „Edit view“ öffnet die Ansichts-Einstellungen
-  await tabs.first().click();
-  await page.getByTestId("view-menu-edit").click();
-  await expect(page.getByRole("dialog", { name: "View settings" })).toBeVisible();
+  // Der Knopf in der Leiste öffnet dieselben Einstellungen wie der Reiter
+  await page.getByRole("button", { name: "View settings" }).click();
+  await expect(menu.getByRole("menuitem", { name: "Layout" })).toBeVisible();
 });
 
 // 22. 11. 2026 (Elija): die Tabelle sieht aus wie auf basednotes.app – nur waagrechte Linien über die ganze Breite,
@@ -295,6 +294,33 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
   await expect(db.locator(".dbui-card.gallery")).toHaveCount(6);
   await expect(db.locator(".dbui-cover")).toHaveCount(0);
 
+  // Werkzeuge immer in derselben Reihenfolge, der Text von „Group“ nennt das Feld (elements.md „Ordnung der Knöpfe“, 7)
+  await show("Board");
+  expect(await db.locator(".dbui-actions").getByRole("button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)))
+    .toEqual(["Filter", "Sort", "Group", "Search", "View settings", "New", "New page templates"]);
+  await expect(db.getByRole("button", { name: "Group", exact: true })).toHaveText("Status");
+
+  // Kleines Fenster (22. 12. 2026): Felder der Liste stehen untereinander, Zurück/Today/Weiter bleiben in einer Zeile, und
+  // ein Pfeil „dorthin“ steht nie über einem Balken, der schon im Bild ist.
+  await page.setViewportSize({ width: 900, height: 600 });
+  await show("List");
+  const lefts = await db.locator(".dbui-list-row").evaluateAll((rows) => rows.map((r) => [...r.querySelectorAll(".dbui-list-prop")].map((p) => Math.round(p.getBoundingClientRect().left)).join()));
+  expect(new Set(lefts).size).toBe(1);
+  await show("Timeline");
+  const tops = await db.locator(".dbui-cal-nav > *").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  for (const by of [0, 90, 150, -230]) {
+    await db.locator(".dbui-tl-scroll").evaluate((el, d) => { el.scrollLeft += d; }, by);
+    await expect.poll(() => db.locator(".dbui-tl-scroll").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll(".dbui-tl-row")].filter((row) => {
+        const bar = row.querySelector(".dbui-tl-bar")?.getBoundingClientRect();
+        return row.querySelector(".dbui-tl-jump") && bar && bar.right > box.left + 20 && bar.left < box.right - 20;
+      }).length;
+    })).toBe(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
     for (const [w, h, themes] of [[1280, 820, ["light", "dark"]], [900, 600, ["light"]], [1728, 1000, ["light"]]] as const) for (const theme of themes) {
       await page.setViewportSize({ width: w, height: h });
@@ -369,13 +395,13 @@ test("Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles i
     await expect(dlg).toBeVisible();
     // Übersicht: Name, je eine Zeile mit dem aktuellen Wert, Sperre und Aktionen – keine Einzelheiten
     await expect(dlg.getByLabel("View name")).toHaveValue("Board");
-    await expect(dlg.getByRole("menuitem")).toHaveText([/Layout.*Board/, /Properties.*1 shown/, /Group.*Status/, /Cards.*Medium/]);
+    await expect(dlg.getByRole("menuitem")).toHaveText([/Layout.*Board/, /Properties.*shown/, /Group.*Status/, /Cards.*Medium/, /Duplicate view/, /Lock database/, /Delete view/]);
     await expect(dlg.getByRole("radio")).toHaveCount(0);
-    await expect(dlg.getByLabel("Group by")).toHaveCount(0);
-    await expect(dlg.getByRole("button", { name: "Delete view" })).toBeVisible();
+    await expect(dlg.getByRole("menuitem", { name: "Group by" })).toHaveCount(0);
+    await expect(dlg.getByRole("menuitem", { name: "Delete view" })).toBeVisible();
     await inWindow(`Übersicht ${w}×${h}`);
-    for (const [row, probe] of [["Layout", dlg.getByRole("radio", { name: "Board" })], ["Properties", dlg.getByRole("button", { name: "Show Status" })], ["Group", dlg.getByLabel("Group by")], ["Cards", dlg.getByLabel("Card size")]] as const) {
-      await dlg.getByRole("menuitem", { name: row }).click();
+    for (const [row, probe] of [["Layout", dlg.getByRole("radio", { name: "Board" })], ["Properties", dlg.getByRole("button", { name: "Show Status" })], ["Group", dlg.getByRole("menuitem", { name: "Group by" })], ["Cards", dlg.getByLabel("Card size")]] as const) {
+      await dlg.getByRole("menuitem", { name: row, exact: false }).first().click();
       await expect(probe).toBeVisible();
       await expect(dlg.getByLabel("View name")).toHaveCount(0);
       const back = dlg.getByRole("menuitem", { name: `Back from ${row}` });
@@ -396,7 +422,7 @@ test("Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles i
   await expect(dlg.getByRole("radio", { name: "Table" })).toBeChecked();
   await expect(dlg.getByText("Wrap all content")).toBeVisible();
   await dlg.getByRole("menuitem", { name: "Back from Layout" }).click();
-  await expect(dlg.getByRole("menuitem")).toHaveText([/Layout.*Table/, /Properties.*shown/, /Group.*Status/]);
+  await expect(dlg.getByRole("menuitem")).toHaveText([/Layout.*Table/, /Properties.*shown/, /Group.*Status/, /Duplicate view/, /Lock database/, /Delete view/]);
   // Tastatur: ↓ wandert durch die Zeilen, Enter öffnet
   await dlg.getByRole("menuitem", { name: "Layout" }).focus();
   await page.keyboard.press("ArrowDown");

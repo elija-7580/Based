@@ -158,7 +158,7 @@ export function BasedQuickPicker({ label, title, scope, value, options, onChange
             </div>
             {item.favorite !== undefined && <button type="button" aria-label={(item.favorite ? "Unpin " : "Pin ") + item.label}
               title={(item.favorite ? "Remove from favorites" : "Add to favorites") + " (Alt+Enter)"} aria-pressed={item.favorite}
-              onClick={() => favorite(item)}><Glyph d={star} size={16} /></button>}
+              onMouseDown={e => e.preventDefault()} onClick={() => favorite(item)}><Glyph d={star} size={16} /></button>}
           </div>
         </div>)}
       </div>

@@ -14,7 +14,8 @@ for (const theme of ["light", "dark"]) test(`Compare models and keep one answer 
     await route.fulfill({ contentType: "text/event-stream", headers: { "Access-Control-Allow-Origin": "*" }, body: "data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n" });
   });
   await page.goto("/#chat");
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.locator("main").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Compare models/ }).click();
   await page.getByLabel("Comparison prompt").fill("Why ü@🌿?");
   await page.getByRole("button", { name: "Send to models" }).click();
   const dialog = page.getByTestId("compare-models");
@@ -29,6 +30,7 @@ for (const theme of ["light", "dark"]) test(`Compare models and keep one answer 
 test("one model explains how to add another", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai", JSON.stringify({ providers: { ollama: { models: ["Only"] } } })));
   await page.goto("/#chat");
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.locator("main").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Compare models/ }).click();
   await expect(page.getByTestId("compare-models")).toContainText("Only one model");
 });

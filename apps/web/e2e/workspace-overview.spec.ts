@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -18,7 +19,7 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await menu.getByRole("radio", { name: "Large" }).click();
   await menu.getByText("Connections", { exact: true }).click();
   await menu.getByRole("button", { name: "Done", exact: true }).click();
-  await page.getByTestId("customize-overview").click();
+  await areaMore(page, /^Customize overview/);
   const options = page.getByRole("dialog", { name: "Customize overview" });
   await options.getByRole("radio", { name: "Agents" }).click();
   for (const label of ["Calendar and events", "Daily briefing", "Projects", "Work progress"]) await options.getByText(label, { exact: true }).click();
@@ -73,13 +74,15 @@ test("Personal Home and agent overview remain separate", async ({ page, browserN
 test("CRM belongs to Library, and calls and meetings share the calendar header", async ({ page }) => {
   const rail = page.getByTestId("rail");
   await rail.getByRole("button", { name: "Library" }).click();
-  const library = page.getByRole("radiogroup", { name: "Library view" });
-  await library.getByRole("radio", { name: "CRM" }).click();
+  await page.getByTestId("sidebar-people").click();
   await expect(page.getByTestId("customers-screen")).toBeVisible();
-  await expect(library.getByRole("radio", { name: "CRM" })).toHaveAttribute("aria-checked", "true");
-  await library.getByRole("radio", { name: "Pages" }).click();
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("customers-nav-library").click();
   await expect(page.getByTestId("library")).toBeVisible();
   await rail.getByRole("button", { name: "Calendar" }).click();
+  // Mit Leiste stehen die Orte nur dort; eingeklappt übernimmt der Umschalter im Kopf.
+  await expect(page.getByRole("radiogroup", { name: "Calendar areas" })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+\\");
   const times = page.getByRole("radiogroup", { name: "Calendar areas" });
   for (const name of ["Meetings", "Calls", "Calendar"]) {
     await times.getByRole("radio", { name, exact: true }).click();
@@ -89,13 +92,13 @@ test("CRM belongs to Library, and calls and meetings share the calendar header",
 
 test("The overview header fits a small laptop without a separate menu row", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  const title = page.getByRole("heading", { level: 1 });
-  const action = page.getByTestId("customize-overview");
+  const title = page.getByTestId("area-topbar").getByRole("button", { name: "Back", exact: true });
+  const action = page.getByTestId("area-topbar").getByRole("button", { name: "More", exact: true });
   await expect(action).toBeVisible();
   const heading = (await title.boundingBox())!;
   const menu = (await action.boundingBox())!;
   expect(Math.abs(heading.y + heading.height / 2 - menu.y - menu.height / 2)).toBeLessThan(4);
-  await page.getByRole("button", { name: "Briefing", exact: true }).click();
+  await areaMore(page, /^Print briefing/);
   await expect(page.getByTestId("paper-brief")).toBeVisible();
 });
 
@@ -148,7 +151,6 @@ test("A phone keeps the squad lead readable and the run accessible without hover
   expect(await name.evaluate(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   await page.goto("/#team-squads");
   const form = page.getByTestId("team-assignment");
-  await expect(form).toBeVisible();
   await page.evaluate(async () => {
     type Client = { agents(q: unknown): Promise<{ id: string }> };
     const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
@@ -158,6 +160,7 @@ test("A phone keeps the squad lead readable and the run accessible without hover
   const detail = page.getByTestId("team-squads").locator(".based-row-desc").first();
   await expect(detail).toContainText("Ada Lovelace");
   expect(await detail.evaluate(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Assign a task to Editorial" }).click();
   const task = form.getByRole("textbox", { name: /^Task/ });
   await task.fill("Research spring planting");
   await task.press("Enter");

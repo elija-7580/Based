@@ -11,7 +11,7 @@
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { AssignSource } from "../components/AssignSource.js";
-import { AreaActions, PrimaryAction } from "../shell/AreaActions.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
@@ -483,6 +483,9 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
   const picked = useMemo(() => new Set(s.picked ?? []), [s.picked]);
   const pickedRows = s.threads.filter((t) => picked.has(t.id));
   const [importing, setImporting] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewable = s.accounts.length > 0;
   const tools: BasedMenuItem[] = [
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
@@ -587,11 +590,15 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
         <div className="mail-search">
           <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="/  Search or from:…" autoComplete="off" />
         </div>
-        {!tabs && <span className="mail-bar-actions"><BasedMenu label="Actions" align="end" variant="ghost" items={tools} /></span>}
-        <AreaActions>
-          <ScheduledMail store={store} />
-          <ReplyReviewButton store={store} client={client} />
-          <PrimaryAction><BasedButton label="Compose" variant="secondary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} /></PrimaryAction>
+        <AreaActions main={{ label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => store.compose("new") }} more={tabs ? undefined : [
+          ...(store.deliveryApi() && s.accounts.some((a) => a.delivery) ? [{ label: "Scheduled…", description: "Mail that goes out later", onSelect: () => setScheduled(true) }] : []),
+          ...(reviewable ? [{ label: "Review replies…", description: "Drafts agents prepared for you", onSelect: () => setReviewing(true) }] : []),
+          {},
+          ...tools,
+        ]}>
+          {/* Nur was gerade wartet, steht als Knopf in der Zeile; sonst sind beide Listen im Menü. */}
+          <ScheduledMail store={store} open={scheduled} onOpen={setScheduled} quiet={!tabs} />
+          <ReplyReviewButton store={store} client={client} open={reviewing} onOpen={setReviewing} quiet={!tabs} />
         </AreaActions>
       </header>
       {tabs ? (
@@ -718,7 +725,7 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
-                  {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
+                  {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
                   {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>

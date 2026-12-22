@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMain } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 
@@ -9,7 +10,7 @@ const agents = <T,>(page: Page, q: unknown) =>
 const runs = async (page: Page) => (await agents<Run[]>(page, { op: "runs" })).filter(r => r.data.taskRowID);
 
 test("automatic routing previews the actual assignee and respects an explicit override for one task", async ({ page }) => {
-  await page.goto("/#team-squads");
+  await page.goto("/#team");
   const form = page.getByTestId("team-assignment");
   const task = form.getByRole("textbox", { name: /^Task/ });
   const picker = form.getByTestId("team-assign-to");
@@ -21,17 +22,20 @@ test("automatic routing previews the actual assignee and respects an explicit ov
   await task.press("Enter");
   await expect(form.getByTestId("team-assigned")).toContainText("Research new partners");
   expect((await runs(page))[0]?.data).toMatchObject({ agentID: ada.id, assignee: "agent:" + ada.id });
+  await areaMain(page, "Assign task").click();
   await task.fill("Prepare an editorial plan");
   await expect(picker).toContainText("Auto · Editorial");
   await picker.getByRole("button").click();
   await page.getByRole("menuitem", { name: /^Main agent/ }).click();
   await task.press("Enter");
+  await expect(task).toBeHidden();
+  await areaMain(page, "Assign task").click();
   await expect(task).toHaveValue("");
   await expect(picker).toContainText("Auto · Main agent");
   await task.fill("Check editorial schedule");
   await expect(picker).toContainText("Auto · Editorial");
   await task.press("Enter");
-  await expect(task).toHaveValue("");
+  await expect(task).toBeHidden();
   const assigned = await runs(page);
   expect(assigned).toHaveLength(3);
   expect(assigned.filter(r => r.data.squadID === squad.id)).toHaveLength(1);
@@ -39,7 +43,7 @@ test("automatic routing previews the actual assignee and respects an explicit ov
   expect(new Set(assigned.map(r => r.data.taskRowID)).size).toBe(3);
   await expect(form.getByTestId("team-assigned")).toContainText("Failed");
   await expect(form.getByTestId("team-assigned")).toContainText("Retry");
-  await form.getByRole("button", { name: "Open run" }).click();
+  await page.getByTestId("agents-preview").getByRole("button", { name: /^Open run/ }).click();
   await expect(page.getByRole("button", { name: /^Retry/ }).first()).toBeVisible();
 });
 

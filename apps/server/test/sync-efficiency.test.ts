@@ -130,7 +130,7 @@ describe("Sync v2: Seiten nach Größe und gzip (ADR 0017 A2)", () => {
     calls.length = 0;
     const r2 = await client.syncOnce();
     expect(r2.pushed).toBe(40);
-    expect(calls.find((c) => c.url.endsWith("/sync/v2/push"))?.encoding).toBe("gzip");
+    expect(calls.find((c) => c.url.includes("/sync/v2/push"))?.encoding).toBe("gzip");
     const back = (await get(`${app.url}/sync/v2/pull?after=12000&limit=500`)).body as { records: WireRecord[] };
     expect(back.records).toHaveLength(40);
     expect(String(back.records[0]!.data.text)).toMatch(/^changed /);
