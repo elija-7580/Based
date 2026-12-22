@@ -47,6 +47,17 @@ describe("Customers: Aufbau", () => {
 });
 
 describe("Customers: Firmen und Personen", () => {
+  it("Pipeline für Firmen nimmt keine Person (und umgekehrt)", () => {
+    const store = fresh();
+    const company = createCompany(store, { name: "Acme", domain: "acme.com" });
+    const person = createContact(store, { name: "Anna", email: "anna@gmail.com" });
+    const sales = createPipeline(store, "Sales", "company"), hiring = createPipeline(store, "Hiring", "contact");
+    expect(addEntry(store, sales.id, (person as { id: string }).id)).toEqual({ error: "missing" });
+    expect(addEntry(store, hiring.id, company.id)).toEqual({ error: "missing" });
+    expect(addEntry(store, hiring.id, (person as { id: string }).id)).not.toHaveProperty("error");
+    expect(listPipelines(store).map((p) => [p.name, p.count])).toEqual([["Sales", 0], ["Hiring", 1]]);
+  });
+
   it("Firma mit Domain; dieselbe Domain legt keine zweite an; Privat-Anbieter sind keine Firmen-Domain", () => {
     const store = fresh();
     const a = createCompany(store, { domain: "https://www.acme-labs.com/pricing" });

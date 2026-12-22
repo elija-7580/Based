@@ -515,6 +515,9 @@ export function addEntry(store: WorkspaceStore, pipelineID: string, recordID: st
   const rec = store.blocks.get(recordID);
   const db = store.databases.get(pipelineID);
   if (!p || !db || !isRow(rec)) return { error: "missing" };
+  // Eine Person in einer Firmen-Pipeline (oder umgekehrt) zeigte auf die falsche Datenbank: Der Eintrag stünde zwar im
+  // Board, aber weder auf der Seite der Person noch im Verlauf.
+  if (rec.parent !== "d:" + (p.tracks === "contact" ? PEOPLE_DB_ID : COMPANIES_DB_ID)) return { error: "missing" };
   if (p.tracks === "contact" && liveRows(store, pipelineID).some((r) => related(r, P.record).includes(recordID))) return { error: "exists" };
   const open = db.properties.find((x) => x.id === P.outcome)?.options?.[0]?.id;
   const stage = stageID && p.stages.some((s) => s.id === stageID) ? stageID : p.stages[0]?.id;

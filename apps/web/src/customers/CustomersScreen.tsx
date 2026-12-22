@@ -15,6 +15,7 @@ import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
@@ -78,6 +79,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onN
   const [failed, setFailed] = useState(false);
   const [suggested, setSuggested] = useState<ContactSuggestion[]>([]);
   const [tick, setTick] = useState(0);
+  const revision = useObjectRevision(client);
   const seen = useEncounters();
   useEffect(() => {
     if (!state.ready) return;
@@ -85,7 +87,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onN
     let live = true;
     client.customers<ContactSuggestion[]>({ op: "suggest", seen }).then((list) => { if (live) setSuggested(list); }, () => undefined);
     return () => { live = false; };
-  }, [client, state.ready, state.titles, seen, tick]);
+  }, [client, state.ready, state.titles, revision, seen, tick]);
   const addSuggested = async (c: ContactSuggestion) => {
     try {
       await client.customers({ op: "createContact", email: c.email, name: c.name });
@@ -99,7 +101,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onN
     setFailed(false);
     client.customers<SalesOverview>({ op: "sales" }).then((d) => { if (live) { setData(d); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, onCount, tick]);
+  }, [client, state.ready, state.titles, revision, onCount, tick]);
   useEffect(() => () => onCount(undefined), [onCount]);
   if (failed) return <LoadFailure label="sales activity" retry={() => setTick((n) => n + 1)} />;
   if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
@@ -320,7 +322,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     );
   };
 
-  const time = (ms: number | undefined) => (ms === undefined ? null : <time className="t-meta cust-col-time" dateTime={new Date(ms).toISOString()} title={fullDate(ms)}>{relativeTime(ms, now)}</time>);
+  // Ohne Zeit bleibt die Spalte leer stehen, sonst rückt „Company“ unter die falsche Überschrift.
+  const time = (ms: number | undefined) => (ms === undefined ? <span className="cust-col-time" /> : <time className="t-meta cust-col-time" dateTime={new Date(ms).toISOString()} title={fullDate(ms)}>{relativeTime(ms, now)}</time>);
 
   const companyRow = (c: CompanyItem) => (
     <li key={c.id}>
