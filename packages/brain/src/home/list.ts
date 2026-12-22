@@ -109,7 +109,7 @@ function dayGroup(atMs: number, nowMs: number): HomeGroupID | undefined {
 function needsItem(n: NeedsYou, nowMs: number): HomeItem {
   const base = { key: n.id, group: "needs" as const, atMs: nowMs, agent: true, canDone: false, needs: n };
   if (n.kind === "approval") {
-    const it: HomeItem = { ...base, kind: "approval", title: n.title, context: approvalText(n.tool), runID: n.runID };
+    const it: HomeItem = { ...base, kind: "approval", title: n.title, context: approvalText(n.tool, n.args), runID: n.runID };
     if (n.projectID) it.projectID = n.projectID;
     if (n.taskID) it.taskID = n.taskID;
     return it;

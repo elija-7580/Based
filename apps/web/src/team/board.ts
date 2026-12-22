@@ -84,7 +84,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     : d.status === "cancelled" ? `Stopped · ${ago(nowMs - (ended ?? started))}`
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
-    d.status === "needsYou" && d.approval ? approvalText(d.approval.name)
+    d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments)
     : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? firstLine(d.result)
     : firstLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";

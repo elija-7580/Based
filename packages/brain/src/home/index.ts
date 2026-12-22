@@ -4,5 +4,5 @@ export * from "./model.js";
 export * from "./due.js";
 export * from "./brief.js";
 export * from "./list.js";
-export { approvalText } from "../agents/approvalText.js";
+export { approvalText, memoryFacts, MEMORIES_CALL } from "../agents/approvalText.js";
 export * from "./runLanes.js";

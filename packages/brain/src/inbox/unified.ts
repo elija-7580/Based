@@ -164,7 +164,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     items.push({
       id: `approval:${run.id}:${a.callID}`, kind: "approval", group: "decide", category: "approvals", priority: PRIORITY.approval!,
       atMs: toMs(run.updatedAt), title: run.data.kind === "request" ? "A tool asks for your approval" : `${agentName(run.data.agentID)} needs your approval`,
-      subject: clip(run.data.title || run.name, 120), body: clip(approvalText(a.name)), actor: { kind: "agent", id: run.data.agentID, name: run.data.kind === "request" ? (by ?? run.data.agentID) : agentName(run.data.agentID) },
+      subject: clip(run.data.title || run.name, 120), body: clip(approvalText(a.name, a.arguments)), actor: { kind: "agent", id: run.data.agentID, name: run.data.kind === "request" ? (by ?? run.data.agentID) : agentName(run.data.agentID) },
       target: run.data.taskID ? { type: "task", id: run.data.taskID } : { type: "run", id: run.id },
       sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(run.data.taskID ? { taskID: run.data.taskID } : {}), ...(sug ? { suggestionID: sug } : {}) },
       ...st, archived: false, decision: { pending: true, runID: run.id, callID: a.callID, tool: a.name, ...(by ? { requestedBy: by } : {}) },

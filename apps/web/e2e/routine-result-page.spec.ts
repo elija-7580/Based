@@ -62,7 +62,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(target).toBeTruthy();
 
     // Der Lauf hängt an die Zielseite an, ohne dass eine Freigabe erscheint.
-    await hook(page, "useAgentScript", [{ tool: "append_markdown", input: { id: target, markdown: "## Today\nTwo meetings, one overdue task." } }, { text: "Briefing written." }], 20);
+    await hook(page, "useRunScript", [{ tool: "append_markdown", input: { id: target, markdown: "## Today\nTwo meetings, one overdue task." } }, { text: "Briefing written." }], 20);
     const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Morning briefing" });
     await row.getByRole("button", { name: "Run Morning briefing now" }).click();
     await hook(page, "flushRoutines", 0);

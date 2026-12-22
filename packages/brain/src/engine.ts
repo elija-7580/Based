@@ -94,6 +94,12 @@ export interface ToolPolicy {
    * Pfad-Regeln brauchen den Seitenpfad aus dem Store).
    */
   rules?: ((call: ToolCall) => RuleEffect | undefined | Promise<RuleEffect | undefined>) | undefined;
+  /**
+   * 22.12.2026: Statt zu fragen den Aufruf zurückstellen. Greift nur dort, wo sonst gefragt würde. Gibt die Antwort
+   * an das Modell zurück (der Aufruf läuft dann nicht), oder `undefined` für den gewöhnlichen Weg mit Rückfrage.
+   * Der Agenten-Lauf sammelt so seine Merksätze und legt sie am Ende in einer Freigabe vor.
+   */
+  hold?: ((call: ToolCall) => string | undefined) | undefined;
   /** Persist the write intent before dispatch, including on approved resumptions. */
   beforeWrite?: (call: ToolCall) => Promise<void>;
   /** BSD-245, Plan-Modus: ein schreibender Aufruf, der nicht ausgeführt, sondern als Planschritt gesammelt wurde. */
@@ -144,6 +150,8 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
   const needsAsk = always || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
+    const held = policy.hold?.(call);
+    if (held !== undefined) return { text: held, isError: false };
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };
     emit({ type: "permissionRequest", id: call.id, name: call.name });
     const ok = await raceAbort(policy.approve(call), signal);

@@ -93,6 +93,8 @@ export class TasksRuntime {
   readonly runner: TaskRunner;
   readonly agents: AgentRunner;
   private plannerOverride: (() => ChatEngine) | undefined;
+  /** Tests: Skript statt Modell, aber mit den Werkzeugen und Grenzen eines echten Laufs (Schreibziele, Merksätze). */
+  private runScript: { script: ScriptStep[]; delayMs: number } | undefined;
   private agentOverride: ((policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]) => ChatEngine) | undefined;
   private onlineOverride: boolean | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
@@ -233,6 +235,12 @@ export class TasksRuntime {
 
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     if (this.agentOverride) return this.agentOverride(req);
+    if (this.runScript && req.runID) {
+      const host = this.toolHost(req.runID);
+      await this.catalog?.catch(() => undefined);
+      const memory = await runBrainHost(this.client, req.runID);
+      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
+    }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
     // BSD-222: Werkzeuge der MCP-Connections, die für Agenten freigegeben sind (und für den Hauptagenten erlaubt).
@@ -289,6 +297,11 @@ export class TasksRuntime {
       useAgentScript: (script: ScriptStep[], delayMs = 0) => {
         this.agentOverride = (req) => new ScriptedEngine({ script, tools: this.toolHost(), policy: req.policy, delayMs });
       },
+      /** Wie `useAgentScript`, aber über die Werkzeuge eines echten Laufs: Schreibziele und Freigaben gelten. */
+      useRunScript: (script: ScriptStep[], delayMs = 0) => {
+        this.agentOverride = undefined;
+        this.runScript = { script, delayMs };
+      },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
         this.agentOverride = (req) => new ScriptedEngine({ script: (r) => (r.system?.includes("You lead the squad") ? lead : member), tools: this.toolHost(), policy: req.policy, delayMs });
@@ -302,6 +315,7 @@ export class TasksRuntime {
       useModel: () => {
         this.plannerOverride = undefined;
         this.agentOverride = undefined;
+        this.runScript = undefined;
         this.refresh();
       },
       setOnline: (on: boolean | undefined) => {

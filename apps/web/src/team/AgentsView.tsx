@@ -293,7 +293,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} title={item.agent} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
-    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name)}. Open the run to decide.</p> : null}
+    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments)}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
       <p className="agents-result" data-testid="agents-result">{r.result}</p>

@@ -4,7 +4,7 @@ import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   AgentRunner, AgentStore, budgetForceLow, budgetLevel, ChatStore, routeModel, scheduleBudgetStop, tokensToday, type AgentEngineRequest, executeTool, formatEUR, fromMs, globMatch, MAIN_AGENT_ID, mayContinue, nextFire, parseLayer, parseSchedule,
-  Permissions, ScriptedEngine, spentThisMonth, WorkspaceTools, type AgentRunBackend, type ChatEvent, type RunData,
+  approvalText, memoryFacts, Permissions, ScriptedEngine, spentThisMonth, WorkspaceTools, type AgentRunBackend, type ChatEvent, type RunData,
 } from "../src/index.js";
 
 function setup(nowMs = Date.UTC(2026, 10, 10, 12)) {
@@ -293,6 +293,79 @@ describe("Unteragenten", () => {
     expect(resumedWith).toContain("Make the page");
     expect(resumedWith).toContain("approved create_page");
     expect(after.pendingApprovals).toEqual([]);
+  });
+
+  // Abnahme Runde 2 (22. 12. 2026): `remember` fragte mit „Ask before edits“ je Merksatz. Jetzt eine Freigabe am Ende.
+  it("Merksätze eines Laufs: gesammelt in einer Freigabe am Ende, Erlauben speichert genau diese, Ergebnis bleibt", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const facts = () => [...store.blocks.values()].map((b) => plainText(b.text)).filter((t) => /^Elija (prefers|works|likes)/.test(t)).sort();
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Learns", instructions: "Read and learn" });
+    const first = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [
+        { tool: "remember", input: { fact: "Elija prefers short mails." } },
+        { tool: "remember", input: { fact: "Elija works from Vienna.", type: "Profile" } },
+        { text: "Read the three pages." },
+      ] }),
+    });
+    await first.start(run.id);
+    const asked = agents.run(run.id)!.data;
+    expect(asked).toMatchObject({ status: "needsYou", result: "Read the three pages.", approval: { callID: "memories:" + run.id, name: "remember" } });
+    expect((asked.approval!.arguments as { facts: unknown[] }).facts).toEqual([{ fact: "Elija prefers short mails." }, { fact: "Elija works from Vienna.", type: "Profile" }]);
+    expect(approvalText("remember", asked.approval!.arguments)).toBe("Wants to save 2 memories");
+    expect(memoryFacts(asked.approval!.arguments)).toEqual(["Elija prefers short mails.", "Elija works from Vienna."]);
+    expect(facts()).toEqual([]);
+    const transcript = new ChatStore(store).load(asked.chatID!);
+    expect(transcript.filter((e) => e.type === "permissionRequest")).toEqual([]);
+
+    // Erlauben: der Lauf setzt fort, speichert genau die gezeigten Sätze und fragt nicht noch einmal.
+    const second = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [
+        { tool: "remember", input: { fact: "Something else entirely." } },
+        { tool: "remember", input: { fact: "Elija likes surprises." } },
+        { text: "Saved." },
+      ] }),
+    });
+    await second.tick();
+    expect(second.pendingApprovals).toHaveLength(1);
+    second.approve(run.id, second.pendingApprovals[0]!.call.id, true);
+    for (let i = 0; i < 200 && agents.run(run.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
+    const done = agents.run(run.id)!.data;
+    expect(done).toMatchObject({ status: "done", result: "Read the three pages." });
+    expect(done.approval).toBeUndefined();
+    expect(facts()).toEqual(["Elija prefers short mails.", "Elija works from Vienna."]);
+  });
+
+  it("Merksätze ablehnen: der Lauf endet als erledigt mit seinem Ergebnis, nichts wird gespeichert", async () => {
+    const { agents, store } = setup();
+    const tools = new WorkspaceTools(store);
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Learns", instructions: "Read and learn" });
+    const runner = new AgentRunner({
+      backend: backend(agents, store), owner: "tab-1",
+      engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [{ tool: "remember", input: { fact: "Elija prefers short mails." } }, { text: "Read it." }] }),
+    });
+    await runner.start(run.id);
+    await runner.tick();
+    runner.approve(run.id, runner.pendingApprovals[0]!.call.id, false);
+    for (let i = 0; i < 200 && agents.run(run.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
+    expect(agents.run(run.id)!.data).toMatchObject({ status: "done", result: "Read it." });
+    expect([...store.blocks.values()].some((b) => plainText(b.text) === "Elija prefers short mails.")).toBe(false);
+  });
+
+  it("remember mit facts speichert jeden Satz; im freien Modus wird nichts zurückgestellt", async () => {
+    const { store } = setup();
+    const tools = new WorkspaceTools(store);
+    const r = await tools.call("remember", { facts: [{ fact: "Elija prefers tea." }, { nope: 1 }, { fact: "Elija works at night." }] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^1\. Remembered[\s\S]*\n2\. Not saved[\s\S]*\n3\. Remembered/);
+    const events: ChatEvent[] = [];
+    let held = 0;
+    const free = await executeTool(tools, { id: "c", name: "remember", arguments: { fact: "Elija likes maps." } }, { mode: "free", hold: () => { held += 1; return "held"; } }, new AbortController().signal, (e) => events.push(e));
+    expect([free.isError, held]).toEqual([false, 0]);
+    const asks = await executeTool(tools, { id: "c", name: "remember", arguments: { fact: "Elija likes trains." } }, { mode: "askEdits", hold: () => "held" }, new AbortController().signal, (e) => events.push(e));
+    expect(asks).toEqual({ text: "held", isError: false });
   });
 
   it("gespeicherte Freigabe ablehnen beendet den Lauf mit Hinweis; lebender Lauf in anderem Tab bleibt dessen Sache", async () => {

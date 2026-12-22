@@ -20,9 +20,14 @@ import { autoRetry, INTERRUPTED, retryWaits } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
+import type { JSONValue } from "@based/core";
+import { MEMORIES_CALL } from "./approvalText.js";
+import { MEMORY_BATCH_MAX } from "../tools/brain-tools.js";
 import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
 
+
+const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
@@ -177,7 +182,9 @@ export class AgentRunner {
     const lease = run.data.lease;
     if (lease && lease.owner !== this.owner && toMs(lease.until) >= this.now()) return;
     if (!ok) {
-      await b.updateRun(runID, { expectedApproval, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null, resume: null });
+      // Gesammelte Merksätze abgelehnt: die Arbeit ist getan, der Lauf endet mit seinem Ergebnis (auch am Server, sync.ts).
+      if (isMemories(expectedApproval)) await b.updateRun(runID, { expectedApproval, status: "done", approval: null, lease: null, resume: null });
+      else await b.updateRun(runID, { expectedApproval, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null, resume: null });
       return;
     }
     const queued = await b.updateRun(runID, { expectedApproval, status: "queued", approval: null, lease: null, resume: { ...expectedApproval, ok: true } });
@@ -344,6 +351,10 @@ export class AgentRunner {
       const resume = run.data.resume;
       // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
       let preApproved: RunApproval | undefined = resume?.ok && (this.o.approvals !== "defer" || resume.server) ? resume : undefined;
+      // Merksätze eines Laufs (22.12.2026): statt je Satz zu fragen, sammelt der Lauf sie und legt sie am Ende in einer
+      // Freigabe vor. Im Fortsetzungs-Turn nach dieser Freigabe wird nichts mehr gesammelt (keine Schleife).
+      const held: JSONValue[] = [];
+      const memoriesResume = !!resume && isMemories(resume);
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
@@ -377,6 +388,18 @@ export class AgentRunner {
         },
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
+        hold: (call) => {
+          if (call.name !== "remember" || this.o.approvals === "deny") return undefined;
+          if (preApproved && call.name === preApproved.name) return undefined;
+          if (memoriesResume) return "The user already decided about the memories of this run. Nothing more is saved in this run.";
+          const args = call.arguments as { facts?: unknown } | null;
+          const facts = Array.isArray(args?.facts) ? args.facts as JSONValue[] : [call.arguments as JSONValue];
+          const room = MEMORY_BATCH_MAX - held.length;
+          held.push(...facts.slice(0, Math.max(0, room)));
+          return facts.length > room
+            ? `Only ${MEMORY_BATCH_MAX} memories fit into one run. The rest was not noted.`
+            : "Noted. The user confirms all memories of this run together when it ends. Go on with the task and do not repeat this fact.";
+        },
         beforeWrite: async (call) => {
           if (!await update({ writeAttempt: call.name })) throw new Error("The run is no longer active.");
         },
@@ -454,7 +477,9 @@ export class AgentRunner {
       const modelRef = selected = engine.modelRef ?? selected;
       const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
-      const prompt = resume
+      const prompt = memoriesResume
+        ? `The user approved saving the memories of this run. Call remember once with exactly this input: ${JSON.stringify(resume!.arguments)}. Then answer with one short line. Do nothing else.`
+        : resume
         ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
@@ -530,15 +555,29 @@ export class AgentRunner {
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
       if (invalidApproval) failed = "Approval invalid, expired or already used. Check the outcome before requesting again.";
       else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
-      else if (!failed && preApproved?.server && !abort.signal.aborted) failed = "The approved action was not carried out. Review the run before trying again.";
+      else if (!failed && preApproved?.server && !abort.signal.aborted && !memoriesResume) failed = "The approved action was not carried out. Review the run before trying again.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
       const answer = final.trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
         : answer.slice(0, run.data.taskRowID ? 20_000 : 280);
-      const result = failed ? failure(failed) : ((summary || "Done") + planned);
+      // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
+      const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
+      const result = earlier !== undefined
+        ? earlier + (approvedCallID === undefined || failed ? "\n\nThe memories of this run were not saved." : "")
+        : failed ? failure(failed) : ((summary || "Done") + planned);
+      if (earlier !== undefined) failed = undefined;
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
+      if (held.length && !failed && !abort.signal.aborted) {
+        // Eine Freigabe für alle Merksätze, auf dem gespeicherten Weg: übersteht Neustart und geschlossene App.
+        const approval: RunApproval = { callID: MEMORIES_CALL + runID, name: "remember", arguments: { facts: held } };
+        const server = this.o.approvals === "defer" ? this.o.approvalGate?.register(stillThere, approval) : undefined;
+        if (this.o.approvals !== "defer" || server) {
+          await update({ status: "needsYou", approval: server ? { ...approval, server } : approval, result, lease: null, resume: null, reserveUSD: null });
+          return;
+        }
+      }
       const finished = await update(failed ? { ...this.outcome(stillThere.data, result), lease: null }
         : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null });
       if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
@@ -565,6 +604,9 @@ export class AgentRunner {
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);
       this.approvals = this.approvals.filter((x) => x.runID !== runID);
       this.o.onChange?.();
+      // Endet der Lauf mit einer Frage am Record (gesammelte Merksätze), ist sie sofort zu beantworten, nicht erst
+      // nach dem nächsten Takt.
+      if (!this.stopped) void this.o.backend.runs().then((runs) => this.syncStored(runs)).catch(() => undefined);
       if (claimed) {
         try { this.o.approvalGate?.finish(claimed.id, "uncertain"); }
         catch { /* Beim Beenden kann die Datenbank schon geschlossen sein. Auch „running“ bleibt gesperrt. */ }

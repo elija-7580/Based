@@ -220,6 +220,25 @@ it("keeps the server transcript and costs on a stale cancellation and protects t
   expect(agents.run(id)?.data).toMatchObject({ status: "queued", resume: { ...approval, ok: true }, chatID: "abc" });
 });
 
+// Abnahme Runde 2 (22. 12. 2026): Merksätze eines Laufs warten am Ende in einer Freigabe. Ablehnen vom Gerät aus
+// beendet den Lauf am Server als erledigt mit seinem Ergebnis, nicht als gescheitert.
+it("declining the collected memories of a server run finishes it as done with its result", async () => {
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, agentEngine: () => () => undefined });
+  apps.push(app);
+  const store = app.sync.store;
+  const agents = new AgentStore(store, () => now);
+  const schedule = agents.createSchedule("Learn", "daily 07:00", "Read and learn");
+  const run = agents.fireRoutine(schedule.id, { kind: "manual" })!;
+  const original = store.blocks.get(run.id)!;
+  const push = (data: unknown) => post(app.url + "/sync/v2/push", { records: [{ kind: "block", data: { ...original, props: { run: data } } }] });
+  const approval = { callID: "memories:" + run.id, name: "remember", arguments: { facts: [{ fact: "Elija prefers short mails." }] }, server: "question-m" };
+  const current = agents.updateRun(run.id, { status: "needsYou", approval, result: "Read the pages." })!.data;
+  // Die App lehnt ab (schreibt „done“ ohne offene Frage): der Server schließt den Lauf mit seinem eigenen Ergebnis ab.
+  expect((await push({ ...current, status: "done", approval: undefined, result: "Changed by the device" })).status).toBe(200);
+  expect(agents.run(run.id)?.data).toMatchObject({ status: "done", result: "Read the pages." });
+  expect(agents.run(run.id)?.data.approval).toBeUndefined();
+});
+
 it("uses the scheduler clock to reserve a shared budget across two assignments", async () => {
   const clock = () => Date.UTC(2030, 11, 17);
   const app = await startApp({ nowMillis: clock, scheduleEvery: false });
