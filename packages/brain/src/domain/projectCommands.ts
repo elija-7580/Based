@@ -109,4 +109,11 @@ export const projectMilestoneRemove = defineCommand({
   run: (ctx, i): CommandResult<{ removed: boolean }> => tried(() => ok({ removed: true }, removeMilestone(ctx.store, i.projectID, i.milestoneID))),
 });
 
-export const PROJECT_COMMANDS = [projectList, projectProposeLinks, projectLink, projectUnlink, projectRoadmapRead, projectMilestoneAdd, projectMilestoneUpdate, projectMilestoneRemove] as const;
+export const PROJECT_COMMANDS = [projectList, projectProposeLinks, projectLink, projectUnlink] as const;
+
+/**
+ * Roadmap-Befehle. Bewusst noch nicht in `DOMAIN_COMMANDS`: jeder dort eingetragene Befehl wird ein MCP-Werkzeug
+ * (tools/domain-tools.ts, „Adding a command must not silently give existing clients a new permission“). Die App ruft
+ * sie über den Worker; ob Agenten und MCP-Clients Meilensteine ändern dürfen, ist eine eigene Entscheidung.
+ */
+export const ROADMAP_COMMANDS = [projectRoadmapRead, projectMilestoneAdd, projectMilestoneUpdate, projectMilestoneRemove] as const;

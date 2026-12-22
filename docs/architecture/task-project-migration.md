@@ -121,4 +121,5 @@ Bedingung: beim Lesen zusammenführen, keine bestehenden Daten umschreiben. Der 
   Projekt) oder wenn der Mensch bei mehreren Kandidaten wählt. Eine Tracker-Option ohne Agenten-Projekt bleibt, was
   sie ist; es wird kein Agenten-Projekt von selbst angelegt.
 - **Roadmap:** Meilensteine als optionales Feld `milestones` am Projekt (`domain/roadmap.ts`,
-  `docs/data-format.md`); Befehle `project.roadmap`, `project.milestone.add|update|remove`.
+  `docs/data-format.md`); Befehle `project.roadmap`, `project.milestone.add|update|remove` (`ROADMAP_COMMANDS`, noch nicht
+  als MCP-Werkzeuge freigegeben – eigene Entscheidung).
