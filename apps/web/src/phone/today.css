@@ -141,4 +141,3 @@ html[data-phone] .home .home-notes .based-action-strip > :first-child {
 /* Die Kartenreihe rollt in sich; ohne diese Grenzen wächst sie mit ihrem Inhalt und die Seite schneidet sie ab. */
 .phone-home, .phone-start { min-width: 0; max-width: 100%; }
 .phone-jump { box-sizing: border-box; width: calc(100% + 2 * var(--phone-gutter)); }
-.shell[data-phone] .phone-tabs .nav-row[aria-current] svg path:first-child { fill: none; }
