@@ -263,7 +263,7 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 4. Schrift nach Abschnitt 2: anklickbar heißt mindestens 14 px.
 5. Zustände nach Abschnitt 3 prüfen, vor allem: ist irgendwo mehr als ein Rahmen zu sehen?
 6. Einblendungen nach Abschnitt 5: keine neue Animation, kein Verschieben.
-7. `node ci/design-guard.mjs` muss grün sein, dann `docs/quality/checklist.md`.
+7. `node ci/design-guard.mjs` und `node ci/language-guard.mjs` (Oberfläche nur auf Englisch, US; läuft in `pnpm lint`) müssen grün sein, dann `docs/quality/checklist.md`.
 
 Wer eine Stelle sieht, die dieser Datei widerspricht und nicht zum eigenen Eintrag gehört, legt einen
 Backlog-Eintrag „Design · Element-System …“ an und ändert sie nicht nebenbei.
