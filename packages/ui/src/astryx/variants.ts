@@ -9,8 +9,8 @@ export function buttonVariant(v: BasedButtonVariant | undefined): AstryxButtonVa
 }
 
 /** Wie sich ein Dialog schließen lässt: beschäftigt → gar nicht, Formular → nicht per Klick daneben, sonst frei. */
-export function dialogPurpose(opts: { busy?: boolean | undefined; form?: boolean | undefined }): "required" | "form" | "info" {
-  if (opts.busy) return "required";
+export function dialogPurpose(opts: { busy?: boolean | undefined; form?: boolean | undefined; required?: boolean | undefined }): "required" | "form" | "info" {
+  if (opts.busy || opts.required) return "required";
   return opts.form ? "form" : "info";
 }
 

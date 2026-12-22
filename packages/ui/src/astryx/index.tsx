@@ -81,6 +81,8 @@ export interface BasedDialogProps {
   width?: number;
   /** Solange etwas läuft, lässt sich der Dialog nicht schließen. */
   busy?: boolean;
+  /** Schließt nur über seine Aktionen: kein ×, kein Escape, kein Klick daneben (einmalig Gezeigtes wie Wiederherstellungs-Codes). */
+  required?: boolean;
   /** Formular-Dialog: ein Klick daneben schließt nach einer Eingabe nicht mehr. */
   form?: boolean;
   /** ⌘↩ (Strg+↩) schickt ab, auch aus einem mehrzeiligen Feld, in dem ↩ eine neue Zeile ist (11.12.2026: tastaturbasiert). */
@@ -88,9 +90,9 @@ export interface BasedDialogProps {
   testID?: string;
 }
 
-export function BasedDialog({ open, onClose, title, subtitle, children, actions, width = 440, busy, form, onSubmit, testID }: BasedDialogProps) {
+export function BasedDialog({ open, onClose, title, subtitle, children, actions, width = 440, busy, required, form, onSubmit, testID }: BasedDialogProps) {
   const change = (isOpen: boolean) => {
-    if (!isOpen && !busy) onClose();
+    if (!isOpen && !busy && !required) onClose();
   };
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
@@ -117,8 +119,8 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
     return () => { window.removeEventListener("keydown", onButton, true); window.removeEventListener("keydown", onKey); };
   }, [open, !onSubmit]);
   return (
-    <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form })} {...(testID ? { "data-testid": testID } : {})}>
-      <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy ? {} : { onOpenChange: change })} />
+    <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form, required })} {...(testID ? { "data-testid": testID } : {})}>
+      <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy || required ? {} : { onOpenChange: change })} />
       {/* Mac-Test 12.12.2026: Der Dialog ist höchstens 75dvh hoch und schneidet ab, was darüber hinausgeht. Zog man ein
           Textfeld groß (New squad, Routine), verschwanden „Cancel“ und „Create“. Deshalb scrollt nur der Inhalt, die
           Aktionen stehen als feste Fußzeile darunter – für jeden Dialog an dieser einen Stelle. */}
