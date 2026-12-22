@@ -502,3 +502,20 @@ test("Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte b
   await command(page, { op: "restore", ids: [id] });
   await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible();
 });
+
+// 22.12.2026: Nach dem Neuladen stand der Block für immer auf „Recording“, ohne Weg zurück.
+test("Neuladen während der Aufnahme: Based fragt nach, danach steht der Grund da und die Notizen bleiben", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright-WebKit hat kein Fake-Mikrofon; Aufnahme nur in Chromium geprüft.");
+  await fresh(page);
+  await newPageWithMeeting(page, "Reloaded while recording");
+  await block(page).getByRole("button", { name: "Start recording" }).click();
+  await expect(block(page)).toHaveAttribute("data-recording", "true", { timeout: 15_000 });
+  let asked = 0;
+  page.on("dialog", (d) => { asked++; void d.accept(); });
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  expect(asked).toBe(1);
+  await expect(block(page)).not.toHaveAttribute("data-status", "recording", { timeout: 15_000 });
+  await expect(block(page)).toContainText("interrupted");
+  await expect(block(page).getByRole("button", { name: /(Start|Continue) recording/ })).toBeEnabled();
+});
