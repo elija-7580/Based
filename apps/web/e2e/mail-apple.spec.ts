@@ -220,6 +220,11 @@ for (const theme of ["light", "dark"] as const) test(`Ordner verwalten: anlegen,
     }
     await page.setViewportSize({ width: 1280, height: 820 });
   };
+  // Ein abgebrochener früherer Durchlauf (Wiederholung) darf keine Ordner hinterlassen haben.
+  const { accounts } = await (await page.request.get(stack.server + "/mail/v1/accounts", { headers: auth() })).json() as { accounts: { id: string }[] };
+  for (const path of ["Invoices", "Bills"]) await api(page, "/mail/v1/folders/delete", { accountId: accounts[0]!.id, path });
+  await page.reload();
+  await expect(page.getByTestId("mail-row").first()).toBeVisible({ timeout: 30_000 });
   const dialog = page.getByTestId("mail-mailbox-dialog");
   const field = dialog.getByRole("textbox", { name: "Name" });
   const folders = page.getByTestId("mail-folder");
@@ -249,6 +254,7 @@ for (const theme of ["light", "dark"] as const) test(`Ordner verwalten: anlegen,
   await field.fill("bills");
   await field.press("Enter");
   await expect(dialog).toContainText("already");
+  await expect(field).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 

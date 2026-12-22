@@ -30,6 +30,8 @@ function NameForm({ dialog, store, onClose }: { dialog: Exclude<Dialog, { mode: 
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { const el = input.current; if (!el) return; el.focus(); el.select(); }, []);
+  // Nach einer Meldung am Feld steht der Zeiger wieder darin: weitertippen oder Esc gehen sofort (WebKit ließ den Fokus fallen).
+  useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const submit = async () => {
     if (busy) return;
     const next = name.trim();
