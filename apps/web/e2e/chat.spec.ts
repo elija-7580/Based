@@ -160,13 +160,15 @@ test("Vollseite und zurück ins Panel", async ({ page }) => {
   await input(page).fill("Asked on Home");
   await input(page).press("Enter");
   await expect(panel(page).getByText("Answer from Home.")).toBeVisible();
-  await panel(page).getByRole("button", { name: "Open as page" }).click();
+  await panel(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as page" }).click();
   const full = page.getByTestId("chat-page");
   await expect(full).toBeVisible();
   await expect(full.getByText("Answer from Home.")).toBeVisible();
   // Die Chat-Liste steht seit 15.12.2026 in der Leiste des Bereichs, nicht mehr als zweite Spalte im Inhalt.
   await expect(page.getByTestId("chat-side").getByRole("listitem").filter({ hasText: "Asked on Home" })).toBeVisible();
-  await full.getByRole("button", { name: "Open as side panel" }).click();
+  await full.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as side panel" }).click();
   await expect(panel(page)).toBeVisible();
 });
 
@@ -212,7 +214,8 @@ test("Screenshots web-chat-*", async ({ page, browserName }) => {
     await expect(panel(page).getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-panel-${theme}.png` });
-    await panel(page).getByRole("button", { name: "Open as page" }).click();
+    await panel(page).getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open as page" }).click();
     await expect(page.getByTestId("chat-page").getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-page-${theme}.png` });

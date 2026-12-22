@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 import { overflows } from "./layout-checks.js";
 
@@ -124,7 +125,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
 
     // Einstellungen: eine Art abwählen bleibt gespeichert
-    await page.getByRole("button", { name: "Notification settings" }).click();
+    await areaMore(page, /^Notification settings/);
     const dialog = page.getByTestId("notifications-settings-dialog");
     const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
     await expect(routines).toBeChecked();
@@ -132,13 +133,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(routines).not.toBeChecked();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
-    await page.getByRole("button", { name: "Notification settings" }).click();
+    await areaMore(page, /^Notification settings/);
     await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
     await page.keyboard.press("Escape");
 
     // Clear all räumt die Liste, Undo bringt sie zurück
-    await page.getByRole("button", { name: "Clear" }).click();
-    await page.getByRole("menuitem", { name: /^Clear all/ }).click();
+    await areaMore(page, /^Clear all/);
     await expect(screen.getByTestId("notifications-empty")).toBeVisible();
     await expect(railBtn).toHaveAttribute("aria-label", "Inbox");
     await page.getByTestId("notifications-toast").getByRole("button", { name: "Undo" }).click();
@@ -302,7 +302,7 @@ test("Inbox reviews MCP details before a one-time decision, even after clearing 
     await c.agents({ op: "inboxSync" });
     await c.agents({ op: "inboxClear", scope: {} });
   });
-  await page.getByRole("button", { name: "AI requests" }).click();
+  await areaMore(page, /^AI requests/);
   const dialog = page.getByTestId("inbox-requests");
   await dialog.getByRole("button", { name: "Review: Send test" }).click();
   await expect(dialog).toContainText("sample@example.invalid");

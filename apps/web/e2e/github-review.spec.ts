@@ -18,7 +18,8 @@ test("GitHub preview waits for consent, shows checks and changes and keeps the u
     await route.fulfill({ json });
   });
   await page.goto("/#chat");
-  await page.getByRole("button", { name: "Open GitHub link" }).click();
+  await page.locator("main").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Open GitHub link/ }).click();
   const dialog = page.getByTestId("github-review");
   const load = dialog.getByRole("button", { name: "Load from GitHub" });
   const input = dialog.getByRole("textbox");

@@ -216,6 +216,7 @@ const PATHS: Record<string, string> = {
   dashboard: "M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   timeline: "M4 7h9M8 12h12M6 17h8",
+  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
   arrowUp: "M12 19V5M6 11l6-6 6 6",
   arrowDown: "M12 5v14M6 13l6 6 6-6",

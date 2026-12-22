@@ -1,3 +1,4 @@
+import { areaMore } from "./area-more.js";
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, focusEditorEnd } from "./editor-helpers.js";
@@ -933,10 +934,11 @@ test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", asy
   if (await board.evaluate((e) => e.scrollWidth > e.clientWidth + 1)) await expect(board).toHaveAttribute("data-more-right", "");
 });
 
-test("Notifications: Einstellungen als benannter Knopf statt Sinnbild", async ({ page }) => {
+test("Notifications: Einstellungen mit Namen statt Sinnbild (in „More“)", async ({ page }) => {
   await page.goto("/#notifications");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(page.getByRole("button", { name: "Notification settings" })).toHaveText("Settings");
+  await areaMore(page);
+  await expect(page.getByRole("menuitem", { name: "Notification settings…" })).toBeVisible();
 });
 
 // Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl
@@ -1475,5 +1477,33 @@ test("Tasks: the switcher stays on a phone screen", async ({ page }) => {
   for (const child of await page.locator(".area-actions > *").all()) {
     const b = await child.boundingBox();
     if (b) expect(b.x + b.width).toBeLessThanOrEqual(390);
+  }
+});
+
+// 22.12.2026 (Elija: „funktionen und buttons oft sehr random“): elements.md „Ordnung der Knöpfe“.
+test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fresh(page);
+  const areas: Record<string, string | undefined> = {
+    home: "New idea", notifications: "New idea", library: "New page", tasks: "New task", calendar: "New event", meetings: "New meeting",
+    calls: "New meeting", customers: "New person", "customers-companies": "New company", drive: "Upload files", team: "Assign task",
+    "team-runs": "Assign task", "team-squads": "New squad", "team-routines": "New routine", "team-plans": "New plan", "team-projects": "New project",
+    graph: undefined, trash: undefined,
+  };
+  for (const [hash, label] of Object.entries(areas)) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const bar = page.getByTestId("area-topbar");
+    const text = bar.locator("[data-area-actions] button").filter({ hasText: /[a-z]{2}/ });
+    if (label) {
+      await expect(text, hash).toHaveCount(1);
+      await expect(text, hash).toContainText(label);
+      await expect(text.locator("kbd"), hash).toHaveText(label === "New idea" ? "Q" : "N");
+    } else await expect(text, hash).toHaveCount(0);
+    // „More“ ist, wo es das gibt, das letzte Element der Zeile.
+    const more = bar.locator("[data-area-more] button");
+    if (await more.count()) {
+      const right = await more.evaluate((el) => el.getBoundingClientRect().right);
+      expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
+    }
   }
 });

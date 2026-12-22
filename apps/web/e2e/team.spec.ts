@@ -92,7 +92,7 @@ for (const theme of ["light", "dark"] as const) {
     // Squad: Leitung Researcher, Mitglied Writer
     await page.getByTestId("team-tab-squads").click();
     await expect(page.getByTestId("team-squads-empty")).toBeVisible();
-    await page.getByRole("button", { name: "New squad" }).click();
+    await page.getByTestId("team-squads-empty").getByRole("button", { name: /^New squad/ }).click();
     const squadDialog = page.getByTestId("team-squad-editor");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await squadDialog.getByLabel("Name").fill("Launch");
@@ -348,7 +348,7 @@ test("Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenflus
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page);
   await page.getByTestId("team-tab-squads").click();
-  await page.getByRole("button", { name: "New squad" }).click();
+  await page.getByTestId("team-squads-empty").getByRole("button", { name: /^New squad/ }).click();
   const section = page.getByTestId("team-squad-editor");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const area = section.getByRole("textbox", { name: /How this squad works/ });

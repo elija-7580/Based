@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Bereich „Drive“ (Elija 11.12.2026): Dateien hochladen, Ordner, öffnen (PDF, Text, Bild), umbenennen, verschieben,
@@ -92,8 +93,7 @@ for (const theme of ["light", "dark"] as const) {
     await upload(page, "pdf", "txt", "png", "zip");
     await expect(toast(page)).toHaveText("Added 4 files");
     await expect(page.getByTestId("drive-count")).toHaveText("4 items");
-    await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New folder" }).click();
+    await areaMore(page, /^New folder/);
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(dialog).toContainText("Give the folder a name.");
@@ -284,8 +284,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei", async ({ page }) => {
   await open(page);
   await upload(page, "txt");
-  await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await areaMore(page, /^New folder/);
   await page.getByRole("dialog").getByLabel("Name").fill("Inbox");
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(row(page, "Inbox")).toBeVisible();
@@ -369,8 +368,7 @@ test("Drive: sehr lange Namen in Liste, Pfad und Dateiansicht", async ({ page, b
   const word = "Jahresabschlussbericht".repeat(9);
   const long = `${word} final version ${"with a very long title ".repeat(4)}.txt`;
   await page.getByTestId("drive-file-input").setInputFiles([{ name: long, mimeType: "text/plain", buffer: Buffer.from("x") }]);
-  await page.getByTestId("area-topbar").getByRole("button", { name: "New", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await areaMore(page, /^New folder/);
   await page.getByRole("dialog").getByLabel("Name").fill("Unterlagen ".repeat(14));
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.locator("[data-drive-row]")).toHaveCount(2);
@@ -399,8 +397,8 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await expect(page.getByTestId("drive-count")).toHaveText("3 items");
   const focused = () => page.evaluate(() => document.activeElement?.closest("[data-drive-row]")?.getAttribute("data-name") ?? "");
 
-  // n legt einen Ordner an; j beginnt ohne Klick bei der ersten Zeile
-  await page.keyboard.press("n");
+  // ⇧N legt einen Ordner an (N lädt hoch); j beginnt ohne Klick bei der ersten Zeile
+  await page.keyboard.press("Shift+N");
   await expect(page.getByTestId("drive-name-dialog")).toBeVisible();
   await page.keyboard.type("Papers");
   await page.keyboard.press("Enter");

@@ -30,7 +30,7 @@ test("Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt l
   const lonely = await command<string>(page, { op: "createPage", title: "Lonely" });
   await arrangeChain(page, chain);
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   const canvas = page.getByTestId("graph-canvas");
   await expect.poll(async () => Number(await canvas.getAttribute("data-nodes")), { timeout: 15_000 }).toBeGreaterThanOrEqual(7);
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
@@ -76,7 +76,7 @@ test("Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt l
   const kept = (await layoutPos(page, tip))!;
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 2000 });
   const again = (await layoutPos(page, tip))!;
   expect(Math.hypot(again.x - kept.x, again.y - kept.y)).toBeLessThan(0.5);
@@ -92,7 +92,7 @@ test("Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeig
   for (let i = 0; i < 6; i++) chain.push(await command<string>(page, { op: "createPage", title: "Link " + i, ...(i > 0 ? { parent: chain[i - 1] } : {}) }));
   await arrangeChain(page, chain);
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
   const tip = chain[5]!, far = chain[0]!;

@@ -1,3 +1,4 @@
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // AI-Schalter (shell/ai.ts, entschieden 12.11.2026): Standard aus. Ohne AI keine Chat-, Agenten- und Coding-Flächen,
@@ -234,7 +235,7 @@ test("Overview is discoverable from plain Home and respects a local AI opt-in", 
   await expect(quick).toHaveCount(0);
   await expect(page.getByTestId("home-last-meeting")).toHaveCount(0);
   await expect(nav(page)).toBeVisible();
-  await page.getByTestId("customize-overview").click();
+  await areaMore(page, /^Customize overview/);
   const settings = page.getByTestId("overview-layout");
   await settings.getByText("Quick actions for pages").click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
