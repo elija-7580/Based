@@ -88,7 +88,7 @@ export const EVENT_LEAD_MS = 15 * 60_000;
 /** Erledigte Benachrichtigungen bleiben so lange im Workspace. */
 export const NOTIFICATION_RETENTION_MS = 30 * 86_400_000;
 
-const clip = (s: string | undefined, max = NOTIFICATION_BODY_MAX): string | undefined => {
+export const clip = (s: string | undefined, max = NOTIFICATION_BODY_MAX): string | undefined => {
   const t = (s ?? "").replace(/\s+/g, " ").trim();
   return t ? (t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t) : undefined;
 };

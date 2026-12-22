@@ -10,10 +10,11 @@ import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
+import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
 import { elapsed } from "../team/model.js";
 
@@ -39,6 +40,8 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [editing, setEditing] = useState<{ id: string; body: string }>();
+  const [removing, setRemoving] = useState<string>();
   const now = useNow(30_000);
   const load = useCallback(() => {
     if (!c) return;
@@ -79,6 +82,13 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
     setError(undefined);
     c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear && edits.current === submitted) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
+  const change = (id: string, body?: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    c.agents({ op: "changeTaskComment", id, ...(body === undefined ? {} : { body }) })
+      .then(() => { setEditing(undefined); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+  };
   const send = () => post(commentBody(draft), true);
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
@@ -90,8 +100,19 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
             <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-comment" data-author={it.author === "me" ? "me" : "agent"} data-testid="task-comment">
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
-                <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}</span></span>
-                <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
+                <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}{it.edited ? " · edited" : ""}</span>
+                  {it.own && !readOnly && editing?.id !== it.id && <span className="task-activity-more"><BasedMenu label="Comment actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+                    { label: "Edit", onSelect: () => setEditing({ id: it.id, body: commentText(it.body) }) },
+                    { label: "Delete", danger: true, onSelect: () => setRemoving(it.id) },
+                  ]} /></span>}
+                </span>
+                {editing?.id === it.id ? <>
+                  <BasedTextArea label="Edit comment" value={editing.body} onChange={(body) => setEditing({ id: it.id, body })} rows={2} />
+                  <span className="task-activity-edit">
+                    <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEditing(undefined)} />
+                    <BasedButton label="Save" variant="secondary" disabled={busy || !editing.body.trim()} onClick={() => change(it.id, commentBody(editing.body))} />
+                  </span>
+                </> : <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>}
               </span>
             </li>
           ) : (
@@ -105,6 +126,8 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
           ))}
         </ol>
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
+      <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title="Delete this comment?" actionLabel="Delete"
+        description="Runs it started and their answers stay. This can't be undone." onConfirm={() => { if (removing) change(removing); }} />
       {!readOnly && mention.dialog}
       {readOnly ? null : (
         <form ref={composer} className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}

@@ -4,7 +4,7 @@
 // gelesen/erledigt/archiviert getrennt, und vor allem: erledigt entscheidet nie über eine Freigabe.
 import { addRow, agentPerson, createPage, createTaskTracker, trashPages, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { postPageComment, addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
+import { changePageComment, commentOwner, pageDiscussion, type CommentViewer, postPageComment, addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
 import { createToolRequest } from "../src/tools/requests.js";
 
 const { inboxItems, inboxTargets, queryInbox } = domain;
@@ -136,6 +136,53 @@ describe("Kommentare an Seiten", () => {
     trashPages(s.store, [gone]);
     s.inbox.sync();
     expect(s.inbox.notifications().some((n) => n.data.target?.id === gone)).toBe(false);
+  });
+
+  it("bearbeitet, gelöscht oder selbst erledigt: die Meldung zieht nach und entsteht nicht neu", () => {
+    const s = setup();
+    const page = createPage(s.store, { title: "Offer" });
+    const lea: CommentViewer = { author: "user", authorID: "u1", name: "Lea", canComment: true, moderate: false };
+    const a = postPageComment(s.store, page, lea, "Prise is missing")!, b = postPageComment(s.store, page, lea, "Second")!, c = postPageComment(s.store, page, lea, "Third")!;
+    s.inbox.sync();
+    expect(changePageComment(s.store, page, a.id, lea, { body: "Price is missing" })).toBe("ok");
+    expect(changePageComment(s.store, page, b.id, lea, { remove: true })).toBe("ok");
+    // Erledigt ein Gast sein Gespräch, soll der Besitzer trotzdem noch davon lesen.
+    expect(changePageComment(s.store, page, c.id, lea, { resolved: true })).toBe("ok");
+    s.inbox.sync();
+    const open = () => s.inbox.notifications().filter((n) => n.data.state !== "done").map((n) => n.data.body).sort();
+    expect(open()).toEqual(["Price is missing", "Third"]);
+    changePageComment(s.store, page, c.id, commentOwner(), { resolved: false });
+    changePageComment(s.store, page, c.id, commentOwner(), { resolved: true });
+    s.inbox.sync();
+    expect(open()).toEqual(["Price is missing"]);
+  });
+
+  it("wer was darf: Eigenes bearbeiten, ein Gespräch mit fremden Antworten löscht nur der Besitzer, Link-Gäste ändern nichts", () => {
+    const s = setup();
+    const page = createPage(s.store, { title: "Offer" });
+    const user = (id: string): CommentViewer => ({ author: "user", authorID: id, name: id, canComment: true, moderate: false });
+    const guest: CommentViewer = { author: "link", name: "Guest", canComment: true, moderate: false };
+    const [lea, jo] = [user("lea"), user("jo")];
+    const root = postPageComment(s.store, page, lea, "Question")!;
+    const reply = postPageComment(s.store, page, jo, "Answer", root.id)!;
+    const viaLink = postPageComment(s.store, page, guest, "Hi")!;
+    const can = (who: CommentViewer, id: string) => { const c = pageDiscussion(s.store, page, who).find((x) => x.id === id)!; return [c.canEdit, c.canDelete, c.canResolve]; };
+    expect(can(lea, root.id)).toEqual([true, false, true]);
+    expect(can(jo, reply.id)).toEqual([true, true, false]);
+    expect(can(guest, viaLink.id)).toEqual([false, false, true]);
+    expect(can(commentOwner(), root.id)).toEqual([false, true, true]);
+    expect(can({ ...lea, canComment: false }, root.id)).toEqual([false, false, false]);
+    expect(changePageComment(s.store, page, root.id, jo, { body: "x" })).toBe("forbidden");
+    expect(changePageComment(s.store, page, viaLink.id, guest, { remove: true })).toBe("forbidden");
+    expect(changePageComment(s.store, createPage(s.store, { title: "Other" }), root.id, commentOwner(), { remove: true })).toBe("missing");
+    // Eine Antwort öffnet ein erledigtes Gespräch wieder; Kommentare nennen nie die Kennung des Mitglieds.
+    changePageComment(s.store, page, root.id, jo, { resolved: true });
+    expect(pageDiscussion(s.store, page)[0]).toMatchObject({ resolvedBy: "jo" });
+    postPageComment(s.store, page, lea, "One more", root.id);
+    expect(pageDiscussion(s.store, page)[0]).not.toHaveProperty("resolvedAtMs");
+    expect(JSON.stringify(pageDiscussion(s.store, page, lea))).not.toContain("authorID");
+    changePageComment(s.store, page, root.id, commentOwner(), { remove: true });
+    expect(pageDiscussion(s.store, page).map((c) => c.body)).toEqual(["Hi"]);
   });
 });
 

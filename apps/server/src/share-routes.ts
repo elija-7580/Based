@@ -11,7 +11,7 @@
 //   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/grants
 import { createReadStream } from "node:fs";
 import { isTrashed, titleOf } from "@based/core";
-import { pageDiscussion, postPageComment } from "@based/brain";
+import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { ASSET_HASH } from "./assets.js";
 import type { Logger } from "./log.js";
@@ -208,21 +208,38 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const role = share.rolePage(p, pageID);
     if (!role || page?.type !== "page" || page.parent.startsWith("d:") || isTrashed(store, pageID))
       throw new ShareError(404, "Not found.");
-    return { pageID, p, canComment: !store.isReadOnly && (role === "full" || role === "edit" || role === "comment") };
+    const canComment = !store.isReadOnly && (role === "full" || role === "edit" || role === "comment");
+    const who: CommentViewer = p.kind === "owner" ? commentOwner(canComment)
+      : p.kind === "user" ? { author: "user", authorID: p.user.id, name: p.user.name, canComment, moderate: canComment && role === "full" }
+      : { author: "link", name: "Guest", canComment, moderate: false };
+    return { pageID, who, canComment };
   };
   router.add("GET", "/share/v1/pages/:page/comments", ctx => guarded(() => {
-    const { pageID, canComment } = commentAccess(ctx);
-    const comments = pageDiscussion(store, pageID);
+    const { pageID, who, canComment } = commentAccess(ctx);
+    const comments = pageDiscussion(store, pageID, who);
     return json({ canComment, comments });
   }), { access: "shared" });
   router.add("POST", "/share/v1/pages/:page/comments", ctx => guarded(() => {
-    const { pageID, p, canComment } = commentAccess(ctx);
+    const { pageID, who, canComment } = commentAccess(ctx);
     if (!canComment) return error("Comment access required.", 403);
     const input = body(ctx);
-    const name = p.kind === "owner" ? "Owner" : p.kind === "user" ? p.user.name : "Guest";
-    const comment = postPageComment(store, pageID, { author: p.kind, name }, input.body, input.threadID);
+    const comment = postPageComment(store, pageID, who, input.body, input.threadID);
     return comment ? json(comment) : error("Invalid comment or thread.", 400);
   }), { access: "shared", bodyLimit: 64 * 1024 });
+  // Bearbeiten ({body}), erledigen oder wieder öffnen ({resolved}); wer was darf, steht als `can…` an jedem Kommentar.
+  const changed = (r: ReturnType<typeof changePageComment>) => r === "ok" ? json({ ok: true })
+    : r === "missing" ? error("This comment no longer exists.", 410)
+    : r === "forbidden" ? error("You can't change this comment.", 403) : error("Invalid comment.", 400);
+  router.add("PATCH", "/share/v1/pages/:page/comments/:comment", ctx => guarded(() => {
+    const { pageID, who } = commentAccess(ctx);
+    const input = body(ctx);
+    const change = typeof input.resolved === "boolean" ? { resolved: input.resolved } : { body: input.body };
+    return changed(changePageComment(store, pageID, ctx.params.comment!, who, change));
+  }), { access: "shared", bodyLimit: 64 * 1024 });
+  router.add("DELETE", "/share/v1/pages/:page/comments/:comment", ctx => guarded(() => {
+    const { pageID, who } = commentAccess(ctx);
+    return changed(changePageComment(store, pageID, ctx.params.comment!, who, { remove: true }));
+  }), { access: "shared" });
   router.add("GET", "/share/v1/pages/:page", ({ caller, params }) => {
     const p = principalOf(caller);
     const pageID = params.page!;
