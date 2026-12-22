@@ -1,25 +1,33 @@
-success d9206383b90d836698de69e5dfd8fb5123127b5b (nicht blockierend)
-BSD-215 chromium: 100000 Zeilen öffnen 1473 ms, ans Ende scrollen 99 ms, Zelle ändern 238 ms
-perf 5000: {"mapOpen":[],"idleBeforePan":[53],"firstMove":[],"mapPanLong":[],"mapPanZoomMs":4191,"mapDom":{"pins":0,"clusters":114,"zoom":"5.30"},"mapPanZoomLong":[],"mapClusterLong":[],"peekStepMs":47.4,"peekLong":[],"formSubmitMs":74,"formLong":[]}
-[chromium] Start mit 100 000 Records: 1857/1865, 1702/1767, 1729/1742 ms (bereit/Seitenleiste)
-  ✓  10 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (15.8s)
-[chromium] Quick Find (Hin und zurück zum Worker, ms): 15.4, 15.8, 17.5, 18.7, 25.3
-  ✓  13 [chromium] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (3.2s)
-[chromium] Start mit 100 000 Records: 3025/3030, 2465/2476, 3850/3854 ms (bereit/Seitenleiste)
-[chromium] Start mit 5.000 Seiten: Seitenleiste nach 750 ms, längste Aufgabe 68 ms
-  ✓  15 [chromium] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (4.5s)
-[chromium] Seitenwechsel (300 Blöcke): 233, 267, 271, 309 ms · Tastendruck p50 12 p95 19 max 33 ms (44 Tasten)
-  ✓  16 [chromium] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (5.2s)
-  ✓  12 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (26.3s)
-BSD-215 webkit: 100000 Zeilen öffnen 2890 ms, ans Ende scrollen 275 ms, Zelle ändern 639 ms
-[webkit] Start mit 100 000 Records: 2464/2470, 2937/2941, 2884/2891 ms (bereit/Seitenleiste)
-[webkit] Quick Find (Hin und zurück zum Worker, ms): 12, 33, 38, 51, 75
-  ✓  28 [webkit] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (3.6s)
-  ✓  26 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (21.5s)
-[webkit] Start mit 100 000 Records: 3960/3975, 3568/3580, 3514/3522 ms (bereit/Seitenleiste)
-[webkit] Start mit 5.000 Seiten: Seitenleiste nach 1323 ms, längste Aufgabe 0 ms
-  ✓  31 [webkit] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (5.6s)
-  ✓  30 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (31.5s)
-[webkit] Seitenwechsel (300 Blöcke): 346, 346, 361, 418 ms · Tastendruck p50 10 p95 17 max 30 ms (45 Tasten)
-  ✓  32 [webkit] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (5.6s)
-  29 passed (4.2m)
+failure 11a9cc5a9d760479b70b4b5bb83758cc0f3de4d8 (nicht blockierend)
+BSD-215 chromium: 100000 Zeilen öffnen 1690 ms, ans Ende scrollen 141 ms, Zelle ändern 368 ms
+perf 5000: {"mapOpen":[],"idleBeforePan":[110],"firstMove":[],"mapPanLong":[],"mapPanZoomMs":4355,"mapDom":{"pins":0,"clusters":114,"zoom":"5.30"},"mapPanZoomLong":[],"mapClusterLong":[],"peekStepMs":56.95,"peekLong":[64],"formSubmitMs":74,"formLong":[]}
+[chromium] Start mit 100 000 Records: 2129/2236, 2071/2176, 2042/2051 ms (bereit/Seitenleiste)
+  ✓  10 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (19.5s)
+[chromium] Quick Find (Hin und zurück zum Worker, ms): 29.2, 33.4, 37.1, 38.4, 39.9
+  ✓  13 [chromium] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (4.4s)
+[chromium] Start mit 100 000 Records: 4098/4124, 2894/2902, 3446/3464 ms (bereit/Seitenleiste)
+[chromium] Start mit 5.000 Seiten: Seitenleiste nach 1383 ms, längste Aufgabe 87 ms
+  ✓  15 [chromium] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (5.5s)
+  ✓  12 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (30.3s)
+[chromium] Seitenwechsel (300 Blöcke): 346, 378, 405, 460 ms · Tastendruck p50 11 p95 19 max 49 ms (45 Tasten)
+  ✓  16 [chromium] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (6.0s)
+BSD-215 webkit: 100000 Zeilen öffnen 3113 ms, ans Ende scrollen 383 ms, Zelle ändern 717 ms
+[webkit] Quick Find (Hin und zurück zum Worker, ms): 13, 14, 20, 53, 64
+  ✓  28 [webkit] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (5.1s)
+[webkit] Start mit 100 000 Records: 2564/2607, 3776/3785, 3746/3760 ms (bereit/Seitenleiste)
+  ✓  26 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (24.9s)
+  ✘  29 [webkit] › e2e/shell.spec.ts:178:1 › 5.000 Seiten in der Seitenleiste scrollen ohne Ruckeln @perf (30.2s)
+[webkit] Start mit 100 000 Records: 4577/4600, 4220/4237, 3686/3696 ms (bereit/Seitenleiste)
+  ✓  30 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (36.8s)
+[webkit] Start mit 5.000 Seiten: Seitenleiste nach 1568 ms, längste Aufgabe 0 ms
+  ✓  32 [webkit] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (6.8s)
+[webkit] Seitenwechsel (300 Blöcke): 612, 634, 653, 727 ms · Tastendruck p50 15 p95 23 max 46 ms (45 Tasten)
+  ✓  33 [webkit] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (8.5s)
+  ✘  31 [webkit] › e2e/shell.spec.ts:178:1 › 5.000 Seiten in der Seitenleiste scrollen ohne Ruckeln @perf (retry #1) (30.1s)
+    Error: page.evaluate: Test timeout of 30000ms exceeded.
+    Error Context: test-results/shell-5-000-Seiten-in-der-Seitenleiste-scrollen-ohne-Ruckeln-webkit/error-context.md
+    Error: page.evaluate: Test timeout of 30000ms exceeded.
+    Error Context: test-results/shell-5-000-Seiten-in-der-Seitenleiste-scrollen-ohne-Ruckeln-webkit-retry1/error-context.md
+  1 failed
+  28 passed (5.3m)
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --grep @perf
