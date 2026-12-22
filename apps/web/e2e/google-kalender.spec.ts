@@ -83,7 +83,13 @@ async function device(context: BrowserContext, consents: string[][]) {
     expect(back.origin + back.pathname).toBe(stack.server + "/oauth/callback");
     back.searchParams.set("state", u.searchParams.get("state")!);
     back.searchParams.set("code", consentCode(stack.email, scope));
-    await route.fulfill({ status: 302, headers: { location: back.href } });
+    // WebKit kann eine abgefangene Anfrage nicht mit 302 beantworten („Cannot fulfill with redirect status“).
+    // Deshalb eine Seite, die sofort weiterleitet, wie Googles Zustimmungsseite nach dem Klick auf „Allow“.
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Sign in</title><script>location.replace(${JSON.stringify(back.href)});</script>`,
+    });
   });
   const page = await context.newPage();
   return page;
