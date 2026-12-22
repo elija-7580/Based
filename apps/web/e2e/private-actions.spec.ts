@@ -23,7 +23,8 @@ for (const [width, height] of [[900,600],[1280,820],[1728,1000],[390,844]] as co
       });
       await page.goto("/#chat");
       await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Devices", exact: true })).toBeVisible();
+      // ohne verbundenes Gerät kein Knopf, der nur in einen leeren Dialog führt
+      await expect(page.getByRole("button", { name: "Devices", exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: "Private actions", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Private actions" });
       await expect(dialog.getByText(/Reference number/)).toBeVisible();

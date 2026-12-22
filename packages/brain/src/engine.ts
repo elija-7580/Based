@@ -51,6 +51,8 @@ export interface ToolHost {
   isWrite(name: string): boolean;
   /** The host itself records the intent synchronously after validating the target, before mutating. */
   recordsWrites?(name: string): boolean;
+  /** Lehnt der Host diesen Aufruf ohnehin ab (Schreibziele)? Dann wird niemand erst um Erlaubnis gefragt. */
+  refuses?(name: string, input: JSONValue): Promise<ToolResult | undefined>;
   call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult>;
   /**
    * Kurze Werkzeugliste (tools/gateway.ts): nur diese Namen sieht das Modell; den Rest erreicht es über `more_tools`
@@ -84,6 +86,11 @@ export interface ToolPolicy {
   mode: PermissionMode;
   /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. */
   approve?: ((call: ToolCall) => Promise<boolean>) | undefined;
+  /**
+   * Ein fortgesetzter Lauf: Eingabe des Aufrufs, den der Nutzer schon erlaubt hat. Ein Modell schreibt lange Texte beim
+   * Wiederholen nie Zeichen für Zeichen gleich; ausgeführt wird deshalb genau das Erlaubte, statt erneut zu fragen.
+   */
+  approvedInput?: ((call: ToolCall) => ToolCall["arguments"] | undefined) | undefined;
   /**
    * BSD-160: Regeln (allow/ask/deny) vor dem Modus; `undefined` = keine Regel greift. Darf asynchron sein (BSD-245:
    * Pfad-Regeln brauchen den Seitenpfad aus dem Store).
@@ -122,7 +129,9 @@ function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Ein Werkzeug ausführen: erst Permission (Modus, ggf. Nutzer fragen), dann der Aufruf. Wirft nur bei Abbruch. */
 export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolPolicy, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<ToolResult> {
-  const call = unwrapCall(given);
+  let call = unwrapCall(given);
+  const approvedInput = policy.approvedInput?.(call);
+  if (approvedInput !== undefined) call = { ...call, arguments: approvedInput };
   const known = host.specs.some((s) => s.name === call.name);
   if (!known) return { text: `Unknown tool ${call.name}`, isError: true };
   const verdict = await policy.rules?.(call);
@@ -137,6 +146,8 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
   const needsAsk = always || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
+    const refused = await host.refuses?.(call.name, call.arguments as JSONValue);
+    if (refused) return refused;
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };
     emit({ type: "permissionRequest", id: call.id, name: call.name });
     const ok = await raceAbort(policy.approve(call), signal);

@@ -91,6 +91,9 @@ export const ACTION_CATALOG = `- answer {text}: answer a pure question directly 
 - schedule {title, when, prompt?}: a reminder or recurring run. when: "YYYY-MM-DD HH:MM", "daily HH:MM", "weekdays HH:MM", "weekly mon HH:MM", "every 2h".
 - ask {question, options (2-3 short labels)}: ask back when unsure (which project? which date?).`;
 
+/** Die Antwort war Text ohne Plan. */
+export const NO_PLAN = "no JSON object found";
+
 export type PlanParse = { ok: true; plan: ValidPlan } | { ok: false; error: string };
 
 /** Erstes JSON-Objekt aus Modelltext: Codeblock ```json …``` oder vom ersten „{“ bis zur passenden „}“. */
@@ -129,7 +132,7 @@ function describe(error: z.ZodError): string {
  */
 export function parsePlan(raw: string, ctx: { projectIDs?: ReadonlySet<string> } = {}): PlanParse {
   const json = extractJSON(raw);
-  if (!json) return { ok: false, error: "no JSON object found" };
+  if (!json) return { ok: false, error: NO_PLAN };
   let value: unknown;
   try {
     value = JSON.parse(json);

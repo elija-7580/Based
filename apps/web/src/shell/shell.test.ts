@@ -1,6 +1,7 @@
 import { buildOutline, createPage, createTeamspace, MemoryPersistence, setFavorite, WorkspaceStore } from "@based/core";
-import { describe, expect, it } from "vitest";
-import { History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
+import { describe, expect, it, vi } from "vitest";
+import { backSteps } from "./backSteps.js";
+import { browserTabsStorage, History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf } from "./sidebarModel.js";
 
 // Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
@@ -291,5 +292,108 @@ describe("Block-Links (BSD-101)", () => {
     expect(routeFromHash("#page-P1/B2")).toEqual({ name: "page", id: "P1", block: "B2" });
     expect(routeToHash({ name: "page", id: "P1", block: "B2" })).toBe("page-P1/B2");
     expect(routeFromHash("#page-P1")).toEqual({ name: "page", id: "P1" });
+  });
+});
+
+describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
+  const page = (id: string): Route => ({ name: "page", id });
+  const at = (...rs: Route[]) => {
+    const h = new History(fakeWindow().win, isolatedTabs);
+    for (const r of rs) h.navigate(r);
+    return h;
+  };
+
+  it("Home → Seite → Home ist eine Rückkehr: Zurück öffnet die Seite nicht noch einmal", () => {
+    const h = at(page("a"), page("b"), { name: "home" });
+    expect(h.route).toEqual({ name: "home" });
+    expect(h.canBack).toBe(false);
+    // Vor führt weiter in die Seite, die man verlassen hat
+    h.forward();
+    expect(h.route).toEqual(page("a"));
+  });
+
+  it("ein anderer Bereich dazwischen bleibt ein eigener Schritt", () => {
+    const h = at(page("a"), { name: "mail" }, { name: "home" });
+    h.back();
+    expect(h.route).toEqual({ name: "mail" });
+    h.back();
+    expect(h.route).toEqual(page("a"));
+    h.back();
+    expect(h.route).toEqual({ name: "home" });
+  });
+
+  it("„Back“ in einer Aufnahme, Person oder Datei pendelt nicht zwischen Liste und Sache", () => {
+    const list = at({ name: "calls" }, { name: "call", id: "c" }, { name: "calls" });
+    list.back();
+    expect(list.route).toEqual({ name: "home" });
+    // direkt von einer Seite in die Aufnahme: ihre Liste nimmt ihren Platz ein
+    const direct = at(page("a"), { name: "call", id: "c" }, { name: "calls" });
+    direct.back();
+    expect(direct.route).toEqual(page("a"));
+    const drive = at({ name: "drive" }, { name: "drive", folder: "f" }, { name: "drive", file: "x" }, { name: "drive", folder: "f" });
+    drive.back();
+    expect(drive.route).toEqual({ name: "drive" });
+    const run = at({ name: "team", tab: "runs" }, { name: "agent", id: "r" }, { name: "team", tab: "runs" });
+    run.back();
+    expect(run.route).toEqual({ name: "home" });
+  });
+
+  it("Seiten, die sich gegenseitig verlinken, und ein neuer Chat bleiben gewöhnliche Schritte", () => {
+    const h = at(page("a"), page("b"), page("a"));
+    h.back();
+    expect(h.route).toEqual(page("b"));
+    const chat = at({ name: "chat" }, { name: "chat", id: "1" }, { name: "chat" });
+    chat.back();
+    expect(chat.route).toEqual({ name: "chat", id: "1" });
+  });
+
+  it("eine offene Ebene schließt zuerst, auch über den Browser", () => {
+    const { win, popTo, entries } = fakeWindow();
+    const h = new History(win, isolatedTabs);
+    let seen = 0;
+    h.subscribe(() => { seen += 1; });
+    let closed = 0;
+    const open = () => { const off = backSteps.add({ close: () => { closed += 1; off(); } }); };
+    open();
+    expect(h.canBack).toBe(true);
+    expect(seen).toBe(1);
+    h.back();
+    expect(closed).toBe(1);
+    expect(h.canBack).toBe(false);
+
+    h.navigate(page("a"));
+    open();
+    popTo(0);
+    expect(closed).toBe(2);
+    expect(h.route).toEqual(page("a"));
+    expect(entries.at(-1)!.hash).toBe("#page-a");
+    // Ebene, die gerade nichts verdeckt, ist kein Schritt; `leave` übergeht auch eine offene
+    const beside = backSteps.add({ close: () => { closed += 1; }, covers: () => false });
+    h.back();
+    expect(h.route).toEqual({ name: "home" });
+    beside();
+    h.navigate(page("b"));
+    const over = backSteps.add({ close: () => { closed += 1; } });
+    h.back({ leave: true });
+    expect(h.route).toEqual({ name: "home" });
+    expect(closed).toBe(2);
+    over();
+  });
+
+  it("nach einem Neustart bleiben Tabs und Seite, aber nicht der Weg aus der vorigen Sitzung", () => {
+    const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+    vi.stubGlobal("localStorage", store());
+    vi.stubGlobal("sessionStorage", store());
+    try {
+      const h = new History(fakeWindow().win, browserTabsStorage());
+      h.navigate(page("a"));
+      h.navigate({ name: "mail" });
+      // Neuladen im selben Fenster: der Verlauf bleibt
+      expect(new History(fakeWindow().win, browserTabsStorage()).canBack).toBe(true);
+      vi.stubGlobal("sessionStorage", store());
+      const again = new History(fakeWindow().win, browserTabsStorage());
+      expect(again.route).toEqual({ name: "mail" });
+      expect(again.canBack).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

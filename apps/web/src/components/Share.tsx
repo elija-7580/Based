@@ -8,6 +8,7 @@
 // Unten „Copy link“ (⌘↩), das immer einen Link liefert. „Publish“: Seite lesbar ins Web stellen. Link-Geheimnisse
 // kennt der Server nur als Hash; dieses Gerät behält sie verschlüsselt (shell/secrets.ts), damit „Copy link“ später
 // noch geht. Logik in shareModel.ts.
+import { copyText } from "../shell/copyText.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
@@ -58,7 +59,7 @@ async function copy(text: string): Promise<boolean> {
     // Ohne Fokus oder bei offener Berechtigungsfrage kann writeText hängen bleiben: dann nach kurzer Zeit „nicht kopiert“
     // melden, statt dass die Statuszeile nie etwas sagt (sharing.spec in der CI, 12.12.2026).
     return await Promise.race([
-      navigator.clipboard.writeText(text).then(() => true),
+      copyText(text),
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1500)),
     ]);
   } catch {

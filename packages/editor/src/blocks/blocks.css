@@ -288,6 +288,8 @@
   inline-size: min(100%, 24rem);
   background: linear-gradient(to right, color-mix(in srgb, var(--ink) 7%, transparent), transparent);
 }
+/* Kopf und Fuß einer Tabelle kleben (`z-index` 2) und schnitten die Markierung in Streifen (22.12.2026). */
+.bx2-block[data-type="databaseInline"][data-selected]::before, .bx2-block[data-type="databaseInline"][data-selected]::after { z-index: 3; }
 @media (forced-colors: active) {
   .bx2-block[data-selected]::before { background: Highlight; forced-color-adjust: none; }
 }

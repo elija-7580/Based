@@ -13,6 +13,7 @@ import { ModelState } from "../components/ModelState.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { clock, useRunEvents } from "../home/hooks.js";
 import { Icon } from "../icons.js";
+import { shownIn, useBackStep } from "../shell/backSteps.js";
 import type { Route } from "../shell/router.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
@@ -86,6 +87,8 @@ export function AgentsView(p: Props) {
     // Ohne Aufgaben gibt es keine Liste: dann hält die Fläche den Fokus, und die Tasten des Bereichs wirken weiter.
     (list.current ?? aside.current?.closest<HTMLElement>(".panel"))?.focus({ preventScroll: true });
   };
+  // Schmal liegt die Vorschau über den Aufgaben; breit steht sie daneben und ist kein Schritt.
+  useBackStep(front, back, () => shownIn(aside.current, ".agents-back"));
   const open = (x: WorkItem) => {
     if (x.kind === "request") onNavigate({ name: "notifications", request: x.runID! });
     else if (x.kind === "run") onNavigate({ name: "agent", id: x.runID! });

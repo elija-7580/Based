@@ -181,6 +181,20 @@ it("defaults to assigned tracker results and checks grants again at dispatch and
   expect(store.children("b:" + page)).toHaveLength(1);
 });
 
+it("fragt nicht um Erlaubnis für etwas, das die Schreibziele danach ohnehin ablehnen", async () => {
+  const app = await startApp({ scheduleEvery: false, agentEngine: store => ({ runID, policy }) => new ScriptedEngine({
+    tools: new WorkspaceTools(store).host(runID), policy,
+    script: [{ tool: "create_page", input: { title: "Offer", markdown: "Three options" } }, { text: "Here is the full offer: three options." }],
+  }) });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store);
+  const run = agents.createRun({ kind: "subagent", title: "Offer", instructions: "Write an offer", agentID: MAIN_AGENT_ID, status: "queued" });
+  await app.scheduler.runner!.start(run.id);
+  expect(agents.run(run.id)?.data).toMatchObject({ status: "done", result: "Here is the full offer: three options." });
+  expect(agents.run(run.id)?.data.approval ?? null).toBeNull();
+  expect(app.pages.searchPages("Offer")).toEqual([]);
+});
+
 it("a denied target and a dry run leave a row retryable, with one successful result alongside the failure", async () => {
   let pass = 0, page = "", denied = "";
   const app = await startApp({ scheduleEvery: 60000, agentEngine: store => ({ runID, policy }) => new ScriptedEngine({

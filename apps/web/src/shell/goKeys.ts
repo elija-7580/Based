@@ -55,6 +55,15 @@ export function ownsPlainKeys(t: EventTarget | null): boolean {
   return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
+/**
+ * Steht ein modaler Dialog offen? Native <dialog> tragen kein role-Attribut; dann gehören alle Tasten ihm, auch wenn
+ * der Fokus nur auf seiner Überschrift steht. Sonst öffnete „c“ hinter dem Dialog Create und „g e“ wechselte den Bereich.
+ */
+export function modalOpen(doc: Pick<Document, "querySelector">): boolean {
+  const modal = globalThis.CSS?.supports?.("selector(:modal)") ? "dialog:modal" : "dialog[open]";
+  return !!doc.querySelector(modal + ", [role=dialog][aria-modal=true]");
+}
+
 /** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */
 export const CHORD_HINT_MS = 350;
 let hint: string | undefined;
@@ -85,7 +94,7 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
       && !ownsPlainKeys(e.target.parentElement);
     // Retargeted keyboard events can report a custom element instead of its inner input.
     const origin = e.composedPath()[0] ?? e.target;
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target))))) { state = {}; show(undefined); return; }
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || modalOpen(win.document) || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target))))) { state = {}; show(undefined); return; }
     if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;

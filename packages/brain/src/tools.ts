@@ -107,6 +107,9 @@ export interface WorkspaceToolsOptions {
   requestPlace?: string;
 }
 
+const OUTSIDE_SCOPE_ROW = "Outside this agent's write scope. Return the answer for Based to attach to the assigned row.";
+const OUTSIDE_SCOPE = "Outside this agent's write scope. Nothing was written. Put the full content in your answer and say that it is not saved as a page.";
+
 const DEFAULT_ACTOR: Author = { kind: "agent", name: "Based agent" };
 
 /**
@@ -181,15 +184,29 @@ export class WorkspaceTools implements ToolHost {
    * Als Werkzeug-Host für eine Engine mit kurzer Liste: alle Werkzeuge sind aufrufbar, das Modell sieht `listed`
    * (Kern + more_tools/run_tool).
    */
-  host(runID?: string): { recordsWrites: (name: string) => boolean; specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; call: WorkspaceTools["call"] } {
+  host(runID?: string): { recordsWrites: (name: string) => boolean; specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; refuses: (name: string, input: JSONValue) => Promise<ToolResult | undefined>; call: WorkspaceTools["call"] } {
     const compact = this.compact.map((d) => d.spec);
     return {
       specs: [...this.specs, ...compact.filter((c) => !this.defs.has(c.name))],
       listed: compact.map((s) => s.name),
       isWrite: (name) => this.isWrite(name),
       recordsWrites: (name) => !!runID && name !== "remember",
+      refuses: async (name, input) => runID ? this.runRefusal(runID, name, input) : undefined,
       call: (name, input, signal, actor) => runID ? this.callForRun(runID, name, input, signal) : this.call(name, input, signal, actor),
     };
+  }
+
+  /** Warum dieser Lauf hier nicht schreiben darf, ohne etwas auszuführen. `undefined`: erlaubt oder nur lesend. */
+  runRefusal(runID: string, name: string, input: JSONValue): ToolResult | undefined {
+    if (!this.def(name)?.write || name === "remember") return undefined;
+    const run = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
+    if (run && name === "append_markdown") {
+      try {
+        const args = checkArgs(this.def(name)!, this.takeDryRun(name, input).input);
+        if (typeof args.id === "string" && mayAppend(this.store, run.agentID, args.id)) return undefined;
+      } catch (e) { return this.failed(name, e); }
+    }
+    return { text: run?.taskRowID ? OUTSIDE_SCOPE_ROW : OUTSIDE_SCOPE, isError: true };
   }
 
   /** Re-read both lease and profile at dispatch, after any approval. Never trust a model-supplied actor. */
@@ -216,7 +233,7 @@ export class WorkspaceTools implements ToolHost {
         }
       } catch (e) { return this.failed(name, e); }
     }
-    return { text: "Outside this agent's write scope. Return the answer for Based to attach to the assigned row.", isError: true };
+    return { text: run.taskRowID ? OUTSIDE_SCOPE_ROW : OUTSIDE_SCOPE, isError: true };
   }
 
   isWrite(name: string): boolean {

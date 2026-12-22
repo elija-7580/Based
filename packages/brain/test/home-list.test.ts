@@ -38,6 +38,15 @@ describe("homeList", () => {
     expect(l.items.map((i) => i.key)).toEqual(["approval:r1:c1", "running:r2", dueKey(due("today", at(0))), "finished:run:c", "finished:task:b"]);
   });
 
+  it("zeigt einen Auftrag, dessen Ergebnis auf dich wartet, nicht zugleich als „Finished“", () => {
+    const question = { kind: "question", id: "question:t1", taskID: "t1", card: { input: "Offer", head: "review results" } } as unknown as NeedsYou;
+    const done: ArcCard[] = [
+      { id: "run:r1", kind: "run", title: "Offer", atMs: NOW - 1000, state: "done", runID: "r1", taskID: "t1" },
+      { id: "run:r2", kind: "run", title: "Other", atMs: NOW - 2000, state: "done", runID: "r2", taskID: "t2" },
+    ];
+    expect(homeList({ nowMs: NOW, model: { needsYou: [question], running: [], done } }).items.map((i) => i.title)).toEqual(["Offer", "Other"]);
+  });
+
   it("zeigt laufende und kommende Termine, keine vergangenen; ganztägig steht vor der Uhrzeit", () => {
     const l = homeList({ nowMs: NOW, events: [ev("past", at(0, 8), at(0, 9)), ev("now", at(0, 9, 30), at(0, 10, 30)), ev("allday", at(0), at(1), true), ev("next", at(1, 9), at(1, 10)), ev("far", at(9, 9), at(9, 10))] });
     expect(l.groups.map((g) => [g.id, g.items.map((i) => i.title)])).toEqual([["today", ["allday", "now"]], ["tomorrow", ["next"]]]);

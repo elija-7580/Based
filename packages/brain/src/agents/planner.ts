@@ -7,7 +7,7 @@
 // eines Modells, gleiche Schnittstelle, gleicher Weg durch Schema-Prüfung und Ausführer.
 import { runTurn, type ChatEngine, type ChatRequest } from "../engine.js";
 import type { ChatEvent } from "../events.js";
-import { ACTION_CATALOG, parsePlan, type PlanAction, type PlanParse } from "./plan.js";
+import { ACTION_CATALOG, parsePlan, type PlanAction, type PlanParse, type ValidPlan } from "./plan.js";
 import { parseSchedule } from "./schedule.js";
 
 export interface PlannerProject {
@@ -167,6 +167,13 @@ const clean = (input: string) => {
   const line = input.trim().split("\n")[0]!.replace(/^(please|bitte)\s+/i, "").replace(/[.!?]+$/, "").trim();
   return line.length > 80 ? line.slice(0, 79).trimEnd() + "…" : line;
 };
+
+/** Der ganze Auftrag als ein Agentenlauf, wenn das Modell keinen Plan geschrieben hat. */
+export function handOver(input: string): ValidPlan {
+  const p = parsePlan(JSON.stringify({ summary: "Hands this to an agent", actions: [{ type: "spawn_agent", reason: "the model gave no plan, so an agent works on it directly", confidence: 1, title: clean(input), instructions: input }] }), { projectIDs: new Set() });
+  if (!p.ok) throw new Error(p.error);
+  return p.plan;
+}
 
 /** Regeln → Plan (als Objekt). Exportiert für Tests. */
 export function rulesPlan(input: string, ctx: { projects: readonly PlannerProject[]; answers: readonly string[]; today: string }): { summary: string; actions: PlanAction[] } {

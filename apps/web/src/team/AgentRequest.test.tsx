@@ -12,7 +12,7 @@ test("the request shows the actual question, respects read-only and sends only t
   const now = Date.now();
   const snap: AgentSnapshot = {
     tasks: [{ id: "q", title: "Schedule call", data: { ...newTask("Schedule call", fromMs(now)), state: "question",
-      question: { text: "Which day?", options: ["Monday", "Tuesday"] } } }],
+      question: { text: "Which day?", options: ["Monday", "Tuesday", "File as note"] } } }],
     runs: [], projects: [], schedules: [], spentEUR: 0, main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } },
   };
   const runner = { answer: vi.fn(async () => {}), confirm: vi.fn(async () => {}), dismiss: vi.fn(async () => {}) };
@@ -26,6 +26,7 @@ test("the request shows the actual question, respects read-only and sends only t
     expect(host.textContent).toContain("Which day?");
     expect(button("Tuesday")).toBeUndefined();
     render(false);
+    expect([...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "File as note")).toHaveLength(1);
     expect(runner.answer).not.toHaveBeenCalled();
     flushSync(() => button("Tuesday")!.click());
     expect(runner.answer).toHaveBeenCalledExactlyOnceWith("q", "Tuesday");

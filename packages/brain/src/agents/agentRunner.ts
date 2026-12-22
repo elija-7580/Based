@@ -5,6 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
+import { canonicalEqual } from "@based/core";
 import type { ChatEngine, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
@@ -161,7 +162,7 @@ export class AgentRunner {
     const run = (await b.runs()).find((r) => r.id === runID);
     if (!run || run.data.status !== "needsYou" || run.data.approval?.callID !== callID) return;
     const expectedApproval = run.data.approval;
-    if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || JSON.stringify(expectedApproval.arguments) !== JSON.stringify(s.call.arguments)) return;
+    if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || !canonicalEqual(expectedApproval.arguments, s.call.arguments)) return;
     // Rückfrage eines Werkzeugs (endgültig löschen …): kein Lauf zum Fortsetzen, der Host führt den Aufruf aus.
     if ((run.data.kind as string) === "request") {
       await b.resolveRequest?.(runID, ok);
@@ -333,7 +334,7 @@ export class AgentRunner {
       const resume = run.data.resume;
       // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
       let preApproved: RunApproval | undefined = resume?.ok && (this.o.approvals !== "defer" || resume.server) ? resume : undefined;
-      const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && JSON.stringify(a.arguments) === JSON.stringify(c.arguments);
+      const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
       if (resume?.server && (!resume.ok || !prior.length)) throw new Error("The saved approval or transcript is missing. No tool was run.");
@@ -345,6 +346,8 @@ export class AgentRunner {
       let staleApproval = false;
       let invalidApproval = false;
       let uncertain = false;
+      /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
+      let approvedCallID: string | undefined;
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
@@ -364,6 +367,11 @@ export class AgentRunner {
         onPlanned: plan.record,
         beforeWrite: async (call) => {
           if (!await update({ writeAttempt: call.name })) throw new Error("The run is no longer active.");
+        },
+        approvedInput: (call) => {
+          if (!preApproved || approvedCallID !== undefined || call.name !== preApproved.name) return undefined;
+          approvedCallID = call.id;
+          return preApproved.arguments as ToolCall["arguments"];
         },
         approve: (call) => new Promise<boolean>((resolve, reject) => {
           if (abort.signal.aborted || this.o.approvals === "deny") return resolve(false);
@@ -434,7 +442,7 @@ export class AgentRunner {
       const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = resume
-        ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`
+        ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
@@ -464,6 +472,12 @@ export class AgentRunner {
         capture?.push(raw);
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
+        // Im Transkript steht, was wirklich ausgeführt wurde, nicht der abweichende Wortlaut des Modells.
+        if (e.type === "toolResult" && resume && e.id === approvedCallID) {
+          const at = events.findLastIndex((x) => x.type === "toolUse" && x.id === e.id);
+          const use = events[at];
+          if (use?.type === "toolUse") events[at] = { ...use, name: resume.name, input: resume.arguments } as StoredChatEvent;
+        }
         if (e.type === "toolResult" && claimed?.call === e.id) {
           this.o.approvalGate?.finish(claimed.id, e.isError ? "uncertain" : "done");
           claimed = undefined;

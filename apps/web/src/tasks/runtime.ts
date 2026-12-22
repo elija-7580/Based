@@ -6,7 +6,7 @@
 // Modelle – deterministisch, ohne Netz.
 import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
+  type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost, type ToolResult,
 } from "@based/brain";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
@@ -227,6 +227,7 @@ export class TasksRuntime {
       isWrite: (n) => specs?.write.includes(n) ?? true,
       get listed() { return specs?.listed; },
       recordsWrites: name => !!runID && name !== "remember",
+      refuses: async (name, input) => runID ? (await this.client.agents<ToolResult | null>({ op: "runWorkspaceTool", runID, name, input, check: true })) ?? undefined : undefined,
       call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
     };
   }

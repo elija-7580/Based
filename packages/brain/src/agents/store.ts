@@ -6,7 +6,7 @@ import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
-import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -743,7 +743,7 @@ export class AgentStore {
       if (patch.requireExpired && live) return undefined;
       if (patch.requireOwner !== undefined && (!live || lease?.owner !== patch.requireOwner)) return undefined;
     }
-    if (patch.expectedApproval && (current.data.status !== "needsYou" || JSON.stringify(current.data.approval) !== JSON.stringify(patch.expectedApproval))) return undefined;
+    if (patch.expectedApproval && (current.data.status !== "needsYou" || !canonicalEqual(current.data.approval, patch.expectedApproval))) return undefined;
     const rate = this.main();
     const now = this.store.now();
     let hold: RunData["budgetHold"];

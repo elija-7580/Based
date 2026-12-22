@@ -45,6 +45,8 @@ export interface PageEditorProps {
   loadSynced?: (sourceID: string) => Promise<boolean>;
   /** BSD-101: Link auf einen Block (für „Copy link to block“). Ohne: kein Menüpunkt. */
   blockLink?: ((blockID: string) => string) | undefined;
+  /** Kopieren über die Hülle (Zwischenablage der Mac-App, kurzer Hinweis). Ohne: die Zwischenablage des Browsers. */
+  onCopy?: ((text: string, note: string) => void) | undefined;
   /** BSD-101: zu diesem Block springen und ihn kurz hervorheben (Link auf einen Block geöffnet). */
   focusBlock?: string | undefined;
   /** Schwebende Gliederung am rechten Rand (Standard: an; pro Seite über `props.format.hideOutline` abschaltbar). */

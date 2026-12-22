@@ -215,7 +215,7 @@ export const dueKey = (d: Pick<DueItem, "rowID" | "dueMs">): string => `due:${d.
 
 export function homeList(i: HomeListInput): HomeList {
   const { nowMs } = i;
-  const all: HomeItem[] = [];
+  let all: HomeItem[] = [];
   for (const n of i.model?.needsYou ?? []) all.push(needsItem(n, nowMs));
   for (const r of [...(i.model?.running ?? []), ...(i.model?.queued ?? [])]) {
     const kind = r.status === "queued" ? "queued" : "running";
@@ -250,6 +250,9 @@ export function homeList(i: HomeListInput): HomeList {
   if (i.model) all.push(...finishedItems(i.model.done, nowMs));
   all.push(...inboxItems(all, i.inbox ?? [], nowMs, i.held));
   all.push(...(i.extra ?? []));
+  // Wartet das Ergebnis eines Auftrags auf dich, steht er einmal da: als Frage, nicht zugleich als „Finished“.
+  const asked = new Set(all.flatMap((it) => (it.kind === "question" && it.taskID ? [it.taskID] : [])));
+  all = all.filter((it) => !(it.kind === "finished" && it.taskID && asked.has(it.taskID)));
 
   const hidden = i.hidden ?? new Set<string>();
   const seen = new Set<string>();
