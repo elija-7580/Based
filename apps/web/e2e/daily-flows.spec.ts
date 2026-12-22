@@ -3,6 +3,7 @@
 //
 // Elijá 22.12.2026: „fühlt sich buggy an“, „Funktionen und Buttons oft sehr random“, „zurück mit Wischen geht immer in die
 // zuletzt geöffnete Seite hinein“. Die Fehler aus dem Durchgang durch die täglichen Abläufe.
+import { installMailFake, type MailFakeOptions } from "./mail-fake.js";
 import { expect, test, type Page } from "@playwright/test";
 
 const create = (page: Page, title: string) =>
@@ -89,9 +90,11 @@ test("Ein angefangener Text zieht vom Chat-Panel auf die Vollseite und zurück m
   await start(page);
   await page.keyboard.press("ControlOrMeta+j");
   await page.getByTestId("chat-panel").getByLabel("Ask Based").fill("Half a thought");
-  await page.getByTestId("chat-panel").getByRole("button", { name: "Open as page" }).click();
+  await page.getByTestId("chat-panel").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as page" }).click();
   await expect(page.getByTestId("chat-page").getByLabel("Ask Based")).toHaveValue("Half a thought");
-  await page.getByTestId("chat-page").getByRole("button", { name: "Open as side panel" }).click();
+  await page.getByTestId("chat-page").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open as side panel" }).click();
   await expect(page.getByTestId("chat-panel").getByLabel("Ask Based")).toHaveValue("Half a thought");
 });
 
@@ -198,4 +201,20 @@ test("Datei: aus der Ansicht in den Papierkorb und mit ⌘Z zurück; genauer Nam
   await page.keyboard.press("ControlOrMeta+z");
   await go(page, "#drive");
   await expect(row).toHaveCount(1);
+});
+
+test("„Email“ an einer Person schreibt mit dem Mailkonto in Based, ein angefangener Text bleibt", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 } satisfies MailFakeOptions as MailFakeOptions);
+  await start(page);
+  const { id } = await objects<{ id: string }>(page, "customers", { op: "createContact", name: "Anna Berger", email: "anna@berger.example" });
+  const email = page.getByRole("button", { name: "Email Anna Berger" });
+  await go(page, "#customer-" + id);
+  await email.click();
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("To", { exact: true })).toHaveValue("anna@berger.example");
+  await composer.getByLabel("Message", { exact: true }).fill("Hello Anna");
+  await go(page, "#customer-" + id);
+  await email.click();
+  await expect(page.getByText("Finish the current message first.")).toBeVisible();
+  await expect(composer.getByLabel("Message", { exact: true })).toHaveValue("Hello Anna");
 });

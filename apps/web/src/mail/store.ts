@@ -725,6 +725,17 @@ export class MailStore {
     this.set({ drafts: { ...this.state.drafts, [thread.id]: draft }, composing: thread.id, sendError: undefined });
   }
 
+  /** Neue Mail an diese Adressen, aus einem anderen Bereich. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
+  async writeTo(addresses: readonly string[]): Promise<boolean> {
+    await this.ready();
+    if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
+    const busy = draftHasText(this.state.drafts[NEW_DRAFT]);
+    this.compose("new");
+    if (busy) this.notify("Finish the current message first.");
+    else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });
+    return true;
+  }
+
   updateDraft(key: string, patch: Partial<MailDraft>) {
     const d = this.state.drafts[key];
     if (this.state.sending) return;

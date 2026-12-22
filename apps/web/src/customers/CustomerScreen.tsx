@@ -108,6 +108,12 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
   const person = detail?.kind === "person";
   // Etappe 4b: Zeile deiner eigenen Personen-Datenbank – Deals, Beziehungen und „In Kontakt bleiben“ gehören zur CRM-Liste
   const fromDB = detail?.kind === "person" ? detail.person.source : undefined;
+  /** Mit Mailkonto in Based schreibt man hier, sonst im Mail-Programm des Geräts. */
+  const writeMail = async () => {
+    const { mailStore } = await import("../mail/store.js");
+    if (await mailStore().writeTo(emails)) onNavigate({ name: "mail" });
+    else window.location.href = "mailto:" + emails.map(encodeURIComponent).join(",");
+  };
   const goBack = useCallback(() => onNavigate({ name: "customers", view: person ? "people" : "companies" }), [onNavigate, person]);
   useDetailKeys(goBack);
 
@@ -251,7 +257,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
           {person && <JobMenu key={recordID} type="person" id={recordID} client={client} />}
           {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" />}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
-            onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
+            onClick={() => void writeMail()} />
           {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
           {fromDB ? null : <BasedMenu label="Add to pipeline" items={pipelineItems} />}
           {aiEnabled() ? <BasedButton label="Ask Based" onClick={ask} /> : null}
