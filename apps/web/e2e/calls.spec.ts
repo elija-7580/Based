@@ -187,10 +187,9 @@ for (const theme of ["light", "dark"] as const) {
     // umbenennen
     await call.getByRole("button", { name: /^More/ }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Name").fill("Northwind pilot plan");
-    await dialog.getByRole("button", { name: "Rename" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("call-rename").getByRole("textbox").fill("Northwind pilot plan");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("call-rename")).toHaveCount(0);
     await expect(call.getByTestId("call-title")).toHaveText("Northwind pilot plan");
 
     // sehr langer Titel bricht um und läuft nicht über

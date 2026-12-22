@@ -158,14 +158,16 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
             ] : undefined}>
               {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, ...(hasIssues ? [{ id: "issues", label: "Issues" }] : []), { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
           </AreaActions>
+          {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
+          <ActivePane.Provider value={paneActive && !workflow}><div className="form-behind" hidden={workflow}>
           {tab === "tasks"
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
             : <div className="tasks-requests"><Requests target={request} onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
+          </div></ActivePane.Provider>
         </div>
       </article>
-      {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import {
   findMeetingSection, meetingInfo, meetingNotesText, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
   type MeetingTrack, type WorkspaceStore,
 } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineName, BasedMenu, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chatWrite, loadChatRuntime } from "../chat/load.js";
 import { meetingHost } from "../editorSlot.js";
@@ -226,17 +226,12 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   };
 
   // MARK: Menü
-  const [renaming, setRenaming] = useState<string>();
+  const [renaming, setRenaming] = useState(false);
   const [fileAction, setFileAction] = useState<"import" | "export">();
   const [confirmTranscription, setConfirmTranscription] = useState(false);
   const [transcriptionError, setTranscriptionError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [attendees, setAttendees] = useState<string[]>();
-  const rename = async () => {
-    const name = renaming?.trim();
-    if (name) await client.calls({ op: "rename", id, title: name });
-    setRenaming(undefined);
-  };
   const remove = async () => {
     player.pause();
     await runUndoable(client, { op: "call", q: { op: "delete", id } }, `Deleted “${title}”`);
@@ -276,10 +271,10 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   };
   useScreenKeys(root, {
     ...(notesOnly ? {} : { ...(wide ? {} : { 1: () => setView("summary") }), 2: showTranscript, "<": () => rate(-1), ">": () => rate(1) }),
-    F2: () => setRenaming(title),
+    F2: () => setRenaming(true),
     ...(recordingHere ? {} : { Backspace: () => setDeleting(true) }),
   });
-  const editAttendees = !readOnly ? <BasedButton label="Edit attendees" variant="ghost" onClick={() => setAttendees([...(info?.attendees ?? [])])} /> : null;
+  const editAttendees = !readOnly && !attendees ? <BasedButton label="Edit attendees" variant="ghost" onClick={() => setAttendees([...(info?.attendees ?? [])])} /> : null;
   const notePreview = notes ? <p className="call-result call-preview" data-testid="meeting-notes-preview">{notes}</p> : null;
   const connections = <Connected client={client} id={id} title={title} readOnly={readOnly} />;
 
@@ -367,7 +362,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         <div className="call-actions">
           {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" keys="I" onClick={() => void ask()} /> : null}
           <BasedMenu label="More" align="end" keys="." items={[
-            { label: "Rename", keys: "F2", onSelect: () => setRenaming(title) },
+            { label: "Rename", keys: "F2", onSelect: () => setRenaming(true) },
             ...(!readOnly ? [{ label: "Import transcript…", description: "TXT, SRT, VTT or JSON", disabled: recordingHere || processing || summarizing,
               onSelect: () => setFileAction("import") }] : []),
             ...(segments.length ? [{ label: "Export transcript…", description: "Plain text, subtitles or JSON",
@@ -384,11 +379,14 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         </div>
       </div>
       <header className="call-head">
-        <h1 className="t-heading" data-testid="call-title">{title}</h1>
+        {renaming ? <BasedInlineName label={notesOnly ? "Meeting name" : "Call name"} value={title} testID="call-rename" onClose={() => setRenaming(false)}
+          onSave={(name) => client.calls({ op: "rename", id, title: name })} />
+          : <h1 className="t-heading" data-testid="call-title">{title}</h1>}
         <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : importedMs !== undefined ? "Imported " + dateTimeLabel(importedMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
         {transcriptionError ? <p className="t-desc" role="alert">{transcriptionError}</p> : null}
         {missingSource ? <p className="t-desc" role="status">The original passage could not be verified. Review the meeting notes or transcript.</p> : null}
       </header>
+      {attendees ? <Attendees client={client} callID={id} initial={attendees} close={() => setAttendees(undefined)} /> : null}
 
       {recordingHere ? (
         <p className="call-note" role="status" data-testid="call-recording">
@@ -454,12 +452,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         {wide || view === "transcript" ? transcriptSection : null}
       </div>}
 
-      {attendees ? <Attendees client={client} callID={id} initial={attendees} close={() => setAttendees(undefined)} /> : null}
       {passage ? <TranscriptTask client={client} callID={id} passage={passage} close={() => setPassage(undefined)} openTask={onOpenPage} /> : null}
-      <BasedDialog open={renaming !== undefined} onClose={() => setRenaming(undefined)} title={notesOnly ? "Rename meeting" : "Rename call"} form testID="call-rename"
-        actions={<><BasedButton label="Cancel" variant="ghost" onClick={() => setRenaming(undefined)} /><BasedButton label="Rename" variant="primary" onClick={() => void rename()} /></>}>
-        <BasedField autoFocus label="Name" value={renaming ?? ""} onChange={setRenaming} onEnter={() => void rename()} />
-      </BasedDialog>
       {fileAction ? <TranscriptDialog store={store} id={id} title={title} action={fileAction} close={() => setFileAction(undefined)}
         imported={() => { setView("transcript"); setTranscriptionError(""); }} /> : null}
       {confirmTranscription ? <BasedConfirm open title="Transcribe this recording?" actionLabel="Transcribe" danger={false}

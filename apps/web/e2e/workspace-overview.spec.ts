@@ -15,12 +15,13 @@ test("Shortcuts and work sections persist independently across reload", async ({
   const before = (await create.boundingBox())!.height;
   await page.getByRole("button", { name: /^Workspace menu/ }).click();
   await page.getByRole("menuitem", { name: "Customize sidebar" }).click();
-  const menu = page.getByRole("dialog", { name: "Customize sidebar" });
+  // führt an die Stelle in den Einstellungen, statt dieselben Schalter in einem Fenster zu wiederholen
+  const menu = page.getByTestId("settings-page");
   await menu.getByRole("radio", { name: "Large" }).click();
-  await menu.getByText("Connections", { exact: true }).click();
-  await menu.getByRole("button", { name: "Done", exact: true }).click();
+  await menu.getByRole("switch", { name: "Connections" }).click();
+  await page.goto("/#home");
   await areaMore(page, /^Customize overview/);
-  const options = page.getByRole("dialog", { name: "Customize overview" });
+  const options = page.getByRole("form", { name: "Customize overview" });
   await options.getByRole("radio", { name: "Agents" }).click();
   for (const label of ["Calendar and events", "Daily briefing", "Projects", "Work progress"]) await options.getByText(label, { exact: true }).click();
   await options.getByRole("button", { name: "Done", exact: true }).click();

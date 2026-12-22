@@ -25,12 +25,12 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
-import { BasedInlineStatus, BasedMenu, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedInlineName, BasedInlineStatus, BasedMenu, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
 import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
-import { EditingBar, fillComposer, RenameChatDialog, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
+import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
@@ -98,6 +98,8 @@ function ImportOldChats({ onImport }: { onImport: () => Promise<number> }) {
 /** Was eine Zeile der Chat-Liste im Menü „…“ anbietet (Odysseus: Rename, Favorite, Export, Delete). */
 export interface ChatRowActions {
   rename?: (c: ChatInfo) => void;
+  /** Der Chat, dessen Name gerade in seiner Zeile geändert wird. */
+  renaming?: { id: string; save: (name: string) => Promise<unknown>; close: () => void } | undefined;
   pin?: (c: ChatInfo) => void;
   copyLink?: (c: ChatInfo) => void;
   exportChat?: (c: ChatInfo) => void;
@@ -132,7 +134,7 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
   };
   const row = (c: ChatInfo) => (
     <div key={c.id} data-object={objectAttr("chat", c.id)}>
-    <ListItem
+    {actions.renaming?.id === c.id ? <BasedInlineName label="Chat name" value={c.title || "New chat"} testID="chat-rename" onSave={actions.renaming.save} onClose={actions.renaming.close} /> : <ListItem
       label={c.title || "New chat"}
       description={relative(new Date(fromSwift(c.updatedAt)))}
       isSelected={c.id === current}
@@ -142,7 +144,7 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
           <BasedIconButton label={`Actions for ${c.title || "chat"}`} tooltip="Rename, pin, copy link, export, delete" icon={<Icon name="more" size={16} />} menu={{ expanded: menuFor === c.id }} testID="chat-row-menu" onClick={(el) => openMenu(c, el)} />
         </span>
       }
-    />
+    />}
     </div>
   );
   return (
@@ -284,7 +286,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   }, [slashOpen, brain]);
   const slash = useSlashMenu(draft, skillItems);
   const [skillDraft, setSkillDraft] = useState<SkillDraft>();
-  const [renaming, setRenaming] = useState<ChatInfo>();
+  const [renaming, setRenaming] = useState<{ id: string; title: string; at: "row" | "title" }>();
+  const saveName = (name: string) => controller.rename(name, renaming!.id);
+  const endRename = () => setRenaming(undefined);
   const toast = useChatToast();
   const writable = ready && status.state !== "readonly" && !isGuest();
   const schedule = (text: string) => {
@@ -306,7 +310,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined);
   }));
   const rowActions: ChatRowActions = {
-    rename: (c) => setRenaming(c),
+    rename: (c) => setRenaming({ id: c.id, title: c.title, at: "row" }),
+    renaming: renaming?.at === "row" ? { id: renaming.id, save: saveName, close: endRename } : undefined,
     pin: (c) => report(controller.setPinned(!c.pinned, c.id)),
     copyLink: c => void copyText(linkOf({ type: "chat", id: c.id })).then(ok => toast.show(ok ? "Link copied." : "Could not copy link.")),
     exportChat: (c) => report(exportChat(c)),
@@ -353,7 +358,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       case "edit": if (lastUser) setTimeout(() => startEdit(lastUser), 0); else toast.show("No message to edit."); break;
       case "compact": needsChat(() => report(controller.compact().then((n) => toast.show(n ? `Summarized ${n} ${n === 1 ? "turn" : "turns"}. Based now works from the summary.` : "Nothing new to summarize.")))); break;
       case "fork": needsChat(() => report(controller.fork())); break;
-      case "rename": needsChat(() => (cmd.arg ? report(controller.rename(cmd.arg)) : setRenaming(info))); break;
+      case "rename": needsChat(() => (cmd.arg ? report(controller.rename(cmd.arg)) : setRenaming({ id: info!.id, title: info!.title, at: "title" }))); break;
       case "pin": needsChat(() => report(controller.setPinned(!info?.pinned).then(() => toast.show(info?.pinned ? "Unpinned." : "Pinned to the top of your chats.")))); break;
       case "export": needsChat(() => report(exportChat({ id: s.chatID!, title }))); break;
       case "model": {
@@ -450,7 +455,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
         {!compact && <ChatMark />}
-        <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
+        {renaming?.at === "title" && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
+          : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
         <span className="chat-head-actions">
           <ArtifactMenu />
           {pane === "chat" && <GithubReview text={draft} request={githubOpen} />}
@@ -476,14 +482,14 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       </header>
       {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
-      {scheduled !== undefined && agents && writable && <ChatSchedule client={client} snap={agents} initial={scheduled}
+      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule client={client} snap={agents} initial={scheduled}
         close={() => setScheduled(undefined)} manage={id => {
           setScheduled(undefined);
           onClose?.();
           const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
           if (history) history.navigate(target);
           else window.location.hash = routeToHash(target);
-        }} />}
+        }} /></div>}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings && !historyToggle ? (
@@ -631,7 +637,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         await brain!.client.saveSkill(d.name, d.description, d.body);
         toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
       }} />
-      <RenameChatDialog open={!!renaming} title={renaming?.title ?? ""} onClose={() => setRenaming(undefined)} onRename={(name) => renaming && report(controller.rename(name, renaming.id))} />
       {toast.node}
     </section>
     </ArtifactWorkspace>

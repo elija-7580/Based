@@ -11,7 +11,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => unknown> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
 // Reiter des Bereichs stehen in seiner Leiste (shell/areaSidebar.tsx); „Recent runs“ ist der Umschalter im Dialog.
-const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLowerCase()}`).or(page.getByRole("dialog").getByRole("radio", { name })).or(page.getByRole("dialog").getByRole("tab", { name })).first();
+const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLowerCase()}`).or(page.getByRole("form").getByRole("radio", { name })).or(page.getByRole("form").getByRole("tab", { name })).first();
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 async function openRoutines(page: Page) {
@@ -51,19 +51,18 @@ async function fits(page: Page) {
   await page.setViewportSize(SIZES[0]!);
 }
 
-/** Der offene Dialog bleibt im Fenster und seine Aktionen sind erreichbar. */
+/** Das Formular bleibt in der Breite, seine Aktionen sind in jeder Größe erreichbar (es rollt mit der Seite). */
 async function dialogFits(page: Page) {
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await page.waitForTimeout(150);
-    const box = (await page.getByRole("dialog").boundingBox())!;
+    const box = (await page.getByRole("form").boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
-    expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-    const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)\b/ });
+    const save = page.getByRole("form").getByRole("button", { name: /^(Save|Create routine)\b/ });
     await save.scrollIntoViewIfNeeded();
     await expect(save).toBeInViewport();
-    const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
+    const inside = await page.getByRole("form").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
     expect(inside, `${size.width} px`).toBe(true);
   }
   await page.setViewportSize(SIZES[0]!);
@@ -73,7 +72,7 @@ async function dialogFits(page: Page) {
 test.use({ actionTimeout: 10_000 });
 
 const pick = async (page: Page, testID: string, option: string) => {
-  await page.getByRole("dialog").getByTestId(testID).getByRole("button").click();
+  await page.getByRole("form").getByTestId(testID).getByRole("button").click();
   await page.getByRole("menuitem", { name: option, exact: true }).click();
 };
 
@@ -87,7 +86,7 @@ for (const theme of ["light", "dark"] as const) {
     await openRoutines(page);
     const routines = page.getByTestId("team-routines");
     const list = routines.getByRole("list", { name: "Your routines" });
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("form");
 
     // leer: ein Satz, was eine Routine ist, und acht Vorlagen (vier nach der Uhr, vier mit Ereignis)
     await expect(routines).toContainText("on a schedule, or when something happens");
@@ -112,7 +111,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "dialog-bottom", theme, browserName);
     await shots(page, "dialog-page", theme, browserName, [dialog.getByRole("heading", { name: "New routine" })]);
     await dialog.getByRole("button", { name: "Create routine" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list.getByRole("listitem").first()).toContainText("When a page is created");
     // langer Name kürzt, die drei Aktionen bleiben ganz lesbar
@@ -134,7 +133,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Title contains").fill("Idea");
     await dialog.getByLabel("Only if").fill("The page has more than a title");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     const row = list.getByRole("listitem", { name: "Summarise new pages" });
     await expect(row).toContainText("When a page is created with “Idea” in the title");
 
@@ -208,7 +207,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialogFits(page);
     await shots(page, "dialog-row", theme, browserName, [dialog.getByLabel("Becomes"), dialog.getByRole("heading", { name: "New routine" })]);
     await dialog.getByRole("button", { name: "Create routine" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("form")).toHaveCount(0);
     const follow = list.getByRole("listitem", { name: "Follow up on done tasks" });
     await expect(follow).toContainText(/When a row changes in “.+” and Tags becomes “Urgent”/);
     await expect(follow).not.toContainText("removed");
@@ -235,7 +234,7 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await page.goto("/#team");
   await expect(page.getByTestId("team-screen")).toBeVisible();
   await page.waitForFunction(() => "__basedTasks" in globalThis);
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("form");
   await page.keyboard.press("3");
   await expect(page.getByTestId("team-routines")).toBeVisible();
 
@@ -291,7 +290,7 @@ test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto",
   await page.goto("/#team");
   await expect(page.getByTestId("team-screen")).toBeVisible();
   await page.waitForFunction(() => "__basedTasks" in globalThis);
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("form");
   await page.getByTestId("team-tab-routines").click();
   await expect(page.getByRole("button", { name: "New routine" })).toBeEnabled();
   await page.getByRole("button", { name: "New routine" }).click();
@@ -316,7 +315,7 @@ test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto",
 test("Create a routine for completed call transcripts", async ({ page }) => {
   await openRoutines(page);
   await page.getByRole("button", { name: "Add Follow up after calls" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("form");
   await expect(dialog.getByTestId("routine-starts")).toContainText("After a call is transcribed");
   await dialog.getByRole("button", { name: "Create routine" }).click();
   await expect(page.getByRole("list", { name: "Your routines" })).toContainText("Follow up after calls");

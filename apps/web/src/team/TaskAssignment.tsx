@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type DelegateResult } from "@based/brain";
-import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { AiSettingsSection } from "../chat/AiSettingsSection.js";
 import { ModelState } from "../components/ModelState.js";
@@ -163,9 +163,9 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
         action={<BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: saved.runID })} />} />
       {run?.data.status === "failed" && <p className="t-desc">{!ready ? "Check the model setup, then open the run and choose Retry." : "Open the run to see what failed and retry."}</p>}
     </div>}
-    {settings && <BasedDialog open title="Model settings" onClose={() => setSettings(false)} testID="assignment-settings"
+    {settings && <BasedInlineForm title="Model settings" onClose={() => setSettings(false)} testID="assignment-settings"
       actions={<BasedButton label="Back to assignment" variant="ghost" onClick={() => setSettings(false)} />}>
       <AiSettingsSection compact />
-    </BasedDialog>}
+    </BasedInlineForm>}
   </section>;
 }

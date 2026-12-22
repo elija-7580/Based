@@ -144,7 +144,7 @@ test("Kalender gegen echten CalDAV: eine Änderung überschreibt nicht, was inzw
   const event = page.getByText("Conflict check").first();
   await expect(event).toBeVisible({ timeout: 30_000 });
   await event.click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("event-dialog");
   await expect(dialog.getByLabel("Title")).toHaveValue("Conflict check");
 
   // Inzwischen ändert jemand den Termin in einem anderen Programm.
@@ -162,7 +162,7 @@ test("Kalender gegen echten CalDAV: eine Änderung überschreibt nicht, was inzw
   if (await discard.isVisible().catch(() => false)) await discard.click();
   await expect(page.getByText("Conflict check (moved by Tom)").first()).toBeVisible({ timeout: 15_000 });
   await page.getByText("Conflict check (moved by Tom)").first().click();
-  await page.getByRole("dialog").getByLabel("Location").fill("Room 9");
+  await page.getByTestId("event-dialog").getByLabel("Location").fill("Room 9");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByTestId("calendar-toast")).toContainText("Event updated.");
   await expect.poll(async () => (await state(page)).caldav.find((f) => f.ics.includes("Conflict check"))!.ics).toContain("LOCATION:Room 9");
