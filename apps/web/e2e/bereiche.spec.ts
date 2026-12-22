@@ -93,7 +93,7 @@ test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ p
     g.__based.calendarICS = async () => work;
   });
   const section = page.getByTestId("settings-page");
-  await section.getByRole("button", { name: "Connect Google Calendar" }).click();
+  await section.getByRole("button", { name: "Connect Google calendar link" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
   await dialog.getByRole("button", { name: "Connect calendar" }).click();

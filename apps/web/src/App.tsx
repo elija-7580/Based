@@ -41,7 +41,10 @@ import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, 
 import { CopyNote, copyWithNote } from "./components/CopyNote.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
-import { isGuest } from "./shell/guest.js";
+import { guestHome, isGuest } from "./shell/guest.js";
+import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
+import { GuestEmpty } from "./shell/GuestEmpty.js";
+import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
 import { TabBar } from "./components/TabBar.js";
@@ -52,13 +55,13 @@ import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
-import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
+import { sectionKey, STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { jumpAvailable } from "./shell/jumpKeys.js";
 import { installGoKeys, type GoAction } from "./shell/goKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
-import type { History, PaneHistory, Route } from "./shell/router.js";
+import { sameRoute, type History, type PaneHistory, type Route } from "./shell/router.js";
 import { calendarStore } from "./calendar/store.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { ideaFiling, IdeaFilingHost } from "./capture/FilingDialog.js";
@@ -236,7 +239,10 @@ export function App({ client, history }: { client: StoreClient; history: History
   const openPage = useCallback((id: string) => navigate({ name: "page", id }), [navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
   const homeChoice = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
+  // Gast-Tab (shell/guestScope.ts): „Home“ ist die geteilte Seite – die aus dem Link, sonst die erste geteilte.
+  const guest = isGuest();
   const homePage = (() => {
+    if (guest) return guestHome() ?? (state.outline ? state.outline.sections.flatMap((s) => state.outline!.children[sectionKey(s.id)] ?? [])[0] : undefined);
     const t = homeTarget(homeChoice, state.outline ? { has: (id) => Boolean(state.outline!.nodes[id]) && !state.outline!.trash.some((x) => x.id === id) } : undefined);
     return t.name === "page" ? t.id : undefined;
   })();
@@ -254,12 +260,17 @@ export function App({ client, history }: { client: StoreClient; history: History
   const creatingHome = useRef(false);
   const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
   // BSD-486: ausgeblendete Ansicht (alter Tab, Lesezeichen) → Home, und die Adresse wird #home statt stehen zu bleiben.
+  // Im Gast-Tab ist jede Ansicht außer den geteilten Seiten ausgeblendet; statt Home öffnet die geteilte Seite.
   const hidden = hiddenRoute(route, ai);
-  useEffect(() => { if (hidden) history.navigate({ name: "home" }, { replace: true }); }, [hidden, history]);
+  useEffect(() => {
+    if (!hidden) return;
+    const to: Route = guest && homePage ? { name: "page", id: homePage } : { name: "home" };
+    if (!sameRoute(to, history.route)) history.navigate(to, { replace: true });
+  }, [hidden, history, guest, homePage]);
   // Feedback 20. 11.: Nach Löschen der Home-Seite oder „Remove as Home“ bleibt Home leer (HomePlain) – keine andere
   // Seite rückt mehr nach (homeStaysEmpty).
   useEffect(() => {
-    if (ai || !wantsHome || homePage || !state.ready || !state.outline || welcome || creatingHome.current || homeEmpty) return;
+    if (guest || ai || !wantsHome || homePage || !state.ready || !state.outline || welcome || creatingHome.current || homeEmpty) return;
     const existing = fallbackHomePage(state.outline, state.titles);
     if (existing) {
       startPage.set(existing, "fallback");
@@ -272,7 +283,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       .then((id) => { if (id && startPage.get() === homeChoice && !startPage.cleared()) startPage.set(id, "fallback"); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
+  }, [guest, ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
   // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
   // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
   useEffect(() => {
@@ -417,7 +428,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
     return [
       { label: "Search…", icon: "search", hint: mod("K", { apple }), run: () => setQuickFind(true) },
-      { label: "New page", icon: "page", hint: apple ? "⌥⌘N" : "Ctrl+Alt+N", run: () => void newPage() },
+      ...(guestAllowsShortcut("newPage") ? [{ label: "New page", icon: "page", hint: apple ? "⌥⌘N" : "Ctrl+Alt+N", run: () => void newPage() }] : []),
     ];
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
@@ -439,7 +450,8 @@ export function App({ client, history }: { client: StoreClient; history: History
         return;
       }
       const a = matchShortcut(e);
-      if (!a) return;
+      // Gast-Tab: nur suchen, lesen, sich bewegen (shell/guestScope.ts); der Rest bleibt beim Browser.
+      if (!a || !guestAllowsShortcut(a.kind)) return;
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
       if (a.kind === "find" || a.kind === "findStep") {
@@ -510,7 +522,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [history, newPage, setAppearance, navigate, client]);
 
   // BSD-256: Standardreihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
-  const commands: PaletteCommand[] = [
+  // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.
+  const commands: PaletteCommand[] = !guestAllowsCommand("create") ? [] : [
     { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
     ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => history.navigate({ name: "chat" }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
@@ -541,7 +554,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   };
 
   goKeys.current = (a) => {
-    if (a.kind === "create") { setQuickFind(false); setPalette("keyboard"); }
+    if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette("keyboard"); } }
     else if (a.kind === "search") setQuickFind(true);
     else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
@@ -572,7 +585,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <PageView splitMenu={headerAction} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
   } else if (route.name === "trash") {
     screen = <Trash client={client} state={state} onOpenPage={openPage} />;
-  } else if (!ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
+  } else if (!guest && !ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
       ? <PageView splitMenu={headerAction} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
@@ -580,8 +593,9 @@ export function App({ client, history }: { client: StoreClient; history: History
         ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
         : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (hidden) {
-    // Beta-Gate (BSD-486): ausgeblendete Ansicht – der Effekt oben schreibt gleich auf #home um.
-    screen = <div className="screen-loading" role="status" aria-label="Loading" />;
+    // Beta-Gate (BSD-486): ausgeblendete Ansicht – der Effekt oben schreibt gleich auf #home um. Im Gast-Tab auf die
+    // geteilte Seite; ist (noch) nichts geteilt, steht das da, mit dem Weg hinaus.
+    screen = guest && state.ready && state.outline && !homePage ? <GuestEmpty /> : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
@@ -634,7 +648,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
-    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
+    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || (guest && hidden) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
     const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={headerAction} /> : null;
     return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
@@ -647,6 +661,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         {!phone ? <TabBar history={history} titles={state.titles} /> : null}
         {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
+        <SyncDenied status={state.status} route={route} onNavigate={navigate} />
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";
@@ -672,7 +687,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {phone ? (
+      {phone && !guest ? (
         <PhoneBar writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette("button"); }} />
@@ -693,7 +708,9 @@ export function App({ client, history }: { client: StoreClient; history: History
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}
+      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+        // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
+        {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);

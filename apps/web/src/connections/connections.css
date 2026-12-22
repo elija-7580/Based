@@ -3,6 +3,9 @@
 .conn-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .conn-search { flex: 1 1 calc(var(--space-8) * 5); min-width: 0; }
 .conn-count { flex: none; user-select: none; font-variant-numeric: tabular-nums; }
+.conn-tail { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; margin-inline-start: auto; }
+/* In den Einstellungen ist die Spalte schmaler: die Suche gibt nach, damit Zahl und „More“ in der Zeile bleiben. */
+.conn:not(.column) .conn-search { flex-basis: calc(var(--space-8) * 3); }
 .conn-group { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 /* In den Einstellungen sind h2/h3 Abschnittstitel; hier bleibt die Gruppenüberschrift klein (meta). */
 .conn .conn-title { margin: 0; padding-inline: var(--space-3); user-select: none; font-family: inherit; font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
@@ -53,11 +56,6 @@
 .conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }
 .conn-row .conn-how { overflow-wrap: anywhere; }
 
-.conn-provider-menus { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-8) * 5)), 1fr)); gap: var(--space-4); }
-.conn-provider { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.conn-provider-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.conn-provider-head strong { font-size: var(--type-description-size); font-weight: var(--type-section-weight); }
-.conn-provider-menus .based-menu-title { display: inline-flex; align-items: center; gap: var(--space-2); }
 .conn-logo { display: inline-flex; line-height: 1; font-size: var(--icon-md); }
 .conn-logo .bx-phosphor { width: 1em; height: 1em; }
 .conn-logo .bx-phosphor-wrap { display: inline-flex; }
@@ -72,11 +70,10 @@
   .conn .conn-market-head { margin-top: 0; }
 }
 
-/* Keep the first account and its actions in view when the provider menus stack. */
+/* Keep the first account and its actions in view in a low window. */
 @media (max-height: 42rem) {
   .column.conn { gap: var(--space-3); }
   .column.conn .conn-bar { row-gap: var(--space-2); }
-  .column.conn .conn-provider-menus { row-gap: var(--space-2); }
 }
 
 /* GitHub (githubSource.tsx): Repositories mit Projekt, Webhook zum Kopieren. Linien statt Kacheln. */
@@ -91,3 +88,14 @@
 .gh-copy-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .gh-copy > :last-child { flex: none; }
 .gh-copy code { font-family: var(--font-mono); font-size: var(--type-description-size); overflow-wrap: anywhere; user-select: text; }
+
+/* Marktplatz nach Anbieter (Abnahme K2): ein Satz unter dem Namen des Anbieters; der Zweck eines Angebots darf
+   umbrechen, damit niemand raten muss, was es verbindet. */
+.conn .conn-family-note { margin: 0; padding-inline: var(--space-3); max-width: var(--page-measure); }
+.conn-offer .conn-text .t-desc { white-space: normal; overflow-wrap: anywhere; }
+.conn-offer .conn-state { max-width: calc(var(--space-8) * 4); overflow: hidden; text-overflow: ellipsis; }
+/* In schmalen Spalten bleibt „Connected“; womit, steht im Tooltip und in der Zeile der Verbindung oben. */
+@media (max-width: 64rem) { .conn-offer .conn-state-detail { display: none; } }
+.conn-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); border-block: 1px solid var(--line); }
+/* Zweck und Fakten immer untereinander: vorher stand die Faktenzeile je nach Textlänge mal daneben, mal darunter. */
+.conn-offer .conn-sub { flex-direction: column; align-items: flex-start; }

@@ -19,9 +19,12 @@ import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
-import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
+import { CALENDAR_KINDS, calendarState, keyReach, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
-import { contactsConnectionSource } from "./contactSource.js";
+import { AddMailConnection } from "../mail/AddMailConnection.js";
+import { mailStore, serverAccess } from "../mail/store.js";
+import { GOOGLE_WORKSPACE } from "./providers.js";
+import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn } from "./oauth.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
@@ -38,7 +41,9 @@ function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: P
 /** Formular im Dialog: Felder untereinander, Aktionen rechts unten, die primäre zuletzt. */
 export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel" }: { children: ReactNode; submit: string; busy?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
   return (
-    <form className="conn-form" onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
+    // noValidate: die Meldung des Browsers („Please enter a URL“) ist ein fremdes Element und stand nur beim ersten
+    // Versuch da; Fehler zeigt jedes Formular selbst am Feld.
+    <form className="conn-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
       <div className="conn-fields">{children}</div>
       <div className="conn-form-actions">
         {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy} /> : null}
@@ -57,11 +62,12 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
   const [error, setError] = useState<string>();
   const add = () => {
     setBusy(true); setError(undefined);
-    calendarStore().add({ name, url }).then((c) => onDone(`Connected ${c.name}. Its events show on Home.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    calendarStore().add({ name, url }).then((c) => onDone(`Connected ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!url.trim()} onSubmit={add} onCancel={onCancel}>
-      <p className="t-desc">{kind.steps} Based only reads the calendar. The link is stored encrypted on this device and is not synced.</p>
+      <p className="t-desc">{kind.steps}</p>
+      <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here. The link is stored encrypted on this device and is not synced.</p>
       <BasedField label="Calendar link" type="url" value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
       <BasedField label="Name" value={name} onChange={setName} placeholder="Optional, for example Work" />
     </ConnectionForm>
@@ -71,7 +77,8 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
 function calendarItem(c: CalendarInfo): ConnectionItem {
   const store = calendarStore();
   return {
-    id: `calendar:${c.id}`, group: "accounts", name: c.name, detail: c.host, icon: "calendar",
+    ...(linkOffer(c.host) ? { offerID: linkOffer(c.host)! } : {}),
+    id: `calendar:${c.id}`, group: "accounts", name: c.name, detail: [c.host, "read-only link"].filter(Boolean).join(" · "), icon: "calendar",
     ...calendarState(c, (ms) => relative(new Date(ms))),
     actions: [
       ...(c.paused ? [{ id: "resume", label: "Resume", run: () => store.setPaused(c.id, false) }] : [
@@ -81,6 +88,14 @@ function calendarItem(c: CalendarInfo): ConnectionItem {
       { id: "remove", label: "Remove", danger: true, confirm: "Based forgets the link and stops showing these events. The calendar itself does not change.", run: () => store.remove(c.id) },
     ],
   };
+}
+
+/** Angebot, über das ein Kalender-Link kam: nur für das Logo und „schon verbunden“ im Marktplatz, nach dem Host. */
+export function linkOffer(host: string | undefined): string | undefined {
+  if (!host) return undefined;
+  if (/(^|\.)google\.com$/i.test(host)) return "calendar:google";
+  if (/(^|\.)icloud\.com$/i.test(host)) return "calendar:icloud";
+  return "calendar:ics";
 }
 
 const calendarSource = (): ConnectionSource => {
@@ -107,7 +122,9 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
   const add = () => {
     setBusy(true); setError(undefined);
     const input = entry ? { ...connectionFromCatalog(entry), name: name.trim() } : { name: name.trim(), transport: "http" as const, url: url.trim() };
-    rt.add(input, token).then((c) => onDone(`Added ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    // Erst melden, wenn feststeht, ob der Server antwortet: die Meldung sagt dann, ob es verbunden ist oder was fehlt.
+    rt.add(input, token).then(async (c) => { await rt.verifyNew([c.id]).catch(() => undefined); return c; })
+      .then((c) => onDone(`Added ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
@@ -138,6 +155,16 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => { if (google) void googleClient.get().then((c) => setHasClient(Boolean(c))); }, [google]);
+  // K3 (einmal anmelden): hat der Based-Server schon einen Google-Client (der von Gmail), braucht es für Docs, Sheets,
+  // Slides, Gmail, Calendar und Tasks keinen zweiten am Gerät. Das steht hier, mit dem Weg dorthin.
+  const [serverClient, setServerClient] = useState(false);
+  const [viaServer, setViaServer] = useState(false);
+  useEffect(() => {
+    if (!google) return;
+    let live = true;
+    void serverAccess().then((s) => (s ? sharedGoogleClient(s) : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
+    return () => { live = false; };
+  }, [google]);
   const needClient = google && hasClient === false;
   const problem = needClient ? googleClientProblem(clientID) : undefined;
   const [signedIn, setSignedIn] = useState<Connection[]>();
@@ -196,6 +223,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
       if (!abort.signal.aborted) { setBusy(false); setError(message(e)); }
     }).finally(close);
   };
+  if (viaServer) return <AddMailConnection google onDone={onDone} onCancel={() => setViaServer(false)} />;
   return (
     <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
       {google ? signedIn ? <p className="t-desc" role="status">
@@ -206,6 +234,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           {choices.length ? <BasedButton variant="ghost" label={allSelected ? "Clear selection" : existing.size && !another ? "Select missing" : "Select all"}
             disabled={busy} onClick={() => setSelected(allSelected ? [] : choices.map(c => c.id))} /> : null}
         </div>
+        {serverClient ? <div className="conn-shared" data-testid="google-server-client">
+          <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device.</p>
+          <BasedButton label="Use the server sign-in" disabled={busy} onClick={() => setViaServer(true)} />
+        </div> : null}
         <p className="t-desc">Chat only on this device. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
         {existing.size ? <>
           <p className="t-desc">Existing connections stay separate. Use Manage to resume or reconnect a tool, or sign in once for additional tools.</p>
@@ -289,10 +321,16 @@ const toolSource = (client: StoreClient): ConnectionSource => {
       Edit: (p) => <ToolEdit rt={rt} c={c} {...p} />,
     };
   };
+  const drive = googleServices.find((g) => g.id === "google-drive" && catalogUsable(g, { stdio: false, oauth: true }));
   return sourceOf("tools", rt.subscribe, {
     items: () => rt.getState().connections.map(item),
     offers: () => [
+      // Googles Werkzeuge als ein Eintrag (Name und Text: ./providers.ts). Die einzelnen bleiben für „MCP servers“ und
+      // Sprünge aus anderen Bereichen (Drive → „Connect Google Drive“) und tragen `bundle`.
+      ...(drive ? [{ id: GOOGLE_WORKSPACE, group: "tools", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets, Slides, Calendar, Gmail and Tasks as tools for chat and agents.", icon: "drive", access: "write", how: "Sign in with Google",
+        Form: (p) => <OAuthForm rt={rt} entry={drive} {...p} /> } satisfies ConnectionOffer] : []),
       ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
+        ...(drive && googleServices.some((g) => g.id === e.id) ? { bundle: GOOGLE_WORKSPACE } : {}),
         id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: iconFor(e), category: e.category, access: e.access,
         how: e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
@@ -346,7 +384,10 @@ const modelSource = (): ConnectionSource => {
   return sourceOf("models", config.subscribe, {
     items: () => PROVIDERS.filter((x) => providerListed(like(x.kind))).map((x): ConnectionItem => {
       const l = like(x.kind);
-      const state = providerState(l);
+      const base = providerState(l);
+      // Schlüssel am Gerät: sagen, ob die Agenten am Server denselben Anbieter haben (K3).
+      const reach = !x.viaServer && base.state === "configured" ? keyReach(x.kind, config.providers()) : undefined;
+      const state = reach ? { ...base, stateText: [base.stateText, reach].filter(Boolean).join(" · ") } : base;
       const first = config.models().find((m) => m.kind === x.kind && m.usable);
       return {
         id: `model:${x.kind}`, group: "models", name: x.name, icon: "model", ...state,
@@ -360,12 +401,26 @@ const modelSource = (): ConnectionSource => {
     }),
     offers: () => PROVIDERS.filter((x) => !providerListed(like(x.kind))).map((x): ConnectionOffer => ({
       id: `model:${x.kind}`, group: "models", name: x.name, icon: "model",
-      purpose: x.kind === "claude" ? "Your Claude subscription through Claude Code." : x.kind === "chatgpt" ? "Your ChatGPT plan through the Codex CLI." : x.hint + ".",
+      purpose: x.kind === "claude" ? "Your Claude subscription through Claude Code." : x.kind === "chatgpt" ? "Your ChatGPT plan through the Codex CLI." : x.hint.replace(/[.\s]+$/, "") + ".",
       keywords: ["ai", "model", "api key", "llm", ...(x.kind === "anthropic" || x.kind === "claude" ? ["claude"] : []), ...(x.kind === "openai" || x.kind === "chatgpt" ? ["gpt", "codex"] : []), ...(x.kind === "compatible" ? ["openrouter", "lm studio", "mistral", "gemini", "groq"] : []), ...(x.kind === "openrouter" ? ["claude", "gpt", "gemini", "sign in"] : []), ...(x.kind === "ollama" ? ["local"] : [])],
       Form: (p) => <ProviderForm config={config} kind={x.kind} {...p} />,
     })),
   });
 };
+
+const GmailForm = (p: { onDone(message?: string): void; onCancel(): void }) => <AddMailConnection google {...p} />;
+
+const MAIL_HOSTS: readonly [RegExp, string][] = [[/(^|\.)infomaniak\.com$/i, "mail:infomaniak"], [/(^|\.)fastmail\.com$/i, "account:fastmail"]];
+/** Mail-Zeile → Angebot ihres Anbieters (Logo, „schon verbunden“ im Marktplatz), nach dem IMAP-Server des Kontos. */
+export function mailOfferFor(host: string | undefined): string | undefined {
+  return host ? MAIL_HOSTS.find(([pattern]) => pattern.test(host))?.[1] : undefined;
+}
+function mailProvider(item: ConnectionItem): ConnectionItem {
+  if (item.offerID) return item;
+  const account = mailStore().getState().accounts.find((a) => `mail:${a.id}` === item.id);
+  // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
+  return { ...item, offerID: mailOfferFor(account?.imap?.host) ?? "mail" };
+}
 
 let registered = false;
 /** Die eingebauten Quellen anmelden (einmal je App; die MCP-Laufzeit braucht den Store-Client). */
@@ -385,5 +440,9 @@ export function registerBuiltinConnections(client: StoreClient): void {
   registerConnectionSource(githubSourceFor(client));
   registerConnectionSource(modelSource());
   // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts
-  registerConnectionSource({ ...mailConnectionSource, items: () => mailConnectionSource.items().map(contacts.withSharedContacts) });
+  registerConnectionSource({ ...mailConnectionSource,
+    items: () => mailConnectionSource.items().map(mailProvider).map(contacts.withSharedContacts),
+    // Gmail ist ein eigenes Angebot (vorher nur im Menü „Google“ und versteckt hinter „Email (IMAP)“): dieselbe
+    // Anmeldung am Server wie bisher, nur auffindbar. Kennung wie an den bestehenden Gmail-Zeilen (`mail:google`).
+    offers: () => [{ id: "mail:google", group: "accounts", name: "Gmail", purpose: "Read, answer and send your Gmail in Mail.", icon: "mail", Form: GmailForm }, ...mailConnectionSource.offers()] });
 }

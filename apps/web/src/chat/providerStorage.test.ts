@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+
+// Die beiden Module ziehen den halben Chat nach. Das erste Laden dauert auf einer vollen Maschine länger als ein
+// Testfall dauern darf und sagt nichts über das Geprüfte: hier einmal vorab, die Fälle laden danach aus dem Cache.
+beforeAll(async () => {
+  await import("../shell/ai.js");
+  await import("./aiConfig.js");
+  vi.resetModules();
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();

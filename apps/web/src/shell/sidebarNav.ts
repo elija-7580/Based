@@ -5,6 +5,7 @@
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
+import { guestAllowsCommand } from "./guestScope.js";
 
 export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
 
@@ -77,7 +78,7 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
 }
 
 /** Optionen: erweiterter Agenten-Modus und AI-Schalter (shell/ai.ts; fehlt `ai`, gilt an). */
-export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
+export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel; /** Gast-Tab (shell/guestScope.ts); fehlt er, gilt der Tab selbst. */ guest?: boolean }
 
 /**
  * Einträge, die nur mit eingeschalteter AI erscheinen. Tasks gehört seit 14.12.2026 nicht mehr dazu (Elijá: der
@@ -86,9 +87,12 @@ export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean;
  */
 export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "coding", "foryou"]);
 
-/** Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI. */
+/**
+ * Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI.
+ * Ein Gast hat keine Bereiche (shell/guestScope.ts).
+ */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
-  (opts.ai !== false || !AI_NAV.has(id)) && (id !== "coding" || opts.advanced) && commandVisible(id, opts.channel ?? CHANNEL);
+  guestAllowsCommand(id, opts.guest) && (opts.ai !== false || !AI_NAV.has(id)) && (id !== "coding" || opts.advanced) && commandVisible(id, opts.channel ?? CHANNEL);
 
 export interface NavLayout {
   top: NavID[];
@@ -247,13 +251,14 @@ const AI_COMMANDS = new Set(["chat", "team", "coding", "dashboard", "foryou", "i
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,
  * solange AI an ist; mit `ai: false` fallen Chat, Tasks, Coding und Dashboard weg.
  */
-export function matchCommands(query: string, opts: { ai?: boolean; channel?: Channel } = {}): NavCommand[] {
+export function matchCommands(query: string, opts: { ai?: boolean; channel?: Channel; guest?: boolean } = {}): NavCommand[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;
-  const fixed = NAV_COMMANDS.filter((c) => (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
-  return opts.ai === false || !dynamicCommands ? fixed : [...fixed, ...dynamicCommands(query.trim())];
+  const fixed = NAV_COMMANDS.filter((c) => guestAllowsCommand(c.id, opts.guest) && (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  // Befehle aus dem Workspace (Agenten) gibt es für Gäste nicht.
+  return opts.ai === false || !dynamicCommands || !guestAllowsCommand("team", opts.guest) ? fixed : [...fixed, ...dynamicCommands(query.trim())];
 }
 
 /**
