@@ -117,7 +117,7 @@ test("„Delete forever“ auf einer Seite im Papierkorb fragt nach, wie im Papi
 
 // MARK: Personen, Aufnahmen, Dateien (22.12.2026)
 
-const objects = <T,>(page: Page, area: "customers" | "calls", q: unknown) => page.evaluate(([a, x]) =>
+const objects = <T,>(page: Page, area: "agents" | "calls" | "customers", q: unknown) => page.evaluate(([a, x]) =>
   (globalThis as unknown as { __based: { client: Record<string, (q: unknown) => Promise<unknown>> } }).__based.client[a as string]!(x), [area, q] as const) as Promise<T>;
 
 test("Person: Speichern springt nicht, die Pipeline von hier nimmt Personen, Löschen geht mit ⌘Z zurück", async ({ page }) => {
@@ -405,4 +405,116 @@ stored("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht 
   for (const p of [page, other]) await expect(field(p)).toHaveText("AAAA mitte BBBB weiter");
   await page.reload();
   await expect(field(page)).toHaveText("AAAA mitte BBBB weiter");
+});
+
+// MARK: Wohin ein Treffer oder eine Meldung führt (22.12.2026)
+
+test("Termin aus Quick Find: der Kalender geht dort auf und öffnet ihn, eine Änderung im Dialog geht zurück", async ({ page }) => {
+  await start(page);
+  await go(page, "#calendar");
+  const startMs = await page.evaluate(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 7, 12, 10).getTime(); });
+  await objects(page, "agents", { op: "calendarChange", change: { kind: "create", fields: { title: "Harbor kickoff", startMs, endMs: startMs + 3_600_000, allDay: false } } });
+  await go(page, "#library");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("dialog", { name: "Quick Find" }).getByRole("combobox").fill("harbor");
+  await expect(page.locator("[role=option]").first()).toContainText("Harbor kickoff");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("event-dialog");
+  await expect(dialog.getByLabel("Title")).toHaveValue("Harbor kickoff");
+  await expect(page).toHaveURL(/#calendar$/);
+
+  await dialog.getByLabel("Title").fill("Harbor review");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const event = (name: string) => page.locator(".cal-event").filter({ hasText: name });
+  await expect(event("Harbor review")).toBeInViewport();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(event("Harbor kickoff")).toBeInViewport();
+
+  await go(page, "#calendar/workspace%3Agone");
+  await expect(page.getByTestId("calendar-toast")).toContainText("no longer on your calendar");
+});
+
+test("„Open task“ schlägt den Auftrag unter Requests auf", async ({ page }) => {
+  await start(page);
+  await go(page, "#home");
+  const ids: string[] = [];
+  for (let i = 0; i < 9; i += 1) ids.push((await objects<{ id: string }>(page, "agents", { op: "createTask", input: `Request number ${i}` })).id);
+  await go(page, "#tasks/" + ids[0]);
+  const card = page.getByTestId("task-card").filter({ hasText: "Request number 0" });
+  await expect(card).toBeInViewport();
+  await expect(card).toBeFocused();
+  await expect(page.locator("[data-testid=task-card][data-target]")).toHaveCount(1);
+});
+
+test("Texttreffer in Quick Find öffnet die Seite an der Stelle, ein Titeltreffer oben", async ({ page }) => {
+  await start(page);
+  const id = await writePage(page, "Long notes");
+  for (let i = 0; i < 30; i += 1) { await page.keyboard.type(`line ${i}`); await page.keyboard.press("Enter"); }
+  await page.keyboard.type("lighthouse at the end");
+  await go(page, "#library");
+  const find = async (q: string) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("dialog", { name: "Quick Find" }).getByRole("combobox").fill(q);
+    await expect(page.locator("[role=option]").first()).toContainText("Long notes", { timeout: 20_000 });
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Page title")).toHaveValue("Long notes");
+  };
+  await find("lighthouse");
+  await expect(page).toHaveURL(new RegExp(`#page-${id}/`));
+  await expect(page.getByText("lighthouse at the end")).toBeInViewport();
+  await go(page, "#library");
+  await find("long notes");
+  await expect(page).toHaveURL(new RegExp(`#page-${id}$`));
+});
+
+test("Offenes Chat-Panel: beim Bereichswechsel bleibt der Fokus im Bereich, mit ⌘J geöffnet im Eingabefeld", async ({ page }) => {
+  await start(page);
+  await create(page, "Listed page");
+  await page.keyboard.press("ControlOrMeta+j");
+  const input = page.getByTestId("chat-panel").getByLabel("Ask Based");
+  await expect(input).toBeFocused();
+  await go(page, "#chat");
+  await expect(page.getByTestId("chat-page")).toBeVisible();
+  await go(page, "#library");
+  await expect(input).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(input).not.toBeFocused();
+  await page.keyboard.type("jj");
+  await expect(input).toHaveValue("");
+});
+
+stored("Zurück zu Person, Firma und Aufnahme landet auf dem zuletzt offenen Reiter, auch nach dem Neuladen", async ({ page }) => {
+  await start(page);
+  const { id } = await objects<{ id: string }>(page, "customers", { op: "createContact", name: "Anna Berger", email: "anna@gmail.com" });
+  const [call] = await objects<string[]>(page, "calls", { op: "seed", count: 1 });
+  // Schmal: Zusammenfassung und Transkript sind Reiter statt zwei Spalten.
+  await page.setViewportSize({ width: 900, height: 600 });
+  const back = () => page.evaluate(() => (globalThis as unknown as { __based: { history: { back: () => void } } }).__based.history.back());
+  for (const [hash, tab, there] of [["customer-" + id, "Timeline", "timeline"], ["call-" + call, "Transcript", "transcript"]] as const) {
+    await go(page, "#library");
+    await go(page, "#" + hash);
+    const radio = page.locator("main").getByRole("radio", { name: tab, exact: true });
+    await radio.click();
+    await expect(page).toHaveURL(new RegExp(`#${hash}/${there}$`));
+    await go(page, "#calendar");
+    await back();
+    await expect(radio).toBeChecked();
+    await page.reload();
+    await expect(radio).toBeChecked();
+    // Der Reiter ist kein eigener Schritt: Zurück führt aus der Person hinaus.
+    await back();
+    await expect(page).toHaveURL(/#library$/);
+  }
+});
+
+test("Doppelklick auf eine Datei öffnet sie, ohne in der Vorschau ein Wort zu markieren", async ({ page }) => {
+  await start(page);
+  await go(page, "#drive");
+  await page.locator("[data-testid=drive-screen] input[type=file]").first().setInputFiles({ name: "words.txt", mimeType: "text/plain", buffer: Buffer.from("many words here ".repeat(4000)) });
+  const row = page.locator("[data-drive-row]").filter({ hasText: "words" });
+  await expect(row).toHaveCount(1);
+  await row.dblclick({ delay: 60 });
+  await expect(page.getByTestId("drive-text")).toBeVisible();
+  expect(await page.evaluate(() => String(getSelection()).length)).toBe(0);
 });

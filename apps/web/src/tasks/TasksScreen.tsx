@@ -18,7 +18,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
 import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
-import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
@@ -42,10 +42,11 @@ const TAB_KEY = "based.tasks.tab";
 const asTab = (id: string | null): Tab => (id === "requests" || id === "issues" ? id : "tasks");
 const savedTab = (): Tab => { try { return asTab(sessionStorage.getItem(TAB_KEY)); } catch { return "tasks"; } };
 
-export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+export function TasksScreen({ request, client, state, onReview, onSetup }: { /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */ request?: string | undefined; onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const [picked, setTab] = useState<Tab>(savedTab);
+  const [picked, setTab] = useState<Tab>(() => (request ? "requests" : savedTab()));
+  useEffect(() => { if (request) setTab("requests"); }, [request]);
   // GitHub-Issues gibt es erst, wenn der Server welche geholt hat (Verbindung GitHub).
   const hasIssues = (state.agents?.tasks ?? []).some(isIssue);
   const tab: Tab = !ai || (picked === "issues" && !hasIssues) ? "tasks" : picked;
@@ -120,7 +121,7 @@ export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: Mod
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
-            : <div className="tasks-requests"><Requests onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
+            : <div className="tasks-requests"><Requests target={request} onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>
       {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
@@ -139,7 +140,7 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ target, client, state, onReview, onSetup }: { target: string | undefined; onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const draft = composerDraft("requests");
@@ -151,6 +152,19 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; o
   const snap = state.agents;
 
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  // Wie ein Agent oder eine Routine aus einem Link (TeamScreen): sichtbar, im Fokus, markiert. Einmal je Ziel, damit
+  // ein neuer Stand die Liste nicht zurückrollt.
+  const list = useRef<HTMLDivElement>(null);
+  const found = !!target && !!snap?.tasks.some((t) => t.id === target);
+  useEffect(() => {
+    if (!found) return;
+    const frame = requestAnimationFrame(() => {
+      const card = list.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(target!)}"]`);
+      card?.scrollIntoView({ block: "center" });
+      card?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [found, target]);
 
   const send = async () => {
     const t = text.trim();
@@ -233,9 +247,9 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; o
           {!snap ? loadError ?? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
             <EmptyState title="No tasks yet" description="Write what's on your mind. Based files it as a task, page, project update, reminder or agent." isCompact />
           ) : (
-            <VStack gap={3} as="ul" className="task-list" aria-label="Tasks">
+            <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {snap.tasks.map((t) => (
-                <TaskCard key={t.id} task={t} runs={runsByTask.get(t.id) ?? []} projectName={projectName}
+                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} projectName={projectName}
                   onAnswer={(o) => act(() => rt.runner.answer(t.id, o))()} onConfirm={act(() => rt.runner.confirm(t.id))} onDismiss={act(() => rt.runner.dismiss(t.id))}
                   onUndo={act(() => rt.runner.undo(t.id))} onRetry={act(() => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
@@ -252,6 +266,7 @@ function clock(swift: number): string {
 
 interface CardProps {
   task: TaskView;
+  target: boolean;
   runs: Rec<RunData>[];
   projectName: (id: string) => string | undefined;
   onAnswer: (option: string) => void;
@@ -262,14 +277,14 @@ interface CardProps {
   onOpen: (pageID: string) => void;
 }
 
-function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
+function TaskCard({ task, target, runs, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
   const d = task.data;
   const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running" && r.data.kind !== "main");
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];
   const cost = (d.usage?.costUSD ?? 0) > 0 || runs.some((r) => r.data.costEUR > 0) ? runs.reduce((n, r) => n + r.data.costEUR, 0) : undefined;
   const firstPage = d.targets && d.plan?.actions.find((a) => a.type === "create_page") ? d.targets[d.plan.actions.find((a) => a.type === "create_page")!.id] : undefined;
   return (
-    <li className="task-card" data-state={d.state} data-working={working ? "" : undefined} data-testid="task-card">
+    <li className="task-card" data-state={d.state} data-working={working ? "" : undefined} data-testid="task-card" data-item={task.id} data-target={target ? "" : undefined} tabIndex={target ? -1 : undefined}>
       <Card>
         <VStack gap={3}>
           <HStack gap={2} vAlign="center" hAlign="between">

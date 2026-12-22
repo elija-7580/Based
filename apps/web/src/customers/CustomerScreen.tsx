@@ -21,7 +21,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import { aiEnabled } from "../shell/ai.js";
-import type { Route } from "../shell/router.js";
+import type { CustomerTab, Route } from "../shell/router.js";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -52,13 +52,18 @@ function draftOf(d: RecordDetail): Draft {
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
 
 export const CustomerScreen = guarded("CustomerScreen", CustomerScreenContent);
-function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ tabID?: CustomerTab | undefined; onSettle?: (r: Route) => void; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
   const [tick, setTick] = useState(0);
   const revision = useObjectRevision(client);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTabState] = useState<Tab>(tabID ?? "overview");
+  useEffect(() => { setTabState(tabID ?? "overview"); }, [tabID]);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    onSettle?.({ name: "customer", id: recordID, ...(detail?.kind === "company" ? { kind: "company" as const } : {}), ...(next === "overview" ? {} : { tab: next }) });
+  };
   const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();

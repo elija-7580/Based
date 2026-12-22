@@ -32,7 +32,8 @@ interface Props {
   recent: RecentEntry[];
   /** Offene Seite: bietet „In this page“ an. */
   currentPage?: { id: string; title: string } | undefined;
-  onOpen: (id: string) => void;
+  /** `block`: Stelle auf der Seite, wenn nur ihr Text passt. */
+  onOpen: (id: string, block?: string) => void;
   onClose: () => void;
   /** BSD-281: Befehle („All tasks“, „Graph“, „Settings“ …) – alles bleibt über ⌘K erreichbar. */
   onCommand?: (id: string) => void;
@@ -278,9 +279,10 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     opened.current = true;
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
-    const route = ref && routeOfObject(ref);
+    const block = "pageID" in it ? it.blockID : undefined;
+    const route = ref && routeOfObject(block ? { ...ref, block } : ref);
     if (objects && route && (how || "object" in it)) { onClose(); objects.open(route, how); return; }
-    if (!("object" in it)) onOpen(it.pageID);
+    if (!("object" in it)) onOpen(it.pageID, block);
   };
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {

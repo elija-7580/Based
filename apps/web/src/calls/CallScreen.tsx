@@ -68,7 +68,7 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 }
 
 export const CallScreen = guarded("CallScreen", CallScreenContent);
-function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ viewID?: "transcript" | undefined; onSettle?: ((r: Route) => void) | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
   const revision = useObjectRevision(client);
   useEffect(() => {
@@ -93,13 +93,14 @@ function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { 
       ) : !store || !pageID ? (
         <div className="call"><p className="t-desc" aria-busy="true">Loading call…</p></div>
       ) : (
-        <Call key={callID} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
+        <Call key={callID} viewID={viewID} onSettle={onSettle} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
       )}
     </div>
   );
 }
 
-function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, onOpenPage }: {
+function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onBack, onNavigate, onOpenPage }: {
+  viewID: "transcript" | undefined; onSettle: ((r: Route) => void) | undefined;
   readOnly: boolean;
   client: StoreClient; store: WorkspaceStore; id: string; pageID: string; wide: boolean; onBack: () => void; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void;
 }) {
@@ -144,7 +145,12 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   const starts = useMemo(() => paragraphs.map((p) => p.start), [paragraphs]);
   const [source, setSource] = useState<{ seconds: number; segmentID?: string }>();
   const [missingSource, setMissingSource] = useState(false);
-  const [view, setView] = useState<"summary" | "transcript">("summary");
+  const [view, setViewState] = useState<"summary" | "transcript">(viewID ?? "summary");
+  useEffect(() => { setViewState(viewID ?? "summary"); }, [viewID]);
+  const setView = useCallback((next: "summary" | "transcript") => {
+    setViewState(next);
+    onSettle?.({ name: "call", id, ...(next === "transcript" ? { view: next } : {}) });
+  }, [onSettle, id]);
   const active = source?.segmentID ? paragraphs.findIndex((p) => p.segments.some((s) => s.id === source.segmentID))
     : source || ps.playing || ps.position > 0 ? activeIndex(starts, source?.seconds ?? ps.position) : -1;
   const lines = useRef<HTMLUListElement>(null);
@@ -162,7 +168,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
   const playFrom = useCallback((s: number) => {
     if (hasRecording) void player.play(s);
     else { player.seek(s, false); setSource({ seconds: s }); setView("transcript"); }
-  }, [player, hasRecording]);
+  }, [player, hasRecording, setView]);
 
   // A timestamp of 0 is a valid result. Resolve task links against the latest transcript before jumping.
   const jump = useRef<CallJump | undefined>(undefined);
@@ -183,7 +189,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
     if (typeof target === "number") show({ seconds: target });
     else void readDeadline(client.calls<{ seconds: number; segmentID: string } | undefined>({ op: "followUpSource", id, taskID: target.taskID })).then(show, () => show(undefined));
     return () => { live = false; };
-  }, [client, id, player]);
+  }, [client, id, player, setView]);
 
   // MARK: Zusammenfassung
   const summaryID = findMeetingSection(store, id, "summary");

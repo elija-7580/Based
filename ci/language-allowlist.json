@@ -51,8 +51,7 @@
     "apps/web/src/shell/objectSources.ts": {
       "reason": "Begründungen im Code, werden nie angezeigt",
       "texts": [
-        "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
-        "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)"
+        "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie"
       ]
     },
     "packages/brain/src/agents/planner.ts": {
