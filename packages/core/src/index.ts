@@ -184,7 +184,7 @@ export type {
 } from "./model/meeting.js";
 export {
   addMeetingContext, addMeetingTrack, appendTranscript, applyMeetingSummary, applySpeakerTurns, createMeeting, editTranscript, findMeetingSection, insertMeetingAfter,
-  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, captureTextParts, CAPTURE_TITLE_CHARS,
+  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, VOICE_NOTES_PAGE_ID, VOICE_NOTES_TITLE, voiceNotesHome, voiceNotePlace, renameVoiceNote, captureTextParts, CAPTURE_TITLE_CHARS,
   meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle,
   setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
 } from "./store/meeting-ops.js";

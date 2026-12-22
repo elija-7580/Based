@@ -192,3 +192,48 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
     });
   }
 }
+
+// Abnahme Runde 2 (22.12.2026): Die Aufnahme wird jede Sekunde auf dem Gerät gesichert. Wird das Fenster vor „Stop“
+// geschlossen (hier: neu geladen), bietet der Dialog sie beim nächsten Start als ungespeicherten Entwurf an.
+test("Voice note survives the window closing before Stop", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Das nachgestellte Mikrofon gibt es nur in Chromium.");
+  const dir = mkdtempSync(join(tmpdir(), "based-voice-cut-"));
+  const ctx = await playwright.chromium.launchPersistentContext(dir, {
+    baseURL: baseURL!, viewport: { width: 1280, height: 820 }, permissions: ["microphone"],
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  });
+  try {
+    const page = ctx.pages()[0] ?? await ctx.newPage();
+    await page.goto("/#library");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.keyboard.press("Control+Alt+Shift+m");
+    const dialog = page.getByTestId("voice-dialog");
+    await expect(dialog.getByText("Recording microphone")).toBeVisible();
+    await page.waitForTimeout(3200);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect(dialog.getByRole("alert")).toContainText("A recording was interrupted before it was saved");
+    await expect(dialog.getByRole("link", { name: "Download original" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Retry saving" }).click();
+    await expect(dialog).toHaveCount(0);
+    // Gespeichert als Sprachnotiz in „Voice notes“, mit mindestens zwei Sekunden Ton.
+    const saved = await page.evaluate(() => {
+      type State = { outline: { nodes: Record<string, { parent?: string }> }; titles: Map<string, string>;
+        agents?: { notifications: { data: { kind: string; target?: { id: string }; captureFile?: { size: number } } }[] } };
+      const state = (globalThis as unknown as { __based: { client: { getState(): State } } }).__based.client.getState();
+      const note = state.agents?.notifications.find(n => n.data.kind === "capture" && n.data.captureFile);
+      const owner = note?.data.target ? state.outline.nodes[note.data.target.id]?.parent : undefined;
+      return { place: owner ? state.titles.get(owner) : undefined, size: note?.data.captureFile?.size ?? 0 };
+    });
+    expect(saved.place).toBe("Voice notes");
+    expect(saved.size).toBeGreaterThan(2000);
+    // Der Zwischenstand ist weg: der nächste Start bietet nichts mehr an.
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.waitForTimeout(1500);
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await ctx.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
