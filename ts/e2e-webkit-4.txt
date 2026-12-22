@@ -1,31 +1,35 @@
-failure 54c0c80e20ae151648c2c18d4a6817dfdde808a6
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('chat-panel')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
-      - waiting for getByTestId('chat-panel')
+success d9206383b90d836698de69e5dfd8fb5123127b5b
+  ✓  252 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.5s)
+  ✓  250 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.4s)
+  ✓  253 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.9s)
+(node:27043) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  255 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.1s)
+  ✓  254 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.2s)
 
 
-      84 |           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
-      85 |           const panel = page.getByTestId("chat-panel");
-    > 86 |           await expect(panel).toBeVisible();
-         |                               ^
-      87 |           await expect(panel.getByTestId("chat-model")).toContainText(provider === "claude" ? "Claude · Subscription" : "ChatGPT · Standard · Subscription");
-      88 |           await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
-      89 |           const count = restart ? 1 : 0;
-        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:86:31
+  1) [webkit] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light ─────────────────
 
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit-retry1/error-context.md
+    Error: expect(received).toBeGreaterThan(expected)
 
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit-retry1/error-context.md
+    Expected: > 0
+    Received:   0
 
-  2) [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark ────────────────────────
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      165 |         await expect(dialog).toContainText("Waiting for filing");
+      166 |         await action("Play").tap();
+    > 167 |         await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+          |                                                                                                           ^
+      168 |         await action("Done").tap();
+      169 |         await id("notifications").tap();
+      170 |         await expect(page.locator(".inbox").first()).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-capture.spec.ts:167:107
+
+    Error Context: test-results/phone-capture-Inbox-offline-·-360-×-740-·-light-webkit/error-context.md
+
+  2) [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 light ────────────────────────
 
     Error: expect(locator).toBeVisible() failed
 
@@ -48,14 +52,10 @@ failure 54c0c80e20ae151648c2c18d4a6817dfdde808a6
       32 |       await expect(dialog.getByText(/Last request · pending/)).toBeVisible();
         at /home/runner/work/Based/Based/apps/web/e2e/private-actions.spec.ts:29:58
 
-    Error Context: test-results/private-actions-Private-actions-1280-dark-webkit/error-context.md
+    Error Context: test-results/private-actions-Private-actions-390-light-webkit/error-context.md
 
-  1 failed
-    [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
-  1 flaky
-    [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark ─────────────────────────
+  2 flaky
+    [webkit] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light ──────────────────
+    [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 390 light ─────────────────────────
   6 skipped
-  243 passed (11.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=4/5 --grep-invert @perf
+  245 passed (12.7m)
