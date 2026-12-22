@@ -165,7 +165,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("e");
     await expect(people).toHaveCount(6);
     await expect(list.getByRole("link", { name, exact: true })).toHaveCount(0);
-    await expect(people.nth(1)).toBeFocused();
+    const next = await people.nth(1).getAttribute("aria-label");
+    await expect.poll(() => page.evaluate(() => { const a = document.activeElement; return a?.getAttribute("aria-label") ?? `${a?.tagName}.${a?.className}`; })).toBe(next);
     await page.keyboard.press("ControlOrMeta+z");
     await expect(people).toHaveCount(7);
 

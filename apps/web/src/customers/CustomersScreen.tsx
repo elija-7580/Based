@@ -10,7 +10,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -33,6 +33,7 @@ import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import "./customers.css";
@@ -310,15 +311,28 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     const id = document.activeElement?.closest<HTMLElement>("[data-record]")?.dataset.record;
     return id ? data?.people.find((p) => p.id === id) ?? data?.companies.find((c) => c.id === id) : undefined;
   };
+  // Die Zeile, die nachrückt, bekommt den Fokus im selben Durchgang, in dem die alte verschwindet: die Auffangstelle
+  // (shell/arrowNav.ts) kommt erst danach und fand sie in WebKit nicht immer.
+  const leaving = useRef<{ id: string; to: string | undefined } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const l = leaving.current;
+    const find = (id: string) => rootRef.current?.querySelector<HTMLElement>(`a.row[data-record="${id}"]`);
+    if (!l || find(l.id)) return;
+    leaving.current = undefined;
+    if (l.to && idleFocus(document.activeElement)) find(l.to)?.focus();
+  });
   const archive = async () => {
     const item = picked();
     if (!item || readOnly) return;
     const name = "domains" in item ? companyLabel(item) : personLabel(item);
     if (!("domains" in item) && item.source) return setNotice(`${name} comes from ${item.source}. Change the row there.`);
+    const row = document.activeElement!.closest("li");
+    const recordOf = (li: Element | null | undefined) => li?.querySelector<HTMLElement>("[data-record]")?.dataset.record;
+    leaving.current = { id: item.id, to: recordOf(row?.nextElementSibling) ?? recordOf(row?.previousElementSibling) };
     try {
       await runUndoable(client, { op: "crm", q: { op: "update", id: item.id, patch: { archived: !item.archived } } }, item.archived ? `${name} restored` : `${name} archived`);
       reload();
-    } catch (e) { setNotice(message(e)); }
+    } catch (e) { leaving.current = undefined; setNotice(message(e)); }
   };
   const mail = async () => {
     const item = picked();
