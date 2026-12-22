@@ -30,6 +30,7 @@ const connectionBody = z.discriminatedUnion("auth", [
     client: z.object({ client_id: short, client_secret: short.optional() }).optional(),
     oauth: z.object({ tokens: z.looseObject({ access_token: secret, token_type: short }), client: z.looseObject({ client_id: short }).optional(), redirect: url.optional() }),
   }),
+  z.object({ auth: z.literal("none"), url }),
   z.object({ auth: z.literal("google"), url, accountID: short, service: short, key: secret }),
 ]);
 const modelBody = z.object({ key: secret.optional(), baseURL: url.optional(), models: z.array(short).max(200) });

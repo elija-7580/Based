@@ -21,16 +21,25 @@ const CALL_TIMEOUT_MS = 120_000;
 
 /** Was zu einer Verbindung geheim ist. `google`: die Anmeldung liegt schon beim Gmail-Konto, hier steht nur der Verweis. */
 export type ConnectionGrant =
+  | { auth: "none" }
   | { auth: "token"; token: string; headerName?: string | undefined }
   | { auth: "oauth"; oauth: OAuthRecord; client?: StaticClient | undefined; scopes?: string[] | undefined }
   | { auth: "google"; accountID: string; service: string; key: string };
 
-interface ConnectionRow { id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number }
+interface ConnectionRow { google?: { accountID: string; service: string }; id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number }
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
 interface CalendarRow { id: string; name: string; host: string; paused?: true; sealed: string; savedAt: number }
 interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[] }
 
-export interface SharedConnectionInfo { id: string; url: string; auth: ConnectionGrant["auth"]; signIn: boolean }
+export interface SharedConnectionInfo {
+  id: string; url: string; auth: ConnectionGrant["auth"];
+  /** Der Dienst nimmt die Anmeldung nicht mehr an. */
+  signIn: boolean;
+  /** Wann abgelegt (ms): ein anderer Wert heißt neu verbinden. */
+  at: number;
+  /** Bei `google`: für welches Gmail-Konto und welchen Dienst. */
+  google?: { accountID: string; service: string };
+}
 export interface SharedModelInfo { kind: string; baseURL?: string; models: string[] }
 export interface SharedCalendarInfo { id: string; name: string; host: string; paused?: true }
 
@@ -56,6 +65,8 @@ export function sharedAccountFiles(db: string | undefined): { file?: string; key
 export class SharedAccountError extends Error {
   constructor(message: string, readonly status: number, readonly signIn = false) { super(message); }
 }
+
+const info = (r: ConnectionRow): SharedConnectionInfo => ({ id: r.id, url: r.url, auth: r.auth, signIn: r.signIn === true, at: r.savedAt, ...(r.google ? { google: { ...r.google } } : {}) });
 
 const empty = (): FileData => ({ v: 1, connections: [], models: [], calendars: [] });
 
@@ -113,7 +124,7 @@ export class SharedAccounts {
   }
 
   connections(): SharedConnectionInfo[] {
-    return this.data.connections.map((r) => ({ id: r.id, url: r.url, auth: r.auth, signIn: r.signIn === true }));
+    return this.data.connections.map(info);
   }
   has(c: Connection): boolean { return this.data.connections.some((r) => r.id === c.id && r.url === c.data.url); }
 
@@ -121,10 +132,10 @@ export class SharedAccounts {
     const problem = this.addressProblem(url);
     if (problem) throw new SharedAccountError(problem, 400);
     if (grant.auth === "oauth" && !grant.oauth.tokens?.access_token) throw new SharedAccountError("Sign in first.", 400);
-    const row: ConnectionRow = { id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now() };
+    const row: ConnectionRow = { id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(grant.auth === "google" ? { google: { accountID: grant.accountID, service: grant.service } } : {}) };
     this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
     this.save();
-    return { id, url, auth: row.auth, signIn: false };
+    return info(row);
   }
 
   removeConnection(id: string): boolean {
@@ -215,11 +226,12 @@ export class SharedAccounts {
       if (grant.auth === "google") return this.viaGoogle(grant, headers, String(init?.body ?? ""), signal);
       const send = (token: string) => {
         const h = new Headers(headers);
+        if (!token) return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
         const name = (grant.auth === "token" && grant.headerName?.trim()) || "Authorization";
         h.set(name, name.toLowerCase() === "authorization" ? `Bearer ${token}` : token);
         return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
       };
-      let token = grant.auth === "token" ? grant.token : grant.oauth.tokens?.access_token ?? "";
+      let token = grant.auth === "token" ? grant.token : grant.auth === "oauth" ? grant.oauth.tokens?.access_token ?? "" : "";
       let res = await send(token);
       if (res.status === 401 && grant.auth === "oauth") {
         await res.body?.cancel();
@@ -282,6 +294,7 @@ export class SharedAccounts {
   }
   putCalendar(id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }): SharedCalendarInfo {
     const prev = this.data.calendars.find((r) => r.id === id);
+    if (input.url && this.data.calendars.some((r) => r.id !== id && this.calendarURL(r.id) === input.url)) throw new SharedAccountError("That calendar is already connected.", 409);
     const url = input.url ?? this.calendarURL(id);
     if (!url || !URL.canParse(url)) throw new SharedAccountError("That is not a calendar link.", 400);
     const row: CalendarRow = { id, name: input.name, host: new URL(url).hostname, sealed: prev && !input.url ? prev.sealed : this.seal(`calendar:${id}`, url), savedAt: this.now(), ...(input.paused ? { paused: true as const } : {}) };

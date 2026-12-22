@@ -3,8 +3,8 @@
 //
 // Die drei eingebauten Quellen der Verbindungen-Seite: Kalender (calendar/store.ts), Werkzeuge für Agenten
 // (MCP, chat/mcp.ts) und KI-Anbieter (chat/aiConfig.ts). Hier steht nur die Abbildung auf Zeilen und die Formulare;
-// gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen in
-// die verschlüsselte Ablage des Geräts und stehen nie in einer Zeile.
+// gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen
+// verschlüsselt an den Based-Server (./shared.ts) oder in die Ablage des Geräts und stehen nie in einer Zeile.
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -18,7 +18,7 @@ import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
-import { CALENDAR_KINDS, calendarState, keyReach, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
+import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
@@ -27,6 +27,8 @@ import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn } from "./oauth.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
+import { sharedAccounts } from "./shared.js";
+import { SHARE_LABEL, ShareCheck, useShare } from "./ShareCheck.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -59,16 +61,18 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const share = useShare();
   const add = () => {
     setBusy(true); setError(undefined);
-    calendarStore().add({ name, url }).then((c) => onDone(`Connected ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    calendarStore().add({ name, url, everywhere: share.on }).then((c) => onDone(`Connected ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!url.trim()} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">{kind.steps}</p>
-      <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here. The link is stored encrypted on this device and is not synced.</p>
+      <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here.{share.offered ? "" : " The link is stored encrypted on this device and is not synced."}</p>
       <BasedField label="Calendar link" type="url" value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
       <BasedField label="Name" value={name} onChange={setName} placeholder="Optional, for example Work" />
+      <ShareCheck share={share} disabled={busy} then="Your other devices show these events too." />
     </ConnectionForm>
   );
 }
@@ -77,14 +81,15 @@ function calendarItem(c: CalendarInfo): ConnectionItem {
   const store = calendarStore();
   return {
     ...(linkOffer(c.host) ? { offerID: linkOffer(c.host)! } : {}),
-    id: `calendar:${c.id}`, group: "accounts", name: c.name, detail: [c.host, "read-only link"].filter(Boolean).join(" · "), icon: "calendar",
+    id: `calendar:${c.id}`, group: "accounts", name: c.name, detail: [c.host, "read-only link", placeText(c.place)].filter(Boolean).join(" · "), icon: "calendar",
     ...calendarState(c, (ms) => relative(new Date(ms))),
     actions: [
       ...(c.paused ? [{ id: "resume", label: "Resume", run: () => store.setPaused(c.id, false) }] : [
         { id: "reconnect", label: "Update now", run: () => store.refresh(true) },
         { id: "pause", label: "Pause", run: () => store.setPaused(c.id, true) },
       ]),
-      { id: "remove", label: "Remove", danger: true, confirm: "Based forgets the link and stops showing these events. The calendar itself does not change.", run: () => store.remove(c.id) },
+      ...(c.place === "device" && store.canShare() ? [{ id: "share", label: SHARE_LABEL, run: () => store.share(c.id) }] : []),
+      { id: "remove", label: "Remove", danger: true, confirm: `Based forgets the link and stops showing these events${c.place === "everywhere" ? " on all your devices" : ""}. The calendar itself does not change.`, run: () => store.remove(c.id) },
     ],
   };
 }
@@ -118,11 +123,13 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const problem = name.trim() && url.trim() ? validateConnection({ name, transport: "http", url }) : undefined;
+  // Eine http://-Adresse meint meist diesen Rechner; der Server würde sie nicht erreichen.
+  const share = useShare(!/^\s*http:/i.test(url));
   const add = () => {
     setBusy(true); setError(undefined);
     const input = entry ? { ...connectionFromCatalog(entry), name: name.trim() } : { name: name.trim(), transport: "http" as const, url: url.trim() };
     // Erst melden, wenn feststeht, ob der Server antwortet: die Meldung sagt dann, ob es verbunden ist oder was fehlt.
-    rt.add(input, token).then(async (c) => { await rt.verifyNew([c.id]).catch(() => undefined); return c; })
+    rt.add(input, token, share.on).then(async (c) => { await rt.verifyNew([c.id]).catch(() => undefined); return c; })
       .then((c) => onDone(`Added ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
@@ -135,7 +142,8 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
       {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
       <BasedField label="Token" type="password" value={token} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
-        hint={entry?.auth === "token" ? `Create a personal access token for ${entry.name}. It is stored encrypted on this device and only sent to ${entry.name}.` : "Sent as “Authorization: Bearer …”. Stored encrypted on this device."} />
+        hint={entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
+      <ShareCheck share={share} disabled={busy} then="Agents there can use it once you let them." />
     </ConnectionForm>
   );
 }
@@ -171,10 +179,13 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [existing] = useState(() => googleToolStatus(rt.getState()));
   const [another, setAnother] = useState(false);
   const [selected, setSelected] = useState<string[]>(() => existing.has(entry.id) ? [] : [entry.id]);
+  // Google Drive bleibt am Gerät (./shared.ts); ist nur Drive gewählt, gibt es nichts zu teilen.
+  const share = useShare(!google || selected.some((id) => id !== "google-drive"));
   const choices = googleServices.filter(s => another || !existing.has(s.id));
   const allSelected = choices.length > 0 && choices.every(s => selected.includes(s.id));
   const provider = google ? "Google" : entry.name;
   const running = useRef<AbortController | undefined>(undefined);
+  const unshared = useRef<string>(undefined);
   useEffect(() => () => running.current?.abort(), []);
   const go = () => {
     const abort = new AbortController();
@@ -200,6 +211,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           pending = [c];
         }
         close();
+        if (share.on) for (const c of pending) if (rt.canShare(c)) {
+          // Die Anmeldung selbst hat geklappt: scheitert nur das Ablegen am Server, gilt sie eben hier.
+          await rt.share(c.id).catch((e: unknown) => { unshared.current = message(e); });
+        }
         setSignedIn(pending);
       }
       const failed: Connection[] = [];
@@ -217,7 +232,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
       }
       return pending.map(c => c.name).join(", ");
     })().then((name) => {
-      if (!abort.signal.aborted) onDone(`Connected ${name}.`);
+      if (!abort.signal.aborted) onDone(`Connected ${name}${unshared.current ? ` on this device only. ${unshared.current}` : "."}`);
     }, (e: unknown) => {
       if (!abort.signal.aborted) { setBusy(false); setError(message(e)); }
     }).finally(close);
@@ -237,7 +252,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device.</p>
           <BasedButton label="Use the server sign-in" disabled={busy} onClick={() => setViaServer(true)} />
         </div> : null}
-        <p className="t-desc">Chat only on this device. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
+        <p className="t-desc">New tools start in chat only. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
         {existing.size ? <>
           <p className="t-desc">Existing connections stay separate. Use Manage to resume or reconnect a tool, or sign in once for additional tools.</p>
           <BasedCheck label="Connect another account" checked={another} disabled={busy}
@@ -252,10 +267,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
               onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />;
           })}
         </div>
-        <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>
+        {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
       </> : <p className="t-desc">
         {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}Only chat has access until you choose “Let agents use it”. Your sign-in stays encrypted on this device.
+        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}
       </p>}
       {needClient && !signedIn ? (
         <>
@@ -267,6 +282,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
+      {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google ? "Google Drive still signs in on each device." : "Agents there can use it once you let them."} />}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
     </ConnectionForm>
   );
@@ -307,7 +323,12 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         ...(c.data.enabled
           ? [
             rt.getState().status[c.id]?.signIn
-              ? { id: "reconnect", label: "Sign in again", run: async () => { await signIn(c); await rt.verify(c.id); } }
+              ? { id: "reconnect", label: "Sign in again", run: async () => {
+                const everywhere = rt.getState().status[c.id]?.place === "everywhere";
+                await signIn(c);
+                if (everywhere) await rt.share(c.id);
+                await rt.verify(c.id);
+              } }
               : { id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.verify(c.id); } },
             { id: "pause", label: "Pause", run: () => rt.update(c.id, { enabled: false }) },
           ]
@@ -315,7 +336,8 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         c.data.exposeToAgents
           ? { id: "chat-only", label: "Use in chat only", run: () => rt.update(c.id, { exposeToAgents: false }) }
           : { id: "agents", label: "Let agents use it", run: () => rt.update(c.id, { exposeToAgents: true }) },
-        { id: "remove", label: "Remove", danger: true, confirm: c.data.auth === "oauth" ? `Based signs out of ${c.name} on this device. Agents can no longer use its tools.` : "Based forgets the server and its token. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
+        ...(rt.getState().status[c.id]?.place === "device" && !rt.getState().status[c.id]?.signIn && rt.canShare(c) ? [{ id: "share", label: SHARE_LABEL, run: () => rt.share(c.id) }] : []),
+        { id: "remove", label: "Remove", danger: true, confirm: c.data.auth === "oauth" ? `Based signs out of ${c.name} on all your devices. Agents can no longer use its tools.` : "Based forgets the server and its token on all your devices. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
       ],
       Edit: (p) => <ToolEdit rt={rt} c={c} {...p} />,
     };
@@ -372,20 +394,26 @@ const modelSource = (): ConnectionSource => {
   const like = (kind: ProviderKind) => {
     const info = providerInfo(kind);
     const s = config.getState();
-    return { needsKey: info.needsKey, viaServer: info.viaServer, hasKey: s.hasKey[kind], baseURL: s.settings.providers[kind].baseURL, models: s.settings.providers[kind].models, active: config.activeModel()?.kind === kind };
+    // Von einem anderen Gerät abgelegt: Adresse und Modelle kommen vom Server.
+    const shared = config.sharedKey(kind), here = s.hasKey[kind] || !shared;
+    return { needsKey: info.needsKey, viaServer: info.viaServer, hasKey: s.hasKey[kind] || Boolean(shared), active: config.activeModel()?.kind === kind,
+      baseURL: (here ? s.settings.providers[kind].baseURL : shared?.baseURL) || info.defaultBaseURL, models: here || !shared ? s.settings.providers[kind].models : shared.models };
   };
   const remove = async (kind: ProviderKind) => {
     if (kind === "claude") return config.setClaudePlan(false);
     if (kind === "chatgpt") return config.setChatGPT(false);
+    if (config.sharedKey(kind)) await config.unshareKey(kind);
     config.setProvider(kind, { models: [] });
     await config.setKey(kind, undefined);
   };
-  return sourceOf("models", config.subscribe, {
+  return sourceOf("models", (fn) => { const off = [config.subscribe(fn), sharedAccounts().subscribe(fn)]; return () => off.forEach((f) => f()); }, {
     items: () => PROVIDERS.filter((x) => providerListed(like(x.kind))).map((x): ConnectionItem => {
       const l = like(x.kind);
       const base = providerState(l);
       // Schlüssel am Gerät: sagen, ob die Agenten am Server denselben Anbieter haben (K3).
-      const reach = !x.viaServer && base.state === "configured" ? keyReach(x.kind, config.providers()) : undefined;
+      const canShare = !x.viaServer && config.canShareKey(x.kind, l.baseURL);
+      const place = x.viaServer ? undefined : config.sharedKey(x.kind) ? "everywhere" : canShare ? "device" : undefined;
+      const reach = !x.viaServer && base.state === "configured" ? keyReach(x.kind, config.providers(), place) : undefined;
       const state = reach ? { ...base, stateText: [base.stateText, reach].filter(Boolean).join(" · ") } : base;
       const first = config.models().find((m) => m.kind === x.kind && m.usable);
       return {
@@ -393,7 +421,8 @@ const modelSource = (): ConnectionSource => {
         detail: x.viaServer ? (x.kind === "claude" ? "Claude Code" : "Codex") : hostOf(l.baseURL),
         actions: [
           ...(first && !l.active ? [{ id: "use", label: "Use in chat", run: () => config.setModel(first.ref) }] : []),
-          { id: "remove", label: "Remove", danger: true, confirm: x.viaServer ? `Based stops using ${x.name}. Your login in the CLI stays as it is.` : `Based forgets the key and the models of ${x.name}.`, run: () => remove(x.kind) },
+          ...(place === "device" && base.state === "configured" ? [{ id: "share", label: SHARE_LABEL, run: () => config.shareKey(x.kind) }] : []),
+          { id: "remove", label: "Remove", danger: true, confirm: x.viaServer ? `Based stops using ${x.name}. Your login in the CLI stays as it is.` : `Based forgets the key and the models of ${x.name}${place === "everywhere" ? " on all your devices and your server" : ""}.`, run: () => remove(x.kind) },
         ],
         Edit: (p) => <ProviderForm config={config} kind={x.kind} {...p} />,
       };
@@ -404,6 +433,7 @@ const modelSource = (): ConnectionSource => {
       keywords: ["ai", "model", "api key", "llm", ...(x.kind === "anthropic" || x.kind === "claude" ? ["claude"] : []), ...(x.kind === "openai" || x.kind === "chatgpt" ? ["gpt", "codex"] : []), ...(x.kind === "compatible" ? ["openrouter", "lm studio", "mistral", "gemini", "groq"] : []), ...(x.kind === "openrouter" ? ["claude", "gpt", "gemini", "sign in"] : []), ...(x.kind === "ollama" ? ["local"] : [])],
       Form: (p) => <ProviderForm config={config} kind={x.kind} {...p} />,
     })),
+    refresh: () => void sharedAccounts().refresh().catch(() => undefined),
   });
 };
 
