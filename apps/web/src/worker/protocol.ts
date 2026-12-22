@@ -83,7 +83,7 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "crm" | "call" }>;
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "crm" | "call" | "calendar" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -134,6 +134,8 @@ export type Command =
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
   | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "remove" | "merge" | "unlink" }> }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
+  /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
+  | { op: "calendar"; change: import("@based/brain/calendar").EventChange }
   /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
   | { op: "undoable"; command: UndoableCommand }
   | { op: "undoStep"; step: string }

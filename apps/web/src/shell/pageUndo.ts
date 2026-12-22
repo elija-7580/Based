@@ -6,6 +6,7 @@
 // (eine Seite rutscht beim Ziehen leicht in eine andere) und ⌘Z geht mehrere Schritte zurück, den letzten zuerst.
 // Personen, Firmen, Aufnahmen und Dateien benutzen dieselbe Liste: ⌘Z nimmt sonst das Falsche zurück (eine früher
 // gelöschte Seite statt der eben gelöschten Datei) oder tut nichts, obwohl die Rückfrage „You can undo this“ sagt.
+import type { EventChange } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
 import type { UndoableCommand } from "../worker/protocol.js";
 
@@ -57,6 +58,16 @@ export async function runUndoable(client: StoreClient, command: UndoableCommand,
   const done = await client.command<{ ok: boolean; step?: string }>({ op: "undoable", command });
   if (done.step) add({ text, undo: { op: "undoStep", step: done.step } });
   return done.ok;
+}
+
+/**
+ * Termin des Based-Kalenders löschen oder verschieben. Ohne Schrittkennung hat ein älteres Based-Fenster geantwortet,
+ * das den Befehl nicht kennt (wie `receiptWrites` in worker/client.ts): dann ist nichts geschehen.
+ */
+export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string): Promise<void> {
+  const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command: { op: "calendar", change } });
+  if (!done?.step) throw new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload.");
+  add({ text, undo: { op: "undoStep", step: done.step } });
 }
 
 /** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. */

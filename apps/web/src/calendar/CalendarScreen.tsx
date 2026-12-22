@@ -19,6 +19,7 @@ import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { changeEventUndoable } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
@@ -169,10 +170,9 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     setMoving(true);
     setDraft(undefined);
     try {
-      await client.agents({op:"calendarChange",change:changeTime(item,a,b)});
+      await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
       if (a < from || a >= to) go(startOfDay(a), view);
       refresh(n=>n+1);
-      showToast(item.seriesID?"Occurrence moved":"Event updated");
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
     finally {setMoving(false);}
   };

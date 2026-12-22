@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { LOCAL_CALENDAR, changeWorkspaceEvent, workspaceEvents, type CalendarEvent, type EventChange } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
+import { takeStep } from "../shell/pageUndo.js";
 import { EventDialog } from "./EventDialog.js";
 import { initRepeat, readRepeat } from "./EventTiming.js";
 
@@ -113,7 +114,10 @@ it("anchors weekly recurrences on the first date and validates interval and end"
 
 it("creates an actual series from the picker, then removes one occurrence without deleting the others", async () => {
   const store = new WorkspaceStore({ node: "editor", persistence: new MemoryPersistence() });
-  const localClient = { agents: async ({ change }: { change?: EventChange }) => change ? changeWorkspaceEvent(store, change) : [] } as unknown as StoreClient;
+  const localClient = {
+    agents: async ({ change }: { change?: EventChange }) => change ? changeWorkspaceEvent(store, change) : [],
+    command: async ({ command }: { command: { change: EventChange } }) => { changeWorkspaceEvent(store, command.change); return { ok: true, step: "w:" + store.lastUndoStep }; },
+  } as unknown as StoreClient;
   const fromMs = new Date(2026, 11, 7, 9).getTime();
   const range = { fromMs, toMs: new Date(2026, 11, 10, 9).getTime() };
   const click = (label: string) => {
@@ -131,6 +135,11 @@ it("creates an actual series from the picker, then removes one occurrence withou
   flushSync(() => root.render(<EventDialog {...props} client={localClient} event={events[1]} />));
   click("Delete");
   click("Delete occurrence");
-  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith("Occurrence deleted."));
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(2));
   expect(workspaceEvents(store, range).map((e) => e.id)).toEqual([events[0]!.id, events[2]!.id]);
+  // Undo: genau dieser Termin kommt zurück
+  const step = takeStep()!;
+  expect(step.text).toBe("Occurrence deleted");
+  store.undoStep(Number((step.undo as { step: string }).step.split(":")[1]));
+  expect(workspaceEvents(store, range)).toEqual(events);
 });
