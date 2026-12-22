@@ -17,6 +17,8 @@ export interface ObjectEntry {
   title: string;
   /** Zweite Angabe im Menü („Acme Inc.“, „Yesterday“). */
   detail?: string | undefined;
+  /** Archiviert: kein Vorschlag im @-Menü; Titel und Heimat vorhandener Erwähnungen bleiben bekannt. */
+  archived?: boolean;
 }
 
 export interface ObjectSource {
@@ -159,8 +161,12 @@ const order = (a: Ranked, b: Ranked) => b.score - a.score || a.e.title.localeCom
 // Insert after ties to preserve source order, including across async replies.
 function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean): Ranked[] {
   const best: Ranked[] = [];
-  if (!q) return entries[0] ? [{ e: entries[0], type, score: 1 }] : best;
+  if (!q) {
+    const e = entries.find(x => !x.archived);
+    return e ? [{ e, type, score: 1 }] : best;
+  }
   for (const e of entries) {
+    if (e.archived) continue;
     const score = Math.max(searched ? 2 : 0, matchScore(e, q));
     if (!score) continue;
     const last = best[LIMIT - 1];
@@ -227,6 +233,7 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
       if (source?.list && !cache.get(source.type)?.loading) void listOf(source).catch(() => undefined);
       return undefined;
     },
+    hidden: (id) => ["person", "company"].some(type => cache.get(type)?.entries.some(e => e.archived && e.id === id)),
     open,
     subscribe(fn) {
       listeners.add(fn);

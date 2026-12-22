@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { OBJECT_TYPES } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchScore, objectDirectory, objectSourceTypes, objectsChanged, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
+import { contactRows, matchScore, objectDirectory, objectSourceTypes, objectsChanged, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
 import { OBJECTS_WITHOUT_SOURCE, registerBuiltinObjectSources } from "./objectSources.js";
 import { readObjectAttr } from "./objects.js";
 import type { StoreClient } from "../worker/client.js";
@@ -26,6 +26,25 @@ describe("object contract (Etappe 3)", () => {
     expect(hits.map((h) => h.link)).toEqual(["based://person/c1", "based://call/k1"]);
     expect(hits[0]).toMatchObject({ title: "Anna Berg", noun: "Person", detail: "Acme" });
     expect(dir.get("based://person/c1")?.title).toBe("Anna Berg");
+  });
+
+  it("archived people and companies are not suggested, but mentions of them keep their name and home", async () => {
+    const overview = {
+      people: [{ id: "p1", name: "Anna Archived", archived: true }, { id: "p2", name: "Anna Active", archived: false }],
+      companies: [{ id: "c1", name: "Anna Inc", domains: [], archived: true }], pipelines: [],
+    };
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
+      customers: async () => overview, calls: async () => [], chatList: async () => [], agentSnapshot: async () => ({ projects: [], runs: [] }), driveSnapshot: async () => ({ files: [], folders: [] }),
+    } as unknown as StoreClient);
+    const dir = objectDirectory(() => undefined);
+    const people = async (q: string) => (await dir.search(q)).map((h) => h.link).filter((l) => /person|company/.test(l));
+    expect(await people("")).toEqual(["based://person/p2"]);
+    expect(await people("a")).toEqual(["based://person/p2"]);
+    // sie sind auch Datenbankzeilen: die Seitensuche darf sie nicht durch die Hintertür anbieten
+    expect(["p1", "p2", "c1"].filter((id) => dir.hidden!(id))).toEqual(["p1", "c1"]);
+    expect(dir.get("based://person/p1")?.title).toBe("Anna Archived");
+    expect([...(await contactRows(new Set(["p1", "c1"]), 0)).keys()].sort()).toEqual(["c1", "p1"]);
+    off();
   });
 
   it("shows one thing of each kind before typing", async () => {

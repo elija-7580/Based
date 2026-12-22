@@ -685,9 +685,10 @@ export function BlockEditor(props: PageEditorProps) {
       st.trigger === "@" && props.objects ? props.objects.search(st.query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
     ]);
     // wie im alten Editor: die eigene Seite, Papierkorb und gelöschte Seiten werden nicht vorgeschlagen
-    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet
+    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet.
+    // Eine archivierte ist kein Vorschlag, auch nicht als ihre Datenbankzeile
     const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
-    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id)).slice(0, 8);
+    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id) && !props.objects?.hidden?.(p.id)).slice(0, 8);
     const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
     // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
     const title = st.query.trim();

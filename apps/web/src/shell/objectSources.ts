@@ -39,11 +39,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     }),
     registerObjectSource({
       type: "person",
-      list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email })),
+      list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email, archived: p.archived })),
     }),
     registerObjectSource({
       type: "company",
-      list: async () => (await overview()).companies.filter((c) => !c.archived).map((c): ObjectEntry => ({ id: c.id, title: c.name, detail: c.domains[0] })),
+      list: async () => (await overview()).companies.map((c): ObjectEntry => ({ id: c.id, title: c.name, detail: c.domains[0], archived: c.archived })),
     }),
     registerObjectSource({
       type: "call",
