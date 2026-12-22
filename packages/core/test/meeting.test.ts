@@ -87,6 +87,22 @@ describe("Meeting-Block", () => {
     expect(transcriptText(meetingTranscript(s, m), info)).toBe("[0:00] Me: Wie war die Woche?\n[0:02] Anna: Gut, das Release ist draußen. Bei mir auch.");
   });
 
+  it("Sprachnotiz heißt nach dem Gesagten, ein eigener Titel bleibt, Meetings behalten ihren", () => {
+    const { s } = store();
+    const said = [seg("1", 0, 2, "Newsletter jeden Freitag"), seg("2", 2, 3, "mit drei Tipps.")];
+    const make = (page: string, title: string) => {
+      const p = createPage(s, { title: page });
+      const m = createMeeting(s, { parent: "b:" + p, title });
+      replaceTranscript(s, m, said);
+      return [s.blocks.get(p)?.text, s.blocks.get(m)?.text, meetingInfo(s, m)?.voiceNote];
+    };
+    const named = "Newsletter jeden Freitag mit drei Tipps";
+    expect(make("Voice note 12-58-57.webm", "Voice note 12-58-57.webm")).toEqual([named, named, true]);
+    expect(make("Newsletter", "Voice note — Dec 22, 2026, 12:58 PM")).toEqual(["Newsletter", named, true]);
+    expect(make("Voice note ideas", "Voice note ideas")).toEqual(["Voice note ideas", "Voice note ideas", undefined]);
+    expect(make("Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM")).toEqual(["Weekly", "Meeting notes — Dec 22, 2026, 1:00 PM", undefined]);
+  });
+
   it("Zeitmarken und Zitate", () => {
     expect(timecode(5)).toBe("0:05");
     expect(timecode(754.9)).toBe("12:34");

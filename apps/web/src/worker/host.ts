@@ -552,7 +552,7 @@ export class StoreHost {
         }
         const title = voiceNoteTitleFor(new Date(c.at));
         const id = createPage(store, { title });
-        createMeeting(store, { parent: "b:" + id, title });
+        createMeeting(store, { parent: "b:" + id, title, info: { status: "ready", voiceNote: true } });
         return store.blocks.has(id) ? id : undefined;
       }
       case "createBoard": {

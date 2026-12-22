@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { copyText } from "../shell/copyText.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
 import { syncConfig } from "../shell/storage.js";
@@ -111,8 +112,8 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   const copy = async (value: string, label: string) => {
     setNote("");
     setManual("");
-    try { await navigator.clipboard.writeText(value); setNote(label + " copied."); }
-    catch { setManual(value); setNote("Select and copy the text below."); }
+    if (await copyText(value)) setNote(label + " copied.");
+    else { setManual(value); setNote("Select and copy the text below."); }
   };
   const create = async () => {
     if (!server || busy || !configured || !selected.length || incomplete) return;

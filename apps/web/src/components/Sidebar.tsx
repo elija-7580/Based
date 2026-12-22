@@ -40,7 +40,7 @@ import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
-import { copyText } from "../shell/copyText.js";
+import { copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell"]);
@@ -1185,7 +1185,7 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
  * App, Editor, ⌘K und der MCP-Server lösen sie auf. Zum Teilen mit anderen gibt es den Link im Share-Panel.
  */
 function copyPageLinks(ids: string[]): Promise<void> {
-  return copyText(ids.map((id) => linkOf({ type: "page", id })).join("\n")).then(() => undefined);
+  return copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`).then(() => undefined);
 }
 
 function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {

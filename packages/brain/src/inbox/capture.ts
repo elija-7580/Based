@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { blockCommands, captureTextParts, createMeeting, createPage, derivedID, type WorkspaceStore } from "@based/core";
+import { blockCommands, captureTextParts, captureVoiceTitleFor, createMeeting, createPage, derivedID, isGeneratedVoiceTitle, type WorkspaceStore } from "@based/core";
 import { fromMs, putRecord } from "../agents/records.js";
 import { NOTIFICATION_TYPE, type NotificationData } from "./notifications.js";
 
@@ -41,7 +41,9 @@ export function saveQuickCapture(store: WorkspaceStore, item: QuickCapture) {
   if (!asset && !text) throw new Error("Add a note or file.");
   const kind = captureKind(item);
   const source = item.source === "watch" ? "Apple Watch" : item.source === "share" ? "Share" : item.source === "mcp" ? "MCP" : "Inbox";
-  const title = (text ? captureTextParts(text).title : asset?.name || kind).slice(0, 180);
+  const audio = asset?.mime?.startsWith("audio/") === true;
+  // Der Dateiname der eigenen Aufnahme ist kein Titel; nach der Spracherkennung heißt sie nach ihrem Inhalt.
+  const title = (text ? captureTextParts(text).title : audio && isGeneratedVoiceTitle(asset.name) ? captureVoiceTitleFor(new Date(item.at)) : asset?.name || kind).slice(0, 180);
   const at = fromMs(item.at);
   const data: NotificationData = {
     v: 1, kind: "capture", captureID: item.id, state: "unseen", at, key: "page:" + page, title, actor: { kind: "system", name: source },
@@ -55,7 +57,7 @@ export function saveQuickCapture(store: WorkspaceStore, item: QuickCapture) {
     if (asset) {
       const ref = { id: asset.id, name: asset.name, size: asset.size, ...(asset.mime ? { mime: asset.mime } : {}) };
       if (asset.mime?.startsWith("audio/") && item.duration && item.duration > 0 && Number.isFinite(item.duration)) {
-        createMeeting(store, { parent: "b:" + page, title, info: { status: "done", startedAt: at, endedAt: at + item.duration, duration: item.duration,
+        createMeeting(store, { parent: "b:" + page, title, info: { status: "done", voiceNote: true, startedAt: at, endedAt: at + item.duration, duration: item.duration,
           tracks: [{ role: "upload", asset: ref, offset: 0, duration: item.duration }] } });
       } else {
         const type = asset.mime?.startsWith("image/") && asset.mime !== "image/svg+xml" ? "image" : "file";

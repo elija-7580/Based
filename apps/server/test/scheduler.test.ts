@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, scheduleRunID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
-import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, MemoryPersistence, plainText, WorkspaceStore } from "@based/core";
 import { openNodeDatabase } from "@based/sync/node";
 import { OwnerDevices } from "../src/devices.js";
 import { EffectLedger } from "../src/effect-ledger.js";
@@ -174,7 +174,7 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect(app.pages.searchPages("Morning brief").filter((p) => p.title === "Morning brief")).toHaveLength(1);
   });
 
-  it("nach Neustart bleibt genau eine Frage. Geänderte Argumente brauchen eine neue Freigabe", async ({ onTestFinished }) => {
+  it("nach Neustart bleibt genau eine Frage. Ausgeführt wird genau das Erlaubte, auch wenn das Modell beim Wiederholen abweicht", async ({ onTestFinished }) => {
     const db = openNodeDatabase(":memory:");
     onTestFinished(() => db.close());
     new OwnerDevices(db);
@@ -186,7 +186,7 @@ describe("Server-Scheduler (BSD-243)", () => {
     const scheduler = () => new Scheduler(store, { ledger: new EffectLedger(db), engine: ({ policy }) => {
       called++;
       return new ScriptedEngine({ policy, tools: new WorkspaceTools(store), script: [
-        { tool: "create_page", input: { title: called === 1 ? "Draft" : "Changed" } },
+        { tool: "create_page", input: called === 1 ? { title: "Draft", markdown: "First version" } : { title: "Changed", markdown: "Second version" } },
         { text: "Done" },
       ] });
     } });
@@ -207,10 +207,38 @@ describe("Server-Scheduler (BSD-243)", () => {
     await client.tick();
     expect(agents.run(r.id)!.data.status).toBe("queued");
     await after.cycle();
-    await waitFor(() => agents.run(r.id)?.data.status === "needsYou");
-    const changed = agents.run(r.id)!.data.approval!;
-    expect(changed.arguments).toEqual({ title: "Changed" });
-    expect([...store.blocks.values()].filter((b) => b.type === "page")).toHaveLength(0);
+    await waitFor(() => agents.run(r.id)?.data.status === "done");
+    expect([...store.blocks.values()].filter((b) => b.type === "page").map((b) => plainText(b.text))).toEqual(["Draft"]);
+  });
+
+  it("Mehrere Argumente: die gespeicherte Freigabe gilt, auch wenn der Speicher ihre Reihenfolge sortiert", async () => {
+    const app = await startApp({ scheduleEvery: false,
+      agentEngine: (store) => ({ policy }) => new ScriptedEngine({ policy, tools: new WorkspaceTools(store),
+        script: [{ tool: "create_page", input: { title: "Offer", markdown: "Three options" } }, { text: "Created" }] }),
+    });
+    apps.push(app);
+    const store = app.sync.store, agents = new AgentStore(store);
+    const id = agents.createRun({ title: "Offer", kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID }).id;
+    await app.scheduler.runner!.start(id);
+    const asked = agents.run(id)!.data.approval!;
+    // so kommt die Frage nach Speichern und Sync zurück: Schlüssel alphabetisch
+    agents.updateRun(id, { approval: { ...asked, arguments: { markdown: "Three options", title: "Offer" } } });
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(store)), engine: () => undefined });
+    await client.tick();
+    client.approve(id, client.pendingApprovals[0]!.call.id, true);
+    await waitFor(() => agents.run(id)?.data.status === "queued");
+    await app.scheduler.runner!.start(id);
+    expect(agents.run(id)?.data.status).toBe("done");
+    expect(app.pages.searchPages("Offer")).toHaveLength(1);
+  });
+
+  it("eine nach dem Anzeigen geänderte Frage lässt sich nicht mehr mit der alten Karte erlauben", async () => {
+    const store = new WorkspaceStore({ node: "server", persistence: new MemoryPersistence() });
+    const agents = new AgentStore(store), chats = new ChatStore(store);
+    const r = agents.createRun({ kind: "subagent", title: "Website", instructions: "Build it", agentID: MAIN_AGENT_ID, status: "queued" });
+    const changed = { callID: "c1", name: "create_page", arguments: { title: "Changed" }, server: "run:1" };
+    agents.updateRun(r.id, { status: "needsYou", approval: changed });
+    const client = new AgentRunner({ backend: storeRunBackend(agents, chats), engine: () => { throw new Error("No local execution"); } });
     await client.tick();
     // Derselbe Call-Key, andere Eingabe nach Anzeige der Frage. Die alte Karte bleibt wirkungslos.
     agents.updateRun(r.id, { approval: { ...changed, arguments: { title: "New" } } });

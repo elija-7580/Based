@@ -85,6 +85,11 @@ export interface ToolPolicy {
   /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. */
   approve?: ((call: ToolCall) => Promise<boolean>) | undefined;
   /**
+   * Ein fortgesetzter Lauf: Eingabe des Aufrufs, den der Nutzer schon erlaubt hat. Ein Modell schreibt lange Texte beim
+   * Wiederholen nie Zeichen für Zeichen gleich; ausgeführt wird deshalb genau das Erlaubte, statt erneut zu fragen.
+   */
+  approvedInput?: ((call: ToolCall) => ToolCall["arguments"] | undefined) | undefined;
+  /**
    * BSD-160: Regeln (allow/ask/deny) vor dem Modus; `undefined` = keine Regel greift. Darf asynchron sein (BSD-245:
    * Pfad-Regeln brauchen den Seitenpfad aus dem Store).
    */
@@ -122,7 +127,9 @@ function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Ein Werkzeug ausführen: erst Permission (Modus, ggf. Nutzer fragen), dann der Aufruf. Wirft nur bei Abbruch. */
 export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolPolicy, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<ToolResult> {
-  const call = unwrapCall(given);
+  let call = unwrapCall(given);
+  const approvedInput = policy.approvedInput?.(call);
+  if (approvedInput !== undefined) call = { ...call, arguments: approvedInput };
   const known = host.specs.some((s) => s.name === call.name);
   if (!known) return { text: `Unknown tool ${call.name}`, isError: true };
   const verdict = await policy.rules?.(call);

@@ -38,7 +38,7 @@ import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
 import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, type ObjectContext } from "./shell/objects.js";
-import { copyText } from "./shell/copyText.js";
+import { CopyNote, copyWithNote } from "./components/CopyNote.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
 import { isGuest } from "./shell/guest.js";
@@ -388,7 +388,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Öffnen und Link kopieren für Objekt-Befehle: Rechtsklick und Aktionen in ⌘K (gleiche Liste, shell/objects.ts).
   const objectCtx = useMemo<ObjectContext>(() => ({
     open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
-    copy: (text: string) => void copyText(text),
+    copy: (text: string) => void copyWithNote(text),
   }), [history]);
   useEffect(() => { setObjectContext(objectCtx); return () => setObjectContext(undefined); }, [objectCtx]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
@@ -678,6 +678,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <ShortcutHud ai={ai} commands={commands} />
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
+      <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx} create={isGuest() ? undefined : state.status.state === "readonly" ? [] : commands}

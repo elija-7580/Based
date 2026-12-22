@@ -164,6 +164,8 @@ export const meetingInfo = z.looseObject({
   summaryInstructions: z.string().optional(), consentNotice: z.boolean().optional(), error: z.string().optional(),
   /** Feedback 14. 11.: Aufnahme gesichert, Transkript kommt später (z. B. sobald der Mac am Strom hängt). */
   transcribePending: z.boolean().optional(),
+  /** Sprachnotiz (kein Gespräch); bleibt es auch, wenn sie einen eigenen Titel bekommt. */
+  voiceNote: z.boolean().optional(),
 });
 /** Zeitstempel in Sekunden ab Aufnahmebeginn; kurze Schlüssel wie in Swift. */
 export const transcriptSegment = z.looseObject({

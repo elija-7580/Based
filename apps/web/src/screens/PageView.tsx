@@ -34,6 +34,8 @@ import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
 import { guestMayEdit, isGuest, mayDeleteForever } from "../shell/guest.js";
+import { linkOf } from "../shell/objects.js";
+import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
@@ -401,7 +403,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           actions={page && !trashed ? {
             jobs: guest || readOnly || board ? [] : ["recall", "notify_user", "add_log", ...(dbID || parentID ? ["update_rows" as const] : [])],
             run: setJob,
-            copyLink: () => void copyPageLink(pageID),
+            copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
             openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
             duplicate: guestReadOnly ? undefined : () => void client.command({ op: "duplicate", ids: [pageID] }),
             move: guestReadOnly ? undefined : () => setMoving(true),
@@ -650,14 +652,6 @@ export function editedLabel(t: number | undefined, now = new Date()): string | u
 }
 
 const count = (n: number, unit: string) => `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"}`;
-
-async function copyPageLink(pageID: string) {
-  const url = new URL(globalThis.location.href);
-  url.hash = routeToHash({ name: "page", id: pageID });
-  try {
-    await navigator.clipboard.writeText(url.toString());
-  } catch { /* ohne Zwischenablage-Recht: nichts */ }
-}
 
 /** Reihe von Wahlknöpfen mit kleiner Vorschau im •••-Menü (Schrift, Untergrund eines Boards). */
 function ChoiceRow({ label, items, checked, onPick, className }: {

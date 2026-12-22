@@ -25,6 +25,7 @@ import { inboxRows, toMs, type AgentSnapshot } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
+import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
@@ -312,9 +313,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const t = snap?.tasks.find((x) => x.id === taskID);
     const card = t && snap ? taskCard(t, snap.runs, projectName) : undefined;
     const prior = reviewRun(snap, t?.data.runID);
+    // Wartet ein Agent dieses Auftrags auf ein Ja, führt die Karte selbst dorthin, statt nur in seine Aufzeichnung.
+    const waiting = snap && list.items.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
       onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
+      onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
       retryBlocked: prior?.blocked,
       onRetry: () => act(() => rt.runner.retry(taskID)), onClose: () => dismissedCards.add(taskID),
       onOpenPage, onSaveAsPage: () => card && saveAsPage(card), onContinueInChat: () => card && continueInChat(card),
@@ -633,6 +637,20 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return card.phase === "handedOff" ? card : undefined;
   }, [snap, composer.id, dismissed]);
   const requested = composerView ?? handed;
+  // Wer der Anfrage zusieht, sieht auch ihr Ergebnis: ist sie fertig, geht an derselben Stelle ihr Eintrag auf.
+  const watched = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (requested) { watched.current = stage === "request" ? requested.id : undefined; return; }
+    const id = watched.current;
+    if (!id || stage !== "request" || phone) return;
+    if (dismissed.has(id)) { watched.current = undefined; return; }
+    const settled = snap?.tasks.find((t) => t.id === id)?.data.state !== "delegated";
+    const item = list.items.find((it) => it.taskID === id && (it.kind === "question" || it.kind === "approval" || (settled && it.kind === "finished")));
+    if (!item) return;
+    watched.current = undefined;
+    setStage(prefs.stage);
+    if (!selectedKey && !step) selectKey(item.key);
+  }, [requested?.id, stage, list, phone]);
   const openStep = (next: MapStep) => {
     const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
@@ -643,6 +661,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const requestWork = useMemo(() => requested && snap
     ? projectMap({ ...snap, tasks: [], runs: snap.runs.filter((r) => r.data.taskID === requested.id) }, now).flatMap((p) => p.steps) : [], [snap, minute, requested?.id]);
   const shown: StageView | "request" = stage === "request" && !requested ? prefs.stage : stage;
+  // Zurück schließt zuerst, was auf Home darüber liegt, und verlässt Home erst danach.
+  useBackStep(!phone && shown === "request", () => setStage(prefs.stage));
+  useBackStep(!!selected || !!step, () => setSelectedKey(undefined));
   const requestCard = requested && <RequestView card={requested} asked={requestAsked(snap!, requested.id)} work={requestWork} projectName={projectName}
     testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
   const projects = prefs.projects && snap ? shown === "request" ? requestCard : <>

@@ -3,13 +3,14 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgentStore, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools, TaskRowAgents, taskResultBlockID, runActivity, scheduleActivity } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools, TaskRowAgents, taskResultBlockID, runActivity, scheduleActivity } from "@based/brain";
 import { homeModel } from "@based/brain/home";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
-import { addRow, addProperty, agentPerson, createDatabase, createPage, createTaskTracker, pv, setRelationTarget, setValue } from "@based/core";
+import { addRow, addProperty, agentPerson, createDatabase, createPage, createTaskTracker, MemoryPersistence, plainText, pv, setRelationTarget, setValue, WorkspaceStore } from "@based/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it, vi } from "vitest";
+import { storeRunBackend } from "../src/scheduler.js";
 import { auth, post, startApp } from "./helpers.js";
 
 const apps: { close(): Promise<void> }[] = [];
@@ -179,6 +180,56 @@ it("defaults to assigned tracker results and checks grants again at dispatch and
   expect(store.children("b:" + row)).toHaveLength(0);
   expect(store.children("b:" + outside)).toHaveLength(0);
   expect(store.children("b:" + page)).toHaveLength(1);
+});
+
+it("schreibt außerhalb der Schreibziele genau das einzeln Erlaubte, einmal, und nichts daneben", async () => {
+  let turn = 0;
+  const app = await startApp({ scheduleEvery: false, agentEngine: store => ({ runID, policy }) => new ScriptedEngine({
+    tools: new WorkspaceTools(store).host(runID), policy,
+    script: ++turn === 1
+      ? [{ tool: "create_page", input: { title: "Offer", markdown: "Three options" } }, { text: "Done" }]
+      : [{ tool: "create_page", input: { title: "Offer", markdown: "Reworded" } }, { tool: "create_page", input: { title: "Second offer" } }, { text: "Done" }],
+  }) });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store);
+  const run = agents.createRun({ kind: "subagent", title: "Offer", instructions: "Write an offer", agentID: MAIN_AGENT_ID, status: "queued" });
+  const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(store)), engine: () => undefined });
+  await app.scheduler.runner!.start(run.id);
+  expect(app.pages.searchPages("Offer")).toEqual([]);
+  await client.tick();
+  client.approve(run.id, client.pendingApprovals[0]!.call.id, true);
+  await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("queued"));
+  await app.scheduler.runner!.start(run.id);
+  const pages = app.pages.searchPages("offer");
+  expect(pages.map(p => p.title)).toEqual(["Offer"]);
+  expect(JSON.stringify([...store.blocks.values()])).toContain("Three options");
+  expect(JSON.stringify([...store.blocks.values()].filter(b => b.type === "text"))).not.toContain("Reworded");
+  // der zweite Aufruf braucht eine eigene Erlaubnis
+  expect(agents.run(run.id)?.data).toMatchObject({ status: "needsYou", approval: { arguments: { title: "Second offer" } } });
+  expect(agents.run(run.id)?.data.grantedCall).toBeUndefined();
+});
+
+it("eine Erlaubnis im laufenden Lauf gilt ebenso; ohne Rückfrage bleiben die Schreibziele zu", async () => {
+  const store = new WorkspaceStore({ node: "mac", persistence: new MemoryPersistence() });
+  const agents = new AgentStore(store);
+  const titles = () => [...store.blocks.values()].filter(b => b.type === "page").map(b => plainText(b.text));
+  const runner = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(store)), engine: ({ runID, policy }) => new ScriptedEngine({
+    tools: new WorkspaceTools(store).host(runID), policy, script: [{ tool: "create_page", input: { title: "Plan" } }, { text: "Done" }],
+  }) });
+  const start = () => agents.createRun({ kind: "subagent", title: "Plan", instructions: "Plan", agentID: MAIN_AGENT_ID, status: "queued" }).id;
+  const no = start(), denied = runner.start(no);
+  await vi.waitFor(() => expect(runner.pendingApprovals).toHaveLength(1));
+  runner.approve(no, runner.pendingApprovals[0]!.call.id, false);
+  await denied;
+  expect(titles()).toEqual([]);
+  const yes = start(), allowed = runner.start(yes);
+  await vi.waitFor(() => expect(runner.pendingApprovals).toHaveLength(1));
+  runner.approve(yes, runner.pendingApprovals[0]!.call.id, true);
+  await allowed;
+  expect(titles()).toEqual(["Plan"]);
+  agents.saveMain(d => { d.permissions = { mode: "free", rules: "" }; });
+  await runner.start(start());
+  expect(titles()).toEqual(["Plan"]);
 });
 
 it("a denied target and a dry run leave a row retryable, with one successful result alongside the failure", async () => {

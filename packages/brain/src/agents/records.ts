@@ -115,6 +115,8 @@ export interface RunData {
   preview?: string;
   /** BSD-168: Freigabe nach einem Neustart erteilt; der Lauf setzt mit seinem Transkript fort und darf genau diesen Aufruf. */
   resume?: RunApproval & { ok: boolean };
+  /** Eben einzeln erlaubter Aufruf (22.12.2026): darf einmal auch außerhalb der Schreibziele schreiben. Nur während des Laufs. */
+  grantedCall?: Pick<RunApproval, "name" | "arguments">;
   /** Agenten-Graph (11.12.2026, graph.ts): Läufe, die vorher fertig sein müssen. Der Runner startet erst danach. */
   dependsOn?: string[];
   /** Welle im Plan (ab 1), nur zur Anzeige; ohne Feld wird sie aus `dependsOn` gerechnet. */

@@ -176,7 +176,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       if (finished) waiting.delete(page);
       store.atomic("File capture idea", () => {
         if (answer) {
-          createPage(store, { id: pageID, parent: destination, title: data.title.slice(0, 180) || "Idea" });
+          createPage(store, { id: pageID, parent: destination, title: (plainText(store.blocks.get(page)?.text) || data.title).slice(0, 180) || "Idea" });
           const body = blockCommands.insertBlock(store, { inside: pageID }, "text", { text: answer });
           if (!body || !blockCommands.insertBlock(store, { inside: pageID }, "linkToPage", { props: { linkTarget: page } })) throw new Error();
         }

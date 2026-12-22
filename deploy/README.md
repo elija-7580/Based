@@ -79,6 +79,8 @@ What happens:
 - **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
   (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for
   `rollback-mac`, installs and starts the new one. If it does not start, the old one is put back.
+  The app is signed with your "Developer ID Application" or "Apple Development" certificate if the keychain has one
+  (or `BASED_UPDATE_SIGN_IDENTITY`). Without one it is signed ad hoc, and macOS asks for the keychain after every update.
 
 `scripts/update.sh status` shows what runs where; `update.log` and `deployed.json` in the server folder record each update.
 
