@@ -10,9 +10,10 @@
 //
 // Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon.
 import {
-  addOption, addRow, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, values,
+  addOption, addRow, containingPage, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, values,
   type Database, type WorkspaceStore,
 } from "@based/core";
+import { linkObjects } from "../domain/links.js";
 import { dueRule } from "../home/due.js";
 import { linkProjectOption, trackerLinks } from "../domain/projects.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
@@ -88,4 +89,34 @@ export function setProjectOption(store: WorkspaceStore, db: Database, rowID: str
     try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
   }
   setValue(store, rowID, prop.id, pv("select", optionID));
+}
+
+/** Kästchen in einer Seite abhaken (Home, „e“). Ein gewöhnlicher, rückgängig machbarer Edit; `false`: nichts zu tun. */
+export function checkTodo(store: WorkspaceStore, blockID: string): boolean {
+  const b = store.blocks.get(blockID);
+  if (!b || b.type !== "todo" || b.props?.checked === true || store.isReadOnly) return false;
+  store.transact("Check to-do", (tx) => tx.update(blockID, (x) => { x.props = { ...x.props, checked: true }; }));
+  return true;
+}
+
+/**
+ * BSD-686: ein offenes Kästchen aus einer Seite wird eine Aufgabe im Tracker (derselbe Weg wie überall), verbunden
+ * mit der Seite, aus der es stammt; das Kästchen ist danach abgehakt, damit dieselbe Sache nicht zweimal offen ist.
+ * Ein Undo-Schritt.
+ */
+export function todoToTask(store: WorkspaceStore, blockID: string): NewTaskResult {
+  const b = store.blocks.get(blockID);
+  const title = b?.type === "todo" ? plainText(b.text).trim() : "";
+  if (!b || !title) return { ok: false, reason: "empty", message: "This to-do no longer exists." };
+  const tracker = writableTracker(store);
+  if ("message" in tracker) return { ok: false, reason: "no-tracker", message: tracker.message };
+  const pageID = containingPage(store, blockID);
+  let out: NewTaskResult = { ok: false, reason: "read-only", message: "This workspace is read-only." };
+  store.atomic("To-do to task", () => {
+    out = createTask(store, { title });
+    if (!out.ok) return;
+    if (pageID && pageID !== out.rowID) linkObjects(store, pageID, out.rowID);
+    checkTodo(store, blockID);
+  });
+  return out;
 }

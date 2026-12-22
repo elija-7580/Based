@@ -99,8 +99,8 @@ import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems, openTasks } from "@based/brain/home";
-import { createTask, domain, localModels } from "@based/brain";
+import { doneValue, dueItems, openTasks, openTodos } from "@based/brain/home";
+import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { customersRequest } from "./customers.js";
@@ -288,6 +288,14 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
+        case "openTodos": reply(openTodos(this.store)); break;
+        case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
+        case "todoToTask": {
+          const made = todoToTask(this.store, msg.blockID);
+          if (!made.ok) throw new Error(made.message);
+          reply(made.rowID);
+          break;
+        }
         case "meetings": reply(this.meetings()); break;
         case "calls": reply(await callsRequest(this.store, msg.q)); break;
         case "customers": reply(await customersRequest(this.store, msg.q)); break;

@@ -73,6 +73,13 @@ export interface PreviewHandlers {
   onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
   onStopRun: (runID: string) => void;
   onUndoTask: (taskID: string) => void;
+  /** Fertiger Lauf: Folgeauftrag über das Eingabefeld von Home (Taste F); `following`, solange das Feld darauf zeigt. */
+  onFollowUp?: (() => void) | undefined;
+  following?: boolean;
+  /** Fertiger Lauf an einer Aufgabe: die Aufgabe öffnen. */
+  onOpenTask?: (() => void) | undefined;
+  /** Offenes Kästchen aus einer Seite (BSD-686): daraus eine Aufgabe im Bereich Tasks machen. */
+  onTodoToTask?: (() => void) | undefined;
   /** Handler der Auftragskarte für eine Rückfrage aus der Liste. */
   taskHandlers: (taskID: string) => TaskCardHandlers;
   projectName: (id: string) => string | undefined;
@@ -83,6 +90,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const openable = mail || item.pageID !== undefined || item.runID !== undefined || h.notificationLinked;
   const n = item.needs;
   const subtitle = item.kind === "event" ? [eventTime(item), item.context].filter(Boolean).join(" · ")
+    : item.kind === "due" && item.due?.todoID ? `To-do in ${item.context ?? "a page"}`
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
     : item.kind === "question" ? undefined : item.context;
@@ -135,6 +143,17 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       ) : null}
       {(item.kind === "running" || item.kind === "queued") && item.runID ? (
         <div className="home-preview-actions"><BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /></div>
+      ) : null}
+      {h.onTodoToTask ? (
+        <div className="home-preview-actions" data-testid="home-preview-todo">
+          <BasedButton label="Turn into task" icon={<Icon name="tasks" size={16} />} onClick={h.onTodoToTask} />
+        </div>
+      ) : null}
+      {item.kind === "finished" && (h.onFollowUp || h.onOpenTask) ? (
+        <div className="home-preview-actions" data-testid="home-preview-next">
+          {h.onFollowUp ? <BasedButton label="Follow up" keys="F" disabled={!!h.following} onClick={h.onFollowUp} /> : null}
+          {h.onOpenTask ? <BasedButton label="Open task" variant="ghost" onClick={h.onOpenTask} /> : null}
+        </div>
       ) : null}
       {item.kind === "finished" && item.card?.canUndo && item.taskID ? (
         <div className="home-preview-actions"><BasedButton label="Undo" icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
