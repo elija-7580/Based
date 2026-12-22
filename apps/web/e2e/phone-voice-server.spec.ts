@@ -41,7 +41,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
 ] }));`, { mode: 0o700 });
   server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1"], {
     cwd: serverDir, detached: true, stdio: ["ignore", "ignore", "inherit"],
-    env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning", BASED_ALLOWED_ORIGINS: `http://localhost:${webPort}`, BASED_WHISPER_BIN: bin, BASED_WHISPER_MODEL: join(dir, "model") },
+    env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning", BASED_ALLOWED_ORIGINS: `http://localhost:${webPort}`, BASED_WHISPER_BIN: bin, BASED_WHISPER_MODEL: join(dir, "model"), BASED_VOICE_GRACE_MS: "1500" },
   });
   await expect.poll(async () => fetch(serverURL + "/health").then(r => r.ok, () => false), { timeout: 30_000 }).toBe(true);
 });
@@ -83,6 +83,9 @@ async function open(playwright: PlaywrightWorkerArgs["playwright"], baseURL: str
   const page = context.pages()[0] ?? await context.newPage();
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // Frühere Tests haben auf demselben Server Notizen hinterlassen: erst weiter, wenn deren Zahl nicht mehr wächst.
+  let seen = -1;
+  await expect.poll(async () => { const n = (await captures(page)).length; const same = n === seen; seen = n; return same; }, { intervals: [700] }).toBe(true);
   return { context, page, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
 }
 
@@ -192,6 +195,67 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       await expect(page.getByLabel("Page title")).toHaveValue("Abo-Kiste mit Gemüse der Woche anbieten", { timeout: 20_000 });
       await expect(alert).toHaveCount(0);
       await expect(again).toHaveCount(0);
+    } finally { await close(); }
+  });
+
+  // Abnahme Runde 2: Bis „Stop“ lag die Aufnahme nur im Arbeitsspeicher. Jetzt wird jede Sekunde auf dem Gerät
+  // gesichert; nach einem Abriss (hier: Neuladen mitten in der Aufnahme) ist sie bis zur letzten Sekunde wieder da.
+  test("App wird mitten in der Aufnahme beendet: die Aufnahme ist beim nächsten Start da", async ({ playwright, baseURL }) => {
+    test.setTimeout(90_000);
+    const { page, close } = await open(playwright, baseURL!);
+    try {
+      const before = await captures(page);
+      await page.getByTestId("phone-voice").tap();
+      await expect(page.getByTestId("phone-note").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+      await page.waitForTimeout(3200);
+      await page.reload();
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      const dialog = page.getByTestId("phone-note");
+      await expect(dialog.getByRole("alert")).toContainText("An unsent recording was recovered");
+      expect(await captures(page)).toHaveLength(before.length);
+      await dialog.getByRole("button", { name: "Retry", exact: true }).tap();
+      await expect(dialog).toContainText("Saved on this device");
+      await expect(dialog.getByTestId("phone-heard")).toHaveText("Abo-Kiste mit Gemüse der Woche anbieten", { timeout: 20_000 });
+      await plays(dialog);
+      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      const note = await added(page, before);
+      // Nach dem Speichern ist der Zwischenstand weg: ein weiterer Start bietet nichts mehr an.
+      await page.reload();
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await page.waitForTimeout(1500);
+      await expect(page.getByTestId("phone-note")).toHaveCount(0);
+      expect((await added(page, before)).page).toBe(note.page);
+    } finally { await close(); }
+  });
+
+  // Abnahme Runde 2: Der Server dekodiert webm selbst (ffmpeg). Die App kann hier nicht transkribieren (ihr Weg zu
+  // /local/transcribe ist gesperrt, wie bei einem Handy, das nach der Aufnahme zugeklappt wird); der Text kommt trotzdem.
+  test("die App transkribiert nicht: der Server gibt der Notiz Text und Titel, sie liegt in „Voice notes“", async ({ playwright, baseURL }) => {
+    test.setTimeout(90_000);
+    const { context, page, close } = await open(playwright, baseURL!);
+    try {
+      const decoder = await fetch(serverURL + "/local/transcribe", { headers: { Authorization: "Bearer " + TOKEN } }).then(r => r.json()) as { decoder?: boolean };
+      test.skip(!decoder.decoder, "ffmpeg fehlt auf diesem Rechner");
+      await context.route("**/local/transcribe**", route => route.request().method() === "POST" ? route.abort() : route.continue());
+      const before = await captures(page);
+      const dialog = await record(page);
+      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      const note = await added(page, before);
+      await expect.poll(async () => (await added(page, before)).title, { timeout: 30_000 }).toBe("Abo-Kiste mit Gemüse der Woche anbieten");
+      await page.goto("/#page-" + note.page);
+      await expect(page.getByLabel("Page title")).toHaveValue("Abo-Kiste mit Gemüse der Woche anbieten");
+      const block = page.getByTestId("meeting-block");
+      await block.getByRole("tab", { name: /Transcript/ }).tap();
+      await expect(block.getByTestId("meeting-transcript")).toContainText(SAID);
+      await expect(block.getByTestId("meeting-transcribe-pending")).toHaveCount(0);
+      // Fester Ort: die Notiz ist eine Unterseite von „Voice notes“, nicht eine weitere Seite ganz oben.
+      const parent = await page.evaluate((id) => {
+        type State = { outline: { nodes: Record<string, { parent?: string }> }; titles: Map<string, string> };
+        const state = (globalThis as unknown as { __based: { client: { getState(): State } } }).__based.client.getState();
+        const owner = state.outline.nodes[id]?.parent;
+        return owner ? state.titles.get(owner) : "";
+      }, note.page);
+      expect(parent).toBe("Voice notes");
     } finally { await close(); }
   });
 });

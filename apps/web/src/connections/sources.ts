@@ -11,9 +11,13 @@
 // (ConnectionsScreen.tsx) zeichnet Liste, Suche, Zustand und die Dialoghülle; Formulare bringt die Quelle mit.
 import type { ComponentType } from "react";
 import type { IconName } from "../icons.js";
+import { listingRank, listOffer } from "./providers.js";
 
 /** Die drei Abschnitte der Seite. */
 export type ConnectionGroup = "accounts" | "tools" | "models";
+
+/** Was eine Verbindung verbindet (Abnahme K2, 22.12.2026): danach filtert der Marktplatz, und so heißen die Einträge. */
+export type ConnectionPart = "mail" | "calendar" | "contacts" | "files" | "tools" | "models";
 
 /**
  * connected = läuft; paused = vom Nutzer angehalten; reconnect = war eingerichtet und geht nicht mehr (Token
@@ -37,6 +41,8 @@ export interface ConnectionItem {
   id: string;
   /** Verified built-in offer used to display the provider logo. */
   offerID?: string;
+  /** Zusammengelegte Zeile (Mail und Kalender eines Kontos): die Angebote aller Teile, für „schon verbunden“ im Marktplatz. */
+  offerIDs?: readonly string[];
   group: ConnectionGroup;
   name: string;
   /** Zweite Zeile: wo die Verbindung hinführt („calendar.google.com“). Nie ein Geheimnis. */
@@ -67,6 +73,14 @@ export interface ConnectionOffer {
   access?: "read" | "write";
   /** Wie man sich verbindet, kurz („Sign in with Google“, „Access token“). */
   how?: string;
+  /** Anbieter mit mehreren Einträgen (`google`, `icloud` …, ./providers.ts): der Marktplatz zeigt sie als eine Gruppe. */
+  provider?: string;
+  /** Was dieser Eintrag verbindet (Mail, Kalender, Kontakte …). */
+  connects?: readonly ConnectionPart[];
+  /** Wo die Verbindung danach wirkt („Mail“, „Calendar and Home“). */
+  worksIn?: string;
+  /** Teil eines Sammelangebots mit dieser Kennung: die Liste „All connections“ zeigt nur das Sammelangebot. */
+  bundle?: string;
   /** Inhalt des Dialogs „Add …“. `onDone` schließt ihn und zeigt die Meldung, `onCancel` führt zur Auswahl zurück. */
   Form: ComponentType<{ onDone(message?: string): void; onCancel(): void }>;
 }
@@ -116,7 +130,12 @@ export const connectionSources = {
   getVersion: (): number => version,
   list: (): ConnectionSource[] => [...sources.values()],
   items: (): ConnectionItem[] => [...sources.values()].flatMap((s) => safe(() => s.items())),
-  offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())),
+  /**
+   * Jedes Angebot so benannt und einsortiert, wie ./providers.ts es für alle festlegt (eine Regel, nicht je Quelle):
+   * dieselbe Reihenfolge im Marktplatz und in der geführten Einrichtung. Was die Regel nicht kennt, behält seinen Platz.
+   */
+  offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())).map(listOffer)
+    .sort((a, b) => listingRank(a.id) - listingRank(b.id)),
   refresh: (): void => { for (const s of sources.values()) safe(() => { s.refresh?.(); return []; }); },
 };
 

@@ -255,3 +255,23 @@ Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angeleg
 Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.
+
+### Sprachnotizen: fester Ort, Server-Transkript, Zwischenstand der Aufnahme · 22.12.2026
+
+Neue Sprachnotizen (Eingang, Handy, Uhr) werden Unterseiten der Seite „Voice notes“. Ihre Kennung ist abgeleitet
+(`derivedID("voice-notes-home-v1")`), damit zwei Geräte ohne Absprache dieselbe Seite anlegen; sie entsteht mit der
+ersten Sprachnotiz. Ist die Seite gelöscht, landen neue Notizen wie bisher oben in der Seitenleiste. Bestehende Notizen
+werden nicht verschoben, kein Record ändert seine Form, Kennungen der Erfassung (`capture-page-v1`, `capture-inbox-v1`)
+bleiben.
+
+Der Server transkribiert Sprachnotizen jetzt auch ohne Ideenregel (berichtigt den Satz vom 18.12. „Ohne Eintrag wird
+keine Audiodatei automatisch transkribiert“): jede Notiz mit `meeting.voiceNote`, genau einer Spur `upload` und ohne
+Transkript, deren Datei am Server liegt. Geschrieben werden die vorhandenen Transkript-Segmente; ein vorhandenes
+Transkript bleibt immer stehen. Die neue lokale Tabelle `server_voice_transcripts` (asset, tries, state) merkt sich
+Versuche, höchstens drei je Datei. Beim Start bekommen schon transkribierte Notizen, die noch den von Based vergebenen
+Titel tragen („Watch recording.m4a“, „Voice note — …“), ihren Titel aus dem Transkript; nur diese Blöcke werden
+geschrieben.
+
+Das lokale IndexedDB-Verzeichnis `based-recording-journal-v1` hält die Stücke einer laufenden Aufnahme, gebunden an den
+Geräteknoten, bis die Notiz im Workspace steht oder verworfen wurde. Es gehört nicht zum Workspace und nicht zum Sync.
+

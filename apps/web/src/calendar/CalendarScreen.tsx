@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { connectIntent } from "../connections/intent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
@@ -296,7 +297,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
-  const settings=()=>onNavigate({name:"settings",page:"my-connections"});
+  // Ohne verbundenen Kalender führt „Connect a calendar“ direkt zu dem, was einen Kalender verbindet (Abnahme K2,
+  // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
+  const settings=()=>{ if(external===0) connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
   const unit=view==="list"?"week":view;
   const title=titleFor(view,day,from,to);
   return <div className="content cal-planner" data-testid="calendar-screen">

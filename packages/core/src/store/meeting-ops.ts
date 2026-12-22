@@ -13,6 +13,9 @@ import { MarkdownImporter, type MarkdownBlock } from "../interop/markdown.js";
 import { MarkdownExporter } from "../interop/markdown-export.js";
 import { toRichText } from "../interop/runs.js";
 import { keyOf, type Tx, type WorkspaceStore } from "./store.js";
+import { derivedID } from "../interop/importids.js";
+import { isTrashed } from "../query/engine.js";
+import { createPage, type InsertPosition } from "./pages.js";
 
 const newID = () => globalThis.crypto.randomUUID().toUpperCase();
 
@@ -52,6 +55,35 @@ export function captureVoiceTitleFor(date: Date): string {
  * und der feste Dateiname, unter dem die iPhone-Hülle eine Aufnahme der Apple Watch übergibt („Watch recording.m4a“).
  */
 export const isGeneratedVoiceTitle = (title: string) => /^(?:voice note(?:$| — | · |\s\d{1,2}[-:]\d{2})|watch recording\.m4a$)/i.test(title.trim());
+
+/**
+ * Fester Ort für Sprachnotizen (Abnahme Runde 2, 22.12.2026): eine Seite „Voice notes“ statt je einer Seite oben in
+ * der Seitenleiste. Die Kennung ist abgeleitet, damit zwei Geräte ohne Absprache dieselbe Seite anlegen.
+ */
+export const VOICE_NOTES_PAGE_ID = derivedID("voice-notes-home-v1");
+export const VOICE_NOTES_TITLE = "Voice notes";
+
+/**
+ * Elternseite für eine neue Sprachnotiz; legt „Voice notes“ beim ersten Mal an (innerhalb von `store.atomic` im selben Schritt).
+ * `undefined`, wenn die Seite gelöscht wurde: dann landet die Notiz wie früher oben in der Seitenleiste. Wer den
+ * festen Ort nicht will, löscht also die Seite. Umbenennen und Verschieben bleiben, die Kennung zählt.
+ */
+export function voiceNotesHome(store: WorkspaceStore): string | undefined {
+  const id = VOICE_NOTES_PAGE_ID;
+  const page = store.blocks.get(id);
+  if (page) return page.type === "page" && !isTrashed(store, id) ? id : undefined;
+  if (store.persistence?.tombstone(`block:${id}`)) return undefined;
+  createPage(store, { id, title: VOICE_NOTES_TITLE });
+  return store.blocks.has(id) ? id : undefined;
+}
+
+/** Wo eine neue Sprachnotiz hingehört: oben in „Voice notes“ (neueste zuerst) oder, ohne die Seite, oben in der Seitenleiste. */
+export function voiceNotePlace(store: WorkspaceStore): { parent?: string; position?: InsertPosition } {
+  const parent = voiceNotesHome(store);
+  if (!parent) return {};
+  const first = store.children("b:" + parent)[0];
+  return { parent, ...(first ? { position: { kind: "before" as const, id: first } } : {}) };
+}
 
 /** Längster Seitentitel aus einer diktierten Notiz; der Rest steht als Absatz auf der Seite. */
 export const CAPTURE_TITLE_CHARS = 60;
@@ -379,6 +411,19 @@ export function replaceTranscript(store: WorkspaceStore, meeting: string, segmen
     });
     nameVoiceNote(store, tx, meeting, sorted);
   }, { undoable: false });
+}
+
+/**
+ * Gibt einer schon transkribierten Sprachnotiz nachträglich ihren Namen (alte „Watch recording.m4a“). Schreibt nur,
+ * wenn der Titel noch der von Based vergebene ist. `true`, wenn umbenannt wurde.
+ */
+export function renameVoiceNote(store: WorkspaceStore, meeting: string): boolean {
+  const block = store.blocks.get(meeting);
+  if (block?.type !== "meeting" || !isGeneratedVoiceTitle(plainText(block.text))) return false;
+  const segments = meetingTranscript(store, meeting, false);
+  if (!segments.length) return false;
+  store.transact("Name voice note", (tx) => nameVoiceNote(store, tx, meeting, segments), { undoable: false });
+  return !isGeneratedVoiceTitle(plainText(store.blocks.get(meeting)?.text));
 }
 
 /** Eine Sprachnotiz heißt nach dem, was gesagt wurde. Ein eigener Titel bleibt, je für die Seite und die Aufnahme. */
