@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { areaMore } from "./area-more.js";
 import { expect, test } from "@playwright/test";
 
 test("Library types: assign an existing database, filter, pin and create a second source", async ({ page }) => {
@@ -11,8 +12,7 @@ test("Library types: assign an existing database, filter, pin and create a secon
     type Client = { command: (q: unknown) => Promise<unknown> };
     return (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createDatabase", title: "Pflanzen", rows: 0 });
   });
-  const manage = page.getByRole("button", { name: "Manage types" });
-  await manage.click();
+  await areaMore(page, /^Manage types/);
   const panel = page.getByTestId("library-types");
   await panel.getByRole("button", { name: "Edit type for Pflanzen" }).click();
   await panel.getByLabel("Type name").fill("Pflanze");
@@ -23,9 +23,9 @@ test("Library types: assign an existing database, filter, pin and create a secon
   await expect(panel.getByRole("button", { name: "Unpin Pflanzen" })).toBeVisible();
   await type.click();
   await expect(library.getByRole("listitem", { name: "Pflanzen" })).toBeVisible();
-  await expect(library.getByRole("button", { name: "Clear type" })).toBeVisible();
+  await expect(library.getByRole("button", { name: "Type: Pflanze" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await manage.click();
+  await areaMore(page, /^Manage types/);
   await panel.getByRole("button", { name: "New database" }).click();
   await panel.getByLabel("Database name").fill("Erde");
   await panel.getByLabel("Type name").fill("Boden");

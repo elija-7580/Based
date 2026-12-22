@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useLayoutOptions, updateLayout, LayoutOptionsPanel } from "../shell/layoutOptions.js";
 import "./workspace.css";
 import { BasedIconButton, BasedMenu, BasedNavRow, BasedDialog, BasedButton, BasedCheck } from "@based/ui/astryx";
-import { commandVisible as navCommandVisible } from "../shell/beta.js";
+import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
@@ -736,8 +736,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls")) ? null : (
         <div className="area-section sidebar-files" role="group" aria-label="Library shortcuts">
           {navCommandVisible("calls") && !direct("calls") && !navPrefs.hidden.includes("calls") ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
-          {(route.name === "library" || route.name === "page") && navCommandVisible("customers") && !direct("customers") && !navPrefs.hidden.includes("customers") ? <BasedNavRow label="People" icon={<Icon name={entries.customers.icon} />} onClick={() => onNavigate({ name: "customers" })} testID="sidebar-people" /> : null}
+          {navCommandVisible("customers") && !direct("customers") && !navPrefs.hidden.includes("customers") ? <BasedNavRow label="People" icon={<Icon name={entries.customers.icon} />} onClick={() => onNavigate({ name: "customers" })} testID="sidebar-people" /> : null}
           {navCommandVisible("drive") && !direct("drive") && !navPrefs.hidden.includes("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
+          {featureVisible("graph") ? <BasedNavRow label="Graph" icon={<Icon name="graph" size={16} />} current={route.name === "graph"} onClick={() => onNavigate({ name: "graph" })} testID="sidebar-graph" /> : null}
         </div>
       )}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}

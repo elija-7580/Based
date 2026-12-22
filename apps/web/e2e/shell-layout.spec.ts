@@ -109,7 +109,7 @@ test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", as
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   // BSD-281: Graph ist ein Reiter der Library
   await page.getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  await page.getByTestId("sidebar-graph").click();
   await page.keyboard.press("ControlOrMeta+w");
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await expect(page.getByTestId("based-root")).toBeVisible();

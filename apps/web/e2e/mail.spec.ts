@@ -1618,7 +1618,7 @@ test("Home opens pending mail review in place and removes its cue after dismissa
 
 test("adding a local attachment waits for Save draft, then .eml exports an original message", async ({ page }) => {
   await start(page, { accounts: 1 });
-  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  await page.getByRole("button", { name: /^Compose/ }).click();
   const dialog = page.getByTestId("mail-compose-dialog");
   await dialog.locator('input[type="file"]').setInputFiles({ name: "minutes.txt", mimeType: "text/plain", buffer: Buffer.from("Minutes") });
   await expect(dialog).toContainText("minutes.txt");

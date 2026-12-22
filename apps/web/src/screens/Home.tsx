@@ -56,6 +56,7 @@ import "../home/today.css";
 import "../home/overview.css";
 import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
 import { PhoneToday } from "../phone/PhoneToday.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
 import { PageTile } from "../components/PageTile.js";
@@ -113,6 +114,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [eventsOnly, showEvents] = useState(false);
   const view = eventsOnly && prefs.calendar ? "events" : prefs.view;
   const [capture, setCapture] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(0);
   const canCapture = !phone && commandVisible("notifications") && state.ready && state.status.state !== "readonly";
   const [snoozed, updateSnoozed] = useState(readSnoozed);
   const [historyStart, setHistoryStart] = useState<number>();
@@ -580,13 +582,19 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
                 {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
               </p>;
+  const openLayout = () => { showEvents(false); setFocusDay(undefined); customize(true); };
+  // Wie in jedem Bereich: ein Knopf mit Text, der Rest unter „More“ in der Kopfzeile (docs/design/elements.md).
+  const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
+    more={[
+      ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
+      { label: "Customize overview…", description: "What this page shows", onSelect: openLayout },
+    ]} />;
   const greet = (
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
-            {prefs.briefing && <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
-            {canCapture && <BasedIconButton label="New idea" tooltip="New idea (Q)" icon={<Icon name="bulb" size={18} />} onClick={() => setCapture(true)} />}
-            <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={() => { showEvents(false); setFocusDay(undefined); customize(true); }} />
+            {prefs.briefing && <HomeBriefExport {...(phone ? {} : { request: briefOpen })} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
+            {phone ? <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={openLayout} /> : null}
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{phone || (replies.count || limited) && !allItems.items.length && !composerView ? null
             : <span className={!phone && prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
@@ -772,6 +780,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   return (
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
+      {headActions}
       {!phone && <div className="home-top">{greet}
         {prefs.projects && snap ? <BasedTabs label="Home view" value={shown} onChange={(id) => {
           setSelectedKey(undefined);

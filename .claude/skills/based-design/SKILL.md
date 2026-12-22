@@ -26,7 +26,7 @@ Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 | Eingabefeld, Suchfeld | `BasedField` – Fläche, kein Rahmen |
 | Ansicht umschalten (2–5 Einträge) | Umschalter (`BasedSwitcher`; bis es ihn gibt `BasedTabs`), Höhe `md` |
 | Filter, Auswahl mit Menü | `BasedPicker` (weiß mit feiner Kante) + `BasedMenu` |
-| Titel, Anzahl und Aktionen eines Bereichs | `AreaTopbar` + `<AreaActions>`, nie ein eigener Kopf im Screen |
+| Titel, Anzahl und Aktionen eines Bereichs | `AreaTopbar` + `<AreaActions>`, nie ein eigener Kopf im Screen; ein Textknopf (`main`, Taste N), Seltenes in `more` (elements.md „Ordnung der Knöpfe“) |
 | Dreispaltige Arbeitsfläche | `BasedChoiceRow`, `BasedGroupHead`, Vorschau hinter einer Linie |
 | Tastenkürzel | `BasedKeys` – eine flache Kappe je Kombination |
 | fehlt | neuen Wrapper in `packages/ui/src/astryx` anlegen, ins Design-Kit aufnehmen, testen – nicht in der View basteln |

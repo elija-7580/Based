@@ -17,7 +17,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
-import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
+import { BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
@@ -86,12 +86,12 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <Heading level={1}>{p.name}</Heading>
             <span className="t-desc project-subtitle">{p.data.goal || "No goal set"}</span>
           </span>
-          <AreaActions>
-            {canAssign ? <Button variant="primary" label="Give an agent a task" onClick={() => ask.current?.querySelector("textarea")?.focus()} /> : null}
-            <BasedButton label="Project chat" icon={<Icon name="chat" size={16} />} onClick={() => onNavigate({ name: "chat", projectID: p.id })} />
-            {writable ? <BasedButton label="Edit project" keys="E" onClick={() => setEditing(true)} /> : null}
-            {p.data.pageID && state.titles.has(p.data.pageID) ? <Button variant="secondary" label="Open project page" onClick={() => onOpenPage(p.data.pageID!)} /> : null}
-          </AreaActions>
+          <AreaActions main={canAssign ? { label: "Assign task", icon: null, onClick: () => ask.current?.querySelector("textarea")?.focus() } : undefined}
+            more={[
+              ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions (E)", onSelect: () => setEditing(true) }] : []),
+              { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
+              ...(p.data.pageID && state.titles.has(p.data.pageID) ? [{ label: "Open project page", onSelect: () => onOpenPage(p.data.pageID!) }] : []),
+            ]} />
         </section>
 
         <div className="project-overview-state t-desc">
