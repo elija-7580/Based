@@ -1,61 +1,61 @@
-success 5ef3ba6188cd2947b76d14f56c6f6dbf47e5b042
-  ✓  235 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (10.7s)
-  ✓  239 [webkit] › e2e/polish.spec.ts:903:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.8s)
-  ✓  241 [webkit] › e2e/polish.spec.ts:921:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (2.1s)
-  ✓  242 [webkit] › e2e/polish.spec.ts:938:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (2.0s)
-  ✓  240 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) (7.0s)
-  ✓  243 [webkit] › e2e/polish.spec.ts:947:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (2.3s)
-  ✓  245 [webkit] › e2e/polish.spec.ts:969:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (2.7s)
-  ✓  246 [webkit] › e2e/polish.spec.ts:983:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (2.2s)
-  ✓  247 [webkit] › e2e/polish.spec.ts:998:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (2.9s)
-  ✓  244 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (11.8s)
-  ✓  248 [webkit] › e2e/polish.spec.ts:1013:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (3.1s)
-  ✓  250 [webkit] › e2e/polish.spec.ts:1038:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (3.4s)
-  ✓  251 [webkit] › e2e/polish.spec.ts:1066:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.4s)
-  ✓  249 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (7.0s)
-  ✓  252 [webkit] › e2e/polish.spec.ts:1079:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (3.2s)
-  ✓  253 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (3.9s)
-  ✓  254 [webkit] › e2e/polish.spec.ts:1107:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (2.4s)
-  ✓  255 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (4.2s)
-  ✓  256 [webkit] › e2e/polish.spec.ts:1114:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (4.0s)
-  ✓  257 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.8s)
-  -  259 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
-  -  260 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung
-  -  261 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung
-  ✓  258 [webkit] › e2e/polish.spec.ts:1136:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (4.4s)
-  ✓  263 [webkit] › e2e/polish.spec.ts:1152:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (3.1s)
-  ✓  262 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (5.5s)
-  ✓  264 [webkit] › e2e/polish.spec.ts:1162:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.8s)
-  ✓  266 [webkit] › e2e/polish.spec.ts:1176:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (2.3s)
-  ✓  265 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (4.8s)
-  ✓  267 [webkit] › e2e/polish.spec.ts:1194:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.8s)
-  ✓  269 [webkit] › e2e/polish.spec.ts:1212:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.5s)
-  ✓  268 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (8.8s)
-  ✓  270 [webkit] › e2e/polish.spec.ts:1228:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.7s)
-  ✓  272 [webkit] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.6s)
-  ✓  273 [webkit] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.7s)
-  ✓  271 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (6.9s)
-  ✓  274 [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (4.0s)
-  ✓  275 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (4.8s)
-  ✓  276 [webkit] › e2e/polish.spec.ts:1327:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.6s)
-  ✓  277 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (6.5s)
-  ✓  278 [webkit] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (4.2s)
-  ✓  280 [webkit] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (4.2s)
-  ✓  279 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (6.3s)
-  ✓  282 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (3.8s)
-  ✓  281 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.5s)
-  ✓  283 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (5.3s)
-  ✓  284 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.9s)
-  ✓  286 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.1s)
-  ✓  285 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (4.4s)
-  ✓  287 [webkit] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.9s)
-  ✓  288 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (5.8s)
-  ✓  289 [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.3s)
-  ✓  290 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (6.5s)
-  ✓  291 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (light) (6.4s)
-  ✓  292 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (6.6s)
-  ✓  293 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.8s)
-  ✓  294 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.9s)
+success b267fa7bf272de5b8bc0d0ee1b59f536491784c9
+  ✓  293 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.6s)
+  ✓  294 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (7.2s)
+  ✓  295 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (4.2s)
+  ✓  296 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.8s)
 
+
+  1) [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "Home: Animation:@astryx-segmented-control x1n2onr6 xc8icb",
+    + ]
+
+      71 |     await page.getByRole("menuitem", { name: "Duplicate" }).click();
+      72 |     await expect(page.getByTestId("kit-picked")).toHaveText("Last menu choice: Duplicate");
+    > 73 |     expect(found).toEqual([]);
+         |                   ^
+      74 |   });
+      75 | });
+      76 |
+        at /home/runner/work/Based/Based/apps/web/e2e/motion.spec.ts:73:19
+
+    Error Context: test-results/motion-Bewegung-reduzieren-7881a-g-beim-Öffnen-und-Schließen-webkit/error-context.md
+
+  2) [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Array [
+        "Name",
+        "Tags",
+        "Date",
+    -   "Number",
+      ]
+
+      72 |   await ready(page);
+      73 |   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
+    > 74 |   expect(await headers(page)).toEqual(after);
+         |                               ^
+      75 |   expect(await status(page)).toBe(true);
+      76 |
+      77 |   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
+        at run (/home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:74:31)
+        at /home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:23:5
+
+    Error Context: test-results/property-records-Umstellen-f9cf1-rbeitbar-übersteht-Neuladen-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen 
+    [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
   12 skipped
-  282 passed (13.6m)
+  280 passed (14.0m)
