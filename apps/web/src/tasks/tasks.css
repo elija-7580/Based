@@ -71,7 +71,6 @@
    Fünf Spalten nebeneinander; reicht die Breite nicht, rollt das Board, nicht die Seite. */
 .issues .runs-board { grid-template-columns: repeat(5, minmax(11rem, 1fr)); overflow-x: auto; }
 .issues .runs-card { cursor: pointer; }
-.issues .runs-card[data-status="needsYou"], .issues .runs-card[data-status="failed"] { background: var(--bg); }
 .issues .runs-card[data-status="needsYou"] .runs-card-state { color: var(--ink); }
 .issues .runs-card:hover { background: var(--surface-raised); }
 .issue-detail { display: flex; flex-direction: column; gap: var(--space-4); }

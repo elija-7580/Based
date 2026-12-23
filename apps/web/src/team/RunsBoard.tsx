@@ -208,6 +208,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
         {cols.map((col, ci) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-col={col.id} data-testid={`team-runs-${col.id}`}>
             <header className="runs-col-head">
+              <StatusCircle state={circleOf(col.id)} size={16} />
               <span className="runs-col-title">{col.label}</span>
               <span className="t-meta">{columnCount(col)}{unreadIn(col) ? <span className="runs-col-new"> · {unreadIn(col)} new</span> : null}</span>
             </header>

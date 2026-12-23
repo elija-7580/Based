@@ -143,6 +143,11 @@ for (const theme of ["light", "dark"] as const) {
       await find(page, "Bücher");
       // Am Handy steht die Tabelle als Liste; als Tabelle merkt sie sich beide Richtungen.
       const pill = page.getByTestId("view-pill").getByRole("button", { name: /^View:/ });
+      if (width >= 390) {
+        // Ansicht und Werkzeuge stehen in einer Zeile (vorher brach „Calendar“ oder „Timeline“ in eine zweite um).
+        const [view, tools] = await Promise.all([pill.boundingBox(), page.locator(".dbui-actions").boundingBox()]);
+        expect(Math.abs(view!.y + view!.height / 2 - tools!.y - tools!.height / 2)).toBeLessThanOrEqual(2);
+      }
       await pill.tap();
       await page.getByRole("menuitem", { name: "Show as table" }).tap();
       const table = page.getByTestId("table-scroll");

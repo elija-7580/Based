@@ -28,11 +28,14 @@ export class ViewBoundary extends Component<Props, { failed: boolean }> {
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <section role="alert" data-testid="view-error">
+      <section className="view-error" role="alert" data-testid="view-error">
         <h2 className="t-section">Something went wrong</h2>
-        <BasedButton label="Reload this view" onClick={() => this.setState({ failed: false })} />
-        <BasedButton label="Report" variant="ghost" onClick={() => void import("./reportUI.js").then(m => m.startReport())} />
-        {this.props.close && <BasedButton label="Close" variant="ghost" onClick={this.props.close} />}
+        <p className="t-desc">Only this view stopped. The rest of Based keeps working.</p>
+        <div className="view-error-actions">
+          <BasedButton label="Reload this view" onClick={() => this.setState({ failed: false })} />
+          <BasedButton label="Report" variant="ghost" onClick={() => void import("./reportUI.js").then(m => m.startReport())} />
+          {this.props.close && <BasedButton label="Close" variant="ghost" onClick={this.props.close} />}
+        </div>
       </section>
     );
   }
