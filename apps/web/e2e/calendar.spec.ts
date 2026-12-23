@@ -45,6 +45,8 @@ const noSideScroll = (page: Page) => page.evaluate(() => document.documentElemen
 for (const theme of ["light", "dark"] as const) {
   test(`Kalender verbinden, Termine auf der Startseite, entfernen (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    // Mittags: sonst ist der Termin von 23:50 zwischen 23:55 und Mitternacht vorbei (CI, 22.12.2026) und der von 00:05 kurz danach noch offen.
+    await page.clock.setFixedTime(new Date(new Date().setHours(12, 0, 0, 0)));
     await page.setViewportSize({ width: 1280, height: 820 });
     await openSettings(page);
     const section = page.getByTestId("settings-page");
@@ -104,7 +106,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(review).toContainText("Room 4 · Work");
     await expect(review).toContainText("23:50");
     // vorbei ist vorbei: der Termin von 00:05 braucht keine Aufmerksamkeit mehr
-    if (new Date().getHours() >= 1) await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
+    await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
     // Ein Tag in der Agenda grenzt die Liste auf seine Termine ein, derselbe Klick zeigt wieder alles.
     // (Den Tagesbalken gibt es seit dem 22.12.2026 nur noch am Telefon.)
     const secondDay = page.locator(".agenda-strip button").nth(1);
