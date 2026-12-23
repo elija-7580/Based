@@ -147,6 +147,8 @@ test("A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein,
 test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt sie verlinkt ab", async ({ page, browserName }) => {
   test.setTimeout(120_000);
   await connect(page);
+  // Nur in der Liste des Eingangs: die Idee steht auch in der Seitenleiste, ein Klick dort öffnet die Seite.
+  const row = (text: string) => page.getByTestId("notifications-list").getByText(text).first();
   const idea = async (text: string) => {
     await page.goto("/#home");
     await page.getByRole("button", { name: "New idea" }).click();
@@ -159,14 +161,14 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   // Ohne Regel: die Idee liegt in der Inbox.
   await idea("Loyalty card for regulars");
   await page.goto("/#notifications");
-  await page.locator(".inbox-row").filter({ hasText: "Loyalty card for regulars" }).first().click();
+  await row("Loyalty card for regulars").click();
   const status = page.locator(".inbox-idea");
   await expect(status).toContainText("Idea filing is off, so this stays in Inbox.");
   // Die Größen- und Themenprüfung lädt neu. WebKit behält in Playwright ohne festes Profil den lokalen Speicher nicht
   // (andere Specs nehmen dafür `launchPersistentContext`); die noch nicht abgeglichene Idee wäre danach weg.
   if (browserName === "chromium") await polish(page, "r2-kette-a5-ohne-regel", () => status, async () => {
     await page.goto("/#notifications");
-    await page.locator(".inbox-row").filter({ hasText: "Loyalty card for regulars" }).first().click();
+    await row("Loyalty card for regulars").click();
     await expect(status).toContainText("Idea filing is off");
   });
   // Von dort geht der Dialog zur Einrichtung direkt auf.
@@ -181,7 +183,7 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
 
   await idea("Tasting evening for new visitors");
   await page.goto("/#notifications");
-  await page.locator(".inbox-row").filter({ hasText: "Tasting evening for new visitors" }).first().click();
+  await row("Tasting evening for new visitors").click();
   // Der Server arbeitet die Idee über das Abo aus; die Inbox zeigt es an und führt zur Ausarbeitung.
   await expect(status).toContainText("Filed", { timeout: 40_000 });
   await shot(page, "r2-kette-a5-inbox-abgelegt");
@@ -194,6 +196,6 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   await shot(page, "r2-kette-a5-abgelegte-idee");
   // Die frühere Idee bleibt, wo sie ist: die Zustimmung gilt ab der Einrichtung.
   await page.goto("/#notifications");
-  await page.locator(".inbox-row").filter({ hasText: "Loyalty card for regulars" }).first().click();
+  await row("Loyalty card for regulars").click();
   await expect(status).toContainText("Saved before idea filing was turned on");
 });
