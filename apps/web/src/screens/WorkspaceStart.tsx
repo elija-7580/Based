@@ -27,12 +27,14 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const choose = (next: typeof mode) => { setMode(next); setChosen(true); setError(""); setPassword(""); };
+  // Wer schon ein Token tippt, hat gewählt (wie unter Settings → Sync & server).
+  const typedToken = token.trim() !== "";
   useEffect(() => {
-    if (!join || ticket || chosen || busy || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (!join || ticket || chosen || busy || typedToken || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
     let live = true;
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setMode("account"); }), 400);
     return () => { live = false; clearTimeout(timer); };
-  }, [join, ticket, chosen, busy, url]);
+  }, [join, ticket, chosen, busy, typedToken, url]);
   const byAccount = !ticket && mode !== "token";
   const ready = byAccount ? !!login.trim() && !!password && (mode === "account" || !!code.trim()) : !!token.trim();
   useInvitation((incoming) => {
