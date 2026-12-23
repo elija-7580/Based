@@ -95,12 +95,13 @@ test("Seitenmenü bleibt im kleinsten Fenster ganz sichtbar", async ({ page, bro
 
 // 22.12.2026: Im kleinsten Fenster verschwanden „Library“ und „More“ unter dem Rand der Bereiche, sobald Tasks seine Orte zeigt.
 test("Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 });
   await ready(page);
+  await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#tasks");
   await expect(page.locator(".workspace-nav").getByText("Requests", { exact: true })).toBeVisible();
   // Erst wenn die Seitenliste steht, teilen sich beide die Höhe.
   await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem").first()).toBeInViewport();
-  const nav = (await page.locator(".workspace-nav").boundingBox())!, more = (await page.getByTestId("rail-more").boundingBox())!;
-  expect(more.y + more.height).toBeLessThanOrEqual(nav.y + nav.height + 1);
+  // „toBeInViewport“ zählt auch, was der Rand der Bereiche abschneidet.
+  await expect(page.getByTestId("rail-more")).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".workspace-nav").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 });
