@@ -69,13 +69,15 @@ export interface MailAccount {
   delivery?: { pending: number; attention: number } | undefined;
   /** Unterhaltungen, an die Based noch erinnert. Fehlt die Zahl, kennt der Server weder Erinnerungen noch Absender-Regeln. */
   reminders?: number | undefined;
+  /** Schlägt Based hier vor, bei gesendeten Fragen ohne Antwort nachzufassen? Fehlt es, kennt der Server das nicht. */
+  followUps?: boolean | undefined;
   /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
   signature?: MailSignature | undefined;
   replySignature?: MailSignature | undefined;
   forwardSignature?: MailSignature | undefined;
 }
 
-export type MailAccountPatch = Partial<Omit<MailAccountInput, "email">> & { paused?: boolean | undefined };
+export type MailAccountPatch = Partial<Omit<MailAccountInput, "email">> & { paused?: boolean | undefined; followUps?: boolean | undefined };
 
 export interface MailAddress { name?: string | undefined; address: string }
 
@@ -176,8 +178,11 @@ export interface MailUnsubscribe {
   at?: number | undefined;
 }
 
-/** `later`: zur Zeit wieder oben im Posteingang; `no-reply`: nur, wenn bis dahin niemand geantwortet hat. */
-export type MailReminderKind = "later" | "no-reply";
+/**
+ * `later`: zur Zeit wieder oben im Posteingang; `no-reply`: nur, wenn bis dahin niemand geantwortet hat; `follow-up`:
+ * Based schlägt von selbst vor, bei einer gesendeten Frage ohne Antwort nachzufassen.
+ */
+export type MailReminderKind = "later" | "no-reply" | "follow-up";
 export interface MailReminder {
   kind: MailReminderKind;
   /** Wann (ms). */
