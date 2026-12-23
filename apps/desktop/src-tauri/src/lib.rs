@@ -519,6 +519,8 @@ pub fn run() {
         .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("based-links").js_init_script(LINKS_JS.to_string()).build())
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
+        // Hinweise des Systems: `window.Notification` in der WKWebView (neue Mail, Erinnerungen, Eingang)
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             register_voice_note, open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,

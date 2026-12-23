@@ -4,7 +4,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { homeItemTime, type HomeItem, type HomeList } from "@based/brain/home";
 import { crc32, writeZip } from "@based/core";
-import mark from "../../../../docs/design/logo/based-mark-small.svg?raw";
+import mark from "../../../../docs/design/logo/based-mark.svg?raw";
 import { mailBriefLabel } from "./mailBrief.js";
 import { projectFlow } from "./branches.js";
 

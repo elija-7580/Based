@@ -123,6 +123,7 @@ export {
   uniquePropertyName, updateChart, updateOption, updateProperty, setPropertyAutofill, updateView, valueCase, valueForGroup, viewsForBlock, visiblePropertyIDs,
   wouldCreateRollupCycle, DASHBOARD_COLUMNS, DASHBOARD_MAX_WIDGETS_PER_ROW, WIDGET_TYPES,
   databasesNeedingIDCheck, repairUniqueIDs, uniqueIDRepair, valuesMatchingSchema, deleteTemplate, setDefaultTemplate, templatesOf,
+  completionOf, isCompleted, setCompleted, sortByHand, type Completion,
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";

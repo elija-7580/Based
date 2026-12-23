@@ -7,6 +7,7 @@
 // Ziel ist die Zeile oder Karte unter dem Zeiger (`data-row-id`, Gruppe in `data-group-id`) oder ein Gruppenkopf
 // (`data-group-head`): dann ans Ende dieser Gruppe.
 import { moveRow, moveRowToGroup, type DatabaseView, type RowInsertPosition as InsertPosition, type PropertySchema, type WorkspaceStore } from "@based/core";
+import type { RowSort } from "@based/ui/native";
 import { useState, type DragEvent } from "react";
 
 export const ROW_DRAG_TYPE = "application/x-based-row";
@@ -41,14 +42,20 @@ export function applyRowDrop(store: WorkspaceStore, view: DatabaseView, group: P
 }
 
 /** Ziehen für eine Liste oder Galerie: Eigenschaften für jede Zeile und für den Behälter, dazu das aktuelle Ziel. */
-export function useRowDrag(o: { store: WorkspaceStore; view: DatabaseView; group: PropertySchema | undefined; locked: boolean; axis: "x" | "y" }) {
+export function useRowDrag(o: {
+  store: WorkspaceStore; view: DatabaseView; group: PropertySchema | undefined; locked: boolean; axis: "x" | "y";
+  /** Telefon: gezogen wird mit dem Finger (`lift`), das Ziehen des Systems bleibt aus. */
+  touch?: boolean;
+  /** Abgelegt in einer sortierten Ansicht, ohne die Gruppe zu wechseln: die Sortierung legt den Platz fest. */
+  onSorted?: (rowID: string, drop: RowDrop) => void;
+}) {
   const [drop, setDrop] = useState<RowDrop | null>(null);
-  const row = (rowID: string, groupID: string | null) => o.locked ? {} : {
+  const row = (rowID: string, groupID: string | null) => o.locked || o.touch ? {} : {
     draggable: true,
     onDragStart: (e: DragEvent<HTMLElement>) => { dragging = { rowID, groupID }; e.dataTransfer.setData(ROW_DRAG_TYPE, rowID); e.dataTransfer.effectAllowed = "move"; },
     onDragEnd: () => { dragging = null; setDrop(null); },
   };
-  const container = o.locked ? {} : {
+  const container = o.locked || o.touch ? {} : {
     onDragOver: (e: DragEvent<HTMLElement>) => {
       if (!dragging) return;
       const t = dropTarget(e, o.axis);
@@ -68,8 +75,27 @@ export function useRowDrag(o: { store: WorkspaceStore; view: DatabaseView; group
       applyRowDrop(o.store, o.view, o.group, d.rowID, d.groupID, t);
     },
   };
+  /** Ziehen mit dem Finger: dieselben Ziele und derselbe Schritt wie mit der Maus. */
+  const lift = (rowID: string, groupID: string | null, root: HTMLElement | null): RowSort => {
+    let last: RowDrop | null = null;
+    return {
+      move(clientX, clientY) {
+        const target = document.elementFromPoint(clientX, clientY);
+        const t = target && root?.contains(target) ? dropTarget({ target, clientX, clientY }, o.axis) : null;
+        if (!t || (last && t.rowID === last.rowID && t.side === last.side && t.groupID === last.groupID)) return;
+        last = t;
+        setDrop(t);
+      },
+      drop() {
+        setDrop(null);
+        if (!last || last.rowID === rowID) return;
+        if (!applyRowDrop(o.store, o.view, o.group, rowID, groupID, last) && last.rowID && o.view.sorts?.length) o.onSorted?.(rowID, last);
+      },
+      cancel() { setDrop(null); },
+    };
+  };
   /** `data-drop` für eine Zeile oder einen Gruppenkopf, solange dort abgelegt würde. */
   const marker = (rowID: string | undefined, groupID?: string | null) =>
     drop && (rowID ? drop.rowID === rowID : !drop.rowID && drop.groupID === groupID) ? (drop.side ?? "inside") : undefined;
-  return { row, container, marker };
+  return { row, container, marker, lift };
 }

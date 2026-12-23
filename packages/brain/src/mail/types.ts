@@ -6,6 +6,7 @@
 // `MailApi`, über die App, Werkzeuge und Server dasselbe sprechen. IMAP und SMTP laufen im Based-Server
 // (apps/server/src/mail, Routen /mail/v1/…); Konten und Mails liegen dort in `<db>.mail.sqlite`, nie im Workspace
 // und nie im Sync.
+import type { InviteAnswer, Invitation } from "../calendar/invite.js";
 
 /** `reconnect`: Anmeldung abgelehnt oder Server auf Dauer nicht erreichbar – der Mensch muss etwas tun. */
 export type MailAccountState = "connecting" | "connected" | "paused" | "reconnect";
@@ -66,6 +67,8 @@ export interface MailAccount {
   replyReviewCount?: number | undefined;
   /** Present only if the server supports a persistent, encrypted outbox. */
   delivery?: { pending: number; attention: number } | undefined;
+  /** Unterhaltungen, an die Based noch erinnert. Fehlt die Zahl, kennt der Server weder Erinnerungen noch Absender-Regeln. */
+  reminders?: number | undefined;
   /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
   signature?: MailSignature | undefined;
   replySignature?: MailSignature | undefined;
@@ -108,9 +111,15 @@ export interface MailMessageSummary {
   date: number;
   unread: boolean;
   flagged: boolean;
+  /** Farbe der Flagge, wenn es eine gibt; fehlt bei älteren Servern. */
+  flagColor?: MailFlagColor | undefined;
   answered: boolean;
   hasAttachments: boolean;
 }
+
+/** Farben der Flagge wie in Apple Mail, in der Reihenfolge ihrer Kennzeichen am Mailserver. */
+export const MAIL_FLAG_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
+export type MailFlagColor = (typeof MAIL_FLAG_COLORS)[number];
 
 export interface MailAttachment {
   id: string;
@@ -134,7 +143,85 @@ export interface MailMessage extends MailMessageSummary {
   /** Die Mail lädt Bilder aus dem Netz (Tracking möglich). */
   remoteImages: boolean;
   attachments: MailAttachment[];
+  /** Die Mail kommt von einer Liste, die sich abbestellen lässt (Kopfzeile List-Unsubscribe). */
+  unsubscribe?: MailUnsubscribe | undefined;
+  /** Die Mail enthält eine Termineinladung, eine Absage oder die Antwort auf eine Einladung. */
+  invite?: MailInvite | undefined;
 }
+
+export type MailInviteAnswer = InviteAnswer;
+/** Termineinladung (iTIP). Zeiten wie in `Invitation`: mit `wall` sind sie Wandzeiten, als UTC gerechnet. */
+export interface MailInvite extends Omit<Invitation, "echo" | "sequence"> {
+  /** Die eigene Antwort auf diesen Stand der Einladung. */
+  answer?: MailInviteAnswer | undefined;
+  /** Based kann dem Einladenden antworten. */
+  canAnswer: boolean;
+  /** Eine spätere Mail hat den Termin geändert oder abgesagt. */
+  later?: "changed" | "cancelled" | undefined;
+  /** Der Termin im Based-Kalender, den die App dazu angelegt hat. */
+  eventId?: string | undefined;
+}
+
+/**
+ * Abbestellen: `request` – der Based-Server bittet die Liste mit einem Aufruf (RFC 8058); `email` – er schickt vom Konto
+ * eine Mail an die Liste; `web` – nur über eine Seite der Liste, die der Mensch selbst öffnet.
+ */
+export interface MailUnsubscribe {
+  how: "request" | "email" | "web";
+  /** Wohin die Bitte geht: Name des Servers oder Adresse. */
+  to: string;
+  /** Nur bei `web`. */
+  url?: string | undefined;
+  /** Schon abbestellt (ms). */
+  at?: number | undefined;
+}
+
+/** `later`: zur Zeit wieder oben im Posteingang; `no-reply`: nur, wenn bis dahin niemand geantwortet hat. */
+export type MailReminderKind = "later" | "no-reply";
+export interface MailReminder {
+  kind: MailReminderKind;
+  /** Wann (ms). */
+  at: number;
+  /** Die Zeit ist da: die Unterhaltung steht oben im Posteingang. */
+  due: boolean;
+}
+
+/** Was für einen Absender gilt, in allen Konten. */
+export interface MailSender {
+  address: string;
+  name?: string | undefined;
+  /** Eigene Ansicht „VIP“, Benachrichtigung auch bei „VIP only“. */
+  vip: boolean;
+  /** Neue Mail geht gleich in den Spam-Ordner. */
+  blocked: boolean;
+  /** Bilder aus dem Netz immer laden. */
+  images: boolean;
+}
+export type MailSenderPatch = { name?: string | undefined; vip?: boolean | undefined; blocked?: boolean | undefined; images?: boolean | undefined };
+
+/** Was mit neuer Mail im Posteingang geschieht, die zu einer gespeicherten Suche passt. */
+export interface MailSavedAction {
+  /** Rolle („archive“, „trash“ …) oder IMAP-Pfad (dann mit `accountId`); ohne bleibt sie im Posteingang. */
+  to?: string | undefined;
+  read?: boolean | undefined;
+  flag?: boolean | undefined;
+}
+/** Gespeicherte Suche: steht als eigene Ansicht in der Leiste (`folder: "saved:<id>"`) und räumt auf Wunsch neue Mail weg. */
+export interface MailSavedSearch {
+  id: string;
+  name: string;
+  /** Suchzeile wie in der App (`from:bank -newsletter`). */
+  q: string;
+  /** Nur in diesem Konto; ohne in allen. */
+  accountId?: string | undefined;
+  apply?: MailSavedAction | undefined;
+  /** Ungelesene Unterhaltungen darin, höchstens 99. */
+  unread?: number | undefined;
+}
+export type MailSavedInput = Omit<MailSavedSearch, "id" | "unread"> & { id?: string | undefined };
+export const savedView = (id: string): string => `saved:${id}`;
+/** Kennung der gespeicherten Suche hinter einer Ansicht, sonst nichts. */
+export const savedIDOf = (view: string): string | undefined => /^saved:([\w-]{1,64})$/.exec(view)?.[1];
 
 export interface MailThreadSummary {
   id: string;
@@ -153,9 +240,21 @@ export interface MailThreadSummary {
   count: number;
   unread: boolean;
   flagged: boolean;
+  /** Farbe der neuesten Flagge; fehlt ohne Flagge und bei älteren Servern. */
+  flagColor?: MailFlagColor | undefined;
   hasAttachments: boolean;
-  /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. */
+  /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. Leer, wenn nur eine Erinnerung sie dort zeigt. */
   messageIds: string[];
+  /** Nur in gespeicherten Suchen, die über alle Ordner gehen: Rolle oder Pfad des Ordners, aus dem `messageIds` stammen. */
+  origin?: string | undefined;
+  /** „Remind me“: wartet noch oder ist fällig. */
+  reminder?: MailReminder | undefined;
+  /** Platz in der Liste, wenn er vom Datum abweicht (fällige Erinnerung; ms). Zum Weiterblättern statt `date` nehmen. */
+  sortAt?: number | undefined;
+  /** Keine Benachrichtigungen für diese Unterhaltung. */
+  muted?: boolean | undefined;
+  /** Ein Absender ist VIP. */
+  vip?: boolean | undefined;
 }
 
 export interface MailThread extends MailThreadSummary { messages: MailMessage[] }
@@ -163,7 +262,7 @@ export interface MailThread extends MailThreadSummary { messages: MailMessage[] 
 export interface MailThreadQuery {
   /** Ohne: alle Konten. */
   accountId?: string | undefined;
-  /** Rolle oder IMAP-Pfad (dann mit `accountId`). Standard „inbox“. */
+  /** Rolle, IMAP-Pfad (dann mit `accountId`), „reminders“ (woran Based noch erinnert), „vip“ (Posteingang, nur VIP) oder „saved:<id>“. Standard „inbox“. */
   folder?: string | undefined;
   /** Suche in Absender, Betreff und Text. */
   q?: string | undefined;
@@ -217,11 +316,17 @@ export interface MailReceivedEvent {
   receivedAt: number;
   unread: boolean;
   hasAttachments: boolean;
+  /** Der Absender ist VIP bzw. die Unterhaltung ist stumm – für die Benachrichtigung. */
+  vip?: boolean | undefined;
+  muted?: boolean | undefined;
 }
 export type MailEvent = MailReceivedEvent;
 
+/** Eine Erinnerung ist fällig (für die Benachrichtigung in der App; Routinen hören darauf nicht). */
+export interface MailReminderEvent { type: "mail.reminder"; accountId: string; threadId: string; kind: MailReminderKind; subject: string; from: MailAddress; at: number }
+
 /** Antwort des Long-Polls: `seq` steigt bei jeder Änderung (Konten, Ordner, Nachrichten); `events` seit `after`. */
-export interface MailChanges { seq: number; events: MailEvent[] }
+export interface MailChanges { seq: number; events: MailEvent[]; reminders?: MailReminderEvent[] | undefined }
 
 /** Fehler der Schnittstelle mit einer Meldung, die man dem Menschen zeigen kann. */
 export class MailError extends Error {
@@ -230,6 +335,8 @@ export class MailError extends Error {
     this.name = "MailError";
   }
 }
+
+export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind } | null | undefined; muted?: boolean | undefined }
 
 /**
  * Eine Schnittstelle für alle: der Server erfüllt sie direkt (`MailService`), die App über HTTP (`httpMailApi`),
@@ -252,8 +359,17 @@ export class MailError extends Error {
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
- *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
+ *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?, flagColor?} → {ok: true}  (`flagColor` setzt die Flagge mit)
+ *   POST   /mail/v1/messages/:id/invite {answer?, eventId?} → {invite}  (`eventId: null` löst den Termin)
+ *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
+ *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
+ *   GET    /mail/v1/senders                          → {senders}            (VIP, blockiert, Bilder erlaubt)
+ *   POST   /mail/v1/senders             {address, name?, vip?, blocked?, images?} → {sender}
+ *   GET    /mail/v1/searches                         → {searches}           (gespeicherte Suchen)
+ *   POST   /mail/v1/searches            {id?, name, q, accountId?, apply?} → {search}
+ *   POST   /mail/v1/searches/delete     {id} → {ok: true}
  *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
  *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
@@ -279,9 +395,25 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   threads(query?: MailThreadQuery): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
   thread(id: string): Promise<MailThread>;
   message(id: string): Promise<MailMessage>;
-  setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void>;
+  setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
   move(ids: readonly string[], to: string): Promise<void>;
+  /** Erinnern (`remind: null` hebt auf) und stumm schalten. Kennungen von Unterhaltungen. Fehlt bei älteren Servern, wie die drei darunter. */
+  mark?(threadIds: readonly string[], change: MailMarkChange): Promise<void>;
+  senders?(): Promise<MailSender[]>;
+  setSender?(address: string, patch: MailSenderPatch): Promise<MailSender>;
+  /** Gespeicherte Suchen; `saveSearch` legt an oder ersetzt (`id`). Kein Werkzeug für Agenten. Fehlt bei älteren Servern. */
+  searches?(): Promise<MailSavedSearch[]>;
+  saveSearch?(input: MailSavedInput): Promise<MailSavedSearch>;
+  deleteSearch?(id: string): Promise<void>;
+  /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
+  unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
+  /** Auf eine Termineinladung antworten: eine Mail an den Einladenden. */
+  answerInvite?(messageId: string, answer: MailInviteAnswer): Promise<MailInvite>;
+  /** Merken, welcher Termin im Based-Kalender zu dieser Einladung gehört; `null` vergisst ihn. */
+  linkInvite?(messageId: string, eventId: string | null): Promise<MailInvite>;
+  /** Eine Mail unverändert an andere weiterreichen („Redirect“): Absender und Inhalt bleiben, Antworten gehen an den Absender. */
+  redirect?(messageId: string, to: readonly MailAddress[]): Promise<void>;
   send(input: MailSendInput): Promise<void>;
   saveDraft(input: MailSendInput): Promise<void>;
   wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;
