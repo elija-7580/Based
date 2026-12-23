@@ -35,11 +35,7 @@
 .drive-base { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .drive-ext { flex: none; color: var(--muted); }
 .drive-row[data-kind="folder"] .drive-base { font-weight: var(--type-label-weight); }
-.drive-tile { background: var(--status-neutral); }
-.drive-tile[data-kind="pdf"] { background: var(--board-highlight-rose); }
-.drive-tile[data-kind="document"], .drive-tile[data-kind="text"] { background: var(--board-highlight-sky); }
-.drive-tile[data-kind="sheet"], .drive-tile[data-kind="image"] { background: var(--board-highlight-mint); }
-.drive-tile[data-kind="slides"], .drive-tile[data-kind="audio"], .drive-tile[data-kind="video"] { background: var(--board-highlight-lilac); }
+.drive-tile { background: var(--surface-raised); color: var(--ink-2); }
 .drive-c-location, .drive-c-kind, .drive-c-size, .drive-c-modified { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; user-select: none; }
 .drive-c-size, .drive-c-modified { font-variant-numeric: tabular-nums; }
 .drive-c-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-half); color: var(--muted); }

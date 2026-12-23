@@ -66,8 +66,8 @@ export function buildCss(): string {
     ["font-ui", "var(--font-sans)"],
     ["font-head", "var(--font-sans)"],
     ["font-body", "var(--font-sans)"],
-    ["size-title", "32px"], ["weight-title", "650"], ["tracking-title", "-0.015em"],
-    ["size-greeting", "28px"], ["weight-heading", "600"],
+    ["size-title", "34px"], ["weight-title", "700"], ["tracking-title", "-0.022em"],
+    ["size-greeting", "30px"], ["weight-heading", "650"],
     ["size-body", "16px"], ["leading-body", "1.68"],
     ["row-pad", "10px"], ["cell-pad", "8px"],
     // BSD-178: every default type style as variables (--type-<name>-size/-leading/-weight/-tracking), so

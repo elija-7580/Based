@@ -424,7 +424,7 @@ test("BSD-281: Meeting-Notizen stehen unter Calendar → Calls, nicht als Librar
   await expect(page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Meetings" })).toHaveCount(0);
   await page.goto("/#meetings");
   await expect(page.getByTestId("calls-screen")).toContainText("Roadmap planning");
-  await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail").getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
 });
 
 // BSD-407 Teil 5: ⌘N → Meeting notes öffnet im Block-Editor; Notizen sind ein eigener Bereich: Pfeile bleiben darin,
@@ -551,7 +551,14 @@ test("Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis d
 });
 
 // Der Systemton der Mac-App kommt als je eine WAV-Datei pro Sekunde. Mitschnitt von Hand, damit der Fall auch in WebKit läuft.
-test("Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start in den Block, WAV mit einem Kopf", async ({ page }) => {
+// Langer Systemton besteht aus mehreren Dateien (Grenze des Servers): die Wiedergabe geht an der Naht mit der nächsten weiter.
+test("Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg", async ({ page }) => {
+  await page.addInitScript(() => {
+    const played: { el: HTMLAudioElement; from: number }[] = [];
+    (globalThis as unknown as { __played: typeof played }).__played = played;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLAudioElement) { played.push({ el: this, from: this.currentTime }); return play.call(this); };
+  });
   await fresh(page);
   await newPageWithMeeting(page, "Mac call");
   const pageID = await page.evaluate(() => location.hash.replace("#page-", ""));
@@ -578,9 +585,9 @@ test("Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start 
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction(["meta", "chunks"], "readwrite");
-        for (const role of ["microphone", "system"]) {
-          tx.objectStore("meta").put({ id: role, device, at: Date.now(), mime: "audio/wav", meeting: { page: pageID, meeting, role, offset: 0 } });
-          for (let seq = 0; seq < 3; seq++) tx.objectStore("chunks").put({ id: role, seq, data: wav(seq + 1), seconds: seq + 1 });
+        for (const [id, role, offset, seconds] of [["a", "microphone", 0, 4], ["b", "system", 0, 2], ["c", "system", 2, 2]] as const) {
+          tx.objectStore("meta").put({ id, device, at: Date.now(), mime: "audio/wav", meeting: { page: pageID, meeting, role, offset } });
+          for (let seq = 0; seq < seconds; seq++) tx.objectStore("chunks").put({ id, seq, data: wav(offset + seq + 1), start: seq, seconds: seq + 1 });
         }
         tx.oncomplete = () => { open.result.close(); resolve(); };
         tx.onerror = () => reject(tx.error);
@@ -592,7 +599,7 @@ test("Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start 
   await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => journalLeft(page)).toBe(0);
   const tracks = await page.evaluate(async (pageID) => {
-    type Track = { role: string; duration: number; asset: { id: string; name: string } };
+    type Track = { role: string; offset: number; duration: number; asset: { id: string; name: string } };
     type Block = { type: string; props?: { meeting?: { tracks?: Track[] } } };
     type Client = { openPage(id: string): Promise<{ store: { descendants(id: string): string[]; blocks: { get(id: string): Block | undefined } } }>; assetGet(id: string): Promise<{ bytes: ArrayBuffer }> };
     const client = (globalThis as unknown as { __based: { client: Client } }).__based.client;
@@ -600,9 +607,30 @@ test("Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start 
     const m = store.descendants(pageID).map((id) => store.blocks.get(id)).find((b) => b?.type === "meeting");
     return Promise.all((m?.props?.meeting?.tracks ?? []).map(async (t) => {
       const v = new DataView(new Uint8Array((await client.assetGet(t.asset.id)).bytes).slice().buffer);
-      return { role: t.role, name: t.asset.name, duration: t.duration, size: v.byteLength, data: v.getUint32(40, true), last: v.getInt16(v.byteLength - 2, true) };
+      return { role: t.role, name: t.asset.name, offset: t.offset, duration: t.duration, size: v.byteLength, data: v.getUint32(40, true), last: v.getInt16(v.byteLength - 2, true) };
     }));
   }, pageID);
-  const file = { duration: 3, size: 44 + 96_000, data: 96_000, last: 3 };
-  expect(tracks).toEqual([{ role: "microphone", name: "microphone.wav", ...file }, { role: "system", name: "system.wav", ...file }]);
+  const file = (role: string, name: string, offset: number, duration: number) => ({ role, name, offset, duration, size: 44 + duration * 32_000, data: duration * 32_000, last: offset + duration });
+  expect(tracks).toEqual([file("microphone", "microphone.wav", 0, 4), file("system", "system.wav", 0, 2), file("system", "system.wav", 2, 2)]);
+
+  // Im Block und auf der Call-Seite: Mikrofon und erste Datei zusammen, dann die zweite an der Stelle des Mikrofons, nichts doppelt.
+  const starts = () => page.evaluate(() => (globalThis as unknown as { __played: { from: number }[] }).__played.map((x) => Math.round(x.from)));
+  const reset = () => page.evaluate(() => { (globalThis as unknown as { __played: unknown[] }).__played.length = 0; });
+  await reset();
+  await block(page).getByRole("button", { name: "Play recording" }).click();
+  await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
+  await expect(block(page).getByTestId("meeting-playback")).toContainText("Paused", { timeout: 10_000 });
+  const meetingID = await page.evaluate(async (pageID) => {
+    type Client = { openPage(id: string): Promise<{ store: { descendants(id: string): string[]; blocks: { get(id: string): { type: string } | undefined } } }> };
+    const { store } = await (globalThis as unknown as { __based: { client: Client } }).__based.client.openPage(pageID);
+    return store.descendants(pageID).find((id) => store.blocks.get(id)?.type === "meeting")!;
+  }, pageID);
+  await page.goto("/#call-" + meetingID);
+  const player = page.getByTestId("call-player");
+  await expect(player).toBeVisible();
+  await reset();
+  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
+  await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
+  expect(await starts()).toEqual([0, 0, 0]);
 });

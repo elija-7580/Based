@@ -25,7 +25,9 @@ import { TranscriptDialog } from "./TranscriptDialog.js";
 import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
-import { useDetailKeys } from "../shell/areaKeys.js";
+import { useDetailKeys, useListKeys } from "../shell/areaKeys.js";
+import { useScreenKeys } from "../shell/screenKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import { CallsSidebar } from "./CallsSidebar.js";
@@ -165,6 +167,14 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   // Tastatur: Esc zurück zur Liste, Leertaste spielt ab oder hält an, Pfeile springen 10 s.
   const keys = useMemo(() => ({ " ": () => { if (hasRecording) player.toggle(); }, ArrowLeft: () => player.skip(-10), ArrowRight: () => player.skip(10) }), [player, hasRecording]);
   useDetailKeys(onBack, keys);
+  // J/K gehen durch die Absätze des Transkripts; Enter spielt ab dort, T legt daraus eine Aufgabe an (Kappen am Absatz).
+  const root = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState<string>();
+  useListKeys(root, ".call-line", true);
+  const rate = (by: 1 | -1) => {
+    const next = RATES[RATES.findIndex((r) => r === ps.rate) + by];
+    if (hasRecording && next) player.setRate(next);
+  };
   const playFrom = useCallback((s: number) => {
     if (hasRecording) void player.play(s);
     else { player.seek(s, false); setSource({ seconds: s }); setView("transcript"); }
@@ -255,6 +265,15 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
 
   const speakers = (info?.speakers ?? []).map((s) => s.name);
   const hasTranscriber = host?.hasTranscriber() ?? false;
+  const showTranscript = () => {
+    if (!wide) setView("transcript");
+    requestAnimationFrame(() => (lines.current?.querySelector<HTMLElement>(".call-line[data-active]") ?? lines.current?.querySelector<HTMLElement>(".call-line"))?.focus());
+  };
+  useScreenKeys(root, {
+    ...(notesOnly ? {} : { ...(wide ? {} : { 1: () => setView("summary") }), 2: showTranscript, "<": () => rate(-1), ">": () => rate(1) }),
+    F2: () => setRenaming(true),
+    ...(recordingHere ? {} : { Backspace: () => setDeleting(true) }),
+  });
   const editAttendees = !readOnly && !attendees ? <BasedButton label="Edit attendees" variant="ghost" onClick={() => setAttendees([...(info?.attendees ?? [])])} /> : null;
   const notePreview = notes ? <p className="call-result call-preview" data-testid="meeting-notes-preview">{notes}</p> : null;
   const connections = <Connected client={client} id={id} title={title} readOnly={readOnly} />;
@@ -309,17 +328,22 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
       ) : (
         <ul className="call-lines" ref={lines}>
           {paragraphs.map((p, i) => (
-            <li key={p.id} className="call-line" data-line={i} data-active={i === active ? "" : undefined}
-              onClick={(e) => { if (!(e.target as HTMLElement).closest("button") && !window.getSelection()?.toString()) playFrom(p.start); }}>
+            <li key={p.id} className="call-line" data-line={i} data-active={i === active ? "" : undefined} tabIndex={-1}
+              // Mit der Maus erscheinen die Kappen erst nach dem Klick: beim Drücken rückten sie „Add task“ unter dem Zeiger weg.
+              onFocus={(e) => { if (e.target.matches(":focus-visible")) setFocused(p.id); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused((cur) => (cur === p.id ? undefined : cur)); }}
+              onClick={(e) => {
+                if (e.currentTarget.contains(document.activeElement)) setFocused(p.id);
+                if (!(e.target as HTMLElement).closest("button") && !window.getSelection()?.toString()) playFrom(p.start);
+              }}>
               <strong title={speakerName(info, p.speaker)}>{speakerName(info, p.speaker)}</strong>
               {canCreate && p.segments.some((s) => !s.p && s.t.trim()) ? (
-                <BasedButton label="Add task" ariaLabel={`Add task from ${timecode(p.start)}`} variant="ghost"
+                <BasedButton label="Add task" ariaLabel={`Add task from ${timecode(p.start)}`} variant="ghost" {...(focused === p.id ? { keys: "T" } : {})}
                   onClick={() => {
                     player.pause();
                     setPassage({ speaker: speakerName(info, p.speaker), segments: p.segments.filter((s) => !s.p && s.t.trim()) });
                   }} />
               ) : null}
-              <BasedButton label={timecode(p.start)} variant="ghost" ariaLabel={`${hasRecording ? "Play from" : "Go to"} ${timecode(p.start)}`} onClick={() => playFrom(p.start)} />
+              <BasedButton label={timecode(p.start)} variant="ghost" {...(focused === p.id ? { keys: "Enter" } : {})} ariaLabel={`${hasRecording ? "Play from" : "Go to"} ${timecode(p.start)}`} onClick={() => playFrom(p.start)} />
               <p>{source?.segmentID && i === active ? p.segments.map((s, idx) => <Fragment key={s.id}>{idx > 0 ? " " : ""}{s.id === source.segmentID ? <strong className="call-source">{s.t}</strong> : s.t}</Fragment>) : p.text}</p>
             </li>
           ))}
@@ -329,26 +353,28 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   );
 
   return (
-    <div className="call" data-wide={wide && !notesOnly ? "" : undefined}>
+    <div className="call" data-wide={wide && !notesOnly ? "" : undefined} ref={root}>
+      <AreaKeys testID="call-keys" hints={[{ keys: "Esc", label: "all calls" }, ...(hasRecording ? [{ keys: "Space", label: "play or pause" }, { keys: "< / >", label: "speed" }] : []),
+        ...(paragraphs.length ? [{ keys: "J / K", label: "move in the transcript" }] : []), { keys: "F2", label: "rename" }, { keys: "Backspace", label: "delete" }]} />
       <div className="call-top">
         {/* Zurück zu Calls: über den gemeinsamen Seitenkopf (Calendar / Calls / Details) und Esc (13.12.2026). */}
         <span />
         <div className="call-actions">
-          {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" onClick={() => void ask()} /> : null}
-          <BasedMenu label="More" align="end" items={[
-            { label: "Rename", onSelect: () => setRenaming(true) },
+          {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" keys="I" onClick={() => void ask()} /> : null}
+          <BasedMenu label="More" align="end" keys="." items={[
+            { label: "Rename", keys: "F2", onSelect: () => setRenaming(true) },
             ...(!readOnly ? [{ label: "Import transcript…", description: "TXT, SRT, VTT or JSON", disabled: recordingHere || processing || summarizing,
               onSelect: () => setFileAction("import") }] : []),
             ...(segments.length ? [{ label: "Export transcript…", description: "Plain text, subtitles or JSON",
               onSelect: () => setFileAction("export") }] : []),
             ...(!notesOnly ? [
-              { label: "Open notes", description: "The page this recording is on", onSelect: () => onOpenPage(pageID) },
+              { label: "Open notes", description: "The page this recording is on", keys: "O", onSelect: () => onOpenPage(pageID) },
               { label: "Download recording", onSelect: () => void download(), disabled: !hasRecording },
               { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
             ] : []),
             {},
             // Sonst nähme das Mikrofon weiter auf, in eine Aufnahme, die im Papierkorb liegt.
-            { label: "Delete", danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
+            { label: "Delete", keys: "Backspace", danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
           ]} />
         </div>
       </div>
@@ -365,14 +391,14 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
       {recordingHere ? (
         <p className="call-note" role="status" data-testid="call-recording">
           <span className="t-label">{hs?.paused ? "Paused" : "Recording"} · {timecode(hs?.elapsed ?? 0)}</span>
-          <BasedButton label="Stop" variant="primary" onClick={() => void host?.stop()} />
-          <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} />
+          <BasedButton label="Stop" variant="primary" keys="R" onClick={() => void host?.stop()} />
+          <BasedButton label="Open notes" variant="ghost" keys="O" onClick={() => onOpenPage(pageID)} />
         </p>
       ) : hasRecording ? (
         <div className="call-player" role="group" aria-label="Recording" data-testid="call-player">
-          <BasedButton label={ps.playing ? "Pause" : "Play"} variant="primary" busy={ps.loading} onClick={() => player.toggle()} />
-          <BasedButton label="−10 s" ariaLabel="Back 10 seconds" variant="ghost" onClick={() => player.skip(-10)} />
-          <BasedButton label="+10 s" ariaLabel="Forward 10 seconds" variant="ghost" onClick={() => player.skip(10)} />
+          <BasedButton label={ps.playing ? "Pause" : "Play"} variant="primary" keys="Space" busy={ps.loading} onClick={() => player.toggle()} />
+          <BasedButton label="−10 s" ariaLabel="Back 10 seconds" variant="ghost" keys="ArrowLeft" onClick={() => player.skip(-10)} />
+          <BasedButton label="+10 s" ariaLabel="Forward 10 seconds" variant="ghost" keys="ArrowRight" onClick={() => player.skip(10)} />
           <input className="call-player-track" type="range" aria-label="Position" min={0} max={Math.max(1, Math.round(total))} step={1} value={Math.min(Math.round(ps.position), Math.round(total))}
             onChange={(e) => player.seek(Number(e.target.value))} />
           <span className="t-meta call-player-time">{timecode(ps.position)} / {timecode(total)}</span>
@@ -383,8 +409,8 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         <section className="call-section" aria-label="Notes" data-testid="call-not-recorded">
           {notePreview ?? <p className="t-desc">Add an agenda or take notes. Recording is optional.</p>}
           <p className="call-note">
-            <BasedButton label="Open notes" variant="primary" onClick={() => onOpenPage(pageID)} />
-            {!readOnly && host?.canRecord() ? <BasedButton label="Start recording" variant="ghost" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
+            <BasedButton label="Open notes" variant="primary" keys="O" onClick={() => onOpenPage(pageID)} />
+            {!readOnly && host?.canRecord() ? <BasedButton label="Start recording" variant="ghost" keys="R" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
             {editAttendees}
           </p>
           {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
@@ -416,7 +442,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
                 {info?.attendees?.length ? <><dt>Attendees</dt><dd>{info.attendees.join(", ")}</dd></> : null}
               </dl>
               <p className="call-note">
-                <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} />
+                <BasedButton label="Open notes" variant="ghost" keys="O" onClick={() => onOpenPage(pageID)} />
                 {editAttendees}
               </p>
             </section>

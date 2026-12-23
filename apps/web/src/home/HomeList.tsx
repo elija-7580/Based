@@ -6,6 +6,7 @@
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { StatusCircle } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { MAIL_REVIEW } from "./today.js";
@@ -35,11 +36,13 @@ interface Props {
   since?: number | undefined;
   selected: string | undefined;
   desktop: boolean;
+  /** Gruppen, die schon links auf der Fläche stehen (Needs you, laufende Schritte im Projektbaum). */
+  elsewhere?: ReadonlySet<string> | undefined;
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
 }
 
-export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOpen }: Props) {
+export function HomeList({ list, nowMs, since, selected, desktop, elsewhere, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<string>();
   const track = () => {
@@ -74,7 +77,7 @@ export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOp
   return (
     <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
-      {list.groups.map((g) => (
+      {list.groups.filter((g) => !elsewhere?.has(g.id)).map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
@@ -90,9 +93,9 @@ export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOp
             return (
               <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
-                icon={<Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+                icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
-                {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
+                {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
                 data={{ cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
                 onClick={() => {

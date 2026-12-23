@@ -36,7 +36,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
     }
   };
   return <section className="home-planner" aria-label="Main agent settings">
-    {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" testID="home-context"
+    {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" emptyLabel="No project" testID="home-context"
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
     {snap ? <ModelPicker label="Planner" config={config} testID="home-planner" disabled={saving}
       setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}

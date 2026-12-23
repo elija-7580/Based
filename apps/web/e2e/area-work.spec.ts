@@ -40,6 +40,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die n�
   await expect(reader).toBeHidden();
 });
 
+// Seit 22.12.2026 (v13) steht der Status als Kreis vor dem Namen; die Zuständigkeit folgt direkt auf den Namen.
 test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) => {
   await open(page, "tasks");
   const tracker = page.getByTestId("tasks-tracker");
@@ -49,12 +50,11 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   const cells = tracker.getByRole("row").filter({ hasText: "Budget" }).getByRole("gridcell");
-  await expect(cells.nth(2)).toHaveText("Not started");
+  await expect(cells.nth(1).getByRole("button", { name: "Status: Not started" })).toBeVisible();
   const owner = tracker.getByRole("columnheader").filter({ hasText: "Assignee" });
   await expect(owner).toBeInViewport({ ratio: 1 });
   await cells.nth(1).click();
   await page.keyboard.press("Escape");
-  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("person-agent").filter({ hasText: "Main agent" })).toBeVisible();
@@ -64,22 +64,22 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   const name = menu.getByRole("textbox", { name: "View name" });
   await name.fill("Plan");
   await name.press("Tab");
-  await expect(tracker.getByRole("columnheader").nth(3)).toContainText("Assignee");
+  await expect(tracker.getByRole("columnheader").nth(2)).toContainText("Assignee");
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   await menu.getByRole("button", { name: "Move Assignee down" }).click();
   await page.keyboard.press("Escape");
   const headers = tracker.getByRole("columnheader");
-  await expect(headers.nth(3)).toContainText("Priority");
-  await expect(headers.nth(4)).toContainText("Assignee");
+  await expect(headers.nth(2)).toContainText("Priority");
+  await expect(headers.nth(3)).toContainText("Assignee");
   await tracker.getByRole("grid").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(headers.nth(3)).toContainText("Assignee");
+  await expect(headers.nth(2)).toContainText("Assignee");
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(headers.nth(4)).toContainText("Assignee");
+  await expect(headers.nth(3)).toContainText("Assignee");
   await tracker.getByRole("button", { name: "View settings" }).click();
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   for (let n = 0; n < 2; n++) await menu.getByRole("button", { name: "Move Assignee down" }).click();
-  await expect(headers.nth(6)).toContainText("Assignee");
+  await expect(headers.nth(5)).toContainText("Assignee");
 });
 
 test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original", async ({ page }) => {

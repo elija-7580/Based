@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 // Elija 11.12.2026 („all das soll tastaturbasiert sein“): die Hülle ohne Maus. g + Buchstabe springt in einen
 // Bereich, c öffnet Create, / die Suche, ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst die Teilung auf.
@@ -133,8 +134,7 @@ for (const theme of ["light", "dark"] as const) {
     };
     const check = async () => {
       await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");
-      await expect(rail(page).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
-      await expect(rail(page).locator("[aria-current=page]")).toHaveCount(1);
+      await expect(rail(page).locator(".rail-btn[aria-current=page]")).toHaveCount(1);
       await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Library" })).toBeVisible();
     };
     for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("u");
       await check();
       await jump("l", "library");
-      await page.getByTestId("sidebar-people").click();
+      await openMoreArea(page, "people");
       await check();
       await jump("l", "library");
       await page.keyboard.press("ControlOrMeta+k");
@@ -185,12 +185,13 @@ for (const theme of ["light", "dark"] as const) {
     await jump("d", "calendar");
     await jump("e", "meetings");
     await expect(page.getByTestId("calls-screen")).toBeVisible();
-    await expect(rail(page).getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+    // seltenere Bereiche stehen als eigene Zeile da, solange sie offen sind
+    await expect(rail(page).getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
     await jump("g", "graph");
     await expect(page.getByTestId("graph")).toBeVisible();
-    await expect(rail(page).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("button", { name: "Graph" })).toHaveAttribute("aria-current", "page");
     await jump("k", "coding");
-    await expect(rail(page).getByRole("button", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("button", { name: /^(Agents|Coding)$/ })).toHaveAttribute("aria-current", "page");
   });
   test(`Contacts remains a two-tap destination · ${theme}`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, isMobile: true, hasTouch: true });

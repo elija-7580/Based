@@ -4,7 +4,7 @@ import { useContext, useRef, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
   CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, placeProperty, removeDashboardWidget,
-  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setGroupHidden, setSwimlanes, setPropertyVisible,
+  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setSwimlanes, setPropertyVisible,
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
 } from "@based/core";
@@ -107,7 +107,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
             return (
               <div key={x.id} className="dbui-prop-line">
                 <span className="dbui-menu-label">{x.title}</span>
-                <button type="button" className="dbui-icon-btn" aria-label={`${hidden ? "Show" : "Hide"} group ${x.title}`} aria-pressed={!hidden} onClick={() => setGroupHidden(store, view.id, x.id, !hidden)}>
+                <button type="button" className="dbui-icon-btn" aria-label={`${hidden ? "Show" : "Hide"} group ${x.title}`} aria-pressed={!hidden} onClick={() => setGroupBy(store, view.id, { ...g, hiddenGroups: [...(g.hiddenGroups ?? []).filter((id) => id !== x.id), ...(hidden ? [] : [x.id])] })}>
                   <Icon name={hidden ? "eyeOff" : "eye"} size={14} />
                 </button>
               </div>

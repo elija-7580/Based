@@ -1,6 +1,7 @@
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { openMoreArea } from "./more-areas.js";
 
 // Feedback 10. Nov.: die Oberfläche ließ sich verschieben (Dokument scrollte/federte, Kopfzeile wanderte weg),
 // Seitenleiste nicht in der Breite änderbar, „/Database – Inline“ legte keine Datenbank an, Datenbankseiten schmal.
@@ -109,7 +110,7 @@ test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", as
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   // BSD-281: Graph ist ein Reiter der Library
   await page.getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   await page.keyboard.press("ControlOrMeta+w");
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await expect(page.getByTestId("based-root")).toBeVisible();

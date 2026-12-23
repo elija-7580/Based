@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Eigene Ordner verwalten (Maßstab Apple Mail: „New Mailbox…“, „Rename Mailbox…“, „Delete Mailbox…“). Ein Dialog mit
-// einem Feld für Anlegen und Umbenennen, eine Rückfrage fürs Löschen, die sagt, was auf dem Mailserver verschwindet.
+// Eigene Ordner verwalten (Maßstab Apple Mail: „New Mailbox…“, „Rename Mailbox…“, „Delete Mailbox…“). Ein Feld auf der
+// Seite für Anlegen und Umbenennen (kein Fenster, Elija 22.12.2026), eine Rückfrage fürs Löschen, die sagt, was auf dem Mailserver verschwindet.
 // Feste Ordner des Kontos (Inbox, Sent, Drafts, Archive, Trash, Junk) bietet niemand hier an; der Server lehnt sie ab.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MailFolder } from "@based/brain/mail";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedField, BasedInlineForm } from "@based/ui/astryx";
 import { mailStore, type MailboxDialog as Dialog, type MailState, type MailStore } from "./store.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -45,21 +45,28 @@ function NameForm({ dialog, store, onClose }: { dialog: Exclude<Dialog, { mode: 
     } catch (e) { setError(message(e)); setBusy(false); }
   };
   return (
-    <BasedDialog open onClose={onClose} title={renaming ? "Rename mailbox" : "New mailbox"} form busy={busy} testID="mail-mailbox-dialog"
+    <BasedInlineForm onClose={onClose} title={renaming ? "Rename mailbox" : "New mailbox"} busy={busy} onSubmit={() => void submit()} testID="mail-mailbox-dialog"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label={renaming ? "Rename" : "Create"} variant="primary" busy={busy} onClick={() => void submit()} /></>}>
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Invoices" onEnter={() => void submit()} inputRef={input} autoFocus
         {...(error ? { error } : { hint: renaming ? "The messages stay in it." : "Created on the mail server, so it shows up on all your devices." })} />
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }
 
-/** Dialoge zu `mailboxDialog`. Scheitert das Löschen, bleibt die Rückfrage zu und ein Hinweis sagt, warum. */
+/** Anlegen und Umbenennen stehen anstelle der Liste (`.mail-fill`). */
+export function MailboxForm({ store = mailStore() }: { store?: MailStore }) {
+  const s = useSyncExternalStore(store.subscribe, store.getState);
+  const d = s.mailboxDialog;
+  if (!d || d.mode === "delete") return null;
+  return <NameForm key={`${d.mode}-${d.accountId}`} dialog={d} store={store} onClose={() => store.showMailboxDialog(undefined)} />;
+}
+
+/** Rückfrage zu `mailboxDialog` (Löschen). Scheitert das Löschen, bleibt die Rückfrage zu und ein Hinweis sagt, warum. */
 export function MailboxDialog({ store = mailStore() }: { store?: MailStore }) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const d = s.mailboxDialog;
-  if (!d) return null;
+  if (!d || d.mode !== "delete") return null;
   const close = () => store.showMailboxDialog(undefined);
-  if (d.mode !== "delete") return <NameForm key={`${d.mode}-${d.accountId}`} dialog={d} store={store} onClose={close} />;
   return (
     <BasedConfirm open onClose={close} title={`Delete “${d.name}”?`} description={deleteWarning(d.total)} actionLabel="Delete mailbox"
       onConfirm={async () => { try { await store.deleteMailbox(d.accountId, d.path); } catch (e) { store.notify(`“${d.name}” could not be deleted. ${message(e)}`, "error"); } }} />

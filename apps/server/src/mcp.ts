@@ -4,6 +4,7 @@
 // Agent-Parität (docs/agent-parity.md, Regel 1): Hier ist KEIN Werkzeug gebaut. Alle Werkzeuge leben in
 // `WorkspaceTools` (@based/brain); dieser Server meldet sie mit Name, Beschreibung und Schema an und reicht Aufrufe
 // durch – dazu die Berechtigungsregeln, der Autor des Clients, Prompts (Skills) und Ressourcen.
+import { createHash } from "node:crypto";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -79,7 +80,8 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const ids = tool === "empty_trash" ? trashedPages(store).map(b => b.id)
     : Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === "string") : [];
   if (target) ids.push(target);
-  const context = { tool: "based." + tool, argument: mainArgument(input),
+  // Verbindungen heißen in den Regeln wie im Chat (`mcp__linear__create_issue`), nicht `based.…`.
+  const context = { tool: tool.startsWith("mcp__") ? tool : "based." + tool, argument: mainArgument(input),
     ...(ids.length ? { paths: ids.flatMap(id => pagePathCandidates(store, id)) } : {}) };
   const projects = new Set<string>();
   const explicit = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
@@ -149,6 +151,8 @@ export interface McpServerOptions {
    * (`runApprovedHostRequests` in app.ts).
    */
   extra?: ToolHost | undefined;
+  /** Weitere Verbote für `extra` (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). */
+  refuse?: ((name: string, write: boolean) => string | undefined) | undefined;
 }
 
 /** Überschrift der Rückfrage im Eingang: was passiert, an wen. */
@@ -160,6 +164,10 @@ export function externalRequestTitle(name: string, args: unknown): string {
     const subject = str(a.subject);
     if (to || subject) return `Send email${to ? ` to ${to}` : ""}${subject ? `: “${subject}”` : ""}`;
     return str(a.reply_to) ? "Send reply" : "Send email";
+  }
+  if (name.startsWith("mcp__")) {
+    const [, app = "", tool = name] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+    return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}`;
   }
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${str(a.title) ? `: “${str(a.title)}”` : ""}`;
@@ -181,6 +189,9 @@ export function mcpInventory(pages: Pages, assets: AssetStore, extra?: ToolHost)
   }))];
 }
 
+/** Name in der Liste für MCP-Clients, höchstens 52 Zeichen; eindeutig durch die Prüfsumme des vollen Namens. */
+const listedName = (name: string) => name.length <= 52 ? name : `${name.slice(0, 43)}_${createHash("sha256").update(name).digest("hex").slice(0, 8)}`;
+
 /** Ein MCP-Server über den Seiten des Workspaces. Pro HTTP-Anfrage neu (zustandslos), für stdio einmal. */
 export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpServer {
   pages.canAssign = args => !mcpRuleRefusal(pages.store, "assign_task", args) && !mcpRuleRefusal(pages.store, "task_assign", args);
@@ -195,6 +206,8 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   const extra = opts.extra;
   const extraNames = new Set(extra?.specs.map((s) => s.name) ?? []);
   const isExtra = (name: string) => extraNames.has(name) && !tools.def(name);
+  // CLIs stellen „mcp__based__“ davor, und Modelle nehmen höchstens 64 Zeichen: lange Namen kürzt nur diese Liste.
+  const fullNames = new Map((extra?.specs ?? []).map((s) => [listedName(s.name), s.name]));
   server.server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: [
       ...listed().map((d) => ({
@@ -204,7 +217,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
         annotations: d.write ? { readOnlyHint: false, destructiveHint: d.destructive === true } : { readOnlyHint: true },
       })),
       ...(extra?.specs ?? []).filter((s) => isExtra(s.name) && allowed(s.name)).map((s) => ({
-        name: s.name,
+        name: listedName(s.name),
         description: s.description,
         inputSchema: s.inputSchema as { type: "object"; [k: string]: unknown },
         annotations: extra!.isWrite(s.name) ? { readOnlyHint: false, destructiveHint: mustAsk(s.name) !== undefined, openWorldHint: true } : { readOnlyHint: true, openWorldHint: true },
@@ -213,14 +226,15 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   }));
   server.server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
     // run_tool {name, args} meint das Werkzeug darin: Regeln, Rückfragen und Herkunft gelten für dieses.
-    const { name, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
+    const { name: called, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
+    const name = fullNames.get(called) ?? called;
     if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
     if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
     if (extra && isExtra(name)) {
-      const refused = mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
+      const refused = opts.refuse?.(name, extra.isWrite(name)) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
       if (refused) return fail(refused);
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
         return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), preview: JSON.stringify(args, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));

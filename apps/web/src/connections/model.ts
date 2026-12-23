@@ -42,7 +42,7 @@ export function calendarState(c: CalendarLike, ago: (ms: number) => string): Sta
 
 // MARK: Werkzeuge (MCP)
 
-export interface ToolStatusLike { status: "idle" | "connecting" | "ready" | "failed" | "closed" | "unsupported" | "disabled"; tools: number; error?: string | undefined }
+export interface ToolStatusLike { status: "idle" | "connecting" | "ready" | "failed" | "closed" | "unsupported" | "disabled"; tools: number; error?: string | undefined; place?: "everywhere" | "device" | undefined }
 
 /**
  * Rohmeldung eines MCP-Servers als Satz: „Streamable HTTP error: Error POSTing to endpoint: {"error":"unauthorized"}“
@@ -56,10 +56,14 @@ export function toolProblem(raw: string): string {
   return raw.replace(/^Streamable HTTP error:\s*/i, "").replace(/^Error POSTing to endpoint:\s*/i, "") || "The server did not answer.";
 }
 
+/** Wo eine Anmeldung gilt; ohne Server, der das kann, sagt die Zeile nichts dazu. */
+export const placeText = (place: "everywhere" | "device" | undefined): string | undefined =>
+  place === "everywhere" ? "all devices" : place === "device" ? "this device only" : undefined;
+
 export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean): StateOf {
   if (!enabled || s?.status === "disabled") return { state: "paused" };
   switch (s?.status) {
-    case "ready": return { state: "connected", stateText: `${plural(s.tools, "tool")}${forAgents ? "" : " · chat only"}` };
+    case "ready": return { state: "connected", stateText: [plural(s.tools, "tool"), forAgents ? "" : "chat only", placeText(s.place)].filter(Boolean).join(" · ") };
     case "failed": return { state: "reconnect", stateText: s.error ? toolProblem(s.error) : "The server did not answer." };
     case "unsupported": return { state: "unavailable", stateText: s.error ?? "Needs the desktop app." };
     default: return { state: "connecting" };
@@ -84,12 +88,15 @@ export function providerState(p: ProviderLike): StateOf {
 /**
  * K3 (einmal anmelden, überall nutzen): ein API-Key liegt verschlüsselt am Gerät und gilt für den Chat dort. Agenten im
  * Hintergrund laufen am Server und brauchen den Anbieter dort noch einmal. Die Zeile sagt, was davon besteht; ohne
- * verbundenen Server (oder wenn er den Anbieter nicht kennt) sagt sie nichts dazu.
+ * verbundenen Server (oder wenn er den Anbieter nicht kennt) sagt sie nichts dazu. `place` nennt den Ort, seit ein
+ * Schlüssel auch am Server liegen kann (22.12.2026).
  */
-export function keyReach(kind: string, server: readonly { id: string; ready: boolean }[]): string | undefined {
+export function keyReach(kind: string, server: readonly { id: string; ready: boolean }[], place?: "everywhere" | "device"): string | undefined {
+  if (place === "everywhere") return placeText(place);
   const p = server.find((x) => x.id === kind);
   if (!p) return undefined;
-  return p.ready ? "also set up on your server" : "this device only, agents on your server need their own key";
+  if (p.ready) return "also set up on your server";
+  return place ? placeText(place) : "this device only, agents on your server need their own key";
 }
 
 // MARK: Suche, Gruppen, Zusammenfassung

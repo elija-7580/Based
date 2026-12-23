@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Die Verbindungen des Servers (shared-accounts.ts) als Werkzeuge für Agenten und Abo-Chats. Namen wie in der App
+// (`mcp__<verbindung>__<werkzeug>`), damit Regeln überall gleich greifen. Wer was darf, wird bei jedem Aufruf neu
+// geprüft: Schalter „Let agents use it“, Liste des Agenten, Liste des Projekts.
+import { AgentStore, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, Permissions, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
+import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
+import type { JSONValue, WorkspaceStore } from "@based/core";
+import type { SharedAccounts } from "./shared-accounts.js";
+
+/** `{}` = der Mensch selbst im Chat: alle eingeschalteten Verbindungen. `undefined` = keine. */
+export type ConnectionScope = { agent?: AgentData; project?: ProjectData };
+type ScopeNow = () => ConnectionScope | undefined;
+
+const WAIT_MS = 8000;
+const IDLE_MS = 10 * 60_000;
+const RETRY_MS = 30_000;
+
+interface Live { url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number }
+
+/** Was der laufende Lauf gerade darf; endet er oder verschwindet sein Agent, nichts mehr. */
+export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope & { agent: AgentData }) | undefined {
+  const agents = new AgentStore(store);
+  const run = agents.run(runID)?.data;
+  if (run?.status !== "running") return undefined;
+  const main = agents.main() ?? defaultMainAgent();
+  const own = run.agentID && run.agentID !== MAIN_AGENT_ID ? agents.agents().find((a) => a.id === run.agentID)?.data : undefined;
+  if (run.agentID && run.agentID !== MAIN_AGENT_ID && !own) return undefined;
+  const { connections: _main, ...base } = main;
+  const agent = own ? { ...base, permissions: own.permissions ?? main.permissions, ...(own.connections ? { connections: own.connections } : {}) } : main;
+  if (!run.projectID) return { agent };
+  const project = agents.projects().find((p) => p.id === run.projectID)?.data;
+  return project?.status === "active" ? { agent, project } : undefined;
+}
+
+/**
+ * Verbote aus den Regeln von Agent und Projekt; die des Hauptagenten prüft `mcpRuleRefusal`. Schreibendes fragt über
+ * MCP immer, eine ask-Regel zählt deshalb nur beim Lesen: dafür gibt es keine Rückfrage, also heißt sie nein.
+ */
+export function scopeRefusal(scope: ConnectionScope | undefined, tool: string, write: boolean): string | undefined {
+  if (!scope) return "This run has ended.";
+  for (const rules of [scope.agent?.permissions?.rules, scope.project?.permissions]) {
+    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool })?.effect : undefined;
+    if (effect === "deny" || (effect === "ask" && !write)) return "Not allowed by the permission rules in Based.";
+  }
+  return undefined;
+}
+
+export class SharedConnectionTools {
+  private readonly live = new Map<string, Live>();
+  private readonly timer: ReturnType<typeof setInterval>;
+
+  constructor(private readonly store: WorkspaceStore, private readonly shared: SharedAccounts, private readonly now: () => number = Date.now) {
+    this.timer = setInterval(() => this.sweep(), 60_000);
+    this.timer.unref?.();
+  }
+
+  /** Alle Verbindungen, deren Anmeldung hier liegt, in fester Reihenfolge (davon hängen die Namen ab). */
+  private records(): Connection[] {
+    return listConnections(this.store).filter((c) => c.data.transport === "http" && this.shared.has(c));
+  }
+  private allowed(scope: ScopeNow, id: string): boolean {
+    const now = scope();
+    return !!now && connectionsFor(this.records(), now).some((c) => c.id === id);
+  }
+  private drop(id: string) {
+    const l = this.live.get(id);
+    this.live.delete(id);
+    void l?.conn.close();
+  }
+  private sweep() {
+    const known = new Map(this.records().map((c) => [c.id, c]));
+    for (const [id, l] of this.live) if (this.now() - l.used > IDLE_MS || !known.has(id)) this.drop(id);
+  }
+
+  private open(c: Connection): Live {
+    const cur = this.live.get(c.id);
+    const stale = cur && (cur.url !== c.data.url || cur.name !== c.name || this.now() - cur.used > IDLE_MS || (cur.conn.status === "failed" && this.now() - cur.used > RETRY_MS));
+    if (cur && !stale) { if (cur.conn.status !== "failed") cur.used = this.now(); return cur; }
+    if (cur) this.drop(c.id);
+    const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { fetch: this.shared.fetchFor(c.id) }), { timeoutMs: 60_000 });
+    const next: Live = { url: c.data.url!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now() };
+    this.live.set(c.id, next);
+    return next;
+  }
+
+  /**
+   * Werkzeuge für `scope`. Eine langsame Gegenseite hält den Lauf höchstens acht Sekunden auf, ihre Werkzeuge
+   * fehlen dann. Nicht erlaubte Verbindungen werden gar nicht erst geöffnet, belegen aber ihren Namen.
+   */
+  async host(scope: ScopeNow, waitMs = WAIT_MS): Promise<ToolHost | undefined> {
+    const records = this.records();
+    const now = scope();
+    if (!now) return undefined;
+    const use = new Map(connectionsFor(records, now).map((c) => [c.id, this.open(c)]));
+    if (!use.size) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all([...use.values()].map((l) => l.ready)), new Promise((r) => { timer = setTimeout(r, waitMs); })]);
+    clearTimeout(timer);
+    const conns = records.map((c) => ({ id: c.id, conn: use.get(c.id)?.conn ?? new McpConnection(c.name, () => { throw new Error("Not allowed."); }) }));
+    const tools = new McpToolHost(conns.map((c) => c.conn));
+    if (!tools.specs.length) return undefined;
+    const idOf = (name: string) => conns.find((c) => tools.belongsTo(name, c.conn))?.id;
+    const gone: ToolResult = { text: "Connection access changed.", isError: true };
+    return {
+      specs: tools.specs,
+      isWrite: (name) => tools.isWrite(name),
+      call: async (name: string, input: JSONValue, signal?: AbortSignal) => {
+        const id = idOf(name);
+        if (!id) return { text: `Unknown tool ${name}`, isError: true };
+        const l = this.live.get(id);
+        if (!l || l !== use.get(id) || !this.allowed(scope, id)) return gone;
+        l.used = this.now();
+        const result = await tools.call(name, input, signal);
+        return this.allowed(scope, id) ? result : gone;
+      },
+    };
+  }
+
+  /** Kennung der Verbindung hinter einem Werkzeugnamen: eine Freigabe gilt nur für genau diese. */
+  connectionOf(name: string): string | undefined {
+    const records = this.records();
+    // Derselbe Weg wie oben, mit einem Platzhalter-Werkzeug je Verbindung: nur das Kürzel zählt.
+    const conns = records.map((c) => {
+      const conn = new McpConnection(c.name, () => { throw new Error("unused"); });
+      conn.tools = [{ name: "x", description: "", inputSchema: {}, readOnly: true }];
+      return { id: c.id, conn };
+    });
+    const tools = new McpToolHost(conns.map((c) => c.conn));
+    for (const c of conns) {
+      const spec = tools.specs.find((s) => tools.belongsTo(s.name, c.conn));
+      if (spec && name.startsWith(spec.name.slice(0, -1))) return c.id;
+    }
+    return undefined;
+  }
+
+  close() {
+    clearInterval(this.timer);
+    for (const id of [...this.live.keys()]) this.drop(id);
+  }
+}

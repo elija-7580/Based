@@ -81,7 +81,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     "--color-background-inverted": pair("ink"),
     "--color-background-error-inverted": pair("danger"),
 
-    // Aktion = Tinte (nie der Marker)
+    // Aktion = Blau (nie der Marker)
     "--color-accent": pair("button"),
     "--color-on-accent": pair("button-ink"),
     "--color-accent-muted": pair("selected"),
@@ -145,7 +145,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     "--color-icon-error": pair("danger"),
     "--color-border-error": pair("danger"),
 
-    // Radien: 6 (klein) · 10 (Eingaben) · 18 (Karten, Popover) · 36 (Sheets); Pille bleibt Astryx' --radius-full
+    // Radien: 6 (klein) · 9 (Knöpfe, Eingaben) · 14 (Karten, Popover) · 36 (Sheets); Pille bleibt Astryx' --radius-full
     "--radius-inner": r("sm"),
     "--radius-element": r("md"),
     "--radius-container": r("xl"),
@@ -233,19 +233,21 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
 
   const pill = r("pill");
   const control = r("control");
-  // Feine Kante (Elijá 21.12.2026, Stil 1): weiße Fläche mit dünnem Rand statt grauer Pille. Als Schatten, damit die Maße bleiben.
-  const edge = `inset 0 0 0 1px ${ld("control-edge")}`;
+  // Knöpfe (22.12.2026, v13): helle Fläche mit einem Hauch Kante und kleinem Schatten, weich statt kantig.
+  const raised = { backgroundColor: ld("surface-card"), boxShadow: "var(--shadow-control)" };
+  // Das gewählte Segment liegt als helles Plättchen auf der Schiene; dunkel hebt es sich mit `selected` ab.
+  const plate = `light-dark(${color("surface-card", "light")}, ${color("selected", "dark")})`;
   const group = r("xl");
   return {
     name: ASTRYX_THEME_NAMES[density],
     tokens,
     motion: { fast: parseFloat(plain(motion, "duration-fast")), medium: parseFloat(plain(motion, "duration")), ratio: 0.75, easing: plain(motion, "ease-out") },
     components: {
-      // Buttons: kleiner Radius (control); primär = Tinte (kommt über --color-accent), sekundär und zerstörend = Fläche mit feiner Kante
+      // Buttons: kleiner Radius (control); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
       button: {
         base: { borderRadius: control, fontWeight: String(meta.fontWeight) },
-        "variant:secondary": { backgroundColor: "var(--color-background-surface)", boxShadow: edge },
-        "variant:destructive": { backgroundColor: "var(--color-background-surface)", boxShadow: edge, color: "var(--color-text-error)" },
+        "variant:secondary": raised,
+        "variant:destructive": { ...raised, color: "var(--color-text-error)" },
       },
       "icon-button": { base: { borderRadius: control } },
       badge: { base: { borderRadius: pill } },
@@ -256,12 +258,12 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
       "alert-dialog": { base: { borderRadius: group } },
       "dropdown-menu": { base: { borderRadius: group } },
       popover: { base: { borderRadius: group } },
-      "segmented-control": { base: { borderRadius: control, padding: space(1), backgroundColor: "var(--color-background-surface)", boxShadow: edge } },
+      "segmented-control": { base: { borderRadius: control, padding: plain(spacing, "space-half"), backgroundColor: ld("surface-raised"), "--based-segment": plate } },
       "segmented-control-item": {
         base: { borderRadius: r("sm") },
-        "size:sm": { height: `${sm - px(space(2))}px` },
-        "size:md": { height: `${md - px(space(2))}px` },
-        "size:lg": { height: `${lg - px(space(2))}px` },
+        "size:sm": { height: `${sm - px(space(1))}px` },
+        "size:md": { height: `${md - px(space(1))}px` },
+        "size:lg": { height: `${lg - px(space(1))}px` },
       },
       // Feldnamen sind UI-Text in Tinte; grau (muted) bleibt Hinweisen vorbehalten
       "field-label": { base: { color: "var(--color-text-primary)" } },

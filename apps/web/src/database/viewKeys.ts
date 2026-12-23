@@ -16,7 +16,9 @@ export function viewKeyHints(type: string | undefined): ViewHint[] {
     case "board": case "gallery":
       return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Shift+F10", label: "row menu" }];
     case "calendar": case "timeline":
-      return [{ keys: "Enter", label: "open" }, { keys: "Alt+ArrowLeft / Alt+ArrowRight", label: "move dates" }, { keys: "Shift+F10", label: "row menu" }];
+      return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Alt+ArrowLeft / Alt+ArrowRight", label: "move dates" },
+        { keys: "Shift+ArrowLeft / Shift+ArrowRight", label: "earlier or later" }, { keys: "T", label: "today" }, { keys: "+ / -", label: type === "timeline" ? "zoom" : "week or month" },
+        { keys: "U", label: "no date" }, { keys: "Shift+F10", label: "row menu" }];
     case "chart":
       return [{ keys: "Tab", label: "next mark" }, { keys: "Enter", label: "show rows" }, { keys: "Escape", label: "back to chart" }];
     default:

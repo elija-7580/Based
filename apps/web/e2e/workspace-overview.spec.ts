@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { areaMore } from "./area-more.js";
 import { expect, test } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
@@ -31,7 +32,9 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await expect(page.getByTestId("home-agenda")).toHaveCount(0);
   await expect(page.getByTestId("home-sentence")).toHaveCount(0);
   await expect(page.getByTestId("overview-schedule")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await areaMore(page, /^Customize overview/);
+  await expect(options.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await options.getByRole("button", { name: "Done", exact: true }).click();
   await rail.getByRole("button", { name: "Connections" }).click();
   await expect(page).toHaveURL(/#connections/);
   await page.getByRole("group", { name: "Workspace tools" }).getByRole("button", { name: "Settings" }).click();
@@ -46,7 +49,7 @@ test("Home and Chat both expose model search and setup", async ({ page }) => {
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
   await page.goto("/#chat");
   await expect(page.getByTestId("chat-setup").getByRole("button", { name: "Ollama" })).toBeVisible();
-  await expect(page.getByTestId("workspace-chat")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByTestId("chat-model").getByRole("button").click();
   await expect(picker.getByRole("combobox")).toBeFocused();
@@ -72,13 +75,13 @@ test("Personal Home and agent overview remain separate", async ({ page, browserN
   await expect(page).toHaveURL(saved);
 });
 
-test("People belongs to Library, and calls and meetings share the calendar header", async ({ page }) => {
+test("People opens from More, and calls and meetings share the calendar header", async ({ page }) => {
   const rail = page.getByTestId("rail");
   await rail.getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-people").click();
+  await openMoreArea(page, "people");
   await expect(page.getByTestId("customers-screen")).toBeVisible();
-  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("customers-nav-library").click();
+  await expect(rail.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
+  await rail.getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
   await rail.getByRole("button", { name: "Calendar" }).click();
   // Mit Leiste stehen die Orte nur dort; eingeklappt übernimmt der Umschalter im Kopf.

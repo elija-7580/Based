@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+// WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
+import { test as stored } from "./replay/fixture.js";
 
 // Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): der Aufgaben-Tracker des Workspaces mit Liste, Board, Gantt,
 // Projekten und Kalender; ein Agent als Zuständiger übernimmt die Aufgabe (Scripted-Engine, ohne Netz), das Ergebnis
@@ -56,6 +58,9 @@ async function cell(page: Page, title: string, column: string) {
   return tracker.getByRole("row").filter({ hasText: title }).getByRole("gridcell").nth(i);
 }
 
+/** Der Kreis vor dem Namen: seit 22.12.2026 (v13) ist „All tasks“ nach Status gruppiert und hat dafür keine Spalte. */
+const stage = (page: Page, title: string) => page.getByTestId("tasks-tracker").getByRole("row").filter({ hasText: title }).locator(".dbui-row-status");
+
 for (const theme of ["light", "dark"] as const) {
   test(`Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(90_000);
@@ -66,7 +71,7 @@ for (const theme of ["light", "dark"] as const) {
     const tracker = page.getByTestId("tasks-tracker");
     await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
     for (const name of ["All tasks", "Board", "Gantt", "By project", "Calendar"]) await expect(tracker.getByRole("tab", { name, exact: true })).toBeVisible();
-    for (const column of ["Name", "Status", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
+    for (const column of ["Name", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
     await expect(page.getByTestId("tasks-count")).toHaveCount(0);
     await shots(page, "empty", theme, browserName);
 
@@ -74,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
     await addTask(page, "Compare three calendar APIs");
     await addTask(page, "Write the launch post for Based with a very long title that has to be cut off somewhere in the row");
     await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
-    await expect(await cell(page, "Compare three", "Status")).toHaveText("Not started");
+    await expect(stage(page, "Compare three")).toHaveAccessibleName("Status: " + "Not started");
     await (await cell(page, "Compare three", "Priority")).click();
     await page.getByRole("option", { name: "High" }).click();
     await page.keyboard.press("Escape");
@@ -89,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("person-agent").filter({ hasText: "Main agent" }).click();
     await page.keyboard.press("Escape");
     await expect(assignee).toHaveText(/Main agent/);
-    await expect(await cell(page, "Compare three", "Status")).toHaveText("In review", { timeout: 15_000 });
+    await expect(stage(page, "Compare three")).toHaveAccessibleName("Status: " + "In review", { timeout: 15_000 });
     await expect(page.getByTestId("tasks-count")).toHaveText("2 open · 1 in review");
     await shots(page, "list", theme, browserName);
     await fits(page);
@@ -162,7 +167,7 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   await expect.poll(active).toContain("Second task");
   await page.keyboard.press("k");
   await page.keyboard.press("e");
-  await expect(await cell(page, "First task", "Status")).toHaveText("Completed");
+  await expect(stage(page, "First task")).toHaveAccessibleName("Status: " + "Completed");
   await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
   // Enter auf dem Namen öffnet die Aufgabe, Esc schließt sie
   await page.keyboard.press("Enter");
@@ -368,11 +373,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(app.getByRole("region", { name: "In progress" }).locator(".dbui-card")).toHaveText(/Book the photographer/);
     await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
     await expect(await cell(page, "Book the photographer", "Project")).toHaveText("App");
-    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("In progress");
+    await expect(stage(page, "Book the photographer")).toHaveAccessibleName("Status: " + "In progress");
     // Ein Schritt zurück: beides wieder wie vorher
     await page.keyboard.press("ControlOrMeta+z");
     await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
-    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("Not started");
+    await expect(stage(page, "Book the photographer")).toHaveAccessibleName("Status: " + "Not started");
   });
 }
 
@@ -492,11 +497,9 @@ test("Tasks: Workflow – Agent je Status übernimmt und schiebt weiter", async 
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-workflow-light-1280.png" });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  const status = await cell(page, "Check the invoice", "Status");
-  await status.click();
-  await page.getByRole("option", { name: "In review" }).click();
-  await page.keyboard.press("Escape");
-  await expect(await cell(page, "Check the invoice", "Status")).toHaveText("Completed", { timeout: 20_000 });
+  await stage(page, "Check the invoice").click();
+  await page.getByRole("menu", { name: "Set Status" }).getByRole("menuitem", { name: "In review" }).click();
+  await expect(stage(page, "Check the invoice")).toHaveAccessibleName("Status: " + "Completed", { timeout: 20_000 });
 });
 
 test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen", async ({ page }) => {
@@ -514,10 +517,56 @@ test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-bulk-light-1280.png" });
   await bar.getByRole("button", { name: "Status" }).click();
   await page.getByRole("menuitem", { name: "In progress" }).click();
-  await expect(tracker.getByRole("grid").getByText("In progress", { exact: true })).toHaveCount(2);
+  await expect(tracker.locator("[data-group-head]").filter({ hasText: "In progress" }).locator(".dbui-count")).toHaveText("2");
   await bar.getByRole("button", { name: "Delete" }).click();
   await expect(tracker.getByText("Alpha task")).toHaveCount(0);
   await tracker.getByTestId("deleted-bar").getByRole("button", { name: /Undo/ }).click();
   await expect(tracker.getByText("Alpha task")).toHaveCount(1);
   await expect(tracker.getByText("Beta task")).toHaveCount(1);
+});
+
+// Designsprache v13 (22.12.2026): „All tasks“ steht nach Status gruppiert, ohne dass der Workspace dafür umgeschrieben wird.
+// Der Kreis vor dem Namen und S ändern den Status, das „+“ am Gruppenkopf legt dort an, „None“ bleibt nach dem Neuladen.
+stored("Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await open(page);
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker.locator("[data-group-head]")).toHaveCount(0);
+  for (const t of ["Alpha task", "Beta task", "Gamma task"]) await addTask(page, t);
+  const heads = () => tracker.locator("[data-group-head]").evaluateAll((all) => all.map((h) => h.querySelector(".dbui-pill")?.textContent));
+  await expect.poll(heads).toEqual(["Not started"]);
+
+  await stage(page, "Beta task").click();
+  await page.getByRole("menu", { name: "Set Status" }).getByRole("menuitem", { name: "In review" }).click();
+  await expect.poll(heads).toEqual(["In review", "Not started"]);
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  // S auf der aktiven Zeile, Auswahl mit den Pfeilen
+  await page.keyboard.press("j");
+  await page.keyboard.press("s");
+  const menu = page.getByRole("menu", { name: "Set Status" });
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Completed" }).click();
+  await expect.poll(heads).toEqual(["In review", "Not started", "Completed"]);
+  await expect(tracker.locator(".dbui-cell.title.done")).toHaveCount(1);
+
+  // „+“ am Kopf: die neue Aufgabe hat gleich den Status der Gruppe
+  const review = tracker.locator("[data-group-head]").filter({ hasText: "In review" });
+  await review.hover();
+  await review.getByRole("button", { name: "New in In review" }).click();
+  await page.waitForFunction(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"));
+  await page.keyboard.type("Delta task");
+  await page.keyboard.press("Enter");
+  await expect(stage(page, "Delta task")).toHaveAccessibleName("Status: In review");
+
+  // Ohne Gruppen: der Status steht wieder als Spalte, auch nach dem Neuladen
+  await tracker.getByRole("button", { name: "Group", exact: true }).click();
+  const grouping = page.getByRole("dialog", { name: "Grouping" });
+  await grouping.getByRole("menuitem", { name: /^Group by/ }).click();
+  await grouping.getByText("None", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(tracker.locator("[data-group-head]")).toHaveCount(0);
+  await expect(tracker.getByRole("columnheader").filter({ hasText: "Status" })).toBeVisible();
+  await page.reload();
+  await expect(tracker.getByRole("row").filter({ hasText: "Delta task" })).toBeVisible();
+  await expect(tracker.locator("[data-group-head]")).toHaveCount(0);
 });

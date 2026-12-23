@@ -27,9 +27,6 @@ export function CustomersSidebar({ data, titles, list, pipelineID, followUps, on
   const pipelines = data?.pipelines ?? [];
   return (
     <AreaSidebar label="People">
-      <AreaSection label="Library">
-        <BasedNavRow label="Pages" icon={<Icon name="library" size={16} />} onClick={() => onNavigate({ name: "library" })} testID="customers-nav-library" />
-      </AreaSection>
       <AreaSection label="Contacts">
         <BasedNavRow label={titles.get(PEOPLE_BLOCK_ID) || "People"} icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
         <BasedNavRow label={titles.get(COMPANIES_BLOCK_ID) || "Companies"} icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
@@ -41,7 +38,7 @@ export function CustomersSidebar({ data, titles, list, pipelineID, followUps, on
         {pipelines.length === 0
           ? <BasedNavRow label="Pipelines" icon={<Icon name="board" size={16} />} current={list === "pipelines"} onClick={() => go("pipelines")} testID="customers-nav-pipelines" />
           : pipelines.map((p, i) => (
-            <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} current={list === "pipelines" && (pipelineID ? pipelineID === p.id : i === 0)} onClick={() => go("pipelines", p.id)} />
+            <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} current={list === "pipelines" && (pipelineID ? pipelineID === p.id : i === 0)} onClick={() => go("pipelines", p.id)} {...(i === 0 ? { testID: "customers-nav-pipelines" } : {})} />
           ))}
       </AreaSection>
     </AreaSidebar>

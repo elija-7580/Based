@@ -17,6 +17,18 @@ const DUE_KEEP = 30 * 86_400_000;
 const MAX_WAIT = 60_000;
 /** Der Mailserver nennt den Eingang auf die Sekunde, und seine Uhr geht etwas anders. */
 const CLOCK_SLACK = 5 * 60_000;
+/** So lange wartet Based auf eine Antwort, bevor es ein Nachfassen vorschlägt (wie Apple Mail). */
+export const FOLLOW_UP_AFTER = 3 * 86_400_000;
+const FOLLOW_UP_PEOPLE = 5;
+const MACHINE = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster|bounces?|notifications?|unsubscribe)([-_.+@]|$)/i;
+
+/**
+ * Wartet der Mensch auf eine Antwort? Nur wenn im eigenen Text eine Frage steht und sie an wenige Menschen ging.
+ * `text`: ohne Zitat, Weitergeleitetes und Signatur. Ein „?“ mitten in einem Link ist keine Frage.
+ */
+export function expectsReply(text: string, to: readonly string[]): boolean {
+  return to.length > 0 && to.length <= FOLLOW_UP_PEOPLE && !to.every((a) => MACHINE.test(a.trim())) && /[^\s?][?？؟](?=[\s"'“”‘’»)\]!?.]|$)/u.test(text);
+}
 
 export interface DueReminder { accountId: string; threadId: string; kind: MailReminderKind; at: number }
 
@@ -27,6 +39,7 @@ CREATE TABLE IF NOT EXISTS mail_reminders (
   due INTEGER NOT NULL DEFAULT 0, anywhere INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL,
   PRIMARY KEY (account_id, thread_id));
 CREATE INDEX IF NOT EXISTS mail_reminders_time ON mail_reminders(due, at);
+CREATE TABLE IF NOT EXISTS mail_followups (account_id TEXT NOT NULL, thread_id TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (account_id, thread_id));
 CREATE TABLE IF NOT EXISTS mail_muted (account_id TEXT NOT NULL, thread_id TEXT NOT NULL, PRIMARY KEY (account_id, thread_id));
 CREATE TABLE IF NOT EXISTS mail_senders (
   address TEXT PRIMARY KEY, name TEXT, vip INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0, images INTEGER NOT NULL DEFAULT 0);
@@ -35,6 +48,7 @@ CREATE TABLE IF NOT EXISTS mail_invites (
   account_id TEXT NOT NULL, uid TEXT NOT NULL, sequence INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0,
   answer TEXT, answered INTEGER, event_id TEXT, PRIMARY KEY (account_id, uid));
 CREATE TRIGGER IF NOT EXISTS mail_invites_forget AFTER DELETE ON mail_accounts BEGIN DELETE FROM mail_invites WHERE account_id = OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS mail_followups_forget AFTER DELETE ON mail_accounts BEGIN DELETE FROM mail_followups WHERE account_id = OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS mail_marks_forget AFTER DELETE ON mail_accounts BEGIN
   DELETE FROM mail_reminders WHERE account_id = OLD.id;
   DELETE FROM mail_muted WHERE account_id = OLD.id;
@@ -48,7 +62,9 @@ export class MailMarks {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
 
-  constructor(private readonly db: SqlDatabase, private readonly now: () => number, private readonly onDue: (due: DueReminder[]) => void) {}
+  constructor(private readonly db: SqlDatabase, private readonly now: () => number, private readonly onDue: (due: DueReminder[]) => void,
+    /** Fehlt die Antwort immer noch? `undefined`: nein; sonst, ob die Unterhaltung außerhalb des Posteingangs liegt. */
+    private readonly unanswered: (accountId: string, threadId: string, sent: number) => { anywhere: boolean } | undefined = () => undefined) {}
 
   // MARK: Uhr
 
@@ -64,7 +80,7 @@ export class MailMarks {
   private arm() {
     clearTimeout(this.timer);
     if (!this.running) return;
-    const next = this.db.all("SELECT MIN(at) AS at FROM mail_reminders WHERE due = 0")[0]?.at;
+    const next = this.db.all("SELECT MIN(at) AS at FROM (SELECT at FROM mail_reminders WHERE due = 0 UNION ALL SELECT at FROM mail_followups)")[0]?.at;
     if (next === null || next === undefined) return;
     // Höchstens eine Minute am Stück: nach dem Ruhezustand oder einer gestellten Uhr stimmt die Zeit sonst nicht mehr.
     this.timer = setTimeout(() => this.fire(), Math.min(MAX_WAIT, Math.max(0, Number(next) - this.now())));
@@ -78,6 +94,13 @@ export class MailMarks {
     this.db.run("DELETE FROM mail_reminders WHERE due = 1 AND at < ?", [now - DUE_KEEP]);
     const due = this.db.all("UPDATE mail_reminders SET due = 1 WHERE due = 0 AND at <= ? RETURNING account_id, thread_id, kind, at", [now])
       .map((r) => ({ accountId: String(r.account_id), threadId: String(r.thread_id), kind: r.kind as MailReminderKind, at: Number(r.at) }));
+    for (const r of this.db.all("DELETE FROM mail_followups WHERE at <= ? RETURNING account_id, thread_id, at", [now])) {
+      const f: DueReminder = { accountId: String(r.account_id), threadId: String(r.thread_id), kind: "follow-up", at: Number(r.at) };
+      const open = f.at > now - DUE_KEEP && !this.reminderOf(f.accountId, f.threadId) && !this.isMuted(f.accountId, f.threadId) && this.unanswered(f.accountId, f.threadId, f.at - FOLLOW_UP_AFTER);
+      if (!open) continue;
+      this.db.run("INSERT INTO mail_reminders(account_id, thread_id, kind, at, due, anywhere, created) VALUES(?, ?, ?, ?, 1, ?, ?)", [f.accountId, f.threadId, f.kind, f.at, open.anywhere ? 1 : 0, now]);
+      due.push(f);
+    }
     if (due.length) this.onDue(due);
     this.arm();
   }
@@ -110,10 +133,28 @@ export class MailMarks {
   /** Neue Mail in der Unterhaltung (`at`: Eingang): sie steht von selbst wieder oben, und auf Antwort wartet niemand mehr. */
   arrived(accountId: string, threadId: string, at: number) {
     this.db.run("DELETE FROM mail_reminders WHERE account_id = ? AND thread_id = ? AND created <= ?", [accountId, threadId, at + CLOCK_SLACK]);
+    this.db.run("DELETE FROM mail_followups WHERE account_id = ? AND thread_id = ? AND at <= ?", [accountId, threadId, at + FOLLOW_UP_AFTER + CLOCK_SLACK]);
+  }
+  /** Eine eigene Mail mit einer Frage ging raus (`sent`): in drei Tagen nachsehen, ob jemand geantwortet hat. */
+  awaitReply(accountId: string, threadId: string, sent: number) {
+    // Wer noch einmal schreibt, hat nachgefasst: der alte Vorschlag ist erledigt.
+    this.answered(accountId, threadId);
+    this.db.run("INSERT OR REPLACE INTO mail_followups(account_id, thread_id, at) VALUES(?, ?, ?)", [accountId, threadId, sent + FOLLOW_UP_AFTER]);
+    this.arm();
+  }
+  /** Ein Vorschlag zum Nachfassen ist erledigt. Selbst gesetzte Erinnerungen bleiben. */
+  answered(accountId: string, threadId: string) {
+    this.db.run("DELETE FROM mail_reminders WHERE account_id = ? AND thread_id = ? AND kind = 'follow-up'", [accountId, threadId]);
+    this.db.run("DELETE FROM mail_followups WHERE account_id = ? AND thread_id = ?", [accountId, threadId]);
+  }
+  /** Vorschläge sind für dieses Konto aus: auch, was schon wartet oder in der Liste steht. */
+  noFollowUps(accountId: string) {
+    this.db.run("DELETE FROM mail_reminders WHERE account_id = ? AND kind = 'follow-up'", [accountId]);
+    this.db.run("DELETE FROM mail_followups WHERE account_id = ?", [accountId]);
   }
   /** Eine Unterhaltung hat eine andere Kennung bekommen (die Mail, auf die geantwortet wurde, kam später). */
   rename(accountId: string, from: string, to: string) {
-    for (const table of ["mail_reminders", "mail_muted"]) this.db.run(`UPDATE OR REPLACE ${table} SET thread_id = ? WHERE account_id = ? AND thread_id = ?`, [to, accountId, from]);
+    for (const table of ["mail_reminders", "mail_followups", "mail_muted"]) this.db.run(`UPDATE OR REPLACE ${table} SET thread_id = ? WHERE account_id = ? AND thread_id = ?`, [to, accountId, from]);
   }
   private static reminder(r: SqlRow): MailReminder {
     return { kind: r.kind as MailReminderKind, at: Number(r.at), due: Number(r.due) === 1 };

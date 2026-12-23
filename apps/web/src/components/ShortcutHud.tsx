@@ -5,12 +5,16 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { keyHints } from "../shell/keyHints.js";
 import { chordHint, ownsPlainKeys } from "../shell/goKeys.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { listSupport, scopeOf } from "../shell/keymap.js";
 import { workspaceKeys } from "../shell/jumpKeys.js";
 import { readBindings } from "../shell/createPrefs.js";
 import "./commands.css";
 
 const CHORD_GROUP: Record<string, string> = { g: "Go to", s: "Split view" };
+
+const CALL_LISTS = ["calls-view-all", "calls-view-meetings", "calls-view-voice"];
+const PEOPLE_LISTS = ["customers-nav-people", "customers-nav-companies", "customers-nav-sales", "customers-nav-pipelines"];
 
 type Props = { ai: boolean; commands: readonly { id: string }[] };
 
@@ -48,11 +52,7 @@ function InlineHints({ ai, commands }: Props) {
       add(button, key);
     }
     for (const button of document.querySelectorAll("[data-testid=sidebar-hide], [data-testid=sidebar-show]")) add(button, "toggleSidebar");
-    add(document.querySelector("[data-testid=workspace-chat]"), "chat");
     if (plain) {
-      add(document.querySelector("[data-testid=sidebar-meetings]"), "go.meetings");
-      add(document.querySelector("[data-testid=sidebar-people]"), "go.customers");
-      add(document.querySelector("[data-testid=sidebar-drive]"), "go.drive");
       add(active?.querySelector("#home-ask"), "home.ask");
       add(active?.querySelector(".drive-search input"), "drive.find");
       add(active?.querySelector(".mail-search input"), "mail.search");
@@ -62,6 +62,15 @@ function InlineHints({ ai, commands }: Props) {
         const selected = list.querySelector('[aria-selected=true], [data-cursor], .lib-title:focus');
         if (selected) add(selected, "list.open");
       }
+      // Calls und People: Listen in der Leiste (oder der Umschalter im Kopf) und die Reiter einer Seite
+      if (active?.querySelector("[data-testid=calls-screen]")) CALL_LISTS.forEach((id, i) => add(document.querySelector(`[data-testid=${id}]`), "calls.lists", i));
+      if (active?.querySelector("[data-testid=customers-screen]")) PEOPLE_LISTS.forEach((id, i) => add(document.querySelector(`[data-testid=${id}]`), "people.lists", i));
+      for (const [screen, id] of [["calls-screen", "calls.lists"], ["call-screen", "calls.lists"], ["customers-screen", "people.lists"], ["customer-screen", "people.lists"]] as const) {
+        const tabs = active?.querySelectorAll(`[data-testid=${screen}] .based-switcher [role=radio]`) ?? [];
+        tabs.forEach((tab, i) => add(tab, id, i));
+      }
+      add(active?.querySelector(".calls-search input"), "calls.search", 0);
+      add(active?.querySelector(".cust-search input"), "people.search", 0);
       const calendar = active?.querySelector(".cal-planner");
       if (calendar) {
         add(calendar.querySelector('button[aria-label^="Previous "]'), "calendar.week", 0);
@@ -79,6 +88,13 @@ function InlineHints({ ai, commands }: Props) {
           if (button.textContent?.startsWith("New event")) add(button, "calendar.new");
         }
       }
+    }
+    // Bedienelemente, die ihre Taste selbst nennen: `data-key-hint="dates.zoom:0"` = erste Taste des Eintrags. Tasten
+    // einer Datenbank mitten im Text gelten nur, wenn der Fokus in ihr steht (layouts/dateViewKeys.ts).
+    const dates = focus?.closest(".dbui-root")?.querySelector(".dbui-timeline, .dbui-calendar") ?? (idleFocus(focus) ? active?.querySelector(".dbui-root:not(.inline) :is(.dbui-timeline, .dbui-calendar)") : undefined);
+    for (const el of dates?.querySelectorAll<HTMLElement>("[data-key-hint]") ?? []) {
+      const [id, choice] = el.dataset.keyHint!.split(":");
+      add(el, id!, choice === undefined ? undefined : Number(choice));
     }
     const note = active?.querySelector(".home-notes-row");
     add(note?.querySelector("button"), direct === "page" ? "palette" : "newPage");

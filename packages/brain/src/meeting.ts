@@ -99,6 +99,8 @@ export interface CapturedTrack {
   mime: string;
   /** Sekunden (Pausen ausgenommen). */
   duration: number;
+  /** Beginn in dieser Aufnahme (Sekunden), wenn eine Spur aus mehreren Dateien besteht; sonst 0. */
+  offset?: number;
   name: string;
 }
 
@@ -389,7 +391,7 @@ export class MeetingRecorder {
         if (t.duration <= 0) continue;
         try {
           const ref = await this.o.saveAudio(t);
-          const track: MeetingTrack = { role: t.role, asset: ref, offset: s.base, duration: t.duration };
+          const track: MeetingTrack = { role: t.role, asset: ref, offset: s.base + (t.offset ?? 0), duration: t.duration };
           addMeetingTrack(s.store, s.meetingID, track);
         } catch (e) {
           this.errors.set(s.meetingID, "Couldn't save the recording: " + (e instanceof Error ? e.message : String(e)));

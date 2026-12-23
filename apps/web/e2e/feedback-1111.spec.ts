@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 // Feedback vom 11.11.: (1) die Icon-Zeile im Fuß der Seitenleiste verschwand bei schmaler Leiste, (2) die Seitenleiste
 // ließ sich nicht sichtbar ausblenden (nur ⌘\, das es auf deutschen Tastaturen nicht gibt), (3) Home konnte keine Seite
@@ -95,7 +96,7 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
 
 const openGraph = async (page: Page) => {
   await nav(page).getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
 };
 const pos = (page: Page, id: string) => page.getByTestId("graph-canvas").evaluate((el, i) => (el as unknown as { __basedGraph: { layoutPosition(id: string): { x: number; y: number } | undefined } }).__basedGraph.layoutPosition(i), id);
 

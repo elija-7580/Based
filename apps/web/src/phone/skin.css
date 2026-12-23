@@ -15,7 +15,8 @@
 .shell[data-phone]:not(:has(.panel > .page)) .topbar { background: var(--phone-ground); }
 .shell[data-phone]:not(:has(.panel > .page)) .topbar { border-block-end-color: transparent; }
 .shell[data-phone] .topbar .area-title, .shell[data-phone] .topbar .crumb-current { font-size: 1rem; font-weight: var(--type-heading-weight); color: var(--ink); }
-.shell[data-phone] :is(.topbar, .phone-dock, .panel > :not(.page)) svg path[stroke] { stroke-width: 2.4; }
+.shell[data-phone] :is(.topbar, .sidebar-show, .phone-dock, .panel > :not(.page)) svg path[stroke] { stroke-width: 2.4; }
+.shell[data-phone] .sidebar-show { color: var(--ink); }
 /* Knöpfe: rund und kräftig; der eine Textknopf im Kopf ist die volle dunkle Fläche. */
 .shell[data-phone] .topbar .astryx-button, .shell[data-phone] .based-picker .astryx-button { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
 .shell[data-phone] .topbar .area-action-main .astryx-button { background: var(--ink); color: var(--bg); border-color: transparent; box-shadow: none; padding-inline: var(--space-4); }

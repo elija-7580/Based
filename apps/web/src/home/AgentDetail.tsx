@@ -2,6 +2,7 @@
 // links Needs you, Ergebnis, Nachfrage, Live-Protokoll, Timeline je Beteiligtem und Schritte (Werkzeug-Aufrufe aus dem
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { circleOf, StatusCircle } from "@based/ui";
 import { IssueReview } from "./IssueReview.js";
 import { reviewRun } from "../team/runReview.js";
 import { RunReplies } from "./HomeMailReview.js";
@@ -150,7 +151,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
       <div className="detail-inner">
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
-            <span className={r.status === "running" && !waiting ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
+            <StatusCircle state={waiting ? "open" : circleOf(r.status)} />
             {waiting ? "Waiting for specialists" : r.status === "running" && here ? "Running in this tab" : d.status.charAt(0).toUpperCase() + d.status.slice(1)}
           </span>
           <Heading level={1}>{d.title}</Heading>
@@ -237,7 +238,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
               <ul className="plain-list who-tree">
                 {d.tree.map((n) => (
                   <li key={n.id} style={{ ["--depth" as string]: n.depth }}>
-                    <span className={n.status === "running" && !(waiting && n.id === runID) ? "pulse" : n.status === "needsYou" ? "pulse needs" : n.status === "failed" ? "dot error-dot" : n.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
+                    <StatusCircle state={waiting && n.id === runID ? "open" : circleOf(n.status)} size={16} />
                     <span className="grow">{n.id === runID ? <strong>{n.label}</strong> : <button type="button" className="arc-link" onClick={() => onNavigate({ name: "agent", id: n.id })}>{n.label}</button>}</span>
                     {n.status === "queued" && <span className="t-meta">Queued</span>}
                   </li>

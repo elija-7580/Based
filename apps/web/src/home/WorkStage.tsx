@@ -4,6 +4,7 @@
 // Die Bühne von Home (Elija, 22.12.2026, nach Vorbildern ausgewählt): „Overview“ zeigt die Projekte als Baum mit ihren
 // Schritten (Linear), „Timeline“ dieselben Schritte auf einer Zeitachse mit Abhängigkeiten (Notion). Ein Klick auf ein
 // Projekt macht es zum Thema des Eingabefelds, ein Klick auf einen Schritt öffnet ihn an Ort und Stelle.
+import { ProgressCircle } from "@based/ui";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { dayStart } from "@based/brain/home";
@@ -22,8 +23,7 @@ const STATE: Partial<Record<MapProject["status"], BasedStepState>> = { needs: "n
 const SHOWN = 4;
 const DAY = 86_400_000, BEFORE = 2, DAYS = 8;
 
-export const stepIcon = (state: BasedStepState) => state === "done" ? <Icon name="check" size={14} /> : state === "failed" ? <Icon name="close" size={14} /> : null;
-export const Mark = ({ state }: { state: BasedStepState }) => <BasedStepMark state={state} icon={stepIcon(state)} />;
+export const Mark = ({ state }: { state: BasedStepState }) => <BasedStepMark state={state} />;
 
 /** „now“, „12m“, „3h“, „2d“. */
 export function ago(ms: number, now: number): string {
@@ -31,7 +31,8 @@ export function ago(ms: number, now: number): string {
   return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
 }
 
-const Tile = ({ name }: { name: string }) => <span className="stage-tile" data-tint={[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 5} aria-hidden="true"><Icon name={name ? "folder" : "agent"} size={16} /></span>;
+/** Fortschritt des Projekts als Bogen; ohne Aufgaben ein leerer Ring. */
+const Part = ({ p }: { p: MapProject }) => <span className="stage-mark" aria-hidden="true"><ProgressCircle part={p.total ? p.done / p.total : 0} /></span>;
 
 export function WorkStage({ client, snap, work, now, writable, view, focus, onFocus, onNavigate, onStep }: {
   client: StoreClient; snap: AgentSnapshot; now: number; writable: boolean; view: StageView;
@@ -55,12 +56,11 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, onFo
   </section>;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
     {view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
-      <div className="stage-cols t-meta" aria-hidden="true"><span>Name</span><span>Status</span><span>Progress</span><span>Agents</span><span>Activity</span></div>
       <ul className="stage-tree">
         {map.map((p) => {
           const open = isOpen(p), steps = lineSteps(p.steps, SHOWN), rest = p.steps.length - steps.length;
           return <li key={p.id || "none"} data-testid="home-project">
-            <BasedWorkRow title={p.name || "No project"} detail={p.goal} mark={<Tile name={p.id ? p.name : ""} />} status={STATUS[p.status]} state={STATE[p.status]}
+            <BasedWorkRow title={p.name || "No project"} detail={p.goal} mark={<Part p={p} />} status={STATUS[p.status]} state={STATE[p.status]}
               progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
               {...(p.steps.length ? { toggle: { open, icon: <Icon name="chevron" size={16} />, onToggle: () => flip((f) => { const n = new Set(f); if (!n.delete(p.id)) n.add(p.id); return n; }) } } : {})}
               onClick={() => p.id && p.status !== "paused" ? onFocus(p.id === focus ? "" : p.id) : all(p)}
@@ -91,7 +91,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
       <div className="axis-grid" aria-hidden="true">{days.map((d) => <span key={d} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined} />)}</div>
       <i className="axis-now" aria-hidden="true" />
       {groups.length ? groups.map(({ p, rows }) => <section key={p.id || "none"} aria-label={p.name} data-testid="home-project">
-        <h3 className="t-label axis-name"><Tile name={p.id ? p.name : ""} />{p.name}<span className="t-meta">{p.done}/{p.total}</span></h3>
+        <h3 className="t-label axis-name"><Part p={p} />{p.name}<span className="t-meta">{p.done}/{p.total}</span></h3>
         <ol>{rows.map(({ step, from: x, to: end, after }, i) => <li key={step.id}>
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}
           <BasedWorkBar title={step.title} state={step.state} who={step.who} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />

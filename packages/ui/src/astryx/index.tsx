@@ -43,7 +43,7 @@ import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
 export { BasedShowMore, useBasedShowMore, type BasedShowMoreState } from "./more.js";
-export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
+export { approvalKey, BasedApproval, BasedApprovalText, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedIconButtonProps {
@@ -184,10 +184,16 @@ export interface BasedMenuProps {
   keys?: string;
 }
 
+/** Astryx schneidet Menüs bei 300 px ab: Der letzte Eintrag („Delete“) lag dann ungesehen unter dem Rand. Das Fenster begrenzt weiter. */
+const MENU_MAX_H = 480;
+
+/** Kappe rechts im Menüeintrag; für Vorlesehilfen bleibt der Name des Eintrags der Name der Aktion. */
+const menuCap = (keys: string) => <span className="based-button-keys" aria-hidden="true"><BasedKeys keys={keys} /></span>;
+
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
 export function BasedMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
-  const content = keys && !icon && !title ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
-  return <DropdownMenu button={{ label: keys ? `${label} ${visibleKeys(keys)}` : label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items)} alignment={align} />;
+  const content = keys && !icon && !title ? { children: <>{label}{" "}<span className="based-button-keys" data-keys={keys}><BasedKeys keys={keys} /></span></> } : icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
+  return <DropdownMenu button={{ label: keys ? `${label} ${visibleKeys(keys)}` : label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
 }
 
 export interface BasedPopoverProps {

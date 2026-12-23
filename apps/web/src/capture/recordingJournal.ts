@@ -13,7 +13,7 @@
 // im Meeting). Die Sprachnotizen sehen diese Einträge nicht; meeting/interrupted.ts legt sie in ihren Block.
 
 import type { AudioTrackRole } from "@based/core";
-import { wavBlob } from "../meeting/nativeSystemAudio.js";
+import { wavPieces } from "../meeting/nativeSystemAudio.js";
 
 const DB = "based-recording-journal-v1";
 const lockName = (id: string) => "based-recording:" + id;
@@ -21,7 +21,7 @@ const lockName = (id: string) => "based-recording:" + id;
 /** Wohin die Spur einer Meeting-Aufnahme gehört. */
 export interface MeetingTape { page: string; meeting: string; role: AudioTrackRole; /** Beginn im Meeting (Sekunden). */ offset: number }
 interface Meta { id: string; device: string; at: number; mime: string; meeting?: MeetingTape }
-interface Chunk { id: string; seq: number; data: ArrayBuffer; seconds: number }
+interface Chunk { id: string; seq: number; data: ArrayBuffer; /** Ende des Stücks. */ seconds: number; start?: number }
 export interface RecoveredRecording { id: string; at: number; file: File; duration: number }
 export interface RecoveredTrack extends MeetingTape { id: string; data: Blob; mime: string; name: string; duration: number }
 
@@ -71,7 +71,7 @@ export function journalRecording(device: string | undefined, id: string, at: num
   }
   const done = () => { live.delete(id); release?.(); release = undefined; };
   return {
-    append(data: Blob, seconds: number) {
+    append(data: Blob, seconds: number, start?: number) {
       if (!usable || !data.size) return;
       const n = seq++;
       const mime = (data.type || "audio/webm").split(";")[0]!;
@@ -79,7 +79,7 @@ export function journalRecording(device: string | undefined, id: string, at: num
         const bytes = await data.arrayBuffer();
         await run("readwrite", (meta, chunks) => {
           if (!started) meta.put({ id, device: device!, at, mime, ...(meeting ? { meeting } : {}) } satisfies Meta);
-          chunks.put({ id, seq: n, data: bytes, seconds } satisfies Chunk);
+          chunks.put({ id, seq: n, data: bytes, seconds, ...(start === undefined ? {} : { start }) } satisfies Chunk);
           return undefined;
         });
         started = true;
@@ -110,19 +110,19 @@ async function kept(device: string | undefined): Promise<Meta[]> {
 
 const WAV_HEADER = 44;
 
-/** Die Stücke als eine Datei; `undefined`, solange die Aufnahme läuft oder wenn nichts gesichert wurde (dann ist der Eintrag weg). */
-async function assemble(m: Meta): Promise<{ data: Blob; duration: number } | undefined> {
+/** Die Stücke als Datei (Systemton: eine oder mehrere, wie nach dem Stop); `undefined`, solange die Aufnahme läuft oder wenn nichts gesichert wurde (dann ist der Eintrag weg). */
+async function assemble(m: Meta, limit?: number): Promise<{ data: Blob; start: number; duration: number }[] | undefined> {
   if (!(await idle(m.id).catch(() => false))) return undefined;
   // Nicht lesbar ist nicht leer: der Eintrag bleibt für den nächsten Versuch.
   const chunks = await run<Chunk[]>("readonly", (_, c) => c.getAll(range(m.id)) as IDBRequest<Chunk[]>).catch(() => undefined);
   if (!chunks) return undefined;
   if (!chunks.some(c => c.data.byteLength)) { await discardRecording(m.id); return undefined; }
-  // Der Systemton der Mac-App kommt als je eine kleine WAV-Datei: Köpfe weg, ein Kopf für alles davor.
+  // Der Systemton der Mac-App kommt als je eine kleine WAV-Datei: Köpfe weg, ein Kopf je fertiger Datei.
   const wav = m.mime === "audio/wav" ? chunks.filter(c => c.data.byteLength > WAV_HEADER) : [];
-  const data = wav.length
-    ? wavBlob(wav.map(c => new Int16Array(c.data, WAV_HEADER)), new DataView(wav[0]!.data).getUint32(24, true))
-    : new Blob(chunks.map(c => c.data), { type: m.mime });
-  return { data, duration: Math.max(chunks[chunks.length - 1]!.seconds, 0.01) };
+  if (wav.length) return wavPieces(
+    wav.map((c, i) => ({ start: c.start ?? wav[i - 1]?.seconds ?? 0, end: c.seconds, pcm: new Int16Array(c.data, WAV_HEADER) })),
+    new DataView(wav[0]!.data).getUint32(24, true), limit);
+  return [{ data: new Blob(chunks.map(c => c.data), { type: m.mime }), start: 0, duration: Math.max(chunks[chunks.length - 1]!.seconds, 0.01) }];
 }
 
 /** Unterbrochene Sprachaufnahmen dieses Geräts, älteste zuerst. Laufende (auch anderer Fenster) und Meetings fehlen. */
@@ -130,7 +130,7 @@ export async function recoverRecordings(device: string | undefined): Promise<Rec
   const out: RecoveredRecording[] = [];
   for (const m of await kept(device)) {
     if (m.meeting) continue;
-    const r = await assemble(m);
+    const [r] = await assemble(m, Infinity) ?? []; // eine Notiz ist eine Datei
     if (!r) continue;
     const file = new File([r.data], "Voice note · " + new Date(m.at).toLocaleTimeString() + "." + extension(m.mime), { type: m.mime, lastModified: m.at });
     out.push({ id: m.id, at: m.at, file, duration: r.duration });
@@ -150,8 +150,9 @@ export async function recoverMeetingTracks(device: string | undefined, meeting: 
   const out: RecoveredTrack[] = [];
   for (const m of await kept(device)) {
     if (m.meeting?.meeting !== meeting) continue;
-    const r = await assemble(m);
-    if (r) out.push({ ...m.meeting, id: m.id, mime: m.mime, name: trackName(m.meeting.role, m.mime), ...r });
+    for (const p of await assemble(m) ?? []) {
+      out.push({ ...m.meeting, id: m.id, mime: m.mime, name: trackName(m.meeting.role, m.mime), data: p.data, offset: m.meeting.offset + p.start, duration: p.duration });
+    }
   }
   return out;
 }

@@ -6,6 +6,7 @@
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
+import { circleOf, StatusCircle } from "@based/ui";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { pendingReviews } from "../inbox/approval.js";
@@ -20,7 +21,6 @@ import { objectAttr } from "../shell/objects.js";
 import type { TasksUiState } from "../tasks/runtime.js";
 import { elapsed, squadMap, type SquadNode } from "./model.js";
 
-const DOT = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" } as const;
 
 interface Actions {
   client: StoreClient;
@@ -67,7 +67,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
     <section className="squad-unit" aria-label={n.name}>
       <section className="squad-node" data-object={objectAttr("agent", n.id)} data-presence={n.presence} data-lead={lead ? "" : undefined}
         onClick={e => { if (!(e.target as Element).closest("button")) open(); }}>
-        <span className="tile team-avatar"><Icon name="agent" /><span className={DOT[n.presence]} aria-hidden="true" /></span>
+        <span className="tile team-avatar"><Icon name="agent" /><StatusCircle state={circleOf(n.presence)} size={14} /></span>
         <span className="team-text">
           <strong>{n.name}{lead ? <small className="t-meta squad-lead-tag"> · lead</small> : null}</strong>
           <span className="t-meta squad-state" data-presence={n.presence}>{[n.state, time].filter(Boolean).join(" · ")}</span>

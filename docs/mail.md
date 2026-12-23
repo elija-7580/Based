@@ -234,7 +234,7 @@ bearbeiten und gemeinsam speichern. Vor dem Versand kannst du die Auswahl für e
   `MailSendInput.html` (Text als Absätze, Signatur, Zitat als `<blockquote>`). Mit `html` bereinigt der Server es noch
   einmal und verschickt `multipart/alternative` (Text und HTML); `data:`-Bilder gehen als eingebettete Anhänge mit
   (`cid:`), weil viele Postfächer `data:` nicht zeigen. Ohne `html` bleibt es bei reinem Text.
-- **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet den Dialog (`mail/Signature.tsx`):
+- **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet das Formular anstelle der Liste (`mail/Signature.tsx`):
   Umschalter „Plain text | HTML“, bei HTML ein Code-Feld mit Vorschau im selben abgeschotteten Rahmen wie Mail-Inhalte.
   Gespeichert werden die bearbeiteten Kontexte gemeinsam; ⌘↵ speichert, Esc schließt. Beim Schreiben steht die Signatur des gewählten
   Absenders als leise Vorschau unter dem Text; das Häkchen „Signature“ gilt je Entwurf (`MailDraft.signature`). Der
@@ -310,7 +310,7 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   Liste. Die Liste bleibt hinter der Lesefläche stehen: „Back“ findet Rollposition und Zeile wieder. Öffnen, Blättern
   und Schließen setzen die Adresse (`onNavigate`), „Zurück“ des Browsers schließt die Unterhaltung.
 - **Schreiben:** ein Blatt statt eines Formulars – To, Cc/Bcc und Subject als Zeilen mit leiser Beschriftung auf
-  einer Fläche, darunter der Text; unten Discard, Save draft und Send (⌘↵). Neue Mail als Dialog, Antwort in der
+  einer Fläche, darunter der Text; unten Discard, Save draft und Send (⌘↵). Neue Mail anstelle der Liste (kein Fenster), Antwort in der
   Lesespalte.
 - **Schmal:** Container-Abfragen am Bereich (`.mail`, `container: mail`): der Absender wird schmaler, unter 34 rem
   fällt die Vorschau weg.
@@ -333,6 +333,24 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
+
+### Formatierter Text beim Schreiben
+
+„Format“ (Aa neben „Discard“) stellt das Textfeld auf ein Schreibfeld mit Formatleiste um: fett (⌘B), kursiv (⌘I),
+unterstrichen (⌘U), durchgestrichen, Listen, Zitat, Link, „Remove formatting“. Der Link bekommt seine Adresse in einer
+Zeile unter der Leiste (kein Fenster); erlaubt sind http, https und mailto. Noch einmal „Format“ stellt zurück, der Text
+bleibt (Listen als „- “, Links als „Text (Adresse)“).
+
+- `RichBody.tsx` ist ein `contenteditable`; alles, was hineinkommt (Tippen, Einfügen), läuft durch `sanitizeRich`
+  (`richText.ts`): nur `b i u s a ul ol li br div p blockquote`, kein Attribut außer `href`. Bilder und Stile aus der
+  Zwischenablage fallen weg. Der Server bereinigt beim Senden noch einmal.
+- Der Entwurf hält `html` (eigener Teil) und weiter `text` (Textfassung aus `richToText`); alles Übrige (behalten auf dem
+  Gerät, Entwurf sichern, Zitat erkennen) arbeitet wie bisher mit `text`. Bearbeitet wird nur der eigene Teil, das Zitat
+  einer Antwort steht darunter und geht unverändert mit.
+- Gesendet wird `multipart/alternative`: `withSignature` (brain) setzt eigenen Teil, Signatur und Zitat zusammen, mit
+  `html` auch ohne HTML-Signatur.
+- Noch nicht: Schriftgröße und Farbe, Bilder im Text, Erwähnungen mit „@“ im formatierten Feld, Formatierung eines im
+  Postfach gesicherten Entwurfs wieder öffnen (er kommt als Text zurück).
 
 ### Eigene Ordner verwalten
 
@@ -358,6 +376,12 @@ und andere Mailprogramme sehen davon nichts.
   Antwort kam. Eine neue Antwort beendet beides. Solange etwas wartet, steht in der Leiste **Reminders**. Fällige
   Erinnerungen verschwinden nach „Done“, Archivieren oder Löschen, spätestens nach 30 Tagen; weiter als ein Jahr
   voraus geht nicht. War der Server aus, holt er fällige beim Start nach.
+- **Nachfassen**: steht in einer eigenen, neu gesendeten Mail eine Frage und antwortet drei Tage niemand, stellt Based
+  die Unterhaltung in den Posteingang („No reply yet“) mit **Follow up** und **Dismiss**. Es zählt nur der eigene Text
+  ohne Zitat und Signatur, höchstens fünf Empfänger und keine reinen Automaten-Adressen. Eine Antwort, eine weitere
+  eigene Mail oder eine selbst gesetzte Erinnerung erledigt den Vorschlag, stumme Unterhaltungen bekommen keinen, und
+  er meldet sich nicht als Benachrichtigung. Aus- und einschalten je Konto unter „More“ (`PATCH /mail/v1/accounts/:id`
+  mit `followUps`). Tests: `mail-followup.test.ts`.
 - **Mute** (`m`): die Unterhaltung bleibt, meldet sich aber nicht. **VIP**: eigene Ansicht, sobald es einen gibt.
 - **Block sender**: neue Mail dieser Adresse geht nach Junk und löst nichts aus. `!` verschiebt nach Junk oder zurück
   und setzt dabei `$Junk`/`$NotJunk`, damit der Filter des Anbieters lernt.
@@ -519,3 +543,10 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 - Meldet der IMAP-Server einen unvollständigen Abruf oder übersteigt die Nachricht das Downloadlimit von normalerweise 25 MiB, bricht der Abruf ab.
 - Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
   API-Anbieter. Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
+
+### Ohne Fenster (Elija, 22.12.2026: weniger Popups)
+
+Neue Nachricht, Konto, Signatur und der Name eines Ordners stehen als `BasedInlineForm` anstelle der Liste
+(`.mail-fill` in `MailScreen.tsx`, die Liste ist solange `hidden`). Esc oder „Cancel“ führt zur Liste zurück, ⌘↵ sendet
+bzw. speichert. Fenster bleiben die Rückfragen (Ordner löschen, Entwurf verwerfen) und die Auswahl für „@“; Esc in so
+einem Fenster schließt nur dieses, nicht das Formular darunter. „New task“ im Bereich „Connected“ steht dort als Zeile.

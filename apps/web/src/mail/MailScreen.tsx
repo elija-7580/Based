@@ -17,7 +17,7 @@ import { displayName, formatAddress, mailSourceID, savedIDOf, savedView, type Ma
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
@@ -40,7 +40,8 @@ import { FLAG_TONE, openFlagMenu } from "./flagColors.js";
 import { InviteNote } from "./Invite.js";
 import { MessageSource, Redirect } from "./MessageExtras.js";
 import { printConversation } from "./print.js";
-import { MailboxDialog, ownMailbox } from "./Mailbox.js";
+import { MailboxDialog, MailboxForm, ownMailbox } from "./Mailbox.js";
+import { NEW_DRAFT } from "./store.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { SavedSearch } from "./SavedSearch.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
@@ -310,10 +311,11 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // Auch der Kopf der Mail-Fläche (Compose, Scheduled, More): nach dem Schließen eines Dialogs steht der Fokus
       // wieder auf seinem Knopf, und j, e, c und / müssen weiter gelten – sonst ist die Tastatur dort tot.
       if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]") && !el.closest(".panel")?.contains(t)) return;
-      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment")) return;
+      if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment, .based-form")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();
+      if (st.accountDialog || st.signatureDialog || st.composing === NEW_DRAFT) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
         // ⌘Z nimmt das letzte Archivieren oder Löschen zurück, solange der Hinweis steht.
@@ -410,15 +412,20 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
+  // Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste, nicht in einem Fenster darüber (Elija 22.12.2026)
+  const naming = s.mailboxDialog !== undefined && s.mailboxDialog.mode !== "delete";
+  const filling = s.accountDialog !== undefined || s.signatureDialog !== undefined || naming || s.composing === NEW_DRAFT;
+  const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
+  const windows = <MailboxDialog store={store} />;
 
   const previewed = s.preview && s.open?.messages.find((m) => m.id === s.preview!.messageId);
 
   if (!ready) {
     return (
       <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
-        <Blank s={s} store={store} onNavigate={onNavigate} />
         {dialogs}
+        <div className="form-behind" hidden={filling}><Blank s={s} store={store} onNavigate={onNavigate} /></div>
+        {toast}{windows}
       </div>
     );
   }
@@ -429,13 +436,14 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: "C", label: "compose" }, { keys: "/", label: "search" }]} />
         : narrow && !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
       <MailSidebar s={s} store={store} />
-      <div className="mail-main" data-list-keys="open done select">
+      {dialogs}
+      <div className="mail-main" data-list-keys="open done select" hidden={filling}>
         <ThreadList client={client} s={s} store={store} act={act} compact={compact || split} tabs={!sideShown} split={split} layout={wide ? layout : undefined} onLayout={chooseLayout} />
         {split && !s.openId ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list. J and K move, Enter opens." /></section> : null}
         {s.openId ? <Reader client={client} s={s} store={store} act={act} covered={!!previewed} /> : null}
         {s.openId && s.preview && previewed ? <AttachmentPreview store={store} client={client} m={previewed} id={s.preview.attachmentId} /> : null}
       </div>
-      {dialogs}
+      {toast}{windows}
     </div>
   );
 }
@@ -528,11 +536,11 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   if (!d || (d.mode === "edit" && !account)) return null;
   return (
     <>
-      <BasedDialog open={!removing} onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} form width={480} testID="mail-account-dialog">
+      <BasedInlineForm onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
           {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
-      </BasedDialog>
+      </BasedInlineForm>
       {account ? (
         <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
           description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."
@@ -607,11 +615,14 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const alerting = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
   const alertMode = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
   const notifying = alerting && alertMode !== "off";
+  const following = s.accounts.filter((a) => a.followUps !== undefined && (!sel.accountId || a.id === sel.accountId));
+  const suggesting = following.some((a) => a.followUps);
   const tools: BasedMenuItem[] = [
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
     ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
+    ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
     ...(layout ? [layout === "split"
@@ -670,7 +681,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   // Sent und Drafts: der Absender ist immer man selbst, also stehen dort die Empfänger (Abnahme D, Runde 2).
   const outgoing = s.folders.some((f) => (f.role === "sent" || f.role === "drafts") && (f.role === sel.view || (f.path === sel.view && f.accountId === sel.accountId)));
   const row = (t: MailThreadSummary) => {
-    const from = outgoing && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
+    // Eine gesendete Mail ohne Antwort steht im Posteingang nur als Erinnerung: auch dort zählt, an wen sie ging.
+    const noReply = !!t.reminder?.due && t.reminder.kind !== "later";
+    const from = (outgoing || (noReply && t.messageIds.length === 0)) && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
     const waiting = t.reminder && !t.reminder.due;
     const time = sel.view === "reminders" && t.reminder ? whenText(t.reminder.at, now).replace(/^./, (c) => c.toUpperCase()) : listTime(t.sortAt ?? t.date, now);
     const subject = t.subject.trim() || "(no subject)";
@@ -698,9 +711,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
         </span>
         <span role="gridcell" className="mail-row-line">
           <span className="mail-row-subject" title={subject}>{subject}</span>
-          <span className="mail-row-snippet">{t.snippet}</span>
+          <span className="mail-row-snippet">{noReply ? `No reply yet${t.snippet ? " · " : ""}` : null}{t.snippet}</span>
           {t.hasAttachments ? <span className="mail-row-glyph" data-glyph="attachment"><Icon name="attach" size={16} /><span className="sr-only">Has attachments</span></span> : null}
-          {t.reminder ? <span className="mail-row-glyph" data-glyph="reminder" title={waiting ? `Reminder ${whenText(t.reminder.at, now)}` : "Reminder is due"}><Icon name="history" size={16} /><span className="sr-only">{waiting ? "Has a reminder" : "Reminder is due"}</span></span> : null}
+          {t.reminder ? <span className="mail-row-glyph" data-glyph="reminder" title={waiting ? `Reminder ${whenText(t.reminder.at, now)}` : noReply ? "No reply yet" : "Reminder is due"}><Icon name="history" size={16} /><span className="sr-only">{waiting ? "Has a reminder" : noReply ? null : "Reminder is due"}</span></span> : null}
           {t.muted ? <span className="mail-row-glyph" data-glyph="muted" title="Muted"><Icon name="bellOff" size={16} /><span className="sr-only">Muted</span></span> : null}
           {t.flagged ? <span className="mail-row-glyph" data-glyph="flag" data-color={t.flagColor} style={t.flagColor ? { color: FLAG_TONE[t.flagColor] } : undefined}><Icon name="flag" size={16} filled /><span className="sr-only">Flagged{t.flagColor ? `, ${t.flagColor}` : ""}</span></span> : null}
         </span>
@@ -914,7 +927,7 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" />}
           </div>
-          {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} /> : null}
+          {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
               <p className="t-label">This conversation could not be loaded</p>

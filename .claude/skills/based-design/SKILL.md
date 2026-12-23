@@ -6,7 +6,7 @@ description: Pflicht vor jeder sichtbaren Änderung an Based Next (apps/web, app
 # Based-Design anwenden
 
 Quelle der Wahrheit: `docs/design/README.md` (Designsprache „Based Default“, ADR 0012),
-**`docs/design/elements.md` (Element-System v11: Größe, Schrift, Zustände, Einblendungen jedes Bedienelements –
+**`docs/design/elements.md` (Element-System v13: Größe, Schrift, Zustände, Einblendungen jedes Bedienelements –
 vor jeder sichtbaren Änderung ganz lesen)** und `docs/design/astryx.md` (Bausteine und Regeln). Werte nur aus `packages/design-tokens/tokens.json` (ADR 0009).
 Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 
@@ -28,7 +28,8 @@ Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 | Filter, Auswahl mit Menü | `BasedPicker` (weiß mit feiner Kante) + `BasedMenu` |
 | Titel, Anzahl und Aktionen eines Bereichs | `AreaTopbar` + `<AreaActions>`, nie ein eigener Kopf im Screen; ein Textknopf (`main`, Taste N), Seltenes in `more` (elements.md „Ordnung der Knöpfe“) |
 | Dreispaltige Arbeitsfläche | `BasedChoiceRow`, `BasedGroupHead`, Vorschau hinter einer Linie |
-| Tastenkürzel | `BasedKeys` – eine flache Kappe je Kombination |
+| Stand, Fortschritt | `StatusCircle` mit `circleOf(status)`, `ProgressCircle` aus `@based/ui` |
+| Tastenkürzel | `BasedKeys` – eine flache Kappe je Kombination; im Knopf nur der Buchstabe (`keys`) |
 | fehlt | neuen Wrapper in `packages/ui/src/astryx` anlegen, ins Design-Kit aufnehmen, testen – nicht in der View basteln |
 
 3. Views importieren nur `@based/ui/astryx`, nie `@astryxdesign/core` direkt.
@@ -47,9 +48,11 @@ Bei Widerspruch zum Astryx-Block in `CLAUDE.md` gewinnt Based.
 - Kein BlockNote-/Ariakit-Standardaussehen: Editor-Menüs und -Toolbars sehen aus wie das Seitenmenü.
 - Keine rohen `<button>`, keine neuen eigenen `.menu`/`.dialog`/`.popover`-Klassen.
 - Keine festen Hex-, px- oder ms-Werte: `var(--…)` aus `tokens.css` (Ausnahmen: 1-px-Linie, 3-px-Marker-Strich).
-- **Zuerst „Gestaltung seit 21. 12. 2026 (v12)“ am Anfang von `docs/design/elements.md` lesen und Punkt für Punkt anwenden.**
-- Trennen mit Haarlinien (`line`), nicht mit grauen Kacheln oder Pillen. Blau nur für Auswahl, Neues und die eine Entscheidung.
-- Marker nur für Agentenarbeit – nie Button, Fokus, Status oder Deko.
+- **Zuerst „Gestaltung seit 22. 12. 2026 (v13)“ am Anfang von `docs/design/elements.md` lesen und Punkt für Punkt anwenden.**
+- Volle Flächen, getrennt durch eine Haarlinie (`line`); keine Karte auf einem Grund, keine Kacheln, keine Striche links. Blau nur für „wartet auf dich“, Neues und die eine Entscheidung; Rot nur für gescheitert und löschen.
+- Stand immer mit `StatusCircle` (Projekte `ProgressCircle`) und dem Wort daneben, nie mit farbigem Punkt oder Pille.
+- Orte eines Bereichs in `<AreaSidebar sub>`, nie eine zweite Leiste im Screen.
+- Marker nur hinter Text, den ein Agent in einer Seite geschrieben hat – nie Button, Fokus, Status oder Deko.
 - Kleine Schrift (< 20 px) nie negativ gesperrt, Sekundärtext `muted`, kein „SF Pro Display“ erzwingen.
 - Icons: 2-px-Strich, 24-px-Raster, aktiv gefüllt. Kein Emoji, kein Sparkle für KI.
 - Keine System-/Apple-Elemente (auch kein natives Kontextmenü): jeder Klick öffnet Based-UI.

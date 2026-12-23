@@ -65,6 +65,7 @@ const COMMAND_FEATURE: Readonly<Record<string, GatedFeature>> = {
   notifications: "inbox",
   drive: "drive",
   tasks: "tasks",
+  projects: "tasks",
 };
 
 /** Darf ein ⌘K-Befehl bzw. eine Route mit dieser ID in diesem Kanal erscheinen? */

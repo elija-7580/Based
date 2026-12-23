@@ -182,7 +182,13 @@
   -webkit-user-select: none;
 }
 .bx2-number { justify-content: flex-end; padding-right: var(--space-1); font-variant-numeric: tabular-nums; }
-.bx2-check { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+/* Runder Haken wie der Status-Kreis (22.12.2026): offen ein Ring, erledigt gefüllt mit Haken. */
+.bx2-check { appearance: none; -webkit-appearance: none; display: grid; place-items: center; box-sizing: border-box; flex: none; width: calc(var(--space-4) + var(--space-half)); height: calc(var(--space-4) + var(--space-half)); margin: 0; border: calc(var(--space-half) * 0.75) solid var(--ring); border-radius: var(--radius-pill); cursor: pointer; }
+.bx2-check:hover { border-color: var(--muted); }
+.bx2-check:checked { border-color: var(--tick); background: var(--tick); }
+.bx2-check:checked::before { content: none; }
+.bx2-check:checked::after { content: ""; box-sizing: border-box; width: calc(var(--space-1) * 1.25); height: calc(var(--space-1) * 2.25); margin-top: calc(-1 * var(--space-half)); border: solid var(--bg); border-width: 0 calc(var(--space-half) * 0.9) calc(var(--space-half) * 0.9) 0; transform: rotate(45deg); }
+@media (forced-colors: active) { .bx2-check { appearance: auto; -webkit-appearance: auto; } }
 .bx2-toggle {
   border: 0;
   padding: 0;

@@ -119,8 +119,8 @@ for (const theme of ["light", "dark"] as const) {
         gutter: getComputedStyle(el.querySelector(":scope > .bx2-gutter")!).opacity,
       })));
       for (const f of feedback) {
-        // Elijá, 22.12.2026: keine Linie links; der ausgewählte Block ist ganz umschlossen.
-        expect(f.rail).toBeLessThanOrEqual(4);
+        // Elijá, 22.12.2026: keine Linie links; der ausgewählte Block ist ganz umschlossen. Das `::before` füllt nur die Ecken (radius-sm).
+        expect(f.rail).toBeLessThanOrEqual(6);
         expect(f.box).toBeGreaterThanOrEqual(1);
         expect(f.fill).not.toBe("rgba(0, 0, 0, 0)");
         expect(f.row).toBe("rgba(0, 0, 0, 0)");

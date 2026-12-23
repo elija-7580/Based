@@ -132,7 +132,7 @@ export type Command =
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
-  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" }> }
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" }> }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
   | { op: "calendar"; change: import("@based/brain/calendar").EventChange }

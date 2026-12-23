@@ -29,6 +29,9 @@ import { registerStations } from "./stations/transport.js";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
+import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
+import { registerSharedAccounts } from "./shared-routes.js";
+import { runScope, scopeRefusal, SharedConnectionTools } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
@@ -113,7 +116,7 @@ export interface AppOptions extends SyncServiceOptions {
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentModels?: (store: WorkspaceStore) => ServerAgents;
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
@@ -135,6 +138,8 @@ export interface AppOptions extends SyncServiceOptions {
   mail?: MailAppOptions | false | undefined;
   /** Kalender mit Schreibrecht über CalDAV (iCloud …): Konten in `<db>.caldav.json`; `false` = keine Routen. */
   caldav?: CalDavAccountsOptions | false | undefined;
+  /** Anmeldungen, die für alle Geräte und die Agenten gelten (shared-accounts.ts). Ohne: neben der Datenbank. */
+  shared?: SharedAccounts | undefined;
   /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
   web?: WebResearchOptions | false | undefined;
   /** Bilder im Abruf (`ImageIndex`): Texterkennung und/oder Modell für Bildinhalt, Dateien der abgeleiteten Daten. */
@@ -153,6 +158,8 @@ export interface App {
   mail: MailService;
   /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
   caldav: CalDavAccounts;
+  /** Verbindungen, deren Anmeldung am Server liegt, als Werkzeuge. */
+  connections: SharedConnectionTools;
   images: ImageIndex;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
@@ -211,7 +218,10 @@ export function createApp(opts: AppOptions): App {
   // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
   const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github },
     opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}), github: github.tools });
+  const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
+  if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
+  const connections = new SharedConnectionTools(sync.store, shared);
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -256,7 +266,9 @@ export function createApp(opts: AppOptions): App {
   };
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
-    ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() } : input;
+    ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
+    // Eine Freigabe gilt nur für die Verbindung, für die gefragt wurde, auch wenn inzwischen eine andere so heißt.
+    : name.startsWith("mcp__") ? { input, connection: connections.connectionOf(name) ?? null } : input;
   const effectGate = {
     claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
@@ -281,6 +293,13 @@ export function createApp(opts: AppOptions): App {
         if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
         const pending = requests.run(id)?.data;
         if (pending?.status !== "queued" || !pending.resume?.ok) continue;
+        if (pending.resume.name.startsWith("mcp__")) {
+          void connections.host(() => ({})).then(async host => {
+            if (host?.specs.some(s => s.name === pending.resume!.name)) await runApprovedHostRequests(sync.store, host, effectGate, [id]);
+            else failed(id);
+          }).catch(() => failed(id));
+          continue;
+        }
         if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
         void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
       } catch { failed(id); }
@@ -462,7 +481,7 @@ export function createApp(opts: AppOptions): App {
   const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
-  registerCalendarRoutes(router, opts.calendar);
+  registerCalendarRoutes(router, { ...opts.calendar, shared });
   registerBookingRoutes(router, {
     db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
     providers: opts.caldav === false ? undefined : {
@@ -573,10 +592,11 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   const mainOnly = canManage(account);
+  registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly);
   registerAccount(router, account, devices, opts.nowMillis);
   registerCloudFolders(router, assets, opts.cloudRoots);
@@ -684,12 +704,18 @@ export function createApp(opts: AppOptions): App {
       } catch {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
-      const extra = await mcpTools();
+      // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
+      const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
+      const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
+      const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
+      const [own, linked] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined]);
+      const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
       if (device && !app) return error("Access revoked", 401);
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
+        refuse: (name, write) => scope && name.startsWith("mcp__") ? scopeRefusal(scope(), name, write) : undefined,
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
@@ -751,7 +777,7 @@ export function createApp(opts: AppOptions): App {
     pages,
     brain,
     mail,
-    caldav,
+    caldav, connections,
     images,
     share,
     scheduler,
@@ -817,6 +843,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
+      connections.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       images.close();
       pages.dispose();

@@ -7,6 +7,7 @@
 // Karten sind dieselben Bausteine wie dort (team.css), gerechnet in ./issues.ts. Nichts hier schreibt ohne einen Klick
 // nach GitHub: Schließen geht nur über IssueReview mit eigener Bestätigung.
 import type { AgentSnapshot, Assignee } from "@based/brain";
+import { StatusCircle, type CircleState } from "@based/ui";
 import { BasedButton, BasedField, BasedMenu, BasedPicker, BasedSheet, BasedFaces } from "@based/ui/astryx";
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { openExternal } from "../desktop.js";
@@ -19,10 +20,12 @@ import { idleFocus } from "../shell/idleFocus.js";
 import { assignmentOptions } from "../team/assignment.js";
 import { boardStart, columnCount, moveOnBoard, type BoardCursor } from "../team/board.js";
 import type { StoreClient } from "../worker/client.js";
-import { ISSUE_COLUMNS, issueColumns, issueRepos, issueURL, type IssueCard } from "./issues.js";
+import { ISSUE_COLUMNS, issueColumns, issueRepos, issueURL, type IssueCard, type IssueColumnID } from "./issues.js";
 import "../team/team.css";
 
 const ALL = "all";
+/** Kreis im Spaltenkopf: ein Ergebnis zum Ansehen wartet wie eine Frage auf dich. */
+const ISSUE_CIRCLE: Record<IssueColumnID, CircleState> = { new: "open", needsYou: "needs", working: "running", review: "needs", closed: "done" };
 const labelOf = (c: IssueCard) => ISSUE_COLUMNS.find((x) => x.id === c.column)!.label;
 
 export function IssuesBoard({ client, snap, writable }: { client: StoreClient; snap: AgentSnapshot; writable: boolean }) {
@@ -126,7 +129,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
       <div className="runs-board" ref={board} role="group" aria-label="Issues by state" data-arrow-nav="off" onKeyDown={onBoardKey}>
         {cols.map((col) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-testid={`issues-${col.id}`}>
-            <header className="runs-col-head"><span className="runs-col-title">{col.label}</span><span className="t-meta">{columnCount(col)}</span></header>
+            <header className="runs-col-head"><StatusCircle state={ISSUE_CIRCLE[col.id]} size={16} /><span className="runs-col-title">{col.label}</span><span className="t-meta">{columnCount(col)}</span></header>
             {col.cards.length === 0 ? <p className="t-meta runs-col-empty">{query || shownRepo !== ALL ? "No match." : col.empty}</p> : null}
             {col.cards.map((c) => (
               <div key={c.taskID} className="runs-card" role="button" data-issue={c.taskID} data-status={c.failed ? "failed" : c.column === "needsYou" ? "needsYou" : c.column === "working" ? "running" : c.column === "closed" ? "cancelled" : "done"}

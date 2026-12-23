@@ -8,13 +8,18 @@
 import { AssignSource } from "../components/AssignSource.js";
 import { personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
-import { JobMenu } from "../components/WorkspaceAction.js";
+import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { flushSync } from "react-dom";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useDetailKeys } from "../shell/areaKeys.js";
+import { useDetailKeys, useListKeys } from "../shell/areaKeys.js";
+import { useScreenKeys } from "../shell/screenKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
+import { writeMailTo } from "./mailTo.js";
 import { loadChatRuntime } from "../chat/load.js";
 import { Connected } from "../components/Connected.js";
 import { EmbeddedPage } from "../components/Embedded.js";
@@ -69,7 +74,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirm, setConfirm] = useState(false);
-  const [dialog, setDialog] = useState<"contact" | "pipeline" | "relation">();
+  const [dialog, setDialog] = useState<"contact" | "pipeline" | "relation" | "briefing">();
   const [extras, setExtras] = useState<RecordExtras>();
   const [mergeFrom, setMergeFrom] = useState<PersonItem | CompanyItem>();
   const [calls, setCalls] = useState<CallListItem[]>();
@@ -119,14 +124,41 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const person = detail?.kind === "person";
   // Etappe 4b: Zeile deiner eigenen Personen-Datenbank – Deals, Beziehungen und „In Kontakt bleiben“ gehören zur CRM-Liste
   const fromDB = detail?.kind === "person" ? detail.person.source : undefined;
-  /** Mit Mailkonto in Based schreibt man hier, sonst im Mail-Programm des Geräts. */
-  const writeMail = async () => {
-    const { mailStore } = await import("../mail/store.js");
-    if (await mailStore().writeTo(emails)) onNavigate({ name: "mail" });
-    else window.location.href = "mailto:" + emails.map(encodeURIComponent).join(",");
-  };
   const goBack = useCallback(() => onNavigate({ name: "customers", view: person ? "people" : "companies" }), [onNavigate, person]);
   useDetailKeys(goBack);
+  // Ungespeicherte Angaben: Esc, Zurück und jede Navigation fragen (Save / Discard / Keep editing), wie in Drive.
+  const saveRef = useRef<() => Promise<boolean>>(async () => true);
+  const askRef = useRef(() => {}); // „Ask Based“ steht im Menü „More“, die Taste I wirkt auch ohne das Menü
+  useDraftOwner({
+    label: draft?.name.trim() || "This record",
+    dirty: () => !!draft && dirtyAgainst(draft, detail ?? undefined),
+    save: () => saveRef.current(),
+    discard: () => { if (detail) setDraft(draftOf(detail)); },
+  });
+  // Die Kappen an den Knöpfen sind die Tasten (shell/screenKeys.ts); J/K gehen durch die Zeilen des Reiters.
+  const root = useRef<HTMLDivElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  useListKeys(root, "ul.group a.row", true);
+  const tabIDs: readonly Tab[] = detail?.kind === "company" ? ["overview", "people", "timeline", "calls", "notes"] : ["overview", "timeline", "calls", "notes"];
+  const editName = () => {
+    flushSync(() => setTab("overview"));
+    nameField.current?.focus();
+    nameField.current?.select();
+  };
+  useScreenKeys(root, detail ? {
+    ...Object.fromEntries(tabIDs.map((id, i) => [String(i + 1), () => setTab(id)])),
+    E: () => void archive(!(detail.kind === "company" ? detail.company : detail.person).archived),
+    F2: editName,
+    Backspace: () => setConfirm(true),
+    ...(aiEnabled() ? { I: () => askRef.current() } : {}),
+  } : undefined);
+  const archive = async (archived: boolean) => {
+    if (!detail) return;
+    const name = detail.kind === "company" ? companyLabel(detail.company) : personLabel(detail.person);
+    if (fromDB) return setNotice(`${name} comes from ${fromDB}. Change the row there.`);
+    await runUndoable(client, { op: "crm", q: { op: "update", id: recordID, patch: { archived } } }, `${name} ${archived ? "archived" : "restored"}`);
+    reload();
+  };
 
   // Zurück zur Liste: über den gemeinsamen Seitenkopf (shell/AreaTopbar.tsx, Pfad „People / Contact“) und Esc
   // (useDetailKeys); der eigene Knopf „‹ Customers“ fiel am 13.12.2026 weg.
@@ -155,8 +187,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const badDomains = company && draft.domains.trim() !== "" && (typedDomains.length === 0 || personalDomain);
   const set = (k: keyof Draft) => (v: string) => setDraft({ ...draft, [k]: v });
 
-  const save = async () => {
-    if (!dirty || saving || badEmail || badDomains) return;
+  const save = async (): Promise<boolean> => {
+    if (!dirty) return true;
+    if (saving || badEmail || badDomains) return false;
     setSaving(true);
     setError(undefined);
     try {
@@ -192,12 +225,15 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         setDraft((cur) => (cur === sent ? draftOf(next) : cur));
       }
       reload();
+      return true;
     } catch (e) {
       setError(message(e));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+  saveRef.current = save;
 
   const addTo = async (p: PipelineInfo) => {
     const r = await client.customers<AddEntryResult>({ op: "addEntry", pipelineID: p.id, recordID });
@@ -209,6 +245,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     const text = `Tell me what we know about ${what}. It is the row with ID ${recordID} in the ${company ? "Companies" : "People"} database of Customers. Summarise the record, its notes, its pipeline entries and related meetings, and suggest a next step.`;
     void loadChatRuntime().then((rt) => { if (!rt.askBased(text)) setNotice("Chat isn't ready yet. Try again in a moment."); });
   };
+
+  askRef.current = ask;
 
   const pipelineItems: BasedMenuItem[] = [
     ...fitting.map((p) => ({ label: p.name, description: p.stages[0] ? `Starts at ${p.stages[0].name}` : "Pipeline", onSelect: () => void addTo(p) })),
@@ -248,7 +286,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   };
 
   return (
-    <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind}>
+    <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind} ref={root}>
+      <AreaKeys testID="person-keys" hints={[{ keys: "Esc", label: "back to the list" }, { keys: `1–${tabs.length}`, label: "switch tab" }, { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "F2", label: "edit name" }, { keys: "E", label: item.archived ? "restore" : "archive" }, { keys: "Backspace", label: "delete" }]} />
       <CustomersSidebar data={data} titles={state.titles} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column">
         {recordFailed && <LoadFailure label="this record" retry={reload} />}
@@ -268,23 +307,23 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           </div>
         </header>
         <div className="cust-actions" aria-label="Actions" role="group">
-          {person && <JobMenu key={recordID} type="person" id={recordID} client={client} />}
-          {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" />}
-          {callNumber ? <BasedButton label="Call" ariaLabel={`Call ${title}`} onClick={() => { window.location.href = "tel:" + callNumber; }} /> : null}
+          {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" keys="A" />}
+          {callNumber ? <BasedButton label="Call" keys="T" ariaLabel={`Call ${title}`} onClick={() => { window.location.href = "tel:" + callNumber; }} /> : null}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
-            onClick={() => void writeMail()} />
-          {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
-          {fromDB ? null : <BasedMenu label="Add to pipeline" items={pipelineItems} />}
-          {aiEnabled() ? <BasedButton label="Ask Based" onClick={ask} /> : null}
-          {item.archived ? <BasedButton label="Restore" onClick={() => void update({ archived: false })} /> : null}
-          <BasedMenu label="More" variant="ghost" items={[
+            keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} />
+          {company || fromDB ? null : <BasedButton label="Log contact" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
+          {fromDB ? null : <BasedMenu label="Add to pipeline" keys="P" items={pipelineItems} />}
+          {item.archived ? <BasedButton label="Restore" keys="E" onClick={() => void archive(false)} /> : null}
+          <BasedMenu label="More" variant="ghost" keys="." items={[
+            ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: "I", onSelect: ask }] : []),
             ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
+            ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
             item.archived
-              ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", onSelect: () => void update({ archived: false }) }
-              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", onSelect: () => void update({ archived: true }) },
+              ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", keys: "E", onSelect: () => void archive(false) }
+              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: "E", onSelect: () => void archive(true) },
             {},
-            { label: "Delete…", danger: true, onSelect: () => setConfirm(true) },
+            { label: "Delete…", keys: "Backspace", danger: true, onSelect: () => setConfirm(true) },
           ]} />
         </div>
         <div className="cust-bar">
@@ -319,7 +358,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <section className="cust-section cust-list" aria-label="Relationships" data-testid="customer-relations">
                 <div className="cust-section-head">
                   <h2 className="t-section">Relationships</h2>
-                  <BasedButton label="Add relationship" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />
+                  <BasedButton label="Add relationship" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />
                 </div>
                 {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
                 {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more people are connected further out. Open a person to see their network.</p> : null}
@@ -364,7 +403,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             <section className="cust-section" aria-label="Record details" data-testid="customer-details">
               <h2 className="t-section">Record details</h2>
               <div className="cust-form">
-                <BasedField label="Name" value={draft.name} onChange={set("name")} onEnter={() => void save()} />
+                <BasedField label="Name" inputRef={nameField} value={draft.name} onChange={set("name")} onEnter={() => void save()} />
                 {company ? (
                   <>
                     <BasedField label="Website" value={draft.domains} onChange={set("domains")} placeholder="acme.com" hint="One or more domains, separated by commas. People with an address there belong to this company."
@@ -388,7 +427,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
                 {error ? <p className="t-desc" role="alert">{error}</p> : null}
                 {dirty ? (
                   <span className="cust-actions">
-                    <BasedButton label="Save changes" busy={saving} disabled={badEmail || badDomains} onClick={() => void save()} />
+                    <BasedButton label="Save changes" keys="Mod+Enter" busy={saving} disabled={badEmail || badDomains} onClick={() => void save()} />
                     <BasedButton label="Discard" variant="ghost" onClick={() => { setDraft(saved); setError(undefined); }} />
                   </span>
                 ) : null}
@@ -399,7 +438,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           <section className="cust-section cust-list" aria-label="People" data-testid="customer-people">
             <div className="cust-section-head">
               <h2 className="t-section">People</h2>
-              <BasedButton label="Add person" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />
+              <BasedButton label="Add person" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />
             </div>
             {detail.people.length ? (
               <ul className="group">
@@ -458,12 +497,13 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
 
       {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
       {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
+      {dialog === "briefing" ? <WorkspaceAction job="person_context" id={recordID} client={client} close={() => setDialog(undefined)} /> : null}
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
         description={`${title} stays. Details it lacks, notes, links, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
       {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
-        onConfirm={async () => { await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
+        onConfirm={async () => { setDraft(saved); await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customer-notice">{notice}</BasedToast>
     </div>
   );

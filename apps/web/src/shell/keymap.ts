@@ -79,6 +79,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.chat", label: "Chat", keys: "G C", scope: "global", group: GO, ai: true },
   { id: "go.library", label: "Library", keys: "G L", scope: "global", group: GO },
   { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
+  { id: "go.projects", label: "Projects", keys: "G R", scope: "global", group: GO, ai: true },
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
   { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
@@ -124,6 +125,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.rename", label: "Rename the task, or change the cell", keys: "F2", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.status", label: "Change the status", keys: "S", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.select", label: "Select the task (Shift: up to the last selected)", keys: "X", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
@@ -203,9 +205,15 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "cards.menu", label: "Row menu", keys: "Shift+F10", scope: "cards", group: "Database cards", hud: true },
   // Kalender und Zeitleiste der Datenbank (packages/database-ui/src/layouts/Calendar.tsx, Timeline.tsx)
   { id: "dates.open", label: "Open the row", keys: "Enter", scope: "dates", group: "Database calendar and timeline", hud: true },
-  { id: "dates.move", label: "Move the dates", keys: "Alt+ArrowLeft / Alt+ArrowRight", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.move", label: "Move the dates (a page without a date: put it on today)", keys: "Alt+ArrowLeft / Alt+ArrowRight", scope: "dates", group: "Database calendar and timeline", hud: true },
   { id: "dates.start", label: "Timeline: change the start", keys: "Alt+ArrowUp / Alt+ArrowDown", scope: "dates", group: "Database calendar and timeline", hud: true },
   { id: "dates.end", label: "Timeline: change the end", keys: "Alt+Shift+ArrowLeft / Alt+Shift+ArrowRight", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.rows", label: "Next or previous row, also outside the visible dates", keys: "ArrowDown / ArrowUp", scope: "dates", group: "Database calendar and timeline" },
+  { id: "dates.step", label: "Earlier or later dates", keys: "Shift+ArrowLeft / Shift+ArrowRight / [ / ]", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.zoom", label: "Zoom in or out (calendar: week or month)", keys: "+ / -", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.today", label: "Go to today", keys: "T", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.undated", label: "Pages without a date", keys: "U", scope: "dates", group: "Database calendar and timeline" },
+  { id: "dates.link", label: "Timeline: choose the row that waits for this one (Enter links, Esc cancels)", keys: "L", scope: "dates", group: "Database calendar and timeline" },
   { id: "dates.menu", label: "Row menu", keys: "Shift+F10", scope: "dates", group: "Database calendar and timeline", hud: true },
 
   // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
@@ -293,12 +301,39 @@ export const KEYMAP: readonly KeyEntry[] = [
   // MARK: Projekt (home/ProjectDetail.tsx; Audit A12)
   { id: "project.edit", label: "Edit the project", keys: "E", scope: "area", area: "Project", group: "Project", hud: true },
   // MARK: Calls (shell/areaKeys.ts)
-  { id: "calls.move", label: "Next or previous recording", keys: "J / K", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.open", label: "Open the recording", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.search", label: "Search names and transcripts", keys: "Mod+F", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.move", label: "Next or previous recording; on a recording: paragraph of the transcript", keys: "J / K", scope: "area", area: "Calls", group: "Calls", hud: true },
+  { id: "calls.open", label: "Open the recording; in a transcript: play from this paragraph", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.search", label: "Search names and transcripts", keys: "F / Mod+F", scope: "area", area: "Calls", group: "Calls", hud: true },
+  { id: "calls.lists", label: "All, meetings, voice notes; on a recording: summary, transcript", keys: "1 / 2 / 3", scope: "area", area: "Calls", group: "Calls", hud: true },
   { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls", hud: true },
   { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.speed", label: "Play slower or faster", keys: "< / >", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.record", label: "Start or stop recording", keys: "R", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.task", label: "Make a task from the paragraph", keys: "T", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.notes", label: "Open the notes page", keys: "O", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.ask", label: "Ask Based about the recording", keys: "I", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.more", label: "More actions", keys: ".", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.rename", label: "Rename the recording", keys: "F2", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.delete", label: "Delete the recording (asks first)", keys: "Backspace", scope: "area", area: "Calls", group: "Calls" },
+  // MARK: People (customers/, shell/screenKeys.ts)
+  { id: "people.new", label: "New person, company, deal or pipeline; on a page: add a relationship or person", keys: "N", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
+  { id: "people.open", label: "Open the row", keys: "Enter", scope: "area", area: "People", group: "People" },
+  { id: "people.search", label: "Search the list", keys: "F / Mod+F", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its tabs", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.mail", label: "Write an email", keys: "M", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.call", label: "Call", keys: "T", scope: "area", area: "People", group: "People" },
+  { id: "people.log", label: "Log contact: you were in touch today", keys: "L", scope: "area", area: "People", group: "People" },
+  { id: "people.pipeline", label: "Add to a pipeline", keys: "P", scope: "area", area: "People", group: "People" },
+  { id: "people.assign", label: "Assign to an agent", keys: "A", scope: "area", area: "People", group: "People" },
+  { id: "people.ask", label: "Ask Based about the person or company", keys: "I", scope: "area", area: "People", group: "People" },
+  { id: "people.archive", label: "Archive, or bring back from the archive", keys: "E", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.more", label: "More actions", keys: ".", scope: "area", area: "People", group: "People" },
+  { id: "people.rename", label: "Edit the name", keys: "F2", scope: "area", area: "People", group: "People" },
+  { id: "people.save", label: "Save changes", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
+  { id: "people.delete", label: "Delete (asks first)", keys: "Backspace", scope: "area", area: "People", group: "People" },
+  { id: "people.back", label: "Back to the list", keys: "Escape", scope: "area", area: "People", group: "People" },
   // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“
   { id: "drive.newFolder", label: "New folder", keys: "Shift+N", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.upload", label: "Upload files", keys: "N / U", scope: "area", area: "Drive", group: "Drive" },
@@ -402,7 +437,7 @@ export function areaOf(el: ScopeTarget | null | undefined): string | undefined {
 
 /** Bereich je Route (für `data-key-area` an der Hälfte, App.tsx). */
 export const KEY_AREA: Readonly<Record<string, string>> = {
-  home: "Home", tasks: "Tasks", team: "Agents", agent: "Agents", calendar: "Calendar", calls: "Calls", call: "Calls", meetings: "Calls",
+  home: "Home", tasks: "Tasks", team: "Agents", agent: "Agents", calendar: "Calendar", calls: "Calls", call: "Calls", meetings: "Calls", customers: "People", customer: "People",
   mail: "Mail", foryou: "For you", notifications: "Notifications", project: "Project", drive: "Drive", connections: "Connections",
 };
 

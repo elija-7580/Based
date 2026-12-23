@@ -378,7 +378,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                     const key = c.id ?? c.section!;
                     toggleCrumb(e, { key, ...(c.id ? { self: c.id } : {}), pages: outline?.children[key] ?? [] });
                   }}>
-                  {c.id ? <CrumbIcon id={c.id} node={outline?.nodes[c.id]} /> : null}<span className="crumb-label">{c.label}</span>
+                  {c.id ? <CrumbIcon node={outline?.nodes[c.id]} /> : null}<span className="crumb-label">{c.label}</span>
                 </button>
               )}
               <span aria-hidden="true">/</span>
@@ -611,8 +611,8 @@ interface CrumbMenuState { key: string; self?: string; pages: readonly string[];
 /** So viele Unterseiten zeigt das Breadcrumb-Menü sofort; der Rest hinter „N more“. */
 const CRUMB_MENU_FIRST = 5;
 
-function CrumbIcon({ id, node }: { id: string; node: Outline["nodes"][string] | undefined }) {
-  return <span className="crumb-icon" aria-hidden="true"><IconView icon={node?.icon} fallback={<PageTile id={id} database={node?.kind === "database"} />} /></span>;
+function CrumbIcon({ node }: { node: Outline["nodes"][string] | undefined }) {
+  return <span className="crumb-icon" aria-hidden="true"><IconView icon={node?.icon} fallback={<PageTile database={node?.kind === "database"} />} /></span>;
 }
 
 function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: CrumbMenuState; outline: Outline; titles: ReadonlyMap<string, string>; current: string; onClose: () => void; onOpen: (id: string) => void }) {
@@ -626,7 +626,7 @@ function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: 
   const rest = menu.pages.length - shown.length;
   const row = (id: string, self: boolean) => (
     <button key={id} type="button" role="menuitem" className="menu-item crumb-menu-item" aria-current={id === current ? "page" : undefined} data-self={self ? "" : undefined} title={titles.get(id) ?? "Untitled"} onClick={() => onOpen(id)}>
-      <CrumbIcon id={id} node={outline.nodes[id]} /><span className="crumb-menu-title">{titles.get(id) ?? "Untitled"}</span>
+      <CrumbIcon node={outline.nodes[id]} /><span className="crumb-menu-title">{titles.get(id) ?? "Untitled"}</span>
       <span aria-hidden="true" className="page-crumb-key"><BasedKeys keys="Enter" /></span>
     </button>
   );

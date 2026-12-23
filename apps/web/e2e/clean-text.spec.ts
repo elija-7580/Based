@@ -36,8 +36,13 @@ const overlaps = (page: Page) => page.evaluate(() => {
         }
       }
       if (r - l < 2 || b - t < 4) continue;
+      // Verdeckt (z. B. hinter einem stehenden Kopf) zählt nicht. `elementFromPoint` übergeht Elemente ohne Klicks, deshalb
+      // nimmt das gemessene sie kurz an: sonst gälte die Uhrzeit-Marke im Kalender vor 7 Uhr als Überdeckung.
+      const own = (el as HTMLElement).style, before = own.pointerEvents;
+      if (getComputedStyle(el).pointerEvents === "none") own.pointerEvents = "auto";
       const top = document.elementFromPoint((l + r) / 2, (t + b) / 2);
-      if (top && !top.contains(el) && !el.contains(top) && getComputedStyle(el).pointerEvents !== "none") continue;
+      own.pointerEvents = before;
+      if (top && !top.contains(el) && !el.contains(top)) continue;
       seen.push({ text: text.slice(0, 40), el, l, r, t, b });
     }
   }
@@ -46,6 +51,27 @@ const overlaps = (page: Page) => page.evaluate(() => {
     if (a.el !== c.el && Math.min(a.r, c.r) - Math.max(a.l, c.l) > 3 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 5) out.push(`„${a.text}“ und „${c.text}“`);
   }));
   return out;
+});
+
+// Die Messung selbst: hinter einem deckenden Kopf zählt nicht, darüber schon – auch wenn das Element keine Klicks annimmt.
+test("Überdeckte Texte: verdeckt zählt nicht, sichtbar schon", async ({ page }) => {
+  const label = (z: number) => `<div style="position:absolute;top:20px;left:20px;z-index:2;background:white;width:200px">Wed 23 Dec</div>
+    <div style="position:absolute;top:20px;left:20px;z-index:${z};pointer-events:none"><span>06:04</span></div>`;
+  await page.setContent(label(1));
+  expect(await overlaps(page)).toEqual([]);
+  await page.setContent(label(3));
+  expect(await overlaps(page)).toEqual(["„Wed 23 Dec“ und „06:04“"]);
+});
+
+// Früh am Morgen steht die Uhrzeit-Marke über dem gezeigten Ausschnitt, also hinter der Tageszeile.
+test("Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht", async ({ page }) => {
+  const at = new Date(); at.setHours(6, 4, 0, 0);
+  await page.clock.setFixedTime(at);
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page);
+  await go(page, "calendar");
+  await expect(page.locator(".cal-now")).toHaveCount(1);
+  await expect.poll(() => overlaps(page)).toEqual([]);
 });
 
 test("In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal", async ({ page }) => {

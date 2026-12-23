@@ -4,7 +4,7 @@ import type { AutofillWriter } from "./logic/autofill.js";
 import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  WORKSPACE_TASKS_DATABASE_ID,
+  taskListGroup, WORKSPACE_TASKS_DATABASE_ID,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
@@ -311,7 +311,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         <Icon name="sort" size={14} />{sorts.length ? <span className="dbui-sort-text">{sortLabel}</span> : <span className="dbui-chip-label">Sort</span>}
       </button>}
       {!inline && supportsGrouping(view.type) && (
-        <button type="button" className={"dbui-chip dbui-group-tool" + (view.groupBy ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
+        <button type="button" className={"dbui-chip dbui-group-tool" + (gp ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
           <Icon name="group" size={14} /><span className="dbui-chip-label">{view.groupBy && gp ? gp.name : "Group"}</span>
         </button>
       )}
@@ -469,23 +469,27 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   // Only adapt the original six columns. Both the view settings and the grid must see the same order.
   const active = useMemo(() => {
     const columns = selectedView?.properties;
-    if (!taskTable || !columns) return selectedView;
+    const group = selectedView && noun?.[0] === "task" && !phone ? taskListGroup(selectedView, db) : undefined;
+    const base = selectedView && group ? { ...selectedView, groupBy: group } : selectedView;
+    if (!taskTable || !columns) return base;
     const defaults = ["title", "status", "select", "date", "select", "person"];
     if (columns.filter(c => c.visible).length !== defaults.length ||
-      !defaults.every((type, i) => columns[i]?.visible && columns[i]?.id === db.properties[i]?.id && db.properties[i]?.type === type)) return selectedView;
+      !defaults.every((type, i) => columns[i]?.visible && columns[i]?.id === db.properties[i]?.id && db.properties[i]?.type === type)) return base;
     const properties = columns.slice();
     properties.splice(2, 0, ...properties.splice(5, 1));
-    return { ...selectedView, properties };
-  }, [selectedView, taskTable, db]);
+    return { ...base!, properties };
+  }, [selectedView, taskTable, db, noun, phone]);
+  // Nur die Spalten, nicht die Gruppen: die Reihenfolge merkt sich das Gerät (unten), die Gruppen stehen in der Regel.
+  const reordered = active?.properties !== selectedView?.properties;
   useLayoutEffect(() => {
     if (!taskKey || (!taskTable && source !== "remote")) return;
     if (source === "remote") layoutStep.current = undefined;
-    if (active !== selectedView) layoutStep.current = { key: taskKey, before: store.lastUndoStep };
+    if (reordered) layoutStep.current = { key: taskKey, before: store.lastUndoStep };
     try {
-      if (active !== selectedView) localStorage.setItem(taskKey, "assignee");
+      if (reordered) localStorage.setItem(taskKey, "assignee");
       else localStorage.removeItem(taskKey);
     } catch { /* Without storage, keep the saved workspace order on the next view change. */ }
-  }, [active, selectedView, taskKey, taskTable, source, store, version]);
+  }, [reordered, taskKey, taskTable, source, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);

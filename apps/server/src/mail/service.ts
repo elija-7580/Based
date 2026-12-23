@@ -31,7 +31,7 @@ import { DeliveryQueue } from "./delivery.js";
 import { flagColorChange, flagColorIndex, flagColorName, flagColorOf } from "./flags.js";
 import { MailSaved } from "./saved.js";
 import { parseSearch, remoteSearches, type SearchQuery } from "./search.js";
-import { MailMarks, type DueReminder } from "./marks.js";
+import { expectsReply, FOLLOW_UP_AFTER, MailMarks, type DueReminder } from "./marks.js";
 import { postOneClick } from "./unsubscribe.js";
 import * as review from "./review.js";
 import { type RemoteSearch, definitelyNotSent, MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
@@ -181,6 +181,8 @@ type Host = {
   marks: MailMarks;
   /** Neue Mail von einem blockierten Absender aus dem Posteingang räumen. */
   block(ids: string[]): void;
+  /** Eine eigene Mail ist neu in „Sent“ (Nachfassen). */
+  sent(row: MessageRow, env: RemoteEnvelope): void;
   /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. */
   sort(row: MessageRow): boolean;
   /** Mit wem gemailt wurde (`bindContacts`). */
@@ -474,6 +476,7 @@ class AccountWorker {
           const own = sameAddress(row.from.address, account.email);
           if (row.from.address && !own && (folder.role === "inbox" || folder.role === "other" || folder.role === "archive"))
             this.host.marks.arrived(this.id, row.threadId, env.receivedAt ?? env.date);
+          if (folder.role === "sent" && baseline) this.host.sent(row, env);
           if ((baseline || known) && !own && senderOf(row)?.blocked) { blocked.push(row.id); continue; }
           if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
             // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
@@ -685,7 +688,7 @@ export class MailService implements MailApi {
       unavailable: () => this.log.warning("mail: scheduled delivery unavailable", {}),
     });
     this.saved = new MailSaved(options.db, this.now);
-    this.marks = new MailMarks(options.db, this.now, (due) => this.remindersDue(due));
+    this.marks = new MailMarks(options.db, this.now, (due) => this.remindersDue(due), (accountId, threadId, sent) => this.unanswered(accountId, threadId, sent));
     this.seq = Number(this.store.meta("seq") ?? 0) || 0;
     this.host = {
       store: this.store, transport: this.transport, log: this.log, now: this.now,
@@ -699,6 +702,7 @@ export class MailService implements MailApi {
       marks: this.marks,
       block: (ids) => { void this.moveToJunk(ids).catch(() => this.log.warning("mail: could not file mail of a blocked sender")); },
       sort: (row) => this.sort(row),
+      sent: (row, env) => this.sent(row, env),
       contacts: (seen) => this.contacts(seen),
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
@@ -971,6 +975,7 @@ export class MailService implements MailApi {
       ...(replyReviewCount ? { replyReviewCount } : {}),
       delivery: this.delivery.counts(a.id),
       reminders: this.marks.waiting(a.id),
+      followUps: this.followUps(a.id),
       id: a.id, name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, imap: a.imap, smtp: a.smtp,
       ...(a.signature ? { signature: a.signature } : {}),
       ...(a.replySignature ? { replySignature: a.replySignature } : {}),
@@ -1064,6 +1069,10 @@ export class MailService implements MailApi {
     }
     if (restart) { next.state = next.paused ? "paused" : "connecting"; next.stateText = undefined; }
     this.store.saveAccount(next, sealed);
+    if (patch.followUps !== undefined) {
+      this.store.setMeta(`follow-ups-off/${id}`, patch.followUps ? "0" : "1");
+      if (!patch.followUps) this.marks.noFollowUps(id);
+    }
     this.bump();
     if (restart && !next.paused && this.started && !this.closed) this.worker(id).start();
     return this.toAccount(this.requireAccount(id));
@@ -1400,8 +1409,32 @@ export class MailService implements MailApi {
     this.bump();
   }
 
+  private followUps(accountId: string): boolean { return this.store.meta(`follow-ups-off/${accountId}`) !== "1"; }
+
+  /** Eine eigene Mail steht neu in „Sent“, gleich mit welchem Programm geschrieben. */
+  private sent(row: MessageRow, env: RemoteEnvelope) {
+    this.marks.answered(row.accountId, row.threadId);
+    if (!this.followUps(row.accountId) || !env.preview || row.date <= this.now() - FOLLOW_UP_AFTER) return;
+    const self = this.store.accounts();
+    const people = [...row.to, ...row.cc].map((a) => a.address).filter((a) => a && !self.some((x) => sameAddress(x.email, a)));
+    // Der Anfang des Textes reicht; Zitat und Weitergeleitetes gehören nicht zur eigenen Frage.
+    const text = snippetOf(env.preview.html ? htmlToText(env.preview.text) : env.preview.text, 2000);
+    if (expectsReply(text, people)) this.marks.awaitReply(row.accountId, row.threadId, Math.min(row.date, this.now()));
+  }
+
+  /** Ist die eigene Mail von damals immer noch die letzte der Unterhaltung? */
+  private unanswered(accountId: string, threadId: string, sent: number): { anywhere: boolean } | undefined {
+    const skip = new Set((["trash", "junk", "drafts"] as const).map((r) => this.store.folderByRole(accountId, r)?.path));
+    const rows = this.store.threadMessages(threadId).filter((m) => m.accountId === accountId && !skip.has(m.folder));
+    const last = rows.at(-1), inbox = this.store.folderByRole(accountId, "inbox")?.path;
+    if (!last || last.date > sent || (last.folder !== this.store.folderByRole(accountId, "sent")?.path && !this.store.accounts().some((a) => sameAddress(a.email, last.from.address)))) return undefined;
+    return { anywhere: !rows.some((m) => m.folder === inbox) };
+  }
+
   private remindersDue(due: DueReminder[]) {
     for (const d of due) {
+      // Ein Vorschlag steht nur in der Liste; melden soll sich nur, was der Mensch selbst gesetzt hat.
+      if (d.kind === "follow-up") continue;
       const newest = this.store.threadMessages(d.threadId).at(-1);
       if (!newest) { this.marks.clear(d.accountId, d.threadId); continue; }
       this.seq++;

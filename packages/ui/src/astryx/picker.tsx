@@ -15,15 +15,17 @@ export interface BasedPickerProps {
   onChange: (id: string) => void;
   /** Wert, der „kein Filter“ bedeutet; weicht `value` davon ab, ist die Pille aktiv. */
   defaultValue?: string;
+  /** Text der Pille, solange der Standardwert gilt („No project“ statt „Project: None“). */
+  emptyLabel?: string;
   testID?: string;
 }
 
-export function BasedPicker({ label, options, value, onChange, defaultValue, testID }: BasedPickerProps) {
+export function BasedPicker({ label, options, value, onChange, defaultValue, emptyLabel, testID }: BasedPickerProps) {
   const active = defaultValue !== undefined && value !== defaultValue;
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID}>
       <DropdownMenu
-        button={{ label: pickerText(label, options, value), variant: "secondary" }}
+        button={{ label: emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value), variant: "secondary" }}
         items={options.map((o) => ({
           label: o.label,
           ...(o.description ? { description: o.description } : {}),
