@@ -57,9 +57,13 @@ test("Icons liegen vor", () => {
   for (const f of conf.bundle.icon) assert.ok(existsSync(new URL(`../src-tauri/${f}`, import.meta.url)), f);
 });
 
-test("iPhone-Symbol: Based-Logo, 1024 × 1024, liegt vor (der Workflow erzeugt daraus alle Größen)", () => {
-  const png = readFileSync(new URL("../src-tauri/icons/icon.png", import.meta.url));
-  assert.equal(png.readUInt32BE(16), 1024);
-  assert.equal(png.readUInt32BE(20), 1024);
-  assert.equal(png[25], 2, "ohne Alphakanal (App Store lehnt durchsichtige Symbole ab)");
+test("iPhone-Symbol: Based-Logo hell und dunkel, 1024 × 1024 (der Workflow erzeugt daraus alle Größen)", () => {
+  for (const file of ["icon.png", "icon-dark.png"]) {
+    const png = readFileSync(new URL(`../src-tauri/icons/${file}`, import.meta.url));
+    assert.equal(png.readUInt32BE(16), 1024, file);
+    assert.equal(png.readUInt32BE(20), 1024, file);
+    assert.equal(png[25], 2, `${file} ohne Alphakanal (App Store lehnt durchsichtige Symbole ab)`);
+  }
+  const generate = readFileSync(new URL("../ios/generate.sh", import.meta.url), "utf8");
+  assert.match(generate, /"value":"dark"\}\],"filename":"icon-dark\.png"/);
 });

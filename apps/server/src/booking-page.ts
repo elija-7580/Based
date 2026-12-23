@@ -22,8 +22,7 @@ export function bookingPage() {
 <style nonce="__NONCE__">
 *{box-sizing:border-box}
 :root{color-scheme:light dark;--bg:#f1f1ee;--surface:white;--ink:#262622;--dim:#60605a;--line:#dfdfd9;--accent:#e7ce6a}
-@media(prefers-color-scheme:dark){:root{--bg:#141414;--surface:#222220;--ink:#f6f6ef;--dim:#bebeb8;--line:#484843}
-header svg path[fill="#1F1F1D"]{fill:var(--ink)}header svg path[fill="#55554F"],header svg path[fill="#6A6A64"]{fill:#8d8d86}}
+@media(prefers-color-scheme:dark){:root{--bg:#141414;--surface:#222220;--ink:#f6f6ef;--dim:#bebeb8;--line:#484843}}
 body{margin:0;color:var(--ink);background:var(--bg);font:1rem/1.5 system-ui,-apple-system,sans-serif;padding:clamp(1rem,6vw,5rem) 1rem}
 main{max-width:36rem;margin:auto}
 header{display:flex;align-items:center;gap:.5rem;font-size:1.16rem;letter-spacing:-.03em;font-weight:650;margin-bottom:1rem}
@@ -45,7 +44,7 @@ button,a{font-weight:600;margin-top:1.25rem;text-decoration:none;text-align:cent
 #status:not(:empty){font-weight:550;color:var(--ink);margin-top:1rem}#status:focus{outline:none}
 [hidden]{display:none!important}
 </style></head>
-<body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M14.5 80h71a4.5 4.5 0 0 1 4.5 4.5v0a4.5 4.5 0 0 1 -4.5 4.5h-71a4.5 4.5 0 0 1 -4.5 -4.5v-0a4.5 4.5 0 0 1 4.5 -4.5z" fill="#E7CE6A"/><path d="M28 6.9h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#6A6A64"/><path d="M29.4 6.8h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M29.167 7h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M28.933 7.2h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M28.7 7.4h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M28.467 7.6h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M28.233 7.8h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#55554F"/><path d="M28 8h0a8 8 0 0 1 8 8v52a8 8 0 0 1 -8 8h-0a8 8 0 0 1 -8 -8v-52a8 8 0 0 1 8 -8z" fill="#1F1F1D"/><path d="M54 36.9h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#6A6A64"/><path d="M55.4 36.8h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M55.167 37h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M54.933 37.2h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M54.7 37.4h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M54.467 37.6h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M54.233 37.8h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#55554F"/><path d="M54 38h10a14 14 0 0 1 14 14v10a14 14 0 0 1 -14 14h-10a14 14 0 0 1 -14 -14v-10a14 14 0 0 1 14 -14z" fill="#1F1F1D"/></svg>Based</header>
+<body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="#0A66F0"/></svg>Based</header>
 <section><h1 id="title">Choose a time</h1><p id="zone"></p>
 <form id="booking" hidden>
 <label>Day<select id="day"></select></label>

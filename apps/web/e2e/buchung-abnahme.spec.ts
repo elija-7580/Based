@@ -455,12 +455,11 @@ test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 100
     const dialog = await openBooking(page);
     await expect(dialog.getByRole("button", { name: "Create link" })).toBeEnabled({ timeout: 30_000 });
     await dialog.locator(".booking-days summary").first().click();
-    // Das Formular steht in der Spalte neben dem Kalender und rollt dort: die Spalte passt ins Fenster, die Aktionen bleiben in Sicht.
-    const column = page.locator(".cal-side").filter({ has: dialog });
     const sized = async (name: string, check: () => Promise<void>) => {
       for (const size of SIZES) {
         await page.setViewportSize(size);
-        const box = (await column.boundingBox())!;
+        // Das Formular steht in der Spalte neben dem Kalender und rollt darin: die Spalte bleibt im Fenster
+        const box = (await page.locator(".cal-side").boundingBox())!;
         expect(box.x, `${name} ${size.width}`).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, `${name} ${size.width}`).toBeLessThanOrEqual(size.width + 1);
         expect(box.y + box.height, `${name} ${size.width}`).toBeLessThanOrEqual(size.height + 1);
@@ -500,8 +499,8 @@ test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 100
       const small = await guest.locator("#times label, #submit, #day").evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().height < 44).length);
       expect(small).toBe(0);
       // Das Zeichen ist auf dunklem Grund hell (es war dunkel auf dunkel).
-      const mark = await guest.locator("header svg path").last().evaluate((el) => getComputedStyle(el).fill);
-      expect(mark).toBe(colorScheme === "dark" ? "rgb(246, 246, 239)" : "rgb(31, 31, 29)");
+      const mark = await guest.locator("header svg path").evaluate((el) => getComputedStyle(el).stroke);
+      expect(mark).toBe(colorScheme === "dark" ? "rgb(246, 246, 239)" : "rgb(38, 38, 34)");
       if (shoot) await guest.screenshot({ path: `${screens}web-booking-page-${colorScheme}-${viewport.width}.png`, fullPage: true });
       await context.close();
     }

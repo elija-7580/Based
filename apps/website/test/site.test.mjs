@@ -49,19 +49,16 @@ test("build: every page exists, nothing points back to the design canvas or to G
   assert.match(readFileSync(join(out, "assets", runtime), "utf8"), /mq\.addEventListener\("change"/,
     "home swaps desktop/phone version when the window crosses the breakpoint");
   assert.match(home, /href="\/privacy"/);
-  // Logo intro: every page types the mark once (line, stem, bowl, caret); the canvas's pop animations are off.
+  // Logo intro: every page draws the mark once (stroke, dot); the old block mark of the canvas is gone.
   const workspace = readPage(join(out, "workspace", "index.html"));
   const legal = readPage(join(out, "imprint", "index.html"));
   for (const [name, html] of [["home", home], ["workspace", workspace], ["imprint", legal]]) {
     assert.match(html, /<html lang="[a-z-]+" class="lg-intro"/, `${name} plays the logo intro`);
-    for (const cls of ["lg-base", "lg-stem", "lg-bowl", "lg-caret"]) assert.ok(html.includes(`class="${cls}"`), `${name}: ${cls} in the header mark`);
+    for (const cls of ["lg-stroke", "lg-dot"]) assert.ok(html.includes(`class="${cls}"`), `${name}: ${cls} in the header mark`);
+    assert.ok(!html.includes('class="lg-stem"'), `${name}: no old mark left`);
   }
   const sheet = readFileSync(join(out, "assets", readdirSync(join(out, "assets")).find((f) => /^site\..*\.css$/.test(f))), "utf8");
-  for (const k of ["bsdLgLine", "bsdLgStem", "bsdLgBowl", "bsdLgCaret", "bsdLgDip", "bsdLgTapStem", "bsdLgTapBowl"]) assert.match(sheet, new RegExp("@keyframes " + k + "\\{"), k);
-  assert.match(sheet, /\.lg-caret\{opacity:0\}/, "caret hidden when the intro does not run");
-  // the old pop (bsdStem, bsdBowl, bsdBowl2) may stay in the canvas sheet, but a later rule switches it off
-  const off = sheet.lastIndexOf(".bsd .logo-svg .lg-stem,.bsd .logo-svg .lg-bowl,.bsd .logo-link:hover .lg-stem,.bsd .logo-link:hover .lg-bowl{animation:none}");
-  assert.ok(off > sheet.lastIndexOf("animation:bsdStem") && off > sheet.lastIndexOf("animation:bsdBowl2"), "old pop animation is switched off after the canvas rules");
+  for (const k of ["bsdLgStroke", "bsdLgDot", "bsdLgTap"]) assert.match(sheet, new RegExp("@keyframes " + k + "\\{"), k);
   const siteJs = readFileSync(join(out, "assets", readdirSync(join(out, "assets")).find((f) => /^site\..*\.js$/.test(f))), "utf8");
   assert.match(siteJs, /classList\.remove\("lg-intro"\)/, "the mark rests when the intro is over");
   const imprint = readPage(join(out, "imprint", "index.html"));

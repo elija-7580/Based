@@ -43,3 +43,39 @@ test("nach einem Dialog steht die Schreibmarke wieder dort, wo man geschrieben h
   await act(async () => root.unmount());
   field.remove(); inside.remove(); host.remove();
 });
+
+test("schnell weitergetippt oder Text neu gezeichnet: die Marke steht trotzdem an der alten Stelle", async () => {
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  Object.defineProperty(field, "isContentEditable", { value: true });
+  field.textContent = "hallo welt";
+  const inside = document.createElement("input"), host = document.createElement("div");
+  document.body.append(field, inside, host);
+  const root = createRoot(host);
+  const sel = document.getSelection()!;
+  const close = async () => {
+    await act(async () => root.render(<Dialog open />));
+    inside.focus();
+    return act(async () => root.render(<Dialog open={false} />));
+  };
+  await act(async () => root.render(<Dialog open={false} />));
+  field.focus();
+  sel.collapse(field.firstChild!, 10);
+  await close();
+  field.focus();
+  await new Promise((r) => setTimeout(r, 20));
+  // WebKit setzt die Marke nach dem Fokus-Ereignis noch einmal an den Anfang; dann kommt die erste Taste
+  sel.collapse(field.firstChild!, 0);
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "!", bubbles: true }));
+  expect(sel.anchorOffset).toBe(10);
+  await new Promise((r) => setTimeout(r, 300));
+
+  await close();
+  field.textContent = "hallo welt"; // neuer Textknoten
+  sel.collapse(field, 0);
+  field.focus();
+  await new Promise((r) => setTimeout(r, 20));
+  expect([sel.anchorNode, sel.anchorOffset]).toEqual([field.firstChild, 10]);
+  await act(async () => root.unmount());
+  field.remove(); inside.remove(); host.remove();
+});
