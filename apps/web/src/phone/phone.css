@@ -230,7 +230,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .page-topbar .spacer,
 .shell[data-phone] .topbar .history-buttons :is(:disabled, [aria-disabled="true"]),
 .shell[data-phone] .topbar .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
-.shell[data-phone] .page-topbar { flex-wrap: wrap; justify-content: flex-end; }
+/* Oben und unten derselbe Rand: so stehen die Knöpfe auch bei zwei Zeilen auf Höhe des Knopfs für die Seitenleiste. */
+.shell[data-phone] .page-topbar { flex-wrap: wrap; justify-content: flex-end; padding-block: var(--space-1); }
 /* Gast-Ansicht: was der Gast darf, steht nicht im „…“-Menü – es bleibt neben dem Titel stehen. */
 .shell[data-phone] .page-topbar .spacer:has(> .guest-notice) { display: block; flex: none; }
 .shell[data-phone] .page-topbar .history-buttons { margin-inline-end: auto; }
@@ -353,6 +354,13 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions .dbui-sort-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   html body .dbui-actions .dbui-sorted { min-inline-size: var(--touch-hit); justify-content: center; }
   html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions { gap: 0; }
+  /* Pille und Werkzeuge teilen sich eine Zeile: der Name der Ansicht kürzt sich, das Zeichen davor steht im Menü. */
+  html body .dbui-tabs:has(> .dbui-view-pill) { flex: 1 1 6rem; min-width: 0; }
+  html body .dbui-view-pill { max-inline-size: 100%; }
+  html body .dbui-view-pill > button { min-inline-size: 0; overflow: hidden; }
+  html body .dbui-view-pill > button :is(svg, :has(> svg)) { display: none; }
+  html body .dbui-view-pill > button { padding-inline: var(--space-3) calc(var(--space-5) + var(--space-1)); }
+  html body .dbui-view-pill > svg { right: var(--space-2); }
   html body .dbui-actions .dbui-chip.ghost { min-inline-size: var(--touch-hit); justify-content: center; }
   html body .astryx-segmented-control { min-block-size: calc(var(--touch-hit) + var(--space-1)); }
   html body :is(.based-switcher, .based-picker, .astryx-field, .astryx-button) { max-inline-size: 100%; }

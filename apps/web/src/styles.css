@@ -1057,6 +1057,13 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 :is(.astryx-text-input, .astryx-text-area) :is(input, textarea):focus-visible { outline: none; }
 /* Feld mit Einträgen (BasedTokenField, elements.md): dieselbe feine Kante und derselbe eine Fokusrahmen wie das einzeilige Feld. */
 .based-token-field { display: block; min-width: 0; }
+/* Fehler am Feld: rote Kante und ein roter Satz darunter statt einer lachsfarbenen Kachel (v13, Punkt 1 und 2). */
+:is(.astryx-text-input, .astryx-text-area):has([aria-invalid="true"]):not(:focus-within) { box-shadow: inset 0 0 0 1px var(--danger); }
+.astryx-field-status { background: transparent; }
+.astryx-field-status:is(.error, [data-type="error"]) { color: var(--danger); padding-inline: 0; }
+/* Auswahl-Feld: dieselbe Kante, damit es in einem Formular nicht dunkler umrandet ist als die Textfelder daneben. */
+.astryx-selector { background: var(--bg); border-color: var(--control-edge); border-radius: var(--radius-control); }
+.astryx-selector:hover { border-color: var(--control-border); }
 .astryx-tokenizer { background: var(--bg); border-color: transparent; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--control-edge); }
 .astryx-tokenizer:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--control-border); }
 .astryx-tokenizer:focus-within { outline: none; box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
@@ -1243,3 +1250,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 :root:not([data-sidebar]) .shell:not([data-phone]):has(.panel :is([data-testid="mail-toast"], [data-testid="drive-toast"])) .sidebar .area-slot {
   margin-bottom: calc(var(--space-8) + var(--space-7));
 }
+
+/* Eine Ansicht ist abgestürzt (shell/ViewBoundary.tsx): steht mittig in ihrer Fläche statt lose in der Ecke. */
+.view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
+.view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }

@@ -265,27 +265,38 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
   expect((await edges(".dbui-board-col")).left).toBe(0);
   expect(await db.evaluate((el) => { const b = el.querySelector(".dbui-board")!; return b.scrollWidth - b.clientWidth; })).toBe(0);
   expect((await edges(".dbui-board-col:last-of-type")).right).toBe(0);
+  // v13, Punkt 2: keine Kacheln nebeneinander
+  expect(await cols.evaluateAll((all) => all.map((c) => getComputedStyle(c).backgroundColor))).toEqual(Array(4).fill("rgba(0, 0, 0, 0)"));
   const hide = cols.first().getByRole("button", { name: /^Hide / });
   await page.mouse.move(4, 4);
   await expect.poll(() => hide.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await cols.first().hover();
   await expect.poll(() => hide.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
 
-  // Timeline: an der Kante, leere „No date“-Spalte zu, Balken in der Farbe des Status (neutral bleibt grau)
+  // Timeline: an der Kante, leere „No date“-Spalte zu, Balken grau mit dem Kreis des Status
   await show("Timeline");
   await expect(db.getByRole("complementary", { name: "No date" })).toHaveCount(0);
   expect(await edges(".dbui-tl-scroll")).toEqual({ left: 0, right: 0 });
   const bar = (name: string) => db.locator(".dbui-tl-bar", { hasText: name });
-  await expect(bar("Acme onboarding")).toHaveClass(/tone-blue/);
-  await expect(bar("Offsite planning")).not.toHaveClass(/tone-/);
-  expect(await bar("Acme onboarding").evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(await bar("Offsite planning").evaluate((el) => getComputedStyle(el).backgroundColor));
+  const fill = (name: string) => bar(name).evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(bar("Acme onboarding")).toHaveAttribute("data-state", "running");
+  await expect(bar("Acme onboarding").locator(".status-circle")).toHaveCount(1);
+  await expect(bar("Acme onboarding")).toHaveAccessibleName(/Ready$/);
+  // Farbe hat nur, was auf dich wartet (elements.md, v13 Punkt 1)
+  expect(await fill("Acme onboarding")).toBe(await fill("Offsite planning"));
+  expect(await fill("Polar Studio proposal")).not.toBe(await fill("Offsite planning"));
+  // Kein Name ist gekürzt: was nicht in den kurzen Balken passt, steht daneben.
+  expect(await db.locator(".dbui-tl-bar-title").evaluateAll((all) => all.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent))).toEqual([]);
   await db.getByRole("button", { name: "No date (0)" }).click();
   await expect(db.getByRole("complementary", { name: "No date" })).toBeVisible();
 
   // Kalender, Liste, Galerie: an der Kante; Galerie ohne leere graue Fläche
   await show("Calendar");
   expect(await edges(".dbui-cal-scroll")).toEqual({ left: 0, right: 0 });
-  await expect(db.locator(".dbui-cal-entry[class*='tone-']").first()).toBeVisible();
+  await expect(db.locator(".dbui-cal-entry[data-state='needs'] .status-circle").first()).toBeVisible();
+  // „+1 more“ und die nicht gewählten Ansichten treten zurück (die Grundregel für Knöpfe überschrieb ihre Farbe)
+  const color = (sel: string) => db.locator(sel).first().evaluate((el) => getComputedStyle(el).color);
+  expect(await color(".dbui-tab[aria-selected='false']")).not.toBe(await color(".dbui-tab[aria-selected='true']"));
   await show("List");
   expect(await edges(".dbui-list-row")).toEqual({ left: -12, right: 0 }); // Fläche hängt heraus, das Icon steht auf der Kante
   expect((await edges(".dbui-list-icon")).left).toBe(0);
