@@ -289,6 +289,9 @@ geschrieben.
 
 Das lokale IndexedDB-Verzeichnis `based-recording-journal-v1` hält die Stücke einer laufenden Aufnahme, gebunden an den
 Geräteknoten, bis die Notiz im Workspace steht oder verworfen wurde. Es gehört nicht zum Workspace und nicht zum Sync.
+Seit dem Abend des 22.12. gilt das auch für Meetings: je Spur ein Eintrag mit optionalem `meeting` (Seite, Block, Spur,
+Beginn). Der nächste Start legt sie als gewöhnliche Spuren in `meeting.tracks`; `meeting.error` trägt dann den Hinweis, bis
+wohin die Aufnahme reicht. Kein Record ändert seine Form. Den Eintrag löscht erst die gespeicherte Spur.
 
 ### 22.12.2026 · Papierkorb eines Gastes
 

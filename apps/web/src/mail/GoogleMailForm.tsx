@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "../connections/setupPrompt.js";
+import { SetupPrompt } from "../connections/SetupPromptButton.js";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { aiEnabled } from "../shell/ai.js";
@@ -8,7 +10,7 @@ import { activeMcpRuntime } from "../chat/mcp.js";
 import { secretVault } from "../shell/storage.js";
 import { sharedAccounts } from "../connections/shared.js";
 import { bindWorkspace, serverServices } from "../connections/googleServer.js";
-import { googlePermissions } from "../connections/googleWorkspace.js";
+import { googlePermissions, googleServices } from "../connections/googleWorkspace.js";
 import { connectionSources } from "../connections/sources.js";
 import { serverLabel } from "../connections/model.js";
 import { googleClientProblem } from "../connections/oauth.js";
@@ -114,6 +116,8 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
     }
   };
 
+  // Für den Einrichtungs-Prompt: die gewählten Workspace-Werkzeuge mit ihren Rechten und Diensten.
+  const tools = googleServices.filter(g => workspace?.includes(g.id));
   return <div className="mail-form" data-testid="mail-google-form">
     <div className="mail-form-fields">
       {server ? <>
@@ -145,6 +149,12 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
         </div> : null}
         {ask ? <>
           <p className="t-desc mail-form-note">Create a web client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a>{contacts ? <> and enable <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a></> : null}{calendar ? <> {contacts ? "and" : "and enable"} <a href="https://console.cloud.google.com/apis/library/caldav.googleapis.com" target="_blank" rel="noopener noreferrer">CalDAV API</a></> : null}.</p>
+          <SetupPrompt disabled={busy} text={googleSetupPrompt({
+            app: "Based", redirect, agent: tools.length > 0,
+            scopes: ["https://mail.google.com/", ...(contacts ? ["https://www.googleapis.com/auth/contacts"] : []), ...(calendar ? ["https://www.googleapis.com/auth/calendar"] : []), ...tools.flatMap(g => g.scopes ?? [])],
+            mcpHosts: tools.map(g => new URL(g.url!).host),
+            apis: ["Gmail API", ...(contacts ? ["People API"] : []), ...(calendar ? ["CalDAV API"] : []), ...tools.flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? [])],
+          })} />
           <div className="mail-form-redirect">
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
             <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />

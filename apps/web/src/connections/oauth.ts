@@ -96,6 +96,17 @@ export function reserveSignInWindow(): Window | undefined {
   return popup;
 }
 
+const redirectFor = (server: { url: string } | undefined) =>
+  server ? `${server.url.replace(/\/+$/, "")}/oauth/callback` : `${location.origin}${location.pathname}`;
+
+/** Die Weiterleitungsadresse, die `signIn` auf diesem Gerät benutzt (für den Einrichtungs-Prompt). In der Mac-App
+ *  ohne laufenden lokalen Server gibt es keine. */
+export async function signInRedirect(): Promise<string | undefined> {
+  if (!isTauri()) return redirectFor(undefined);
+  const server = await localServer().syncConfig().catch(() => undefined);
+  return server ? redirectFor(server) : undefined;
+}
+
 /** Anmeldung für eine Connection mit `auth: "oauth"` von vorn bis zum gespeicherten Token. */
 export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<void> {
   if (c.data.transport !== "http" || !c.data.url) throw new Error("Only server connections can sign in.");
@@ -105,7 +116,7 @@ export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<vo
   const tauri = isTauri() && !open;
   const server = tauri ? await localServer().syncConfig().catch(() => undefined) : undefined;
   if (tauri && !server) throw new Error("Based's local server is not running. Turn it on in Settings → Sync & server, then try again.");
-  const redirectUrl = server ? `${server.url.replace(/\/+$/, "")}/oauth/callback` : `${location.origin}${location.pathname}`;
+  const redirectUrl = redirectFor(server);
   const client = c.data.oauthClient === "google" ? await googleClient.get() : undefined;
   if (c.data.oauthClient === "google" && !client) throw new Error("Add your Google client first.");
   const fetchFn = await oauthFetch();

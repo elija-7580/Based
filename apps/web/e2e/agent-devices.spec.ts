@@ -57,7 +57,7 @@ for (const theme of ["light", "dark"]) {
       await expect(page.getByTestId("team-assigned-row")).toContainText("office-pc");
       await page.getByTestId("team-tab-routines").click();
       await page.getByRole("button", { name: "New routine" }).click();
-      const dialog = page.getByTestId("team-routine-dialog");
+      const dialog = page.getByTestId("team-routine-form");
       await dialog.getByRole("textbox", { name: /^Name/ }).fill("Local briefing");
       await dialog.getByLabel("What to do").fill("Summarise yesterday’s tasks");
       await choose("macbook");

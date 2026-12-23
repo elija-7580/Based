@@ -42,6 +42,18 @@ example Google Drive, which is part of the Workspace tools) opens in a section a
 "Back" close the fields. The only window left is the question before removing a connection. The test id of the fields
 is still `connection-dialog`, so areas that register a form with `registerConnectionSource` need no change.
 
+## Setup prompt (22 December 2026)
+
+Some connections need steps at the provider first: a Google Cloud project with APIs, consent screen and OAuth client,
+an app password, a fine-grained GitHub token. Next to those fields Based shows **Copy setup prompt**
+(`SetupPromptButton.tsx`). It copies a task for an AI that can use the browser. `setupPrompt.ts` builds the text from the
+values of the form itself (scopes, redirect address of this device or server, selected services), never from a second
+list. Three rules are in every prompt and are covered by `setupPrompt.test.ts`: the person signs in and accepts terms,
+a secret never passes through the chat (the AI leaves the page open and the person copies it into Based), and nothing
+that already exists is changed. Covered: Google Workspace tools, Gmail on the server with Contacts, Google Calendar
+(CalDAV API, scope `calendar`) and tools, Google Contacts, iCloud, Infomaniak and Fastmail app passwords, GitHub
+issues and pull requests. A new form with a setup at the provider gets the button too.
+
 ## Logos
 
 `apps/web/src/connections/logoMarks.ts` holds every mark, and `logoFor(id)` decides what an offer shows.

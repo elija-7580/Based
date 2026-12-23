@@ -26,7 +26,11 @@ import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
 import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
-import { googleClient, googleClientProblem, reserveSignInWindow, signIn } from "./oauth.js";
+import { googleClient, googleClientProblem, reserveSignInWindow, signIn, signInRedirect } from "./oauth.js";
+import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
+import { PLACES } from "../desktop/localServer.js";
+import { isTauri } from "../desktop.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
 import { sharedAccounts } from "./shared.js";
 import { SHARE_LABEL, ShareCheck, useShare } from "./ShareCheck.js";
@@ -182,6 +186,9 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [selected, setSelected] = useState<string[]>(() => existing.has(entry.id) ? [] : [entry.id]);
   // Google Drive bleibt am Gerät (./shared.ts); ist nur Drive gewählt, gibt es nichts zu teilen.
   const share = useShare(!google || selected.some((id) => id !== "google-drive"));
+  // Weiterleitungsadresse dieses Geräts für den Einrichtungs-Prompt (Mac: lokaler Server, Browser: diese Seite).
+  const [redirect, setRedirect] = useState<string>();
+  useEffect(() => { let on = true; void signInRedirect().then(r => { if (on) setRedirect(r); }); return () => { on = false; }; }, []);
   const choices = googleServices.filter(s => another || !existing.has(s.id));
   const allSelected = choices.length > 0 && choices.every(s => selected.includes(s.id));
   const provider = google ? "Google" : entry.name;
@@ -279,6 +286,12 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
             One-time setup for Workspace tools. Create a Google Cloud OAuth client for an AI agent.{" "}
             <a href={GOOGLE_SETUP} target="_blank" rel="noreferrer">How to create it</a>
           </p>
+          <SetupPrompt disabled={busy} text={googleSetupPrompt({
+            app: isTauri() ? PLACES.appName : "Based", redirect, agent: true,
+            scopes: googleServices.filter(g => selected.includes(g.id)).flatMap(g => g.scopes ?? []),
+            mcpHosts: googleServices.filter(g => selected.includes(g.id)).map(g => new URL(g.url!).host),
+            apis: googleServices.filter(g => selected.includes(g.id)).flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? []),
+          })} />
           <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>

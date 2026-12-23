@@ -15,10 +15,12 @@ import { isTauri } from "../desktop.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { MeetingPlayer } from "./player.js";
 import { onBattery, watchPower } from "./power.js";
-import { meetingTranscribePref, pendingTranscripts, syncConfig } from "../shell/storage.js";
+import { activeMeetings, deviceNode, meetingTranscribePref, pendingTranscripts, syncConfig } from "../shell/storage.js";
+import { isGuest } from "../shell/guest.js";
+import { discardRecording, journaledMeetings, offerAsVoiceNote, recoverMeetingTracks } from "../capture/recordingJournal.js";
 import { onTranscriptionChanged, serverWhisper, whisperReady, type ServerAccess } from "./whisper.js";
 import { transcriptionServers } from "./servers.js";
-import { holdMeeting, recoverMeetings, settleInterrupted } from "./interrupted.js";
+import { holdMeeting, recoverMeetings, restoreTracks, settleInterrupted, tapeCapture, type Tapes } from "./interrupted.js";
 import { localServer } from "../desktop/localServer.js";
 
 export interface MeetingTestHooks {
@@ -96,16 +98,35 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     });
   }
 
+  // Der Ton geht schon während der Aufnahme auf das Gerät (interrupted.ts), nicht erst nach dem Stop. Beim Gast nicht.
+  const device = () => (isGuest() ? undefined : deviceNode.get());
+  let tapes: Tapes | undefined;
+  /** Mitschnitt der Aufnahme, die gerade gespeichert wird (daneben kann schon die nächste laufen). */
+  let saving: Tapes | undefined;
+  /** Ein Mitschnitt liegt noch hier, weil er sich nicht speichern ließ. */
+  let left = false;
+  const putAudio = async (name: string, blob: Blob, mime: string) => {
+    const bytes = await blob.arrayBuffer();
+    const size = bytes.byteLength;
+    const info = await client.assetPut(name, bytes, mime);
+    if (!urls.has(info.id)) urls.set(info.id, URL.createObjectURL(blob));
+    return { id: info.id, name, size, mime };
+  };
+
   const recorder = new MeetingRecorder({
-    capture: startBrowserCapture,
+    capture: tapeCapture(startBrowserCapture, () => ({ device: device(), page: heldPage }), (t) => { tapes = t; }),
     // BSD-453: in der Mac-App gibt es keine „browser settings“.
     ...(isTauri() ? { micBlockedHint: MIC_HINT_MAC } : {}),
     async saveAudio(t: CapturedTrack) {
-      const blob = t.data as Blob;
-      const bytes = await blob.arrayBuffer();
-      const info = await client.assetPut(t.name, bytes, t.mime);
-      if (!urls.has(info.id)) urls.set(info.id, URL.createObjectURL(blob));
-      return { id: info.id, name: t.name, size: bytes.byteLength, mime: t.mime };
+      const tape = t.role === "upload" ? undefined : saving;
+      try {
+        const asset = await putAudio(t.name, t.data as Blob, t.mime);
+        tape?.stored(t.role, asset.id);
+        return asset;
+      } catch (e) {
+        if (!tape) throw e;
+        throw new Error((e instanceof Error ? e.message : String(e)).replace(/\.?$/, ".") + " Based keeps it on this device and tries again.");
+      }
     },
     async loadAudio(asset) {
       const r = await client.assetGet(asset.id);
@@ -176,7 +197,10 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Abnahme 22.12.: Aufnahmen, die ohne erreichbaren Server gemacht wurden (unterwegs, Server aus, Modell fehlt),
   // warten hier. Nachgeholt wird, sobald ein Server transkribieren kann: nach dem Start, wenn die App wieder nach
   // vorn kommt, wenn das Netz zurück ist und wenn ein Server verbunden wird. Ohne Wartende wird nicht gefragt.
-  const retry = () => { if (pendingTranscripts.get().length) void probeServer(true); };
+  const retry = () => {
+    if (left) { left = false; recover(); }
+    if (pendingTranscripts.get().length) void probeServer(true);
+  };
   setTimeout(() => { if (activeTranscriber()) void drain(); else retry(); }, 10_000);
   if (typeof window !== "undefined") {
     window.addEventListener("online", retry);
@@ -184,10 +208,26 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   }
   syncConfig.subscribe(retry);
   let letGo: (() => void) | undefined;
-  const recover = () => void recoverMeetings(async ({ page, meeting }) => {
+  const heal = async ({ page, meeting }: { page: string; meeting: string }) => {
     const r = await client.openPage(page);
-    try { if (settleInterrupted(r.store, meeting)) queue(page, meeting, true); } finally { r.close(); }
-  }).then(() => drain());
+    try {
+      if (r.store.isReadOnly) return;
+      const tracks = await recoverMeetingTracks(device(), meeting);
+      // Nur ein Mitschnitt, und der gehört noch einem anderen Fenster: nichts anfassen.
+      if (!tracks.length && !activeMeetings.get().some((m) => m.meeting === meeting)) return;
+      if (tracks.length && !meetingInfo(r.store, meeting)) {
+        for (const t of tracks) await offerAsVoiceNote(t.id);
+        return;
+      }
+      const restored = await restoreTracks(r.store, meeting, tracks, (t) => putAudio(t.name, t.data, t.mime));
+      if (restored.failed) left = true; else recorder.clearError(meeting);
+      if (settleInterrupted(r.store, meeting, restored)) queue(page, meeting, true);
+      // Erst löschen, wenn der Block mit der Spur wirklich auf der Platte steht.
+      await client.settled();
+      if (!r.lastError) for (const id of restored.saved) await discardRecording(id);
+    } finally { r.close(); }
+  };
+  const recover = () => void journaledMeetings(device()).then((journaled) => recoverMeetings(heal, undefined, journaled)).then(() => drain());
   const whenReady = client.subscribe(() => {
     if (!client.getState().ready) return;
     whenReady();
@@ -349,6 +389,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     async stop() {
       const id = recorder.getState().meetingID;
       const store = held?.store ?? lastStore;
+      const mine = saving = tapes;
+      tapes = undefined;
       try {
         await recorder.stop();
       } finally {
@@ -356,6 +398,9 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         letGo = undefined;
         if (id && store) remember(store, id);
         release();
+        // Den Mitschnitt erst löschen, wenn der Block mit der Spur auf der Platte steht. Was dort nicht ankam, bleibt auf
+        // dem Gerät und wird nachgeholt (`retry` und der nächste Start).
+        if (mine && store) void client.settled().then(() => mine.finish(store)).then((rest) => { left ||= rest; });
       }
     },
     async transcribeNow(store, meetingID) {

@@ -456,8 +456,8 @@ test("Team creation through New opens the correct editor with its first field fo
     const palette = page.getByTestId("new-palette");
     await palette.locator("input").fill("New " + kind);
     await palette.locator("input").press("Enter");
-    // Squads werden direkt in der Liste bearbeitet, die anderen drei Arten im Dialog.
-    const editor = page.getByRole(kind === "squad" ? "region" : "dialog", { name: new RegExp("New " + kind, "i") });
+    // Alle vier stehen als Formular auf der Seite.
+    const editor = page.getByRole("form", { name: new RegExp("New " + kind, "i") });
     await expect(editor).toBeVisible();
     await expect(editor.getByRole("textbox", { name: kind === "plan" ? /^Goal\b/ : /^Name\b/ })).toBeFocused();
     await page.keyboard.press("Escape");
