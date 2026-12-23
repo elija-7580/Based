@@ -241,7 +241,8 @@ test("Termin ziehen und löschen: beides lässt sich zurücknehmen, auch ein ein
   await expect(atNoon).toHaveCount(3);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
 
-  await atNoon.first().scrollIntoViewIfNeeded();
+  // In die Mitte: der Kalender öffnet bei der aktuellen Stunde, morgens läge das Ziel zwei Stunden tiefer sonst unter dem Rand.
+  await atNoon.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
   const from = (await atNoon.first().boundingBox())!;
   const area = (await page.getByTestId("calendar-screen").boundingBox())!;
   await atNoon.first().dragTo(page.getByTestId("calendar-screen"), {
