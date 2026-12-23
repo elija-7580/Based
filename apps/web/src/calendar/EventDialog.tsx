@@ -249,7 +249,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       <BasedButton label="Cancel" variant="ghost" onClick={close} disabled={busy} />
       <BasedButton label={event ? "Save" : "Create"} variant="primary" busy={busy} disabled={disabled} onClick={() => save()} />
     </>}>
-    <div className="event-editor">
+    <div className="event-editor form-stacked">
       {series ? <>
         <BasedSwitcher label="Edit scope" value={scope} fill items={[{ id: "occurrence", label: "This occurrence" }, { id: "series", label: "Entire series" }]}
           onChange={(value) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } }} />

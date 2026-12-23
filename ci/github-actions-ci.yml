@@ -5,7 +5,7 @@
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
 #   ts-fast   Merge-Check (Ziel < 10 min): typecheck, lint, Unit-Tests (beide Datenformate), Playwright-Smoke (@smoke,
 #             Chromium), Beta-Build-Durchgang (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612). Wer mergen will, wartet nur hierauf. Lokal: ci/typecheck/run-ts.sh --fast
-#   e2e       voller Playwright-Lauf ohne @perf als Matrix: Chromium und WebKit, drei bzw. fünf Shards, fail-fast aus.
+#   e2e       voller Playwright-Lauf ohne @perf als Matrix: Chromium und WebKit, vier bzw. fünf Shards, fail-fast aus.
 #   perf      Zeitmessungen (@perf) in eigenem Job, blockiert nicht (continue-on-error); Ergebnis als Warnung im Log.
 #   report    sammelt alles und schreibt ts/status.txt (grün | rot | abgebrochen) – auch bei Abbruch oder Zeitlimit.
 #   fixtures  BSD-168: Swift (legacy/) nur noch als Golden-Fixture-Quelle, nur wenn legacy/ oder fixtures/ sich ändern.
@@ -106,11 +106,13 @@ jobs:
       fail-fast: false
       matrix:
         # WebKit 1/3 erreichte das 25-Minuten-Limit nach 288 von 389 Fällen.
+        # Chromium 1/3 am 23. 12. ebenso: 501 Fälle grün, Rest nach 25 Minuten abgeschnitten.
         # Kleinere Gruppen behalten alle Tests und dieselben Zeitgrenzen bei.
         include:
-          - { browser: chromium, shard: 1, total: 3 }
-          - { browser: chromium, shard: 2, total: 3 }
-          - { browser: chromium, shard: 3, total: 3 }
+          - { browser: chromium, shard: 1, total: 4 }
+          - { browser: chromium, shard: 2, total: 4 }
+          - { browser: chromium, shard: 3, total: 4 }
+          - { browser: chromium, shard: 4, total: 4 }
           - { browser: webkit, shard: 1, total: 5 }
           - { browser: webkit, shard: 2, total: 5 }
           - { browser: webkit, shard: 3, total: 5 }

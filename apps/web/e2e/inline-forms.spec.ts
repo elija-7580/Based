@@ -58,3 +58,17 @@ test("Umbenennen in der Zeile: Enter speichert, Esc verwirft", async ({ page }) 
     await expect(row).toHaveAttribute("data-name", after);
   }
 });
+
+test("Termin: Datum und Uhrzeit sind in jeder Fenstergröße ganz lesbar", async ({ page }) => {
+  await open(page, "#calendar");
+  await areaMain(page, "New event").click();
+  const form = page.getByTestId("event-dialog");
+  for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [700, 700], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const name of ["Date", "Start", "End date", "End", "Location", "Link"]) {
+      const field = form.getByLabel(name, { exact: true });
+      // Platz für „2026-12-23“ und „09:00“: der Wert läuft nicht über das Feld hinaus
+      await expect.poll(() => field.evaluate((el) => el.clientWidth >= 64 && el.scrollWidth <= el.clientWidth + 1), `${name} bei ${width}`).toBe(true);
+    }
+  }
+});
