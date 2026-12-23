@@ -79,3 +79,30 @@ test("schnell weitergetippt oder Text neu gezeichnet: die Marke steht trotzdem a
   await act(async () => root.unmount());
   field.remove(); inside.remove(); host.remove();
 });
+
+test("kommt der Fokus erst spät aus dem Dialog zurück, steht die Marke trotzdem an der alten Stelle", async () => {
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  Object.defineProperty(field, "isContentEditable", { value: true });
+  field.textContent = "hallo welt";
+  const dialog = document.createElement("div"), inside = document.createElement("input"), host = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  dialog.append(inside);
+  document.body.append(field, dialog, host);
+  const root = createRoot(host);
+  const sel = document.getSelection()!;
+  await act(async () => root.render(<Dialog open={false} />));
+  field.focus();
+  sel.collapse(field.firstChild!, 10);
+  await act(async () => root.render(<Dialog open />));
+  inside.focus();
+  await act(async () => root.render(<Dialog open={false} />));
+  // WebKit auf einem beschäftigten Gerät: der Dialog blendet noch aus, der Fokus steht noch darin
+  await new Promise((r) => setTimeout(r, 450));
+  sel.collapse(field.firstChild!, 0);
+  field.focus();
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "!", bubbles: true }));
+  expect(sel.anchorOffset).toBe(10);
+  await act(async () => root.unmount());
+  field.remove(); dialog.remove(); host.remove();
+});

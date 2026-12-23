@@ -84,7 +84,8 @@ function afterClose(doc: Document, caret: Caret | undefined, restore: () => void
   // Die erste Taste nach dem Schließen schreibt schon an der alten Stelle, auch wenn der Browser die Marke gerade erst
   // an den Anfang gesetzt hat (WebKit: schnelles Weitertippen landete vor dem Text).
   const used = (e: Event) => {
-    if (e.type === "keydown" && !busy && caret && doc.activeElement === caret.el) putCaret(caret);
+    if (e.type === "keydown" && caret && doc.activeElement !== caret.el) return;
+    if (e.type === "keydown" && !busy && caret) putCaret(caret);
     busy = true;
   };
   doc.addEventListener("keydown", used, true);
@@ -93,16 +94,30 @@ function afterClose(doc: Document, caret: Caret | undefined, restore: () => void
     if (!elsewhere) restore();
     if (caret && !busy && doc.activeElement === caret.el) putCaret(caret);
   };
-  // `<dialog>` gibt den Fokus irgendwann beim Ausblenden zurück: genau dann nachsetzen, nicht erst am Ende
-  const back = (e: Event) => { if (e.target === caret?.el) queueMicrotask(run); };
-  doc.addEventListener("focusin", back, true);
-  queueMicrotask(run);
-  setTimeout(() => {
-    run();
+  let settled = false;
+  const stop = () => {
     doc.removeEventListener("focusin", back, true);
     doc.removeEventListener("focusin", landed, true);
     doc.removeEventListener("keydown", used, true);
     doc.removeEventListener("pointerdown", used, true);
+  };
+  // `<dialog>` gibt den Fokus irgendwann beim Ausblenden zurück: genau dann nachsetzen, nicht erst am Ende
+  const back = (e: Event) => {
+    if (e.target === caret?.el) {
+      queueMicrotask(run);
+      if (settled) setTimeout(stop, 250);
+    } else if (settled && e.target instanceof Element && !inMenu(e.target)) stop();
+  };
+  doc.addEventListener("focusin", back, true);
+  queueMicrotask(run);
+  setTimeout(() => {
+    run();
+    settled = true;
+    // Auf einem beschäftigten Gerät kommt der Fokus erst später zurück (WebKit, gemessen fast 500 ms nach Esc): so
+    // lange auf ihn warten, wie er noch nirgends angekommen ist.
+    const now = doc.activeElement;
+    if (caret && !busy && caret.el.isConnected && (!now || now === doc.body || inMenu(now))) setTimeout(stop, 3000);
+    else stop();
   }, 250);
 }
 
