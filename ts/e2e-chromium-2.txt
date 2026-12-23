@@ -1,61 +1,61 @@
-failure 55df1838314ee10ecced9471a6fcff17c9c2e468
-  ✓  489 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.0s)
-  ✓  490 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.5s)
-  ✓  491 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.1s)
-  ✓  492 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.0s)
-  ✓  493 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (5.9s)
-  ✓  494 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.1s)
-  ✓  495 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.0s)
-  ✓  496 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.0s)
-  ✓  497 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.0s)
-  ✓  498 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.0s)
-  ✓  499 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (4.9s)
+success d1db21ecfaf491e57d62bf267deb6c40f9577ce1
+(node:18553) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  445 [chromium] › e2e/page-comments.spec.ts:178:1 › Gast kann über die Freigabe kommentieren, lesender Gast nur lesen (5.7s)
+  ✓  446 [chromium] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (3.3s)
+  ✓  447 [chromium] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (1.8s)
+  ✓  448 [chromium] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.8s)
+  ✓  449 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light) (3.3s)
+  ✓  444 [chromium] › e2e/overflow.spec.ts:100:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (17.5s)
+  ✓  451 [chromium] › e2e/overflow.spec.ts:120:1 › Gliederung überdeckt nie den Text (2.7s)
+  ✓  450 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark) (4.4s)
+  ✓  453 [chromium] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (3.4s)
+  ✓  454 [chromium] › e2e/page-work.spec.ts:23:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (2.2s)
+  ✓  455 [chromium] › e2e/page-work.spec.ts:51:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (2.6s)
+  ✓  452 [chromium] › e2e/overflow.spec.ts:152:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (10.7s)
+  ✓  456 [chromium] › e2e/page-work.spec.ts:97:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (2.7s)
+  ✓  457 [chromium] › e2e/overflow.spec.ts:173:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.9s)
+  ✓  458 [chromium] › e2e/page-work.spec.ts:115:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (3.1s)
+  ✓  459 [chromium] › e2e/overflow.spec.ts:204:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (3.1s)
+  ✓  460 [chromium] › e2e/page-work.spec.ts:152:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (2.6s)
+  ✓  462 [chromium] › e2e/page-work.spec.ts:162:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (2.2s)
+  ✓  463 [chromium] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (1.7s)
+  ✓  461 [chromium] › e2e/overflow.spec.ts:233:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.4s)
+  ✓  464 [chromium] › e2e/page-work.spec.ts:197:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (3.5s)
+  ✓  466 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (3.6s)
+  ✓  465 [chromium] › e2e/overflow.spec.ts:265:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (6.1s)
+  ✓  468 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (2.5s)
+  ✓  467 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.3s)
+  ✓  469 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.7s)
+  ✓  470 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (4.4s)
+  ✓  471 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (4.3s)
+  ✓  473 [chromium] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (3.2s)
+  ✓  472 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (5.1s)
+  ✓  475 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.9s)
+  ✓  476 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.6s)
+  ✓  474 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (light) (5.3s)
+  ✓  477 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.3s)
+  ✓  479 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.0s)
+  ✓  478 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.7s)
+  ✓  481 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.0s)
+  ✓  480 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.9s)
+  -  483 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  482 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.5s)
+  ✓  484 [chromium] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.6s)
+  ✓  485 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (5.9s)
+  ✓  486 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (5.9s)
+  ✓  487 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.3s)
+  ✓  488 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.1s)
+  ✓  489 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (4.9s)
+  ✓  490 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.2s)
+  ✓  491 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (5.6s)
+  ✓  492 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (5.8s)
+  ✓  493 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.0s)
+  ✓  494 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (4.7s)
+  ✓  495 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (4.6s)
+  ✓  496 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (4.7s)
+  ✓  497 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.6s)
+  ✓  498 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.1s)
 
-
-  1) [chromium] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg 
-
-    Test timeout of 120000ms exceeded.
-
-    Error: locator.click: Target page, context or browser has been closed
-    Call log:
-      - waiting for getByTestId('call-player').getByRole('button', { name: 'Play', exact: true })
-
-
-      630 |   await expect(player).toBeVisible();
-      631 |   await reset();
-    > 632 |   await player.getByRole("button", { name: "Play", exact: true }).click();
-          |                                                                   ^
-      633 |   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-      634 |   await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
-      635 |   expect(await starts()).toEqual([0, 0, 0]);
-        at /home/runner/work/Based/Based/apps/web/e2e/meeting.spec.ts:632:67
-
-    Error Context: test-results/meeting-Mitschnitt-mit-Mik-4cae3-pielen-über-die-Naht-hinweg-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Test timeout of 120000ms exceeded.
-
-    Error: locator.click: Target page, context or browser has been closed
-    Call log:
-      - waiting for getByTestId('call-player').getByRole('button', { name: 'Play', exact: true })
-
-
-      630 |   await expect(player).toBeVisible();
-      631 |   await reset();
-    > 632 |   await player.getByRole("button", { name: "Play", exact: true }).click();
-          |                                                                   ^
-      633 |   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-      634 |   await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
-      635 |   expect(await starts()).toEqual([0, 0, 0]);
-        at /home/runner/work/Based/Based/apps/web/e2e/meeting.spec.ts:632:67
-
-    Error Context: test-results/meeting-Mitschnitt-mit-Mik-4cae3-pielen-über-die-Naht-hinweg-chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg 
   9 skipped
-  488 passed (24.0m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf
+  489 passed (20.3m)

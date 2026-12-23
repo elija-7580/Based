@@ -1,61 +1,61 @@
-failure 55df1838314ee10ecced9471a6fcff17c9c2e468
-    > 422 |   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list");
-          |                                                 ^
-      423 |   await page.reload();
-      424 |   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list", { timeout: 30_000 });
-      425 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:422:49
+success d1db21ecfaf491e57d62bf267deb6c40f9577ce1
 
-    Error Context: test-results/mail-apple-Liste-neben-der-267c3-ste-bleibt-bedienbar-light--webkit-retry1/error-context.md
+  1) [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
 
-    Error Context: test-results/mail-apple-Liste-neben-der-267c3-ste-bleibt-bedienbar-light--webkit-retry1/error-context.md
+    Error: expect(locator).toHaveCount(expected) failed
 
-  2) [webkit] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg 
+    Locator:  getByTestId('issues-new').locator('[data-issue]')
+    Expected: 2
+    Received: 3
+    Timeout:  5000ms
 
-    Test timeout of 120000ms exceeded.
-
-    Error: locator.click: Target page, context or browser has been closed
     Call log:
-      - waiting for getByTestId('call-player').getByRole('button', { name: 'Play', exact: true })
+      - Expect "toHaveCount" getByTestId('issues-new').locator('[data-issue]') with timeout 5000ms
+      - waiting for getByTestId('issues-new').locator('[data-issue]')
+        14 × locator resolved to 3 elements
+           - unexpected value "3"
 
 
-      630 |   await expect(player).toBeVisible();
-      631 |   await reset();
-    > 632 |   await player.getByRole("button", { name: "Play", exact: true }).click();
-          |                                                                   ^
-      633 |   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-      634 |   await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
-      635 |   expect(await starts()).toEqual([0, 0, 0]);
-        at /home/runner/work/Based/Based/apps/web/e2e/meeting.spec.ts:632:67
+      104 |   await page.keyboard.press("a");
+      105 |   await page.getByRole("menuitem", { name: /^Writer/ }).click();
+    > 106 |   await expect(col("new")).toHaveCount(2);
+          |                            ^
+      107 |   await expect(page.locator("[data-issue]", { hasText: "Safari" })).toHaveAttribute("aria-label", /Writer/);
+      108 |
+      109 |   // Suche nach Nummer
+        at /home/runner/work/Based/Based/apps/web/e2e/github-issues.spec.ts:106:28
 
-    Error Context: test-results/meeting-Mitschnitt-mit-Mik-4cae3-pielen-über-die-Naht-hinweg-webkit/error-context.md
+    Error Context: test-results/github-issues-GitHub-Issue-0e88d-Tasten-Zuweisen-Seitenblatt-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  2) [webkit] › e2e/home-assign-approve.spec.ts:146:1 › Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter 
 
-    Test timeout of 120000ms exceeded.
+    Error: expect(locator).toHaveCount(expected) failed
 
-    Error: locator.click: Target page, context or browser has been closed
+    Locator:  locator('[data-testid=home-group][data-group=needs]').getByTestId('home-row')
+    Expected: 1
+    Received: 2
+    Timeout:  5000ms
+
     Call log:
-      - waiting for getByTestId('call-player').getByRole('button', { name: 'Play', exact: true })
+      - Expect "toHaveCount" locator('[data-testid=home-group][data-group=needs]').getByTestId('home-row') with timeout 5000ms
+      - waiting for locator('[data-testid=home-group][data-group=needs]').getByTestId('home-row')
+        14 × locator resolved to 2 elements
+           - unexpected value "2"
 
 
-      630 |   await expect(player).toBeVisible();
-      631 |   await reset();
-    > 632 |   await player.getByRole("button", { name: "Play", exact: true }).click();
-          |                                                                   ^
-      633 |   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-      634 |   await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
-      635 |   expect(await starts()).toEqual([0, 0, 0]);
-        at /home/runner/work/Based/Based/apps/web/e2e/meeting.spec.ts:632:67
+      163 |   await expect(page.getByRole("navigation").getByText("Calendar APIs compared")).toBeVisible({ timeout: 15_000 });
+      164 |   await expect(needs(page, "sync engines")).toBeVisible();
+    > 165 |   await expect(group(page, "needs").getByTestId("home-row")).toHaveCount(1);
+          |                                                              ^
+      166 |   await page.waitForTimeout(1200);
+      167 |   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toHaveCount(0);
+      168 |   // Sie steht mit Deny D und Allow A in der Zeile; ein neues A gilt ihr.
+        at /home/runner/work/Based/Based/apps/web/e2e/home-assign-approve.spec.ts:165:62
 
-    Error Context: test-results/meeting-Mitschnitt-mit-Mik-4cae3-pielen-über-die-Naht-hinweg-webkit-retry1/error-context.md
+    Error Context: test-results/home-assign-approve-Zwei-F-193d0-en-die-andere-wartet-weiter-webkit/error-context.md
 
-  2 failed
-    [webkit] › e2e/mail-apple.spec.ts:374:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (light) 
-    [webkit] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg 
+  2 flaky
+    [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
+    [webkit] › e2e/home-assign-approve.spec.ts:146:1 › Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter 
   29 skipped
-  1 did not run
-  268 passed (21.1m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
+  269 passed (14.2m)
