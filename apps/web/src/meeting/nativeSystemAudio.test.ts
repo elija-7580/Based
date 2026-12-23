@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const { SILENT_HINT, SILENT_HINT_AFTER, startNativeSystemAudio, wavBlob } = await import("./nativeSystemAudio.js");
+const { SILENT_HINT, SILENT_HINT_AFTER, PIECE_SECONDS, startNativeSystemAudio, wavBlob, wavPieces } = await import("./nativeSystemAudio.js");
 
 const pcm = (n: number, v: number) => new Int16Array(n).fill(v).buffer;
 
@@ -30,6 +30,32 @@ describe("wavBlob", () => {
     expect(v.getUint32(24, true)).toBe(16_000);
     expect(v.getUint32(40, true)).toBe(6);
     expect([v.getInt16(44, true), v.getInt16(46, true), v.getInt16(48, true)]).toEqual([1, 2, 3]);
+  });
+});
+
+describe("wavPieces", () => {
+  const second = (i: number, loud = 1000) => ({ start: i, end: i + 1, pcm: new Int16Array(100).fill(loud) });
+
+  it("zwei Stunden werden Dateien, die der Server annimmt; nichts fehlt, nichts überlappt", () => {
+    const rate = 16_000;
+    const all = Array.from({ length: 7200 }, (_, i) => ({ start: i, end: i + 1, pcm: new Int16Array(rate) }));
+    const pieces = wavPieces(all, rate);
+    expect(pieces.length).toBeGreaterThanOrEqual(8);
+    for (const p of pieces) expect(p.data.size).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(pieces.reduce((n, p) => n + p.data.size - 44, 0)).toBe(7200 * rate * 2);
+    let at = 0;
+    for (const p of pieces) { expect(p.start).toBe(at); expect(p.duration).toBeLessThanOrEqual(PIECE_SECONDS); at += p.duration; }
+    expect(at).toBe(7200);
+  });
+
+  it("schneidet an der leisesten Stelle kurz vor der Grenze", () => {
+    const all = Array.from({ length: 50 }, (_, i) => second(i, i === 37 || i === 38 ? 0 : 1000));
+    expect(wavPieces(all, 100, 45).map((p) => [p.start, p.duration])).toEqual([[0, 38], [38, 12]]);
+  });
+
+  it("eine kurze Aufnahme bleibt eine Datei, keine Aufnahme keine", () => {
+    expect(wavPieces([second(0), second(1)], 100)).toHaveLength(1);
+    expect(wavPieces([], 100)).toEqual([]);
   });
 });
 
@@ -58,8 +84,8 @@ describe("startNativeSystemAudio", () => {
     next = [pcm(30, 3)];
     const r = await t.stop();
     expect(calls).toContain("system_audio_stop");
-    expect(r.mime).toBe("audio/wav");
-    expect((await r.data.arrayBuffer()).byteLength).toBe(44 + (100 + 50 + 30) * 2);
+    expect(r).toEqual([expect.objectContaining({ mime: "audio/wav", start: 0, duration: 1 })]);
+    expect((await r[0]!.data.arrayBuffer()).byteLength).toBe(44 + (100 + 50 + 30) * 2);
   });
 
   it("weist nach längerer völliger Stille auf die macOS-Freigabe hin, nur einmal", async () => {

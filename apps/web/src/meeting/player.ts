@@ -8,18 +8,53 @@ export interface AudioSource {
   url(assetID: string): Promise<string>;
 }
 
-/** Die Spuren, die zur Stelle `seconds` gehören: die Aufnahme, in die sie fällt, sonst die nächste davor. */
+const endOf = (t: MeetingTrack) => t.offset + (t.duration ?? Infinity);
+
+/** Die Spuren, die zur Stelle `seconds` gehören: die Aufnahme, in die sie fällt, sonst die nächste davor. Die am längsten läuft, führt (zuerst). */
 export function tracksAt(tracks: readonly MeetingTrack[], seconds: number): MeetingTrack[] {
   if (tracks.length === 0) return [];
-  const inside = tracks.filter((t) => seconds >= t.offset && (t.duration === undefined || seconds < t.offset + t.duration + 0.5));
-  if (inside.length) return inside;
-  const before = tracks.filter((t) => t.offset <= seconds);
-  const offset = before.length ? Math.max(...before.map((t) => t.offset)) : Math.min(...tracks.map((t) => t.offset));
-  return tracks.filter((t) => t.offset === offset);
+  const longestFirst = (list: MeetingTrack[]) => list.sort((a, b) => (endOf(a) === endOf(b) ? 0 : endOf(b) - endOf(a)));
+  const started = tracks.filter((t) => t.offset <= seconds);
+  const inside = started.filter((t) => seconds < endOf(t) + 0.5
+    // An der Naht zweier Dateien nur die, die gerade beginnt
+    && !(seconds >= endOf(t) && started.some((n) => n.role === t.role && n.offset > t.offset)));
+  if (inside.length) return longestFirst(inside);
+  if (!started.length) {
+    const first = Math.min(...tracks.map((t) => t.offset));
+    return longestFirst(tracks.filter((t) => t.offset === first));
+  }
+  const last = Math.max(...started.map(endOf));
+  return longestFirst(started.filter((t) => endOf(t) > last - 1));
+}
+
+/** Eine laufende Spur. */
+export interface Voice { el: HTMLAudioElement; track: MeetingTrack }
+
+/** Die nächste Datei derselben Spur, solange die führende Spur noch läuft (langer Systemton besteht aus mehreren Dateien). */
+export function pieceAfter(tracks: readonly MeetingTrack[], track: MeetingTrack, lead: MeetingTrack): MeetingTrack | undefined {
+  return tracks.filter((t) => t.role === track.role && t.offset > track.offset && t.offset < endOf(lead) - 0.5).sort((a, b) => a.offset - b.offset)[0];
+}
+
+/**
+ * Endet `voice` vor der führenden Spur, geht es mit ihrer nächsten Datei an der Stelle weiter, an der die führende ist.
+ * `swap` trägt sie statt der alten ein und antwortet `false`, wenn inzwischen etwas anderes läuft.
+ */
+export function followPieces(voice: Voice, lead: Voice, tracks: readonly MeetingTrack[], url: (assetID: string) => Promise<string>, swap: (from: Voice, to: Voice) => boolean): void {
+  const next = voice === lead ? undefined : pieceAfter(tracks, voice.track, lead.track);
+  if (!next) return;
+  void url(next.asset.id).catch(() => undefined); // früh holen, damit an der Naht keine Lücke entsteht
+  voice.el.addEventListener("ended", () => void (async () => {
+    const to: Voice = { el: new Audio(await url(next.asset.id)), track: next };
+    if (!swap(voice, to)) return;
+    to.el.playbackRate = lead.el.playbackRate;
+    to.el.currentTime = Math.max(0, lead.track.offset + lead.el.currentTime - next.offset);
+    followPieces(to, lead, tracks, url, swap);
+    if (!lead.el.paused) await to.el.play();
+  })().catch(() => undefined), { once: true }); // nicht ladbar: die führende Spur läuft weiter
 }
 
 export class MeetingPlayer {
-  private audios: { el: HTMLAudioElement; offset: number }[] = [];
+  private audios: Voice[] = [];
   private state: MeetingPlayback | undefined;
   private token = 0;
 
@@ -49,17 +84,22 @@ export class MeetingPlayer {
       this.audios = chosen.map((t, i) => {
         const el = new Audio(urls[i]);
         el.preload = "auto";
-        return { el, offset: t.offset };
+        return { el, track: t };
       });
       const lead = this.audios[0]!;
+      for (const a of this.audios) followPieces(a, lead, tracks, (id) => this.source.url(id), (from, to) => {
+        if (token !== this.token || !this.audios.includes(from)) return false;
+        this.audios = this.audios.map((x) => (x === from ? to : x));
+        return true;
+      });
       lead.el.addEventListener("timeupdate", () => {
-        if (token === this.token && this.state) this.set({ ...this.state, position: lead.offset + lead.el.currentTime });
+        if (token === this.token && this.state) this.set({ ...this.state, position: lead.track.offset + lead.el.currentTime });
       });
       lead.el.addEventListener("ended", () => {
         if (token === this.token && this.state) this.set({ ...this.state, playing: false });
       });
-      await Promise.all(this.audios.map(async ({ el, offset }) => {
-        el.currentTime = Math.max(0, seconds - offset);
+      await Promise.all(this.audios.map(async ({ el, track }) => {
+        el.currentTime = Math.max(0, seconds - track.offset);
         await el.play();
       }));
       if (token === this.token) this.set({ meetingID, from: seconds, position: seconds, playing: true });

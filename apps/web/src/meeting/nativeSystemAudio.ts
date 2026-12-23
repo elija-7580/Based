@@ -62,6 +62,52 @@ export function wavBlob(parts: readonly Int16Array[], rate: number): Blob {
   return new Blob([header.buffer, ...parts.map((p) => p.slice().buffer)], { type: "audio/wav" });
 }
 
+/**
+ * Eine Datei fasst höchstens so viel (≈ 27,5 MiB). Als eine Datei war der Systemton ab etwa 55 Minuten größer, als der
+ * Server annimmt (100 MiB, zwischen zwei Servern 32 MiB), und blieb auf dem Mac.
+ */
+export const PIECE_SECONDS = 15 * 60;
+/** So weit vor der Grenze wird die leiseste Stelle gesucht, damit der Schnitt nicht in ein Wort fällt. */
+const QUIET_WINDOW = 20;
+
+/** Ein abgeholtes Stück Systemton (Sekunden ab Beginn der Aufnahme, ohne Pausen). */
+export interface PcmChunk { start: number; end: number; pcm: Int16Array }
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Abgeholte Stücke → WAV-Dateien von höchstens `limit` Sekunden. Gleiche Stücke ergeben immer dieselben Dateien. */
+export function wavPieces(chunks: readonly PcmChunk[], rate: number, limit = PIECE_SECONDS): { data: Blob; start: number; duration: number }[] {
+  // Wie laut es am Übergang vor Stück `i` ist (je 50 ms davor und danach).
+  const loudness = (i: number) => {
+    const n = Math.floor(rate / 20);
+    const mean = (p: Int16Array) => p.reduce((sum, x) => sum + Math.abs(x), 0) / Math.max(1, p.length);
+    return mean(chunks[i - 1]!.pcm.subarray(-n)) + mean(chunks[i]!.pcm.subarray(0, n));
+  };
+  const cuts = [0];
+  let samples = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    const from = cuts[cuts.length - 1]!;
+    if (samples + chunks[i]!.pcm.length > limit * rate && i > from) {
+      let best = i, quiet = loudness(i), back = 0;
+      for (let j = i - 1; j > from; j--) {
+        back += chunks[j]!.pcm.length;
+        if (back > Math.min(QUIET_WINDOW, limit / 2) * rate) break;
+        const l = loudness(j);
+        if (l < quiet) { quiet = l; best = j; }
+      }
+      cuts.push(best);
+      samples = 0;
+      for (let j = best; j < i; j++) samples += chunks[j]!.pcm.length;
+    }
+    samples += chunks[i]!.pcm.length;
+  }
+  return chunks.length === 0 ? [] : cuts.map((from, k) => {
+    const to = cuts[k + 1] ?? chunks.length;
+    const start = round2(chunks[from]!.start);
+    const end = to < chunks.length ? chunks[to]!.start : chunks[to - 1]!.end;
+    return { data: wavBlob(chunks.slice(from, to).map((c) => c.pcm), rate), start, duration: Math.max(0.01, round2(end - start)) };
+  });
+}
+
 /** Sekunden ohne jedes Signal, nach denen die Aufnahme auf die macOS-Freigabe hinweist. */
 export const SILENT_HINT_AFTER = 20;
 export const SILENT_HINT =
@@ -70,7 +116,8 @@ export const SILENT_HINT =
 export interface NativeSystemTrack {
   pause(): void;
   resume(): void;
-  stop(): Promise<{ data: Blob; mime: string }>;
+  /** Die Aufnahme als eine oder mehrere Dateien (`wavPieces`). */
+  stop(): Promise<{ data: Blob; mime: string; start: number; duration: number }[]>;
 }
 
 export interface NativeSystemOptions {
@@ -85,7 +132,7 @@ export interface NativeSystemOptions {
 /** Startet den Systemton in der Hülle. Wirft mit einer lesbaren Meldung, wenn es nicht geht. */
 export async function startNativeSystemAudio(o: NativeSystemOptions): Promise<NativeSystemTrack> {
   const rate = await invoke<number>("system_audio_start");
-  const parts: Int16Array[] = [];
+  const parts: PcmChunk[] = [];
   let paused = false;
   let lastEnd = o.seconds();
   let heard = false;
@@ -109,7 +156,7 @@ export async function startNativeSystemAudio(o: NativeSystemOptions): Promise<Na
         return;
       }
       const pcm = new Int16Array(bytes.slice(0, bytes.byteLength - (bytes.byteLength % 2)));
-      parts.push(pcm);
+      parts.push({ start: lastEnd, end, pcm });
       if (!heard) {
         if (pcm.some((s) => s !== 0)) heard = true;
         else {
@@ -140,7 +187,7 @@ export async function startNativeSystemAudio(o: NativeSystemOptions): Promise<Na
       pull();
       await busy;
       await invoke("system_audio_stop").catch(() => undefined);
-      return { data: wavBlob(parts, rate), mime: "audio/wav" };
+      return wavPieces(parts, rate).map((p) => ({ ...p, mime: "audio/wav" }));
     },
   };
 }

@@ -32,6 +32,9 @@ function pickMime(): string | undefined {
   return undefined;
 }
 
+/** Reicht für Sprache und hält auch drei Stunden unter der Dateigrenze des Servers (100 MiB; ohne Angabe sind es ~128 kbit/s). */
+const SPEECH_BITS = 64_000;
+
 /** Uhr ohne Pausen. */
 class Clock {
   private startedAt = performance.now();
@@ -110,8 +113,7 @@ class BrowserCapture implements AudioCapture {
       return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: seconds, name: trackName(t.role, mime) };
     });
     if (system) {
-      const r = await system;
-      out.push({ role: "system", data: r.data, mime: r.mime, duration: seconds, name: "system.wav" });
+      for (const p of await system) out.push({ role: "system", data: p.data, mime: p.mime, offset: p.start, duration: p.duration, name: trackName("system", p.mime) });
     }
     return out;
   }
@@ -126,7 +128,7 @@ export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCa
   const mic = await devices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const streams = [mic];
   const mime = pickMime();
-  const recorder = (s: MediaStream) => new MediaRecorder(s, mime ? { mimeType: mime } : undefined);
+  const recorder = (s: MediaStream) => new MediaRecorder(s, { audioBitsPerSecond: SPEECH_BITS, ...(mime ? { mimeType: mime } : {}) });
   const tracks: Track[] = [{ role: "microphone", recorder: recorder(mic), parts: [], lastEnd: 0 }];
   let warning: string | undefined;
   let native: NativeSystemTrack | undefined;

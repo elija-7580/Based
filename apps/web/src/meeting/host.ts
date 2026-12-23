@@ -125,6 +125,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         return asset;
       } catch (e) {
         if (!tape) throw e;
+        tape.stored(t.role, undefined);
         throw new Error((e instanceof Error ? e.message : String(e)).replace(/\.?$/, ".") + " Based keeps it on this device and tries again.");
       }
     },

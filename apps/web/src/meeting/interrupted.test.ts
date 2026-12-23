@@ -98,6 +98,18 @@ describe("Unterbrochene Aufnahme", () => {
     expect([info().tracks?.length, info().status, info().error]).toEqual([1, "done", undefined]);
   });
 
+  it("eine Spur aus zwei Dateien ist erst gespeichert, wenn beide es sind", async () => {
+    const { s, m, info } = setup("processing");
+    const pieces = [tape("a", "system", 900), { ...tape("a", "system", 600, 900), data: new Blob(["b"]) }];
+    const second = (ok: boolean) => async (t: RecoveredTrack) => {
+      if (t.offset && !ok) throw new Error("quota");
+      return { id: "hash-" + t.offset, name: t.name };
+    };
+    expect(await restoreTracks(s, m, pieces, second(false))).toEqual({ added: 1, saved: [], failed: true });
+    expect(await restoreTracks(s, m, pieces, second(true))).toEqual({ added: 1, saved: ["a"], failed: false });
+    expect(info().tracks?.map((t) => t.offset)).toEqual([0, 900]);
+  });
+
   it("gleicher Inhalt ist nicht dieselbe Spur: zwei stumme Aufnahmen haben dieselbe Datei", async () => {
     const { s, m, info } = setup("recording");
     const silent = async () => ({ id: "hash-silent", name: "system.wav" });

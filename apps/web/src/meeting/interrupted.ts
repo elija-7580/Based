@@ -38,8 +38,8 @@ export function holdMeeting(m: ActiveMeeting, locks: Locks | undefined = deviceL
 
 /** Aufnahmen, die `tapeCapture` gerade mitschreibt, bis `finish` sagt, welche Dateien im Block angekommen sind. */
 export interface Tapes {
-  /** Spur im Asset-Speicher: ihre Datei-ID. */
-  stored(role: MeetingTrack["role"], asset: string): void;
+  /** Eine Datei der Spur im Asset-Speicher: ihre ID (`undefined`: ließ sich nicht speichern). */
+  stored(role: MeetingTrack["role"], asset: string | undefined): void;
   /** Nach dem Stop: gesicherte Spuren löschen, die übrigen liegen lassen (`true`, wenn etwas liegen bleibt). */
   finish(store: WorkspaceStore): Promise<boolean>;
 }
@@ -51,14 +51,14 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
     const meeting = opts.meeting;
     if (!device || !page || !meeting) return capture(opts);
     const at = Date.now();
-    const tapes = new Map<MeetingTrack["role"], { journal: ReturnType<typeof journalRecording>; asset?: string }>();
+    const tapes = new Map<MeetingTrack["role"], { journal: ReturnType<typeof journalRecording>; assets: (string | undefined)[] }>();
     started({
-      stored(role, asset) { const t = tapes.get(role); if (t) t.asset = asset; },
+      stored(role, asset) { tapes.get(role)?.assets.push(asset); },
       async finish(store) {
         const inBlock = new Set((meetingInfo(store, meeting.id)?.tracks ?? []).map((t) => t.asset.id));
         let left = false;
-        for (const { journal, asset } of tapes.values()) {
-          if (asset !== undefined && inBlock.has(asset)) await journal.discard();
+        for (const { journal, assets } of tapes.values()) {
+          if (assets.length && assets.every((a) => a !== undefined && inBlock.has(a))) await journal.discard();
           else { left = true; await journal.close(); }
         }
         return left;
@@ -68,8 +68,8 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
       ...opts,
       onChunk(c) {
         let tape = tapes.get(c.role);
-        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }) });
-        tape.journal.append(c.data as Blob, c.end);
+        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }), assets: [] });
+        tape.journal.append(c.data as Blob, c.end, c.start);
         opts.onChunk(c);
       },
     });
@@ -101,6 +101,8 @@ export const RECORDING_KEPT = "This recording isn't saved in your workspace yet.
 export async function restoreTracks(store: WorkspaceStore, id: string, tracks: readonly RecoveredTrack[], save: (t: RecoveredTrack) => Promise<MeetingTrack["asset"]>):
   Promise<{ added: number; saved: string[]; failed: boolean }> {
   const out = { added: 0, saved: [] as string[], failed: false };
+  // Eine Spur kann aus mehreren Dateien bestehen: gespeichert ist sie erst mit allen.
+  const saved = new Set(tracks.map((t) => t.id));
   for (const t of tracks) {
     try {
       const asset = await save(t);
@@ -108,13 +110,14 @@ export async function restoreTracks(store: WorkspaceStore, id: string, tracks: r
         addMeetingTrack(store, id, { role: t.role, asset, offset: t.offset, duration: Math.round(t.duration * 100) / 100 });
         out.added++;
       }
-      out.saved.push(t.id);
     } catch {
+      saved.delete(t.id);
       out.failed = true;
       // „Continue recording“ beginnt hinter dem, was noch nachkommt.
       updateMeeting(store, id, (m) => { m.duration = Math.max(m.duration ?? 0, t.offset + t.duration); }, { name: "Recording", undoable: false });
     }
   }
+  out.saved = [...saved];
   return out;
 }
 
