@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+// WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
+import { test as stored } from "./replay/fixture.js";
 
 // Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): der Aufgaben-Tracker des Workspaces mit Liste, Board, Gantt,
 // Projekten und Kalender; ein Agent als Zuständiger übernimmt die Aufgabe (Scripted-Engine, ohne Netz), das Ergebnis
@@ -525,7 +527,7 @@ test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen
 
 // Designsprache v13 (22.12.2026): „All tasks“ steht nach Status gruppiert, ohne dass der Workspace dafür umgeschrieben wird.
 // Der Kreis vor dem Namen und S ändern den Status, das „+“ am Gruppenkopf legt dort an, „None“ bleibt nach dem Neuladen.
-test("Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten", async ({ page }) => {
+stored("Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten", async ({ page }) => {
   await page.setViewportSize(SIZES[0]!);
   await open(page);
   const tracker = page.getByTestId("tasks-tracker");
