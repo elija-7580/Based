@@ -20,6 +20,7 @@ import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
 import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
+import { useScreenKeys } from "../shell/screenKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
@@ -144,6 +145,11 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
 
   // j/k und Pfeile wandern durch die Zeilen (shell/areaKeys.ts).
   useListKeys(root, "a.calls-row");
+  // F sucht (wie Drive und Calendar), 1–3 wechseln All, Meetings, Voice notes.
+  useScreenKeys(root, {
+    F: () => { search.current?.focus(); search.current?.select(); },
+    ...Object.fromEntries(FILTERS.map((f, i) => [String(i + 1), () => setFilter(f.id)])),
+  });
 
   const canRecord = meetingHost()?.canRecord() ?? false;
   const total = calls?.length ?? 0;
@@ -152,7 +158,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
-      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
+      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "F", label: "search" }, { keys: "1–3", label: "all, meetings, voice notes" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
         <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? filter === "all" ? countLabel(total) : String(rows.length) : ""}</p>}

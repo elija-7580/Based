@@ -4,6 +4,7 @@
 // leeren Tag legt eine Zeile mit diesem Datum an. Wochenbeginn aus den Einstellungen bzw. dem Locale.
 import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   addMonths, addRowOnDay, calendarDateProperty, formatDay, layoutLanes, moveRowSpan, spanLabel, startOfMonth, startOfWeek, updateView, values, ymdOf,
@@ -13,6 +14,7 @@ import { useDB } from "../context.js";
 import { rowStatus } from "../logic/values.js";
 import { circleOfOption, Icon, Popover, type Anchor } from "../ui.js";
 import { StatusCircle } from "@based/ui";
+import { useDateViewKeys, type DateViewAction } from "./dateViewKeys.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
 import { EmptyState, groupProperty, newRowValues, RowMenu, useRowMenu } from "./shared.js";
 import { rowTitle, spansIn, useToday, useViewSpans, type ViewSpans } from "./spans.js";
@@ -76,6 +78,11 @@ const Entry = memo(function Entry({ span, from, to, top, before, after, dragging
 function RowList({ rows, label, onOpen, describe }: { rows: Block[]; label: string; onOpen: (id: string) => void; describe?: (row: Block) => string }) {
   const ref = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => ref.current, estimateSize: () => POP_ITEM_H, overscan: 8 });
+  // Der Fokus geht in die Liste (die Zeilen gibt es erst nach dem Messen, das Popover findet sie beim Öffnen noch nicht).
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>("[role=listitem]")?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
     <div className="dbui-cal-poplist" ref={ref} role="list" aria-label={label} style={{ height: Math.min(rows.length, 10) * POP_ITEM_H }}>
       <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
@@ -142,6 +149,21 @@ const WeekRow = memo(function WeekRow({ first, top, height, lanes, focusMonth, t
   );
 });
 
+/** ↓/↑ vom Kalender selbst aus geht zum ersten Eintrag im Bild; danach wandern die Pfeile von Eintrag zu Eintrag. */
+function enterGrid(grid: HTMLElement) {
+  const r = grid.getBoundingClientRect();
+  const first = [...grid.querySelectorAll<HTMLElement>(".dbui-cal-entry")].find((x) => { const b = x.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
+  (first ?? grid).focus({ preventScroll: true });
+}
+
+function onGridKey(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.target === e.currentTarget && (e.key === "ArrowDown" || e.key === "ArrowUp") && !e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    return enterGrid(e.currentTarget);
+  }
+  cardKeys(e);
+}
+
 function useHeight(ref: React.RefObject<HTMLElement | null>): number {
   const [h, setH] = useState(0);
   useLayoutEffect(() => {
@@ -204,7 +226,7 @@ function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRe
     <>
       {header(formatDay(focusDay, { month: "long", year: "numeric" }), () => jump(addMonths(startOfMonth(focusDay), -1)), () => jump(addMonths(startOfMonth(focusDay), 1)), goToday)}
       <Weekdays weekStart={weekStart} />
-      <div className="dbui-cal-scroll" ref={scrollRef} data-testid="calendar-scroll" role="grid" aria-label="Calendar" aria-readonly={!a.writable} onKeyDown={cardKeys}>
+      <div className="dbui-cal-scroll" ref={scrollRef} data-testid="calendar-scroll" role="grid" aria-label="Calendar" aria-readonly={!a.writable} tabIndex={-1} data-list-keys="open" onKeyDown={onGridKey}>
         <div className="dbui-cal-inner" style={{ height: virtualizer.getTotalSize() }}>
           {height > 0 && virtualizer.getVirtualItems().map((vi) => (
             <WeekRow key={vi.index} first={range.first + vi.index * 7} top={vi.start} height={weekH} lanes={lanes} focusMonth={year * 12 + month}
@@ -261,7 +283,7 @@ function WeekView({ v, todayDay, weekStart, a, drag, onCreate, scrollRef, header
     <>
       {header(title, () => setFirst(first - 7), () => setFirst(first + 7), () => setFirst(startOfWeek(todayDay, weekStart)))}
       <Weekdays weekStart={weekStart} days={first} />
-      <div className="dbui-cal-scroll week" ref={scrollRef} data-testid="calendar-scroll" role="grid" aria-label="Calendar week" aria-readonly={!a.writable} onKeyDown={cardKeys}>
+      <div className="dbui-cal-scroll week" ref={scrollRef} data-testid="calendar-scroll" role="grid" aria-label="Calendar week" aria-readonly={!a.writable} tabIndex={-1} data-list-keys="open" onKeyDown={onGridKey}>
         <div className="dbui-cal-inner" style={{ height: total }}>
           <div className="dbui-cal-week tall" role="row" style={{ height: total }}>
             {Array.from({ length: 7 }, (_, i) => <DayCell key={i} day={first + i} out={false} isToday={first + i === todayDay} writable={a.writable} onCreate={onCreate} height={total} />)}
@@ -312,29 +334,49 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
     if (!locked && view.calendarMode !== m) updateView(store, view.id, (x) => { x.calendarMode = m; }, "Calendar range");
   };
 
-  const header = (title: string, prev: () => void, next: () => void, goToday: () => void) => (
+  // Zeitraum wechseln und Heute gehören dem gezeigten Modus; die Tasten fragen die zuletzt gezeichnete Kopfzeile.
+  const root = useRef<HTMLDivElement>(null);
+  const undatedButton = useRef<HTMLButtonElement>(null);
+  const nav = useRef<Partial<Record<DateViewAction, () => void>>>({});
+  useDateViewKeys(root, (action) => {
+    const grid = root.current?.querySelector<HTMLElement>("[role=grid]");
+    if (action === "enter") return grid && enterGrid(grid);
+    // Der Eintrag mit dem Fokus verschwindet mit seinem Monat: das Raster hält den Fokus, ↓ geht zum ersten Eintrag dort.
+    const held = action !== "undated" && grid?.contains(document.activeElement) === true;
+    if (held) grid?.focus({ preventScroll: true });
+    if (action === "zoomIn" || action === "zoomOut") {
+      const next = action === "zoomIn" ? "week" : "month";
+      if (held && next !== mode) flushSync(() => setMode(next));
+      else setMode(next);
+      if (held) scrollRef.current?.focus({ preventScroll: true });
+    }
+    else if (action === "undated") undatedButton.current?.click();
+    else nav.current[action]?.();
+  });
+
+  const header = (title: string, prev: () => void, next: () => void, goToday: () => void) => (nav.current = { earlier: prev, later: next, today: goToday }, (
     <div className="dbui-cal-bar">
       <strong className="dbui-cal-title" aria-live="polite" data-testid="calendar-title">{title}</strong>
       {v.undated.length > 0 && (
-        <button type="button" className="dbui-chip ghost" onClick={(e) => setPop({ kind: "undated", anchor: e.currentTarget })}>No date ({v.undated.length.toLocaleString("en-US")})</button>
+        <button type="button" className="dbui-chip ghost" ref={undatedButton} data-key-hint="dates.undated" onClick={(e) => setPop({ kind: "undated", anchor: e.currentTarget })}>No date ({v.undated.length.toLocaleString("en-US")})</button>
       )}
       <div className="dbui-seg" role="radiogroup" aria-label="Calendar range">
         {(["month", "week"] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} className="dbui-seg-item" onClick={() => setMode(m)}>{m === "month" ? "Month" : "Week"}</button>
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className="dbui-seg-item" data-key-hint={mode === m ? undefined : m === "week" ? "dates.zoom:0" : "dates.zoom:1"} onClick={() => setMode(m)}>{m === "month" ? "Month" : "Week"}</button>
         ))}
       </div>
       <span className="dbui-cal-nav">
-        <button type="button" className="dbui-icon-btn" aria-label={mode === "month" ? "Previous month" : "Previous week"} onClick={prev}><Icon name="chevronLeft" size={14} /></button>
-        <button type="button" className="dbui-chip" onClick={goToday}>Today</button>
-        <button type="button" className="dbui-icon-btn" aria-label={mode === "month" ? "Next month" : "Next week"} onClick={next}><Icon name="chevronRight" size={14} /></button>
+        <button type="button" className="dbui-icon-btn" aria-label={mode === "month" ? "Previous month" : "Previous week"} data-key-hint="dates.step:0" onClick={prev}><Icon name="chevronLeft" size={14} /></button>
+        <button type="button" className="dbui-chip" data-key-hint="dates.today" onClick={goToday}>Today</button>
+        <button type="button" className="dbui-icon-btn" aria-label={mode === "month" ? "Next month" : "Next week"} data-key-hint="dates.step:1" onClick={next}><Icon name="chevronRight" size={14} /></button>
       </span>
     </div>
-  );
+  ));
 
   const vp: ViewProps = { v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRef, header };
   const dayRows = pop?.kind === "day" ? v.index.query(pop.day, pop.day).map((s) => s.row) : [];
   return (
-    <div className={"dbui-calendar" + (drag ? " dragging" : "")} data-testid="calendar" data-mode={mode}>
+    <div className={"dbui-calendar" + (drag ? " dragging" : "")} data-testid="calendar" data-mode={mode} ref={root}>
       {mode === "month" ? <MonthView key="m" {...vp} /> : <WeekView key="w" {...vp} />}
       {pop?.kind === "day" && (
         <Popover anchor={pop.anchor} onClose={() => setPop(null)} label={formatDay(pop.day, { weekday: "long", month: "long", day: "numeric" })} className="dbui-cal-pop">

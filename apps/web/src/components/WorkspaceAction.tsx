@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { BasedMenu, BasedButton, BasedDialog, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import type { JSONValue } from "@based/core";
 import { useState } from "react";
-import { jobs, jobsFor, type Job } from "../shell/workspaceJobs.js";
+import { jobs, type Job } from "../shell/workspaceJobs.js";
 import type { StoreClient } from "../worker/client.js";
 import { RelatedPassages } from "./RelatedPassages.js";
 import type { Route } from "../shell/router.js";
@@ -74,14 +74,4 @@ function ActionForm({ client, job, id, close }: Omit<ActionProps, "job"> & { job
     </>}
     {error && <p role="alert">{error}</p>}
   </BasedDialog>;
-}
-
-export function JobMenu({ client, type, id }: { client: StoreClient; type: "page" | "person"; id: string }) {
-  const [job, setJob] = useState<Job>();
-  const items = jobsFor(type, false).map(name => ({ label: jobs[name] + "…", onSelect: () => setJob(name) }));
-  return <>
-    {items.length === 1 ? <BasedButton label={items[0]!.label} onClick={items[0]!.onSelect} /> :
-      <BasedMenu label="Actions" variant="ghost" items={items} />}
-    {job && <WorkspaceAction key={id} job={job} id={id} client={client} close={() => setJob(undefined)} />}
-  </>;
 }

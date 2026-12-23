@@ -10,7 +10,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -32,13 +32,17 @@ import { CustomersSidebar } from "./CustomersSidebar.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
+import { useScreenKeys } from "../shell/screenKeys.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import "./customers.css";
-import { runUndoableResult } from "../shell/pageUndo.js";
+import { runUndoable, runUndoableResult } from "../shell/pageUndo.js";
+import { writeMailTo } from "./mailTo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 
-const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
+/** Reihenfolge wie in der Leiste; die Tasten 1–4 folgen ihr. */
+const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "sales", label: "Sales" }, { id: "pipelines", label: "Pipelines" }];
 const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
 /** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
 const PAGE = 400;
@@ -243,8 +247,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const importing = useRef<"companies" | "contacts">("companies");
   const searchRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  // j/k und Pfeile wandern durch die Zeilen, Enter öffnet (shell/areaKeys.ts).
-  useListKeys(rootRef, "ul.group a.row");
+  // j/k und Pfeile wandern durch die Zeilen, Enter öffnet (shell/areaKeys.ts). Vorschläge aus dem Kalender sind
+  // Zeilen mit ihrem Knopf „Add“; auf dem Board einer Pipeline führt j zur Karte, die Pfeile gehören dort dem Board.
+  const board = at.list === "pipelines";
+  useListKeys(rootRef, board ? ".dbui-card-open, .dbui-list-title, .dbui-cal-entry, .dbui-tl-bar" : "ul.group a.row, [data-testid=sales-suggested] li button", board);
 
   const setSort = (s: Sort) => { keptSort = s; setSortState(s); };
   const go = (list: ListName, pipelineID?: string) => onNavigate({ name: "customers", ...(viewFor(list, pipelineID) ? { view: viewFor(list, pipelineID)! } : {}) });
@@ -300,6 +306,48 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     }
   };
 
+  // Tasten auf der gewählten Zeile: E legt ins Archiv (im Archiv: holt zurück), M schreibt eine Mail.
+  const picked = () => {
+    const id = document.activeElement?.closest<HTMLElement>("[data-record]")?.dataset.record;
+    return id ? data?.people.find((p) => p.id === id) ?? data?.companies.find((c) => c.id === id) : undefined;
+  };
+  // Die Zeile, die nachrückt, bekommt den Fokus im selben Durchgang, in dem die alte verschwindet: die Auffangstelle
+  // (shell/arrowNav.ts) kommt erst danach und fand sie in WebKit nicht immer.
+  const leaving = useRef<{ id: string; to: string | undefined } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const l = leaving.current;
+    const find = (id: string) => rootRef.current?.querySelector<HTMLElement>(`a.row[data-record="${id}"]`);
+    if (!l || find(l.id)) return;
+    leaving.current = undefined;
+    if (l.to && idleFocus(document.activeElement)) find(l.to)?.focus();
+  });
+  const archive = async () => {
+    const item = picked();
+    if (!item || readOnly) return;
+    const name = "domains" in item ? companyLabel(item) : personLabel(item);
+    if (!("domains" in item) && item.source) return setNotice(`${name} comes from ${item.source}. Change the row there.`);
+    const row = document.activeElement!.closest("li");
+    const recordOf = (li: Element | null | undefined) => li?.querySelector<HTMLElement>("[data-record]")?.dataset.record;
+    leaving.current = { id: item.id, to: recordOf(row?.nextElementSibling) ?? recordOf(row?.previousElementSibling) };
+    try {
+      await runUndoable(client, { op: "crm", q: { op: "update", id: item.id, patch: { archived: !item.archived } } }, item.archived ? `${name} restored` : `${name} archived`);
+      reload();
+    } catch (e) { leaving.current = undefined; setNotice(message(e)); }
+  };
+  const mail = async () => {
+    const item = picked();
+    if (!item) return;
+    const to = "domains" in item ? (data?.people ?? []).filter((p) => p.companyID === item.id && !p.archived && p.email).map((p) => p.email!) : item.email ? [item.email] : [];
+    if (!to.length) return setNotice(`${"domains" in item ? companyLabel(item) : personLabel(item)} has no email address yet`);
+    await writeMailTo(to, () => onNavigate({ name: "mail" }));
+  };
+  useScreenKeys(rootRef, {
+    F: () => { searchRef.current?.focus(); searchRef.current?.select(); },
+    ...Object.fromEntries(LISTS.map((l, i) => [String(i + 1), () => go(l.id)])),
+    E: () => void archive(),
+    M: () => void mail(),
+  });
+
   const clear = () => { setQuery(""); setArchived(false); };
   const filtered = query.trim() !== "";
   const noun = at.list === "people" ? "people" : "companies";
@@ -335,7 +383,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
 
   const companyRow = (c: CompanyItem) => (
     <li key={c.id}>
-      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)}>
+      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)} id={c.id}>
         <Tile name={c.name} fallback={c.domains[0] ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
@@ -347,7 +395,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   );
   const personRow = (p: PersonItem) => (
     <li key={p.id}>
-      <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)}>
+      <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)} id={p.id}>
         <Tile name={p.name} fallback={p.email ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong>{personLabel(p)}</strong>{p.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
@@ -386,7 +434,9 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
 
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
-      <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
+      <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
+        ...(at.list === "people" || at.list === "companies" ? [{ keys: "E", label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: "F", label: "search" }] : []),
+        { keys: "1–4", label: "people, companies, follow-ups, pipelines" }]} />
       <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <AreaActions count={<>

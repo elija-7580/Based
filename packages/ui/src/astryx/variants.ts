@@ -27,15 +27,17 @@ export interface BasedMenuItem {
   onSelect?: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Taste, die dasselbe ohne Menü tut („F2“): steht als Kappe rechts im Eintrag. */
+  keys?: string;
 }
 
-export type AstryxMenuOption =
+export type AstryxMenuOption<K = never> =
   | { type: "divider" }
-  | { label: string; description?: string; onClick?: () => void; isDisabled?: boolean; variant?: "destructive" };
+  | { label: string; description?: string; onClick?: () => void; isDisabled?: boolean; variant?: "destructive"; endContent?: K };
 
-/** Based-Menüeinträge → `items` von DropdownMenu; führende, doppelte und abschließende Trennlinien fallen weg. */
-export function menuItems(items: readonly BasedMenuItem[]): AstryxMenuOption[] {
-  const out: AstryxMenuOption[] = [];
+/** Based-Menüeinträge → `items` von DropdownMenu; führende, doppelte und abschließende Trennlinien fallen weg. `cap` zeichnet die Taste (index.tsx). */
+export function menuItems<K = never>(items: readonly BasedMenuItem[], cap?: (keys: string) => K): AstryxMenuOption<K>[] {
+  const out: AstryxMenuOption<K>[] = [];
   for (const it of items) {
     if (it.label === undefined) {
       const last = out[out.length - 1];
@@ -48,6 +50,7 @@ export function menuItems(items: readonly BasedMenuItem[]): AstryxMenuOption[] {
       ...(it.onSelect ? { onClick: it.onSelect } : {}),
       ...(it.disabled ? { isDisabled: true } : {}),
       ...(it.danger ? { variant: "destructive" as const } : {}),
+      ...(it.keys && cap ? { endContent: cap(it.keys) } : {}),
     });
   }
   const last = out[out.length - 1];

@@ -589,6 +589,10 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 /* Der Titel behält die erste Zeile: im schmalen Fenster rutscht zuerst die Navigation nach unten, als Ganzes. */
 .dbui-cal-title { font-size: var(--type-section-size); font-weight: var(--type-section-weight); letter-spacing: var(--type-section-tracking); flex: 1 1 auto; min-width: calc(var(--space-8) * 3); }
 .dbui-cal-spacer { flex: 1; }
+.dbui-tl-status { min-width: 0; display: flex; align-items: center; gap: var(--space-1); }
+/* Mitten im Verknüpfen braucht der Satz seinen Platz: in schmalen Fenstern bricht der Kopf dafür um. */
+.dbui-tl-status:not(:empty) { min-width: min(100%, calc(var(--space-8) * 5)); }
+.dbui-tl-status > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Zurück, Today und Weiter bleiben zusammen, auch wenn die Leiste umbricht. */
 .dbui-cal-nav { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
 .dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--surface-raised); }
@@ -739,6 +743,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
 .dbui-tl-side-item.movable { cursor: grab; touch-action: none; }
+.dbui-tl-side-item:focus-visible { outline-offset: calc(-1 * var(--space-half)); }
 .dbui-tl-side-item:hover { background: var(--surface-raised); }
 .dbui-tl-jump {
   position: sticky; z-index: 1; align-self: center; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); max-width: calc(var(--space-8) * 3);

@@ -20,6 +20,8 @@ Tasten an der Stelle gelten, an der man gerade ist.
 - Neue Taste: dort verarbeiten, wo sie gilt, **und** im Register eintragen. `keymap.test.ts` prüft, dass an einer
   Stelle keine Taste doppelt liegt, dass die App-Kürzel des Registers ihre Aktion auslösen und dass `menu.rs` genau
   die Menü-Einträge des Registers nennt (Kennung, Beschriftung, Kürzel, Reihenfolge).
+- Taste zu einem sichtbaren Knopf: `keys` am Knopf und `useScreenKeys` am Bildschirm (`shell/screenKeys.ts`), sonst
+  nichts. Die Kappe ist die Belegung. Ohne Knopf (Reiter, F2, ⌫) kommt die Taste über das zweite Argument dazu.
 - Pfeiltasten gehören zuerst dem Element: Textfelder, Editor, `role=grid`, `role=menu`, `role=application`, Canvas
   behalten sie. Wer Pfeile selbst verarbeitet, ruft `preventDefault()`. Bereich ganz ausnehmen: `data-arrow-nav="off"`.
 - Jedes Bedienelement ist ein echter Knopf/Link oder hat `tabindex` und eine Tastaturaktion. Zeilen, die nur per
@@ -61,3 +63,12 @@ Auf einem Bereichsknopf öffnet Umschalt+F10 das Menü zum Anpinnen. ↑ und ↓
 - Im Eingang und auf Home erfasst Q eine Idee. ⌘Enter speichert sie. Im Eingang öffnet Enter die abgelegte Idee oder das Original.
 - In Mail blättern J und K. E archiviert und öffnet beim Lesen die nächste Unterhaltung. R antwortet, L markiert und Esc kehrt zur Liste zurück.
 - Unter Agents wählt J die erste Zeile. A weist ihr eine Aufgabe zu. W öffnet die laufende Arbeit, sonst das letzte abgeschlossene Ergebnis.
+
+### Calls, People, Zeitachse und Kalender in Datenbanken (22. 12. 2026)
+
+- **Calls:** J und K wandern, Enter öffnet, F sucht, 1 bis 3 wechseln zwischen allen, Meetings und Sprachnotizen. In einer Aufnahme spielt die Leertaste, ← und → springen zehn Sekunden, < und > ändern das Tempo. 2 führt ins Transkript, dort gehen J und K von Absatz zu Absatz: Enter spielt ab dieser Stelle, T macht eine Aufgabe daraus. R nimmt auf und stoppt, O öffnet die Notizen, I fragt Based.
+- **People:** 1 bis 4 wechseln zwischen Personen, Firmen, Follow-ups und Pipelines. Auf einer Zeile legt E ins Archiv (⌘Z holt zurück), M schreibt eine Mail. Auf der Seite einer Person stehen die Tasten an den Knöpfen; 1 bis 5 wechseln den Reiter, F2 springt in den Namen, ⌘Enter speichert. Esc fragt bei ungespeicherten Angaben nach.
+- **Zeitachse:** ↓ führt vom Reiter oder der Seite zum ersten Balken, ↑ und ↓ gehen Zeile für Zeile, auch zu Balken außerhalb des Bildes. + und - zoomen, T geht zu heute, ⇧← und ⇧→ (oder [ und ]) blättern. U springt zu den Seiten ohne Datum, dort legt ⌥→ auf heute. L verknüpft: mit ↑ und ↓ die wartende Zeile wählen, Enter verbindet, Esc bricht ab.
+- **Kalender einer Datenbank:** dieselben Tasten; + zeigt die Woche, - den Monat, U die Seiten ohne Datum.
+
+In einer Datenbank mitten im Text gelten diese Tasten erst, wenn der Fokus in ihr steht.

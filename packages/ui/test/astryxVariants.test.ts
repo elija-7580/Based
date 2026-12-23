@@ -34,4 +34,10 @@ describe("Based-Wrapper um Astryx", () => {
     ]);
     expect(menuItems([{}])).toEqual([]);
   });
+  it("Menü: eine Taste am Eintrag wird zur Kappe an dessen Ende", () => {
+    expect(menuItems([{ label: "Rename", keys: "F2" }, { label: "Export" }], (keys) => `[${keys}]`)).toEqual([
+      { label: "Rename", endContent: "[F2]" },
+      { label: "Export" },
+    ]);
+  });
 });

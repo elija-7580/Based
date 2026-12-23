@@ -15,7 +15,8 @@ function convert(el: Element) {
     hasText: (el.textContent ?? "").trim() !== "" || el.querySelector("[aria-label], img[alt]:not([alt='']), svg title") !== null,
     isField: field, hasFieldLabel: field && (el.labels?.length ?? 0) > 0,
   });
-  if (!plan) { if (el.localName !== "iframe") el.removeAttribute("title"); return; }
+  // Ein leeres `title` nimmt einen früheren Hinweis zurück (z. B. solange man in der Zeitachse ein Ziel wählt).
+  if (!plan) { if (el.localName !== "iframe") el.removeAttribute("title"); el.removeAttribute("data-tip"); return; }
   el.removeAttribute("title");
   el.setAttribute("data-tip", plan.tip);
   if (plan.label) el.setAttribute("aria-label", plan.label);
