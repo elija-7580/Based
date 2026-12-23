@@ -1,61 +1,61 @@
-success b267fa7bf272de5b8bc0d0ee1b59f536491784c9
-  ✓  293 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.6s)
-  ✓  294 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (7.2s)
-  ✓  295 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (4.2s)
-  ✓  296 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.8s)
+success ed2fc818d1c4f6768dcc72af12290283f19c0105
+  ✓  266 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (6.0s)
+  ✓  268 [webkit] › e2e/polish.spec.ts:1212:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.2s)
+  ✓  269 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (4.7s)
+  ✓  270 [webkit] › e2e/polish.spec.ts:1228:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (3.0s)
+  ✓  272 [webkit] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.4s)
+  ✓  273 [webkit] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.5s)
+  ✓  271 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (8.2s)
+  ✓  274 [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.8s)
+  ✓  276 [webkit] › e2e/polish.spec.ts:1327:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (4.3s)
+  ✓  275 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (7.3s)
+  ✓  277 [webkit] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.9s)
+  ✓  278 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (5.8s)
+  ✓  279 [webkit] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.9s)
+  ✓  280 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (6.0s)
+  ✓  281 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (8.5s)
+  ✓  283 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.3s)
+  ✓  282 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (7.6s)
+  ✓  284 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.0s)
+  ✓  286 [webkit] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.6s)
+  ✓  285 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (6.0s)
+  ✓  287 [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.1s)
+  ✓  288 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (6.0s)
+  ✓  290 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.7s)
+  ✓  289 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (light) (6.4s)
+  ✓  291 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (4.7s)
+  ✓  292 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.6s)
+  ✓  293 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (4.8s)
+  ✓  294 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (5.4s)
+  ✓  295 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.6s)
 
 
-  1) [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen 
+  1) [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light ───────────────────────
 
-    Error: expect(received).toEqual(expected) // deep equality
+    Error: expect(locator).toBeVisible() failed
 
-    - Expected  - 1
-    + Received  + 3
+    Locator: getByRole('dialog', { name: 'Private actions' }).getByText(/Reference number/)
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
 
-    - Array []
-    + Array [
-    +   "Home: Animation:@astryx-segmented-control x1n2onr6 xc8icb",
-    + ]
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: 'Private actions' }).getByText(/Reference number/) with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Private actions' }).getByText(/Reference number/)
 
-      71 |     await page.getByRole("menuitem", { name: "Duplicate" }).click();
-      72 |     await expect(page.getByTestId("kit-picked")).toHaveText("Last menu choice: Duplicate");
-    > 73 |     expect(found).toEqual([]);
-         |                   ^
-      74 |   });
-      75 | });
-      76 |
-        at /home/runner/work/Based/Based/apps/web/e2e/motion.spec.ts:73:19
 
-    Error Context: test-results/motion-Bewegung-reduzieren-7881a-g-beim-Öffnen-und-Schließen-webkit/error-context.md
+      28 |       await page.getByRole("button", { name: "Private actions", exact: true }).click();
+      29 |       const dialog = page.getByRole("dialog", { name: "Private actions" });
+    > 30 |       await expect(dialog.getByText(/Reference number/)).toBeVisible();
+         |                                                          ^
+      31 |       await expect(dialog.locator("input,textarea")).toHaveCount(0);
+      32 |       await dialog.getByRole("button", { name: "Request action" }).click();
+      33 |       await expect(dialog.getByText(/Last request · pending/)).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/private-actions.spec.ts:30:58
 
-  2) [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
+    Error Context: test-results/private-actions-Private-actions-1280-light-webkit/error-context.md
 
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 0
-
-      Array [
-        "Name",
-        "Tags",
-        "Date",
-    -   "Number",
-      ]
-
-      72 |   await ready(page);
-      73 |   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
-    > 74 |   expect(await headers(page)).toEqual(after);
-         |                               ^
-      75 |   expect(await status(page)).toBe(true);
-      76 |
-      77 |   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
-        at run (/home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:74:31)
-        at /home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:23:5
-
-    Error Context: test-results/property-records-Umstellen-f9cf1-rbeitbar-übersteht-Neuladen-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen 
-    [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
+  1 flaky
+    [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light ────────────────────────
   12 skipped
-  280 passed (14.0m)
+  281 passed (13.9m)
