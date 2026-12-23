@@ -1,4 +1,36 @@
-failure 711585d2f59aceca5d90482ecc0f35b5f917689f
+success 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
+    Call log:
+      - Expect "toBeFocused" getByRole('button', { name: 'Split view', exact: true }) with timeout 5000ms
+      - waiting for getByRole('button', { name: 'Split view', exact: true })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_q_" aria-label="Split view" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i x…>…</button>
+           - unexpected value "inactive"
+
+
+      206 |     await page.keyboard.press("Escape");
+      207 |     await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    > 208 |     await expect(trigger).toBeFocused();
+          |                           ^
+      209 |   }
+      210 | });
+      211 |
+        at /home/runner/work/Based/Based/apps/web/e2e/split.spec.ts:208:27
+
+    Error Context: test-results/split-Escape-returns-to-Sp-51ed2--on-Home-Library-and-People-webkit/error-context.md
+
+  2) [webkit] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
+
+    TimeoutError: locator.click: Timeout 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Connect', exact: true })
+        - locator resolved to <button type="submit" data-size="md" data-elevation="none" data-variant="primary" data-astryx-pressable="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6eam x1ocadqd x1uk…>…</button>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying click action
+        - waiting for element to be visible, enabled and stable
+        - element is not enabled
+      - retrying click action
+        - waiting 20ms
         2 × waiting for element to be visible, enabled and stable
           - element is not enabled
         - retrying click action
@@ -18,44 +50,12 @@ failure 711585d2f59aceca5d90482ecc0f35b5f917689f
       140 |   const B = await device(type, "b", baseURL!, true);
         at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:137:65
 
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit-retry1/error-context.md
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
 
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit-retry1/error-context.md
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
 
-  3) [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('tasks-count')
-    Expected: 0
-    Received: 1
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByTestId('tasks-count') with timeout 5000ms
-      - waiting for getByTestId('tasks-count')
-        14 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      177 |   await page.keyboard.press("1");
-      178 |   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
-    > 179 |   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
-          |                                                 ^
-      180 | });
-      181 |
-      182 | // Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge und die Projekte des Trackers. Die Ansichten (Liste,
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:179:49
-
-    Error Context: test-results/tasks-area-Tasks-nur-mit-d-d2bf0-bschließen-Ansicht-wechseln-webkit/error-context.md
-
-  2 failed
+  2 flaky
     [webkit] › e2e/split.spec.ts:193:1 › Escape returns to Split view after keyboard navigation on Home, Library and People 
     [webkit] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
-  1 flaky
-    [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
   34 skipped
-  248 passed (15.6m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf
+  249 passed (13.6m)

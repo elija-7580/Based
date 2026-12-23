@@ -1,47 +1,50 @@
-failure 711585d2f59aceca5d90482ecc0f35b5f917689f
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
 
+    Error Context: test-results/kit-states-Zustands-Galeri-931e3-im-Bildvergleich-bold-dark--chromium-retry1/error-context.md
 
-      74 |   await page.keyboard.press("g");
-      75 |   await page.keyboard.press("d");
-    > 76 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      77 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      78 |   await page.keyboard.press("s");
-      79 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:76:88
+  7) [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
 
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
-
-  9) [chromium] › e2e/mail-apple.spec.ts:281:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' })
-    Expected: 0
-    Received: 1
-    Timeout:  5000ms
+    Error: locator.hover: Error: strict mode violation: getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true }) resolved to 2 elements:
+        1) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByRole('button', { name: 'Cancel' }).first()
+        2) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByTestId('kit-inline-form').getByRole('button', { name: 'Cancel' })
 
     Call log:
-      - Expect "toHaveCount" getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' }) with timeout 5000ms
-      - waiting for getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' })
-        14 × locator resolved to 1 element
-           - unexpected value "1"
+      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true })
 
 
-      294 |   await expect(target).not.toHaveAttribute("data-drop", "");
-      295 |   await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Receipts");
-    > 296 |   await expect(row).toHaveCount(0);
-          |                     ^
-      297 |   await target.click();
-      298 |   await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
-      299 |   // Zurück in den Posteingang, wieder per Ziehen.
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:296:21
+      117 |   await page.mouse.move(1, 1);
+      118 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    > 119 |   if (state === "hover") await loc.hover();
+          |                                    ^
+      120 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
+      121 |   if (state === "focus") {
+      122 |     await loc.focus();
+        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:119:36)
+        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:640:3
 
-    Error Context: test-results/mail-apple-Ziehen-eine-Mai-0b405-bt-sie-Undo-holt-sie-zurück-chromium/error-context.md
+    Error Context: test-results/kit-states-Zustands-Galeri-6b3bb-ine-fremde-Überfahren-Farbe-chromium/error-context.md
 
-    Error Context: test-results/mail-apple-Ziehen-eine-Mai-0b405-bt-sie-Undo-holt-sie-zurück-chromium/error-context.md
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: locator.hover: Error: strict mode violation: getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true }) resolved to 2 elements:
+        1) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByRole('button', { name: 'Cancel' }).first()
+        2) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByTestId('kit-inline-form').getByRole('button', { name: 'Cancel' })
+
+    Call log:
+      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true })
+
+
+      117 |   await page.mouse.move(1, 1);
+      118 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    > 119 |   if (state === "hover") await loc.hover();
+          |                                    ^
+      120 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
+      121 |   if (state === "focus") {
+      122 |     await loc.focus();
+        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:119:36)
+        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:640:3
+
+    Error Context: test-results/kit-states-Zustands-Galeri-6b3bb-ine-fremde-Überfahren-Farbe-chromium-retry1/error-context.md
 
   7 failed
     [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
@@ -51,11 +54,8 @@ failure 711585d2f59aceca5d90482ecc0f35b5f917689f
     [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) 
     [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) 
     [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
-  2 flaky
-    [chromium] › e2e/go-keys.spec.ts:58:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
-    [chromium] › e2e/mail-apple.spec.ts:281:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück 
-  10 skipped
-  460 passed (18.2m)
+  8 skipped
+  469 passed (23.2m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

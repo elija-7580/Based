@@ -1,61 +1,61 @@
-failure 711585d2f59aceca5d90482ecc0f35b5f917689f
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.hover: Error: strict mode violation: getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true }) resolved to 2 elements:
-        1) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByRole('button', { name: 'Cancel' }).first()
-        2) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByTestId('kit-inline-form').getByRole('button', { name: 'Cancel' })
+failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
 
     Call log:
-      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true })
+      - Expect "toBeFocused" getByTestId('tasks-tracker').getByRole('grid') with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('grid')
+        12 × locator resolved to <div role="grid" tabindex="0" aria-rowcount="1" aria-colcount="6" class="dbui-table" data-jump-ready="" data-based-table="" aria-label="All tasks">…</div>
+           - unexpected value "inactive"
 
 
-      117 |   await page.mouse.move(1, 1);
-      118 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    > 119 |   if (state === "hover") await loc.hover();
-          |                                    ^
-      120 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
-      121 |   if (state === "focus") {
-      122 |     await loc.focus();
-        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:119:36)
-        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:640:3
+      168 |     await jump("t", "tasks");
+      169 |     const grid = page.getByTestId("tasks-tracker").getByRole("grid");
+    > 170 |     await expect(grid).toBeFocused();
+          |                        ^
+      171 |     const tracker = page.getByTestId("tasks-tracker");
+      172 |     await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+      173 |     await page.waitForFunction(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"));
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:170:24
 
-    Error Context: test-results/kit-states-Zustands-Galeri-6b3bb-ine-fremde-Überfahren-Farbe-webkit-retry1/error-context.md
+    Error Context: test-results/go-keys-Area-jump-search-a-6a613-the-same-People-list-·-dark-webkit/error-context.md
 
-  4) [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
+  5) [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) 
 
-    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toBeHidden() failed
 
-    Locator: getByRole('dialog', { name: 'Create linked task' }).getByLabel('Task title')
-    Expected: "Contract draft v3"
-    Timeout: 5000ms
-    Error: element(s) not found
+    Locator:  getByTestId('mail-mailbox-dialog')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
 
     Call log:
-      - Expect "toHaveValue" getByRole('dialog', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
-      - waiting for getByRole('dialog', { name: 'Create linked task' }).getByLabel('Task title')
+      - Expect "toBeHidden" getByTestId('mail-mailbox-dialog') with timeout 5000ms
+      - waiting for getByTestId('mail-mailbox-dialog')
+        14 × locator resolved to <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_3g_" data-astryx-layer-root="" data-testid="mail-mailbox-dialog" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xq…>…</dialog>
+           - unexpected value "visible"
 
 
-      156 |   await page.keyboard.press("t");
-      157 |   const task = page.getByRole("dialog", { name: "Create linked task" });
-    > 158 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
-          |                                               ^
-      159 |   await task.getByLabel("Task title").fill("Review clause 7");
-      160 |   await page.keyboard.press("Enter");
-      161 |   await expect(page.getByRole("dialog", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:158:47
+      257 |   await expect(field).toBeFocused();
+      258 |   await page.keyboard.press("Escape");
+    > 259 |   await expect(dialog).toBeHidden();
+          |                        ^
+      260 |
+      261 |   // Feste Ordner bieten weder Umbenennen noch Löschen an.
+      262 |   await page.getByTestId("mail-view-inbox").click();
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:259:24
 
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
+    Error Context: test-results/mail-apple-Ordner-verwalte-f5c79-öschen-mit-Rückfrage-light--webkit/error-context.md
 
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
+    Error Context: test-results/mail-apple-Ordner-verwalte-f5c79-öschen-mit-Rückfrage-light--webkit/error-context.md
 
   3 failed
     [webkit] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
     [webkit] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) 
     [webkit] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
-  1 flaky
-    [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
-  25 skipped
-  265 passed (18.9m)
+  2 flaky
+    [webkit] › e2e/go-keys.spec.ts:125:3 › Area jump, search and sidebar lead to the same People list · dark 
+    [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) 
+  28 skipped
+  269 passed (18.6m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf

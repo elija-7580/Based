@@ -1,61 +1,61 @@
-success 711585d2f59aceca5d90482ecc0f35b5f917689f
-  ✓  454 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (9.6s)
-  ✓  456 [chromium] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.5s)
-  ✓  458 [chromium] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (1.8s)
-  -  459 [chromium] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
-  ✓  460 [chromium] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.5s)
-  ✓  457 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.4s)
-  ✓  461 [chromium] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
-  ✓  463 [chromium] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (5.6s)
-  ✓  462 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (9.7s)
-  ✓  464 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.2s)
-  ✓  466 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.8s)
-  ✓  467 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.1s)
-  ✓  465 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (9.4s)
-  ✓  468 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.7s)
-  ✓  470 [chromium] › e2e/workspace-overview.spec.ts:12:1 › Shortcuts and work sections persist independently across reload (5.7s)
-  ✓  469 [chromium] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop (9.0s)
-  ✓  471 [chromium] › e2e/workspace-overview.spec.ts:41:1 › Home and Chat both expose model search and setup (2.8s)
-  ✓  472 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.3s)
-  ✓  474 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.4s)
-  ✓  473 [chromium] › e2e/workspace-overview.spec.ts:57:1 › Personal Home and agent overview remain separate (5.0s)
-  ✓  475 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.4s)
-  ✓  476 [chromium] › e2e/workspace-overview.spec.ts:75:1 › People belongs to Library, and calls and meetings share the calendar header (4.3s)
-  ✓  477 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.3s)
-  ✓  478 [chromium] › e2e/workspace-overview.spec.ts:94:1 › The overview header fits a small laptop without a separate menu row (3.0s)
-  ✓  479 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.5s)
-  ✓  480 [chromium] › e2e/workspace-overview.spec.ts:106:1 › Memory matching is opt-in and an unavailable model keeps text search usable (4.6s)
-  ✓  481 [chromium] › e2e/workspace-overview.spec.ts:147:1 › A phone keeps the squad lead readable and the run accessible without hover (2.5s)
+success 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
+{"t":"2026-12-23T02:13:59.198Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  438 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (8.7s)
+(node:18785) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:18864) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  439 [chromium] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (6.5s)
+{"t":"2026-12-23T02:14:07.706Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  440 [chromium] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.2s)
+(node:19005) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  441 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 light (7.9s)
+  ✓  442 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 dark (8.1s)
+  ✓  434 [chromium] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (44.5s)
+  ✓  444 [chromium] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (2.4s)
+  ✓  445 [chromium] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (4.7s)
+  ✓  443 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 light (9.1s)
+  ✓  446 [chromium] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (1.8s)
+  ✓  448 [chromium] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.7s)
+  ✓  449 [chromium] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (1.5s)
+  -  450 [chromium] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
+  ✓  451 [chromium] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (4.0s)
+  ✓  447 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 dark (8.9s)
+  ✓  452 [chromium] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (4.9s)
+  ✓  454 [chromium] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (1.3s)
+  ✓  453 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 light (7.6s)
+  ✓  455 [chromium] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.1s)
+  ✓  457 [chromium] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (2.8s)
+  ✓  456 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (7.5s)
+  ✓  458 [chromium] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.1s)
+  ✓  460 [chromium] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (1.7s)
+  ✓  461 [chromium] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.0s)
+  -  462 [chromium] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  459 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (7.9s)
+  ✓  463 [chromium] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (2.9s)
+  ✓  465 [chromium] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (1.4s)
+  ✓  466 [chromium] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.0s)
+  ✓  464 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (8.8s)
+  ✓  467 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.3s)
+  ✓  469 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.9s)
+  ✓  470 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (1.9s)
+  ✓  471 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (2.5s)
+  ✓  468 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (8.3s)
+  ✓  472 [chromium] › e2e/workspace-overview.spec.ts:12:1 › Shortcuts and work sections persist independently across reload (3.8s)
+  ✓  474 [chromium] › e2e/workspace-overview.spec.ts:41:1 › Home and Chat both expose model search and setup (2.4s)
+  ✓  475 [chromium] › e2e/workspace-overview.spec.ts:57:1 › Personal Home and agent overview remain separate (2.8s)
+  ✓  473 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (8.7s)
+  ✓  476 [chromium] › e2e/workspace-overview.spec.ts:75:1 › People belongs to Library, and calls and meetings share the calendar header (3.5s)
+  ✓  478 [chromium] › e2e/workspace-overview.spec.ts:94:1 › The overview header fits a small laptop without a separate menu row (1.7s)
+  ✓  479 [chromium] › e2e/workspace-overview.spec.ts:106:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.1s)
+  ✓  477 [chromium] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop (8.4s)
+  ✓  480 [chromium] › e2e/workspace-overview.spec.ts:147:1 › A phone keeps the squad lead readable and the run accessible without hover (2.4s)
+  ✓  481 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.7s)
+  ✓  482 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.3s)
+  ✓  483 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (993ms)
+  ✓  484 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (2.4s)
+  ✓  485 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (1.8s)
 
-
-  1) [chromium] › e2e/phone-voice-server.spec.ts:203:3 › Sprachnotiz am Handy mit echtem Server › App wird mitten in der Aufnahme beendet: die Aufnahme ist beim nächsten Start da 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('phone-note').getByRole('alert')
-    Expected substring: "An unsent recording was recovered"
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" getByTestId('phone-note').getByRole('alert') with timeout 5000ms
-      - waiting for getByTestId('phone-note').getByRole('alert')
-
-
-      212 |       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      213 |       const dialog = page.getByTestId("phone-note");
-    > 214 |       await expect(dialog.getByRole("alert")).toContainText("An unsent recording was recovered");
-          |                                               ^
-      215 |       expect(await captures(page)).toHaveLength(before.length);
-      216 |       await dialog.getByRole("button", { name: "Retry", exact: true }).tap();
-      217 |       await expect(dialog).toContainText("Saved on this device");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-voice-server.spec.ts:214:47
-
-    Error Context: test-results/phone-voice-server-Sprachn-2443a--ist-beim-nächsten-Start-da-chromium/error-context.md
-
-    Error Context: test-results/phone-voice-server-Sprachn-2443a--ist-beim-nächsten-Start-da-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/phone-voice-server.spec.ts:203:3 › Sprachnotiz am Handy mit echtem Server › App wird mitten in der Aufnahme beendet: die Aufnahme ist beim nächsten Start da 
-  12 skipped
-  467 passed (20.2m)
+  13 skipped
+  472 passed (15.4m)
