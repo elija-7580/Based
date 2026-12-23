@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Quick Entry wie in BusyCal: eine Zeile unter der Leiste, kein Fenster. Man tippt den Termin als Satz, darunter steht,
+// was Based daraus liest; Enter legt ihn an. Steht nur ein Datum da, springt Enter dorthin. Gelesen wird in quickEntry.ts.
+import { useMemo, useRef, useState } from "react";
+import { LOCAL_CALENDAR, deviceZone } from "@based/brain/calendar";
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import type { StoreClient } from "../worker/client.js";
+import { caldavStore } from "./caldav.js";
+import { clock, remoteTimes } from "./planner.js";
+import { matchCalendar, parseQuickEntry, type QuickEntry as Parsed } from "./quickEntry.js";
+import { repeatLabel } from "./EventTiming.js";
+
+const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+type Calendar = { id: string; name: string; readOnly: boolean };
+
+/** Der Kalender, in dem der Satz landet, oder der Grund, warum er nicht angelegt werden kann. */
+export function quickTarget(entry: Parsed, calendars: readonly Calendar[], preferred?: string): Calendar | string {
+  const writable = calendars.filter((c) => !c.readOnly);
+  if (!writable.length) return "Connect a calendar you can write to.";
+  const local = writable.find((c) => c.id === LOCAL_CALENDAR.id);
+  if (entry.calendar) {
+    const named = matchCalendar(entry.calendar, writable);
+    if (!named) return "No calendar matches “/" + entry.calendar + "”.";
+    if (entry.recurrence && named.id !== LOCAL_CALENDAR.id) return "Repeats can be set in the Based calendar only.";
+    return named;
+  }
+  if (entry.recurrence) return local ?? "Repeats can be set in the Based calendar only.";
+  return writable.find((c) => c.id === preferred) ?? writable[0]!;
+}
+
+export function QuickEntry({ client, calendars, preferred, now, day, onJump, onCreated, onClose }: {
+  client: StoreClient; calendars: readonly Calendar[]; preferred?: string | undefined; now: number;
+  /** Der gewählte Tag der Ansicht, wenn es nicht heute ist. */ day?: number | undefined;
+  onJump: (day: number) => void; onCreated: (created: { title: string; startMs: number }) => void; onClose: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const entry = useMemo(() => parseQuickEntry(text, now, day), [text, now, day]);
+  const target = entry.kind === "event" ? quickTarget(entry, calendars, preferred) : undefined;
+  const blocked = typeof target === "string" ? target : "";
+
+  async function submit() {
+    if (sending.current) return;
+    if (entry.kind === "jump") { onJump(entry.startMs); setText(""); return; }
+    if (entry.kind !== "event" || !target || typeof target === "string") return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    const { title, startMs, endMs, allDay, location = "", url = "", recurrence } = entry;
+    try {
+      if (target.id === LOCAL_CALENDAR.id) {
+        await client.agents({ op: "calendarChange", change: { kind: "create", fields: {
+          title, startMs, endMs, allDay, location, url, notes: "", free: false, taskID: "", zone: deviceZone(), ...(recurrence ? { recurrence } : {}) } } });
+      } else {
+        // CalDAV: ganztägig als Datum mit letztem Tag einschließlich, wie im Dialog.
+        await caldavStore().run("calendar_create_event", { title, location, url, notes: "", free: false, calendar: target.id,
+          ...remoteTimes(allDay, startMs, endMs) });
+      }
+      setText("");
+      onCreated({ title, startMs });
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { sending.current = false; setBusy(false); }
+  }
+
+  const when = entry.allDay ? dayText.format(entry.startMs) + " · All day" : dayText.format(entry.startMs) + " · " + clock(entry.startMs) + " – " + clock(entry.endMs);
+  return <div className="cal-quick" data-testid="calendar-quick">
+    <div className="cal-quick-row">
+      <BasedField label="Quick entry" labelHidden value={text} autoFocus disabled={busy}
+        placeholder="Lunch with Joe Tuesday 12:00 [45m] at Cafe Blue /work"
+        onChange={(v) => { setText(v); setError(""); }} onEnter={() => void submit()}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }} />
+      <BasedButton label={entry.kind === "jump" ? "Go" : "Add"} keys="Enter" variant="secondary" busy={busy}
+        disabled={entry.kind === "empty" || !!blocked} onClick={() => void submit()} />
+    </div>
+    <div className="cal-quick-preview t-desc" aria-live="polite" data-testid="calendar-quick-preview">
+      {error || blocked ? <span role="alert">{error || blocked}</span>
+        : entry.kind === "jump" ? <>Go to <strong>{dayText.format(entry.startMs)}</strong></>
+        : entry.kind === "event" ? <>
+          <strong>{entry.title}</strong><span>{when}</span>
+          {entry.recurrence ? <span>{repeatLabel(entry.recurrence)}</span> : null}
+          {entry.location ? <span>{entry.location}</span> : null}
+          {entry.url ? <span>{entry.url.replace(/^https?:\/\//, "")}</span> : null}
+          {typeof target === "object" ? <span>{target.name}</span> : null}
+        </> : <>Type an event as a sentence, or only a date such as “next week” to go there.</>}
+    </div>
+  </div>;
+}

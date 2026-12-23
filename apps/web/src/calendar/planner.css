@@ -17,6 +17,7 @@
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
 .cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
 .cal-layout[data-days="7"] { min-width:calc(47rem + var(--labels)); }
+.cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
 .cal-body:has(.cal-side) .cal-layout[data-days="7"] { min-width:calc(32rem + var(--labels)); }
 .cal-layout[data-wide] { --labels:8rem; }
 .cal-grid-head {
@@ -45,7 +46,8 @@
 }
 .cal-hours[data-editable] { cursor:cell; }
 .cal-hours[data-weekend], .cal-date[data-weekend] { background-color:color-mix(in srgb,var(--surface-soft) 60%,transparent); }
-.cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
+/* In der Tagesansicht gibt es nur diese eine Spalte: dort keine Tönung. */
+.cal-layout:not([data-days="1"]) .cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
 .cal-event {
   --marker:var(--ink-2); position:absolute; overflow:hidden; min-height:1.4rem; padding:var(--space-1); cursor:pointer;
   color:var(--ink); border-radius:var(--radius-sm); border-left:3px solid var(--marker); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
@@ -79,7 +81,7 @@
 .cal-mini-day:hover, .cal-mini-day[aria-selected="true"], .cal-list-item:hover { background:var(--selected); color:var(--ink); }
 .cal-year { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); align-content:start; gap:var(--space-5); padding:var(--space-3); }
 .cal-year .cal-mini-day[data-out] { visibility:hidden; }
-.cal-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto repeat(6,minmax(5.5rem,1fr)); }
+.cal-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto; grid-auto-rows:minmax(5.5rem,1fr); }
 .cal-month > .t-meta { text-align:center; padding:var(--space-2); position:sticky; top:0; background:var(--bg); z-index:3; }
 .cal-date { display:flex; flex-direction:column; align-items:stretch; padding:var(--space-1); gap:1px; border-top:1px solid var(--line); overflow:auto; }
 .cal-date > * { flex:none; }
@@ -108,12 +110,12 @@
   .cal-side .based-form > .based-dialog-footer { margin-inline:calc(-1 * var(--space-1)); padding-inline:var(--space-1); }
   .cal-heading { flex-basis:100%; }
   .cal-toolbar { gap:var(--space-1); }
-  .cal-actions { flex:1; justify-content:space-between; }
+  .cal-actions { flex:1; justify-content:flex-end; }
   .cal-controls { flex-direction:column; align-items:stretch; }
-  .cal-month { grid-template-rows:auto repeat(6,minmax(3.5rem,1fr)); }
+  .cal-month { grid-auto-rows:minmax(3.5rem,1fr); }
   .cal-date { padding:0; align-items:center; }
   .cal-date > button:first-child { align-self:center; padding-inline:var(--space-1); }
-  .cal-date .cal-event, .cal-date button:not(:first-child) { display:none; }
+  .cal-date .cal-event, .cal-date .cal-due, .cal-date button:not(:first-child) { display:none; }
   .cal-mobile-count { display:inline; pointer-events:none; }
   .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
   .cal-list-item > .t-meta { grid-column:2; }
@@ -147,13 +149,15 @@
   .cal-heading.trash-title h2 { width:100%; }
 }
 /* The selected event already has the focus outline. Avoid framing the whole calendar as well. */
-.cal-body:focus-visible:has(:is(.cal-list-item, .cal-event)[data-selected]) { outline: none; }
+/* Die Fläche nimmt den Fokus nur für die Tasten: kein Rahmen um den ganzen Kalender (höchstens ein Fokusrahmen zur Zeit). */
+.cal-body:focus-visible { outline: none; }
 /* Reserve enough room for three rows, with the overflow action beside the date. */
 @container planner (width > 40rem) {
-  .cal-month { grid-template-rows: auto repeat(6, minmax(calc(var(--control-lg) + var(--keycap) * 3 + var(--space-2)), 1fr)); }
+  .cal-month { grid-auto-rows: minmax(calc(var(--control-lg) + var(--keycap) * 3 + var(--space-2)), 1fr); }
   .cal-date { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-auto-rows: max-content; align-content: start; }
   .cal-date > button:first-child { justify-self: start; }
   .cal-date > button:not(:first-child) { grid-area: 1 / 2; padding-inline: var(--space-1); }
+  .cal-date > .cal-due { grid-column: 1 / -1; }
   .cal-date > .cal-event[data-compact] { grid-column: 1 / -1; padding-block: 0; line-height: var(--keycap); }
 }
 
@@ -200,7 +204,7 @@
   .cal-step { grid-area:2 / 1; justify-content:flex-start; }
   .cal-actions { grid-area:2 / 2; }
   .cal-controls .based-switcher { grid-area:3 / 1 / 4 / -1; justify-self:center; max-width:100%; }
-  .cal-controls-search { grid-area:4 / 1 / 5 / -1; }
+  .cal-controls-search, .cal-quick { grid-area:4 / 1 / 5 / -1; }
   .cal-warning { grid-area:5 / 1 / 6 / -1; }
   .cal-body { grid-area:6 / 1 / 7 / -1; }
   .cal-selected { grid-area:7 / 1 / 8 / -1; }
@@ -209,3 +213,21 @@
   .cal-step button { padding-inline:var(--space-1); }
   .cal-controls [role=radio] { padding-inline:var(--space-2); }
 }
+
+/* Quick Entry (BusyCal): eine Zeile unter der Leiste, darunter das Gelesene. Kein Fenster. */
+.cal-quick { display:grid; gap:var(--space-1); padding-block:var(--space-2); border-bottom:1px solid var(--line); }
+.cal-quick-row { display:flex; align-items:center; gap:var(--space-2); }
+.cal-quick-row > :first-child { flex:1; min-width:0; }
+.cal-quick-preview { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-3); min-height:var(--type-ui-line,1.25rem); }
+.cal-quick-preview strong { color:var(--ink); font-weight:var(--weight-medium,500); }
+
+/* Fällige Aufgaben am Tag (BusyCal: Tasks im Kalender). Häkchen aus dem Element-System, Überfälliges in der Warnfarbe der Schrift. */
+.cal-due { display:grid; gap:0; min-width:0; flex:none; cursor:default; }
+.cal-due-task { display:flex; align-items:center; gap:var(--space-1); min-width:0; }
+.cal-due-task > :first-child { flex:1; min-width:0; overflow:hidden; }
+.cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.cal-due-task[data-overdue] label, .cal-due-task[data-overdue] .t-desc { color:var(--danger); }
+.cal-due-task > button { flex:none; }
+.cal-date .cal-due-task label { -webkit-line-clamp:1; }
+.cal-list .cal-due { padding-block:var(--space-1); }
+.cal-set-name { display:grid; gap:var(--space-1); padding:var(--space-1) var(--space-2); }

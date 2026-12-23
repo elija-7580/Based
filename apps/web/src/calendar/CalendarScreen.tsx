@@ -6,7 +6,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { calendarViewPref, calendarExtraZone, calendarRolling, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
+import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
@@ -26,8 +26,11 @@ import { changeEventUndoable } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { nudgeEvent, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { nudgeEvent, nudgeView, movable, remoteTimes, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
+import { QuickEntry } from "./QuickEntryLine.js";
+import type { DueItem } from "@based/brain/home";
+import { tasksByDay, type DayTask } from "./dayTasks.js";
 import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
@@ -93,7 +96,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??weekStartForLocale();
   const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
   const [reload,refresh]=useState(0);
-  const {from,to}=range(day,view,first,rolling);
+  const daysShown=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
+  const weeksShown=useSyncExternalStore(calendarWeeks.subscribe,calendarWeeks.get);
+  const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
+  const {from,to}=range(day,view,first,rolling,span);
+  const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
   const {s,events,loading,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload);
   const [signInError,setSignInError]=useState<string>();
@@ -104,6 +111,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const task=useRef<Task | undefined>(undefined);
   const [query,setQuery]=useState("");
   const [search,setSearch]=useState(false);
+  const [quick,setQuick]=useState(false);
+  // Wie BusyCal: fällige Aufgaben stehen an ihrem Tag, Überfälliges wandert auf heute. Abhaken geht im Raster.
+  const dueOn=useSyncExternalStore(calendarDueTasks.subscribe,calendarDueTasks.get);
+  const remind=useSyncExternalStore(calendarRemind.subscribe,calendarRemind.get);
+  const sets=useSyncExternalStore(calendarSets.subscribe,calendarSets.get);
+  const [naming,setNaming]=useState<string>();
+  const [due,setDue]=useState<DueItem[]>([]);
+  const [finished,setFinished]=useState<ReadonlySet<string>>(new Set());
+  const [undo,setUndo]=useState<DayTask>();
   const [dialog,showDialog]=useState<Editor>();
   // Der Kalender bleibt neben dem Formular bedienbar: Angefangenes geht beim Klick auf einen anderen Termin nicht verloren
   const dirty=useRef(false);
@@ -149,6 +165,35 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     void client.agents<Task[]>({op:"calendarTasks"}).then(rows=>{if(active)setTasks(rows);},()=>{if(active)setTaskError(true);});
     return ()=>{active=false;};
   },[client,showTasks,reload]);
+  // Neu holen wie Home: jede Minute und wenn sich Titel im Workspace ändern (Aufgabe angelegt, umbenannt).
+  const titles=useSyncExternalStore(client.subscribe,()=>client.getState().titles);
+  useEffect(()=>{
+    if(!dueOn || view==="year") {setDue([]);return;}
+    let active=true;
+    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt (dueItems liefert höchstens 50).
+    const parts=[client.dueItems(from,to-1)];
+    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1));
+    void Promise.all(parts).then(rows=>{if(active)setDue(rows.flat());},()=>{if(active)setDue([]);});
+    return ()=>{active=false;};
+  },[client,dueOn,from,to,today,view,reload,now,titles]);
+  const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
+  const finish=(t:DayTask)=>{
+    setFinished(previous=>new Set(previous).add(t.rowID));
+    void client.completeDue(t.rowID).then(marked=>{
+      if(!marked) throw new Error("This list has no status or checkbox to mark it done.");
+      setUndo(t);showToast("Task done.");refresh(n=>n+1);
+    }).catch((error:unknown)=>{
+      setFinished(previous=>{const next=new Set(previous);next.delete(t.rowID);return next;});
+      showToast(error instanceof Error?error.message:"Could not mark the task done.");
+    });
+  };
+  const reopen=(t:DayTask)=>{
+    setUndo(undefined);showToast(undefined);
+    void client.command({op:"undo"}).then(()=>{
+      setFinished(previous=>{const next=new Set(previous);next.delete(t.rowID);return next;});
+      refresh(n=>n+1);
+    },()=>showToast("Could not undo."));
+  };
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
   const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map(({ id, name }) => ({ id, name })), [s.writable, s.calendars]);
   const included = useMemo(() => choices.filter((c) => !hidden.includes(derivedID("visible-calendar", c.id))), [choices, hidden]);
@@ -156,6 +201,14 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const toggle = (id: string) => {
     const key = derivedID("visible-calendar", id);
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
+  };
+  // Kalender-Sets (BusyCal: Smart Filter): die Auswahl der Kalender unter einem Namen, umschalten mit 1–9.
+  const sameSet=(a:readonly string[])=>a.length===hidden.length && a.every(k=>hidden.includes(k));
+  const saveSet=()=>{
+    const name=naming?.trim();
+    setNaming(undefined);
+    if(!name) return;
+    calendarSets.set([...sets.filter(x=>x.name!==name),{name,hidden:[...hidden]}].slice(-9));
   };
   const visible=useMemo(()=>{
     const q=query.trim().toLowerCase();
@@ -169,7 +222,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const current = sel ? visible.find(e => eventKey(e) === sel) : undefined;
   // A refresh changes the occurrence reference. Never apply a draft to a newer revision.
   const preview = draft && draft.event === current ? draft : undefined;
-  const canNudge = !!current?.ref && current.calendarID === LOCAL_CALENDAR.id && !current.locked && !readOnly && hasLocal;
+  const canWriteTo = (id:string)=>!readOnly && s.writable.some(c=>c.id===id&&!c.readOnly);
+  const canMove = (event:CalendarEvent)=>movable(event,canWriteTo);
+  const canNudge = !!current && canMove(current);
   const go=(d:number,v:View)=>{
     setDraft(undefined);
     setDay(d);setSel(undefined);
@@ -199,17 +254,36 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     });
     return ()=>{active=false;};
   },[wanted,settled]);
-  const move=async(item:CalendarEvent,a:number,b:number)=>{
-    if(moving || !hasLocal) return;
+  // Ziehen, Tasten und Duplizieren: Based-Termine mit Undo, verbundene Kalender über den Server (mit der gesehenen Fassung).
+  const move=async(item:CalendarEvent,a:number,b:number,copy=false)=>{
+    if(moving || !canMove(item) || b<=a) return;
     setMoving(true);
     setDraft(undefined);
     try {
-      await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
+      const local=item.calendarID===LOCAL_CALENDAR.id;
+      const {title,allDay,location="",notes="",url="",free=false}=item;
+      if(copy && local) await client.agents({op:"calendarChange",change:{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone()}}});
+      else if(copy) await caldavStore().run("calendar_create_event",{title,location,notes,url,free,calendar:item.calendarID??"",...remoteTimes(allDay,a,b)});
+      else if(local) await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
+      else await caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,a,b),...(item.etag?{ifVersion:item.etag}:{})});
       if (a < from || a >= to) go(startOfDay(a), view);
+      if(copy) {setFresh({title,startMs:a});showToast("Event duplicated.");}
+      else if(!local) showToast("Event moved.");
       refresh(n=>n+1);
-    } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
+    } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");refresh(n=>n+1);}
     finally {setMoving(false);}
   };
+  // Löschen mit ⌫ oder Entf: Based-Termine sofort und mit Undo (eine Wiederholung nur dieses Vorkommen). Verbundene
+  // Kalender haben keinen Rückweg, dort öffnet die Taste den Termin, wo „Delete“ nachfragt.
+  const removeSelected=()=>{
+    if(!current || moving) return;
+    if(current.calendarID!==LOCAL_CALENDAR.id || !current.ref || !canWriteTo(LOCAL_CALENDAR.id)) {pick(current);return;}
+    setDraft(undefined);
+    void changeEventUndoable(client,{kind:"delete",ref:current.ref,...(current.seriesID?{scope:"occurrence" as const}:{})},current.seriesID?"Occurrence deleted":"Event deleted")
+      .then(()=>{setSel(undefined);refresh(n=>n+1);},(error:unknown)=>showToast(error instanceof Error?error.message:"Could not delete the event."));
+  };
+  const removeRef=useRef(removeSelected);
+  removeRef.current=removeSelected;
   const conflicts=useMemo(()=>clashes(events),[events]);
   const nextSlot=useMemo(()=>{
     if(incomplete || !canWrite || !included.length || query || !["day","week","list"].includes(view) || nextDay(offerStart,7)<=today) return;
@@ -239,7 +313,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      go(shift(day, view, event.key === "ArrowRight" ? 1 : -1), view);
+      go(shift(day, view, event.key === "ArrowRight" ? 1 : -1, span), view);
     } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && visible.length && view !== "year") {
       event.preventDefault();
       stepEvent(event.key === "ArrowDown" ? 1 : -1);
@@ -249,7 +323,21 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
-      if(e.isComposing || e.defaultPrevented || dialog || panel || e.metaKey || e.ctrlKey || e.altKey) return;
+      if(e.isComposing || e.defaultPrevented || dialog || panel) return;
+      const typing=ownsPlainKeys(e.target) || !!document.querySelector("dialog[open], [role=dialog]");
+      // Wie BusyCal: ⌘D dupliziert den gewählten Termin, ⌘⌥Pfeil blättert um einen Tag (Woche) bzw. eine Woche (Monat).
+      // Alt+Pfeil allein gehört dem Verlauf (shell/historyGestures.ts).
+      if((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase()==="d" && current && !typing && canMove(current)) {
+        e.preventDefault();
+        if(!e.repeat) void move(current,current.startMs,current.endMs,true);
+        return;
+      }
+      if(e.altKey && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key==="ArrowLeft" || e.key==="ArrowRight") && !typing && (view==="week" || view==="month")) {
+        e.preventDefault();
+        go(nudgeView(day,view,e.key==="ArrowRight"?1:-1,span),view);
+        return;
+      }
+      if(e.metaKey || e.ctrlKey || e.altKey) return;
       if(search && (e.target as HTMLElement)?.closest?.(".cal-controls-search")){
         if(e.key==="Escape"){setSearch(false);setQuery("");body.current?.focus();e.preventDefault();}
         else if(e.key==="Enter" && visible[0]){e.preventDefault();pick(visible[0]);}
@@ -287,7 +375,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       if (e.shiftKey && /^[a-z]$/.test(k)) return;
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
-      else if(k==="f") setSearch(true);
+      else if(k==="0" && !e.shiftKey) hiddenCalendarIDs.set([]);
+      else if(/^[1-9]$/.test(k) && !e.shiftKey && sets[+k-1]) hiddenCalendarIDs.set([...sets[+k-1]!.hidden]);
+      else if(k==="f") {setQuick(false);setSearch(true);}
+      else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
       } else if (k === "enter" && current && onGrid) {
@@ -300,8 +391,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         else return;
       }
       else if(k==="escape" && search) {setSearch(false);setQuery("");}
+      else if(k==="escape" && quick) setQuick(false);
       else if(k==="escape") {setDraft(undefined);setSel(undefined);}
-      else if(k==="[" || k==="]" || k==="pageup" || k==="pagedown") go(shift(day,view,k==="]"||k==="pagedown"?1:-1),view);
+      else if(k==="[" || k==="]" || k==="pageup" || k==="pagedown") go(shift(day,view,k==="]"||k==="pagedown"?1:-1,span),view);
       else if(k==="t") go(today,view);
       else return;
       e.preventDefault();
@@ -309,19 +401,41 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
+  // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
+  useEffect(()=>{
+    if(!paneActive) return;
+    const on=(e:KeyboardEvent)=>{
+      if((e.key!=="Backspace" && e.key!=="Delete") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented) return;
+      if(dialog || panel || !sel || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
+      e.preventDefault();
+      removeRef.current();
+    };
+    document.addEventListener("keydown",on);
+    return ()=>document.removeEventListener("keydown",on);
+  },[paneActive,dialog,panel,sel]);
   // Ohne verbundenen Kalender führt „Connect a calendar“ direkt zu dem, was einen Kalender verbindet (Abnahme K2,
   // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
   const settings=()=>{ if(external===0) connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
-  const unit=view==="list"?"week":view;
-  const title=titleFor(view,day,from,to);
+  const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
+  const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
           <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={included.length === choices.length} onClick={() => hiddenCalendarIDs.set([])} testID="calendar-all" />
           {choices.map((c) => <div key={c.id} className="calendar-source"><BasedCheck label={c.name} checked={included.includes(c)} onChange={() => toggle(c.id)} /></div>)}
         </AreaSection>
+        {choices.length>1 ? <AreaSection label="Sets">
+          {sets.map(x=><BasedNavRow key={x.name} label={x.name} icon={<Icon name="calendar" size={16} />} current={sameSet(x.hidden)}
+            onClick={()=>hiddenCalendarIDs.set([...x.hidden])} testID="calendar-set" />)}
+          {naming!==undefined ? <div className="cal-set-name" onKeyDown={e=>{ if(e.key==="Enter"){e.preventDefault();saveSet();} else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setNaming(undefined);} }}>
+            <BasedField label="Name of the set" value={naming} onChange={setNaming} placeholder="Work, Family…" autoFocus />
+            <BasedButton label="Save" variant="secondary" keys="Enter" disabled={!naming.trim()} onClick={saveSet} />
+          </div> : sets.some(x=>sameSet(x.hidden)) ?
+            <BasedNavRow label="Remove this set" icon={<Icon name="close" size={16} />} onClick={()=>calendarSets.set(sets.filter(x=>!sameSet(x.hidden)))} testID="calendar-set-remove" /> :
+            sets.length<9 ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
+        </AreaSection> : null}
         {commandVisible("calls") ? <AreaSection label="Meetings">
           <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} />
           <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
@@ -344,26 +458,30 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
           <div className="cal-summary"><span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
             <>{included.length!==count?included.length+" of "+count+" calendars · ":null}
             {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
-            {from===today && (view==="week"||view==="list")?" · next 7 days":null}</>}
+            {from===today && (view==="week"||view==="list")?" · next "+cells+" days":null}</>}
             </span>
           {nextSlot?<BasedButton variant="ghost" label={"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs)}
             onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
         <div className="cal-step">
-          <BasedIconButton label={"Previous "+unit} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1),view)} />
-          <BasedButton label="Today" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
-          <BasedIconButton label={"Next "+unit} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1),view)} />
+          <BasedIconButton label={"Previous "+unit} tooltip={"Previous "+unit+" ([)"} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1,span),view)} />
+          <BasedButton label="Today" keys="T" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
+          <BasedIconButton label={"Next "+unit} tooltip={"Next "+unit+" (])"} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1,span),view)} />
         </div>
       </header>
       <div className="cal-toolbar cal-controls">
         <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
         <div className="cal-actions">
-          <BasedIconButton label="Search events" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");}} />
+          {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
+          <BasedIconButton label="Search events" tooltip="Search events (F)" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} />
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
         </div>
       </div>
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
+      {quick && canWrite?<QuickEntry client={client} calendars={s.writable} preferred={only?.id} now={now} day={day!==today?day:undefined}
+        onJump={d=>go(d,view==="year"?"month":view)} onClose={()=>{setQuick(false);body.current?.focus();}}
+        onCreated={created=>{ if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view==="year"?"month":view); setFresh(created); refresh(n=>n+1); }}/>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
         {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={()=>{setSignInError(undefined);void addGoogleCalendar(mailbox).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});}} />
           :<BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} />}</div>:null}
@@ -377,11 +495,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         const start=touch.current,end=e.changedTouches[0];touch.current=undefined;
         if(!start || !end || e.touches.length) return;
         const delta=swipeDays(end.clientX-start.x,end.clientY-start.y);
-        if(delta) go(shift(day,view,delta),view);
+        if(delta) go(shift(day,view,delta,span),view);
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
@@ -401,6 +519,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <p className="t-desc">Hidden calendars still count toward availability.</p>
             {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
             <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
+            <BasedPicker label="Week view shows" value={String(daysShown)} options={[{id:"0",label:"One week"},...[2,3,4,5,7,10,14].map(n=>({id:String(n),label:n+" days"}))]} onChange={id=>calendarDays.set(+id)} />
+            <BasedPicker label="Month view shows" value={String(weeksShown)} options={[{id:"0",label:"One month"},...[1,2,3,4,6,8,12].map(n=>({id:String(n),label:n===1?"1 week":n+" weeks"}))]} onChange={id=>calendarWeeks.set(+id)} />
+            <BasedCheck label="Show tasks on their due date" description="Overdue tasks move to today until they are done." checked={dueOn} onChange={v=>calendarDueTasks.set(v)}/>
+            <BasedPicker label="Remind me before events" value={String(remind)} options={[{id:"-1",label:"Off"},{id:"0",label:"At the start"},...[5,10,15,30,60].map(n=>({id:String(n),label:n+" minutes before"}))]}
+              onChange={id=>{calendarRemind.set(+id); if(+id>=0 && typeof Notification!=="undefined" && Notification.permission==="default") void Notification.requestPermission().catch(()=>undefined);}} />
             <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
             <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
             <BasedButton label={external?"Manage calendars":"Connect a calendar"} onClick={()=>{setPanel(undefined);settings();}}/>
@@ -423,15 +546,17 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
           <span className="t-desc">{preview ? "Move to " + when({...current, ...preview}) : when(current)}</span>
         </div>
         {preview ? <div className="event-strip">
-          <BasedButton label="Cancel" variant="ghost" onClick={()=>{setDraft(undefined);body.current?.focus();}} />
-          <BasedButton label={current.seriesID ? "Move occurrence" : "Move event"} disabled={moving} onClick={apply} />
+          <BasedButton label="Cancel" keys="Escape" variant="ghost" onClick={()=>{setDraft(undefined);body.current?.focus();}} />
+          <BasedButton label={current.seriesID ? "Move occurrence" : "Move event"} keys="Enter" disabled={moving} onClick={apply} />
         </div> : <>
           <EventActions value={current.url ?? ""} location={current.location} notes={current.notes}
             onMeetingNotes={notesEnabled ? () => openNotes(current) : undefined} />
-          <BasedButton label="Open" onClick={() => pick(current)} />
+          {canWriteTo(current.calendarID??"") && current.ref ? <BasedButton label="Delete" keys="Backspace" variant="ghost" onClick={removeSelected} /> : null}
+          <BasedButton label="Open" keys="Enter" onClick={() => pick(current)} />
         </>}
       </section>}
     </div>
-    <BasedToast open={notice!==undefined} onClose={()=>showToast(undefined)} testID="calendar-toast">{notice??""}</BasedToast>
+    <BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
+      action={undo && notice==="Task done."?<BasedButton label="Undo" variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
   </div>;
 }

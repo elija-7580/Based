@@ -209,6 +209,37 @@
         "action trigger automation template knopf schaltfläche vorlage",
         "ai assistant gpt claude write ki schreiben"
       ]
+    },
+    "apps/web/src/calendar/quickEntry.ts": {
+      "reason": "Deutsche Wörter, die Quick Entry als Eingabe versteht (Datum, Zeit, Wiederholung); werden nie angezeigt",
+      "texts": [
+        "m(?:ar(?:ch)?|ärz|är|aerz)",
+        "d day days tag tage tagen",
+        "w week weeks woche wochen",
+        "m month months monat monate monaten",
+        "y year years jahr jahre jahren",
+        "(days?|tage?n?|weeks?|wochen?|months?|monate?n?|years?|jahre?n?)",
+        "(?:(?:on|am|den|der|vom)\\s+)?",
+        "(today|heute)",
+        "(day after tomorrow|übermorgen|uebermorgen)",
+        "(tomorrow|tmrw|morgen)",
+        "(yesterday|gestern)",
+        "(next|nächste[nrs]?|naechste[nrs]?|kommende[nrs]?)\\s+",
+        "(?:(next|nächste[nrs]?|naechste[nrs]?|kommende[nrs]?)\\s+)?",
+        "(?:(?:from|von|at|um)\\s+)?",
+        "every\\s+weekday|weekdays|werktags|jeden\\s+werktag",
+        "every\\s+day|daily|täglich|taeglich|jeden\\s+tag",
+        "biweekly|fortnightly|every\\s+other\\s+week|alle\\s+zwei\\s+wochen",
+        "every\\s+week|weekly|wöchentlich|woechentlich|jede\\s+woche",
+        "quarterly|vierteljährlich",
+        "every\\s+month|monthly|monatlich|jeden\\s+monat",
+        "every\\s+year|yearly|annually|jährlich|jaehrlich|jedes\\s+jahr",
+        "(?:every|alle)\\s+(\\d{1,2})\\s+",
+        "(?:every|jeden|jede)\\s+(other\\s+|zweiten\\s+)?",
+        "((?:\\s*(?:,|and|und|&)\\s*",
+        "(?:until|through|thru|till|bis(?:\\s+zum)?)\\s+",
+        "all[- ]?day|ganztägig|ganztaegig|ganztags"
+      ]
     }
   }
 }

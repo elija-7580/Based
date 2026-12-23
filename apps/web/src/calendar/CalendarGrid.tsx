@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
-import { type CalendarEvent, LOCAL_CALENDAR } from "@based/brain/calendar";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import type { CalendarEvent } from "@based/brain/calendar";
+import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
+import { taskHint, type DayTask } from "./dayTasks.js";
 import { Icon } from "../icons.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
@@ -11,11 +12,11 @@ import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, ne
 const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
 const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
 const longDate = new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+const monthDay = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short"});
 const weekday = new Intl.DateTimeFormat("en-GB",{weekday:"short"});
 const weekend = (date:number) => [0,6].includes(new Date(date).getDay());
 const hours = Array.from({length:24},(_,i)=>i);
 const pct = (min:number) => min/14.4+"%";
-const canMove = (e:CalendarEvent) => !!e.ref && e.calendarID===LOCAL_CALENDAR.id && !e.locked;
 const keyForDay = (day:number) => longDate.format(day);
 const timeRange = (e:CalendarEvent) => e.allDay ? "All day" : clock(e.startMs)+" – "+clock(e.endMs);
 
@@ -24,8 +25,14 @@ interface GridProps {
   loading:boolean; day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
   conflicts:Set<string>; writable:boolean; zone:string; selected:string | undefined;
   open:(item:CalendarEvent)=>void; edit:(value:Editor)=>void;
-  move:(e:CalendarEvent,start:number,end:number)=>void; go:(day:number,view:View)=>void;
+  move:(e:CalendarEvent,start:number,end:number,copy?:boolean)=>void; movable:(e:CalendarEvent)=>boolean;
+  /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
+  count:number; flow?:boolean; go:(day:number,view:View)=>void;
   task: { current:Task | undefined }; color:(id?:string)=>number;
+  /** Fällige Aufgaben je Tag (dayTasks.ts). Ohne `finish` (nur lesen) stehen sie ohne Häkchen da. */
+  /** Mehr als ein Kalender: nur dann steht der Name des Kalenders an der Zeile der Liste. */
+  several?:boolean;
+  tasks?:Map<number,DayTask[]>; finish?:((t:DayTask)=>void)|undefined; openTask?:(t:DayTask)=>void;
 }
 
 export function MiniMonth({day,first,onSelect,now,marked,month}:{
@@ -72,7 +79,7 @@ const keyboard = (open:()=>void) => (e:React.KeyboardEvent<HTMLElement>)=>{
 };
 export function CalendarGrid(p:GridProps) {
   const {view,day,from,now,events,first}=p;
-  const days=useMemo(()=>weekDates(from,view==="day"?1:view==="month"?42:7),[from,view]);
+  const days=useMemo(()=>weekDates(from,view==="list"?7:p.count),[from,view,p.count]);
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
@@ -119,16 +126,29 @@ export function CalendarGrid(p:GridProps) {
     {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}
       onSelect={(d)=>p.go(d,"month")}/>)}
   </div>;
+  // Im Raster zählt die Breite: dort nur Häkchen und Titel. In der Liste führt ein Knopf zur Aufgabe.
+  const due=(d:number,limit=Infinity,roomy=false)=>{
+    const rows=p.tasks?.get(d) ?? [];
+    if(!rows.length) return null;
+    return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
+      {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined} data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
+        {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
+        {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
+      </div>)}
+      {rows.length>limit ? <span className="t-meta">+{rows.length-limit} more tasks</span> : null}
+    </div>;
+  };
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
     {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
     {days.map(d=>{
       const rows=dayEntries(events,d);
-      if(!rows.length) return null;
+      if(!rows.length && !p.tasks?.get(d)?.length) return null;
       return <section key={d}><h3 className="t-section">{longDate.format(d)}</h3>
+        {due(d,Infinity,true)}
         {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={()=>p.open(e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
           tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} ref={p.selected===eventKey(e)?selected:null}>
           <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
-          <span className="t-meta">{e.calendar}</span>
+          {p.several ? <span className="t-meta">{e.calendar}</span> : null}
         </div>)}</section>;
     })}
   </div>;
@@ -156,13 +176,14 @@ export function CalendarGrid(p:GridProps) {
         if(!drag) return;
         const e=drag.item;
         const start=e.allDay ? d : atMinutes(d,timed?Math.max(0,min-drag.offset):minutes(e.startMs));
-        if(start!==e.startMs) p.move(e,start,shiftedEnd(e,start));
+        // Mit gedrückter Alt-Taste bleibt das Original stehen (BusyCal: Option-Ziehen dupliziert).
+        if(start!==e.startMs || ev.altKey) p.move(e,start,shiftedEnd(e,start),ev.altKey);
         dragged.current=undefined;
       },
     };
   }
   function chip(e:CalendarEvent,style?:CSSProperties,compact=false) {
-    const draggable=canMove(e)&&p.writable;
+    const draggable=p.movable(e)&&p.writable;
     const clash=p.conflicts.has(eventKey(e));
     const description=[timeRange(e),e.title,e.location,e.calendar,clash?"Overlaps another event":undefined,e.free?"Free":undefined].filter(Boolean).join(" · ");
     return <div key={eventKey(e)} className="cal-event" style={style} role="button" tabIndex={0} title={description} aria-label={description}
@@ -171,7 +192,7 @@ export function CalendarGrid(p:GridProps) {
       onClick={(ev)=>{ev.stopPropagation();p.open(e);}} onKeyDown={keyboard(()=>p.open(e))}
       draggable={draggable} onDragStart={(ev)=>{
         ev.stopPropagation();
-        ev.dataTransfer.setData("application/x-based-calendar","move"); ev.dataTransfer.effectAllowed="move";
+        ev.dataTransfer.setData("application/x-based-calendar","move"); ev.dataTransfer.effectAllowed="copyMove";
         const offset=compact?0:Math.floor(Math.max(0,ev.clientY-ev.currentTarget.getBoundingClientRect().top)/ev.currentTarget.offsetHeight*(e.endMs-e.startMs)/900000)*15;
         dragged.current={item:e,offset};
       }} onDragEnd={()=>{dragged.current=undefined;setOver(undefined);}}>
@@ -189,7 +210,7 @@ export function CalendarGrid(p:GridProps) {
         }} />:null}
     </div>;
   }
-  const dayButton=(d:number, short=false)=><BasedButton label={short?String(new Date(d).getDate()):(p.narrow?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
+  const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):(p.narrow?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
     variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
   if(view==="month") return <div className="cal-month" role="grid" aria-label="Month">
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
@@ -199,12 +220,13 @@ export function CalendarGrid(p:GridProps) {
       // Keep a keyboard selection beyond the first three events visible.
       const selected=p.selected && items.find(e=>eventKey(e)===p.selected);
       if(selected && !shown.includes(selected)) shown[2]=selected;
-      return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={new Date(day).getMonth()!==new Date(d).getMonth()||undefined}
+      return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={(!p.flow && new Date(day).getMonth()!==new Date(d).getMonth())||undefined}
         data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} {...dropDay(d)}
         onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
         {dayButton(d,true)}
         {shown.map(e=>chip(e,undefined,true))}
         {items.length>3 ? <BasedButton label={"+"+(items.length-3)} variant="ghost" onClick={()=>p.go(d,"day")} />:null}
+        {due(d,2)}
         {items.length ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length}</span> : null}
       </div>;
     })}
@@ -224,7 +246,7 @@ export function CalendarGrid(p:GridProps) {
     }
   };
   return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
-    <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} style={{"--cal-columns":days.length} as CSSProperties}>
+    <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} style={{"--cal-columns":days.length} as CSSProperties}>
       <div className="cal-grid-head">
         <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}<span>Local</span></div>
         {days.map(d=><div className="cal-day" key={d} data-today={d===today||undefined}>{dayButton(d)}</div>)}
@@ -232,6 +254,7 @@ export function CalendarGrid(p:GridProps) {
         {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined||undefined} {...dropDay(d)}
           onClick={ev=>{if(ev.target===ev.currentTarget && p.writable)p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
           {allDay[i]!.map(e=>chip(e,undefined,true))}
+          {due(d,days.length>7?2:4)}
         </div>)}
       </div>
       <div className="cal-time-labels" aria-hidden="true">

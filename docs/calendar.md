@@ -72,3 +72,59 @@ entsprechend später gemeldet werden. Test: `apps/web/e2e/buchung-abnahme.spec.t
 
 **Wochenbeginn:** Vorgabe ist die rollende Woche: die Wochenansicht beginnt am gewählten Tag. Wer „Start the week on the selected
 day“ (More → Calendars) abschaltet, bekommt die Woche ab dem eingestellten Wochenbeginn (Einstellungen → Language & region, sonst nach Sprache).
+
+## Bedienung nach BusyCal (22.12.2026)
+
+Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind BusyCals öffentliche Hilfeseiten
+(busymac.com/docs/busycal), der Stil bleibt Based. Gebaut:
+
+- **Quick Entry** (Taste `Q` oder der Stift in der Leiste): eine Zeile unter der Leiste, kein Fenster. Der Termin wird
+  als Satz getippt, darunter steht, was Based liest; Enter legt an, der neue Termin ist danach gewählt. Gelesen wird in
+  `apps/web/src/calendar/quickEntry.ts` (rein, Englisch und Deutsch, Tests in `quickEntry.test.ts`), die Zeile ist
+  `QuickEntryLine.tsx`.
+  - Datum: `today`, `tomorrow`, `Friday`, `next Tuesday`, `in 3 days`, `next week`, `Nov 7`, `7. November 2027`,
+    `24.12.`, `2027-03-31`, `5/1` (Tag/Monat wie überall in Based). Ohne Datum gilt der gewählte Tag der Ansicht.
+  - Zeit: `at 2` (1 bis 6 ohne Zusatz meint den Nachmittag), `09:00`, `3pm`, `14 Uhr`, `9:00-17:00`, `2-3pm`, `noon`.
+    Ohne Zeit oder mit `allday` wird der Termin ganztägig. Dauer: `[45m]`, `[1h 30m]`, sonst eine Stunde.
+  - Ort: `@ Room 2`, `at Cafe Blue`, `in Library` (bei `in` nur mit großem Anfang). Link: `<example.com>`.
+  - Kalender: `/work`, es reicht der Anfang oder die Buchstaben in Reihenfolge (`/pjt` = „Project Titan“).
+  - Wiederholung (nur Kalender „Based“): `every day`, `every weekday`, `every 2 weeks`, `every Friday and Saturday`,
+    `monthly`, `yearly`, dazu `until 2.2.2027`. Text in geraden Anführungszeichen bleibt wörtlich im Titel.
+  - Steht nur ein Datum da (`next week`, `3 days`, `2m`, `dec 2027`, `friday`), springt Enter dorthin (BusyCals „Go To Date“).
+- **Tage und Wochen**: „Week view shows“ (eine Woche oder 2 bis 14 Tage) und „Month view shows“ (ein Monat oder 1 bis
+  12 Wochen) unter „Calendars and display…“. Mit eigener Länge beginnt die Woche am gewählten Tag, der Monat in dessen
+  Woche, und die Pfeile blättern um diese Länge. `⌘⌥←/→` blättert um einen Tag (Woche) bzw. eine Woche (Monat);
+  `Alt+←/→` allein gehört dem Verlauf. Gespeichert je Gerät (`based.calendar.days`, `based.calendar.weeks`).
+- **Verschieben in verbundenen Kalendern**: Ziehen, Größe ändern und `Umschalt+Pfeile` gehen jetzt auch für Termine aus
+  iCloud, CalDAV und Google (`calendar_update_event` mit der gesehenen Fassung). Termine mit Gästen oder Wiederholung
+  bleiben stehen, das lehnt der Server ab. Dort gibt es kein Undo, im Kalender „Based“ weiterhin.
+- **Duplizieren**: `⌘D` am gewählten Termin, oder beim Ziehen die Alt-Taste halten.
+
+- **Aufgaben am Fälligkeitstag** (Runde 2): offene Zeilen aus jeder Datenbank mit Datum und Status oder Kästchen
+  (`dueItems`, dieselbe Regel wie Home) stehen an ihrem Tag: in Tag und Woche in der Ganztagszeile, im Monat unter den
+  Terminen (zwei, dann „+n more tasks“), in der Liste zuerst. Überfälliges wandert auf heute und steht dort zuerst, in
+  der Warnfarbe. Das Häkchen erledigt die Aufgabe (`completeDue`), der Hinweis bietet Undo. Abschaltbar unter
+  „Calendars and display“ → „Show tasks on their due date“ (Gerät, `calendarDueTasks`). Rechnung: `dayTasks.ts`.
+- **Kalender-Sets** (BusyCals Smart Filter, Runde 2): ab zwei Kalendern steht in der Leiste der Abschnitt „Sets“.
+  „Save selection as set“ öffnet ein Namensfeld in der Leiste (kein Fenster), Enter speichert die gerade gezeigte
+  Auswahl. Die Tasten `1`–`9` schalten auf ein Set, `0` zeigt alle Kalender. Höchstens neun, je Gerät (`calendarSets`);
+  gespeichert sind nur der Name und die abgeleiteten Schlüssel der ausgeblendeten Kalender.
+- **Erinnerungen** (BusyCals Standard-Alarm, Runde 2): „Remind me before events“ unter „Calendars and display“ (aus,
+  zum Beginn, 5 bis 60 Minuten vorher; je Gerät, Standard aus). Gilt für alle Termine mit Uhrzeit in sichtbaren
+  Kalendern, auch verbundenen. Solange Based zu sehen ist, steht 30 Sekunden ein Hinweis mit „Open“ unten; im
+  Hintergrund kommt ein Hinweis des Systems, wenn der Browser bzw. die App ihn erlaubt. Nichts steht im Termin: das
+  Datenformat bleibt, fremde Kalender werden nicht verändert. Dafür gibt es keine eigene Zeit je Termin, und es
+  erinnert nur ein Gerät, auf dem Based läuft. Code: `reminders.ts`, `EventReminders.tsx` (in `App.tsx`).
+
+- **Tasten an den Knöpfen** (Runde 3): „Today“ zeigt `T`, die Zeile des gewählten Termins `Enter` (Open) und `⌫`
+  (Delete), beim Verschieben `Enter` und `Esc`; die Pfeile nennen `[` und `]` im Tooltip. `⌫` oder `Entf` löscht einen
+  Based-Termin sofort und mit Undo (bei einer Wiederholung nur dieses Vorkommen); in verbundenen Kalendern öffnet die
+  Taste den Termin, weil es dort keinen Rückweg gibt und „Delete“ nachfragt.
+- **Anzeige** (Runde 3): die Kalenderfläche bekommt keinen Fokusrahmen (sie nimmt den Fokus nur für die Tasten), die
+  Tagesansicht tönt ihre eine Spalte nicht, die Liste nennt den Kalender nur, wenn es mehrere gibt. Quick Entry liest
+  zwei Zahlen direkt nach dem Datum als Uhrzeit („tomorrow 12-1“), sonst weiter nicht („Room 2-3“).
+
+Noch nicht gebaut (Reihenfolge): Erinnerung je Termin (braucht ein Feld im Termin bzw. VALARM), Wochenenden ausblenden
+und Arbeitszeiten, Vorschläge aus früheren Terminen, Mehrfachauswahl, Tags, Reisezeit, Quick Entry für Aufgaben,
+Menüleisten-App am Mac. Der Termin neben dem Raster (BusyCals Info Panel) kommt aus dem
+Durchgang „Weniger Popups“.

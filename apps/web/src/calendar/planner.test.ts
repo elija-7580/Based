@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { nudgeEvent, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -72,4 +72,16 @@ it("previews repeated quarter-hour moves and local date moves without changing t
   const holiday = { ...original, allDay: true, startMs: day, endMs: nextDay(day, 2) };
   expect(nudgeEvent(holiday, day, "ArrowDown")).toBeUndefined();
   expect(nudgeEvent(holiday, day, "ArrowRight")).toEqual({ startMs: nextDay(day), endMs: nextDay(day, 3) });
+});
+it("shows a chosen number of days or weeks and pages by that length",()=>{
+  const tue=new Date(2026,11,22).getTime();
+  expect(range(tue,"week",1,false,{days:3})).toEqual({from:tue,to:nextDay(tue,3)});
+  expect(shift(tue,"week",1,{days:3})).toBe(nextDay(tue,3));
+  const weeks=range(tue,"month",1,false,{weeks:2});
+  expect(weeks).toEqual({from:nextDay(tue,-1),to:nextDay(tue,13)});
+  expect(shift(tue,"month",-1,{weeks:2})).toBe(nextDay(tue,-14));
+  expect(nudgeView(tue,"week",1,{days:3})).toBe(nextDay(tue,1));
+  expect(nudgeView(tue,"month",-1)).toBe(nextDay(tue,-7));
+  expect(titleFor("month",tue,weeks.from,weeks.to,2)).toBe("21 Dec 2026 – 3 Jan 2027");
+  expect(titleFor("month",tue,0,0)).toBe("December 2026");
 });

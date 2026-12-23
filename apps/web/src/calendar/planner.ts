@@ -24,21 +24,30 @@ export function shiftMonth(day:number, n:number) {
   return new Date(d.getFullYear(),d.getMonth()+n,Math.min(d.getDate(),max)).getTime();
 }
 
-export function shift(day:number, view:View, delta:number) {
-  if (view === "year" || view === "month") return shiftMonth(day, (view === "year" ? 12 : 1) * delta);
-  return nextDay(day,(view === "day" ? 1 : 7)*delta);
+/** Eigene Längen wie in BusyCal: `days` Tage in der Wochenansicht, `weeks` Wochen in der Monatsansicht. 0 = Woche bzw. Monat. */
+export interface Span { days?: number; weeks?: number }
+export function shift(day:number, view:View, delta:number, span:Span={}) {
+  if (view === "year") return shiftMonth(day, 12 * delta);
+  if (view === "month") return span.weeks ? nextDay(day, 7 * span.weeks * delta) : shiftMonth(day, delta);
+  return nextDay(day,(view === "day" ? 1 : view === "week" && span.days ? span.days : 7)*delta);
 }
-export function range(day:number, view:View, first:number, rolling=false) {
+/** Der kleine Schritt: ein Tag in der Woche, eine Woche im Monat. Sonst wie `shift`. */
+export function nudgeView(day:number, view:View, delta:number, span:Span={}) {
+  return view === "week" ? nextDay(day, delta) : view === "month" ? nextDay(day, 7 * delta) : shift(day, view, delta, span);
+}
+export function range(day:number, view:View, first:number, rolling=false, span:Span={}) {
   const d = new Date(day);
   let from = startOfDay(day);
   if (view === "year") {
     from = new Date(d.getFullYear(),0,1).getTime();
     return {from, to: shiftMonth(from, 12)};
   }
-  if (view === "month") from = new Date(d.getFullYear(),d.getMonth(),1).getTime();
+  // Mit eigener Länge beginnt die Woche am gewählten Tag, der Monat in dessen Woche.
+  if (view === "week" && span.days) return {from, to:nextDay(from, span.days)};
+  if (view === "month" && !span.weeks) from = new Date(d.getFullYear(),d.getMonth(),1).getTime();
   if (view === "month" || (view === "week" && !rolling))
     from = nextDay(from, -((new Date(from).getDay() - first + 7) % 7));
-  return {from, to:nextDay(from,view === "month" ? 42 : view === "day" ? 1 : 7)};
+  return {from, to:nextDay(from,view === "month" ? 7 * (span.weeks || 6) : view === "day" ? 1 : 7)};
 }
 export function weekDates(from:number, n=7) {
   return Array.from({length:n}, (_,i) => nextDay(from,i));
@@ -47,9 +56,9 @@ export function dayEntries(items:readonly CalendarEvent[], day:number) {
   const end = nextDay(day);
   return items.filter((e) => e.startMs < end && e.endMs > day);
 }
-export function titleFor(view:View, day:number, from:number, to:number) {
+export function titleFor(view:View, day:number, from:number, to:number, weeks=0) {
   if (view === "year") return String(new Date(day).getFullYear());
-  if (view === "month") return new Date(day).toLocaleDateString("en-GB",{month:"long",year:"numeric"});
+  if (view === "month" && !weeks) return new Date(day).toLocaleDateString("en-GB",{month:"long",year:"numeric"});
   if (view === "day") return new Date(day).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   const a = new Date(from), b = new Date(to-1);
   const first = a.toLocaleDateString("en-GB", {day:"numeric",...(a.getMonth()!==b.getMonth()?{month:"short"}:{}), ...(a.getFullYear()!==b.getFullYear()?{year:"numeric"}:{})});
@@ -101,6 +110,16 @@ export function nudgeEvent(event: CalendarEvent, start: number, key: string) {
   return { startMs: start, endMs: shiftedEnd(event, start) };
 }
 
+export const isoDay = (ms:number) => { const d=new Date(ms); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+/** Zeiten für die CalDAV-Werkzeuge: ganztägig als Datum, der letzte Tag einschließlich. */
+export const remoteTimes = (allDay:boolean, startMs:number, endMs:number) => allDay
+  ? {start:isoDay(startMs), end:isoDay(endMs-1)} : {start:new Date(startMs).toISOString(), end:new Date(endMs).toISOString()};
+/** Lässt sich der Termin ziehen? Im Kalender Based immer; in verbundenen Kalendern nicht mit Gästen oder Wiederholung
+ * (das lehnt der Server ab, eine Änderung würde Gäste benachrichtigen). */
+export function movable(e:CalendarEvent, writable:(id:string)=>boolean) {
+  if (!e.ref || e.locked || !writable(e.calendarID ?? "")) return false;
+  return e.calendarID===LOCAL_CALENDAR.id || (!e.recurrence && !e.seriesID && !e.people?.some(p=>!p.organizer));
+}
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
 
 /** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */
