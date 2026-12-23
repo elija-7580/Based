@@ -72,6 +72,7 @@
  .sidebar-view .workspace-head { padding-bottom: 0; }
  .sidebar-view { --nav-row: var(--control-sm); }
  .sidebar-view .workspace-nav { max-height: 64dvh; padding-bottom: 0; }
+ .sidebar-view .tree { min-height: calc(2 * var(--space-6)); margin-top: var(--space-1); }
  .sidebar-view .sidebar-files { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
  .sidebar-view .sidebar-files .nav-row { width: 100%; min-width: 0; }
 }

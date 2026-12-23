@@ -99,6 +99,8 @@ test("Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten vo
   await ready(page);
   await page.goto("/#tasks");
   await expect(page.locator(".workspace-nav").getByText("Requests", { exact: true })).toBeVisible();
+  // Erst wenn die Seitenliste steht, teilen sich beide die Höhe.
+  await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem").first()).toBeInViewport();
   const nav = (await page.locator(".workspace-nav").boundingBox())!, more = (await page.getByTestId("rail-more").boundingBox())!;
   expect(more.y + more.height).toBeLessThanOrEqual(nav.y + nav.height + 1);
 });
