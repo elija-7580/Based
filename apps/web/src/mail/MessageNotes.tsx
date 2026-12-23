@@ -16,7 +16,16 @@ const openPage = (url: string) => { window.open(url, "_blank", "noopener,norefer
 export const correspondent = (messages: readonly MailMessage[], self: ReadonlySet<string>) =>
   messages.map((m) => m.from).filter((a) => a.address && !self.has(a.address.toLowerCase())).at(-1);
 
-export function ReminderNote({ id, reminder, store }: { id: string; reminder: MailReminder; store: MailStore }) {
+export function ReminderNote({ id, reminder, store, onFollowUp }: { id: string; reminder: MailReminder; store: MailStore; onFollowUp: () => void }) {
+  if (reminder.kind === "follow-up") {
+    return (
+      <p className="t-desc mail-note mail-reminder-note" data-testid="mail-reminder-note" data-kind="follow-up" data-due={reminder.due ? "" : undefined}>
+        <span className="mail-note-text">You asked something here and no one has replied yet.</span>
+        <BasedButton label="Follow up" variant="ghost" onClick={onFollowUp} />
+        <BasedButton label="Dismiss" variant="ghost" onClick={() => void store.remind([id], null)} />
+      </p>
+    );
+  }
   const text = reminder.due
     ? (reminder.kind === "later" ? `You asked to see this again ${whenText(reminder.at)}.` : `No one has replied. You asked to be reminded ${whenText(reminder.at)}.`)
     : (reminder.kind === "later" ? `Comes back ${whenText(reminder.at)}.` : `Reminds you ${whenText(reminder.at)} if no one replies.`);

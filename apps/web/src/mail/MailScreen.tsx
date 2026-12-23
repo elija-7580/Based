@@ -607,11 +607,14 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const alerting = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
   const alertMode = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
   const notifying = alerting && alertMode !== "off";
+  const following = s.accounts.filter((a) => a.followUps !== undefined && (!sel.accountId || a.id === sel.accountId));
+  const suggesting = following.some((a) => a.followUps);
   const tools: BasedMenuItem[] = [
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
     ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
+    ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
     ...(layout ? [layout === "split"
@@ -670,7 +673,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   // Sent und Drafts: der Absender ist immer man selbst, also stehen dort die Empfänger (Abnahme D, Runde 2).
   const outgoing = s.folders.some((f) => (f.role === "sent" || f.role === "drafts") && (f.role === sel.view || (f.path === sel.view && f.accountId === sel.accountId)));
   const row = (t: MailThreadSummary) => {
-    const from = outgoing && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
+    // Eine gesendete Mail ohne Antwort steht im Posteingang nur als Erinnerung: auch dort zählt, an wen sie ging.
+    const noReply = !!t.reminder?.due && t.reminder.kind !== "later";
+    const from = (outgoing || (noReply && t.messageIds.length === 0)) && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
     const waiting = t.reminder && !t.reminder.due;
     const time = sel.view === "reminders" && t.reminder ? whenText(t.reminder.at, now).replace(/^./, (c) => c.toUpperCase()) : listTime(t.sortAt ?? t.date, now);
     const subject = t.subject.trim() || "(no subject)";
@@ -698,9 +703,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
         </span>
         <span role="gridcell" className="mail-row-line">
           <span className="mail-row-subject" title={subject}>{subject}</span>
-          <span className="mail-row-snippet">{t.snippet}</span>
+          <span className="mail-row-snippet">{noReply ? `No reply yet${t.snippet ? " · " : ""}` : null}{t.snippet}</span>
           {t.hasAttachments ? <span className="mail-row-glyph" data-glyph="attachment"><Icon name="attach" size={16} /><span className="sr-only">Has attachments</span></span> : null}
-          {t.reminder ? <span className="mail-row-glyph" data-glyph="reminder" title={waiting ? `Reminder ${whenText(t.reminder.at, now)}` : "Reminder is due"}><Icon name="history" size={16} /><span className="sr-only">{waiting ? "Has a reminder" : "Reminder is due"}</span></span> : null}
+          {t.reminder ? <span className="mail-row-glyph" data-glyph="reminder" title={waiting ? `Reminder ${whenText(t.reminder.at, now)}` : noReply ? "No reply yet" : "Reminder is due"}><Icon name="history" size={16} /><span className="sr-only">{waiting ? "Has a reminder" : noReply ? null : "Reminder is due"}</span></span> : null}
           {t.muted ? <span className="mail-row-glyph" data-glyph="muted" title="Muted"><Icon name="bellOff" size={16} /><span className="sr-only">Muted</span></span> : null}
           {t.flagged ? <span className="mail-row-glyph" data-glyph="flag" data-color={t.flagColor} style={t.flagColor ? { color: FLAG_TONE[t.flagColor] } : undefined}><Icon name="flag" size={16} filled /><span className="sr-only">Flagged{t.flagColor ? `, ${t.flagColor}` : ""}</span></span> : null}
         </span>
@@ -914,7 +919,7 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" />}
           </div>
-          {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} /> : null}
+          {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
               <p className="t-label">This conversation could not be loaded</p>

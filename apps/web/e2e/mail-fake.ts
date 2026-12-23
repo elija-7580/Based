@@ -48,6 +48,8 @@ export interface MailFakeControl {
   receive(subject?: string): void;
   /** Eine gesetzte Erinnerung wird jetzt fällig. */
   due(threadId: string): void;
+  /** Eine gesendete Mail an Eva Brandt, auf die niemand geantwortet hat: Based schlägt vor nachzufassen. */
+  followUp(subject: string, text: string): string;
   /** Mit `invites`: der Einladende sagt den Termin ab. */
   cancelInvite?(): void;
   delay: number;
@@ -143,7 +145,7 @@ export function installMailFake(opts: MailFakeOptions) {
 
   if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
 
-  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive, due };
+  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive, due, followUp };
   let seq = 1;
   let events: unknown[] = [];
   let reminderEvents: unknown[] = [];
@@ -197,6 +199,15 @@ export function installMailFake(opts: MailFakeOptions) {
     bump();
   }
 
+  function followUp(subject: string, text: string) {
+    const threadId = `t-asked-${++n}`;
+    add({ threadId, accountId: "work", from: me.work!, to: [{ name: "Eva Brandt", address: "eva@brandt.example" }], subject, text, date: Date.now() - 3 * 86_400_000, folder: "Sent" });
+    reminders.set(threadId, { kind: "follow-up", at: Date.now(), due: true });
+    bump();
+    return threadId;
+  }
+  const noFollowUps = new Set<string>();
+
   const jobs = new Map<string, { entry: DeliveryEntry; input: MailSendInput }>();
   const delivery: MailDeliveryApi = {
     list: async () => Array.from(jobs.values(), job => job.entry),
@@ -224,7 +235,7 @@ export function installMailFake(opts: MailFakeOptions) {
     dismissReply: () => { reviewWaiting = false; bump(); },
     sendReviewed: () => { reviewWaiting = false; bump(); },
     accounts: () => withUnread().map((a, index) => ({
-      ...a, ...(opts.marks ? { reminders: messages.filter((m, i) => m.accountId === a.id && reminders.get(m.threadId)?.due === false && messages.findIndex((x) => x.threadId === m.threadId) === i).length } : {}), ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
+      ...a, ...(opts.marks ? { followUps: !noFollowUps.has(a.id), reminders: messages.filter((m, i) => m.accountId === a.id && reminders.get(m.threadId)?.due === false && messages.findIndex((x) => x.threadId === m.threadId) === i).length } : {}), ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
       ...(opts.scheduled ? { delivery: {
         pending: Array.from(jobs.values()).filter(j => j.entry.accountId === a.id && j.entry.state === "queued").length, attention: 0,
       } } : {}),
@@ -240,7 +251,7 @@ export function installMailFake(opts: MailFakeOptions) {
       return withUnread().find((a) => a.id === account.id);
     },
     testAccount: () => undefined,
-    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string } & Partial<Record<"signature" | "replySignature" | "forwardSignature", { text: string; html?: string } | null>>) => {
+    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string; followUps?: boolean } & Partial<Record<"signature" | "replySignature" | "forwardSignature", { text: string; html?: string } | null>>) => {
       // Signatur wie der Server: Skripte und Ereignis-Attribute fallen weg, die Textfassung entsteht aus dem HTML.
       const clean = (h: string) => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").trim();
       const signature = (sig: { text: string; html?: string } | null | undefined) => {
@@ -251,6 +262,8 @@ export function installMailFake(opts: MailFakeOptions) {
       accounts = accounts.map((a) => {
         if (a.id !== id) return a;
         const next = { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } as typeof a & Record<string, unknown>;
+        if (patch.followUps === false) { noFollowUps.add(id); for (const [t, r] of reminders) if (r.kind === "follow-up") reminders.delete(t); }
+        else if (patch.followUps) noFollowUps.delete(id);
         for (const key of ["signature", "replySignature", "forwardSignature"] as const) {
           if (patch[key] === undefined) continue;
           const sig = signature(patch[key]);
@@ -273,6 +286,8 @@ export function installMailFake(opts: MailFakeOptions) {
       if (q.folder?.startsWith("saved:") && !search) throw error({ message: "This saved search no longer exists.", status: 404 });
       const special = q.folder === "reminders" || q.folder === "vip" ? q.folder : undefined;
       let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && (search ? !/Trash|Junk|Drafts/.test(m.folder) : m.folder === (special ? "INBOX" : folder)))).map(marked);
+      // Nur eine Erinnerung stellt sie in den Posteingang: dort liegt keine Nachricht davon (`messageIds` leer).
+      if (folder === "INBOX" && !special && !q.q && !q.unread) list.push(...summaries(messages.filter((m) => m.folder === "Sent" && reminders.get(m.threadId)?.due && (!q.accountId || m.accountId === q.accountId) && !list.some((t) => t.id === m.threadId))).map((t) => marked({ ...t, messageIds: [], recipients: messages.filter((m) => m.threadId === t.id).flatMap((m) => m.to) })));
       if (search) list = list.filter((t) => fits(search.q, t)).map((t) => ({ ...t, origin: messages.some((m) => m.threadId === t.id && m.folder === "INBOX") ? "inbox" : "archive" }));
       const waits = (t: { id: string }) => reminders.get(t.id)?.due === false;
       if (special === "reminders") list = list.filter(waits).sort((a, b) => reminders.get(a.id)!.at - reminders.get(b.id)!.at);
