@@ -166,6 +166,7 @@ test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", as
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toHaveCount(0);
   // Sie steht mit Deny D und Allow A in der Zeile; ein neues A gilt ihr.
   await expect(needs(page, "sync engines").getByRole("button", { name: /^Allow/ })).toBeVisible();
+  await expect(field(page)).not.toBeFocused();
   await page.keyboard.press("a");
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toBeVisible({ timeout: 15_000 });
   // Danach warten nur noch die Ergebnisse auf einen Blick, keine Freigabe

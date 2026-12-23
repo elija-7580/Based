@@ -101,8 +101,10 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       const c = approvalKey(e, always);
       if (!c) return;
       e.preventDefault();
-      if (e.timeStamp - answeredAt < PAUSE) return;
-      answeredAt = e.timeStamp;
+      // Uhr der Seite statt `timeStamp` des Ereignisses: der läuft nicht in jedem Browser verlässlich mit.
+      const now = performance.now();
+      if (now - answeredAt < PAUSE) return;
+      answeredAt = now;
       answer(c);
     };
     document.addEventListener("keydown", onKey);
