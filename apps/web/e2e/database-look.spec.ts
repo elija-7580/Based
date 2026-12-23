@@ -296,7 +296,8 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
   await expect(db.locator(".dbui-cal-entry[data-state='needs'] .status-circle").first()).toBeVisible();
   // „+1 more“ und die nicht gewählten Ansichten treten zurück (die Grundregel für Knöpfe überschrieb ihre Farbe)
   const color = (sel: string) => db.locator(sel).first().evaluate((el) => getComputedStyle(el).color);
-  expect(await color(".dbui-tab[aria-selected='false']")).not.toBe(await color(".dbui-tab[aria-selected='true']"));
+  // Die Farbe der gewählten Ansicht blendet nach dem Wechsel erst über
+  await expect.poll(async () => await color(".dbui-tab[aria-selected='false']") === await color(".dbui-tab[aria-selected='true']")).toBe(false);
   await show("List");
   expect(await edges(".dbui-list-row")).toEqual({ left: -12, right: 0 }); // Fläche hängt heraus, das Icon steht auf der Kante
   expect((await edges(".dbui-list-icon")).left).toBe(0);
