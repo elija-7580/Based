@@ -1,24 +1,4 @@
-failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
-
-    Call log:
-      - Expect "toBeFocused" getByTestId('tasks-tracker').getByRole('grid') with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('grid')
-        12 × locator resolved to <div role="grid" tabindex="0" aria-rowcount="1" aria-colcount="6" class="dbui-table" data-jump-ready="" data-based-table="" aria-label="All tasks">…</div>
-           - unexpected value "inactive"
-
-
-      168 |     await jump("t", "tasks");
-      169 |     const grid = page.getByTestId("tasks-tracker").getByRole("grid");
-    > 170 |     await expect(grid).toBeFocused();
-          |                        ^
-      171 |     const tracker = page.getByTestId("tasks-tracker");
-      172 |     await tracker.getByRole("button", { name: "New", exact: true }).last().click();
-      173 |     await page.waitForFunction(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"));
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:170:24
-
-    Error Context: test-results/go-keys-Area-jump-search-a-6a613-the-same-People-list-·-dark-webkit/error-context.md
-
-  5) [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) 
+success f8e2aa2901b3b628c755d442e74c1b77073b102d
 
     Error: expect(locator).toBeHidden() failed
 
@@ -30,7 +10,7 @@ failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
     Call log:
       - Expect "toBeHidden" getByTestId('mail-mailbox-dialog') with timeout 5000ms
       - waiting for getByTestId('mail-mailbox-dialog')
-        14 × locator resolved to <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_3g_" data-astryx-layer-root="" data-testid="mail-mailbox-dialog" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xq…>…</dialog>
+        14 × locator resolved to <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_3r_" data-astryx-layer-root="" data-testid="mail-mailbox-dialog" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xq…>…</dialog>
            - unexpected value "visible"
 
 
@@ -43,19 +23,39 @@ failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
       262 |   await page.getByTestId("mail-view-inbox").click();
         at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:259:24
 
-    Error Context: test-results/mail-apple-Ordner-verwalte-f5c79-öschen-mit-Rückfrage-light--webkit/error-context.md
+    Error Context: test-results/mail-apple-Ordner-verwalte-1b00f-löschen-mit-Rückfrage-dark--webkit/error-context.md
 
-    Error Context: test-results/mail-apple-Ordner-verwalte-f5c79-öschen-mit-Rückfrage-light--webkit/error-context.md
+    Error Context: test-results/mail-apple-Ordner-verwalte-1b00f-löschen-mit-Rückfrage-dark--webkit/error-context.md
 
-  3 failed
-    [webkit] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
-    [webkit] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) 
-    [webkit] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
+  2) [webkit] › e2e/mail.spec.ts:637:1 › Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' }) with timeout 5000ms
+      - waiting for getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' })
+        14 × locator resolved to <button role="radio" tabindex="0" type="button" data-size="md" data-value="plain" aria-checked="true" data-selected="selected" class="astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k xzye2dw xc342km xng3xce xjb2p0i xcr08ib x1kq96og x1ypdohk x16khyan xuxw1ft xeuugli x1vix5yk xuedmi6 xlr8y92 x184gfjb xc910v0 xrrkdod x1kzknox x1tgivj0 x1k5gbb1 x2mo6ok x10xzikg x1jzqe4 x1i5ehqx x1fjtqre x7b72wb x1ukc1h5 x1c440c0">…</button>
+           - unexpected value "inactive"
+
+
+      681 |   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
+      682 |   await page.keyboard.press("Shift+Tab");
+    > 683 |   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
+          |                                                                   ^
+      684 |   await page.keyboard.press("ArrowRight");
+      685 |   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
+      686 |   const code = dialog.getByRole("textbox", { name: "HTML code", exact: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:683:67
+
+    Error Context: test-results/mail-Mail-Signatur-Text-un-fb809-dem-Text-und-über-dem-Zitat-webkit/error-context.md
+
   2 flaky
-    [webkit] › e2e/go-keys.spec.ts:125:3 › Area jump, search and sidebar lead to the same People list · dark 
-    [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) 
-  28 skipped
-  269 passed (18.6m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
+    [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (dark) 
+    [webkit] › e2e/mail.spec.ts:637:1 › Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat 
+  29 skipped
+  266 passed (14.2m)

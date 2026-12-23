@@ -1,61 +1,61 @@
-failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
-
-    Error Context: test-results/kit-states-Zustands-Galeri-931e3-im-Bildvergleich-bold-dark--chromium-retry1/error-context.md
-
-  7) [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
-
-    Error: locator.hover: Error: strict mode violation: getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true }) resolved to 2 elements:
-        1) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByRole('button', { name: 'Cancel' }).first()
-        2) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByTestId('kit-inline-form').getByRole('button', { name: 'Cancel' })
+failure f8e2aa2901b3b628c755d442e74c1b77073b102d
 
     Call log:
-      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true })
+      - Expect "toHaveAttribute" getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true }) with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
+        14 × locator resolved to <div data-row="" tabindex="0" aria-level="1" role="treeitem" draggable="true" aria-selected="true" aria-expanded="false" class="tree-row active" aria-label="Budget 2027">…</div>
+           - unexpected value "false"
 
 
-      117 |   await page.mouse.move(1, 1);
-      118 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    > 119 |   if (state === "hover") await loc.hover();
-          |                                    ^
-      120 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
-      121 |   if (state === "focus") {
-      122 |     await loc.focus();
-        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:119:36)
-        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:640:3
+      412 |   const row = treeitem(page, name);
+      413 |   if (await row.getAttribute("aria-expanded") !== "true") await row.getByRole("button", { name: "Expand" }).click({ force: true });
+    > 414 |   await expect(row).toHaveAttribute("aria-expanded", "true");
+          |                     ^
+      415 | }
+      416 |
+      417 | test("Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht", async ({ page, browser, baseURL }) => {
+        at unfold (/home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:414:21)
+        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:671:5
 
-    Error Context: test-results/kit-states-Zustands-Galeri-6b3bb-ine-fremde-Überfahren-Farbe-chromium/error-context.md
+    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium/error-context.md
+
+    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: locator.hover: Error: strict mode violation: getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true }) resolved to 2 elements:
-        1) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByRole('button', { name: 'Cancel' }).first()
-        2) <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2w…>…</button> aka getByTestId('kit-inline-form').getByRole('button', { name: 'Cancel' })
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
 
     Call log:
-      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Cancel', exact: true })
+      - Expect "toHaveAttribute" getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true }) with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
+        14 × locator resolved to <div data-row="" tabindex="0" aria-level="1" role="treeitem" draggable="true" aria-selected="true" aria-expanded="false" class="tree-row active" aria-label="Budget 2027">…</div>
+           - unexpected value "false"
 
 
-      117 |   await page.mouse.move(1, 1);
-      118 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    > 119 |   if (state === "hover") await loc.hover();
-          |                                    ^
-      120 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
-      121 |   if (state === "focus") {
-      122 |     await loc.focus();
-        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:119:36)
-        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:640:3
+      412 |   const row = treeitem(page, name);
+      413 |   if (await row.getAttribute("aria-expanded") !== "true") await row.getByRole("button", { name: "Expand" }).click({ force: true });
+    > 414 |   await expect(row).toHaveAttribute("aria-expanded", "true");
+          |                     ^
+      415 | }
+      416 |
+      417 | test("Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht", async ({ page, browser, baseURL }) => {
+        at unfold (/home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:414:21)
+        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:671:5
 
-    Error Context: test-results/kit-states-Zustands-Galeri-6b3bb-ine-fremde-Überfahren-Farbe-chromium-retry1/error-context.md
+    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium-retry1/error-context.md
 
-  7 failed
-    [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
-    [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) 
-    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) 
-    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) 
-    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) 
-    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) 
-    [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
-  8 skipped
-  469 passed (23.2m)
+    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen 
+  9 skipped
+  1 did not run
+  469 passed (17.0m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

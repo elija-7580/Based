@@ -1,61 +1,61 @@
-success 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
+success f8e2aa2901b3b628c755d442e74c1b77073b102d
+  ✓  261 [webkit] › e2e/welcome.spec.ts:360:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (7.8s)
+  ✓  263 [webkit] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.6s)
+  ✓  264 [webkit] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (4.5s)
+  -  265 [webkit] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
+  ✓  262 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (13.5s)
+  ✓  266 [webkit] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.3s)
+  ✓  268 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (4.0s)
+  ✓  267 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.2s)
+  -  270 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
+  ✓  271 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.5s)
+  ✓  269 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (8.6s)
+  ✓  272 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.5s)
+  ✓  274 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.8s)
+  ✓  273 [webkit] › e2e/workspace-overview.spec.ts:12:1 › Shortcuts and work sections persist independently across reload (8.9s)
+  ✓  275 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.4s)
+  ✓  277 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.6s)
+  ✓  276 [webkit] › e2e/workspace-overview.spec.ts:41:1 › Home and Chat both expose model search and setup (4.4s)
+  ✓  278 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.5s)
+  ✓  279 [webkit] › e2e/workspace-overview.spec.ts:57:1 › Personal Home and agent overview remain separate (3.9s)
+  ✓  280 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.3s)
+  ✓  281 [webkit] › e2e/workspace-overview.spec.ts:75:1 › People belongs to Library, and calls and meetings share the calendar header (6.1s)
+  ✓  282 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.0s)
+  ✓  283 [webkit] › e2e/workspace-overview.spec.ts:94:1 › The overview header fits a small laptop without a separate menu row (3.2s)
+  ✓  284 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.3s)
+  ✓  285 [webkit] › e2e/workspace-overview.spec.ts:106:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.0s)
+  ✓  286 [webkit] › e2e/workspace-overview.spec.ts:147:1 › A phone keeps the squad lead readable and the run accessible without hover (2.5s)
+
+
+  1) [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByLabel('Page title')
+    Expected: "Beta"
+    Received: "Alpha"
+    Timeout:  5000ms
+
     Call log:
-      - Expect "toBeFocused" getByRole('button', { name: 'Split view', exact: true }) with timeout 5000ms
-      - waiting for getByRole('button', { name: 'Split view', exact: true })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_q_" aria-label="Split view" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i x…>…</button>
-           - unexpected value "inactive"
+      - Expect "toHaveValue" getByLabel('Page title') with timeout 5000ms
+      - waiting for getByLabel('Page title')
+        14 × locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Alpha</textarea>
+           - unexpected value "Alpha"
 
 
-      206 |     await page.keyboard.press("Escape");
-      207 |     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    > 208 |     await expect(trigger).toBeFocused();
-          |                           ^
-      209 |   }
-      210 | });
-      211 |
-        at /home/runner/work/Based/Based/apps/web/e2e/split.spec.ts:208:27
+      115 |   await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+      116 |   await tabs.getByRole("tab").first().click();
+    > 117 |   await expect(page.getByLabel("Page title")).toHaveValue("Beta");
+          |                                               ^
+      118 |   await page.getByRole("button", { name: "Back" }).click(); // erster Tab: Beta ← Alpha
+      119 |   await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+      120 |   await expect.poll(tabNames).toEqual(["Alpha", "Welcome to Based", "Alpha"]);
+        at shellTabs (/home/runner/work/Based/Based/apps/web/e2e/tabs.spec.ts:117:47)
+        at /home/runner/work/Based/Based/apps/web/e2e/tabs.spec.ts:81:5
 
-    Error Context: test-results/split-Escape-returns-to-Sp-51ed2--on-Home-Library-and-People-webkit/error-context.md
+    Error Context: test-results/tabs-Tabs-in-der-Shell-öff-bf0f7-n-nach-dem-Neuladen-noch-da-webkit/error-context.md
 
-  2) [webkit] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
-
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for getByRole('button', { name: 'Connect', exact: true })
-        - locator resolved to <button type="submit" data-size="md" data-elevation="none" data-variant="primary" data-astryx-pressable="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6eam x1ocadqd x1uk…>…</button>
-      - attempting click action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying click action
-        - waiting for element to be visible, enabled and stable
-        - element is not enabled
-      - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is not enabled
-        - retrying click action
-          - waiting 100ms
-        55 × waiting for element to be visible, enabled and stable
-           - element is not enabled
-         - retrying click action
-           - waiting 500ms
-
-
-      135 |   await a.getByLabel("Server URL").fill(url);
-      136 |   await a.getByLabel("Token", { exact: true }).fill(TOKEN);
-    > 137 |   await a.getByRole("button", { name: "Connect", exact: true }).click();
-          |                                                                 ^
-      138 |   await synced(a);
-      139 |
-      140 |   const B = await device(type, "b", baseURL!, true);
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:137:65
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/split.spec.ts:193:1 › Escape returns to Split view after keyboard navigation on Home, Library and People 
-    [webkit] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
+  1 flaky
+    [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke 
   34 skipped
-  249 passed (13.6m)
+  250 passed (13.6m)

@@ -1,29 +1,34 @@
-failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
+success f8e2aa2901b3b628c755d442e74c1b77073b102d
+  ✓  280 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (4.1s)
+  ✓  279 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (9.2s)
+  ✓  281 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.8s)
+  ✓  283 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (3.8s)
+  ✓  282 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (9.3s)
+  ✓  284 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.2s)
+  ✓  286 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (4.4s)
+  ✓  285 [webkit] › e2e/font-consistency.spec.ts:154:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.5s)
+  ✓  287 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (3.4s)
+(node:30513) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  289 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.4s)
+  ✓  290 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (3.3s)
+  ✓  291 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (4.0s)
+  ✓  288 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (9.2s)
+{"t":"2026-12-23T03:06:05.630Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
+  ✓  292 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (5.1s)
+  ✓  294 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (4.5s)
+  ✓  293 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (9.4s)
+{"t":"2026-12-23T03:06:19.556Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  295 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (8.2s)
+  ✓  296 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (1.7s)
+  ✓  297 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (14.2s)
+  ✓  298 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (13.6s)
+  ✓  299 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (7.3s)
+{"t":"2026-12-23T03:06:59.051Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
+  ✓  300 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (4.3s)
 
-    Error Context: test-results/drive-Drive-alles-ohne-Mau-639c0-che-Papierkorb-Dateiansicht-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "notes.txt"
-    Received: ""
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      421 |
-      422 |   // Audit A-R7: der Fokus geht auf die Zeile, die an die Stelle der verschobenen rückt
-    > 423 |   await expect.poll(focused).toBe("notes.txt");
-          |                              ^
-      424 |   // b setzt den Stern, 3 zeigt Starred, 1 führt zurück
-      425 |   await page.keyboard.press("b");
-      426 |   await page.keyboard.press("3");
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:423:30
-
-    Error Context: test-results/drive-Drive-alles-ohne-Mau-639c0-che-Papierkorb-Dateiansicht-webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/daily-flows.spec.ts:314:1 › Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand 
+  1) [webkit] › e2e/daily-flows.spec.ts:314:1 › Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand 
 
     Error: expect(locator).toHaveText(expected) failed
 
@@ -35,7 +40,7 @@ failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
     Call log:
       - Expect "toHaveText" getByTestId('block-editor').locator('[data-editable-id]').first() with timeout 5000ms
       - waiting for getByTestId('block-editor').locator('[data-editable-id]').first()
-        14 × locator resolved to <div role="textbox" aria-label="Text" aria-multiline="true" contenteditable="true" writingsuggestions="false" class="bx2-field bx2-t-text" data-placeholder="Type '/' for commands" data-editable-id="E0439099-3A10-4469-8BA5-9576382BDF63">!!hallo welt</div>
+        14 × locator resolved to <div role="textbox" aria-label="Text" aria-multiline="true" contenteditable="true" writingsuggestions="false" class="bx2-field bx2-t-text" data-placeholder="Type '/' for commands" data-editable-id="35105C7E-832A-4A21-888A-892A22449A2D">!!hallo welt</div>
            - unexpected value "!!hallo welt"
 
 
@@ -50,12 +55,7 @@ failure 5daf69d7b0cf6aa40ebe556acd751dbb8cdeb8bf
 
     Error Context: test-results/daily-flows-Nach-einem-Dia-34006-r-wo-die-Schreibmarke-stand-webkit/error-context.md
 
-  1 failed
-    [webkit] › e2e/drive.spec.ts:396:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht 
   1 flaky
     [webkit] › e2e/daily-flows.spec.ts:314:1 › Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand 
   12 skipped
-  279 passed (14.9m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  286 passed (17.3m)
