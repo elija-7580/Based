@@ -59,7 +59,7 @@ for (const theme of ["light", "dark"] as const) {
     // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
     await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet");
     await expect(page.getByTestId("calls-count")).toHaveText("0 calls");
-    await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("rail").getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
 
     // „New meeting“: vier Wege

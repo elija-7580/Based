@@ -1122,7 +1122,7 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   expect(new Set(tops).size).toBe(1);
   // ungelesen: Absender und Betreff kräftiger, gelesen normal; die Vorschau immer leise
   const weight = (r: ReturnType<typeof row>, sel: string) => r.locator(sel).evaluate((e) => getComputedStyle(e).fontWeight);
-  expect([await weight(first, ".mail-row-names"), await weight(first, ".mail-row-subject"), await weight(first, ".mail-row-snippet")]).toEqual(["600", "600", "400"]);
+  expect([await weight(first, ".mail-row-names"), await weight(first, ".mail-row-subject"), await weight(first, ".mail-row-snippet")]).toEqual(["650", "650", "400"]);
   expect([await weight(rows(page).nth(1), ".mail-row-names"), await weight(rows(page).nth(1), ".mail-row-subject")]).toEqual(["400", "400"]);
 
   // Überfahren: die Werkzeuge stehen auf dem Platz der Zeit, nichts wird breiter, höher oder rückt

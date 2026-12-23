@@ -81,11 +81,13 @@ export interface ComposerProps {
   label?: string;
   /** BSD-184: ändert sich der Wert, sendet das Feld seinen Text (nach einer Wahl im Privacy-Hinweis). */
   submitRequest?: number;
+  /** Hinweis im Feld über dem Text (z. B. kein Modell eingerichtet). */
+  notice?: ReactNode;
   /** Anhängen (Knopf „+“ erscheint nur damit). */
   onAttach?: () => void;
 }
 
-export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -215,6 +217,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
+        {notice}
         {live ? (
           <textarea
             id={inputID}

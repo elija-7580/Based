@@ -33,12 +33,13 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
 });
 
 // 22.12.2026: In 900 × 600 war „Events“ am Rand der Tagesspalte abgeschnitten und „No model“ auf „N…“ gekürzt.
-test("Home in 900 × 600: Umschalter der Liste und Modellauswahl stehen ganz da", async ({ page }) => {
+test("Home in 900 × 600: Umschalter der Projekte und Modellauswahl stehen ganz da", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await fresh(page);
-  const column = (await page.locator(".home-main").boundingBox())!;
-  const events = (await page.getByRole("radio", { name: "Events" }).boundingBox())!;
-  expect(events.x + events.width).toBeLessThanOrEqual(column.x + column.width);
+  const column = (await page.locator(".home-side").boundingBox())!;
+  const timeline = (await page.getByRole("radio", { name: "Timeline" }).boundingBox())!;
+  expect(timeline.x + timeline.width).toBeLessThanOrEqual(column.x + column.width);
+  await expect(page.locator(".home-dock").getByRole("button", { name: "Send", exact: true })).toBeInViewport({ ratio: 1 });
   const model = page.getByTestId("home-planner").getByText("No model", { exact: true });
   expect(await model.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
@@ -988,7 +989,9 @@ test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der
   await expect(field).toHaveCSS("resize", "none");
   const own = (await field.boundingBox())!.width;
   const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
-  expect(own).toBeGreaterThan(box * 0.8);
+  // seit v13 eine Zeile: der Text nimmt, was die Knöpfe daneben lassen, und der Platzhalter steht ganz da
+  expect(own).toBeGreaterThan(box * 0.5);
+  expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
 });
 
 // 11.12.2026: Eine Suche mit drei Wörtern zeigt zuerst die Seiten; „Hand to the main agent“ nur, wenn nichts gefunden ist.
@@ -1069,8 +1072,8 @@ test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Age
   await expect(failed).toContainText("Failed · No model is set up.");
   await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
   await page.evaluate(() => { location.hash = "#team"; });
-  const needs = page.getByTestId("team-work").locator(".based-row[data-status='needsYou'] .dot").first();
-  await expect(needs).toHaveClass(/error-dot/);
+  const needs = page.getByTestId("team-work").locator(".based-row[data-status='needsYou'] .status-circle").first();
+  await expect(needs).toHaveAttribute("data-state", "needs");
 });
 
 test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab", async ({ page }) => {
@@ -1127,7 +1130,7 @@ test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e h
   await page.keyboard.press("e");
   await expect(row).toHaveCount(0);
   await page.evaluate(() => { location.hash = "#tasks"; });
-  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" }).getByRole("button", { name: "Status: Completed" })).toBeVisible();
 });
 
 test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu", async ({ page }) => {
@@ -1321,15 +1324,11 @@ test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page 
 // Elija 15.12.2026 („da passt das nicht vom allgemeinen Aufbau“): ein Gerüst für alle Bereiche – die Bereiche in der
 // Icon-Leiste tragen ihren Namen, neben der Icon-Leiste steht genau eine Leiste (auch in Einstellungen und Chat), um
 // den Inhalt liegt kein Fokusrahmen, und der Pfad wiederholt den Bereich nicht.
-test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
+test("Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   const rail = page.getByTestId("rail");
-  // Die schmale Leiste zeigt im Standard nur Icons (Name als Hinweis); „Show area names“ stellt die Namen darunter.
-  await expect(rail.locator(".rail-label")).toHaveCount(0);
-  await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
-  await page.reload();
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // 22.12.2026: die offene Leiste trägt immer Namen, ohne Einstellung.
   for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
     await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
   }
@@ -1378,7 +1377,7 @@ test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt
   const set = page.getByRole("menu", { name: "Set Status" });
   await set.getByRole("menuitem", { name: "In progress" }).click();
   await expect(set).toHaveCount(0);
-  await expect(row).toContainText("In progress");
+  await expect(row.getByRole("button", { name: "Status: In progress" })).toBeVisible();
 });
 
 test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“", async ({ page }) => {
@@ -1458,7 +1457,6 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
 // Audit 21.12.2026
 test("Sidebar labels keep their descenders, and route headings show no focus ring", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.goto("/#library");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const labels = page.locator(".rail-label:visible");

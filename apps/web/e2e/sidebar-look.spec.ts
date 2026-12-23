@@ -59,12 +59,13 @@ for (const theme of ["light", "dark"] as const) {
     await row.getByRole("button", { name: "Expand" }).click();
     await expect(page.getByRole("treeitem", { name: "Roadmap" })).toBeVisible();
 
-    // Elija 23.11.2026 („Farbe automatisch“): Seiten ohne eigenes Icon tragen eine farbige Kachel; die Farbe folgt aus
-    // der ID der Seite, bleibt also beim Umbenennen und nach dem Neuladen dieselbe.
-    const tints = () => page.getByRole("tree").first().getByTestId("page-tile").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-tint")} ${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().width}`));
+    // Elijá 22.12.2026 (Designsprache Runde 3, ersetzt „Farbe automatisch“ vom 23.11.): Seiten ohne eigenes Icon tragen
+    // ein ruhiges Strichzeichen ohne Fläche, alle in derselben Farbe, auch nach Umbenennen und Neuladen.
+    const tints = () => page.getByRole("tree").first().getByTestId("page-tile").evaluateAll((els) => els.map((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).color} ${el.getBoundingClientRect().width}`));
     const before = await tints();
     expect(before.length).toBeGreaterThanOrEqual(3);
-    for (const t of before) expect(t).toMatch(/^[0-4] rgb\(\d+, \d+, \d+\) 20$/);
+    for (const t of before) expect(t).toMatch(/^rgba\(0, 0, 0, 0\) rgb\(\d+, \d+, \d+\) 20$/);
+    expect(new Set(before).size).toBe(1);
     await page.evaluate((id) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "rename", id, title: "Books" }), readingList);
     await expect(page.getByRole("treeitem", { name: "Books" })).toBeVisible();
     expect(await tints()).toEqual(before);

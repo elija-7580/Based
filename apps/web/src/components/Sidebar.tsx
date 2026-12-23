@@ -1,11 +1,11 @@
-// Seitenleiste (v8) auf echten Daten: Navigation, dann Favoriten, Teamspaces und Private als virtualisierter Baum
-// (nur sichtbare Zeilen im DOM, Titel getrennt von der Struktur), unten der Sync-Status. Aktiver Eintrag als
-// weiße Pille. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
+// Seitenleiste auf echten Daten (seit 22.12.2026 eine beschriftete Leiste): die Bereiche mit ihren Unterseiten, dann
+// Favoriten, Teamspaces und Private als virtualisierter Baum (nur sichtbare Zeilen im DOM, Titel getrennt von der
+// Struktur), unten Sync-Status, Papierkorb und Einstellungen. Eingeklappt bleibt eine Symbolspalte. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions, updateLayout } from "../shell/layoutOptions.js";
 import "./workspace.css";
@@ -25,8 +25,8 @@ import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, row
 import { mailUnread } from "../mail/alerts.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
-import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
+import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { areaSlot, useAreaSidebarFilled, useAreaSubFilled } from "../shell/areaSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -107,6 +107,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
 
   // Breite ziehen (gemerkt), ⌘\ blendet die Seitenleiste aus und wieder ein.
   const areaFilled = useAreaSidebarFilled();
+  const subFilled = useAreaSubFilled();
   const [width, setWidth] = useState(sidebarSize.width);
   const [hidden, setHidden] = useState(sidebarSize.hidden);
   // BSD-203: eingeklappt → Zeiger an den linken Rand (oder über „Show sidebar“) zeigt sie schwebend (Hover-Peek).
@@ -166,8 +167,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
   // Im schmalen Fenster ebenso; erst bei Handybreite klappt alles ein.
   const railOnly = folded && !tiny;
-  // 21.12.2026 (Elijá: „macro und notion“): Die Icon-Leiste steht immer links, auch neben der offenen Leiste des Bereichs.
-  const rail = !tiny && !guest;
+  // 22.12.2026 (Elijá, Designsprache Runde 3): offen ist es eine Leiste mit beschrifteten Bereichen. Die schmale
+  // Symbolspalte bleibt nur eingeklappt (⌘\, schmales Fenster) stehen.
+  const rail = railOnly && !guest;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -476,12 +478,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
     home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: (route.name === "home" && !(ai && homePage)) || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
     chat: { id: "chat", name: "Chat", icon: "chat", active: route.name === "chat", key: keyLabel("j"), go: () => onNavigate({ name: "chat" }) },
+    projects: { id: "projects", name: "Projects", icon: "folder", active: route.name === "project" || (route.name === "team" && route.tab === "projects"), go: () => onNavigate(navRoute("projects")) },
     tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", ...(mailCount ? { badge: unreadLabel(mailCount), badgeLabel: `${mailCount} unread` } : {}), go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Calls", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "calls" }) },
     customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
-    team: { id: "team", name: "Agents", icon: "agent", active: route.name === "team" || route.name === "agent", go: () => onNavigate({ name: "team" }) },
+    team: { id: "team", name: "Agents", icon: "agent", active: (route.name === "team" && route.tab !== "projects") || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
     drive: { id: "drive", name: "Drive", icon: "drive", cut: "driveLight", active: route.name === "drive", go: () => onNavigate({ name: "drive" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
@@ -493,23 +496,26 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const layout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
-  const hasShortcuts = options.create || !navPrefs.hidden.includes("search");
-  // Highlight the parent unless the user pinned a dedicated shortcut.
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
-  const chatShortcut = ai && !railOnly && !direct("chat") && !navPrefs.hidden.includes("chat");
+  // „More“: die selteneren Bereiche. Offen steht der Bereich, in dem man ist, sichtbar über „More“; so ist immer markiert,
+  // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
+  const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
+  const secondary: NavEntry[] = [
+    ...((navCommandVisible("calls") ? listed("calls") : featureVisible("meetings")) ? [{ ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) }] : []),
+    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter(listed).map((id) => entries[id]),
+  ];
+  // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"],
+    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "team"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
   ] as const) {
-    if (child === "chat" && chatShortcut) continue;
-    if (entries[child].active && !direct(child)) entries[parent].active = true;
+    if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
   // Meeting-Notizen gehören seit 13.12.2026 zu Calendar (neben Calls), nicht mehr als Reiter in die Library.
-  if (route.name === "meetings") entries[navCommandVisible("calls") ? "calendar" : "library"].active = true;
-  // 13.12.2026: Auf einer Seite oder Datenbank war kein Eintrag der Icon-Leiste markiert – man wusste nicht, in welchem
-  // Bereich man ist. Seiten gehören zur Library (die Startseite zu Home), Agenten-Projekte (wie Läufe) zu Agents.
-  if (route.name === "page" && !entries.home.active) entries.library.active = true;
-  if (route.name === "project") entries.team.active = true;
+  if (route.name === "meetings" && (rail || !secondary.some((n) => n.id === "calls"))) entries[navCommandVisible("calls") ? "calendar" : "library"].active = true;
+  // In der Symbolspalte gehören Seiten zur Library (13.12.2026: dort war sonst nichts markiert). In der beschrifteten
+  // Leiste ist die Seite selbst im Seitenbaum markiert, ein zweiter Bereich dazu verwirrt nur.
+  if (route.name === "page" && !entries.home.active && rail) entries.library.active = true;
   // Kleine Fensterhöhe oder viele Bereiche: was oben nicht passt, steht hinter „More“; Trash und Settings bleiben unten.
   const railRef = useRef<HTMLDivElement>(null);
   // Ohne Messung zählt die Fensterhöhe (vorher: alles oben, bis der erste ResizeObserver-Rückruf kam – in WebKit ragte
@@ -528,6 +534,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | undefined>();
   const closeMore = useCallback(() => setMoreAt(undefined), []);
   useEffect(() => setMoreAt(undefined), [route]);
+  // Bei wenig Höhe rollt die Bereichsliste: der offene Bereich bleibt samt seiner gewählten Unterseite sichtbar.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const nav = railRef.current;
+      if (!nav || nav.scrollHeight <= nav.clientHeight) return;
+      const open = [...nav.querySelectorAll<HTMLElement>('[aria-current="page"]')].at(-1);
+      open?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [route, railOnly]);
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
     e.preventDefault();
     setNavMenu({ id, x: e.clientX, y: e.clientY, opener: e.currentTarget as HTMLElement });
@@ -538,15 +554,15 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const navDrag = (id: NavID, list: "top" | "footer", go: () => void) => {
     const navSide = (e: DragEvent<HTMLElement>): "before" | "after" => {
       const r = e.currentTarget.getBoundingClientRect();
-      // The expanded grid reads across. The collapsed rail reads down.
-      return (!rail ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2) ? "before" : "after";
+      // The areas read down. The tools at the bottom of the open sidebar read across.
+      return (!rail && list === "footer" ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2) ? "before" : "after";
     };
     return {
       draggable: true,
       onDragStart: (e: DragEvent<HTMLElement>) => {
         noteDragStart(e);
         navDragging.current = id;
-        if (id !== "search") beginDock(e, { route: id === "home" && homePage ? { name: "page", id: homePage } : { name: id } });
+        if (id !== "search") beginDock(e, { route: id === "home" && homePage ? { name: "page", id: homePage } : navRoute(id) });
         e.dataTransfer.setData(NAV_DRAG_TYPE, id);
         e.dataTransfer.effectAllowed = "move";
       },
@@ -588,14 +604,14 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Ein Knopf der Icon-Leiste: Bereiche oben mit Namen unter dem Icon (15.12.2026), Werkzeuge unten nur mit Icon; der
   // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
-  const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
-    <button key={n.id} data-nav-id={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} ${n.badge === "1" ? "page" : "pages"}`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+  const railButton = (n: NavEntry, list: "top" | "footer", named = false, testID?: string) => (
+    <button key={n.id} data-nav-id={n.id} data-testid={testID} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} ${n.badge === "1" ? "page" : "pages"}`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} {...(n.id === "search" && !railOnly ? {} : { onContextMenu: onNavMenu(n.id), "aria-keyshortcuts": "Shift+F10", ...navDrag(n.id, list, n.go) })}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
       onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} size={18} />
-      {named ? n.name : !rail || (list === "top" && labelled) ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
+      {named ? n.name : list === "top" && (!rail || labelled) ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
     </button>
   );
@@ -637,7 +653,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const labelled = options.railLabels && (compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED);
   const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
   const activeNav = layout.top.find((id) => entries[id].active);
-  const fold = foldRail(layout.top, rail ? railFit : Infinity, activeNav);
+  const fold = foldRail(layout.top, rail ? railFit : Infinity, activeNav, secondary.length > 0);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -649,26 +665,46 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <Icon name="sidebar" size={18} />
     </button>
   );
-  const navigation = (
-      <div className={rail ? "rail" : "workspace-nav"} data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef} data-size={options.actions} data-actions={Number(options.create) + Number(!navPrefs.hidden.includes("search"))}>
-        {railOnly ? (
-          showButton("icon-btn ghost rail-btn rail-show")
-        ) : null}
-        {options.create && (railOnly || !rail) && <HeadAction id="create" className="icon-btn ghost nav-icon rail-btn rail-create" title="Create (C)" testID="rail-create" onClick={onCreate}>
-          <Icon name="plus" size={railOnly ? 20 : 18} />{!railOnly && <span className="rail-label">Create</span>}
+  // Bereiche der offenen Leiste; ein seltenerer Bereich steht nur da, solange er offen ist. Ist er der einzige (Beta: nur
+  // Meetings), steht er immer da: ein „More“ mit einem Eintrag wäre ein Umweg.
+  const shownArea = (n: NavEntry) => !rail && (n.active || secondary.length === 1);
+  const areaRows = [...layout.top.map((id) => entries[id]), ...secondary.filter(shownArea)];
+  const openArea = areaRows.findIndex((n) => n.active);
+  const MORE_TEST: Partial<Record<NavID, string>> = { calls: "sidebar-meetings", customers: "sidebar-people", drive: "sidebar-drive", graph: "sidebar-graph" };
+  const inMore = [...fold.more.map((id) => entries[id]), ...secondary.filter((n) => !shownArea(n))];
+  const toggleMore = (el: HTMLElement) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); };
+  const navigation = rail ? (
+      <div className="rail" data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef}>
+        {showButton("icon-btn ghost rail-btn rail-show")}
+        {options.create && <HeadAction id="create" className="icon-btn ghost nav-icon rail-btn rail-create" title="Create (C)" testID="rail-create" onClick={onCreate}>
+          <Icon name="plus" size={20} />
         </HeadAction>}
-        {!rail && !navPrefs.hidden.includes("search") && railButton(entries.search, "footer")}
-        {!rail && hasShortcuts && <div className="workspace-nav-gap" />}
-        {!rail && AI_OPTION && !isGuest() && (!ai || homePage) && <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={18} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" />}
         {fold.shown.map((id) => railButton(entries[id], "top"))}
-        {fold.more.length ? (
+        {inMore.length ? (
           <span className="rail-more">
-            <BasedIconButton label="More" tooltip="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more"
-              onClick={(el) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); }} />
+            <BasedIconButton label="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more" onClick={toggleMore} />
           </span>
         ) : null}
-        {rail && <><span className="rail-gap" aria-hidden="true" />
-        <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div></>}
+        <span className="rail-gap" aria-hidden="true" />
+        <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
+      </div>
+  ) : (
+      <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef} data-sub={subFilled || undefined}>
+        {areaRows.map((n, i) => (
+          <Fragment key={n.name}>
+            {railButton(n, "top")}
+            {/* Unterseiten des offenen Bereichs (shell/areaSidebar.tsx), eingerückt unter ihm */}
+            {i === openArea ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
+          </Fragment>
+        ))}
+        {openArea < 0 ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
+        {inMore.length ? (
+          <span className="rail-more">
+            <HeadAction id="more" className="icon-btn ghost nav-icon rail-btn" title="More areas" testID="rail-more" expanded={moreAt !== undefined} onClick={toggleMore}>
+              <Icon name="more" size={18} /><span className="rail-label">More</span><Icon name="right" size={14} />
+            </HeadAction>
+          </span>
+        ) : null}
       </div>
   );
   const resetNavigation = () => {
@@ -690,7 +726,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="workspace-head">
         {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={guestWorkspaceName()}>{guestWorkspaceName() ?? "Shared pages"}</span> :
           <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => { requestSettingsSection("areas"); onNavigate({ name: "settings", page: "appearance" }); }} />}
-        {guest || (rail && !navPrefs.hidden.includes("search")) ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
+        {guest || !navPrefs.hidden.includes("search") ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
           aria-label={hidden ? "Keep sidebar open" : "Hide sidebar"} title={hidden ? "Keep sidebar open" : `Hide sidebar (${keyLabel("\\")})`}
@@ -701,18 +737,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <Icon name="sidebar" size={18} />
         </button>
       </div>
-      {!rail && !guest && navigation}
-      {rail && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
+      {!guest && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {rail && AI_OPTION && !isGuest() && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
+      {AI_OPTION && !guest && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
-      {ai && (!areaFilled || (route.name === "chat" && chatShortcut)) ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
-        <BasedNavRow label="Projects" current={route.name === "project" || (route.name === "team" && route.tab === "projects")} icon={<Icon name="folder" size={16} />}
-          onClick={() => onNavigate({ name: "team", tab: "projects" })} testID="workspace-projects" />
-        {chatShortcut ? <BasedNavRow label="Chat" current={route.name === "chat"} icon={<Icon name="chat" size={16} />}
-          onClick={() => onNavigate({ name: "chat" })} testID="workspace-chat" /> : null}
-      </div> : null}
+      {!rail && !guest && navigation}
+      {rail ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
       {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
       {areaFilled && !!outline?.favorites.length && !isGuest() &&
         <div className="workspace-favorites">
@@ -739,8 +770,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         renderRow={renderRow}
         revealIndex={reveal}
       />}
-      {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
-          als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
       {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace – und der Papierkorb,
           sobald der Gast selbst etwas gelöscht hat (Runde 3): der Server lässt ihm genau das, er holt es dort zurück.
           An älteren Servern verschwindet Gelöschtes nach dem nächsten Sync; dort bleibt die Zeile weg, sie blitzte nur
@@ -750,22 +779,17 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} count={outline.trash.length} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
         </div>
-      ) : areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || featureVisible("meetings")) ? null : (
-        <div className="area-section sidebar-files" role="group" aria-label="Library shortcuts">
-          {(navCommandVisible("calls") ? !direct("calls") && !navPrefs.hidden.includes("calls") : featureVisible("meetings")) ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} current={route.name === "meetings"} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
-          {navCommandVisible("customers") && !direct("customers") && !navPrefs.hidden.includes("customers") ? <BasedNavRow label="People" icon={<Icon name={entries.customers.icon} />} onClick={() => onNavigate({ name: "customers" })} testID="sidebar-people" /> : null}
-          {navCommandVisible("drive") && !direct("drive") && !navPrefs.hidden.includes("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
-          {featureVisible("graph") ? <BasedNavRow label="Graph" icon={<Icon name="graph" size={16} />} current={route.name === "graph"} onClick={() => onNavigate({ name: "graph" })} testID="sidebar-graph" /> : null}
-        </div>
-      )}
+      ) : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
-      {!rail && !guest && <div className="workspace-tools" role="group" aria-label="Workspace tools">
-        {layout.footer.map(id => railButton(entries[id], "footer"))}
-      </div>}
-      <div className="synced-row">{syncStatus}{syncCard}</div>
+      <div className="sidebar-foot">
+        <div className="synced-row">{syncStatus}{syncCard}</div>
+        {!rail && !guest ? <div className="workspace-tools" role="group" aria-label="Workspace tools">
+          {layout.footer.map((id) => railButton(entries[id], "footer"))}
+        </div> : null}
       </div>
-      {moreAt && fold.more.length ? (
-        <MoreMenu at={moreAt} onClose={closeMore}>{fold.more.map((id) => railButton(entries[id], "top", true))}</MoreMenu>
+      </div>
+      {moreAt && inMore.length ? (
+        <MoreMenu at={moreAt} onClose={closeMore}>{inMore.map((n) => railButton(n, "top", true, MORE_TEST[n.id]))}</MoreMenu>
       ) : null}
       {navMenu ? (
         <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={closeNavMenu}
@@ -868,7 +892,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
 
 /** Einrückung; ab der fünften Ebene nur noch Drittel-Schritte, damit auch tief verschachtelte Seiten (BSD-301) ihren
  *  Titel zeigen statt nur Pfeil und Symbol. */
-const indent = (depth: number) => `calc(${depth <= 4 ? depth : 4 + (depth - 4) / 3} * var(--space-4) + var(--space-1))`;
+const indent = (depth: number) => `calc(${depth <= 4 ? depth : 4 + (depth - 4) / 3} * var(--space-4) + var(--space-3))`;
 
 interface RowProps {
   row: Extract<SidebarRow, { kind: "page" }>;
@@ -946,7 +970,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       >
         <Icon name="right" size={14} />
       </button>
-      <span className="tree-icon" aria-hidden="true"><IconView icon={p.icon} fallback={<PageTile id={row.id} database={row.database} />} /></span>
+      <span className="tree-icon" aria-hidden="true"><IconView icon={p.icon} fallback={<PageTile database={row.database} />} /></span>
       {p.renaming ? (
         <input
           className="tree-rename"
@@ -1003,8 +1027,8 @@ const PageRow = memo(function PageRow(p: RowProps) {
 
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
 /** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */
-function HeadAction({ id, className, size, title, testID, onClick, children }: { id: "create" | "search"; className: string; size?: string; title: string; testID?: string; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={className} data-size={size} aria-label={id === "create" ? "Create" : "Search"} title={title} data-testid={testID} data-nav-id={id} onClick={onClick}>{children}</button>;
+function HeadAction({ id, className, size, title, testID, expanded, onClick, children }: { id: "create" | "search" | "more"; className: string; size?: string; title: string; testID?: string; /** Öffnet ein Menü (More): offen oder zu. */ expanded?: boolean; onClick: (el: HTMLElement) => void; children: ReactNode }) {
+  return <button type="button" className={className} data-size={size} aria-label={{ create: "Create", search: "Search", more: "More areas" }[id]} aria-haspopup={expanded === undefined ? undefined : "menu"} aria-expanded={expanded} title={title} data-testid={testID} data-nav-id={id === "more" ? undefined : id} onClick={(e) => onClick(e.currentTarget)}>{children}</button>;
 }
 
 function BulkMenu({ menu, count, guest, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {

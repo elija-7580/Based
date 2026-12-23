@@ -189,7 +189,7 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   return (
     <Popover anchor={anchor} onClose={onClose} matchWidth className="dbui-options-editor" label={`Edit ${live.name}`}>
       <div className="dbui-option-field">
-        {current.map((id) => { const o = options.find((x) => x.id === id); return o ? <OptionPill key={id} name={o.name} color={o.color} status={live.type === "status"} onRemove={() => write(current.filter((x) => x !== id))} /> : null; })}
+        {current.map((id) => { const o = options.find((x) => x.id === id); return o ? <OptionPill key={id} name={o.name} color={o.color} of={live} onRemove={() => write(current.filter((x) => x !== id))} /> : null; })}
         <input className="dbui-input bare" placeholder={current.length ? "" : "Search or create an option"} value={query} aria-label="Search options"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -206,7 +206,7 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
             {g.name && <div className="dbui-menu-heading">{g.name}</div>}
             {g.options.map((o) => (
               <button key={o.id} type="button" role="option" aria-selected={current.includes(o.id)} className="dbui-menu-item" onClick={() => choose(o.id)}>
-                <OptionPill name={o.name} color={o.color} status={live.type === "status"} />
+                <OptionPill name={o.name} color={o.color} of={live} />
                 {current.includes(o.id) && <span className="dbui-menu-check"><Icon name="check" /></span>}
               </button>
             ))}

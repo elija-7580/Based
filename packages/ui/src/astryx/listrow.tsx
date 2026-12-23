@@ -22,7 +22,7 @@ export interface BasedListRowProps {
   description?: ReactNode;
   /** Ganz rechts in `meta` (Zeit, Anzahl). */
   meta?: ReactNode;
-  metaTone?: "muted" | "danger";
+  metaTone?: "muted" | "strong" | "danger";
   /** Vor der Zeit: Verlauf, Präsenz, Anzahl offen … */
   extra?: ReactNode;
   /** Knöpfe rechts (Icon-Knöpfe oder `ghost`). */

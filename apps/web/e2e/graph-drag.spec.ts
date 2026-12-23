@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 // Ruhiges Ziehen im Graph: der gezogene Knoten bleibt unter dem Zeiger, nur seine Umgebung folgt, entfernte Seiten
 // bleiben stehen, und nach dem Loslassen bleibt der Knoten liegen, wo er abgelegt wurde.
@@ -30,7 +31,7 @@ test("Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt l
   const lonely = await command<string>(page, { op: "createPage", title: "Lonely" });
   await arrangeChain(page, chain);
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   const canvas = page.getByTestId("graph-canvas");
   await expect.poll(async () => Number(await canvas.getAttribute("data-nodes")), { timeout: 15_000 }).toBeGreaterThanOrEqual(7);
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
@@ -76,7 +77,7 @@ test("Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt l
   const kept = (await layoutPos(page, tip))!;
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 2000 });
   const again = (await layoutPos(page, tip))!;
   expect(Math.hypot(again.x - kept.x, again.y - kept.y)).toBeLessThan(0.5);
@@ -92,7 +93,7 @@ test("Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeig
   for (let i = 0; i < 6; i++) chain.push(await command<string>(page, { op: "createPage", title: "Link " + i, ...(i > 0 ? { parent: chain[i - 1] } : {}) }));
   await arrangeChain(page, chain);
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
   const canvas = page.getByTestId("graph-canvas");
   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
   const tip = chain[5]!, far = chain[0]!;

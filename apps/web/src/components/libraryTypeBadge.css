@@ -13,7 +13,7 @@
 [data-library-color="cyan"] { --library-tone: color-mix(in oklch, var(--block-blue-text) 65%, var(--block-green-text)); }
 [data-library-color="gray"] { --library-tone: var(--muted); }
 span[data-library-color] {
-  background-color: color-mix(in srgb, var(--library-tone) 14%, var(--bg));
+  background-color: var(--surface-raised);
   color: var(--ink);
   vertical-align: middle;
 }

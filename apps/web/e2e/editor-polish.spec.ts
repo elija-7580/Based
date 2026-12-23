@@ -158,9 +158,10 @@ test("Links und Häkchen im Editor ohne Browser-Blau", async ({ page }) => {
     const host = a.isConnected ? (a.closest("[data-editable-id]") ?? a.parentElement) : null;
     return host ? getComputedStyle(a).color === getComputedStyle(host).color : "detached";
   })).toBe(true);
-  const accent = await editor(page).locator("input[type=checkbox]").first().evaluate((c) => getComputedStyle(c).accentColor);
-  const ink = await page.evaluate(() => { const d = document.createElement("div"); d.style.color = "var(--ink)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
-  expect(accent).toBe(ink);
+  // Der Haken ist seit 22.12.2026 der runde Status-Kreis: erledigt in `tick`, nicht in der Farbe des Browsers.
+  const fill = await editor(page).locator("input[type=checkbox]").first().evaluate((c) => getComputedStyle(c).backgroundColor);
+  const tick = await page.evaluate(() => { const d = document.createElement("div"); d.style.color = "var(--tick)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+  expect(fill).toBe(tick);
 });
 
 // BSD-323: Blockfarben kommen hell und dunkel aus den Tokens (block-*), nicht aus BlockNotes grellen Dunkelfarben.

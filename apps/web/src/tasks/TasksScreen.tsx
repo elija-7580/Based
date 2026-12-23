@@ -129,12 +129,11 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
   return (
     <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
       {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
-      <AreaSidebar label="Tasks">
-        <AreaSection label="Tasks">
-          <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
-          {ai && hasIssues ? <BasedNavRow label="GitHub issues" icon={<Icon name="branch" size={16} />} count={openIssues(state.agents?.tasks ?? [])} current={tab === "issues"} onClick={() => pick("issues")} testID="tasks-nav-issues" /> : null}
-          {ai ? <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" /> : null}
-        </AreaSection>
+      <AreaSidebar label="Tasks" sub={<>
+          <BasedNavRow label="Task list" current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
+          {ai && hasIssues ? <BasedNavRow label="GitHub issues" count={openIssues(state.agents?.tasks ?? [])} current={tab === "issues"} onClick={() => pick("issues")} testID="tasks-nav-issues" /> : null}
+          {ai ? <BasedNavRow label="Requests" count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" /> : null}
+        </>}>
         {/* Ansichten (Liste, Board, Gantt …) stehen als Reiter über dem Tracker, nicht noch einmal hier (13.12.2026). */}
         {tab === "tasks" && nav?.projects.length ? (
           <AreaSection label="Projects">

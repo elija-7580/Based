@@ -43,7 +43,7 @@ describe("Beta-Gate", () => {
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "tasks"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "projects", "tasks"]);
   });
 
   it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {
@@ -53,7 +53,7 @@ describe("Beta-Gate", () => {
     expect(navAvailable("graph", { advanced: false, channel: "dev" })).toBe(true);
     expect(navAvailable("calendar", { advanced: false, channel: "beta" })).toBe(false);
     expect(navAvailable("calendar", { advanced: false, channel: "dev" })).toBe(true);
-    expect(navLayout(pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding"), { advanced: true, channel: "beta" })).toEqual({ top: ["home", "library", "team"], footer: ["search", "trash", "settings"] });
+    expect(navLayout(pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding"), { advanced: true, channel: "beta" })).toEqual({ top: ["home", "chat", "team", "library"], footer: ["search", "trash", "settings"] });
   });
 
   it("Slash-Menü: „Meeting notes“ auch auf beta (Elija 17.11.), sonst unverändert", () => {

@@ -424,7 +424,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
                         onClick={() => setCollapsed((c) => { const n = new Set(c); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })}>
                         <Icon name={it.collapsed ? "chevronRight" : "chevronDown"} size={14} />
                       </button>
-                      {isOption ? <OptionPill name={it.group.title} color={it.group.color} status={gp?.type === "status"} /> : <span className="dbui-group-title">{it.group.title}</span>}
+                      {isOption ? <OptionPill name={it.group.title} color={it.group.color} of={gp} /> : <span className="dbui-group-title">{it.group.title}</span>}
                       <span className="dbui-count">{it.count}</span>
                     </div>
                   </div>

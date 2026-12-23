@@ -250,15 +250,15 @@ test("Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unveränd
   const tok = (name: string) => page.evaluate((n) => { const p = document.createElement("i"); p.style.color = `var(--${n})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }, name);
   const off = await look();
   expect(off.appearance).toBe("none");
-  expect(off.border).toBe(await tok("control-border"));
-  expect(off.w).toBe(16);
-  expect(await box.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(16); // quadratisch
+  expect(off.border).toBe(await tok("ring")); // offener Ring wie der Status-Kreis
+  expect(off.w).toBe(18);
+  expect(await box.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(18); // rund, gleich breit und hoch
   await expect(page.getByRole("checkbox").first()).toBeVisible();
   await box.focus();
   await page.keyboard.press("Space");
   await expect(box).toBeChecked();
-  const button = await tok("button");
-  await expect.poll(async () => (await look()).bg).toBe(button); // Farbübergang (--duration-fast) abwarten
+  const tick = await tok("tick");
+  await expect.poll(async () => (await look()).bg).toBe(tick); // Farbübergang (--duration-fast) abwarten
   await box.click(); // (der Editor zeichnet das Kästchen nach dem Umschalten neu, der Fokus bleibt nicht darauf)
   await expect(box).not.toBeChecked();
 });

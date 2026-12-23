@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 // Elija 11.12.2026 (Aufbau wie Macro): jeder Bereich kann neben der Icon-Leiste seine eigene Leiste zeigen
 // (shell/areaSidebar.tsx). Calendar hat eine; Bereiche ohne eigene zeigen den Seitenbaum. In der geteilten Ansicht
@@ -19,26 +20,21 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   const area = page.getByTestId("area-sidebar");
   await expect(area).toBeVisible();
   await expect(area).toHaveAttribute("aria-label", "Calendar");
-  await expect(area.getByRole("button", { name: "All calendars" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
-  // die Leiste liegt in der Seitenleiste der Hülle, neben der Icon-Leiste, und ragt nicht hinaus
+  // die Leiste des Bereichs liegt in der einen Seitenleiste, unter den Bereichen, und ragt nicht hinaus
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
   const rail = (await page.getByTestId("rail").boundingBox())!;
   const box = (await area.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+  expect(box.y).toBeGreaterThanOrEqual(rail.y + rail.height);
   expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
   // Zeilen sind 32 px hoch (Standardgröße md)
-  expect((await area.getByRole("button", { name: "All calendars" }).boundingBox())!.height).toBe(32);
+  expect((await area.getByRole("button", { name: "Connect a calendar" }).boundingBox())!.height).toBe(32);
 
-  // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, mit den Pfeilen durch die Zeilen, Enter wählt
-  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
+  // Tastatur: aus „More“ nach unten in die Liste der Kalender, mit den Pfeilen durch die Zeilen, Enter wählt
   // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
   const local = area.getByRole("checkbox", { name: "Based", exact: true });
   await expect(local).toBeChecked();
-  await page.keyboard.press("ArrowDown");
-  await expect(local).toBeFocused();
+  await local.focus();
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -103,7 +99,8 @@ test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppe
   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 2, title: "Projects" }));
   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
   await expect(page.getByTestId("database-view").first()).toBeVisible();
-  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  // offen steht die Seite im Baum; Library ist nur in der eingeklappten Leiste markiert
+  await expect(page.getByRole("treeitem", { name: "Projects" }).first()).toHaveClass(/active/);
 
   // Customers und Calls: Orte nur in der Leiste; ohne Leiste (⌘\) kommt der Umschalter im Kopf zurück
   await page.evaluate(() => { location.hash = "customers"; });
@@ -114,7 +111,7 @@ test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppe
 });
 
 // The layout saved on 13 December retains the direct People entry and its place.
-test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seitenkopf für alle", async ({ page }) => {
+test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für alle", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("based.ai", "true");
     localStorage.setItem("based.sidebar.nav", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
@@ -125,11 +122,11 @@ test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seite
   const head = page.getByTestId("area-topbar");
   await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Library\s*$/);
   await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
-  // Drive aus der Library-Leiste, zurück über „Pages“; Library bleibt markiert
-  await page.getByTestId("sidebar-drive").click();
+  // Drive aus „More“ steht als eigene Zeile da, solange es offen ist
+  await openMoreArea(page, "drive");
   await expect(page).toHaveURL(/#drive/);
-  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("drive-nav-pages").click();
+  await expect(rail.getByRole("button", { name: "Drive" })).toHaveAttribute("aria-current", "page");
+  await rail.getByRole("button", { name: "Library" }).click();
   await expect(page).toHaveURL(/#library$/);
   // People: eigener Eintrag, öffnet mit den Personen
   await expect(page.getByTestId("sidebar-people")).toHaveCount(0);

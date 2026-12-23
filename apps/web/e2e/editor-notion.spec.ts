@@ -122,15 +122,15 @@ test("Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf", async ({ pa
   await page.evaluate((id) => { location.hash = `#page-${id}`; }, deep);
   const nav = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(nav).toContainText("Kid 0");
-  // Seiten ohne eigenes Icon tragen auch im Pfad ihre Kachel (Elija 23.11.2026, „Farbe automatisch“)
+  // Seiten ohne eigenes Icon tragen auch im Pfad ihr Zeichen
   await expect(nav.getByRole("button", { name: "Top page" }).getByTestId("page-tile")).toBeVisible();
   await nav.getByRole("button", { name: "Top page" }).click();
   const menu = page.getByTestId("crumb-menu");
   await expect(menu.getByRole("menuitem")).toHaveCount(7); // Seite selbst, fünf Unterseiten, „2 more“
-  // Kachel im Pfad und im Menü: 20 breit, gleiche Farbe wie in der Seitenleiste; die Kopfzeile wird dadurch nicht höher
-  const tile = (scope: import("@playwright/test").Locator) => scope.getByTestId("page-tile").first().evaluate((el) => `${el.getAttribute("data-tint")} ${el.getBoundingClientRect().width}`);
+  // Zeichen im Pfad und im Menü: 20 breit, ohne Fläche wie in der Seitenleiste; die Kopfzeile wird dadurch nicht höher
+  const tile = (scope: import("@playwright/test").Locator) => scope.getByTestId("page-tile").first().evaluate((el) => `${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().width}`);
   const inNav = await tile(nav.getByRole("button", { name: "Top page" }));
-  expect(inNav).toMatch(/^[0-4] 20$/);
+  expect(inNav).toBe("rgba(0, 0, 0, 0) 20");
   expect(await tile(menu.getByRole("menuitem", { name: "Top page" }))).toBe(inNav);
   expect(await tile(page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Top page" }))).toBe(inNav);
   for (const theme of ["light", "dark"] as const) {

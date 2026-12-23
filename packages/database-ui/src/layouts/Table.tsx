@@ -15,12 +15,13 @@ import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
+import { StatusCircle } from "@based/ui";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
-import { Icon, MenuItem, Popover, type Anchor } from "../ui.js";
+import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
-import { EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { EmptyState, GroupHeader, groupProperty, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
 export const ROW_HEIGHT = 32;
@@ -54,6 +55,9 @@ interface RowProps {
   /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift)`. Fehlt: keine Auswahl (gesperrt). */
   selected: boolean;
   onSelect: ((row: Block, shift: boolean) => void) | undefined;
+  /** Aufgaben nach Status gruppiert: der Kreis steht vor dem Namen, die Spalte „Status“ entfällt. */
+  status: PropertySchema | undefined;
+  onStatus: ((row: Block, el: HTMLElement) => void) | undefined;
 }
 
 /** BSD-544: ID der aktiven Zelle für aria-activedescendant – der Fokus bleibt am Raster, Screenreader und der
@@ -65,7 +69,8 @@ export const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")
 
 export type RowTool = "duplicate" | "delete";
 
-const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, onTool, selected, onSelect }: RowProps) {
+const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, onTool, selected, onSelect, status, onStatus }: RowProps) {
+  const stage = status?.options?.find((o) => o.id === valueCase(row.values?.[status.id])?.[1]);
   const [c0, c1] = range ? range.split(":").map(Number) as [number, number] : [-1, -2];
   return (
     <>
@@ -83,10 +88,16 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {(from ? [props[0]!, ...props.slice(from, to)] : props.slice(0, to)).map((p, i) => {
         const col = from && i ? from + i - 1 : i;
         return (
-        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "")} style={{ width: widths[col], marginInlineStart: i === 1 && from ? lead : undefined }}
+        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "") + (p.type === "title" && isDoneOption(status, stage?.id) ? " done" : "")} style={{ width: widths[col], marginInlineStart: i === 1 && from ? lead : undefined }}
           data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} selected={col === activeCol || (col >= c0 && col <= c1)}
           // Touch (kein schwebender Zeiger, also auch kein „Open“ beim Überfahren): ein Tipp auf den Titel öffnet die Zeile.
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
+          {status && p.type === "title" && (
+            <button type="button" className="dbui-row-status" tabIndex={-1} disabled={!onStatus} aria-label={`${status.name}: ${stage?.name ?? "None"}`} data-tip={`${stage?.name ?? "No status"} (S)`}
+              onClick={(e) => { e.stopPropagation(); onStatus?.(row, e.currentTarget); }}>
+              <StatusCircle state={circleOfOption(status, stage)} size={16} />
+            </button>
+          )}
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
           {p.type === "title" && onOpen && (
             <button type="button" className="dbui-open-btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
@@ -143,7 +154,7 @@ function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () 
       {!locked && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
       {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); onDeleted(n); }}>Delete</button>}
       <BasedKeys keys="Esc" />
-      <button type="button" className="dbui-icon-btn" aria-label="Clear selection" onClick={onClear}><Icon name="close" size={14} /></button>
+      <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
     </div>
   );
 }
@@ -245,6 +256,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   // Zellbereich (⇧-Pfeile, Ziehen, ⇧-Klick): Kopieren, Einfügen, Leeren wie in Notion.
   const [range, setRange] = useState<CellRange | null>(visit?.range ?? null);
   const [menu, setMenu] = useState<{ row: Block; anchor: Anchor } | null>(null);
+  const [stage, setStage] = useState<{ row: Block; anchor: Anchor } | null>(null);
   const [addProp, setAddProp] = useState<Anchor | null>(null);
   const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
   const [pendingEdit, setPendingEdit] = useState<string | null>(null);
@@ -257,7 +269,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const wrap = view.wrapCells === true;
 
   const propIDs = visiblePropertyIDs(view, db).join("\u0001");
-  const props = useMemo(() => propIDs.split("\u0001").flatMap((id) => propertyOf(db, id) ?? []), [propIDs, db]);
+  const noun = useContext(RowNoun);
+  const gp = groupProperty(db, view);
+  const status = noun?.[0] === "task" && gp?.type === "status" ? gp : undefined;
+  const props = useMemo(() => propIDs.split("\u0001").flatMap((id) => (id === status?.id ? [] : propertyOf(db, id) ?? [])), [propIDs, db, status?.id]);
   // Platz für die Spalten (ohne Rand, Kästchen-Spalte und „+“): die Tabelle füllt die Seite, solange niemand eine Breite
   // festgelegt hat (logic/layout.ts fillWidths). 0 = noch nicht gemessen.
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
@@ -280,10 +295,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
-  const noun = useContext(RowNoun);
   const defaults = props.map((p) => columnWidth(view, db, p.id));
-  if (noun?.[0] === "task" && !touchOnly() && room && props[2]?.type === "person" && defaults.join(",") === "260,120,160,110,120,130") {
-    defaults[0] = Math.min(260, Math.max(160, room - GUTTER - 280));
+  // Schmal kürzt zuerst der Name; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
+  if (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person" && defaults.join(",") === (status ? "260,160,110,120,130" : "260,120,160,110,120,130")) {
+    defaults[0] = status ? Math.min(560, Math.max(200, room - GUTTER - TAIL - 520)) : Math.min(260, Math.max(160, room - GUTTER - 280));
   }
   const baseKey = defaults.join(",");
   const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
@@ -318,13 +333,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const edges = useScrollEdges(scrollRef);
   const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
-  const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);
+  // Aufgaben nach Status: „New“ steht einmal, bei dem Stand, mit dem eine Aufgabe beginnt. Die anderen Köpfe haben ihr „+“.
+  const start = status && (status.statusGroups?.[0]?.optionIDs[0] ?? status.options?.[0]?.id);
+  const all = useMemo(() => flatten(result, { collapsed, newRow: locked ? false : start ? { in: start } : true }), [result, collapsed, locked, start]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
-  const gp = groupProperty(db, view);
 
   // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
   const canAppend = !locked && typeToEdit && !isTaskTracker(store.blocks.get(db.blockID)) && !scope
-    && !search && !view.sorts?.length && !view.filter?.items.length && !view.groupBy && !result.groups
+    && !search && !view.sorts?.length && !view.filter?.items.length && !result.groups
     && props[0]?.type === "title" && !inline;
   const [entering, setEntering] = useState(false);
   const entry = useRef<HTMLInputElement>(null);
@@ -447,6 +463,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (p && p.type !== "checkbox" && isEditable(p.type) && !locked) setEditing({ rowID: row.id, col, anchor: el });
   }, [props, locked]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
+  const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
   /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
   const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete") => void>(() => undefined);
   rowAction.current = (rowID, tool) => {
@@ -870,6 +887,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const editingRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editingProp = editing ? props[editing.col] : undefined;
   const menuRow = menu ? store.blocks.get(menu.row.id) : undefined;
+  const stageRow = stage ? store.blocks.get(stage.row.id) : undefined;
   const vItems = virtualizer.getVirtualItems();
   const rect = isMulti(range) ? rangeRect(range, visibleOrder) : undefined;
   const rangeOf = (rowID: string) => {
@@ -916,7 +934,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (it.kind === "group") {
             return (
               <div key={vi.key} className="dbui-vrow group" style={style} data-index={vi.index} ref={wrap ? virtualizer.measureElement : undefined}>
-                <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} />
+                <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked ? () => newRow(it.group.id) : undefined} />
               </div>
             );
           }
@@ -941,7 +959,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
               onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
-                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />
+                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} status={status} onStatus={locked ? undefined : onStatus} />
             </BasedTableRow>
           );
         })}
@@ -976,6 +994,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             else if (canAppend && editingProp.type === "title") { setActive(null); setEntering(true); }
           }} />
       )}
+      {stage && stageRow && status && <StatusMenu row={stageRow} prop={status} anchor={stage.anchor} onClose={() => { setStage(null); gridRef.current?.focus({ preventScroll: true }); }} />}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {addProp && <AddPropertyMenu view={view} anchor={addProp} onClose={() => { setAddProp(null); gridRef.current?.focus({ preventScroll: true }); }} />}
     </div>

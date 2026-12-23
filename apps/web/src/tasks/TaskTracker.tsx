@@ -137,6 +137,13 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
   } else if (key === "n" && !readOnly) {
     done();
     create();
+  } else if (key === "s" && !e.shiftKey && !readOnly) {
+    // Stand wählen wie in Linear: der Kreis vor dem Namen der aktiven Zeile öffnet sein Menü.
+    const row = focusedRow(root);
+    const circle = row ? root.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row)}"] .dbui-row-status`) : null;
+    if (!circle) return;
+    done();
+    if (!e.repeat) circle.click();
   } else if (key === "e" && !readOnly) {
     const row = focusedRow(root), to = completedOption(store, databaseID);
     if (!row || !to) return;
@@ -336,7 +343,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
       <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
-      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "F2", label: "rename" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
+      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "F2", label: "rename" }, { keys: "S", label: "status" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>
   );
 }

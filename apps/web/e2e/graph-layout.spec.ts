@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openMoreArea } from "./more-areas.js";
 
 // BSD-262 Teil 1: der Graph merkt sich sein Layout – erneutes Öffnen (und Neuladen) zeigt sofort dasselbe Bild ohne
 // Neuaufbau; „Re-layout“ fängt neu an.
@@ -7,7 +8,7 @@ type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
 const command = <T,>(page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c) as Promise<T>;
 const openGraph = async (page: Page) => {
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByTestId("sidebar-graph").click();
+  await openMoreArea(page, "graph");
 };
 const pos = (page: Page, id: string) => page.getByTestId("graph-canvas").evaluate((el, i) => (el as unknown as { __basedGraph: { layoutPosition(id: string): { x: number; y: number } | undefined } }).__basedGraph.layoutPosition(i), id);
 

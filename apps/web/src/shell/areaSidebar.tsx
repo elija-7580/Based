@@ -10,8 +10,10 @@
 //     </AreaSection>
 //   </AreaSidebar>
 //
-// Der Inhalt erscheint in der Seitenleiste der Hülle (components/Sidebar.tsx) anstelle des Seitenbaums. Bereiche ohne
-// <AreaSidebar> zeigen weiter den Seitenbaum. In der geteilten Ansicht gilt die Leiste der aktiven Hälfte.
+// Seit 22.12.2026 (eine beschriftete Leiste) hat ein Bereich zwei Plätze: `sub` sind seine Unterseiten; sie stehen
+// eingerückt direkt unter dem Bereich in der Leiste (Tasks → Task list, Requests). Die Kinder sind Sammlungen, durch die
+// man blättert (Mail-Ordner, Kalender, Drive-Ordner); sie stehen darunter an der Stelle des Seitenbaums. Bereiche ohne
+// Kinder zeigen dort weiter den Seitenbaum mit Favoriten. In der geteilten Ansicht gilt die Leiste der aktiven Hälfte.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -19,7 +21,9 @@ import { createPortal } from "react-dom";
 export const ActivePane = createContext(true);
 
 let slot: HTMLElement | null = null;
+let subSlot: HTMLElement | null = null;
 let filled = 0;
+let subs = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((f) => f());
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
@@ -27,25 +31,46 @@ const subscribe = (f: () => void) => { listeners.add(f); return () => { listener
 /** Für die Hülle: Ziel der Leisten und ob gerade ein Bereich eine eigene zeigt. */
 export const areaSlot = {
   set(el: HTMLElement | null) { if (slot !== el) { slot = el; emit(); } },
+  /** Platz der Unterseiten: unter dem offenen Bereich in der Leiste. */
+  setSub(el: HTMLElement | null) { if (subSlot !== el) { subSlot = el; emit(); } },
   subscribe,
   filled: () => filled > 0,
+  subFilled: () => subs > 0,
   element: () => slot,
+  subElement: () => subSlot,
 };
 
 /** Zeigt die Hülle gerade die Leiste eines Bereichs (statt des Seitenbaums)? */
 export const useAreaSidebarFilled = () => useSyncExternalStore(subscribe, areaSlot.filled, () => false);
 
-export function AreaSidebar({ label, children }: { label: string; children: ReactNode }) {
+/** Hat der offene Bereich Unterseiten in der Leiste? Dann trägt die gewählte Unterseite die Markierung, nicht er selbst. */
+export const useAreaSubFilled = () => useSyncExternalStore(subscribe, areaSlot.subFilled, () => false);
+
+export function AreaSidebar({ label, sub, children }: { label: string; sub?: ReactNode; children?: ReactNode }) {
   const active = useContext(ActivePane);
   const el = useSyncExternalStore(subscribe, areaSlot.element, () => null);
+  const subEl = useSyncExternalStore(subscribe, areaSlot.subElement, () => null);
+  const collection = children !== undefined && children !== null && children !== false;
   useEffect(() => {
-    if (!active) return;
+    if (!active || !collection) return;
     filled += 1;
     emit();
     return () => { filled -= 1; emit(); };
-  }, [active]);
-  if (!active || !el) return null;
-  return createPortal(<div className="area-sidebar" role="navigation" aria-label={label} data-testid="area-sidebar">{children}</div>, el);
+  }, [active, collection]);
+  const nested = !!sub;
+  useEffect(() => {
+    if (!active || !nested) return;
+    subs += 1;
+    emit();
+    return () => { subs -= 1; emit(); };
+  }, [active, nested]);
+  if (!active) return null;
+  return (
+    <>
+      {sub && subEl ? createPortal(<div className="area-sidebar area-sub" role="group" aria-label={label} data-testid={collection ? "area-sub" : "area-sidebar"}>{sub}</div>, subEl) : null}
+      {collection && el ? createPortal(<div className="area-sidebar" role="navigation" aria-label={label} data-testid="area-sidebar">{children}</div>, el) : null}
+    </>
+  );
 }
 
 // Regel (13.12.2026, „die UI ist so weird aufgebaut“): Die Leiste des Bereichs zeigt die Orte (Listen, Ordner,

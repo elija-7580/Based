@@ -7,6 +7,7 @@
 // Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanForms.tsx).
+import { circleOf, StatusCircle } from "@based/ui";
 import { reviewRun } from "./runReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -21,7 +22,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { BudgetForm, PlanStepsForm } from "./PlanForms.js";
 import { TAB_KEYS } from "./tabs.js";
-import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile, type TileTone } from "./planGraph.js";
+import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile } from "./planGraph.js";
 
 const euro = (n: number) => `€${n.toFixed(2)}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -29,10 +30,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Positionen und Maße in Rastereinheiten; die Stile rechnen sie mit `--space-1` um. */
 const at = (v: Record<string, number>) => Object.fromEntries(Object.entries(v).map(([k, n]) => [`--${k}`, n])) as CSSProperties;
 
-const DOT: Record<TileTone, string> = {
-  draft: "dot", queued: "dot", waiting: "dot", blocked: "dot error-dot", running: "dot agent plan-dot-running", needsYou: "dot error-dot", done: "dot synced-dot", failed: "dot error-dot", cancelled: "dot",
-};
-const PLAN_DOT = { draft: "dot", running: "dot agent", needsYou: "dot error-dot", done: "dot synced-dot", failed: "dot error-dot", cancelled: "dot" } as const;
 
 export interface PlansViewProps {
   client: StoreClient;
@@ -206,7 +203,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <ul className="plan-list" role="listbox" aria-label="Plans" ref={list} {...keys.props} data-testid="team-plan-list">
         {rows.map((r, i) => (
           <li key={r.id} className="plan-row" role="option" aria-selected={i === keys.index} data-status={r.status} onClick={() => { setIndex(i); list.current?.focus(); }}>
-            <span className={PLAN_DOT[r.status]} aria-hidden="true" />
+            <StatusCircle state={circleOf(r.status)} />
             <span className="plan-row-name" title={r.name}>{r.name}</span>
             <span className="t-desc plan-row-detail">{r.detail}</span>
             {r.needsYou ? <span className="t-meta plan-row-needs">{r.needsYou} need{r.needsYou === 1 ? "s" : ""} you</span> : null}
@@ -233,13 +230,13 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
           {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
           {budget?.notice === "stop" ? (
             <p className="plan-notice" data-level="stop" role="status" data-testid="team-plan-budget-notice">
-              <span className="dot error-dot" aria-hidden="true" />
+              <StatusCircle state="needs" />
               <span className="plan-notice-text"><strong>Budget used up</strong> – {budget.waiting} {budget.waiting === 1 ? "step waits" : "steps wait"}. {euro(budget.spentEUR)} of {euro(budget.budgetEUR ?? 0)} spent.</span>
               <BasedButton label="Raise budget" keys="B" onClick={askBudget} disabled={busy} />
             </p>
           ) : budget?.notice === "low" ? (
             <p className="plan-notice" data-level="low" role="status" data-testid="team-plan-budget-notice">
-              <span className="dot" aria-hidden="true" />
+              <StatusCircle state="open" />
               <span className="plan-notice-text"><strong>Budget almost used</strong> – {euro(budget.spentEUR)} of {euro(budget.budgetEUR ?? 0)}. The next steps run on the low model.</span>
             </p>
           ) : null}
@@ -281,7 +278,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
                     <span className="plan-tile-title">{t.title}</span>
                     <span className="plan-tile-who t-desc">{t.agent}{t.role && t.role.toLowerCase() !== t.agent.toLowerCase() ? <span className="plan-tile-role"> · {cap(t.role)}</span> : null}</span>
                     <span className="plan-tile-foot">
-                      <span className={DOT[t.tone]} aria-hidden="true" />
+                      <StatusCircle state={circleOf(t.tone)} size={16} />
                       <span className="t-meta plan-tile-state">{label}{why}</span>
                       {t.costEUR ? <span className="t-meta plan-tile-cost">{euro(t.costEUR)}</span> : null}
                     </span>

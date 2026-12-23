@@ -69,7 +69,7 @@ function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: Pro
         <div className="dbui-option-choices" role="group" aria-label="Options">
           {(prop?.options ?? []).map((o) => (
             <button key={o.id} type="button" className="dbui-choice" aria-pressed={ids.includes(o.id)} onClick={() => toggle(o.id)}>
-              <OptionPill name={o.name} color={o.color} status={prop?.type === "status"} />
+              <OptionPill name={o.name} color={o.color} of={prop} />
             </button>
           ))}
         </div>

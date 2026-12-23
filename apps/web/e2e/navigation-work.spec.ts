@@ -9,14 +9,16 @@ test.beforeEach(async ({ page }) => {
   await page.locator("[data-testid=based-root][data-ready]").waitFor();
 });
 
-test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
+test("Namen in der Leiste auch im kleinen Fenster und direkte Sprünge", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ railLabels: true })));
   await page.reload();
   const labels = page.getByTestId("rail").locator('[data-nav-id]:not([data-nav-id="search"], [data-nav-id="create"]) .rail-label');
   await expect(page.getByTestId("sync-card")).toHaveAttribute("aria-label", /Stored/);
+  await page.setViewportSize({ width: 900, height: 820 });
   for (const toggle of [false, true]) {
     if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
-    await expect(labels).toHaveCount(7);
+    // offen kommt „More“ als Zeile dazu; eingeklappt stehen die Namen unter den Symbolen
+    await expect(labels).toHaveCount(9);
     await expect.poll(() => labels.evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth &&
       parseFloat(getComputedStyle(e).fontSize) >= 14 && e.getBoundingClientRect().bottom < innerHeight))).toBe(true);
   }
@@ -222,6 +224,9 @@ test("Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den
   await expect(trash).toBeFocused();
   await trash.press("Shift+F10");
   await menu.getByRole("menuitem", { name: "Pin to top" }).click();
+  // Oben angepinnt: in der offenen Leiste als Zeile, eingeklappt als Symbol
+  await expect(page.getByTestId("rail").locator(':scope > [data-nav-id="trash"]')).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(page.getByTestId("rail").locator(':scope > [data-nav-id="trash"]')).toBeVisible();
 });

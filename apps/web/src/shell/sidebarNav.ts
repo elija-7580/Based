@@ -1,13 +1,13 @@
-// BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Icon-Leiste ganz links. Oben ein
-// Knopf je Bereich (Search, Home, Chat, Library, Tasks, Calendar, Agents), unten Trash und Settings; Graph und Coding
-// stehen nicht in der Leiste (Graph als Reiter in der Library, Coding nur im erweiterten Agenten-Modus = „Show agent
-// details“). Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
+// BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Leiste ganz links. Oben eine
+// Zeile je Bereich (Liste `order` in navLayout), unten Trash und Settings; Seltenes (Meetings, People, Drive, Graph,
+// Connections) steht unter „More“, Coding nur im erweiterten Agenten-Modus = „Show agent details“. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
+import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
 
 export interface NavDef {
   id: NavID;
@@ -22,7 +22,9 @@ export interface NavDef {
 // stehen als Icon-Leiste ganz links, ein Eintrag je Bereich der App – Home, Chat, Notizen (Library), Tasks, Kalender,
 // Agenten. Der Seitenbaum daneben ist die Leiste des Notiz-Bereichs. Unten bleiben Trash und Settings. Anpinnen,
 // Ausblenden und Ziehen gelten weiter pro Gerät.
-// Seven primary destinations. Secondary routes keep their IDs for links, pins and commands.
+// Elijá 22.12.2026 (Designsprache Runde 3): eine beschriftete Leiste statt Symbolspalte plus zweiter Leiste. Darin stehen
+// die neun Bereiche, die man täglich braucht, auch Projects und Chat; alles Übrige steht unter „More“.
+// Secondary routes keep their IDs for links, pins and commands.
 export const NAV: readonly NavDef[] = [
   { id: "notifications", name: "Inbox", home: "top", jump: "i" },
   { id: "home", name: "Home", home: "top", jump: "h" },
@@ -30,13 +32,14 @@ export const NAV: readonly NavDef[] = [
   // Secondary in Library. Keep the same ID for old links and custom rail positions.
   { id: "customers", name: "People", home: "none", jump: "u" },
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
+  { id: "projects", name: "Projects", home: "top", jump: "r" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
   { id: "mail", name: "Mail", home: "top", jump: "m" },
   { id: "calendar", name: "Calendar", home: "top", jump: "d" },
   { id: "search", name: "Search", home: "footer" },
   { id: "trash", name: "Trash", home: "footer", jump: "x" },
   { id: "settings", name: "Settings", home: "footer", jump: "," },
-  { id: "chat", name: "Chat", home: "none", jump: "c" },
+  { id: "chat", name: "Chat", home: "top", jump: "c" },
   { id: "connections", name: "Connections", home: "none", jump: "o" },
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Calls", home: "none", jump: "p" },
@@ -85,7 +88,7 @@ export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean;
  * KI-Schalter soll keine Bereiche ausblenden, die auch ohne KI etwas tun); ohne AI fehlen dort nur Requests und Workflow.
  * Bereiche schaltet man je Bereich ab (Einstellungen → Sidebar, „Show in sidebar“).
  */
-export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "coding", "foryou"]);
+export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "projects", "coding", "foryou"]);
 
 /**
  * Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI.
@@ -114,13 +117,16 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
   // Keep destinations in place when the user folds the sidebar. Search moves
   // into the quick actions on expansion without losing its saved rail position.
-  const order: NavID[] = ["home", "notifications", "library", "tasks", "calendar", "mail", "team"];
+  const order: NavID[] = ["home", "notifications", "tasks", "projects", "calendar", "mail", "chat", "team", "library"];
   const visible = (id: NavID) => !opts.workspace || id !== "search";
   return {
     top: sorted(top.filter(visible), prefs.order?.length ? prefs.order : order),
     footer: sorted(footer.filter(visible), prefs.footerOrder),
   };
 }
+
+/** Wohin ein Eintrag führt. Projects ist ein Reiter von Agents und hat keine eigene Route. */
+export const navRoute = (id: Exclude<NavID, "search">): Route => (id === "projects" ? { name: "team", tab: "projects" } : { name: id });
 
 /** Höhe eines Knopfs der Icon-Leiste samt Abstand (40 + 4 px). */
 export const RAIL_PITCH = 44;
@@ -130,10 +136,10 @@ export const RAIL_PITCH_NAMED = 56;
 /**
  * Passen nicht alle Bereiche in die Icon-Leiste (kleines Fenster, viele Bereiche), stehen die letzten hinter „More“
  * (wie bei Macro). `fit`: so viele Knöpfe haben oben Platz, „More“ mitgezählt. Der offene Bereich bleibt sichtbar:
- * er tauscht den Platz mit dem letzten gezeigten.
+ * er tauscht den Platz mit dem letzten gezeigten. `always`: „More“ steht ohnehin da (dort liegen die selteneren Bereiche).
  */
-export function foldRail(top: readonly NavID[], fit: number, active?: NavID): { shown: NavID[]; more: NavID[] } {
-  if (top.length <= fit) return { shown: [...top], more: [] };
+export function foldRail(top: readonly NavID[], fit: number, active?: NavID, always = false): { shown: NavID[]; more: NavID[] } {
+  if (top.length + (always ? 1 : 0) <= fit) return { shown: [...top], more: [] };
   const n = Math.max(1, fit - 1);
   const shown = top.slice(0, n);
   const more = top.slice(n);
@@ -218,6 +224,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "dashboard", label: "Dashboard", keywords: ["arc", "agents", "overview", "home dashboard"] },
   { id: "chat", label: "Chat", keywords: ["ask", "ai"] },
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
+  { id: "projects", label: "Projects", keywords: ["goals", "roadmap", "timeline"] },
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
   { id: "calls", label: "Calls", keywords: ["recordings", "transcripts", "voice notes", "summaries"] },
@@ -245,7 +252,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
 ];
 
 /** Befehle, die nur mit eingeschalteter AI erscheinen (Dashboard = Zeitbogen der Agenten). */
-const AI_COMMANDS = new Set(["chat", "team", "coding", "dashboard", "foryou", "ideaFiling"]);
+const AI_COMMANDS = new Set(["chat", "team", "projects", "coding", "dashboard", "foryou", "ideaFiling"]);
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,

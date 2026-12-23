@@ -100,7 +100,7 @@
 }
 .dbui-chip.ghost { background: transparent; color: var(--muted); }
 .dbui-chip.ghost:hover { background: var(--surface-raised); color: var(--ink); }
-.dbui-chip.primary { background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink); font-weight: var(--type-meta-weight); }
+.dbui-chip.primary { background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink); font-weight: var(--type-meta-weight); }
 .dbui-chip.primary:hover { background: var(--surface-raised); }
 .dbui-rowcount { padding: 0 var(--space-2); }
 /* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
@@ -133,8 +133,8 @@
 .dbui-pills.wrap { flex-wrap: wrap; }
 .dbui-pills.wrap > * { flex: 0 1 auto; }
 .dbui-pill {
-  display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-xs); white-space: nowrap;
-  font-size: var(--type-description-size); line-height: calc(var(--space-5) - var(--space-1)); color: var(--ink); background: var(--dbui-tone-gray); max-width: 100%;
+  display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-sm); white-space: nowrap;
+  font-size: var(--type-description-size); line-height: calc(var(--space-5) - var(--space-1)); color: var(--ink); background: var(--surface-raised); max-width: 100%;
 }
 .dbui-pill-text { overflow: hidden; text-overflow: ellipsis; }
 .dbui-pill-x { border: 0; background: transparent; padding: 0; display: inline-flex; color: var(--muted); }
@@ -144,12 +144,11 @@
 .tone-orange { --dbui-tone: var(--dbui-tone-orange); --dbui-strong: var(--dbui-strong-orange); }
 .tone-green { --dbui-tone: var(--dbui-tone-green); --dbui-strong: var(--dbui-strong-green); }
 .tone-red { --dbui-tone: var(--dbui-tone-red); --dbui-strong: var(--dbui-strong-red); }
-.dbui-pill[class*="tone-"] { background: var(--dbui-tone); }
-/* Stand (21.12.2026, wie Notion und Macro): Ring in der Farbe des Stands plus Text, keine Fläche. */
-.dbui-pill.status[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
-.dbui-pill.status::before { content: ""; flex: none; box-sizing: border-box; width: calc(var(--space-2) + var(--space-half)); height: calc(var(--space-2) + var(--space-half)); border-radius: var(--radius-pill); border: var(--space-half) solid var(--dbui-strong); background: var(--dbui-tone); }
-.dbui-pill.status.tone-gray::before { background: none; border-color: var(--control-border); border-style: dotted; }
-.dbui-pill.status.tone-green::before { background: var(--dbui-strong); }
+/* Auswahl (22.12.2026, v13): neutrale Marke, die gewählte Farbe als kleiner Punkt davor statt als bunte Fläche. */
+.dbui-pill[class*="tone-"] { background: var(--surface-raised); }
+.dbui-pill:not(.mark, .tone-gray)::before { content: ""; flex: none; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--dbui-strong); }
+/* Stand und Priorität (22.12.2026, v13): Kreis oder Balken (StatusCircle, PriorityIcon), dahinter das Wort; keine Fläche. */
+.dbui-pill.mark[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
 .dbui-person { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .dbui-avatar {
   width: var(--icon-md); height: var(--icon-md); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-2);
@@ -176,8 +175,7 @@
 .dbui-thead {
   position: sticky; top: 0; z-index: 2; display: flex; height: var(--dbui-row); background: var(--bg); border-bottom: 1px solid var(--line);
 }
-/* 21. 12. 2026 (Elijá: „macro und notion“): feines Gitter – waagrechte und senkrechte Haarlinien, kein Typ-Icon im Kopf. */
-.dbui-th + .dbui-th::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+/* 22. 12. 2026 (v13): nur waagrechte Haarlinien, Spalten trennt der Abstand; kein Typ-Icon im Kopf. */
 .dbui-th { position: relative; flex: none; display: flex; align-items: stretch; }
 /* Spalte ziehen (22.12.2026): dieselbe Linie wie beim Ziehen einer Zeile, an der Kante, an der sie landet. */
 .dbui-th[data-drop]::after { content: ""; position: absolute; z-index: 1; inset-block: 0; border-left: var(--space-half) solid var(--focus-ring); pointer-events: none; }
@@ -214,7 +212,6 @@
 }
 .dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 .dbui-table .dbui-new-row:hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
-.dbui-cell + .dbui-cell::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .dbui-cell {
   flex: none; position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); min-width: 0; overflow: hidden;
   cursor: default;
@@ -227,7 +224,7 @@
 .dbui-table[data-range] { user-select: none; -webkit-user-select: none; }
 .dbui-open-btn {
   position: absolute; right: var(--space-1); top: 50%; transform: translateY(-50%); display: none; align-items: center; gap: var(--space-1);
-  border: 0; border-radius: var(--radius-sm); background: var(--bg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); color: var(--muted);
+  border: 0; border-radius: var(--radius-sm); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--muted);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); padding: 0 var(--space-2); height: calc(var(--space-5) - var(--space-1));
 }
 .dbui-vrow:hover .dbui-open-btn { display: inline-flex; }
@@ -236,7 +233,7 @@
 .dbui-row-tools { position: sticky; right: 0; flex: none; width: 0; margin-left: auto; align-self: stretch; z-index: 1; }
 .dbui-row-tools-in {
   position: absolute; right: var(--space-1); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: 0;
-  padding: 0; border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line);
+  padding: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-control);
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
 .dbui-vrow:hover .dbui-row-tools-in, .dbui-vrow[data-active] .dbui-row-tools-in, .dbui-row-tools-in:focus-within { opacity: 1; pointer-events: auto; }
@@ -244,8 +241,8 @@
 @media (prefers-reduced-motion: reduce) { .dbui-row-tools-in { transition: none; } }
 .dbui-row-handle { border: 0; background: transparent; color: var(--muted); padding: 0; opacity: 0; display: inline-flex; border-radius: var(--radius-xs); }
 .dbui-vrow:hover .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
-/* Von einem Agenten geändert: Punkt statt Strich links (Elijá, 22. 12. 2026). */
-.dbui-agent-bar { position: absolute; left: var(--space-1); top: 50%; translate: 0 -50%; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--marker-strong); }
+/* Von einem Agenten geändert: ruhiger Punkt statt Strich links (Elijá, 22. 12. 2026). */
+.dbui-agent-bar { position: absolute; left: var(--space-1); top: 50%; translate: 0 -50%; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--muted); }
 .dbui-agent-bar.off { background: transparent; }
 .dbui-new-row {
   display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--muted); height: var(--dbui-row);
@@ -267,6 +264,11 @@
 .dbui-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); min-height: var(--space-7); }
 .dbui-group-title { font-weight: var(--weight-heading); font-size: var(--type-ui-size); color: var(--ink); }
 .dbui-group-page { display: inline-flex; min-width: 0; margin-left: calc(-1 * var(--space-2)); font-weight: var(--weight-heading); }
+/* Aufgaben nach Status (22.12.2026, v13): Kreis und Name halbfett wie eine Überschrift, der Pfeil steht im Rand davor. */
+.dbui-group-head .dbui-pill.status { font-size: var(--type-ui-size); font-weight: var(--weight-heading); gap: var(--space-2); }
+.dbui-row-status { flex: none; display: inline-flex; padding: var(--space-1); margin: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-pill); background: transparent; }
+.dbui-row-status:not(:disabled):hover { background: var(--selected); }
+.dbui-cell.title.done { color: var(--muted); }
 .dbui-group-icon { display: inline-flex; color: var(--muted); line-height: 1; }
 .dbui-group-head, .dbui-tab { user-select: none; -webkit-user-select: none; }
 .dbui-count { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); font-variant-numeric: tabular-nums; }
@@ -323,7 +325,7 @@
 .dbui-card:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
 .dbui-card[draggable="true"] { cursor: grab; }
 .dbui-card-bar { position: absolute; right: var(--space-3); top: var(--space-3); width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); }
-.dbui-card-bar.changed { background: var(--marker-strong); }
+.dbui-card-bar.changed { background: var(--muted); }
 .dbui-card-title { font-weight: var(--weight-heading); min-width: 0; }
 .dbui-card-open { border: 0; background: transparent; padding: 0; text-align: left; width: 100%; display: flex; min-width: 0; font-weight: inherit; }
 .dbui-card-field { display: flex; align-items: center; min-width: 0; min-height: calc(var(--space-5) - var(--space-1)); font-size: var(--type-description-size); }
@@ -575,12 +577,12 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-spacer { flex: 1; }
 /* Zurück, Today und Weiter bleiben zusammen, auch wenn die Leiste umbricht. */
 .dbui-cal-nav { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
-.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); }
+.dbui-seg { display: inline-flex; padding: var(--space-half); gap: var(--space-half); border-radius: var(--radius-control); background: var(--surface-raised); }
 .dbui-seg-item {
   min-height: calc(var(--space-6) - var(--space-1)); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
   font-size: var(--type-description-size); font-weight: var(--type-description-weight);
 }
-.dbui-seg-item[aria-checked="true"] { background: var(--selected); color: var(--ink); }
+.dbui-seg-item[aria-checked="true"] { background: light-dark(var(--surface-card), var(--selected)); box-shadow: var(--shadow-control); color: var(--ink); }
 .dbui-chip[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); }
 
 .dbui-cal-weekdays {
@@ -623,7 +625,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-cal-entry.after { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dbui-cal-entry.dragging { opacity: 0.85; box-shadow: var(--shadow-float); z-index: 2; }
 .dbui-cal-entry:hover { background: var(--selected); }
-.dbui-cal-entry .dbui-agent-bar, .dbui-tl-bar .dbui-agent-bar { left: 0; top: 0; bottom: 0; border-radius: 0; }
+.dbui-cal-entry .dbui-agent-bar, .dbui-tl-bar .dbui-agent-bar { left: calc(var(--space-half) / 2); }
 .dbui-cal-entry-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-cal-time { flex: none; color: var(--muted); font-size: var(--type-meta-size); font-variant-numeric: tabular-nums; }
 .dbui-cal-more {

@@ -93,6 +93,9 @@ describe("Layout-Logik", () => {
     expect(flatten({ rows, groups }, { collapsed: new Set(["g1"]) }).map((i) => i.key)).toEqual(["g:g1", "g:g2", "r:g2:c", "r:g2:d", "r:g2:e"]);
     const cards = flatten({ rows }, { columns: 2 });
     expect(cards.map((i) => (i.kind === "cards" ? i.rows.length : 0))).toEqual([2, 2, 1]);
+    // Aufgaben nach Status: „New“ nur einmal, in der genannten Gruppe; gibt es sie (noch) nicht, am Ende
+    expect(flatten({ rows, groups }, { newRow: { in: "g1" } }).filter((i) => i.kind === "new").map((i) => i.key)).toEqual(["n:g1"]);
+    expect(flatten({ rows, groups }, { newRow: { in: "g9" } }).at(-1)).toEqual({ kind: "new", key: "n:g9", groupID: "g9" });
     const items = flatten({ rows, groups }, { newRow: true });
     expect(nextRowIndex(items, 2, 1)).toBe(5); // über „+ New“ und den nächsten Gruppenkopf hinweg
     expect(nextRowIndex(items, 1, -1)).toBe(-1);
