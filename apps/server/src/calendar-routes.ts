@@ -3,8 +3,9 @@
 //
 // Kalender-Abos für die Startseite: Der Browser darf fremde .ics-Adressen nicht selbst lesen (CORS), also holt der
 // eigene Server sie. Nur der Besitzer, nur https, nie ins eigene Netz (`fetchRemote`: Weiterleitungen einzeln
-// geprüft, Größe und Zeit begrenzt). Der Server merkt sich weder Adresse noch Inhalt und schreibt die Adresse nicht
-// ins Protokoll – sie ist bei Google und iCloud das Geheimnis.
+// geprüft, Größe und Zeit begrenzt). Der Server merkt sich keinen Inhalt und schreibt die Adresse nicht
+// ins Protokoll – sie ist bei Google und iCloud das Geheimnis. Für alle Geräte abgelegte Links (shared-accounts.ts)
+// holt die App über ihre Kennung ab, die Adresse bleibt am Server.
 import type { LookupFunction } from "node:net";
 import { fetchRemote, UploadError } from "./board-files.js";
 import { error, type Router } from "./router.js";
@@ -12,10 +13,14 @@ import { error, type Router } from "./router.js";
 /** Größter Kalender (8 MiB: mehrere Jahre mit vielen Terminen). */
 export const CALENDAR_MAX_BYTES = 8 << 20;
 
-export function registerCalendarRoutes(router: Router, opts: { lookup?: LookupFunction; allowHttp?: boolean } = {}) {
+export function registerCalendarRoutes(router: Router, opts: { lookup?: LookupFunction; allowHttp?: boolean; shared?: { calendarURL(id: string): string | undefined } } = {}) {
   router.add("POST", "/local/calendar/fetch", async ({ body }) => {
-    let url: unknown;
-    try { ({ url } = JSON.parse(body.toString("utf8")) as { url?: unknown }); } catch { return error("JSON body {url}", 400); }
+    let url: unknown, id: unknown;
+    try { ({ url, id } = JSON.parse(body.toString("utf8")) as { url?: unknown; id?: unknown }); } catch { return error("JSON body {url}", 400); }
+    if (typeof id === "string") {
+      url = opts.shared?.calendarURL(id);
+      if (url === undefined) return error("this calendar is no longer on the server", 404);
+    }
     if (typeof url !== "string" || !url.trim()) return error("JSON body {url}", 400);
     const address = url.trim().replace(/^webcals?:\/\//i, "https://");
     if (!/^https:\/\//i.test(address) && !(opts.allowHttp && /^http:\/\//i.test(address))) return error("calendar links must start with https:// or webcal://", 400);

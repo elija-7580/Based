@@ -1,7 +1,7 @@
 // BSD-223 Teil 4: Client für die /coding-Routen des based-servers (Web, Desktop, iPhone). Reines fetch, kein DOM.
 // Long-Poll für Ereignisse und Inbox; das Token geht nur in den Authorization-Header.
 import type { StoredChatEvent } from "../events.js";
-import type { CodingSessionState, CodingSessionView } from "./sessions.js";
+import type { ChatConnections, CodingSessionState, CodingSessionView } from "./sessions.js";
 import type { InboxItem } from "./inbox.js";
 import type { CliSession } from "./history.js";
 import type { AgentStatus, DoctorTool } from "./doctor.js";
@@ -58,7 +58,7 @@ export class CodingClient {
   }
 
   /** Neue Sitzung; schlägt der Start fehl, kommt die Sitzung mit `state: "failed"` und `error` zurück. */
-  create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; purpose?: "chat" | "coding" }): Promise<CodingSessionView> {
+  create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     return this.request("POST", "/coding/sessions", input);
   }
 

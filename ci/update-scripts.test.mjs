@@ -112,7 +112,10 @@ test("Signatur: Developer ID vor Apple Development, eigene Angabe zuerst, ohne Z
 
 test("Sicherung: jede Konten- und Schlüsseldatei des Servers steht in der verschlüsselten Tagessicherung", () => {
   const day = fn("deploy/backup.sh", "encrypted_day");
-  for (const file of ["based.collab.sqlite", "based.mail.sqlite", "based.mail.key", "based.caldav.json", "based.caldav.key", "based.contacts.json", "based.contacts.key"])
+  const before = fn("deploy/update-server.sh", "backup_data");
+  for (const file of ["based.collab.sqlite", "based.mail.sqlite", "based.mail.key", "based.caldav.json", "based.caldav.key", "based.contacts.json", "based.contacts.key", "based.connections.json", "based.connections.key", "based.github.json", "based.github.key"]) {
     assert.ok(day.includes(file), `${file} fehlt in deploy/backup.sh`);
+    assert.ok(before.includes(file), `${file} fehlt in deploy/update-server.sh`);
+  }
   for (const script of ["deploy/backup.sh", "deploy/restore.sh"]) execFileSync("sh", ["-n", join(root, script)]);
 });

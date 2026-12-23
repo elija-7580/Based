@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Kalender-Abos dieses Geräts (Elija 11.12.2026: Google und iCloud zuerst). Jedes Abo ist eine geheime
-// iCalendar-Adresse; sie liegt verschlüsselt in diesem Browser (secrets.ts), nie im Workspace und nie im Sync.
+// Kalender-Abos (Elija 11.12.2026: Google und iCloud zuerst). Jedes Abo ist eine geheime iCalendar-Adresse; sie liegt
+// verschlüsselt am Based-Server für alle Geräte (connections/shared.ts) oder in diesem Browser (secrets.ts), nie im
+// Workspace und nie im Sync.
 // Geholt wird in der Mac-App direkt (Tauri-HTTP, kein CORS), im Browser über den eigenen Server
 // (POST /local/calendar/fetch). Termine bleiben nur im Speicher, nichts davon wird gespeichert.
 import { LOCAL_CALENDAR, agendaWindow, calendarName, calendarToolHost, eventsInWindow, looksLikeICS, normalizeCalendarURL, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
+import { sharedAccounts, SharedRequestError, type SharedAccountsClient } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
 /** `paused` (Verbindungen-Seite): das Abo bleibt, wird aber nicht geholt und zeigt keine Termine. */
 export interface CalendarLink { id: string; name: string; url: string; paused?: boolean }
+/** Ein Abo am Based-Server: die Adresse kennt nur er. */
+type SharedLink = { id: string; name: string; host: string; paused?: boolean; shared: true };
+type AnyLink = CalendarLink | SharedLink;
 export interface CalendarInfo {
   id: string;
   name: string;
@@ -20,6 +25,8 @@ export interface CalendarInfo {
   host: string;
   /** Vom Nutzer angehalten. */
   paused?: boolean;
+  /** Wo der Link liegt: am Based-Server für alle Geräte oder nur hier. Fehlt, wenn es dort nicht geht. */
+  place?: "everywhere" | "device";
   /** Zuletzt geholt (ms) oder der Grund, warum nicht. */
   fetchedAt?: number;
   error?: string;
@@ -106,19 +113,40 @@ export class CalendarStore {
   private running: Promise<void> | undefined;
   private lastRefresh = 0;
 
-  constructor(private readonly opts: { vault?: { getSecret(name: string): Promise<string | undefined>; setSecret(name: string, value: string | undefined): Promise<void> }; fetch?: Fetcher; now?: () => number } = {}) {}
+  constructor(private readonly opts: { vault?: { getSecret(name: string): Promise<string | undefined>; setSecret(name: string, value: string | undefined): Promise<void> }; fetch?: Fetcher; now?: () => number; shared?: SharedAccountsClient } = {}) {
+    let last = opts.shared?.getState();
+    opts.shared?.subscribe(() => {
+      const now = opts.shared!.getState(), before = last;
+      last = now;
+      if (JSON.stringify(now.calendars) === JSON.stringify(before?.calendars) && now.available === before?.available) return;
+      const known = new Set(now.calendars.map((c) => c.id));
+      for (const c of before?.calendars ?? []) if (!known.has(c.id) && !this.links.some((l) => l.id === c.id)) this.forget(c.id);
+      this.publish();
+      if (now.calendars.some((c) => !c.paused && !this.texts.has(c.id))) void this.refresh(true).catch(() => undefined);
+    });
+  }
+
+  /** Abos dieses Geräts und die am Server; steht eines an beiden Stellen, gilt der Server. */
+  private all(): AnyLink[] {
+    const remote = (this.opts.shared?.getState().calendars ?? []).map((c): SharedLink => ({ id: c.id, name: c.name, host: c.host, ...(c.paused ? { paused: true } : {}), shared: true }));
+    return [...this.links.filter((l) => !remote.some((r) => r.id === l.id)), ...remote];
+  }
+  private isShared(id: string) { return this.opts.shared?.getState().calendars.some((c) => c.id === id) === true; }
+  private forget(id: string) { this.byCalendar.delete(id); this.texts.delete(id); this.status.delete(id); }
 
   /** Abos, die gerade laufen (nicht angehalten). */
-  private active() { return this.links.filter((l) => !l.paused); }
+  private active() { return this.all().filter((l) => !l.paused); }
   private vault() { return this.opts.vault ?? secretVault(); }
   private now() { return this.opts.now?.() ?? Date.now(); }
   private fetchICS(url: string) { return (this.opts.fetch ?? fetchICS)(url); }
+  private fetchLink(link: AnyLink) { return "shared" in link ? this.opts.shared!.fetchCalendar(link.id) : this.fetchICS(link.url); }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getState = (): CalendarState => this.state;
 
   private publish(patch: Partial<CalendarState> = {}) {
-    const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
+    const offered = this.opts.shared?.getState().available === true;
+    const calendars = this.all().map((l): CalendarInfo => ({ id: l.id, name: l.name, host: "shared" in l ? l.host : hostOf(l.url), ...("shared" in l ? { place: "everywhere" } : offered ? { place: "device" } : {}), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
     const range = agendaWindow(this.now());
     const events = [...this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []), ...this.extra, ...this.workspace.filter((e) => e.startMs < range.toMs && e.endMs > range.fromMs)].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
     this.state = { ...this.state, ...patch, calendars, events };
@@ -154,7 +182,7 @@ export class CalendarStore {
 
   private async save() { await this.vault().setSecret(SECRET, this.links.length ? JSON.stringify(this.links) : undefined); }
 
-  private read(link: CalendarLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
+  private read(link: AnyLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
     this.texts.set(link.id, text);
     return eventsInWindow(text, window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name, calendarID: link.id }));
   }
@@ -175,18 +203,21 @@ export class CalendarStore {
   }
 
   /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */
-  async add(input: { name?: string; url: string }): Promise<CalendarInfo> {
+  async add(input: { name?: string; url: string; everywhere?: boolean }): Promise<CalendarInfo> {
     await this.load();
     const norm = normalizeCalendarURL(input.url);
     if ("problem" in norm) throw new Error(norm.problem);
-    if (this.links.length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
+    if (this.all().length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
     if (this.links.some((l) => l.url === norm.url)) throw new Error("That calendar is already connected.");
     const text = await this.fetchICS(norm.url);
     if (!looksLikeICS(text)) throw new Error("That link did not return a calendar. In Google Calendar use “Secret address in iCal format”, in iCloud the public calendar link.");
     const name = (input.name?.trim() || calendarName(text) || hostOf(norm.url) || "Calendar").slice(0, 80);
     const link: CalendarLink = { id: crypto.randomUUID(), name, url: norm.url };
-    this.links = [...this.links, link];
-    await this.save();
+    if (input.everywhere && this.opts.shared?.canShare()) await this.opts.shared.putCalendar(link.id, { name, url: norm.url });
+    else {
+      this.links = [...this.links, link];
+      await this.save();
+    }
     const events = this.read(link, text);
     this.byCalendar.set(link.id, events);
     this.status.set(link.id, { fetchedAt: this.now(), events: events.length });
@@ -194,12 +225,32 @@ export class CalendarStore {
     return this.state.calendars.find((c) => c.id === link.id)!;
   }
 
+  /** Darf ein Link von hier aus auf allen Geräten gelten? */
+  canShare(): boolean { return this.opts.shared?.canShare() === true; }
+
+  /** Einen Link dieses Geräts an den Based-Server geben; danach liegt er nur noch dort. */
+  async share(id: string): Promise<void> {
+    await this.load();
+    const link = this.links.find((l) => l.id === id);
+    if (!link || !this.opts.shared) return;
+    let kept = true;
+    try { await this.opts.shared.putCalendar(link.id, { name: link.name, url: link.url, ...(link.paused ? { paused: true } : {}) }); }
+    catch (e) {
+      // Schon von einem anderen Gerät abgelegt: dann reicht der dortige.
+      if (!(e instanceof SharedRequestError) || e.status !== 409) throw e;
+      kept = false;
+    }
+    this.links = this.links.filter((l) => l.id !== id);
+    if (!kept) this.forget(id);
+    await this.save();
+    this.publish();
+  }
+
   async remove(id: string): Promise<void> {
     await this.load();
+    if (this.isShared(id)) await this.opts.shared!.removeCalendar(id);
     this.links = this.links.filter((l) => l.id !== id);
-    this.byCalendar.delete(id);
-    this.texts.delete(id);
-    this.status.delete(id);
+    this.forget(id);
     await this.save();
     this.publish();
   }
@@ -207,18 +258,17 @@ export class CalendarStore {
   /** Anhalten oder fortsetzen. Angehalten: keine Termine, kein Abruf; die Adresse bleibt gespeichert. */
   async setPaused(id: string, paused: boolean): Promise<void> {
     await this.load();
-    const link = this.links.find((l) => l.id === id);
+    const link = this.all().find((l) => l.id === id);
     if (!link || Boolean(link.paused) === paused) return;
-    this.links = this.links.map((l) => {
+    if ("shared" in link) await this.opts.shared!.putCalendar(id, { name: link.name, paused });
+    else this.links = this.links.map((l) => {
       if (l.id !== id) return l;
       const { paused: _was, ...rest } = l;
       return paused ? { ...rest, paused: true } : rest;
     });
     await this.save();
     if (paused) {
-      this.byCalendar.delete(id);
-      this.texts.delete(id);
-      this.status.delete(id);
+      this.forget(id);
       this.publish();
     } else {
       this.publish();
@@ -241,7 +291,7 @@ export class CalendarStore {
       let failed = false;
       await Promise.all(this.active().map(async (link) => {
         try {
-          const text = await this.fetchICS(link.url);
+          const text = await this.fetchLink(link);
           if (!looksLikeICS(text)) throw new Error("The link no longer returns a calendar.");
           const events = this.read(link, text);
           this.byCalendar.set(link.id, events);
@@ -264,7 +314,7 @@ export class CalendarStore {
 let shared: CalendarStore | undefined;
 export const calendarStore = (): CalendarStore => {
   if (!shared) {
-    shared = new CalendarStore();
+    shared = new CalendarStore({ shared: sharedAccounts() });
     // Die Kalender mit Schreibrecht (CalDAV) melden sich hier selbst an (`addSource`). Ohne diesen Anstoß geschah das
     // erst beim Öffnen des Kalenders: bis dahin fehlten ihre Termine auf Home und für Routinen „vor einem Termin“.
     void import("./caldavStore.js").then((m) => { m.caldavStore(); }, () => undefined);

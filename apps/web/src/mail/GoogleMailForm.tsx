@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { aiEnabled } from "../shell/ai.js";
 import { activeMcpRuntime } from "../chat/mcp.js";
 import { secretVault } from "../shell/storage.js";
+import { sharedAccounts } from "../connections/shared.js";
 import { bindWorkspace, serverServices } from "../connections/googleServer.js";
 import { googlePermissions, googleServices } from "../connections/googleWorkspace.js";
 import { connectionSources } from "../connections/sources.js";
@@ -102,7 +103,7 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
         try {
           const runtime = activeMcpRuntime();
           if (!runtime || !aiEnabled()) throw Error();
-          const ready = await bindWorkspace(runtime, secretVault(), server.url, result.account.id, bindings);
+          const ready = await bindWorkspace(runtime, secretVault(), server.url, result.account.id, bindings, sharedAccounts());
           notice = bindings.length ? ` ${ready} of ${bindings.length} chat tools ready.` : " Chat tools disconnected.";
           if (ready < bindings.length) notice += " Check Google access in Connections.";
         } catch { notice = " Chat tools need setup. Reopen Gmail to review access."; }
@@ -135,7 +136,7 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
             description={hadTools ? "Signing in again replaces previous tool links for this mailbox." : "Use the same sign-in through this server. Drive connects separately."}
             onChange={on => { setShowTools(on); if (!on) setWorkspace([]); }} />
           {showTools && <>
-            <p className="t-desc">Choose tools for this device. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.</p>
+            <p className="t-desc">Choose tools for {sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.</p>
             <div className="conn-google-options" role="group" aria-label="Tools with Gmail">
               {serverServices.map(s => <BasedCheck key={s.id} label={s.name.replace(" (Google Workspace)", "")}
                 description={googlePermissions(s.scopes!)} checked={workspace.includes(s.id)} disabled={busy}

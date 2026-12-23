@@ -15,6 +15,7 @@ import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
+import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
 export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
@@ -138,6 +139,8 @@ export interface AiConfigOptions {
   /** A workspace server selects the default at run time. The Mac sidecar is a direct device provider. */
   automaticServer?: () => boolean;
   runtime?: () => ServerRuntime;
+  /** Schlüssel, die am Based-Server für alle Geräte liegen. */
+  shared?: () => SharedAccountsClient;
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   secrets?: () => SecretStore;
   /** Verbundener based-server (für ChatGPT über Codex); Standard: Einstellungen → Sync & server. */
@@ -153,6 +156,8 @@ export interface EngineOptions {
   maxTokensPerReply?: number | undefined;
   /** Chat bzw. Auftrag: Folge-Turns nutzen dieselbe Codex-Sitzung. */
   key?: string | undefined;
+  /** Chat des Menschen: eine Sitzung über das Abo bekommt die Verbindungen, die am Server liegen. */
+  connections?: boolean | undefined;
   fetch?: typeof globalThis.fetch | undefined;
   wrapProvider?: ((p: AIProvider) => AIProvider) | undefined;
 }
@@ -180,9 +185,11 @@ export class AiConfig {
     return this.state.settings.pinnedPlan ? this.state.settings.model : undefined;
   }
   private readonly runtime: AiConfigOptions["runtime"];
+  private readonly shared: AiConfigOptions["shared"];
 
   constructor(opts: AiConfigOptions = {}) {
     this.runtime = opts.runtime;
+    this.shared = opts.shared;
     this.automaticServer = opts.automaticServer;
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
@@ -239,6 +246,36 @@ export class AiConfig {
     for (const k of KINDS) if (previous[k] !== this.state.hasKey[k]) hasKey[k] = this.state.hasKey[k];
     this.set({ hasKey, loaded: true });
   }
+
+  /** Der am Server abgelegte Zugang dieses Anbieters (nie der Schlüssel). */
+  sharedKey(kind: ProviderKind): SharedModel | undefined { return this.shared?.().model(kind); }
+  /** Lässt sich der Schlüssel dieses Anbieters von hier aus am Server ablegen? */
+  canShareKey(kind: ProviderKind, baseURL: string): boolean { return Boolean(this.shared?.().canShare()) && shareableModel(kind, baseURL); }
+
+  /**
+   * Schlüssel und Modelle auch am Server ablegen: für die anderen Geräte und die Agenten dort. Ohne `enteredKey` gilt
+   * der auf diesem Gerät, sonst behält der Server seinen.
+   */
+  async shareKey(kind: ProviderKind, provider: ProviderSettings = this.state.settings.providers[kind], enteredKey = ""): Promise<void> {
+    if (!this.canShareKey(kind, provider.baseURL)) throw new Error("This key can only be used on this device.");
+    const key = enteredKey.trim() || (this.state.hasKey[kind] ? await this.key(kind) : undefined);
+    // Ein Server ohne Schlüssel (OpenAI-kompatibel) braucht trotzdem einen Eintrag.
+    const none = !key && !providerInfo(kind).needsKey && !this.sharedKey(kind) ? "none" : undefined;
+    await this.shared!().putModel(kind, { key: key ?? none, baseURL: provider.baseURL, models: provider.models });
+    await this.refreshProviders();
+  }
+
+  async unshareKey(kind: ProviderKind): Promise<void> {
+    await this.shared?.().removeModel(kind);
+    await this.refreshProviders();
+  }
+
+  /** Modelle mit einem Schlüssel aus der App, die der Server für dieses Gerät aufruft. */
+  private sharedModels(): ModelChoice[] {
+    return this.providers().filter((p) => p.shared && p.ready && KINDS.includes(p.id as ProviderKind)).flatMap((p) =>
+      (p.models ?? []).map((model): ModelChoice => ({ ref: `${p.id}/${model}`, kind: p.id as ProviderKind, model, source: "server", usable: true })));
+  }
+  private isShared(ref: string | undefined) { return ref !== undefined && this.sharedModels().some((m) => m.ref === ref); }
 
   /** Save the key first. A vault failure must not leave a newly configured endpoint using the old key. */
   async saveProvider(kind: ProviderKind, provider: ProviderSettings, enteredKey: string): Promise<void> {
@@ -318,6 +355,8 @@ export class AiConfig {
 
   needsApproval() {
     const active = this.activeModel();
+    // Einen Schlüssel aus der eigenen App hat der Mensch selbst dort abgelegt.
+    if (this.isShared(active?.ref)) return false;
     return active?.source === "server" && !this.state.settings.pinnedServer && active.ref !== this.approvedDefault;
   }
 
@@ -357,10 +396,10 @@ export class AiConfig {
     if (ref !== undefined) this.approvedDefault = undefined;
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
-    const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref);
+    const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref && (m.usable || !this.isShared(ref)));
     if (device && (this.isLocal(device) || this.runtime?.().serverModel()?.ref !== ref)) next.pinnedDevice = true;
     else delete next.pinnedDevice;
-    if (ref && !next.pinnedDevice && !next.pinnedPlan && this.runtime?.().serverModel()?.ref === ref) next.pinnedServer = true;
+    if (ref && !next.pinnedDevice && !next.pinnedPlan && (this.runtime?.().serverModel()?.ref === ref || this.isShared(ref))) next.pinnedServer = true;
     else delete next.pinnedServer;
     if (ref) next.model = ref;
     else delete next.model;
@@ -408,7 +447,9 @@ export class AiConfig {
   /** Alle eingetragenen Modelle. */
   models(): ModelChoice[] {
     const selected = this.serverChoice(this.runtime?.().serverModel());
-    const local = this.deviceModels();
+    const own = this.deviceModels();
+    const viaServer = this.sharedModels().filter((m) => !own.some((o) => o.ref === m.ref && o.usable));
+    const local = [...own.filter((o) => !viaServer.some((m) => m.ref === o.ref)), ...viaServer];
     // A ready server subscription may never have been enabled in this device's settings.
     for (const kind of ["chatgpt", "claude"] as const) {
       if (this.state.settings.disabledPlans?.includes(kind)) continue;
@@ -455,6 +496,7 @@ export class AiConfig {
     const status = runtime?.serverModel();
     if (this.state.settings.pinnedServer && status && !status.checking && runtime?.getState().reachable &&
       (status.source !== "server" || status.ref !== this.state.settings.model)) {
+      if (this.isShared(this.state.settings.model)) return { ...status, ref: this.state.settings.model, source: "server" as const, fix: undefined };
       return { ...status, ref: undefined, source: undefined, fix: "The selected server model is no longer available. Choose another model." };
     }
     const pin = this.explicitPlan;
@@ -555,12 +597,12 @@ export class AiConfig {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
       const level = isComputeLevel(choice.model) ? choice.model : "auto";
-      return new CodexChatEngine({ backend, level, sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system });
+      return new CodexChatEngine({ backend, level, sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, ...(o.connections ? { connections: "chat" } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, level: "auto", sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend) });
+      return new CodexChatEngine({ backend, level: "auto", sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
     let provider = await this.provider(choice, o.fetch);
     if (o.wrapProvider) provider = o.wrapProvider(provider);
@@ -577,7 +619,7 @@ export class AiConfig {
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     if (choice.source === "server") {
       const server = this.server();
-      if (!server || this.serverDefault()?.ref !== choice.ref) throw new Error("Server connection changed. Try again.");
+      if (!server || (this.serverDefault()?.ref !== choice.ref && !this.isShared(choice.ref))) throw new Error("Server connection changed. Try again.");
       return serverProvider(server, choice.ref, fetch);
     }
     const p = this.state.settings.providers[choice.kind];
@@ -610,7 +652,8 @@ function appConfig(): AiConfig {
     const remote = sync.serverModel();
     return remote ? sync : sidecar;
   };
-  const config = new AiConfig({ server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync });
+  const accounts = sharedAccounts();
+  const config = new AiConfig({ shared: () => accounts, server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync });
   let previous = runtime();
   for (const rt of [sync, sidecar]) rt.subscribe(() => {
     const selected = runtime();
@@ -618,6 +661,13 @@ function appConfig(): AiConfig {
       previous = selected;
       config.serverChanged();
     } else if (selected === rt) config.modelChanged();
+  });
+  // Auf einem anderen Gerät abgelegt oder entfernt: die Modelle des Servers stimmen nicht mehr.
+  let known = accounts.getState().models;
+  accounts.subscribe(() => {
+    if (JSON.stringify(known) !== JSON.stringify(accounts.getState().models)) void sync.refresh();
+    known = accounts.getState().models;
+    config.modelChanged();
   });
   let generation = 0;
   const refresh = async () => {

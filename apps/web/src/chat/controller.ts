@@ -577,7 +577,7 @@ export class ChatController {
     if (!cfg || !choice) return undefined;
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: ChatGPT (Codex) ist eine Engine ohne Anbieter-Schnittstelle (wie eine CLI) → wrapEngine.
-    const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider });
+    const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider, connections: true });
     return viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e;
   }
 
