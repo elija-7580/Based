@@ -196,10 +196,10 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   // Getipptes ohne Komma geht beim Senden trotzdem mit.
   await page.keyboard.type("mara@northwind.test");
   await dialog.getByLabel("Subject").fill("Chips and suggestions");
-  await dialog.getByLabel("Message").fill("Hello both.");
+  await dialog.locator(".mail-body textarea").fill("Hello both.");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-chips-light-1280.png" });
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect.poll(async () => {
     const state = await (await page.request.get(stack.control + "/state")).json() as { sent?: { to: string[]; subject: string }[] };
     return state.sent?.find((m) => m.subject === "Chips and suggestions")?.to?.slice().sort();
@@ -282,7 +282,9 @@ test("Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo h
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1280, height: 820 });
   await withAccount(page);
-  const row = page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" });
+  // Den Betreff gibt es im Postfach mehrmals („… (2)“): rückt die nächste nach, wäre die Zeile am Text nicht zu erkennen.
+  const thread = await page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" }).first().getAttribute("data-thread");
+  const row = page.locator(`[data-testid="mail-row"][data-thread="${thread}"]`);
   const target = page.getByTestId("mail-folder").filter({ hasText: "Receipts" });
   await expect(row).toBeVisible();
   // Während des Ziehens zeigt die Zeile der Leiste, dass sie das Ziel ist.
@@ -295,17 +297,17 @@ test("Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo h
   await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Receipts");
   await expect(row).toHaveCount(0);
   await target.click();
-  await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
+  await expect(row).toBeVisible({ timeout: 20_000 });
   // Zurück in den Posteingang, wieder per Ziehen.
   const back = await page.evaluateHandle(() => new DataTransfer());
-  await page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" }).dispatchEvent("dragstart", { dataTransfer: back });
+  await row.dispatchEvent("dragstart", { dataTransfer: back });
   await page.getByTestId("mail-view-inbox").dispatchEvent("drop", { dataTransfer: back });
   await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Inbox");
   await page.getByTestId("mail-view-inbox").click();
-  await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
+  await expect(row).toBeVisible({ timeout: 20_000 });
   // Flagged, Drafts und Sent sind kein Ziel.
   const none = await page.evaluateHandle(() => new DataTransfer());
-  await page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" }).dispatchEvent("dragstart", { dataTransfer: none });
+  await row.dispatchEvent("dragstart", { dataTransfer: none });
   await page.getByTestId("mail-view-sent").dispatchEvent("dragover", { dataTransfer: none });
   await expect(page.getByTestId("mail-view-sent")).not.toHaveAttribute("data-drop", "");
 });

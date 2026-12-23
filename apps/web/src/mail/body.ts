@@ -98,7 +98,11 @@ export interface MailDocumentOptions {
   dark: boolean;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
+export const escapeHTML = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
+/** Bilder aus dem Netz verlieren ihre Adresse; der Alt-Text bleibt. */
+export const withoutRemoteImages = (html: string) =>
+  html.replace(/(<img\b[^>]*?\s)(src|srcset)\s*=\s*("https?:[^"]*"|'https?:[^']*'|https?:[^\s>]+)/gi, "$1data-blocked-$2=$3");
+
 /** Werte aus dem Stil der App dürfen das Stylesheet nicht verlassen. */
 const cssValue = (s: string) => s.replace(/[<>{};]/g, "").trim();
 
@@ -115,11 +119,11 @@ export function mailDocument(html: string, o: MailDocumentOptions): string {
     : `html{color-scheme:${o.dark ? "dark" : "light"}}body{background:${cssValue(o.bg)};color:${cssValue(o.ink)}}a{color:inherit}blockquote{color:${cssValue(o.muted)};border-left:1px solid ${cssValue(o.line)}}`;
   // Ohne Erlaubnis verlieren Bilder aus dem Netz ihre Adresse (der Alt-Text bleibt): die CSP sperrt sie ohnehin, so
   // fragt der Rahmen gar nicht erst und zeigt keine kaputten Bilder.
-  const body = o.images ? html : html.replace(/(<img\b[^>]*?\s)(src|srcset)\s*=\s*("https?:[^"]*"|'https?:[^']*'|https?:[^\s>]+)/gi, "$1data-blocked-$2=$3");
+  const body = o.images ? html : withoutRemoteImages(html);
   // Breiten gegen das Fenster des Rahmens (vw): nur so schrumpfen Tabellen und Bilder mit fester Breite (Newsletter, 560–600 px)
   // in einer schmalen Lesefläche, statt seitlich herauszulaufen.
   const base = `body{margin:0;padding:1rem;font:0.875rem/1.55 ${cssValue(o.font)};overflow-wrap:anywhere}img,table{max-width:min(100%,calc(100vw - 2rem))}img{height:auto}td,th{max-width:calc(100vw - 2rem)}pre{white-space:pre-wrap}blockquote{margin:0.5rem 0;padding-left:0.75rem}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(csp)}"><base target="_blank"><style>${base}${colors}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHTML(csp)}"><base target="_blank"><style>${base}${colors}</style></head><body>${body}</body></html>`;
 }
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -155,11 +159,11 @@ export function dateGroup(ms: number, now = new Date()): string {
 export type GroupedItem<T> = { kind: "group"; label: string } | { kind: "thread"; thread: T };
 
 /** Liste (neueste zuerst) mit einer Überschrift vor jeder neuen Gruppe. */
-export function groupByDate<T extends { date: number }>(threads: readonly T[], now = new Date()): GroupedItem<T>[] {
+export function groupByDate<T extends { date: number; sortAt?: number | undefined }>(threads: readonly T[], now = new Date()): GroupedItem<T>[] {
   const out: GroupedItem<T>[] = [];
   let last: string | undefined;
   for (const thread of threads) {
-    const label = dateGroup(thread.date, now);
+    const label = dateGroup(thread.sortAt ?? thread.date, now);
     if (label !== last) { out.push({ kind: "group", label }); last = label; }
     out.push({ kind: "thread", thread });
   }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
+import type { MailMessage } from "@based/brain/mail";
+import { printDocument } from "./print.js";
 import { dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
@@ -60,6 +62,19 @@ describe("Mail anzeigen", () => {
     expect(mailDocument("<p style=\"color:#222\">x</p>", { ...frame, dark: true, bg: "black", ink: "white" })).toContain("color-scheme:light}body{background:Canvas;color:CanvasText}");
     const themed = mailDocument("<p>x</p>", { ...frame, dark: true, bg: "black", ink: "white; } body { display:none" });
     expect(themed).toContain("color-scheme:dark}body{background:black;color:white  body  display:none}");
+  });
+
+  it("Druckblatt: Köpfe maskiert, Bilder aus dem Netz nur mit Erlaubnis, keine Skripte", () => {
+    const m = { id: "m1", from: { name: "A <b>", address: "a@x.example" }, to: [{ address: "me@x.example" }], cc: [], bcc: [], date: 0, text: "hi", html: "<table><tr><td>Hi <img alt=\"Logo\" src=\"https://x.example/t.gif\"></td></tr></table>",
+      attachments: [{ id: "p1", filename: "Plan.pdf", contentType: "application/pdf", size: 512, inline: false }] } as unknown as MailMessage;
+    const sheet = printDocument("1 < 2", [m, { ...m, html: undefined, text: "<script>x</script>" }], false);
+    expect(sheet).toContain("<title>1 &lt; 2</title>");
+    expect(sheet).toContain("&quot;A &lt;b&gt;&quot; &lt;a@x.example&gt;");
+    expect(sheet).toContain("Plan.pdf (512 B)");
+    expect(sheet).toContain("&lt;script&gt;x&lt;/script&gt;");
+    expect(sheet).toContain("default-src 'none'; img-src data:; style-src");
+    expect(sheet).not.toMatch(/\ssrc=/);
+    expect(printDocument("x", [m], true)).toContain("img-src data: https:;");
   });
 
   it("Zeit, Absender, Empfänger und Größe in Kurzform", () => {

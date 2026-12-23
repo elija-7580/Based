@@ -217,7 +217,7 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
     return `- [${t.id}] ${mailDateLabel(t.date, " ")} · ${oneLine(who) || "unknown sender"} · ${oneLine(t.subject) || "(no subject)"}${marks ? ` (${marks})` : ""}${owner}${t.snippet ? `\n  ${oneLine(t.snippet)}` : ""}`;
   });
   const last = threads[threads.length - 1]!;
-  const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.date).toISOString()}", beforeId: "${last.id}".` : "";
+  const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.sortAt ?? last.date).toISOString()}", beforeId: "${last.id}".` : "";
   return ok(`${plural(threads.length, "conversation")} in ${scope} (${filters}), newest first, cached results only, as of ${mailDateLabel(now(), " ")}. The id in [brackets] is the thread id for mail_read, mail_mark and mail_move.\n\n${untrusted(lines.join("\n"))}${tail}`);
 }
 

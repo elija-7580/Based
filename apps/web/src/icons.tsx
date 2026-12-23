@@ -59,6 +59,9 @@ const P = {
   restore: "M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4",
   right: "M10 7l5 5-5 5",
   stop: "M7 7h10v10H7z",
+  // Mail: in den Spam-Ordner, Absender blockieren
+  junk: "M5.5 8h13v10.5A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5zM4 4.5h16V8H4zM9.8 11.8l4.4 4.4M14.2 11.8l-4.4 4.4",
+  block: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.4 6.4l11.2 11.2",
   history: "M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4M12 8v4.5l3 2",
   expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
   collapse: "M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7",
@@ -98,6 +101,8 @@ const P = {
   // Leiste: „For you“ (Glühbirne) und „Notifications“ (Glocke), 11.12.2026
   bulb: "M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v1.2h5.2v-1.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3.5z",
   bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  bellOff: "M6 16.5V11c0-1.6.6-3 1.6-4.1M10.2 5.3A6 6 0 0 1 18 11v3.5M4.5 18.5h13M10 20.5a2 2 0 0 0 4 0M4 4l16 16",
+  print: "M7 9V4h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2M7 14h10v6H7z",
   // Drive (11.12.2026): Laufwerk für die Leiste, Ordner, Bild, Laden und „kleiner“ für die PDF-Anzeige
   drive: "M6.2 5h11.6a1.5 1.5 0 0 1 1.45 1.1L21 13v4.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V13l1.75-6.9A1.5 1.5 0 0 1 6.2 5zM3 13h18",
   driveLight: "M16.5 16h.01",
