@@ -6,7 +6,7 @@
 // `sandbox`, strenge CSP, keine Skripte). Bilder sind in der Vorschau erlaubt: die Signatur hat der Mensch selbst
 // geschrieben. Gespeichert wird über `updateAccount`; der Server bereinigt das HTML und leitet die Textfassung ab.
 import { hasSignature, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, type SignatureSlot, type MailAccount, type MailAccountPatch } from "@based/brain/mail";
-import { BasedButton, BasedDialog, BasedKeys, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedKeys, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { mailDocument } from "./body.js";
 import { mailStore, type MailStore } from "./store.js";
@@ -141,8 +141,8 @@ export function SignatureDialog({ store = mailStore() }: { store?: MailStore }) 
   if (!account) return null;
   const close = () => store.showSignatureDialog(undefined);
   return (
-    <BasedDialog open onClose={close} title="Signature" subtitle={account.email} form width={560} testID="mail-signature-dialog">
+    <BasedInlineForm onClose={close} title="Signature" subtitle={account.email} testID="mail-signature-dialog">
       <SignatureForm key={account.id} account={account} store={store} onClose={close} />
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

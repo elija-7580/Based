@@ -21,6 +21,9 @@
 .mail[data-layout="split"] .mail-main > .mail-reader { grid-area: 1 / 2; }
 .mail-reader-none { align-items: center; justify-content: center; }
 
+.mail-main[hidden], .mail-fill[hidden] { display: none; }
+.mail-fill { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-6); user-select: auto; -webkit-user-select: auto; }
+
 /* Zustände ohne Liste: leer, kein Server, Fehler */
 .mail-blank { align-items: center; justify-content: center; padding-bottom: var(--space-4); }
 .mail-blank > .mail-main { align-self: stretch; }
@@ -201,6 +204,8 @@
 /* Im Dialog rollen die Felder, die Aktionszeile bleibt stehen (kleinstes Fenster 900 × 600). Der Rand lässt dem
    Fokusrahmen Platz, ohne die Kanten zu verschieben. */
 .mail-form, .mail-composer[data-mode="new"] { max-height: calc(75dvh - 6.5rem); }
+/* Auf der Seite statt im Fenster: die Höhe unter Kopf und Titel gehört dem Formular, Knöpfe bleiben sichtbar. */
+.mail-fill .mail-form, .mail-fill .mail-composer[data-mode="new"] { max-height: calc(100dvh - 12rem); }
 .mail-form-fields { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
 /* Schreiben sieht aus wie Schreiben: ein Blatt mit Haarlinie, darin Zeilen ohne eigene Fläche mit leiser
    Beschriftung davor und der Text darunter. Wie im Composer von Chat und Home (`.composer-field input`) zeigt die
@@ -222,7 +227,22 @@
 .mail-line .astryx-field > .astryx-field-label { grid-column: 1; margin: 0; padding: 0; color: var(--muted); font-weight: var(--type-ui-weight); }
 .mail-body { display: flex; flex-direction: column; min-width: 0; padding-top: var(--space-1); }
 .mail-body .astryx-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Im Formular auf der Seite: das Schreibfeld ist ein Blatt ohne Beschriftungsspalte, der Text beginnt an der linken Kante. */
+.based-form .mail-body .astryx-field { display: block; }
 .mail-body textarea { resize: none; padding-inline: 0; font-size: var(--type-body-size); line-height: var(--type-ui-leading); }
+/* Formatierter Text: Leiste über dem Feld, darunter eine Haarlinie; das Feld selbst ohne Rahmen wie das Textfeld. */
+.mail-rich { display: flex; flex-direction: column; min-width: 0; }
+.mail-rich-bar { display: flex; flex-wrap: wrap; gap: var(--space-half); padding-bottom: var(--space-1); border-bottom: 1px solid var(--line); user-select: none; }
+.mail-rich-link { display: flex; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
+.mail-rich-link > :first-child { flex: 1; min-width: 0; }
+.mail-rich-text { min-height: calc(10 * var(--type-ui-leading)); padding-block: var(--space-2); outline: none; font-size: var(--type-body-size); line-height: var(--type-ui-leading); overflow-wrap: anywhere; }
+.mail-rich-text:empty::before, .mail-rich-text:has(> div:only-child > br:only-child)::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; float: left; height: 0; }
+.mail-rich-text ul, .mail-rich-text ol { margin: 0; padding-inline-start: var(--space-5); }
+.mail-rich-text ul { list-style: disc; }
+.mail-rich-text ol { list-style: decimal; }
+.mail-rich-text blockquote { margin: 0; padding-inline-start: var(--space-3); color: var(--muted); border-inline-start: 1px solid var(--line); }
+.mail-rich-text a { color: var(--accent); text-decoration: underline; }
+.mail-rich-quoted { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Signatur: leise Vorschau unter dem Text (Text gedämpft, HTML im abgeschotteten Rahmen fester Höhe) */
 .mail-signature { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin-top: var(--space-2); }
 .mail-signature-text { margin: 0; color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -243,6 +263,10 @@
 .mail-form-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-form-settings { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-soft); }
 .mail-form-server { display: grid; grid-template-columns: minmax(0, 1fr) 5rem auto; align-items: end; gap: var(--space-2); }
+/* Im Formular auf der Seite stehen die Beschriftungen links: „Port“ bekäme sonst die ganze Spalte und das Feld keine Breite.
+   Die Nummer neben dem Server erklärt sich; der Name bleibt für Screenreader. */
+.based-form .mail-form-server > .astryx-field:nth-child(2) { display: block; }
+.based-form .mail-form-server > .astryx-field:nth-child(2) .astryx-field-label { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) { .mail-row, .mail-row-actions, .mail-message { transition: none; } }
 
