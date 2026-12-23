@@ -32,7 +32,7 @@
   var root = document.documentElement;
   if (root.classList.contains("lg-intro")) {
     var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setTimeout(function () { root.classList.remove("lg-intro"); }, still ? 0 : Number(root.getAttribute("data-lg-intro-ms") || 3600) + 400);
+    setTimeout(function () { root.classList.remove("lg-intro"); }, still ? 0 : Number(root.getAttribute("data-lg-intro-ms") || 1520) + 400);
   }
 
   window.basedSite = {

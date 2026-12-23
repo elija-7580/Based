@@ -349,6 +349,9 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   html body .dbui-head .dbui-icon-btn { min-inline-size: var(--touch-hit); justify-content: center; }
   /* Alle Werkzeuge in einer Zeile: Filter und Sort als Symbol, die Anzahl steht am Handy nicht. */
   html body .dbui-actions > .dbui-rowcount, html body .dbui-actions .dbui-chip-label { display: none; }
+  /* Aktive Sortierung: das Symbol genügt, der Name bleibt für die Vorlesehilfe. */
+  html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions .dbui-sort-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html body .dbui-actions .dbui-sorted { min-inline-size: var(--touch-hit); justify-content: center; }
   html body .dbui-tabs:has(> .dbui-view-pill) + .dbui-actions { gap: 0; }
   html body .dbui-actions .dbui-chip.ghost { min-inline-size: var(--touch-hit); justify-content: center; }
   html body .astryx-segmented-control { min-block-size: calc(var(--touch-hit) + var(--space-1)); }

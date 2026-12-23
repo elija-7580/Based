@@ -128,6 +128,36 @@ test("Escape restores a collapsed menu's controller while the hidden items are s
   } finally { off(); rects.mockRestore(); root.remove(); }
 });
 
+test("Escape keeps the controller when the focus is lost only after the menu has faded out", async () => {
+  const root = document.createElement("section");
+  root.innerHTML = '<button aria-haspopup="menu" aria-expanded="true" aria-controls="split">Split view</button>' +
+    '<div id="split" role="menu"><button role="menuitem">Tasks</button></div><input>';
+  document.body.append(root);
+  const trigger = root.querySelector<HTMLElement>('[aria-controls="split"]')!;
+  const item = root.querySelector<HTMLElement>('[role="menuitem"]')!;
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  const off = installArrowNav(window);
+  const frames = async (n: number) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); };
+  try {
+    // Der Fokus steht beim Zuklappen noch in der ausblendenden Zeile und geht erst später verloren
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    trigger.setAttribute("aria-expanded", "false");
+    await frames(3);
+    item.blur();
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    // Escape, bevor das Menü den Fokus hatte: es holt ihn verspätet und verschwindet damit
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    trigger.setAttribute("aria-expanded", "false");
+    await frames(2);
+    item.focus();
+    await frames(2);
+    item.blur();
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  } finally { off(); rects.mockRestore(); root.remove(); }
+});
+
 test("Home and End wait for the outermost row of a virtual list", () => {
   const content = { top: -900, bottom: 700 };
   expect(reachesEnd("first", { top: 200, bottom: 232 }, content)).toBe(false);

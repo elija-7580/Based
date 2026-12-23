@@ -308,7 +308,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       </div>}
       {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
       {showsRows && <button type="button" className={"dbui-chip " + (sorts.length ? "dbui-sorted" : "ghost")} aria-label={sorts.length ? undefined : "Sort"} {...toolKey("S", sorts.length ? "Sort " + sortLabel : "Sort")} onClick={(e) => setSort(e.currentTarget)}>
-        <Icon name="sort" size={14} />{sorts.length ? sortLabel : <span className="dbui-chip-label">Sort</span>}
+        <Icon name="sort" size={14} />{sorts.length ? <span className="dbui-sort-text">{sortLabel}</span> : <span className="dbui-chip-label">Sort</span>}
       </button>}
       {!inline && supportsGrouping(view.type) && (
         <button type="button" className={"dbui-chip dbui-group-tool" + (view.groupBy ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>

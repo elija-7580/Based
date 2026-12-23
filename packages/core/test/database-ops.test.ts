@@ -8,7 +8,7 @@ import {
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView, placeProperty,
   pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
   setFilter, setPropertyVisible, setRelationTarget, setSorts, setValue, setViewType, valueCase, viewsForBlock, visiblePropertyIDs,
-  watchDatabase, wouldCreateRollupCycle, type StoreChange, type WireRecord,
+  completionOf, isCompleted, setCompleted, sortByHand, watchDatabase, wouldCreateRollupCycle, type StoreChange, type WireRecord,
 } from "../src/index.js";
 
 const stamp = { millis: 1, counter: 0, node: "x" };
@@ -538,5 +538,38 @@ describe("Gefilterte Beobachtung", () => {
     expect(changeAffects(s, deps, { keys: ["block:p2"], origin: "remote" })).toBe(true);
     expect(changeAffects(s, deps, { keys: ["block:x", "workspace:workspace"], origin: "local" })).toBe(false);
     expect(changeAffects(s, deps, { keys: ["view:v2"], origin: "local" })).toBe(true);
+  });
+});
+
+describe("Erledigen und von Hand sortieren (Telefon, 22.12.2026)", () => {
+  it("completionOf: die letzte Statusgruppe heißt erledigt, ohne Gruppen gibt es kein Erledigt", () => {
+    const s = fixture();
+    expect(completionOf(s.databases.get("db"))).toBeUndefined();
+    expect(completionOf(s.databases.get("proj"))).toBeUndefined();
+    const tasks = createTaskTracker(s, { parent: "w" });
+    const db = s.databases.get(tasks.databaseID)!, c = completionOf(db)!;
+    expect(c.doneIDs).toEqual(c.property.statusGroups!.at(-1)!.optionIDs);
+    const row = addRow(s, db.id, {})!;
+    const id = typeof row === "string" ? row : (row as { id: string }).id;
+    setCompleted(s, id, c, true);
+    expect(isCompleted(s.blocks.get(id)!, c)).toBe(true);
+    s.undo();
+    expect(isCompleted(s.blocks.get(id)!, c)).toBe(false);
+    setCompleted(s, id, c, true);
+    setCompleted(s, id, c, false);
+    expect(val(s, id, c.property.id)).toEqual(["status", c.open]);
+  });
+  it("sortByHand: behält die sichtbare Reihenfolge, entfernt die Sortierung, ein Undo-Schritt", () => {
+    const s = fixture();
+    setSorts(s, "v1", [{ propertyID: "est", direction: "descending" }] as never);
+    const before = s.views.get("v1")!.sorts;
+    sortByHand(s, "v1", ["r3", "r2", "r1"]);
+    expect(s.children("d:db")).toEqual(["r3", "r2", "r1"]);
+    expect(s.views.get("v1")!.sorts ?? []).toEqual([]);
+    // die mittlere Zeile stand schon richtig und wird nicht geschrieben
+    expect(s.blocks.get("r2")!.sk).toBe("a1");
+    s.undo();
+    expect(s.children("d:db")).toEqual(["r1", "r2", "r3"]);
+    expect(s.views.get("v1")!.sorts).toEqual(before);
   });
 });
