@@ -12,18 +12,21 @@ import { calendarRemind, hiddenCalendarIDs } from "../shell/storage.js";
 import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldavStore.js";
 import { eventKey } from "./planner.js";
-import { dueReminders, reminderText } from "./reminders.js";
+import { dueReminders, LONGEST_REMIND_MINUTES, reminderText } from "./reminders.js";
 
 const TICK = 20_000;
 const RELOAD = 5 * 60_000;
 const STAY = 30_000;
 
-async function upcoming(client: StoreClient, fromMs: number, toMs: number): Promise<CalendarEvent[]> {
+/** `localOnly`: die Erinnerung des Geräts ist aus, dann zählen nur Based-Termine mit eigener Zeit; verbundene Kalender werden dafür nicht geladen. */
+async function upcoming(client: StoreClient, fromMs: number, toMs: number, localOnly: boolean): Promise<CalendarEvent[]> {
   const store = calendarStore(), dav = caldavStore();
   const parts = await Promise.allSettled([
     client.agents<CalendarEvent[]>({ op: "calendarRange", fromMs, toMs, zone: deviceZone() }),
-    store.eventsBetween(fromMs, toMs).then((rows) => rows.filter((e) => e.calendarID !== LOCAL_CALENDAR.id)),
-    dav.load().then(() => (dav.getState().accounts.length ? dav.eventsBetween(fromMs, toMs) : [])),
+    ...(localOnly ? [] : [
+      store.eventsBetween(fromMs, toMs).then((rows) => rows.filter((e) => e.calendarID !== LOCAL_CALENDAR.id)),
+      dav.load().then(() => (dav.getState().accounts.length ? dav.eventsBetween(fromMs, toMs) : [])),
+    ]),
   ]);
   const hidden = hiddenCalendarIDs.get();
   const map = new Map<string, CalendarEvent>();
@@ -43,7 +46,7 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
   const open = useRef(onOpen);
   open.current = onOpen;
   useEffect(() => {
-    if (!enabled || lead < 0) return;
+    if (!enabled) return;
     let live = true;
     let events: CalendarEvent[] = [];
     let loadedAt = 0;
@@ -54,7 +57,7 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
       if (stale.current || now - loadedAt >= RELOAD) {
         stale.current = false;
         loadedAt = now;
-        events = await upcoming(client, now - 60_000, now + lead * 60_000 + RELOAD + 2 * TICK).catch(() => events);
+        events = await upcoming(client, now - 60_000, now + Math.max(lead, LONGEST_REMIND_MINUTES) * 60_000 + RELOAD + 2 * TICK, lead < 0).catch(() => events);
         if (!live) return;
       }
       const due = dueReminders(events, lead, since, now, fired);

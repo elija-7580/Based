@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DueItem } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { taskHint, tasksByDay } from "./dayTasks.js";
-import { dueReminders, reminderText } from "./reminders.js";
+import { dueReminders, leadLabel, leadOf, reminderText } from "./reminders.js";
 import { eventKey } from "./planner.js";
 
 const at = (d: number, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -44,5 +44,18 @@ describe("Erinnerung vor Terminen", () => {
   it("nennt Titel, Uhrzeit, Abstand und Ort", () => {
     expect(reminderText(events[0]!, at(22, 9, 20))).toEqual({ title: "standup · 09:30", body: "In 10 minutes · Room 2" });
     expect(reminderText(events[1]!, at(22, 12)).body).toBe("Starts now");
+  });
+  it("nimmt die eigene Zeit des Termins vor der des Geräts", () => {
+    const own = [event("far", at(22, 12), { remind: 60 }), event("none", at(22, 11, 10), { remind: -1 }), event("plain", at(22, 11, 10))];
+    // Gerät 10 Minuten: um 11:00 fallen der Termin ohne eigenes Feld und der mit einer Stunde an, der stumme nicht
+    expect(dueReminders(own, 10, at(22, 10, 59), at(22, 11)).map((e) => e.id).sort()).toEqual(["far", "plain"]);
+    // Gerät aus: nur der Termin mit eigener Zeit
+    expect(dueReminders(own, -1, at(22, 10, 59), at(22, 11)).map((e) => e.id)).toEqual(["far"]);
+    expect([leadOf({}, 15), leadOf({ remind: 0 }, 15), leadOf({ remind: -1 }, 15)]).toEqual([15, 0, -1]);
+  });
+  it("benennt die Zeiten", () => {
+    expect([-1, 0, 5, 60, 120, 1440, 2880].map(leadLabel)).toEqual(["None", "At the start", "5 minutes before", "1 hour before", "2 hours before", "1 day before", "2 days before"]);
+    expect(reminderText(event("x", at(22, 12)), at(22, 10)).body).toBe("In 2 hours");
+    expect(reminderText(event("x", at(23, 12)), at(22, 12)).body).toBe("In 1 day");
   });
 });

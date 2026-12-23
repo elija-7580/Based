@@ -144,3 +144,98 @@ test("Reminder before an event: a note in the app with Open, off by default", as
   await note.getByRole("button", { name: "Open" }).click();
   await expect(page.getByTestId("calendar-screen")).toBeVisible();
 });
+
+test("An event carries its own reminder: chosen in the event, it fires although the device's reminder is off", async ({ page, browserName }) => {
+  test.slow();
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  // Beginn in 61 vollen Minuten: die eigene Erinnerung (1 Stunde vorher) fällt in die nächste Minute.
+  const start = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 60 * 60_000);
+  test.skip(start.getDate() !== new Date().getDate(), "kurz vor Mitternacht läge der Termin am nächsten Tag");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  await field.fill(`Review with Ben today ${pad(start.getHours())}:${pad(start.getMinutes())} at Studio`);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await page.keyboard.press("Escape");
+  const event = page.getByTestId("agenda-editable").filter({ hasText: "Review with Ben" }).first();
+  await event.scrollIntoViewIfNeeded();
+  await event.click();
+  const form = page.getByTestId("event-dialog");
+  // Ohne eigene Zeit gilt die Einstellung des Geräts, und die ist hier aus.
+  const picker = form.getByRole("button", { name: /^Reminder: Default \(off\)/ });
+  await expect(picker).toBeVisible();
+  await picker.click();
+  await expect(page.getByRole("menuitem", { name: "None", exact: true })).toBeVisible();
+  // Jede Wahl steht ganz im Menü, auch die letzte, ohne zu rollen.
+  await expect(page.getByRole("menuitem")).toHaveCount(8);
+  await expect(page.getByRole("menuitem", { name: "1 day before" })).toBeInViewport({ ratio: 1 });
+  const last = (await page.getByRole("menuitem", { name: "1 day before" }).boundingBox())!;
+  const menu = (await page.getByRole("menu").boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(menu.y + menu.height + 1);
+  await page.waitForTimeout(300); // Einblendung des Menüs abwarten, sonst ist das Bild halb durchsichtig
+  await shot(page, browserName, "event-reminder-menu-light-1280");
+  await page.getByRole("menuitem", { name: "1 hour before" }).click();
+  await expect(form.getByRole("button", { name: /^Reminder: 1 hour before/ })).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await shot(page, browserName, "event-reminder-light-1280");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const note = page.getByTestId("event-reminder");
+  await expect(note).toContainText("Review with Ben", { timeout: 100_000 });
+  await expect(note).toContainText(/In (60|59) minutes · Studio/);
+  // Die Wahl steht im Termin und ist beim nächsten Öffnen wieder da.
+  await event.click();
+  await expect(page.getByTestId("event-dialog").getByRole("button", { name: /^Reminder: 1 hour before/ })).toBeVisible();
+});
+
+test("The reminder choice fits the event form in every size, dark too, and None silences one event", async ({ page, browserName }) => {
+  test.slow();
+  await page.addInitScript(() => {
+    localStorage.setItem("based.appearance", JSON.stringify({ theme: "dark" }));
+    localStorage.setItem("based.calendar.remind", "10");
+  });
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  await field.fill("Focus time tomorrow 10:00-11:00");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await page.keyboard.press("Escape");
+  const event = page.getByTestId("agenda-editable").filter({ hasText: "Focus time" }).first();
+  // Ein Klick öffnet den Termin neben dem Raster; ein Doppelklick kann danebengehen, solange die Spalte noch schließt.
+  const openEvent = async () => {
+    await event.scrollIntoViewIfNeeded();
+    await event.click();
+    await expect(page.getByTestId("event-dialog").getByRole("heading", { name: "Edit event" })).toBeVisible();
+  };
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await openEvent();
+    const form = page.getByTestId("event-dialog");
+    // Die Einstellung des Geräts steht als Vorgabe in der Auswahl, und das Menü zeigt jede Wahl ohne Rollen.
+    const picker = form.getByRole("button", { name: /^Reminder: Default \(10 minutes before\)/ });
+    await picker.scrollIntoViewIfNeeded();
+    await expect(picker).toBeInViewport();
+    const box = (await picker.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(32);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, browserName, `event-reminder-dark-${size.width}`);
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(form).toHaveCount(0);
+  }
+  await openEvent();
+  const form = page.getByTestId("event-dialog");
+  await form.getByRole("button", { name: /^Reminder:/ }).click();
+  await page.getByRole("menuitem", { name: "None", exact: true }).click();
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await openEvent();
+  await expect(page.getByTestId("event-dialog").getByRole("button", { name: /^Reminder: None/ })).toBeVisible();
+  // Ganztägige Termine haben keine Uhrzeit, also auch keine Erinnerung zur Uhrzeit.
+  await page.getByTestId("event-dialog").getByRole("checkbox", { name: "All day" }).click();
+  await expect(page.getByTestId("event-dialog").getByRole("button", { name: /^Reminder:/ })).toHaveCount(0);
+});

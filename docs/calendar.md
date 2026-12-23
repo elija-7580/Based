@@ -113,8 +113,14 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   zum Beginn, 5 bis 60 Minuten vorher; je Gerät, Standard aus). Gilt für alle Termine mit Uhrzeit in sichtbaren
   Kalendern, auch verbundenen. Solange Based zu sehen ist, steht 30 Sekunden ein Hinweis mit „Open“ unten; im
   Hintergrund kommt ein Hinweis des Systems, wenn der Browser bzw. die App ihn erlaubt. Nichts steht im Termin: das
-  Datenformat bleibt, fremde Kalender werden nicht verändert. Dafür gibt es keine eigene Zeit je Termin, und es
-  erinnert nur ein Gerät, auf dem Based läuft. Code: `reminders.ts`, `EventReminders.tsx` (in `App.tsx`).
+  Datenformat bleibt, fremde Kalender werden nicht verändert. Es erinnert nur ein Gerät, auf dem Based läuft.
+  Code: `reminders.ts`, `EventReminders.tsx` (in `App.tsx`).
+- **Erinnerung je Termin** (Runde 4): im Termin steht „Reminder“ neben „Show as“ (Default, None, At the start,
+  5, 10, 30 Minuten, 1 Stunde, 1 Tag vorher). „Default“ nennt die Einstellung des Geräts und schreibt nichts; jede
+  andere Wahl steht als `remind` (Minuten, `-1` = keine) im Based-Termin und gilt auf jedem Gerät, auch wenn dort
+  „Remind me before events“ aus ist. Ein Vorkommen einer Serie kann seinen eigenen Wert haben. Ganztägige Termine und
+  verbundene Kalender haben die Auswahl nicht (dort wäre es ein VALARM, der den fremden Kalender ändert).
+  Bestehende Termine bleiben unverändert (`docs/data-format.md`).
 
 - **Tasten an den Knöpfen** (Runde 3): „Today“ zeigt `T`, die Zeile des gewählten Termins `Enter` (Open) und `⌫`
   (Delete), beim Verschieben `Enter` und `Esc`; die Pfeile nennen `[` und `]` im Tooltip. `⌫` oder `Entf` löscht einen
@@ -124,7 +130,7 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   Tagesansicht tönt ihre eine Spalte nicht, die Liste nennt den Kalender nur, wenn es mehrere gibt. Quick Entry liest
   zwei Zahlen direkt nach dem Datum als Uhrzeit („tomorrow 12-1“), sonst weiter nicht („Room 2-3“).
 
-Noch nicht gebaut (Reihenfolge): Erinnerung je Termin (braucht ein Feld im Termin bzw. VALARM), Wochenenden ausblenden
+Noch nicht gebaut (Reihenfolge): Erinnerung je Termin in verbundenen Kalendern (VALARM), Wochenenden ausblenden
 und Arbeitszeiten, Vorschläge aus früheren Terminen, Mehrfachauswahl, Tags, Reisezeit, Quick Entry für Aufgaben,
 Menüleisten-App am Mac. Der Termin neben dem Raster (BusyCals Info Panel) kommt aus dem
 Durchgang „Weniger Popups“.

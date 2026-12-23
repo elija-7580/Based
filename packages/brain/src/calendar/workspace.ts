@@ -7,7 +7,10 @@ import { deviceZone, fromWall, wallAt, zoneKnown, type CalendarEvent, type Calen
 
 export const WORKSPACE_EVENT = "calendarEvent";
 export const LOCAL_CALENDAR = { id: "based:workspace", name: "Based", readOnly: false };
-type Fields = CalendarEventFields & { recurrence?: EventRecurrence | null };
+/** `remind: null` clears the event's own reminder, so the device's setting applies again. */
+type Fields = Omit<CalendarEventFields, "remind"> & { recurrence?: EventRecurrence | null; remind?: number | null | undefined };
+/** Longest reminder an event may carry: four weeks, as in iCalendar practice. */
+export const MAX_REMIND_MINUTES = 40_320;
 type SavedFields = CalendarEventFields & { day?: string; endDay?: string };
 type EventData = SavedFields & {
   v: 1; revision: string; recurrence?: EventRecurrence;
@@ -25,7 +28,7 @@ const dayMs = (text: string) => Date.parse(text + "T00:00:00Z");
 const isDay = (v: string) => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(dayMs(v)) && iso(dayMs(v)) === v;
 const overlaps = (e: CalendarEventFields, w: ICSWindow) => e.startMs < w.toMs && e.endMs > w.fromMs;
 
-function valid(f: SavedFields) {
+function valid(f: Omit<SavedFields, "remind"> & { remind?: number | null | undefined }) {
   const text = (v: unknown, length: number) => v === undefined || (typeof v === "string" && v.length <= length);
   return !!f && ((f.day === undefined && f.endDay === undefined) || (f.allDay && f.day !== undefined && f.endDay !== undefined
     && isDay(f.day) && isDay(f.endDay) && f.day < f.endDay))
@@ -34,6 +37,7 @@ function valid(f: SavedFields) {
     && text(f.zone, 80) && (f.zone === undefined || zoneKnown(f.zone))
     && typeof f.title === "string" && f.title.trim().length > 0 && f.title.length <= 1000
     && (f.free === undefined || typeof f.free === "boolean")
+    && (f.remind === undefined || f.remind === null || (Number.isInteger(f.remind) && f.remind >= -1 && f.remind <= MAX_REMIND_MINUTES))
     && typeof f.allDay === "boolean" && Number.isSafeInteger(f.startMs) && Number.isSafeInteger(f.endMs)
     && f.endMs > f.startMs && f.startMs >= Date.UTC(100, 0, 1) && f.endMs < Date.UTC(10000, 0, 1);
 }
@@ -86,6 +90,7 @@ function project(e: SavedFields, viewer: string): CalendarEventFields {
     endMs: date ? fromWall(dayMs(e.endDay!), viewer) : e.endMs,
     ...(e.zone ? { zone: e.allDay ? viewer : e.zone } : {}),
     ...(e.notes ? { notes: e.notes } : {}), ...(e.url ? { url: e.url } : {}), ...(e.free ? { free: true } : {}),
+    ...(typeof e.remind === "number" ? { remind: e.remind } : {}),
     ...(e.taskID ? { taskID: e.taskID } : {}), ...(e.location ? { location: e.location } : {}),
   };
 }
@@ -225,7 +230,10 @@ function normalized(store: WorkspaceStore, f: Fields, prior?: CalendarEventField
   const day = f.allDay ? iso(wallAt(f.startMs, zone)) : undefined;
   const endDay = f.allDay ? iso(wallAt(f.endMs, zone)) : undefined;
   if (day && endDay && (endDay <= day || !isDay(day) || !isDay(endDay))) throw new Error("All-day events need an exclusive end date.");
+  // Only events that were given their own reminder carry the field; everything else stays as it was written.
+  const remind = f.remind === undefined ? prior?.remind : f.remind;
   return {
+    ...(typeof remind === "number" ? { remind } : {}),
     title: f.title.trim(), startMs: f.startMs, endMs: f.endMs, allDay: f.allDay, zone,
     ...(day && endDay ? { day, endDay } : {}), taskID: f.taskID ?? prior?.taskID ?? "",
     location: (f.location ?? prior?.location ?? "").trim(), notes: f.notes ?? prior?.notes ?? "",
@@ -277,6 +285,7 @@ export function changeWorkspaceEvent(store: WorkspaceStore, change: EventChange)
     const fields = normalized(store, change.fields, event.seriesFields ?? event);
     const updated: EventData = { ...structuredClone(data), ...fields, revision };
     if (!fields.allDay) { delete updated.day; delete updated.endDay; }
+    if (fields.remind === undefined) delete updated.remind;
     if (change.fields.recurrence === null) delete updated.recurrence;
     else if (change.fields.recurrence) updated.recurrence = structuredClone(change.fields.recurrence);
     validateSeries(updated);
@@ -284,6 +293,7 @@ export function changeWorkspaceEvent(store: WorkspaceStore, change: EventChange)
       updateRecord<EventData>(tx, WORKSPACE_EVENT, id, (current) => {
         if (!updated.allDay) { delete current.day; delete current.endDay; }
         if (!updated.recurrence) delete current.recurrence;
+        if (updated.remind === undefined) delete current.remind;
         Object.assign(current, updated);
       }, updated.title);
     });
