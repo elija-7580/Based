@@ -120,6 +120,13 @@ in der Zeile. Ein Fenster gibt es nur für die Rückfrage vor dem Entfernen. Zei
 `docs/connections.md`, Abschnitt „Logos“ (Original nur, wo der Anbieter es erlaubt, sonst neutrales Zeichen oder
 Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den Rand …“), `e2e/settings.spec.ts`.
 
+### Einrichtung beim Anbieter: „Copy setup prompt“ (seit 22. 12. 2026)
+
+Verlangt ein Formular vorher Schritte beim Anbieter (OAuth-Client, App-Passwort, Zugriffstoken), steht direkt über den
+Feldern ein Knopf `secondary` „Copy setup prompt“ mit einem Satz in `description` daneben (`SetupPrompt` in
+`apps/web/src/connections/SetupPromptButton.tsx`, `.conn-setup-prompt`). Nach dem Klick heißt er „Copied“. Kein Fenster,
+keine Vorschau. Inhalt und Regeln des Prompts: `docs/connections.md`, „Setup prompt“.
+
 ### Arbeitsfläche in Spalten
 
 `BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in
