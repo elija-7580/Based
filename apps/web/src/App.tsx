@@ -41,6 +41,7 @@ import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, 
 import { CopyNote, copyWithNote } from "./components/CopyNote.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
+import { featureVisible } from "./shell/beta.js";
 import { guestHome, isGuest } from "./shell/guest.js";
 import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
 import { GuestEmpty } from "./shell/GuestEmpty.js";
@@ -238,6 +239,17 @@ export function App({ client, history }: { client: StoreClient; history: History
   const split = phone ? undefined : desktopSplit;
   const activeTab = useSyncExternalStore(history.subscribe, () => history.activeID);
   const openPage = useCallback((id: string) => navigate({ name: "page", id }), [navigate]);
+  // Mail: neue Nachrichten melden und die ungelesenen zählen, auch wenn der Bereich zu ist (mail/notify.ts).
+  const mailOn = featureVisible("mail") && !isGuest() && !isPageWindow();
+  useEffect(() => {
+    if (!state.ready || !mailOn) return;
+    let gone = false;
+    let stop: (() => void) | undefined;
+    void Promise.all([import("./mail/notify.js"), import("./mail/store.js")]).then(([{ watchMail }, { mailStore }]) => {
+      if (!gone) stop = watchMail(mailStore(), (thread) => navigate({ name: "mail", ...(thread ? { thread } : {}) }));
+    }, () => undefined);
+    return () => { gone = true; stop?.(); };
+  }, [state.ready, mailOn, navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
   const homeChoice = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
   // Gast-Tab (shell/guestScope.ts): „Home“ ist die geteilte Seite – die aus dem Link, sonst die erste geteilte.

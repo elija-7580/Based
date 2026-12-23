@@ -446,6 +446,39 @@ export function nextRepeatDay(day: string, rule: TaskRepeat): string | undefined
   return next.toISOString().slice(0, 10);
 }
 
+// MARK: Erledigt (Telefon, 22.12.2026)
+
+/** Was in dieser Datenbank „erledigt“ heißt: das Statusfeld mit seiner letzten Gruppe. Ohne Statusgruppen gibt es kein Erledigt. */
+export interface Completion { property: PropertySchema; done: string; open: string | undefined; doneIDs: readonly string[] }
+export function completionOf(db: Database | undefined): Completion | undefined {
+  const property = db?.properties.find((p) => p.type === "status");
+  const groups = property?.statusGroups ?? [];
+  const last = groups.at(-1), done = last?.optionIDs[0];
+  return property && groups.length > 1 && done ? { property, done, open: groups[0]?.optionIDs[0], doneIDs: last!.optionIDs } : undefined;
+}
+export function isCompleted(row: Block, c: Completion): boolean {
+  const v = valueCase(row.values?.[c.property.id]);
+  return v?.[0] === "status" && c.doneIDs.includes(v[1] as string);
+}
+/** Erledigen und wieder öffnen; wieder geöffnet steht die Zeile auf der ersten Stufe. */
+export function setCompleted(store: WorkspaceStore, rowID: string, c: Completion, done: boolean) {
+  setValue(store, rowID, c.property.id, done ? pv("status", c.done) : c.open ? pv("status", c.open) : null);
+}
+
+/**
+ * Eine sortierte Ansicht auf „von Hand“ stellen: Die Zeilen behalten die Reihenfolge, die man gerade sieht (`order`),
+ * die Sortierung der Ansicht fällt weg. Ein Undo-Schritt. Geschrieben werden nur Zeilen, die dafür ihren Platz wechseln.
+ */
+export function sortByHand(store: WorkspaceStore, viewID: string, order: readonly string[]) {
+  const rows = order.flatMap((id) => store.blocks.get(id) ?? []);
+  const keys = rows.map((r) => r.sk).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const distinct = new Set(keys).size === keys.length ? keys : keysBetween(rows.length, undefined, undefined);
+  store.transact("Sort by hand", (tx) => {
+    rows.forEach((r, i) => { if (r.sk !== distinct[i]) tx.update(r.id, (b) => { b.sk = distinct[i]!; }); });
+    updView(tx, store, viewID, (v) => { delete v.sorts; });
+  });
+}
+
 /** „Linked view of database“: ein Block, der eine bestehende Datenbank mit eigenen Ansichten zeigt. */
 export function createLinkedView(store: WorkspaceStore, databaseID: string, parent: string, type = "table", opts: { blockID?: string; position?: InsertPosition; undoable?: boolean } = {}): { blockID: string; viewID: string } | undefined {
   const source = store.databases.get(databaseID);

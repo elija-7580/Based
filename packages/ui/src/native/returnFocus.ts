@@ -54,13 +54,18 @@ if (globalThis.document) track(globalThis.document);
  * Nach dem Schließen: sofort und nach dem Ausblenden (Astryx-Dialog setzt den Fokus erst dann zurück) `restore`, danach
  * die Schreibmarke. Wer inzwischen tippt oder klickt, hat seine Stelle schon.
  */
-function afterClose(doc: Document, caret: Caret | undefined, restore: () => void) {
+function afterClose(doc: Document, caret: Caret | undefined, restore: () => void, target?: HTMLElement | null) {
   let busy = false;
+  // Steht der Fokus inzwischen woanders, gehört er dorthin: verschwindet diese Stelle (Zeile verschoben), sucht die
+  // Auffangstelle der Hülle die nächste. Der verspätete zweite Versuch holte ihn sonst an den alten Ort zurück.
+  let elsewhere = false;
+  const landed = (e: Event) => { if (e.target instanceof HTMLElement && e.target !== target && !inMenu(e.target)) elsewhere = true; };
+  if (target) doc.addEventListener("focusin", landed, true);
   const used = () => { busy = true; };
   doc.addEventListener("keydown", used, true);
   doc.addEventListener("pointerdown", used, true);
   const run = () => {
-    restore();
+    if (!elsewhere) restore();
     if (caret && !busy && doc.activeElement === caret.el) putCaret(caret);
   };
   // `<dialog>` gibt den Fokus irgendwann beim Ausblenden zurück: genau dann nachsetzen, nicht erst am Ende
@@ -70,6 +75,7 @@ function afterClose(doc: Document, caret: Caret | undefined, restore: () => void
   setTimeout(() => {
     run();
     doc.removeEventListener("focusin", back, true);
+    doc.removeEventListener("focusin", landed, true);
     doc.removeEventListener("keydown", used, true);
     doc.removeEventListener("pointerdown", used, true);
   }, 250);
@@ -101,6 +107,6 @@ export function useReturnFocus(): void {
       if (!target) return;
       const now = doc.activeElement;
       if (now === null || now === doc.body || !now.isConnected) target.focus({ preventScroll: true });
-    });
+    }, before);
   }, []);
 }

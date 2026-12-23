@@ -161,6 +161,8 @@ jobs:
         run: |
           mkdir -p out
           { echo "${{ job.status }} ${{ github.sha }}"; tail -n 60 e2e.log 2>/dev/null || { echo "(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)"; tail -n 15 pw-install.log 2>/dev/null; }; } > out/e2e-${{ matrix.browser }}-${{ matrix.shard }}.txt
+          # Was beim Fehler auf der Seite stand (Textfassung, klein): ohne sie sagt ein Zeitablauf nicht, woran er hing
+          (cd apps/web && find test-results -name error-context.md -exec cp --parents {} ../../out/ \; 2>/dev/null) || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
