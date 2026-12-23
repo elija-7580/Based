@@ -84,6 +84,19 @@ async function same(a: Page, b: Page) {
   return records(b);
 }
 
+/**
+ * Unter Settings → Sync & server mit dem Token verbinden. Der Server hat ein Konto, deshalb bietet das Formular nach
+ * der Adresse von selbst die Anmeldung an. Der Test wartet das ab und wählt dann das Token. Vorher tippte er das Token
+ * im Wettlauf mit dieser Umstellung; in WebKit ging das Feld dabei verloren.
+ */
+async function connectByToken(page: Page) {
+  await page.getByLabel("Server URL").fill(url);
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await page.getByRole("button", { name: "Use a token" }).click();
+  await page.getByLabel("Token", { exact: true }).fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+}
+
 /** Hält neue Verbindungen des Echtzeit-Texts an, bis der Test sie freigibt. */
 let gate: Promise<void> | undefined, openGate = () => {};
 const closeGate = () => { gate = new Promise((r) => (openGate = () => { gate = undefined; r(); })); };
@@ -132,9 +145,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
   let a = A.page;
   await ready(a);
   await a.goto("/#prefs-sync");
-  await a.getByLabel("Server URL").fill(url);
-  await a.getByLabel("Token", { exact: true }).fill(TOKEN);
-  await a.getByRole("button", { name: "Connect", exact: true }).click();
+  await connectByToken(a);
   await synced(a);
 
   const B = await device(type, "b", baseURL!, true);
@@ -321,9 +332,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await expect(welcome(c)).toHaveCount(1);
     const own = (await welcomeIDs(c))[0]!;
     await c.goto("/#prefs-sync");
-    await c.getByLabel("Server URL").fill(url);
-    await c.getByLabel("Token", { exact: true }).fill(TOKEN);
-    await c.getByRole("button", { name: "Connect", exact: true }).click();
+    await connectByToken(c);
     await synced(c);
     await same(a, c);
     expect(await welcomeIDs(c)).toHaveLength(1);

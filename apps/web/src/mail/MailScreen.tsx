@@ -13,7 +13,7 @@
 import { AssignSource } from "../components/AssignSource.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { displayName, formatAddress, mailSourceID, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
+import { displayName, formatAddress, mailSourceID, savedIDOf, savedView, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
@@ -28,16 +28,28 @@ import { GmailLabelsButton } from "./GmailLabels.js";
 import { ExportMailButton, ImportMailDialog } from "./MailArchive.js";
 import { ReplyReviewButton } from "./ReplyReview.js";
 import { emlFilename } from "./attachments.js";
+import { desktopAlerts } from "../inbox/alerts.js";
+import { mailAlerts } from "./alerts.js";
+import { AttachmentPreview, InlineImages, saveAll, saveBlob } from "./AttachmentPreview.js";
+import { askReminder, BlockedNote, correspondent, ListNote, openReaderMenu, ReminderNote } from "./MessageNotes.js";
+import { whenText } from "./remind.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
+import { FLAG_TONE, openFlagMenu } from "./flagColors.js";
+import { InviteNote } from "./Invite.js";
+import { MessageSource, Redirect } from "./MessageExtras.js";
+import { printConversation } from "./print.js";
 import { MailboxDialog, ownMailbox } from "./Mailbox.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
-import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
+import { SavedSearch } from "./SavedSearch.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
+import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
+import { useRowGestures } from "@based/ui/native";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const listKeys = [{ keys: "J / K", label: "to move" }, { keys: "Enter", label: "to open" }, { keys: "X", label: "select" }, { keys: "E", label: "archive" }, { keys: "C", label: "compose" }];
@@ -248,6 +260,33 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         if (many) { void store.setFlaggedMany(many, pickedThreads(many).some((t) => !t.flagged)); return; }
         const id = which ?? target(); if (id) void store.toggleFlag(id);
       },
+      /** ⇧L: Farbe der Flagge wählen, am Knopf der Lesefläche, sonst an der Zeile. */
+      flagColor: (at?: Element) => {
+        const id = target(), many = picked(undefined), ids = many ?? (id ? [id] : []);
+        const rows = store.getState().threads.filter((t) => ids.includes(t.id)), one = rows.length === 1 ? rows[0] : undefined;
+        const anchor = at ?? document.querySelector("[data-testid=mail-flag]") ?? (id ? document.getElementById(rowID(id)) : null);
+        if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color));
+      },
+      junk: (which?: string) => {
+        const many = picked(which), out = store.getState().selection.view === "junk";
+        if (many) void store.moveMany(many, out ? "inbox" : "junk", (n) => (n === 1 ? "Moved" : `Moved ${n} conversations`) + (out ? " to Inbox" : " to Junk"));
+        else moveAway((id) => store.junk(id), which);
+      },
+      /** H: das Menü mit den Zeiten, am Knopf der Lesefläche oder der Auswahl, sonst an der Zeile. */
+      remind: (which?: string) => {
+        if (!store.knowsMarks()) { store.notify("Update your Based server to set reminders.", "error"); return; }
+        const id = which ?? target(), many = picked(which), ids = many ?? (id ? [id] : []);
+        const anchor = document.querySelector("[data-testid=mail-remind], [data-mail-remind] button") ?? (id ? document.getElementById(rowID(id)) : null);
+        if (!anchor || !ids.length) return;
+        askReminder(anchor, store, ids, (choice) => {
+          if (many) { void store.remind(many, choice); store.clearPicks(); }
+          else moveAway((x) => store.remind([x], choice), ids[0]);
+        });
+      },
+      mute: () => {
+        const id = target(), t = store.getState().threads.find((x) => x.id === id) ?? store.getState().open;
+        if (id && t && store.knowsMarks()) void store.setMuted(id, !t.muted);
+      },
       /** x: Zeile mit dem Zeiger in die Auswahl nehmen oder heraus. */
       pick: () => { const id = store.getState().cursor; if (id) store.togglePick(id); },
       compose,
@@ -283,7 +322,16 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else if (e.key.toLowerCase() === "a" && !e.shiftKey && !st.openId && !isText(t) && st.threads.length) { e.preventDefault(); st.threads.forEach((x) => { if (!st.picked?.includes(x.id)) store.togglePick(x.id); }); }
         return;
       }
+      // „Redirect to“ und die Felder einer gespeicherten Suche kennen ihre Tasten selbst (Esc schließt sie).
+      if (t?.closest(".mail-redirect, .mail-saved-form")) return;
       const done = () => { e.preventDefault(); e.stopPropagation(); };
+      // Ein Anhang ist offen: Esc und Leertaste führen zurück, die Pfeile blättern; antworten oder archivieren tut hier nichts.
+      if (st.preview && !isText(t)) {
+        const button = !!t?.closest("button, a");
+        if (e.key === "Escape" || (e.key === " " && !button)) { done(); store.closePreview(); }
+        else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { done(); store.stepPreview(e.key === "ArrowRight" ? 1 : -1); }
+        return;
+      }
       if (isText(t)) {
         if (e.key !== "Escape") return;
         done();
@@ -334,7 +382,12 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         case "#": done(); act.trash(); return;
         case "Backspace": case "Delete": done(); act.trash(); return;
         case "u": done(); act.unread(); return;
+        case "h": done(); act.remind(); return;
+        case "m": done(); act.mute(); return;
+        case "!": done(); act.junk(); return;
         case "l": done(); act.flag(); return; // „s“ gehört der Hülle (geteilte Ansicht)
+        case "L": done(); act.flagColor(); return;
+        case "p": if (st.openId) { done(); void printConversation(store); } return; // ⌘P gehört der Suche der Hülle
         case "r": done(); act.compose("reply"); return;
         case "a": done(); act.compose("replyAll"); return;
         case "f": done(); act.compose("forward"); return;
@@ -359,6 +412,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
   const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
 
+  const previewed = s.preview && s.open?.messages.find((m) => m.id === s.preview!.messageId);
+
   if (!ready) {
     return (
       <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
@@ -377,7 +432,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       <div className="mail-main" data-list-keys="open done select">
         <ThreadList client={client} s={s} store={store} act={act} compact={compact || split} tabs={!sideShown} split={split} layout={wide ? layout : undefined} onLayout={chooseLayout} />
         {split && !s.openId ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list. J and K move, Enter opens." /></section> : null}
-        {s.openId ? <Reader client={client} s={s} store={store} act={act} /> : null}
+        {s.openId ? <Reader client={client} s={s} store={store} act={act} covered={!!previewed} /> : null}
+        {s.openId && s.preview && previewed ? <AttachmentPreview store={store} client={client} m={previewed} id={s.preview.attachmentId} /> : null}
       </div>
       {dialogs}
     </div>
@@ -391,6 +447,9 @@ type Actions = {
   trash: (id?: string) => void;
   unread: (id?: string) => void;
   flag: (id?: string) => void;
+  flagColor: (at?: Element) => void;
+  junk: (id?: string) => void;
+  remind: (id?: string) => void;
   pick: () => void;
   compose: (mode: ComposeMode) => void;
 };
@@ -492,6 +551,9 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   if (q) { icon = "search"; title = "No matches"; text = s.searching ? `Still searching older mail in ${label}…` : `No conversation in ${label} matches “${q}”, on the mail server either.`; }
   else if (s.selection.unreadOnly) { icon = "check"; title = "Nothing unread"; }
   else if (s.selection.view === "inbox") { icon = "check"; title = "You're all caught up"; text = "New mail shows up here by itself."; }
+  else if (s.selection.view === "reminders") { icon = "history"; title = "No reminders"; text = "Press H on a conversation to bring it back later."; }
+  else if (s.selection.view === "vip") { icon = "star"; text = "Mail from people you add to VIP shows up here."; }
+  else if (savedIDOf(s.selection.view)) { icon = "search"; title = "Nothing matches yet"; text = "Mail that matches this search shows up here."; }
   else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
@@ -505,7 +567,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
 function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: MailThreadSummary[] }) {
   const first = rows[0];
   if (!first || rows.some(r => r.accountId !== first.accountId)) return null;
-  const current = s.selection.view === "flagged" ? "inbox" : s.selection.view;
+  const current = first.origin ?? originOf(s.selection);
   const items: BasedMenuItem[] = s.folders.flatMap(folder => {
     if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
     const destination = folder.role === "other" ? folder.path : folder.role;
@@ -525,13 +587,14 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const [hover, setHover] = useState<string>();
   const now = new Date();
   const day = now.toDateString();
-  const items = useMemo(() => groupByDate(s.threads, new Date()), [s.threads, day]);
   const sel = s.selection;
+  // Woran Based noch erinnert, steht nach der Zeit der Erinnerung – ohne Überschriften, die Zeit steht in der Zeile.
+  const items = useMemo(() => (sel.view === "reminders" ? s.threads.map((thread) => ({ kind: "thread" as const, thread })) : groupByDate(s.threads, new Date())), [s.threads, day, sel.view]);
   const label = viewLabel(s);
   // Dieselbe Zahl wie in der Leiste (Abnahme D2: Kopf „9 unread“, Leiste „30“): der Ordner zählt, nicht nur die
   // geladenen 50 Zeilen. In der Suche, bei „Flagged“ und „Drafts“ nennt der Server keine passende Zahl.
   const loadedUnread = s.threads.filter((t) => t.unread).length;
-  const folderUnread = sel.q || sel.unreadOnly || sel.view === "flagged" || sel.view === "drafts" ? 0
+  const folderUnread = sel.q || sel.unreadOnly || ["flagged", "vip", "reminders"].includes(sel.view) || savedIDOf(sel.view) || sel.view === "drafts" ? 0
     : s.folders.filter((f) => (!sel.accountId || f.accountId === sel.accountId) && (f.role === sel.view || f.path === sel.view)).reduce((n, f) => n + f.unread, 0);
   const unread = Math.max(loadedUnread, folderUnread);
   const tabStop = s.cursor ?? s.threads[0]?.id;
@@ -541,7 +604,14 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const [scheduled, setScheduled] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const reviewable = s.accounts.length > 0;
+  const alerting = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
+  const alertMode = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
+  const notifying = alerting && alertMode !== "off";
   const tools: BasedMenuItem[] = [
+    ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
+      { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
+      alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
+    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
     ...(layout ? [layout === "split"
@@ -575,6 +645,8 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   ];
   const moreItems: BasedMenuItem[] = [
     ...(compact ? MAIL_VIEWS.slice(COMPACT_TABS).map((v) => ({ label: v.label, onSelect: () => store.select({ view: v.id }) })) : []),
+    ...markViews(s).map((v) => ({ label: v.label, ...(v.count ? { description: String(v.count) } : {}), onSelect: () => store.select({ view: v.id }) })),
+    ...savedHere(s).map((x) => ({ label: x.name, ...(x.unread ? { description: String(x.unread) } : {}), onSelect: () => store.select({ view: savedView(x.id) }) })),
     {},
     ...others.map((f) => ({ label: f.name, onSelect: () => store.select({ accountId: f.accountId, view: f.role === "junk" ? "junk" : f.path }) })),
     {},
@@ -599,7 +671,8 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const outgoing = s.folders.some((f) => (f.role === "sent" || f.role === "drafts") && (f.role === sel.view || (f.path === sel.view && f.accountId === sel.accountId)));
   const row = (t: MailThreadSummary) => {
     const from = outgoing && t.recipients ? (t.recipients.length ? "To: " + senderLine(t.recipients, self) : "(no recipient)") : senderLine(t.participants, self);
-    const time = listTime(t.date, now);
+    const waiting = t.reminder && !t.reminder.due;
+    const time = sel.view === "reminders" && t.reminder ? whenText(t.reminder.at, now).replace(/^./, (c) => c.toUpperCase()) : listTime(t.sortAt ?? t.date, now);
     const subject = t.subject.trim() || "(no subject)";
     const tools = hover === t.id || s.cursor === t.id;
     return (
@@ -627,7 +700,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
           <span className="mail-row-subject" title={subject}>{subject}</span>
           <span className="mail-row-snippet">{t.snippet}</span>
           {t.hasAttachments ? <span className="mail-row-glyph" data-glyph="attachment"><Icon name="attach" size={16} /><span className="sr-only">Has attachments</span></span> : null}
-          {t.flagged ? <span className="mail-row-glyph" data-glyph="flag"><Icon name="flag" size={16} filled /><span className="sr-only">Flagged</span></span> : null}
+          {t.reminder ? <span className="mail-row-glyph" data-glyph="reminder" title={waiting ? `Reminder ${whenText(t.reminder.at, now)}` : "Reminder is due"}><Icon name="history" size={16} /><span className="sr-only">{waiting ? "Has a reminder" : "Reminder is due"}</span></span> : null}
+          {t.muted ? <span className="mail-row-glyph" data-glyph="muted" title="Muted"><Icon name="bellOff" size={16} /><span className="sr-only">Muted</span></span> : null}
+          {t.flagged ? <span className="mail-row-glyph" data-glyph="flag" data-color={t.flagColor} style={t.flagColor ? { color: FLAG_TONE[t.flagColor] } : undefined}><Icon name="flag" size={16} filled /><span className="sr-only">Flagged{t.flagColor ? `, ${t.flagColor}` : ""}</span></span> : null}
         </span>
         <span role="gridcell" className="mail-row-end">
           <time className="t-meta mail-row-time" dateTime={new Date(t.date).toISOString()}>{time}</time>
@@ -650,8 +725,21 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   };
   const cursorAt = s.cursor ? items.findIndex((it) => it.kind === "thread" && it.thread.id === s.cursor) : -1;
 
+  // Am Telefon wie in Apple Mail: links wischen archiviert (im Archiv: Papierkorb), rechts wischen ändert gelesen/ungelesen.
+  const phone = useIsPhone();
+  const listRoot = useRef<HTMLElement>(null);
+  useRowGestures(listRoot, phone ? { row: ".mail-row[data-thread]", at: (el) => {
+    const t = s.threads.find((x) => x.id === el.dataset.thread);
+    if (!t) return undefined;
+    const away = sel.view === "archive" || sel.view === "junk";
+    return {
+      left: sel.view === "trash" ? undefined : away ? { label: "Trash", tone: "danger", leaves: true, run: () => act.trash(t.id) } : { label: "Archive", tone: "done", leaves: true, run: () => act.archive(t.id) },
+      right: { label: t.unread ? "Read" : "Unread", run: () => act.unread(t.id) },
+    };
+  } } : undefined);
+
   return (
-    <section className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
+    <section ref={listRoot} className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
       <header className="mail-head">
         <div className="mail-head-title">
           <h2 className="t-label" title={label}>{label}</h2>
@@ -685,8 +773,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
         </div>
       ) : null}
       {importing && <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} />}
-      {sel.q && <div className="mail-search-help">
-        <span className="t-meta">Searches all of {label}, older mail too · from: · to: · subject: · has:attachment · is:unread · before:2026-01-31</span>
+      <SavedSearch key={s.savedForm?.id ?? (s.savedForm ? "new" : sel.view)} s={s} store={store} />
+      {sel.q && !s.savedForm && <div className="mail-search-help">
+        <span className="t-meta">Searches all of {label}, older mail too · from: · to: · subject: · has:attachment · is:unread · before:2026-01-31 · invoice OR receipt · -newsletter</span>
       </div>}
       {broken ? (
         <p className="t-desc mail-note" data-testid="mail-reconnect">
@@ -738,6 +827,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
                 <BasedButton label="Trash" keys="#" variant="ghost" onClick={() => act.trash()} />
                 <BasedButton label={pickedRows.some((t) => t.unread) ? "Mark read" : "Mark unread"} keys="U" variant="ghost" onClick={() => act.unread()} />
                 <BasedButton label={pickedRows.some((t) => !t.flagged) ? "Flag" : "Remove flag"} keys="L" variant="ghost" onClick={() => act.flag()} />
+                {store.knowsMarks() ? <span data-mail-remind=""><BasedButton label="Remind me" keys="H" variant="ghost" onClick={() => act.remind()} /></span> : null}
                 <BasedButton label="Clear" keys="Esc" variant="ghost" onClick={() => store.clearPicks()} />
               </div>
             ) : (
@@ -753,13 +843,14 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
 
 // MARK: Lesefläche
 
-function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s: MailState; store: MailStore; act: Actions }) {
+function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor; die Unterhaltung behält dahinter ihren Stand. */ covered: boolean; client?: StoreClient | undefined; s: MailState; store: MailStore; act: Actions }) {
   const thread = s.open?.id === s.openId ? s.open : undefined;
   const summary = thread ?? s.threads.find((t) => t.id === s.openId);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
   const frame = useFrameStyle();
   const scroller = useRef<HTMLDivElement>(null);
   const composing = !!s.openId && s.composing === s.openId;
+  const [redirecting, setRedirecting] = useState<string>();
   useEffect(() => {
     if (composing) requestAnimationFrame(() => scroller.current?.querySelector(".mail-composer")?.scrollIntoView({ block: "nearest" }));
   }, [composing]);
@@ -793,8 +884,11 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
   const last = thread?.messages[thread.messages.length - 1];
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
+  const marks = store.knowsMarks();
+  const received = thread?.messages.filter((m) => !self.has(m.from.address.toLowerCase())).at(-1);
+  const redirected = thread?.messages.find((m) => m.id === redirecting);
   return (
-    <section className="mail-reader" aria-label="Conversation" data-testid="mail-reader">
+    <section className="mail-reader" aria-label="Conversation" data-testid="mail-reader" inert={covered} data-covered={covered ? "" : undefined}>
       <header className="mail-reader-bar">
         <BasedIconButton label="Back to the list" tooltip="Back (Esc)" icon={<Icon name="back" />} onClick={() => store.close()} testID="mail-back" />
         {at >= 0 ? <p className="t-meta mail-reader-pos" data-testid="mail-position">{at + 1} of {s.threads.length}{s.more ? "+" : ""}</p> : null}
@@ -804,10 +898,14 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
           {summary && <GmailLabelsButton key={id} s={s} store={store} rows={[summary]} />}
           {canLink ? <BasedIconButton label="Link to a person, page or task" tooltip="Link to… (⌥⌘L)" icon={<Icon name="link" />} onClick={() => setAsk((a) => ({ ...a, link: a.link + 1 }))} testID="mail-link" /> : null}
           {canLink ? <BasedIconButton label="New task from this conversation" tooltip="New task (T)" icon={<Icon name="tasks" />} onClick={() => setAsk((a) => ({ ...a, task: a.task + 1 }))} testID="mail-task" /> : null}
+          {marks ? <BasedIconButton label="Remind me" tooltip="Remind me (H)" pressed={!!summary?.reminder} icon={<Icon name="history" />} menu={{ expanded: false }} onClick={() => act.remind(id)} testID="mail-remind" /> : null}
           <BasedIconButton label="Archive" tooltip="Archive (E)" icon={<Icon name="archive" />} onClick={() => act.archive(id)} testID="mail-archive" />
           <BasedIconButton label="Move to Trash" tooltip="Move to Trash (#)" icon={<Icon name="trash" />} onClick={() => act.trash(id)} testID="mail-trash" />
           <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
-          <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} pressed={!!summary?.flagged} icon={<Icon name="flag" filled={!!summary?.flagged} />} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
+          <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} pressed={!!summary?.flagged} icon={<span className="mail-flag-icon" style={summary?.flagColor ? { color: FLAG_TONE[summary.flagColor] } : undefined}><Icon name="flag" filled={!!summary?.flagged} /></span>} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
+          {thread ? <BasedIconButton label="More actions" tooltip="More" icon={<Icon name="more" />} menu={{ expanded: false }} testID="mail-reader-more"
+            onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id),
+              onFlagColor: () => act.flagColor(at), onPrint: () => void printConversation(store), onRedirect: received && store.knowsMarks() ? () => setRedirecting(received.id) : undefined })} /> : null}
         </div>
       </header>
       <div className="mail-reader-scroll" ref={scroller}>
@@ -816,6 +914,7 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" />}
           </div>
+          {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
               <p className="t-label">This conversation could not be loaded</p>
@@ -830,9 +929,10 @@ function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s
             <>
               <ol className="mail-messages" aria-label={`${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}>
                 {thread.messages.map((m, i) => (
-                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id)} frame={frame} store={store} />
+                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} frame={frame} store={store} client={client} />
                 ))}
               </ol>
+              {redirected ? <Redirect key={redirected.id} m={redirected} store={store} client={client} onClose={() => { setRedirecting(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=mail-reader-more]")?.focus()); }} /> : null}
               {composing ? (
                 <Composer client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
@@ -865,9 +965,10 @@ function PlainText({ text }: { text: string }) {
 /** Langer Dateiname: Anfang und Endung bleiben lesbar. */
 const shortName = (name: string) => (name.length <= 36 ? name : `${name.slice(0, 22)}…${name.slice(-11)}`);
 
-function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage; startOpen: boolean; self: ReadonlySet<string>; images: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
+function Message({ m, startOpen, self, images, frame, store, client }: { client?: StoreClient | undefined; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>; images: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
   const [open, setOpen] = useState(startOpen);
   const [details, setDetails] = useState(false);
+  const [source, setSource] = useState(false);
   const [quoted, setQuoted] = useState(false);
   const [original, setOriginal] = useState(() => prefersHtml(m));
   const [loading, setLoading] = useState<string>();
@@ -876,20 +977,12 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
   const doc = useMemo(() => (m.html && original ? mailDocument(m.html, { images, ...frame }) : undefined), [m.html, original, images, frame]);
   const files = m.attachments.filter((a) => !a.inline);
 
-  const download = async (a?: MailAttachment) => {
+  const download = async (what: "source" | "all") => {
     if (loading) return;
-    setLoading(a?.id ?? "source");
+    setLoading(what);
     try {
-      const blob = await store.attachment(m.id, a?.id);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = a ? a.filename || "attachment" : emlFilename(m.subject);
-      link.hidden = true;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      if (what === "source") saveBlob(await store.attachment(m.id), emlFilename(m.subject));
+      else await saveAll(store, m, files, emlFilename(m.subject).replace(/\.eml$/, ".zip"));
     } catch (e) {
       store.notify(e instanceof Error ? e.message : String(e), "error");
     } finally {
@@ -928,13 +1021,19 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
           {m.cc.length ? <><dt>Cc</dt><dd>{m.cc.map(formatAddress).join(", ")}</dd></> : null}
           {m.bcc.length ? <><dt>Bcc</dt><dd>{m.bcc.map(formatAddress).join(", ")}</dd></> : null}
           <dt>Date</dt><dd>{fullTime(m.date)}</dd>
-          <dt>Original</dt><dd><BasedButton variant="ghost" label="Download .eml" icon={<Icon name="download" size={16} />}
-            busy={loading === "source"} onClick={() => void download()} /></dd>
+          <dt className="mail-original-label">Original</dt><dd className="mail-original"><BasedButton variant="ghost" label="Download .eml" icon={<Icon name="download" size={16} />}
+            busy={loading === "source"} onClick={() => void download("source")} />
+            <BasedButton variant="ghost" label={source ? "Hide source" : "Show source"} onClick={() => setSource(!source)} /></dd>
         </dl>
       ) : null}
+      {details && source ? <MessageSource m={m} store={store} /> : null}
+      <InviteNote m={m} store={store} client={client} />
+      <BlockedNote m={m} store={store} />
+      <ListNote m={m} store={store} />
       {m.remoteImages && !images ? (
         <p className="t-desc mail-note" data-testid="mail-images-banner">
           <span className="mail-note-text">Images are hidden to protect your privacy.</span>
+          {store.knowsMarks() && name !== "me" ? <BasedButton label="Always for this sender" variant="ghost" onClick={() => { setOriginal(true); void store.setSender(m.from.address, { images: true, name }); }} /> : null}
           <BasedButton label="Load images" variant="ghost" onClick={() => { store.allowImages(m.id); setOriginal(true); }} />
         </p>
       ) : null}
@@ -951,11 +1050,13 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
           ) : null}
         </div>
       )}
+      <InlineImages store={store} m={m} files={files} />
       {m.html || files.length ? (
         <footer className="mail-message-foot">
           {files.map((a) => (
-            <BasedButton key={a.id} label={`${shortName(a.filename || "attachment")} · ${fileSize(a.size)}`} ariaLabel={`Download ${a.filename || "attachment"}, ${fileSize(a.size)}`} icon={<Icon name="attach" size={16} />} busy={loading === a.id} onClick={() => void download(a)} />
+            <span key={a.id} data-mail-file={a.id}><BasedButton label={`${shortName(a.filename || "attachment")} · ${fileSize(a.size)}`} ariaLabel={`Open ${a.filename || "attachment"}, ${fileSize(a.size)}`} icon={<Icon name="attach" size={16} />} onClick={() => store.showPreview(m.id, a.id)} /></span>
           ))}
+          {files.length > 1 ? <BasedButton label="Save all" variant="ghost" icon={<Icon name="download" size={16} />} busy={loading === "all"} onClick={() => void download("all")} /> : null}
           {m.html ? <span className="mail-message-view"><BasedButton label={original ? "Show plain text" : "Show original formatting"} variant="ghost" onClick={() => setOriginal(!original)} /></span> : null}
         </footer>
       ) : null}

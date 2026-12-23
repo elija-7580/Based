@@ -59,7 +59,7 @@ export function isPrivateAddress(addr: string): boolean {
 }
 
 /** DNS-Auflösung, die Adressen im eigenen Netz ablehnt; die Verbindung nimmt die geprüfte Adresse. */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
     const list = addresses as unknown as LookupAddress[] | undefined;
     if (err || !list?.length) return (callback as (e: Error | null, a: string, f: number) => void)(err ?? new Error("host not found"), "", 4);

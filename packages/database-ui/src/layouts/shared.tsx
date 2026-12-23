@@ -1,6 +1,6 @@
 // BSD-155: Gemeinsames der Layouts: Zeilenmenü, neue Zeile (mit Gruppen- und Filterwerten), Gruppenkopf,
 // Agent-Strich, Kartenfelder.
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   addRow, deleteRows, dependencyProperty, duplicateRow, isTaskTracker, propertyOf, repeatProperty, setTaskRepeat, setValue, pv, taskRepeat, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
@@ -41,6 +41,21 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
   if (view.groupBy?.propertyID) return propertyOf(db, view.groupBy.propertyID);
   if (view.type === "board") return db.properties.find((p) => p.type === "status" || p.type === "select");
   return undefined;
+}
+
+export interface NoteAction { text: string; label: string; run: () => void }
+/** Hinweis nach einer Geste am Telefon („Completed · Undo“): schwebt über der Leiste und geht nach einigen Sekunden von selbst. */
+export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 6000);
+    return () => clearTimeout(t);
+  }, [note]);
+  return (
+    <div className="dbui-selection-bar dbui-note" role="status" data-testid="gesture-note">
+      <span className="dbui-data">{note.text}</span>
+      <BasedButton label={note.label} size="sm" variant="ghost" onClick={() => { note.run(); onDone(); }} />
+    </div>
+  );
 }
 
 /** Neue Zeile anlegen; gibt die ID zurück. */

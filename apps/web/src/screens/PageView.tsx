@@ -11,7 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -31,6 +31,8 @@ import { VersionHistory } from "../components/VersionHistory.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
+import { TodoRing } from "../components/TodoRing.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
 import { guestHome, guestKnownTitle, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
@@ -290,6 +292,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   };
 
   const favorite = outline?.favorites.includes(pageID) ?? false;
+  const phone = useIsPhone();
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // BSD-391: Inline-Datenbanken stehen in der Gliederung unter ihrer Seite, sind aber keine Unterseiten.
@@ -520,9 +523,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
-            <BasedDetailPanel title={
+            <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
               <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
-            } fields={parentID && Properties && store && (
+            </PhoneTitle>} fields={parentID && Properties && store && (
               parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
                 : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
@@ -803,6 +806,11 @@ function onLastLine(el: HTMLTextAreaElement): boolean {
   const line = parseFloat(getComputedStyle(el).lineHeight);
   if (!(line > 0) || el.scrollHeight < line * 1.5) return true;
   return el.selectionEnd === el.value.length;
+}
+
+/** Am Telefon teilt sich der Titel die Zeile mit dem Ring der To-dos. */
+function PhoneTitle({ on, ring, children }: { on: boolean; ring: ReactNode; children: ReactNode }) {
+  return on ? <div className="page-title-line">{children}{ring}</div> : children;
 }
 
 function TitleField({ id, title, readOnly, onRename, loading }: { loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {

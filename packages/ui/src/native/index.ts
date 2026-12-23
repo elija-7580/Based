@@ -20,6 +20,7 @@ export * from "./logic.js";
 export { installNoWritingTools } from "./writingTools.js";
 export { useReturnCaret, useReturnFocus } from "./returnFocus.js";
 export { openOverlay } from "./openOverlay.js";
+export { GESTURE_TICK, installHold, useRowGestures, type RowGesture, type RowSort, type SwipeAction } from "./rowGestures.js";
 
 let uninstall: (() => void) | undefined;
 

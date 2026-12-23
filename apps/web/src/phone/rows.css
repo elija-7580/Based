@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Zeilen am Telefon (Elijá, 22.12.2026): Wischen, langes Drücken, Sortieren mit dem Finger und Aufgaben wie bei Things.
+   Die Gesten selbst stehen in packages/ui native/rowGestures.ts; hier steht nur, wie sie aussehen. */
+
+/* Wischen: der Finger zieht die Zeile, dahinter steht, was beim Loslassen geschieht. Grau heißt „noch nicht“. */
+.shell[data-phone] :is(.inbox-row, .mail-row[data-thread], .dbui-list-row[data-stacked]) { position: relative; transform: translateX(var(--swipe, 0)); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.shell[data-phone] :is(.inbox-row, .mail-row, .dbui-list-row):is(:not([data-swipe]), [data-swipe="leave"]) { transition: transform var(--duration-fast) var(--ease-out); }
+.shell[data-phone] [data-swipe]::after {
+  content: attr(data-swipe-label); position: absolute; inset-block: 0; inset-inline: 100% auto; display: grid; align-items: center; justify-items: start; box-sizing: border-box; width: 100vw; padding-inline: var(--space-4);
+  background: var(--muted); color: var(--button-ink); font-size: 1rem; font-weight: var(--type-heading-weight); white-space: nowrap;
+}
+.shell[data-phone] [data-swipe][data-swipe-side="right"]::after { inset-inline: auto 100%; justify-items: end; }
+.shell[data-phone] [data-swipe]:not([data-swipe=""])::after { background: var(--ink); color: var(--bg); }
+.shell[data-phone] [data-swipe]:not([data-swipe=""])[data-swipe-tone="done"]::after { background: var(--block-green-text); color: var(--button-ink); }
+.shell[data-phone] [data-swipe]:not([data-swipe=""])[data-swipe-tone="danger"]::after { background: var(--danger); color: var(--button-ink); }
+/* Was seitlich herausgezogen wird, darf keinen Rollbalken erzeugen. */
+.shell[data-phone] :is(.mail-rows, .inbox-list, .dbui-body[data-view-type="list"], .dbui-vlist) { overflow-x: clip; }
+
+/* Nach dem Wischen rückt der Fokus zur nächsten Mail; ohne Tastatur wäre der Rahmen dort nur ein Rätsel. */
+@media (hover: none) { .shell[data-phone] .mail-row:focus-visible { outline: none; } }
+
+/* Langes Drücken: kein Vergrößern, keine Vorschau des Systems auf Dingen, die ein Menü haben. */
+.shell[data-phone] :is(.dbui-card, .dbui-tab, .dbui-vrow, .lib-row, .drive-row, .nav-row, a[href^="#"]) { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* Sortieren: die angehobene Zeile hängt als Karte am Finger, an ihrem alten Platz bleibt sie blass stehen. */
+.shell[data-phone] [data-lifted] { opacity: .35; }
+.shell[data-phone] > .row-ghost { position: fixed; z-index: 60; display: block; height: auto; min-height: 0; overflow: visible; pointer-events: none; background: none; container: none; }
+.shell[data-phone] > .row-ghost.row-ghost > * { box-sizing: border-box; width: 100%; margin: 0; border: 0; border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--shadow-panel); }
+/* Ziel: eine kräftige Linie statt der Haarlinie, unter dem Finger sonst nicht zu sehen. */
+.shell[data-phone] .dbui-list-row[data-stacked][data-drop="before"] { box-shadow: inset 0 var(--marker-width) 0 var(--ink); }
+.shell[data-phone] .dbui-list-row[data-stacked][data-drop="after"] { box-shadow: inset 0 calc(-1 * var(--marker-width)) 0 var(--ink); }
+
+/* Hinweis nach einer Geste: schwebt über der Leiste, verschiebt die Liste nicht. */
+.shell[data-phone] .dbui-note { position: fixed; z-index: 5; inset-inline: var(--space-4); inset-block-end: calc(var(--phone-hit) * 2 + env(safe-area-inset-bottom)); flex-wrap: nowrap; justify-content: space-between; min-height: var(--phone-hit); margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-panel); }
+.shell[data-phone] .dbui-note > .dbui-data { min-width: 0; color: inherit; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
+.shell[data-phone] .dbui-note .astryx-button { min-height: var(--phone-hit); color: inherit; font-weight: var(--type-heading-weight); }
+
+/* Kästchen wie bei Things: groß, rund, kräftig; die Fläche für den Daumen ist 44 px. */
+.shell[data-phone] :is(.dbui-list-check > .dbui-check, .bx2-check) {
+  appearance: none; -webkit-appearance: none; position: relative; box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: calc(var(--space-5) + var(--space-half)); height: calc(var(--space-5) + var(--space-half)); margin: 0; padding: 0;
+  border: var(--space-half) solid var(--muted); border-radius: var(--radius-sm); background: transparent; color: var(--button-ink);
+}
+.shell[data-phone] :is(.dbui-list-check > .dbui-check, .bx2-check)::before { content: ""; position: absolute; inset: calc(-1 * (var(--space-3) + var(--space-half))); }
+.shell[data-phone] :is(.dbui-list-check > .dbui-check.on, .bx2-check:checked) { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.shell[data-phone] .dbui-list-check > .dbui-check > svg { width: var(--icon-sm); height: var(--icon-sm); stroke-width: 3; }
+.shell[data-phone] .bx2-check:checked::after { content: ""; width: calc(var(--space-half) * 3); height: calc(var(--space-half) * 5.5); margin-block-start: calc(var(--space-half) * -1.5); border: solid var(--bg); border-width: 0 calc(var(--space-half) * 1.25) calc(var(--space-half) * 1.25) 0; rotate: 45deg; }
+
+/* Datenbank in einer Seite: dieselbe Daumenhöhe wie überall, bündig mit dem Text der Seite. */
+.shell[data-phone] .dbui-root.inline .dbui-list-row[data-stacked] { flex-wrap: wrap; align-content: center; gap: var(--space-half) var(--space-2); box-sizing: border-box; min-height: var(--phone-hit); height: auto; padding: var(--space-1) 0; border-radius: 0; }
+.shell[data-phone] .dbui-root.inline .dbui-body[data-view-type="list"] .dbui-vlist { margin-inline: 0; }
+.shell[data-phone] .dbui-root.inline .dbui-body[data-view-type="list"] .dbui-new-row { min-height: var(--phone-hit); padding-inline: 0; }
+
+/* Aufgabe: Kästchen, Name in voller Breite, darunter klein das Übrige, rechts wann sie fällig ist. */
+.shell[data-phone] .dbui-list-row[data-task] { column-gap: var(--space-3); }
+.shell[data-phone] .dbui-list-row[data-task] > .dbui-row-handle { display: none; }
+.shell[data-phone] .dbui-list-check { flex: none; display: inline-flex; }
+.shell[data-phone] .dbui-list-row[data-stacked] > .dbui-list-title { font-size: 1rem; font-weight: var(--type-heading-weight); }
+.shell[data-phone] .dbui-list-row[data-task] > .dbui-list-props { padding-inline: calc(var(--space-5) + var(--space-half) + var(--space-3)) 0; }
+.shell[data-phone] .dbui-list-due { flex: none; color: var(--muted); font-size: var(--type-ui-size); font-weight: var(--type-label-weight); font-variant-numeric: tabular-nums; }
+.shell[data-phone] .dbui-list-due[data-tone="late"] { color: var(--danger); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .dbui-list-due[data-tone="today"] { color: var(--ink); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-title { color: var(--muted); text-decoration: line-through; }
+.shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-props { opacity: .6; }
+
+/* Bereich Tasks: die Liste ist eine weiße Karte auf dem getönten Grund, wie Eingang und Start. */
+.shell[data-phone] .tasks-screen .dbui-root:not(.inline) { background: transparent; }
+.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] { overflow: visible; }
+.shell[data-phone] .tasks-screen .shell-database.full { height: calc(100dvh - var(--phone-hit) - var(--space-6) - env(safe-area-inset-top)); }
+.shell[data-phone] .tasks-screen .page { padding-block-start: var(--space-2); }
+.shell[data-phone] .tasks-screen .dbui-actions .dbui-split-more { background: transparent; box-shadow: none; }
+.shell[data-phone] .tasks-screen .dbui-view-pill > button { background: var(--surface-card); box-shadow: var(--phone-edge); border-color: transparent; }
+.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] .dbui-scroll { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-half) var(--space-2) calc(var(--phone-hit) * 3 + env(safe-area-inset-bottom)); border: 0; }
+.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] .dbui-vlist { margin: 0; box-sizing: content-box; border-block: var(--space-2) solid transparent; overflow: clip; border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
+.shell[data-phone] .tasks-screen .dbui-list-row[data-stacked] { padding-inline: var(--space-4); }
+.shell[data-phone] .tasks-screen .dbui-vitem:last-child .dbui-list-row { border-block-end: 0; }
+.shell[data-phone] .tasks-screen .dbui-root .dbui-new-row { padding-inline: var(--space-4); }
+
+/* To-dos in Seiten wie bei Things: Luft zwischen den Zeilen, Abschnitte mit einer Linie unter der Überschrift. */
+.shell[data-phone] .bx2-block[data-type="todo"] > .bx2-row { min-height: var(--phone-hit); align-items: center; box-sizing: border-box; }
+.shell[data-phone] .bx2-block[data-type="todo"] > .bx2-row > .bx2-marker { align-self: flex-start; height: calc(var(--phone-hit) - var(--pad) - var(--space-1)); min-width: calc(var(--space-6) - var(--space-1)); margin-inline-end: var(--space-2); }
+.shell[data-phone] .bx2-marker { touch-action: pan-y; -webkit-touch-callout: none; }
+.shell[data-phone] .bx2-block:is([data-type="heading1"], [data-type="heading2"], [data-type="heading3"]):has(+ .bx2-block[data-type="todo"]) > .bx2-row { padding-block-end: 0; border-block-end: 1px solid var(--line); }
+.shell[data-phone] .page-title-line { display: flex; align-items: center; gap: var(--space-3); }
+.shell[data-phone] .page-title-line > :first-child { flex: 1; min-width: 0; }
+.shell[data-phone] .page-todo-ring { flex: none; }
+@media (prefers-reduced-motion: reduce) { .shell[data-phone] [data-swipe], .shell[data-phone] :is(.inbox-row, .mail-row, .dbui-list-row) { transition: none; } }

@@ -461,3 +461,10 @@ test("Meeting-Aufnahme 14. 12.: Mikrofon und Systemton – Rechte, Texte und Bef
   const mac = cargo.split("[target.'cfg(target_os = \"macos\")'.dependencies]")[1]?.split("\n[")[0] ?? "";
   assert.match(mac, /^cpal = "0\.18"$/m);
 });
+
+test("Mail 22. 12.: Hinweise des Systems und Zahl am Dock – Plugin eingebunden, Rechte da", () => {
+  const cap = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
+  assert.ok(cap.permissions.includes("notification:default") && cap.permissions.includes("core:window:allow-set-badge-count"));
+  assert.match(readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8"), /\.plugin\(tauri_plugin_notification::init\(\)\)/);
+  assert.match(readFileSync(new URL("../src-tauri/Cargo.toml", import.meta.url), "utf8"), /^tauri-plugin-notification = "2"$/m);
+});

@@ -41,4 +41,11 @@ describe("gesture intent", () => {
     expect(progress(pull, 0, 76, 500)).toBe(1);
     expect(progress(pull, 0, -80, 500)).toBe(0);
   });
+  it("hides the keyboard when the writing bar is pulled down, never when it is pushed up", () => {
+    const pull = lock("writing", 2, 15);
+    if (!pull || pull === "wait") throw new Error("Expected pull");
+    expect(pull).toMatchObject({ action: "close" });
+    expect(progress(pull, 0, 44, 300)).toBe(1);
+    expect(lock("writing", 2, -15)).toBeUndefined();
+  });
 });
