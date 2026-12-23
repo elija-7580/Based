@@ -23,6 +23,8 @@ export interface CalendarEvent {
   notes?: string;
   url?: string;
   free?: boolean;
+  /** Minutes before the start at which to remind; -1 means no reminder. Absent: the device's own setting applies. */
+  remind?: number;
   recurrence?: EventRecurrence;
   seriesID?: string;
   originalStartMs?: number;
@@ -54,7 +56,7 @@ export interface CalendarEvent {
 }
 
 export type CalendarEventFields = Pick<CalendarEvent, "title" | "startMs" | "endMs" | "allDay" | "location" | "taskID"
-  | "zone" | "notes" | "url" | "free">;
+  | "zone" | "notes" | "url" | "free" | "remind">;
 
 export interface EventPerson { email: string; name?: string; organizer?: boolean }
 export const ICS_MAX_PEOPLE = 40;

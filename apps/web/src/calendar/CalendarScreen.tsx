@@ -262,7 +262,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     try {
       const local=item.calendarID===LOCAL_CALENDAR.id;
       const {title,allDay,location="",notes="",url="",free=false}=item;
-      if(copy && local) await client.agents({op:"calendarChange",change:{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone()}}});
+      if(copy && local) await client.agents({op:"calendarChange",change:{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone(),...(typeof item.remind==="number"?{remind:item.remind}:{})}}});
       else if(copy) await caldavStore().run("calendar_create_event",{title,location,notes,url,free,calendar:item.calendarID??"",...remoteTimes(allDay,a,b)});
       else if(local) await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
       else await caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,a,b),...(item.etag?{ifVersion:item.etag}:{})});

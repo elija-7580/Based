@@ -7,9 +7,11 @@
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
 import { BasedButton, BasedConfirm, BasedInlineForm, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openExternal } from "../desktop.js";
 import { changeEventUndoable } from "../shell/pageUndo.js";
+import { calendarRemind } from "../shell/storage.js";
+import { leadLabel, REMIND_CHOICES } from "./reminders.js";
 import { caldavStore } from "./caldav.js";
 import { caldavTimes, displayZone, eventURL, meetingLink, readRange, readTime } from "./eventTime.js";
 import { EventChoice, EventTiming, initRepeat, LocalTime, readRepeat, repeatLabel, RepeatPicker, type Choice } from "./EventTiming.js";
@@ -126,6 +128,9 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const [notes, setNotes] = useState(fields.notes ?? "");
   const [url, setURL] = useState(fields.url ?? "");
   const [free, setFree] = useState(!!fields.free);
+  // Eigene Erinnerung des Termins; „default“ lässt das Feld weg, dann gilt die Einstellung des Geräts.
+  const [remind, setRemind] = useState(typeof fields.remind === "number" ? String(fields.remind) : "default");
+  const deviceRemind = useSyncExternalStore(calendarRemind.subscribe, calendarRemind.get);
   const [task, setTask] = useState(fields.taskID ?? "");
   const [tasks, setTasks] = useState<Choice[]>();
   const [loadError, setLoadError] = useState("");
@@ -187,7 +192,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     if (typeof recurrence === "string") { setError(recurrence); return; }
     if (series && scope === "series" && recurrence === null && !stopConfirmed) { setConfirm("stop"); return; }
     const common = { title: title.trim(), location: location.trim(), notes, url: url.trim(), free };
-    const data = { ...common, ...range, allDay: time.allDay, taskID: task,
+    const ownRemind = remind === "default" ? typeof fields.remind === "number" ? { remind: null } : {} : { remind: +remind };
+    const data = { ...common, ...range, ...ownRemind, allDay: time.allDay, taskID: task,
       zone: time.allDay ? deviceZone() : time.zone, ...(recurrence !== undefined ? { recurrence } : {}) };
     const input = { ...common, ...caldavTimes(time, range) };
     // Änderungen an Based-Terminen gehen zurück wie Löschen und Ziehen; der Hinweis mit „Undo“ ist der gemeinsame (PageUndo).
@@ -260,6 +266,14 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
           }} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
         <BasedPicker label="Show as" value={free ? "free" : "busy"} options={[{ id: "busy", label: "Busy" }, { id: "free", label: "Free" }]}
           onChange={(v) => modify(setFree, v === "free")} />
+        {local && !time.allDay ? <BasedPicker label="Reminder" value={remind}
+          options={[{ id: "default", label: "Default (" + (deviceRemind < 0 ? "off" : leadLabel(deviceRemind).toLowerCase()) + ")" },
+            ...REMIND_CHOICES.map((n) => ({ id: String(n), label: leadLabel(n) })),
+            ...(remind !== "default" && !REMIND_CHOICES.includes(+remind as typeof REMIND_CHOICES[number]) ? [{ id: remind, label: leadLabel(+remind) }] : [])]}
+          onChange={(v) => {
+            modify(setRemind, v);
+            if (v !== "default" && +v >= 0 && typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().catch(() => undefined);
+          }} /> : null}
         {local && !loadError && (schedule || task || !!tasks?.length) ?
           <EventChoice label="Task" selected={task} items={taskChoices} pick={(id) => {
             const next = tasks?.find((it) => it.id === id);
