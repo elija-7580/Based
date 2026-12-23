@@ -2,15 +2,6 @@
 // Nie für Buttons, Überschriften, Fehler oder Menschenarbeit. Trägt Bedeutung nie allein: Tag und Label sagen es.
 import type { ReactNode } from "react";
 
-/** Block, den ein Agent schrieb: 3-px-Strich im Rand, Tag „Based“ mit Herkunft in der Randspalte (`origin`). */
-export function AgentBlock({ children }: { children: ReactNode }) {
-  return (
-    <div className="agent-block" aria-label="Written by Based">
-      {children}
-    </div>
-  );
-}
-
 /** Tag in der Randspalte: „Based“ + Herkunft. */
 export function AgentTag({ origin }: { origin?: string }) {
   return (

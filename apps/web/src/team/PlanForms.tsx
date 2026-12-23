@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Agents → Plans: Dialoge zum Plan (11.12.2026, alles per Tastatur). „New plan“ (N) legt einen Entwurf aus einer
+// Agents → Plans: Formulare zum Plan (11.12.2026, alles per Tastatur). „New plan“ (N) legt einen Entwurf aus einer
 // eingebauten Vorlage an (brain graph.ts `PLAN_TEMPLATES`): Vorlage, Ziel (Pflicht), Name (sonst aus dem Ziel),
 // Budget und Projekt. „Set budget“ (B) ändert das Budget eines Plans, auch während er läuft. Beide schicken mit ⌘↵ ab.
 import { guarded } from "../shell/ViewBoundary.js";
 import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { parseEuro, planNameFromGoal } from "./planGraph.js";
@@ -20,7 +20,7 @@ const SHORT: Record<string, string> = { feature: "Feature", research: "Research"
 const BLANK = { id: "blank", name: "Your own steps", description: "Starts with one step. Add steps and say which step waits for which with Edit steps (E).", nodes: [{}] };
 const BUDGET_HINT = "Steps run on the low model from 80 % and stop at 100 %.";
 
-export interface NewPlanDialogProps {
+export interface NewPlanFormProps {
   client: StoreClient;
   snap: AgentSnapshot;
   onClose: () => void;
@@ -28,8 +28,8 @@ export interface NewPlanDialogProps {
   onCreated: (id: string) => void;
 }
 
-export const NewPlanDialog = guarded("NewPlanDialog", NewPlanDialogContent);
-function NewPlanDialogContent({ client, snap, onClose, onCreated }: NewPlanDialogProps) {
+export const NewPlanForm = guarded("NewPlanForm", NewPlanFormContent);
+function NewPlanFormContent({ client, snap, onClose, onCreated }: NewPlanFormProps) {
   const [templateID, setTemplateID] = useState(PLAN_TEMPLATES[0]!.id);
   const [goal, setGoal] = useState("");
   const [name, setName] = useState("");
@@ -56,7 +56,7 @@ function NewPlanDialogContent({ client, snap, onClose, onCreated }: NewPlanDialo
   };
 
   return (
-    <BasedDialog open onClose={onClose} title="New plan" subtitle="A draft from a template. You check the steps, then start it." form busy={busy} width={480} testID="team-plan-dialog" onSubmit={create}
+    <BasedInlineForm onClose={onClose} title="New plan" subtitle="A draft from a template. You check the steps, then start it." busy={busy} testID="team-plan-form" onSubmit={create}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Create plan" variant="primary" onClick={create} busy={busy} keys="Mod+Enter" />
@@ -70,14 +70,13 @@ function NewPlanDialogContent({ client, snap, onClose, onCreated }: NewPlanDialo
         <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-plan-project" />
       ) : null}
       {error?.field === "form" ? <p className="t-desc plan-error" role="alert">{error.message}</p> : null}
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }
 
-export interface BudgetDialogProps {
+export interface BudgetFormProps {
   client: StoreClient;
   planID: string;
-  planName: string;
   spentEUR: number;
   /** Vorbelegung des Felds (bei „Raise budget“ ein Vorschlag über dem Verbrauchten). */
   initialEUR: number | undefined;
@@ -86,8 +85,8 @@ export interface BudgetDialogProps {
   onClose: () => void;
 }
 
-export const BudgetDialog = guarded("BudgetDialog", BudgetDialogContent);
-function BudgetDialogContent({ client, planID, planName, spentEUR, initialEUR, started, onClose }: BudgetDialogProps) {
+export const BudgetForm = guarded("BudgetForm", BudgetFormContent);
+function BudgetFormContent({ client, planID, spentEUR, initialEUR, started, onClose }: BudgetFormProps) {
   const [value, setValue] = useState(initialEUR ? String(initialEUR) : "");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -100,20 +99,20 @@ function BudgetDialogContent({ client, planID, planName, spentEUR, initialEUR, s
     client.agents({ op: "updatePlan", id: planID, patch: { budgetEUR: budgetEUR ?? 0 } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedDialog open onClose={onClose} title={`Budget of ${planName}`} subtitle={`${euro(spentEUR)} spent so far.`} form busy={busy} width={480} testID="team-plan-budget-dialog" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Budget" subtitle={`${euro(spentEUR)} spent so far.`} busy={busy} testID="team-plan-budget-form" onSubmit={save}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Save budget" variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
       </>}>
       <BasedField label="Budget (€)" value={value} onChange={(v) => { setValue(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" autoFocus
         hint={`${BUDGET_HINT} Leave empty for no limit.`} {...(error ? { error } : {})} onEnter={save} />
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }
 
 // MARK: Schritte frei bauen (Codex-Review F17, 13.12.2026)
 
-/** Ein Schritt, wie der Dialog ihn bearbeitet. */
+/** Ein Schritt, wie das Formular ihn bearbeitet. */
 export interface StepDraft { id: string; title: string; instructions: string; agentID: string; dependsOn: string[] }
 
 const MAIN = "main";
@@ -142,8 +141,8 @@ export function nextStepID(steps: readonly StepDraft[]): string {
   return `step-${n}`;
 }
 
-export const PlanStepsDialog = guarded("PlanStepsDialog", PlanStepsDialogContent);
-function PlanStepsDialogContent({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
+export const PlanStepsForm = guarded("PlanStepsForm", PlanStepsFormContent);
+function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
   const [steps, setSteps] = useState<StepDraft[]>(() => (plan.data.nodes.length ? stepsFromNodes(plan.data.nodes) : [{ id: "step-1", title: "", instructions: "", agentID: MAIN, dependsOn: [] }]));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -163,7 +162,7 @@ function PlanStepsDialogContent({ client, snap, plan, onClose }: { client: Store
     client.agents({ op: "updatePlan", id: plan.id, patch: { nodes } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedDialog open onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} form busy={busy} width={560} testID="team-plan-steps-dialog" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} busy={busy} testID="team-plan-steps-form" onSubmit={save}
       actions={<>
         <BasedButton label="Add step" variant="ghost" onClick={add} disabled={busy} />
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
@@ -188,6 +187,6 @@ function PlanStepsDialogContent({ client, snap, plan, onClose }: { client: Store
         );
       })}
       {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

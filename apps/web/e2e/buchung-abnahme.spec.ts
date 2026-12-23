@@ -354,14 +354,14 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   await scripted(page);
   await page.getByTestId("team-tab-routines").click();
   await page.getByRole("button", { name: "New routine" }).click();
-  const routine = page.getByRole("dialog");
+  const routine = page.getByRole("form", { name: "New routine" });
   await routine.getByRole("textbox", { name: /^Name/ }).fill("Prepare before meetings");
   await routine.getByTestId("routine-starts").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Before a calendar event", exact: true }).click();
   await expect(routine.getByLabel("Minutes before")).toHaveValue("15");
   await routine.getByLabel("What to do").fill("Find my notes for this meeting and list them on one page.");
   await routine.getByRole("button", { name: "Create routine" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(routine).toHaveCount(0);
   const row = page.getByTestId("team-routines").getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Prepare before meetings" });
   await expect(row).toContainText("15 minutes before a calendar event");
 
@@ -455,10 +455,12 @@ test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 100
     const dialog = await openBooking(page);
     await expect(dialog.getByRole("button", { name: "Create link" })).toBeEnabled({ timeout: 30_000 });
     await dialog.locator(".booking-days summary").first().click();
+    // Das Formular steht in der Spalte neben dem Kalender und rollt dort: die Spalte passt ins Fenster, die Aktionen bleiben in Sicht.
+    const column = page.locator(".cal-side").filter({ has: dialog });
     const sized = async (name: string, check: () => Promise<void>) => {
       for (const size of SIZES) {
         await page.setViewportSize(size);
-        const box = (await dialog.boundingBox())!;
+        const box = (await column.boundingBox())!;
         expect(box.x, `${name} ${size.width}`).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, `${name} ${size.width}`).toBeLessThanOrEqual(size.width + 1);
         expect(box.y + box.height, `${name} ${size.width}`).toBeLessThanOrEqual(size.height + 1);

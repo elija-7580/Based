@@ -154,7 +154,7 @@ interface Item { name: string; loc: (p: Page) => Locator; states: State[] }
 const KIT: Item[] = [
   { name: "Button primary", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Ask", exact: true }), states: ["rest", "hover", "pressed", "focus"] },
   { name: "Button secondary", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Export…" }), states: ["rest", "hover", "pressed", "focus"] },
-  { name: "Button ghost", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Cancel", exact: true }), states: ["rest", "hover", "pressed", "focus"] },
+  { name: "Button ghost", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Cancel", exact: true }).first(), states: ["rest", "hover", "pressed", "focus"] },
   { name: "Button danger", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Delete", exact: true }), states: ["rest", "hover", "pressed", "focus"] },
   { name: "Button disabled", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Disabled" }), states: ["disabled"] },
   { name: "Icon button", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Close", exact: true }), states: ["rest", "hover", "pressed", "focus"] },
@@ -636,7 +636,7 @@ test("Zustands-Galerie erkennt eine fremde Überfahren-Farbe", async ({ page }) 
   await expect(page.getByTestId("astryx-kit")).toBeVisible();
   const allowed = await tokenColors(page);
   await page.addStyleTag({ content: "[data-testid=astryx-kit] .astryx-button:hover { background-image: linear-gradient(rgb(35, 131, 226), rgb(35, 131, 226)) !important; }" });
-  const b = page.getByTestId("astryx-kit").getByRole("button", { name: "Cancel", exact: true });
+  const b = page.getByTestId("astryx-kit").getByRole("button", { name: "Cancel", exact: true }).first();
   await setState(page, b, "hover");
   const bad = Object.values(await colorsOf(b)).filter((c) => !transparent(c) && !isToken(c, allowed));
   expect(bad).toContain("rgb(35, 131, 226)");

@@ -154,7 +154,7 @@ function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () 
       {!locked && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
       {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); onDeleted(n); }}>Delete</button>}
       <BasedKeys keys="Esc" />
-      <button type="button" className="dbui-icon-btn" aria-label="Clear selection" onClick={onClear}><Icon name="close" size={14} /></button>
+      <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
     </div>
   );
 }
@@ -414,11 +414,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   // BSD-536: Zwischen dem ersten getippten Zeichen und dem Fokus des Zelleneditors kommen weitere Tasten noch bei der
   // Tabelle an. Sie werden hier gesammelt und vom Editor beim Öffnen übernommen (null = nichts offen).
   const typeAhead = useRef<string | null>(null);
+  /** Neue Zeile, deren Namensfeld noch nicht offen ist (sofort gesetzt, nicht erst nach dem Zeichnen). */
+  const opening = useRef<string | null>(null);
   useEffect(() => { if (!editing) typeAhead.current = null; }, [editing]);
   const beginEdit = useCallback((rowID: string, col: number, initialText?: string) => {
     const row = store.blocks.get(rowID);
     const p = props[col];
     typeAhead.current = null;
+    opening.current = null;
     if (!row || !p || locked) return;
     if (initialText !== undefined && p.type !== "place") typeAhead.current = initialText;
     if (p.type === "checkbox") {
@@ -520,6 +523,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     // Bis der Editor offen ist, vergehen ein paar Bilder. Der Fokus lag so lange auf „New“: wer gleich lostippte,
     // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
     typeAhead.current = "";
+    opening.current = id;
     focusByPointer.current = true;
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
@@ -590,6 +594,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (typeAhead.current !== null && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       typeAhead.current += e.key;
+      return;
+    }
+    // Enter vor dem Öffnen: der Name der neuen Zeile ist fertig. Sonst ginge das Enter verloren, und das Feld bliebe offen.
+    const fresh = opening.current;
+    if (fresh && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const titleCol = Math.max(0, props.findIndex((p) => p.type === "title"));
+      if (!plainText(store.blocks.get(fresh)?.text)) store.setText(fresh, typeAhead.current);
+      typeAhead.current = null;
+      opening.current = null;
+      setActive({ rowID: fresh, col: titleCol });
+      setPendingEdit(null);
       return;
     }
     if (editing) return;

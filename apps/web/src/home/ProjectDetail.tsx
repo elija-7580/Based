@@ -124,6 +124,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ]} />
         </section>
 
+        {editing && writable ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
+        <div className="form-behind" hidden={editing && writable}>
         <div className="project-overview-state t-desc">
           <span>{p.data.status === "active" ? "Active" : p.data.status === "paused" ? "Paused" : "Done"}</span>
           <span>{p.data.autoReview ? "Automatic review" : "Manual review"}</span>
@@ -227,8 +229,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             </section> : null}
           </aside>
         </div>
+        </div>
       </div>
-      {editing && writable ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
     </div>
   );
 }

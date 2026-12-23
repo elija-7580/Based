@@ -220,7 +220,7 @@ test("Work progress opens the matching row and respects the current view", async
   // Was die Liste zeigt, steht in „Customize overview“
   const show = async (name: string) => {
     await areaMore(page, /^Customize overview/);
-    const dialog = page.getByRole("dialog", { name: "Customize overview" });
+    const dialog = page.getByRole("form", { name: "Customize overview" });
     await dialog.getByRole("radio", { name, exact: true }).click();
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
   };
@@ -634,7 +634,7 @@ test("Home keeps the draft in the selected project across Meetings", async ({ pa
   await open(page);
   const flow = page.getByTestId("home-flow");
   await flow.getByRole("button", { name: "New project" }).click();
-  const dialog = page.getByRole("dialog", { name: "New project" });
+  const dialog = page.getByRole("form", { name: "New project" });
   await dialog.getByRole("textbox", { name: /Name/ }).fill("Studio website");
   await dialog.getByRole("textbox", { name: "Goal" }).fill("Prepare a homepage preview");
   await dialog.getByRole("button", { name: /^Create project/ }).click();

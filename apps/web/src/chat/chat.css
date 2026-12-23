@@ -84,6 +84,7 @@
 }
 
 /* Astryx-Teile im Chat folgen den Based-Farben (auch dunkel): Text erbt die Tinte der Fläche. */
+.chat-fill { flex: 0 1 auto; min-height: 0; overflow: auto; padding: var(--space-4); border-bottom: 1px solid var(--line); }
 .chat-view { --chat-ink: var(--ink-2); }
 .chat-text, .chat-text :where(:not(svg, svg *, code, pre, pre *)) { color: var(--chat-ink); }
 .chat-text :where(strong, b, h3, h4, h5, h6, th) { color: var(--ink); }
@@ -176,7 +177,8 @@
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
-.chat-main .composer-bar .based-quick-trigger span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* Schmal kürzt die Modellwahl hinten ab, statt mitten im Wort umzubrechen; der volle Name steht im Tooltip. */
+.chat-main .composer-bar > .based-quick { min-width: 0; flex: 0 1 auto; }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
   .chat-main .composer-field { padding-inline: var(--space-2); }

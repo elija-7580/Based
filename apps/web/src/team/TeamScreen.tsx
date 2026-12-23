@@ -18,7 +18,7 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -30,7 +30,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { agentRows, PRESENCE_LABEL, squadRows, workRows, type Presence } from "./model.js";
-import { RoutineDialog } from "./RoutineDialog.js";
+import { RoutineEditor } from "./RoutineEditor.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
@@ -40,7 +40,7 @@ import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
 import { MemoryView } from "./MemoryView.js";
-import { NewPlanDialog } from "./PlanDialogs.js";
+import { NewPlanForm } from "./PlanForms.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
 import { useTeamKeys } from "./keys.js";
@@ -53,6 +53,8 @@ type Editing =
   | { kind: "squad"; id?: string }
   | { kind: "routine"; id?: string; preset?: RoutinePreset }
   | { kind: "plan" };
+
+const FORM_TAB: Readonly<Record<Editing["kind"], Tab>> = { agent: "agents", squad: "squads", routine: "routines", plan: "plans" };
 
 const SAME = "same";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -94,7 +96,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   // Als Objekt: derselbe Empfänger zweimal hintereinander öffnet das Formular wieder
   const [recipient, setRecipient] = useState<{ to: Assignee | "auto" }>();
   const readOnly = state.status.state === "readonly";
-  const editingSquad = tab === "squads" && editing?.kind === "squad";
+  // Ausgefüllt wird an der Stelle der Liste, nicht in einem Fenster (Elija 22.12.2026); ein Wechsel des Reiters schließt es.
+  useEffect(() => { setEditing(undefined); }, [tab]);
+  const form = snap && editing && FORM_TAB[editing.kind] === tab ? editing : undefined;
+  const closeForm = () => setEditing(undefined);
   const assign = useCallback((to: Assignee | "auto") => {
     setTarget(undefined);
     setRecipient({ to });
@@ -105,7 +110,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     take();
     return onAssignRequest(take);
   }, [assign]);
-  // „Create“ öffnet den Dialog der Art selbst, nicht den Knopf im Kopf: der steht beim ersten Einhängen noch nicht.
+  // „Create“ öffnet das Formular der Art selbst, nicht den Knopf im Kopf: der steht beim ersten Einhängen noch nicht.
   const canCreate = useContext(ActivePane) && !!snap;
   useCreateIntent("agent", () => setEditing({ kind: "agent" }), canCreate && tab === "agents");
   useCreateIntent("squad", () => setEditing({ kind: "squad" }), canCreate && tab === "squads");
@@ -143,20 +148,25 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
-    <div className="content" data-testid="team-screen" data-fill={tab === "agents" ? "" : undefined} ref={root}>
+    <div className="content" data-testid="team-screen" data-fill={tab === "agents" && !form ? "" : undefined} ref={root}>
       <TeamSidebar snap={snap} now={now} current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
-        <AreaActions main={!snap || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
+        <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
           : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign("auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
-          : tab === "squads" && !editingSquad ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
+          : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
           : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />
-        {editingSquad && snap ? <SquadEditor key={editing.id ?? "new"} client={client} snap={snap} id={editing.id}
-          onClose={() => setEditing(undefined)} onCreated={id => assign({ squadID: id })} /> : null}
-        {tab === "squads" && snap ? <div hidden={editingSquad || !recipient}>
+        {!snap || !form ? null
+          : form.kind === "agent" ? <AgentForm key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} />
+          : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} onCreated={id => assign({ squadID: id })} />
+          : form.kind === "routine" ? <RoutineEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onNavigate={onNavigate} />
+          : <NewPlanForm client={client} snap={snap} onClose={closeForm} onCreated={(id) => onNavigate({ name: "team", plan: id })} />}
+        {/* Die Liste bleibt darunter stehen (Auswahl, Rollstand, Fokus), hört solange aber auf keine Taste. */}
+        <ActivePane.Provider value={paneActive && !form}><div className="form-behind" hidden={!!form}>
+        {tab === "squads" && snap ? <div hidden={!recipient}>
           {/* Erst nach „Assign task“ an einem Squad: vorher stand das Formular leer über der Liste (22.12.2026). */}
           <TaskAssignment client={client} snap={snap} requested={recipient} onAssigned={() => undefined} onCancel={() => setRecipient(undefined)}
             ready={ui.ready} readOnly={readOnly} onNavigate={onNavigate} />
@@ -185,7 +195,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
-        ) : editingSquad ? null : squads.length === 0 ? (
+        ) : squads.length === 0 ? (
           <BasedEmpty testID="team-squads-empty" icon={<Icon name="teamspace" />} title="No squads yet" description="A squad is a group of agents with a lead. Give it a task and the lead shares it out."
             action={{ label: "New squad", keys: "N", onClick: () => setEditing({ kind: "squad" }) }} />
         ) : (
@@ -206,9 +216,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && !editingSquad && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
+        {tab === "squads" && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {editingSquad || !work.length || !(tab === "squads" || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
+        {!work.length || !(tab === "squads" || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
             <ul className="team-rows" data-testid="team-work">
               {work.map((w) => (
@@ -220,7 +230,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
               ))}
             </ul>
         </section>}
-        {tab === "plans" || tab === "runs"
+        </div></ActivePane.Provider>
+        {form || tab === "plans" || tab === "runs"
           ? null /* PlansView und RunsBoard zeigen die Tasten, die für die Auswahl gelten */
           : tab === "runtimes" || tab === "memory"
           ? <AreaKeys testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
@@ -233,10 +244,6 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           ? <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open run" }, { keys: "N", label: "assign task" }, { keys: TAB_KEYS, label: "switch tab" }]} />
           : <AreaKeys testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
-
-      {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
-      {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
-      {editing?.kind === "plan" && snap ? <NewPlanDialog client={client} snap={snap} onClose={() => setEditing(undefined)} onCreated={(id) => onNavigate({ name: "team", plan: id })} /> : null}
     </div>
   );
 }
@@ -245,7 +252,7 @@ function PresenceDot({ presence }: { presence: Presence }) {
   return <span className="team-presence" data-presence-dot={presence}><StatusCircle state={circleOf(presence)} size={16} /></span>;
 }
 
-function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
+function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
   const cur = id ? snap.agents?.find((a) => a.id === id) : undefined;
   const [name, setName] = useState(cur?.name ?? "");
   const [originalScope] = useState(cur?.data.writeScope);
@@ -279,7 +286,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   };
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy || designing} width={520} testID="team-agent-dialog" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit agent" : "New agent"} busy={busy || designing} testID="team-agent-form" onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy || designing} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
@@ -312,7 +319,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
         </fieldset>
         <WriteTargets client={client} value={scope} change={setScope} />
         </fieldset>
-      </BasedDialog>
+      </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Completed tasks stay. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
         onConfirm={async () => { await client.agents({ op: "deleteAgent", id: id! }); onClose(); }} />
@@ -343,12 +350,12 @@ function SquadEditor({ client, snap, id, onClose, onCreated }: { client: StoreCl
   const others = everyone.filter((a) => a.id !== leaderID);
   return (
     <>
-      <section className="team-squad-form" aria-label={id ? "Edit squad" : "New squad"} data-testid="team-squad-editor"
-        onKeyDown={e => {
-          if (e.defaultPrevented || e.nativeEvent.isComposing || busy || removing) return;
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
-        }}>
+      <BasedInlineForm onClose={onClose} title={id ? "Edit squad" : "New squad"} busy={busy} onSubmit={save} testID="team-squad-editor"
+        actions={<>
+          {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
+          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
+          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+        </>}>
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Launch" autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedPicker label="Lead" options={everyone.map((a) => ({ id: a.id, label: a.name }))} value={leaderID} onChange={setLeaderID} testID="team-squad-lead" />
         <fieldset className="team-members" data-testid="team-squad-members">
@@ -359,12 +366,7 @@ function SquadEditor({ client, snap, id, onClose, onCreated }: { client: StoreCl
           ))}
         </fieldset>
         <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={2} />
-        <div className="team-assignment-options">
-          {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
-          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
-        </div>
-      </section>
+      </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "squad"}?`}
         description="The agents stay, and so do the squad's finished tasks." actionLabel="Remove squad"
         onConfirm={async () => { await client.agents({ op: "deleteSquad", id: id! }); onClose(); }} />

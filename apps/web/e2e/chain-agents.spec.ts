@@ -97,7 +97,7 @@ test("A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein,
   await page.goto("/#team");
   await page.getByTestId("team-tab-routines").click();
   await page.getByRole("button", { name: "New routine" }).click();
-  const routine = page.getByRole("dialog");
+  const routine = page.getByTestId("team-routine-form");
   await routine.getByRole("textbox", { name: /^Name/ }).fill("Answer offers");
   await routine.getByTestId("routine-starts").getByRole("button").click();
   await page.getByRole("menuitem", { name: "When mail arrives", exact: true }).click();

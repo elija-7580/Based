@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bereich „Team“ → Routines: Dialog zum Anlegen und Ändern einer Routine (Elija 11.12.2026: Automations wie bei einer
+// Bereich „Team“ → Routines: Formular zum Anlegen und Ändern einer Routine (Elija 11.12.2026: Automations wie bei einer
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
@@ -9,7 +9,7 @@ import { circleOf, StatusCircle } from "@based/ui";
 import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { modelText } from "../chat/modelChoices.js";
@@ -31,7 +31,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Meldung des Stores → Feld, an dem sie steht (sonst unter dem Formular). */
 const fieldOfError = (m: string) => (m.startsWith("Can't read the time") ? "when" : m.includes("1440") ? "leadMinutes" : m.includes("name") ? "name" : "form");
 
-export interface RoutineDialogProps {
+export interface RoutineEditorProps {
   client: StoreClient;
   snap: AgentSnapshot;
   id?: string | undefined;
@@ -40,8 +40,8 @@ export interface RoutineDialogProps {
   onNavigate: (r: Route) => void;
 }
 
-export const RoutineDialog = guarded("RoutineDialog", RoutineDialogContent);
-function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }: RoutineDialogProps) {
+export const RoutineEditor = guarded("RoutineEditor", RoutineEditorContent);
+function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }: RoutineEditorProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
   const [deviceID, setDeviceID] = useState(cur?.data.deviceID ?? "");
   const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
@@ -168,7 +168,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
 
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit routine" : "New routine"} form busy={busy} width={520} testID="team-routine-dialog" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit routine" : "New routine"} busy={busy} testID="team-routine-form" onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
@@ -295,7 +295,7 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}
           </>
         )}
-      </BasedDialog>
+      </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "routine"}?`}
         description="It stops running. Pages it already wrote stay." actionLabel="Remove routine"
         onConfirm={async () => { await client.agents({ op: "deleteSchedule", id: id! }); onClose(); }} />

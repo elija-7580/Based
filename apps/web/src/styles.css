@@ -143,6 +143,10 @@ input::placeholder { color: var(--muted); }
    Zeilen wie im Baum (BasedNavRow). */
 .area-slot { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
 .area-slot[hidden] { display: none; }
+/* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
+.sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
+.sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
+.sidebar .based-form [role="group"] > * { min-width: 0; padding-inline: 0; width: 100%; }
 .area-sidebar { display: flex; flex-direction: column; gap: var(--space-4); }
 .area-section { display: flex; flex-direction: column; gap: 1px; }
 .area-section-head { height: var(--space-6); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
@@ -294,6 +298,9 @@ input::placeholder { color: var(--muted); }
 .content:has(.trash-head) { padding-top: var(--space-6); }
 .trash-head { min-height: var(--control-md); }
 [data-density="compact"] .content:has(.trash-head) { padding-top: var(--space-4); }
+/* Was hinter einem Formular an der Stelle steht (BasedInlineForm), bleibt stehen und ist solange unsichtbar. */
+.form-behind { display: contents; }
+.form-behind[hidden] { display: none; }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
@@ -339,11 +346,6 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .icon-btn.primary { background: var(--button); color: var(--button-ink); }
 
 /* Agent-Marker */
-.agent-block { position: relative; }
-.agent-block::before {
-  content: ""; position: absolute; left: calc(-1 * var(--space-4)); top: var(--space-1); bottom: var(--space-1);
-  width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong);
-}
 .agent-tag {
   display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--marker); color: var(--ink);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);
@@ -1159,6 +1161,7 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
   [data-testid="calendar-screen"] .home-agenda-where { flex-basis: 100%; }
 }
 .calendar-transfer { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.calendar-transfer > button { justify-self: start; }
 .calendar-transfer strong:not(:first-child) { margin-top: var(--space-3); }
 .calendar-source { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
 

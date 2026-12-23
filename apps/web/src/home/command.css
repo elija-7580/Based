@@ -52,8 +52,7 @@
 .portfolio-row { display: grid; min-width: 0; gap: var(--space-2); padding-block: var(--space-4); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
 .portfolio-title > :first-child { min-width: 0; flex: 1; font-weight: 600; }
 .portfolio-goal { margin-left: var(--space-6); color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
-.portfolio-work { display: grid; margin-left: var(--space-4); border-left: thin solid var(--control-border); padding-left: var(--space-2); min-width: 0; }
-.portfolio-row[data-waiting] .portfolio-work { border-left-color: var(--button); }
+.portfolio-work { display: grid; margin-left: var(--space-6); min-width: 0; }
 .portfolio-foot { margin-left: var(--space-6); justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-4); font-variant-numeric: tabular-nums; }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
 @container portfolio (max-width: 38rem) {

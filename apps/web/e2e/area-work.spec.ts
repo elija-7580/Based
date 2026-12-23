@@ -139,7 +139,7 @@ test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ pag
   await open(page, "team");
   await page.getByTestId("team-tab-routines").click();
   await page.getByRole("button", { name: "New routine" }).click();
-  const dialog = page.getByTestId("team-routine-dialog");
+  const dialog = page.getByTestId("team-routine-form");
   await dialog.getByRole("button", { name: "Prepare mail triage" }).click();
   await expect(dialog.getByLabel("From contains")).toBeVisible();
   await expect(dialog.getByLabel("Subject contains")).toBeVisible();

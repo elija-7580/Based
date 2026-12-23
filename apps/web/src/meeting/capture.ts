@@ -3,6 +3,7 @@
 // Live-Stücke gehen jede Sekunde an den Transcriber; nach dem Stop gibt es je Spur eine Datei.
 import type { AudioCapture, AudioChunk, CaptureOptions, CapturedTrack } from "@based/brain";
 import type { AudioTrackRole } from "@based/core";
+import { trackName } from "../capture/recordingJournal.js";
 import { isTauri } from "../desktop.js";
 import { nativeSystemAudioReady, startNativeSystemAudio, type NativeSystemTrack } from "./nativeSystemAudio.js";
 
@@ -30,8 +31,6 @@ function pickMime(): string | undefined {
   }
   return undefined;
 }
-
-const extFor = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm");
 
 /** Uhr ohne Pausen. */
 class Clock {
@@ -108,7 +107,7 @@ class BrowserCapture implements AudioCapture {
     const seconds = Math.round(duration * 100) / 100;
     const out: CapturedTrack[] = this.tracks.map((t) => {
       const mime = (t.recorder.mimeType || "audio/webm").split(";")[0]!;
-      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: seconds, name: `${t.role === "system" ? "system" : "microphone"}.${extFor(mime)}` };
+      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: seconds, name: trackName(t.role, mime) };
     });
     if (system) {
       const r = await system;

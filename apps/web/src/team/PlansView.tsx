@@ -6,7 +6,7 @@
 // Rolle, Stand und Kosten, Pfeile = Abhängigkeiten (SVG, ohne Bibliothek; Lage aus ./planGraph.ts). Ein Klick oder
 // Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
-// „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
+// „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanForms.tsx).
 import { circleOf, StatusCircle } from "@based/ui";
 import { reviewRun } from "./runReview.js";
 import type { AgentSnapshot } from "@based/brain";
@@ -20,7 +20,7 @@ import { useListKeys } from "../shell/listKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
-import { BudgetDialog, PlanStepsDialog } from "./PlanDialogs.js";
+import { BudgetForm, PlanStepsForm } from "./PlanForms.js";
 import { TAB_KEYS } from "./tabs.js";
 import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile } from "./planGraph.js";
 
@@ -105,7 +105,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const budget = useMemo(() => (plan && snap ? planBudgetView(plan, snap.runs) : undefined), [plan, snap]);
   const project = plan?.data.projectID ? snap?.projects.find((p) => p.id === plan.data.projectID) : undefined;
   const contextPages = (project?.data.contextPages ?? []).map((id) => titles.get(id)).filter((t): t is string => t !== undefined);
-  useEffect(() => { setCursor(undefined); setError(undefined); }, [row?.id]);
+  useEffect(() => { setCursor(undefined); setError(undefined); setStepping(false); setBudgeting(undefined); }, [row?.id]);
 
   const focusTile = useCallback((c: { col: number; row: number }) => {
     setCursor(c);
@@ -153,7 +153,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.altKey || ownsPlainKeys(e.target)) return;
+      if (e.defaultPrevented || e.repeat || e.altKey || ownsPlainKeys(e.target) || (e.target as Element).closest?.(".based-form")) return;
       const o = ref.current;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !e.shiftKey && e.key === "Enter" && o.canStart) { e.preventDefault(); o.start(); }
@@ -195,6 +195,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     );
   }
 
+  const filling = stepping || !!budgeting;
   const nameOf = (key: string) => cols.flatMap((c) => c.tiles).find((t) => t.key === key)?.title ?? key;
   const focus = cursor ?? graphStart(cols);
   return (
@@ -217,14 +218,14 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               <strong className="t-section" title={row.name}>{row.name}</strong>
               <span className="t-desc" data-testid="team-plan-status">{row.detail}{row.goal ? ` · ${row.goal}` : ""}</span>
             </span>
-            <span className="plan-actions">
+            {filling ? null : <span className="plan-actions">
               {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(true)} disabled={busy} /> : null}
               {canEdit ? <BasedButton label="Edit steps" keys="E" onClick={() => setStepping(true)} disabled={busy} /> : null}
               {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
               {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
               {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(true)} disabled={busy} /> : null}
               {canStart ? <BasedButton label="Start" variant="primary" keys="Mod+Enter" onClick={start} busy={busy} /> : null}
-            </span>
+            </span>}
           </header>
           {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
           {budget?.notice === "stop" ? (
@@ -244,7 +245,12 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : " · No context pages"}
             </p>
           ) : null}
-          <div className="plan-graph-scroll" onFocus={() => setInGraph(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInGraph(false); }}>
+          {budgeting && budget ? (
+            <BudgetForm client={client} planID={plan.id} spentEUR={budget.spentEUR} initialEUR={budgeting.initial}
+              started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
+          ) : null}
+          {stepping ? <PlanStepsForm key={plan.id} client={client} snap={snap} plan={{ ...plan, name: row.name }} onClose={() => { setStepping(false); focusListSoon(); }} />
+          : <div className="plan-graph-scroll" onFocus={() => setInGraph(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInGraph(false); }}>
             <div className="plan-graph" role="group" aria-label={`Graph of ${row.name}: ${cols.length} ${cols.length === 1 ? "wave" : "waves"}, ${row.total} steps`} ref={graph}
               data-arrow-nav="off" onKeyDown={onGraphKey} style={at({ w: layout.width, h: layout.height, tw: GRID.tileW, th: GRID.tileH })} data-testid="team-plan-graph">
               <svg className="plan-edges" viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none" aria-hidden="true" data-testid="team-plan-edges">
@@ -284,7 +290,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
                   : <div key={t.key} {...common} aria-label={`${t.title}, ${t.agent}, ${label}`}>{body}</div>;
               }))}
             </div>
-          </div>
+          </div>}
         </section>
       ) : null}
 
@@ -307,11 +313,6 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={`Delete ${row?.name ?? "plan"}?`}
         description={row?.status === "draft" ? "The draft and its steps go away. This can't be undone." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
         onConfirm={remove} />
-      {stepping && plan && snap ? <PlanStepsDialog client={client} snap={snap} plan={{ ...plan, name: row?.name ?? plan.name }} onClose={() => { setStepping(false); focusListSoon(); }} /> : null}
-      {budgeting && plan && budget ? (
-        <BudgetDialog client={client} planID={plan.id} planName={row?.name ?? "plan"} spentEUR={budget.spentEUR} initialEUR={budgeting.initial}
-          started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
-      ) : null}
     </section>
   );
 }

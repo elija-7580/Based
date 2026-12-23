@@ -4,6 +4,8 @@
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../shell/copyText.js";
+import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { isTauri } from "../desktop.js";
 import { serverAccess } from "../mail/store.js";
 import { ConnectionForm } from "./builtin.js";
@@ -122,13 +124,15 @@ function ContactForm({ provider, onDone, onCancel }: {
       </> : google ? <>
         {configured ? <BasedButton variant="ghost" disabled={busy} label="Use configured client" onClick={() => { setManual(false); setUser(""); setSecret(""); }} /> : null}
         <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
+        <SetupPrompt disabled={busy} text={googleSetupPrompt({ app: "Based", redirect, scopes: ["https://www.googleapis.com/auth/contacts"], apis: ["People API"] })} />
         {redirect ? <div>
           <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
           <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
         </div> : null}
-      </> : <p className="t-desc">Use your account email and an app password from {provider === "icloud" ?
+      </> : <><p className="t-desc">Use your account email and an app password from {provider === "icloud" ?
         <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a> :
-        <a href="https://manager.infomaniak.com/" target="_blank" rel="noopener noreferrer">Infomaniak Manager</a>}.</p>}
+        <a href="https://manager.infomaniak.com/" target="_blank" rel="noopener noreferrer">Infomaniak Manager</a>}.</p>
+        <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "app password", provider: provider === "icloud" ? "Apple Account" : "Infomaniak", url: provider === "icloud" ? "https://account.apple.com/" : "https://manager.infomaniak.com/" })} /></>}
       {google && !ask ? null : <>
         <BasedField label={google ? "Web client ID" : "Account email"} type={google ? "text" : "email"} value={user}
           onChange={(value) => { setUser(value); setFailure(undefined); setBooks(undefined); setBook(""); }}

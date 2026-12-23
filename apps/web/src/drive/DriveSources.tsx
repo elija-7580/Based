@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedDialog, BasedLinkRow } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedLinkRow } from "@based/ui/astryx";
 import type { AgentSnapshot } from "@based/brain";
 import { computerRoots, type ComputerRoot } from "./computer.js";
 import { isTauri } from "../desktop.js";
@@ -13,7 +13,7 @@ import { mcpRuntime } from "../chat/mcp.js";
 import { googleAccess, subscribeGoogleAccess } from "./googleAccess.js";
 import { driveReview } from "../team/routines.js";
 
-const Routine = lazy(() => import("../team/RoutineDialog.js").then(m => ({ default: m.RoutineDialog })));
+const Routine = lazy(() => import("../team/RoutineEditor.js").then(m => ({ default: m.RoutineEditor })));
 export type DrivePanel = "icloud" | "google" | "automate";
 
 /** Show actual account state separately from the permissions for each agent. */
@@ -74,7 +74,7 @@ export function DriveSources({ client, navigate, google, panel, show }: {
       <BasedLinkRow label="Google Drive" snippet={desktopGoogle.length && !connected ? count(desktopGoogle.length) : status}
         icon={<DriveSourceIcon google/>} meta={account || desktopGoogle.length ? "Manage" : "Set up"} onClick={()=>show("google")} testID="source-google"/>
     </div>
-    {panel && <BasedDialog open title={panel==="automate" ? "Review changed files" : googleTab ? "Google Drive" : "iCloud Drive"}
+    {panel && <BasedInlineForm title={panel==="automate" ? "Review changed files" : googleTab ? "Google Drive" : "iCloud Drive"}
       onClose={()=>show(undefined)} actions={<>
         <BasedButton variant="ghost" label="Close" onClick={()=>show(undefined)}/>
         {panel==="automate" ? <BasedButton variant="primary" label={ai?"Set up routine":"Agents & AI"} onClick={ai?()=>void create():agents}/> :
@@ -104,7 +104,7 @@ export function DriveSources({ client, navigate, google, panel, show }: {
           {googleTab && list.length>0 && <BasedButton label="Manage access" onClick={folders}/>}
         </>}
       </div>
-    </BasedDialog>}
+    </BasedInlineForm>}
     {snap && <Suspense fallback={<p role="status">Loading routine…</p>}><Routine client={client} snap={snap} preset={driveReview} onClose={()=>setSnap(undefined)} onNavigate={navigate}/></Suspense>}
   </section>;
 }

@@ -101,11 +101,11 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await inspect("scope", targets.getByText("Clients", { exact: true }));
     await targets.getByText("Clients", { exact: true }).click();
     await expect(targets).toContainText("No targets allowed");
-    await page.getByTestId("team-agent-dialog").getByRole("button", { name: /^Save/ }).click();
-    await expect(page.getByTestId("team-agent-dialog")).toHaveCount(0);
+    await page.getByTestId("team-agent-form").getByRole("button", { name: /^Save/ }).click();
+    await expect(page.getByTestId("team-agent-form")).toHaveCount(0);
     await page.getByRole("button", { name: "Edit Scout", exact: true }).click();
     await expect(targets).toContainText("No targets allowed");
-    await page.getByTestId("team-agent-dialog").getByRole("button", { name: "Cancel" }).click();
+    await page.getByTestId("team-agent-form").getByRole("button", { name: "Cancel" }).click();
     await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
     await page.getByRole("button", { name: "Main agent settings" }).click();
     await targets.getByText("Allow only selected targets").click();

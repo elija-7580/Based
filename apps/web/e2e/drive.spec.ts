@@ -94,12 +94,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(toast(page)).toHaveText("Added 4 files");
     await expect(page.getByTestId("drive-count")).toHaveText("4 items");
     await areaMore(page, /^New folder/);
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Create" }).click();
-    await expect(dialog).toContainText("Give the folder a name.");
-    await dialog.getByLabel("Name").fill("Contracts");
-    await dialog.getByLabel("Name").press("Enter");
+    // die neue Zeile steht in der Liste, kein Fenster darüber; ohne Namen entsteht nichts
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Folder name" }).press("Enter");
+    await expect(page.getByTestId("drive-name")).toContainText("Enter a name.");
+    await expect(page.getByTestId("drive-count")).toHaveText("4 items");
+    await page.getByRole("textbox", { name: "Folder name" }).fill("Contracts");
+    await page.getByRole("textbox", { name: "Folder name" }).press("Enter");
+    await expect(page.getByTestId("drive-name")).toHaveCount(0);
     // Ordner zuerst, dann nach Name
     await expect.poll(() => names(page)).toEqual(["Contracts", "backup.zip", "logo.png", "notes.txt", "Offer 2026.pdf"]);
     await expect(row(page, "Offer 2026.pdf")).toContainText("PDF");
@@ -285,8 +287,8 @@ test("Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei", async (
   await open(page);
   await upload(page, "txt");
   await areaMore(page, /^New folder/);
-  await page.getByRole("dialog").getByLabel("Name").fill("Inbox");
-  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await page.getByRole("textbox", { name: "Folder name" }).fill("Inbox");
+  await page.keyboard.press("Enter");
   await expect(row(page, "Inbox")).toBeVisible();
 
   // Datei vom Rechner auf den Bereich: landet im offenen Ordner (hier: oberste Ebene)
@@ -369,8 +371,8 @@ test("Drive: sehr lange Namen in Liste, Pfad und Dateiansicht", async ({ page, b
   const long = `${word} final version ${"with a very long title ".repeat(4)}.txt`;
   await page.getByTestId("drive-file-input").setInputFiles([{ name: long, mimeType: "text/plain", buffer: Buffer.from("x") }]);
   await areaMore(page, /^New folder/);
-  await page.getByRole("dialog").getByLabel("Name").fill("Unterlagen ".repeat(14));
-  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
+  await page.getByRole("textbox", { name: "Folder name" }).fill("Unterlagen ".repeat(14));
+  await page.keyboard.press("Enter");
   await expect(page.locator("[data-drive-row]")).toHaveCount(2);
   await fits(page);
   await expect(page.locator("[data-drive-row][data-kind=text] .drive-ext")).toHaveText(".txt");
@@ -399,11 +401,11 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
 
   // ⇧N legt einen Ordner an (N lädt hoch); j beginnt ohne Klick bei der ersten Zeile
   await page.keyboard.press("Shift+N");
-  await expect(page.getByTestId("drive-name-dialog")).toBeVisible();
+  await expect(page.getByTestId("drive-name")).toBeVisible();
   await page.keyboard.type("Papers");
   await page.keyboard.press("Enter");
   await expect(row(page, "Papers")).toBeVisible();
-  await expect(page.getByTestId("drive-name-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("drive-name")).toHaveCount(0);
   await page.keyboard.press("j");
   await expect.poll(focused).toBe("Papers");
   await page.keyboard.press("ArrowDown");

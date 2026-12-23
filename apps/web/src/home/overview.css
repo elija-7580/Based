@@ -119,6 +119,8 @@ html:not([data-phone]) .home {
   .home-dock .composer-bar > .home-planner { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin: calc(-1 * var(--space-half)) auto calc(-1 * var(--space-half)) calc(-1 * var(--space-half)); padding: var(--space-half); overflow: hidden; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
+  /* Termin und Anordnung stehen an der Stelle des Tages. */
+  .home-beside { overflow: auto; }
   .home-main > .home-list { flex: 1 1 0; }
   .home-idle { gap: var(--space-5); padding: 0; }
   .home-idle h2, .home-main h2 { margin: 0; }

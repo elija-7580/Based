@@ -68,7 +68,7 @@
   .dbui-scroll .dbui-vrow > .dbui-group-head { position: sticky; left: 0; padding-left: calc(var(--dbui-gutter) + var(--space-2)); }
   .dbui-scroll .dbui-vrow .dbui-group-toggle { position: absolute; left: calc(var(--dbui-gutter) - var(--control-sm)); }
   .dbui-scroll .dbui-vrow .dbui-group-add { opacity: 0; }
-  .dbui-scroll .dbui-vrow:hover .dbui-group-add, .dbui-scroll .dbui-vrow .dbui-group-add:focus-visible { opacity: 1; }
+  .dbui-scroll .dbui-vrow:hover .dbui-group-add, .dbui-scroll .dbui-vrow .dbui-group-add:focus-within { opacity: 1; }
   .dbui-scroll .dbui-vrow > .dbui-group-head .dbui-group-title {
     max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }

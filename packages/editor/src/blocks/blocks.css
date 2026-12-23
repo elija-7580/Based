@@ -777,7 +777,7 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-ai-input { width: 100%; }
 .bx2-ai-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bx2-ai-status { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
-.bx2-ai-preview { max-height: calc(var(--space-8) * 4); overflow: auto; white-space: pre-wrap; color: var(--ink); padding-left: var(--space-3); border-left: var(--marker-width) solid var(--marker-strong); -webkit-user-select: text; user-select: text; }
+.bx2-ai-preview { max-height: calc(var(--space-8) * 4); overflow: auto; white-space: pre-wrap; color: var(--ink); -webkit-user-select: text; user-select: text; }
 /* Vorher/Nachher (nach AppFlowys AI-Writer): Neues trägt den Marker (Agentenarbeit), Entferntes ist durchgestrichen. */
 .bx2-ai-added { background: var(--marker); color: var(--ink); border-radius: var(--radius-xs); }
 .bx2-ai-removed { color: var(--muted); text-decoration: line-through; }

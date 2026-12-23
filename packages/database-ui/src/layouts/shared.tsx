@@ -5,7 +5,7 @@ import {
   addRow, deleteRows, dependencyProperty, duplicateRow, isTaskTracker, propertyOf, repeatProperty, setTaskRepeat, setValue, pv, taskRepeat, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
 } from "@based/core";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
@@ -157,7 +157,7 @@ export function GroupHeader({ group, prop, collapsed, onToggle, onAdd, drop }: {
           </span>
         ) : <span className="dbui-group-title">{group.title}</span>}
       <span className="dbui-count">{group.rows.length}</span>
-      {onAdd && <button type="button" className="dbui-icon-btn dbui-group-add" aria-label={`New in ${group.title}`} data-tip={`New in ${group.title}`} onClick={onAdd}><Icon name="plus" size={14} /></button>}
+      {onAdd && <span className="dbui-group-add"><BasedIconButton label={`New in ${group.title}`} size="sm" icon={<Icon name="plus" size={14} />} onClick={onAdd} /></span>}
       </div>
     </div>
   );

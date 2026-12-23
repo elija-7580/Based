@@ -38,7 +38,7 @@ import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
-import { BasedDialog, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
+import { BasedInlineForm, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
 import { derivedID, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
@@ -947,21 +947,23 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {phone && selected && !following ? null : dock}
     </div>
   );
+  // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
+  const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details">
+    {customizing ? <BasedInlineForm title="Customize overview" onClose={() => customize(false)} testID="overview-customize"
+      actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
+      <LayoutOptionsPanel area="overview" />
+    </BasedInlineForm> : event ? <EventDialog key={event.id} client={client} event={event} calendars={cal.writable}
+      readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
+      onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
+  </aside>;
   return (
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
       {headActions}
       {!phone && <div className="home-top">{greet}</div>}
-      {phone ? <>{dayColumn}{selected || step || section === "ask" || error ? <>{stageArea}{bottom}</> : section === "pages" ? bottom : null}</> : <>{stageArea}{bottom}{dayColumn}</>}
+      {phone && beside ? beside : phone ? <>{dayColumn}{selected || step || section === "ask" || error ? <>{stageArea}{bottom}</> : section === "pages" ? bottom : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
      </div>
 
-      {customizing && <BasedDialog open title="Customize overview" onClose={() => customize(false)}
-        actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
-        <LayoutOptionsPanel area="overview" />
-      </BasedDialog>}
-      {event && <EventDialog client={client} event={event} calendars={cal.writable}
-        readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
-        onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} />}
       {capture && <CaptureDialog client={client} onClose={id => {
         setCapture(false);
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }

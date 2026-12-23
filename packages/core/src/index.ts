@@ -80,7 +80,7 @@ export { classRules, cleanTitle, columnRatio, importedEmoji, NotionHTMLImporter,
 export type { NotionHTMLOptions } from "./interop/notion-html.js";
 export { codeSpan, decodeCSV, decodeInlineMarkdown, escapeTagLike, linkTarget, encodeCSV, guardCSVFormula, unguardCSVFormula, encodeInlineMarkdown, escapeMarkdown, formatDateValue as formatDateMention, MarkdownImporter, tableCells } from "./interop/markdown.js";
 export type { MarkdownBlock, MarkdownImporterOptions } from "./interop/markdown.js";
-export { commitPreparedImport, importNotionItems, inferCSVType, leadingEmoji, parseCSVValue, parseRelationCell, uniqueIDPrefix, preparedImportFromWire, preparedImportToWire, prepareImport } from "./interop/notion-import.js";
+export { commitPreparedImport, importNotionItems, inferCSVType, leadingEmoji, linkPropertyLines, parseCSVValue, parseRelationCell, uniqueIDPrefix, preparedImportFromWire, preparedImportToWire, prepareImport } from "./interop/notion-import.js";
 export type { ImportSource, NotionImportOptions, PreparedImport, PreparedImportWire } from "./interop/notion-import.js";
 export { findObsidianVault, ObsidianImporter, parseWikiTarget, splitFrontmatter, yamlList, type ObsidianImportOptions } from "./interop/obsidian-import.js";
 export { isLogseqGraph, logseqBlockIDs, logseqTitle, logseqToMarkdown } from "./interop/logseq.js";
@@ -177,7 +177,7 @@ export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)
 export {
   ME_SPEAKER, OTHERS_SPEAKER, TRANSCRIPT_CHUNK_SIZE, assignSpeakers, citations, secondsFromTimecode, segmentOrder, segmentsFromWords, speakerName,
-  speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
+  isRecordingCutNote, recordingCutNote, speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
 } from "./model/meeting.js";
 export type {
   AudioTrackRole, Citation, MeetingContextItem, MeetingInfo, MeetingSectionKind, MeetingSpeaker, MeetingStatus, MeetingTrack, SpeakerTurn,
