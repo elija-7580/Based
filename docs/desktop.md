@@ -136,7 +136,7 @@ pnpm --filter @based/desktop build    # .app unter apps/desktop/src-tauri/target
 
 Braucht Rust (stable). Unter Linux zusätzlich `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 librsvg2-dev libsoup-3.0-dev`; dort prüft `pnpm --filter @based/desktop exec tauri build --no-bundle` Konfiguration
-und Rust-Teil. Das App-Icon entsteht aus `apps/desktop/icon.svg` (= `docs/design/logo/based-icon-light.svg` im
+und Rust-Teil. Das App-Icon entsteht aus `apps/desktop/icon.svg` (geschrieben von `docs/design/logo/build.mjs`, = `docs/design/logo/based-icon-light.svg` im
 macOS-Raster) mit `pnpm --filter @based/desktop exec tauri icon icon.svg -o src-tauri/icons`.
 
 ## HTTP (Notion-API-Import, BSD-217)
