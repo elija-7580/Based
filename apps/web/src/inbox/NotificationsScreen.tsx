@@ -23,6 +23,8 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
+import { MAIL_ALERT_OPTIONS, mailAlerts, type MailAlertMode } from "../mail/alerts.js";
+import { featureVisible } from "../shell/beta.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
@@ -422,6 +424,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
   const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
   const toggle = (id: InboxCategory, on: boolean) => void client.agents({ op: "inboxMute", categories: on ? muted.filter((m) => m !== id) : [...muted, id] }).catch(() => undefined);
   const blocked = desktopAlerts.blocked();
+  const mail = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
   return (
     <BasedInlineForm onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
@@ -437,6 +440,7 @@ function Settings({ client, muted, onClose }: { client: StoreClient; muted: read
       <fieldset className="team-members">
         <legend className="t-meta">On this device</legend>
         <BasedCheck label="Desktop notifications" description={!desktopAlerts.supported() ? "Not available here" : blocked ? "Blocked in the system settings for Based" : "While Based is in the background"} checked={alerts} disabled={!desktopAlerts.supported() || blocked} onChange={(v) => void desktopAlerts.set(v)} />
+        {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
       </fieldset>
     </BasedInlineForm>
   );

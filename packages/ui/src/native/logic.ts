@@ -30,8 +30,8 @@ export const pointBox = (x: number, y: number): Box => ({ left: x, top: y, right
 // MARK: Menüs
 
 export type MenuEntry =
-  /** `icon`: Name aus dem Icon-Satz der App (gezeichnet über setMenuIcons). */
-  | { label: string; icon?: string; hint?: string; disabled?: boolean; danger?: boolean; checked?: boolean; run: () => void }
+  /** `icon`: Name aus dem Icon-Satz der App (gezeichnet über setMenuIcons); `tone`: Farbe des gefüllten Icons als Token (`var(--…)`). */
+  | { label: string; icon?: string; tone?: string; hint?: string; disabled?: boolean; danger?: boolean; checked?: boolean; run: () => void }
   | { separator: true }
   | { heading: string };
 

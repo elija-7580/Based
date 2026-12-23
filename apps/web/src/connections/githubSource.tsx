@@ -5,6 +5,8 @@
 // Aufgaben eines Projekts. Eingerichtet wird hier statt über Umgebungsvariablen des Servers: Token eintragen,
 // Repositories wählen und je einem Projekt zuordnen, Webhook-Adresse und -Geheimnis kopieren, trennen. Das Token geht
 // einmal an den eigenen Based-Server und bleibt dort (versiegelt); diese App bekommt es nie zurück.
+import { secretSetupPrompt } from "./setupPrompt.js";
+import { SetupPrompt } from "./SetupPromptButton.js";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import { githubApi, type GithubConnection, type GithubRepository, type GithubServer, type GithubStatus, type GithubWebhook } from "../brain/github.js";
@@ -150,6 +152,11 @@ export function GithubSetup({ deps, onDone, onCancel }: { deps: GithubDeps; onDo
     return <ConnectionForm submit="Connect" busy={busy} disabled={!server || !connection || token.trim().length < 20} onSubmit={() => void connect()} onCancel={replace ? () => { setReplace(false); setFailure(undefined); } : onCancel}>
       <p className="t-desc">Issues become tasks of a project. Pull requests, CI status, labels and comments show on the task. Nothing is written to GitHub without your confirmation.</p>
       <p className="t-desc">Create a <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">fine-grained access token</a> for the repositories you want. Permissions: Issues (read and write), Pull requests, Checks and Commit statuses (read-only). The token is stored encrypted on your Based server and never leaves it.</p>
+      <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "access token", provider: "GitHub", url: TOKEN_URL, requirements: [
+        "Type: fine-grained personal access token",
+        "Repository access: only the repositories I name when you ask me",
+        "Repository permissions: Issues read and write; Pull requests, Checks (if listed) and Commit statuses read-only; nothing else",
+      ] })} />
       {connection?.source === "environment" ? <p className="t-desc" data-testid="github-env">GitHub is currently set up with environment variables on the server. A connection saved here takes over; disconnecting returns to them.</p> : null}
       <BasedField label="Access token" type="password" value={token} onChange={(v) => { setToken(v); setFailure(undefined); }} autoFocus autoComplete="off" required disabled={busy || !server} placeholder="github_pat_…" />
       {failure ? <p className="t-desc conn-error" role="alert">{failure}</p> : null}

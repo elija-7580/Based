@@ -28,6 +28,10 @@ auf dieselbe Nachricht zutreffen. Beispielsweise findet `from:lisa subject:"Proj
 passende Nachrichten mit Anhang. Weitere Filter sind `to:` einschließlich Cc, `is:read`,
 `is:unread`, `is:flagged` und `is:answered`. Die Datumsfilter `after:2026-12-01` und
 `before:2027-01-01` umfassen den Dezember in UTC, einschließlich der unteren Grenze.
+Zwischen zwei Begriffen heißt `OR` (groß geschrieben) „eins von beiden“, ein `-` davor schließt aus:
+`from:lisa OR from:tom -newsletter`. Ausgeschlossen wird die ganze Unterhaltung im Ordner. Der Mailserver bekommt je
+Kombination eine eigene Anfrage, höchstens sechs; Ausschlüsse prüft Based selbst (`search.ts`).
+
 In der Unterhaltung oder nach einer Mehrfachauswahl desselben Kontos öffnet **Move to**
 die verfügbaren Zielordner. Die App verschiebt die Nachrichten aus dem gewählten Ordner.
 Für Ordner mit eigenem Namen braucht der Agent den exakten Pfad und die Konto-ID.
@@ -323,9 +327,9 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 
 - **Text zuerst:** Gezeigt wird der Textteil; das HTML der Mail steht hinter „Show original formatting“ (zuerst nur,
   wenn der Text unbrauchbar ist). HTML läuft immer in einem `iframe` mit `sandbox` ohne Skripte und ohne Netz (CSP);
-  Bilder aus dem Netz lädt erst „Load images“, je Nachricht.
+  Bilder aus dem Netz lädt erst „Load images“, je Nachricht, oder „Always for this sender“, je Absender.
 - **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `l` markieren,
-  `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
+  `h` erinnern, `m` stumm, `!` Junk, `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
   Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
@@ -343,6 +347,92 @@ es im Konto schon gibt (Groß- und Kleinschreibung egal), wird am Feld gemeldet.
 Eintrag im Zwischenspeicher verschwindet, der neue wird sofort abgeglichen. Tests: `mail-folders.test.ts`,
 `mail-imap.test.ts` („Ordner verwalten“), im Browser `e2e/mail-apple.spec.ts`. Noch nicht: Ordner in Ordner legen,
 Mails per Ziehen einsortieren.
+
+### Erinnern, stumm, VIP, blockieren (`marks.ts`)
+
+Maßstab Apple Mail (22.12.2026). Die Angaben liegen nur auf dem Based-Server, in `<db>.mail.sqlite`; der Mailserver
+und andere Mailprogramme sehen davon nichts.
+
+- **Remind me** (`h`): „Bring it back“ nimmt die Unterhaltung aus dem Posteingang und stellt sie zur gewählten Zeit
+  wieder nach oben (`sortAt`). „Only if no one replies“ lässt sie liegen und meldet sich nur, wenn bis dahin keine
+  Antwort kam. Eine neue Antwort beendet beides. Solange etwas wartet, steht in der Leiste **Reminders**. Fällige
+  Erinnerungen verschwinden nach „Done“, Archivieren oder Löschen, spätestens nach 30 Tagen; weiter als ein Jahr
+  voraus geht nicht. War der Server aus, holt er fällige beim Start nach.
+- **Mute** (`m`): die Unterhaltung bleibt, meldet sich aber nicht. **VIP**: eigene Ansicht, sobald es einen gibt.
+- **Block sender**: neue Mail dieser Adresse geht nach Junk und löst nichts aus. `!` verschiebt nach Junk oder zurück
+  und setzt dabei `$Junk`/`$NotJunk`, damit der Filter des Anbieters lernt.
+
+Routen: `POST /mail/v1/threads/marks`, `GET`/`POST /mail/v1/senders`. Tests: `mail-marks.test.ts`, `e2e/mail-marks.spec.ts`.
+
+### Abbestellen (`unsubscribe.ts`)
+
+Trägt eine Mail `List-Unsubscribe`, zeigt sie „This is from a mailing list.“ mit **Unsubscribe**. Vor dem Abbestellen
+nennt die Zeile, wer gefragt wird. Der Weg richtet sich nach den Kopfzeilen: One-Click nach RFC 8058 (der Server
+schickt den `POST`, nur https, nur an öffentliche Adressen, ohne Weiterleitung), sonst eine Mail an die Adresse der
+Liste, sonst die Seite des Absenders in einem neuen Tab. Agenten können nicht abbestellen. Schon zwischengespeicherte
+Mails holt der Server beim Öffnen einmal neu, damit die Angaben da sind (`BODY_VERSION`).
+
+### Anhänge ansehen
+
+Ein Klick auf eine Datei zeigt sie an der Stelle der Unterhaltung (`AttachmentPreview.tsx`): Bilder, PDF, Text und
+Tabellen mit denselben Bausteinen wie in Drive, sonst Name und Download. `←`/`→` blättern, `Esc` oder Leertaste führen
+zurück, „Save to Drive“ legt sie ab. Bilder bis 8 MiB stehen gleich unter dem Text, „Save all“ packt alles in ein ZIP.
+
+### Gespeicherte Suchen (`SavedSearch.tsx`, `apps/server/src/mail/saved.ts`)
+
+Was in Apple Mail „Intelligente Postfächer“ und „Regeln“ sind, ist hier eine Sache: eine Suche mit einem Namen. Sie
+steht unter „Saved searches“ in der Leiste und sucht in allen Ordnern außer Drafts, Trash und Junk (eigene Ordner, sobald man
+sie einmal geöffnet hat). Angelegt und geändert wird sie über der Liste, ohne Fenster.
+
+- Auf Wunsch räumt der Server neue Mail im Posteingang, die passt, gleich weg: in Archive, Junk, Trash oder einen eigenen
+  Ordner, als gelesen, mit Flagge. Mail, die schon da war, bleibt liegen. Bei mehreren Treffern gilt der erste Ordner.
+- Geprüft wird, was beim Eingang da ist: Absender, Empfänger, Betreff und der Anfang des Textes, nicht der ganze Text.
+- Was weggelegt oder als gelesen markiert wird, meldet sich nicht. Routinen sehen es weiterhin (`mail.received`).
+- Wird der eigene Ordner umbenannt, zieht die Suche mit; wird er gelöscht, bleibt die Mail im Posteingang.
+- Verschieben aus einer gespeicherten Suche gilt dem Ordner, aus dem die Zeile stammt (`origin`), Gesendetes bleibt liegen.
+- Höchstens 30, in `<db>.mail.sqlite` (`mail_saved`). Agenten haben dafür kein Werkzeug.
+
+### Termineinladungen (`Invite.tsx`, `packages/brain/src/calendar/invite.ts`)
+
+Trägt eine Mail einen Termin (`text/calendar`, iTIP nach RFC 5546), steht er über dem Text: was, wann, wo, wer einlädt
+und ob man da schon etwas vorhat. **Accept**, **Maybe** und **Decline** schicken dem Einladenden eine Antwort
+(`METHOD:REPLY`) vom Konto, das die Einladung bekommen hat. Vor dem Klick geht nichts hinaus, und Agenten haben dafür
+kein Werkzeug.
+
+- Accept und Maybe tragen den Termin in den Based-Kalender ein, Decline nimmt ihn wieder heraus. Steht derselbe Termin
+  (Titel und Beginn) schon in einem verbundenen Kalender, kommt kein zweiter dazu.
+- Eine geänderte Einladung fragt neu; nach der Antwort bringt Based den eingetragenen Termin auf den neuen Stand. Bei
+  einer Absage steht „Remove from calendar“ da. Welche Mail die neueste ist (`SEQUENCE`), weiß Based nur von geöffneten.
+- Welcher Termin zu welcher Einladung gehört, steht in `<db>.mail.sqlite` (`mail_invites`), nicht im Workspace.
+- Wiederholungen, die der Based-Kalender nicht genauso kennt (etwa „jeden zweiten Dienstag im Monat“), trägt er nur mit
+  dem ersten Datum ein und sagt das. Ein einzelnes verschobenes Datum einer Reihe wird nie von selbst eingetragen.
+- Zeitzonen mit Windows-Namen (Outlook, Exchange) kennt `windowsZones.ts`; das gilt auch für Kalender-Abos.
+
+### Flaggen in Farben (`flags.ts`)
+
+⇧L oder More → „Flag color…“ setzt eine von sieben Farben, L setzt oder entfernt die Flagge. Die Farbe steht als
+`$MailFlagBit0…2` beim Mailserver, so wie Apple Mail sie schreibt; dort und hier ist sie dieselbe. Nimmt ein Server
+keine eigenen Kennzeichen an, bleibt die Flagge rot.
+
+### Umleiten, Drucken, Quelltext
+
+- **Redirect** (More) reicht die letzte empfangene Nachricht unverändert weiter: die Bytes vom Mailserver, davor nur
+  `Resent-From`, `Resent-To`, `Resent-Date` und `Resent-Message-ID`. Antworten gehen an den ursprünglichen Absender. Es
+  gibt keine Kopie in „Gesendet“. Agenten haben dafür kein Werkzeug.
+- **Print** (P oder More) druckt die ganze Unterhaltung auf ein eigenes Blatt (`print.ts`), der Druckdialog sichert sie
+  auch als PDF. Der Rahmen führt keine Skripte aus. Bilder aus dem Netz sind nur dabei, wenn sie für jede Nachricht
+  erlaubt sind. ⌘P bleibt die Suche der App.
+- **Show source** (Details) zeigt den Quelltext mit allen Kopfzeilen, höchstens die ersten 200 KB.
+
+### Benachrichtigungen und Zähler (`notify.ts`, `alerts.ts`)
+
+Neue Mail und fällige Erinnerungen melden sich, während Based im Hintergrund ist. Eingeschaltet wird das je Gerät unter
+More → „Turn on notifications“ oder in den Einstellungen des Eingangs („Desktop notifications“); dort steht auch die
+Wahl „All new mail“, „Only VIPs“, „Off“. Mehr als drei auf einmal werden zusammengefasst, stumme Unterhaltungen
+melden sich nie. Ungelesene Mail der Posteingänge steht als Zahl an „Mail“ in der Leiste und am App-Symbol (Dock der
+Mac-App, installierte Web-App). Ist Based ganz geschlossen, kommt keine Meldung. In der Mac-App stammt
+`window.Notification` aus `tauri-plugin-notification`; ein Klick holt die App nach vorn, öffnet aber die
+Unterhaltung nicht.
 
 ### Liste neben der Lesefläche
 
@@ -407,6 +497,8 @@ pnpm --filter @based/server exec vitest run test/mail
 | `apps/server/test/mail-correspondents.test.ts` | Adressvorschläge: Reihenfolge, Wortanfänge, ohne eigene und automatische Adressen |
 | `apps/server/test/mail-older.test.ts` | Ältere Mails: Nachladen, Suche auf dem Mailserver, Verfall der `extra_at`-Zeilen, Empfänger |
 | `apps/web/e2e/mail-apple.spec.ts` | Im Browser gegen `real-stack.ts`: ältere Mails, Sent mit Empfängern, gescheiterte Zustellung, Retry am Banner, Verbinden und Aufgabe, drei Größen hell und dunkel |
+| `apps/server/test/mail-marks.test.ts` | Erinnern (auch über einen Neustart), stumm, VIP, blockieren, abbestellen auf den drei Wegen |
+| `apps/web/e2e/mail-marks.spec.ts` | Dasselbe in der Oberfläche, dazu Anhänge ansehen und Benachrichtigungen; drei Größen hell und dunkel |
 | `apps/server/test/mail-imap.test.ts` | Echter Transport gegen hoodiecrow-imap und smtp-server auf 127.0.0.1: TLS, STARTTLS, IDLE, UIDPLUS, Fehlerarten |
 
 Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailTransport() } })`, Postfach mit
@@ -414,7 +506,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Zurückstellen, Serverregeln und ein allgemeiner Rich-Text-Editor.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Kategorien, S/MIME und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).

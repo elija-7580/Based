@@ -290,7 +290,7 @@ describe("MailStore", () => {
     const f = fake();
     const store = await ready(f);
     const got: MailEvent[] = [];
-    const off = store.onEvent((e) => got.push(e));
+    const off = store.onEvent((e) => { if (e.type === "mail.received") got.push(e); });
     const disconnect = store.connect();
     await tick();
     expect(f.waits).toHaveLength(1);

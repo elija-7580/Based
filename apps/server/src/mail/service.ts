@@ -15,8 +15,8 @@ import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailI
 import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
-  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFolder, type MailFolderRole,
-  type MailMessage, type MailMessageSummary, type MailSendInput, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailFolder, type MailFolderRole,
+  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
@@ -24,9 +24,15 @@ import type { Logger } from "../log.js";
 import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment, type ComposeInput } from "./message.js";
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
-import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
+import { invitationReply, type Invitation } from "@based/brain/calendar";
+import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
+import { flagColorChange, flagColorIndex, flagColorName, flagColorOf } from "./flags.js";
+import { MailSaved } from "./saved.js";
+import { parseSearch, remoteSearches, type SearchQuery } from "./search.js";
+import { MailMarks, type DueReminder } from "./marks.js";
+import { postOneClick } from "./unsubscribe.js";
 import * as review from "./review.js";
 import { type RemoteSearch, definitelyNotSent, MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
@@ -56,6 +62,8 @@ export interface MailServiceOptions {
   folderLimit?: number | undefined;
   /** Inhalte der so vielen neuesten Nachrichten je Konto bleiben gespeichert (Standard 2000). */
   bodyCache?: number | undefined;
+  /** Für Tests: der Aufruf an die Liste beim Abbestellen. Gibt den HTTP-Status zurück. */
+  unsubscribePost?: ((url: string) => Promise<number>) | undefined;
 }
 
 export const MAIL_EVENT_BUFFER = 200;
@@ -170,6 +178,11 @@ type Host = {
   credentials(account: AccountRow): MailCredentials | undefined;
   bump(): void;
   emit(event: MailEvent): void;
+  marks: MailMarks;
+  /** Neue Mail von einem blockierten Absender aus dem Posteingang räumen. */
+  block(ids: string[]): void;
+  /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. */
+  sort(row: MessageRow): boolean;
   /** Mit wem gemailt wurde (`bindContacts`). */
   contacts(seen: MailContact[]): void;
   /** UIDs, die gerade verschoben werden (im Zwischenspeicher schon weg, auf dem Server noch da) – der Abgleich lässt sie aus. */
@@ -393,6 +406,7 @@ class AccountWorker {
       }
     }
     for (const f of wanted) if (store.dropExtras(this.id, f.path, this.host.now() - EXTRA_KEEP_MS)) { store.setMeta(`older-floor/${this.id}/${f.uidValidity}/${f.path}`, ""); changed = true; }
+    if (this.host.marks.prune(this.id)) changed = true;
     if (changed) this.host.bump();
     this.lastFull = this.host.now();
     // Auch, wer erst nach seiner Mail angelegt wurde (oder die Mail lag schon vor diesem Stand der App hier), rückt vor.
@@ -434,8 +448,8 @@ class AccountWorker {
           const known = index.get(r.uid);
           if (!known) continue;
           seen.add(r.uid);
-          const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered");
-          if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered) { store.setFlags(known.id, { unread, flagged, answered }); changed = true; }
+          const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered"), flagColor = flagColorOf(r.flags);
+          if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered || known.flagColor !== flagColor) { store.setFlags(known.id, { unread, flagged, flagColor, answered }); changed = true; }
         }
         for (const [uid, known] of index) if (!seen.has(uid)) gone.push(known.id);
         if (gone.length > 0) { store.deleteMessages(gone); changed = true; }
@@ -445,6 +459,10 @@ class AccountWorker {
     }
     const added: MessageRow[] = [];
     const contacts: MailContact[] = [];
+    const blocked: string[] = [];
+    const fresh = new Set<string>();
+    const senders = folder.role === "inbox" ? new Map(this.host.marks.senders().map((s) => [s.address, s])) : undefined;
+    const senderOf = (row: MessageRow) => senders?.get(row.from.address.trim().toLowerCase());
     if (envelopes.length > 0) {
       store.transaction(() => {
         // Älteste zuerst, damit eine Antwort die Unterhaltung ihrer Vorgängerin findet.
@@ -453,11 +471,16 @@ class AccountWorker {
           if ((nextUid && env.uid < nextUid) || index.has(env.uid) || leaving?.has(env.uid)) continue;
           const row = this.rowFor(account, path, status.uidValidity, env);
           store.upsertMessage(row);
+          const own = sameAddress(row.from.address, account.email);
+          if (row.from.address && !own && (folder.role === "inbox" || folder.role === "other" || folder.role === "archive"))
+            this.host.marks.arrived(this.id, row.threadId, env.receivedAt ?? env.date);
+          if ((baseline || known) && !own && senderOf(row)?.blocked) { blocked.push(row.id); continue; }
           if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
             // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
-            const fresh = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
+            const isNew = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
               && folder.syncedAt !== undefined && (env.receivedAt ?? env.date) > folder.syncedAt);
-            this.host.routines?.add(account, row, fresh);
+            this.host.routines?.add(account, row, isNew);
+            if (isNew) fresh.add(row.id);
           }
           added.push(row);
           const at = contactTime(env, this.host.now());
@@ -476,15 +499,20 @@ class AccountWorker {
     }
     if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
     if (folder.role === "inbox" && added.length && account.state === "connected") this.host.routines?.flush(this.id);
+    const sorted = new Set(added.filter((row) => fresh.has(row.id) && this.host.sort(row)).map((row) => row.id));
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
+        // Was eine gespeicherte Suche weglegt oder als gelesen markiert, soll auch nicht läuten.
+        const quiet = sorted.has(row.id) || this.host.marks.isMuted(account.id, row.threadId);
         this.host.emit({
           type: "mail.received", accountId: account.id, account: account.email, messageId: row.id, threadId: row.threadId, folder: row.folder,
           from: row.from, to: row.to.map((a) => a.address), subject: row.subject, snippet: row.snippet, receivedAt: row.date, unread: row.unread, hasAttachments: row.hasAttachments,
+          ...(senderOf(row)?.vip ? { vip: true } : {}), ...(quiet ? { muted: true } : {}),
         });
       }
     }
+    if (blocked.length) this.host.block(blocked);
     if (changed) this.host.bump();
     return added.length;
   }
@@ -574,13 +602,16 @@ class AccountWorker {
     // Antworten, die vor dieser Mail ankamen und nur sie nannten, hängen an einer vorläufigen Unterhaltung – umhängen.
     if (messageId) {
       const provisional = threadIdFor(account.id, "ref:" + messageId);
-      if (provisional !== threadId) store.db.run("UPDATE mail_messages SET thread_id = ? WHERE account_id = ? AND thread_id = ?", [threadId, account.id, provisional]);
+      if (provisional !== threadId) {
+        store.db.run("UPDATE mail_messages SET thread_id = ? WHERE account_id = ? AND thread_id = ?", [threadId, account.id, provisional]);
+        this.host.marks.rename(account.id, provisional, threadId);
+      }
     }
     const preview = env.preview ? snippetOf(env.preview.html ? htmlToText(env.preview.text) : env.preview.text) : "";
     return {
       id, accountId: account.id, folder, uid: env.uid, threadId, messageId, inReplyTo: env.inReplyTo, references: env.references,
       from: env.from ?? { address: "" }, to: env.to, cc: env.cc, subject: env.subject, snippet: preview, date: env.date,
-      unread: !env.flags.includes("\\Seen"), flagged: env.flags.includes("\\Flagged"), answered: env.flags.includes("\\Answered"), hasAttachments: env.hasAttachments,
+      unread: !env.flags.includes("\\Seen"), flagged: env.flags.includes("\\Flagged"), flagColor: flagColorOf(env.flags), answered: env.flags.includes("\\Answered"), hasAttachments: env.hasAttachments,
     };
   }
 }
@@ -592,6 +623,8 @@ export interface MailAttachmentContent { filename: string; contentType: string; 
 export class MailService implements MailApi {
   readonly store: MailStore;
   readonly delivery: DeliveryQueue;
+  private readonly marks: MailMarks;
+  private readonly saved: MailSaved;
   private readonly gmail: GmailOAuth;
   private readonly googleCredentials = new Map<string, MailCredentials>();
   private readonly vault: MailVault;
@@ -602,7 +635,7 @@ export class MailService implements MailApi {
   private readonly workers = new Map<string, AccountWorker>();
   private readonly listeners = new Set<(e: MailEvent) => void>();
   private readonly waiters = new Set<Waiter>();
-  private readonly recent: { seq: number; event: MailEvent }[] = [];
+  private readonly recent: { seq: number; event?: MailEvent; reminder?: MailReminderEvent }[] = [];
   /** Alte Kennung → neue nach einem Verschieben (solange der Server läuft), damit eine offene Antwort ihr Ziel findet. */
   private readonly aliases = new Map<string, string>();
   /** Siehe `Host.leaving`: Schlüssel „Konto\nOrdner“. */
@@ -651,6 +684,8 @@ export class MailService implements MailApi {
       changed: () => this.bump(),
       unavailable: () => this.log.warning("mail: scheduled delivery unavailable", {}),
     });
+    this.saved = new MailSaved(options.db, this.now);
+    this.marks = new MailMarks(options.db, this.now, (due) => this.remindersDue(due));
     this.seq = Number(this.store.meta("seq") ?? 0) || 0;
     this.host = {
       store: this.store, transport: this.transport, log: this.log, now: this.now,
@@ -661,6 +696,9 @@ export class MailService implements MailApi {
       credentials: (a) => this.credentials(a),
       bump: () => this.bump(),
       emit: (e) => this.emit(e),
+      marks: this.marks,
+      block: (ids) => { void this.moveToJunk(ids).catch(() => this.log.warning("mail: could not file mail of a blocked sender")); },
+      sort: (row) => this.sort(row),
       contacts: (seen) => this.contacts(seen),
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
@@ -686,6 +724,7 @@ export class MailService implements MailApi {
     if (this.started || this.closed) return;
     this.started = true;
     this.delivery.start();
+    this.marks.start();
     for (const a of this.store.accounts()) {
       if (a.paused) { if (a.state !== "paused") this.store.saveAccount({ ...a, state: "paused", stateText: undefined }); continue; }
       this.worker(a.id).start();
@@ -696,6 +735,7 @@ export class MailService implements MailApi {
     if (this.closed) return;
     this.closed = true;
     this.host.routines?.close();
+    this.marks.stop();
     await this.delivery.stop();
     for (const w of this.waiters) w.done();
     await Promise.all([...this.workers.values()].map((w) => w.stop()));
@@ -733,10 +773,14 @@ export class MailService implements MailApi {
     for (const w of [...this.waiters]) w.done();
   }
 
+  private buffer(entry: (typeof this.recent)[number]) {
+    this.recent.push(entry);
+    if (this.recent.length > MAIL_EVENT_BUFFER) this.recent.splice(0, this.recent.length - MAIL_EVENT_BUFFER);
+  }
+
   private emit(event: MailEvent) {
     this.seq++;
-    this.recent.push({ seq: this.seq, event });
-    if (this.recent.length > MAIL_EVENT_BUFFER) this.recent.splice(0, this.recent.length - MAIL_EVENT_BUFFER);
+    this.buffer({ seq: this.seq, event });
     try { this.store.setMeta("seq", String(this.seq)); } catch { /* beim Schließen */ }
     for (const l of [...this.listeners]) {
       try { l(event); } catch (e) { this.log.warning("mail: event listener failed", { error: e instanceof Error ? e.name : "unknown" }); }
@@ -926,6 +970,7 @@ export class MailService implements MailApi {
       ...(this.store.sealedPassword(a.id)?.[0] === 2 ? { auth: "google" as const } : {}),
       ...(replyReviewCount ? { replyReviewCount } : {}),
       delivery: this.delivery.counts(a.id),
+      reminders: this.marks.waiting(a.id),
       id: a.id, name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, imap: a.imap, smtp: a.smtp,
       ...(a.signature ? { signature: a.signature } : {}),
       ...(a.replySignature ? { replySignature: a.replySignature } : {}),
@@ -1102,6 +1147,7 @@ export class MailService implements MailApi {
         await s.renameFolder(path, to);
         this.store.removeFolder(account.id, path);
         this.store.saveFolder(row);
+        this.saved.retarget(account.id, path, to);
         await w.syncFolder(s, to).catch(() => undefined);
       });
     } catch (e) { throw this.actionError(e, account.id, "The folder could not be renamed on the mail server."); }
@@ -1114,7 +1160,7 @@ export class MailService implements MailApi {
     const account = this.requireAccount(accountId), w = this.requireWorker(account.id);
     this.ownFolder(account.id, path);
     try {
-      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); });
+      await w.run(async (s) => { await s.deleteFolder(path); this.store.removeFolder(account.id, path); this.saved.retarget(account.id, path); });
     } catch (e) { throw this.actionError(e, account.id, "The folder could not be deleted on the mail server."); }
     this.bump();
   }
@@ -1161,13 +1207,13 @@ export class MailService implements MailApi {
     const order = (f: FolderRow) => { const i = MAIL_ROLES.indexOf(f.role); return i < 0 ? MAIL_ROLES.length : i; };
     return this.store.folders(accountId)
       .sort((a, b) => a.accountId.localeCompare(b.accountId) || order(a) - order(b) || a.path.localeCompare(b.path))
-      .map((f) => ({ accountId: f.accountId, path: f.path, name: f.name, role: f.role, unread: f.unread, total: f.total }));
+      .map((f) => ({ ...this.folderOut(f), ...(f.role === "inbox" ? { unread: Math.max(0, f.unread - this.store.snoozedUnread(f.accountId, f.path)) } : {}) }));
   }
 
   private static summary(m: MessageRow): MailMessageSummary {
     return {
       id: m.id, accountId: m.accountId, folder: m.folder, threadId: m.threadId, from: m.from, to: m.to, cc: m.cc, subject: m.subject, snippet: m.snippet,
-      date: m.date, unread: m.unread, flagged: m.flagged, answered: m.answered, hasAttachments: m.hasAttachments,
+      date: m.date, unread: m.unread, flagged: m.flagged, ...(m.flagged ? { flagColor: flagColorName(m.flagColor ?? 0) } : {}), answered: m.answered, hasAttachments: m.hasAttachments,
     };
   }
 
@@ -1191,7 +1237,7 @@ export class MailService implements MailApi {
     }
     return {
       id: newest.threadId, accountId: newest.accountId, subject: rows[0]!.subject, participants, recipients, snippet: newest.snippet, date: newest.date, count: rows.length,
-      unread: rows.some((m) => m.unread), flagged: rows.some((m) => m.flagged), hasAttachments: rows.some((m) => m.hasAttachments), messageIds: rows.map((m) => m.id),
+      unread: rows.some((m) => m.unread), flagged: rows.some((m) => m.flagged), ...(rows.some((m) => m.flagged) ? { flagColor: flagColorName(rows.filter((m) => m.flagged).at(-1)!.flagColor ?? 0) } : {}), hasAttachments: rows.some((m) => m.hasAttachments), messageIds: rows.map((m) => m.id),
     };
   }
 
@@ -1199,7 +1245,11 @@ export class MailService implements MailApi {
     const limit = Math.min(Math.max(Math.floor(query.limit ?? 50) || 50, 1), 100);
     const where = query.folder?.trim() || "inbox";
     const accounts = query.accountId !== undefined ? [this.requireAccount(query.accountId)] : this.store.accounts();
-    const role = roleOf(where);
+    if (where === "reminders") return this.reminderThreads(accounts, query);
+    const saved = savedIDOf(where);
+    if (saved) return this.savedThreads(saved, accounts, query, limit);
+    const vip = where === "vip";
+    const role = vip ? "inbox" : roleOf(where);
     const folders: { accountId: string; path: string }[] = [];
     if (role) {
       for (const a of accounts) { const f = this.store.folderByRole(a.id, role); if (f) folders.push({ accountId: a.id, path: f.path }); }
@@ -1215,32 +1265,256 @@ export class MailService implements MailApi {
       }
       folders.push({ accountId: f.accountId, path: f.path });
     }
-    const terms = (query.q?.toLowerCase().match(/(?:[^"\s]*"[^"]*"|[^\s"]+)/g) ?? [])
-      .map(term => term.replaceAll('"', "")).filter(Boolean).slice(0, 12);
-    const filter = { folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit };
+    const terms = parseSearch(query.q);
+    const senders = vip ? this.marks.senders().filter((s) => s.vip).map((s) => s.address) : undefined;
+    if (senders?.length === 0) return { threads: [], more: false };
+    const inbox = folders.length > 0 && folders.every((f) => this.store.getFolder(f.accountId, f.path)?.role === "inbox");
+    const filter = {
+      folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit, senders,
+      // Eine Suche findet auch Zurückgestelltes; sonst wäre es nur in seiner Ansicht zu finden.
+      ...(inbox ? { reminders: { hide: terms.length === 0, lift: vip || terms.length ? [] : folders.map((f) => f.accountId) } } : {}),
+    };
     let groups = this.store.threads(filter);
     let searching = false;
     if (terms.length > 0) {
       // Suche: der Mailserver sucht im ganzen Ordner mit; seine Treffer stehen danach im Zwischenspeicher.
       if (query.before === undefined && await this.searchServer(folders, terms) === "running") searching = true;
       groups = this.store.threads(filter);
-    } else if (!query.unread && !query.flagged && groups.length <= limit) {
+    } else if (!query.unread && !query.flagged && !vip && groups.length <= limit) {
       // Am Ende des Zwischenspeichers angekommen: die nächsten älteren Köpfe holen, solange der Mailserver welche hat.
       const jobs = folders.flatMap((f) => { const w = this.workers.get(f.accountId); return w?.hasOlder(f.path) ? [w.run((s) => w.loadOlder(s, f.path, OLDER_PAGE)).catch(() => 0)] : []; });
       if (jobs.length) { await this.within(Promise.all(jobs)); groups = this.store.threads(filter); }
     }
-    const older = terms.length === 0 && !query.unread && !query.flagged && folders.some((f) => this.workers.get(f.accountId)?.hasOlder(f.path));
-    return { threads: groups.slice(0, limit).map((g) => MailService.threadSummary(g)), more: groups.length > limit || older, ...(searching ? { searching } : {}) };
+    const older = terms.length === 0 && !vip && !query.unread && !query.flagged && folders.some((f) => this.workers.get(f.accountId)?.hasOlder(f.path));
+    return { threads: this.withMarks(groups.slice(0, limit)), more: groups.length > limit || older, ...(searching ? { searching } : {}) };
+  }
+
+  /** Unterhaltungen der Liste mit dem, was Based sich zu ihnen merkt. */
+  private withMarks(groups: readonly MessageRow[][]): MailThreadSummary[] {
+    const vips = new Set(this.marks.senders().filter((s) => s.vip).map((s) => s.address));
+    return groups.map((rows) => {
+      const t = MailService.threadSummary(rows);
+      const reminder = this.marks.reminderOf(t.accountId, t.id);
+      // Steht nur eine Erinnerung hier, darf „Archivieren“ nicht die gesendete oder archivierte Mail verschieben.
+      const inbox = reminder ? this.store.folderByRole(t.accountId, "inbox")?.path : undefined;
+      return {
+        ...t,
+        ...(reminder ? { reminder, messageIds: rows.filter((m) => m.folder === inbox).map((m) => m.id), ...(reminder.due ? { sortAt: Math.max(t.date, reminder.at) } : {}) } : {}),
+        ...(this.marks.isMuted(t.accountId, t.id) ? { muted: true } : {}),
+        ...(rows.some((m) => vips.has(m.from.address.trim().toLowerCase())) ? { vip: true } : {}),
+      };
+    });
+  }
+
+  /** Ansicht „Reminders“: woran Based noch erinnert, das Nächste zuerst (ohne Blättern, höchstens 500). */
+  private reminderThreads(accounts: readonly AccountRow[], query: MailThreadQuery): { threads: MailThreadSummary[]; more: boolean } {
+    const waiting = this.marks.reminders(accounts.map((a) => a.id)).filter((r) => !r.reminder.due).slice(0, 500);
+    if (!waiting.length || query.before !== undefined) return { threads: [], more: false };
+    const folders = accounts.flatMap((a) => this.store.folders(a.id)).filter((f) => f.role !== "trash" && f.role !== "junk" && f.role !== "drafts");
+    const terms = parseSearch(query.q);
+    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, threadIds: waiting.map((r) => r.threadId), limit: 500 });
+    return { threads: this.withMarks(groups).sort((a, b) => a.reminder!.at - b.reminder!.at), more: false };
+  }
+
+  // MARK: Gespeicherte Suchen
+
+  /** Wo sie sucht: überall außer Entwürfen, Papierkorb und Spam; eigene Ordner, sobald man sie einmal geöffnet hat. */
+  private savedFolders(search: MailSavedSearch, accounts: readonly AccountRow[]): FolderRow[] {
+    return accounts.filter((a) => !search.accountId || a.id === search.accountId).flatMap((a) => this.store.folders(a.id))
+      .filter((f) => !["trash", "junk", "drafts"].includes(f.role) && (f.role !== "other" || f.wanted));
+  }
+
+  private async savedThreads(id: string, accounts: readonly AccountRow[], query: MailThreadQuery, limit: number): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
+    const search = this.saved.get(id);
+    if (!search) throw new MailError("This saved search no longer exists.", 404);
+    const folders = this.savedFolders(search, accounts);
+    const terms = [...parseSearch(search.q), ...parseSearch(query.q)];
+    const searching = folders.length > 0 && query.before === undefined && await this.searchServer(folders, terms) === "running";
+    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
+    const threads = this.withMarks(groups.slice(0, limit)).map((t, i) => {
+      // Archivieren und Verschieben gelten dem, was im Posteingang liegt, sonst dem Ordner der neuesten Mail; Gesendetes bleibt liegen.
+      const rows = groups[i]!, roleAt = (m: MessageRow) => folders.find((f) => f.accountId === m.accountId && f.path === m.folder)?.role;
+      const from = rows.find((m) => roleAt(m) === "inbox") ?? rows.filter((m) => roleAt(m) !== "sent").at(-1) ?? rows.at(-1)!;
+      const role = roleAt(from), here = rows.filter((m) => m.folder === from.folder);
+      // Gmail führt jede Mail auch unter „All Mail“: dieselbe Nachricht zählt einmal.
+      const count = new Set(rows.map((m) => m.messageId || m.id)).size;
+      return { ...t, count, messageIds: here.map((m) => m.id), origin: role && role !== "other" ? role : from.folder };
+    });
+    return { threads, more: groups.length > limit, ...(searching ? { searching } : {}) };
+  }
+
+  async searches(): Promise<MailSavedSearch[]> {
+    const accounts = this.store.accounts();
+    return this.saved.list().map((s) => ({ ...s, unread: this.store.threads({ folders: this.savedFolders(s, accounts), terms: parseSearch(s.q), unread: true, limit: 98 }).length }));
+  }
+  async saveSearch(input: MailSavedInput): Promise<MailSavedSearch> {
+    if (input.accountId !== undefined) this.requireAccount(input.accountId);
+    const to = input.apply?.to?.trim();
+    if (to && !roleOf(to)) {
+      if (input.accountId === undefined) throw new MailError("A mailbox of your own belongs to one account. Choose the account first.", 400);
+      const folder = this.store.getFolder(input.accountId, to);
+      if (!folder) throw new MailError("This mailbox does not exist.", 404);
+      // Was dorthin geräumt wird, soll die Suche auch dort finden.
+      if (!folder.wanted) this.store.saveFolder({ ...folder, wanted: true });
+    }
+    if (to && ["inbox", "sent", "drafts"].includes(roleOf(to) ?? "")) throw new MailError("New mail can’t be moved there.", 400);
+    const search = this.saved.save(input);
+    this.bump();
+    return search;
+  }
+  async deleteSearch(id: string): Promise<void> {
+    this.saved.remove(id);
+    this.bump();
+  }
+
+  /**
+   * Neue Mail im Posteingang nach den gespeicherten Suchen einordnen. Der erste Ordner gewinnt, gelesen und Flagge gelten
+   * von allen. Geprüft wird, was beim Eingang da ist: Absender, Empfänger, Betreff und der Anfang des Textes.
+   * `true`: sie verlässt den Posteingang oder gilt schon als gelesen.
+   */
+  private sort(row: MessageRow): boolean {
+    const hits = this.saved.list().filter((s) => s.apply && (!s.accountId || s.accountId === row.accountId) && this.store.matching([row.id], parseSearch(s.q)).length > 0).map((s) => s.apply!);
+    if (!hits.length) return false;
+    const to = hits.find((a) => a.to)?.to, read = hits.some((a) => a.read), flag = hits.some((a) => a.flag);
+    void (async () => {
+      if ((read && row.unread) || (flag && !row.flagged)) await this.setFlags([row.id], { ...(read ? { unread: false } : {}), ...(flag ? { flagged: true } : {}) });
+      if (to) await this.move([row.id], to);
+    })().catch(() => this.log.warning("mail: could not sort new mail by a saved search"));
+    return !!to || read;
+  }
+
+  // MARK: Erinnerungen, stumm, Absender, Abbestellen
+
+  async mark(threadIds: readonly string[], change: MailMarkChange): Promise<void> {
+    const threads = [...new Set(threadIds)].map((id) => this.store.threadMessages(id)).filter((rows) => rows.length > 0);
+    if (!threads.length) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
+    this.store.transaction(() => {
+      for (const rows of threads) {
+        const { accountId, threadId } = rows[0]!;
+        const inbox = this.store.folderByRole(accountId, "inbox")?.path;
+        if (change.remind === null) this.marks.clear(accountId, threadId);
+        else if (change.remind) this.marks.remind(accountId, threadId, { ...change.remind, anywhere: !rows.some((m) => m.folder === inbox) });
+        if (change.muted !== undefined) this.marks.setMuted(accountId, threadId, change.muted);
+      }
+    });
+    this.bump();
+  }
+
+  private remindersDue(due: DueReminder[]) {
+    for (const d of due) {
+      const newest = this.store.threadMessages(d.threadId).at(-1);
+      if (!newest) { this.marks.clear(d.accountId, d.threadId); continue; }
+      this.seq++;
+      this.buffer({ seq: this.seq, reminder: { type: "mail.reminder", accountId: d.accountId, threadId: d.threadId, kind: d.kind, subject: newest.subject, from: newest.from, at: d.at } });
+    }
+    this.bump();
+  }
+
+  async senders(): Promise<MailSender[]> { return this.marks.senders(); }
+  async setSender(address: string, patch: MailSenderPatch): Promise<MailSender> {
+    if (patch.blocked && this.store.accounts().some((a) => sameAddress(a.email, address))) throw new MailError("You can’t block your own address.", 400);
+    const sender = this.marks.setSender(address, patch);
+    this.bump();
+    return sender;
+  }
+
+  /** In den Spam-Ordner; Konten ohne einen räumen in den Papierkorb. */
+  private async moveToJunk(ids: string[]) {
+    const rows = this.store.getMessages(ids);
+    for (const accountId of new Set(rows.map((m) => m.accountId)))
+      await this.move(rows.filter((m) => m.accountId === accountId).map((m) => m.id), this.store.folderByRole(accountId, "junk") ? "junk" : "trash");
+  }
+
+  private unsubscribeInfo(accountId: string, list: MessageBody["list"]): MailUnsubscribe | undefined {
+    if (!list) return undefined;
+    const at = this.marks.unsubscribedAt(accountId, list.id);
+    const done = at === undefined ? {} : { at };
+    if (list.oneClick) return { how: "request", to: new URL(list.oneClick).hostname, ...done };
+    if (list.mail) return { how: "email", to: list.mail.to, ...done };
+    return list.web ? { how: "web", to: new URL(list.web).hostname, url: list.web, ...done } : undefined;
+  }
+
+  async unsubscribe(messageId: string): Promise<MailUnsubscribe> {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("This message does not exist (it may have been moved or deleted).", 404);
+    const list = (m.body ?? (await this.load(m)).body).list;
+    if (!list) throw new MailError("This message has no way to unsubscribe.", 422);
+    if (!list.oneClick && !list.mail) throw new MailError("This list can only be left on its own page.", 409);
+    let asked = false;
+    if (list.oneClick) {
+      const status = await (this.options.unsubscribePost ?? postOneClick)(list.oneClick).catch((e: unknown) => { if (e instanceof MailError) throw e; return 0; });
+      asked = status >= 200 && status < 400;
+      if (!asked) this.log.warning("mail: unsubscribe request failed", { status });
+    }
+    if (!asked && list.mail) {
+      const account = this.requireAccount(m.accountId);
+      const { compose, recipients } = await this.outgoing({ accountId: account.id, to: [{ address: list.mail.to }], subject: list.mail.subject, text: list.mail.body }, account, true);
+      await this.submit(account, compose, recipients, undefined);
+      asked = true;
+    }
+    if (!asked) throw new MailError("The list did not accept the request. Try again later, or use the link in the message.", 502);
+    this.marks.noteUnsubscribed(m.accountId, list.id);
+    this.bump();
+    return this.unsubscribeInfo(m.accountId, list)!;
+  }
+
+  /** Ein einzelnes Datum einer Reihe hat seinen eigenen Stand. */
+  private static inviteKey(i: Invitation): string { return i.occurrence ? `${i.uid}\n${i.occurrence}` : i.uid; }
+
+  private inviteInfo(accountId: string, invite: Invitation | undefined): MailInvite | undefined {
+    if (!invite) return undefined;
+    const { echo: _echo, sequence, ...rest } = invite;
+    // Die Antwort eines anderen gehört zum eigenen Termin und sagt nichts über den Stand einer Einladung.
+    if (invite.method === "reply") return { ...rest, canAnswer: false };
+    const key = MailService.inviteKey(invite), me = this.store.getAccount(accountId)?.email.toLowerCase();
+    this.marks.sawInvite(accountId, key, sequence, invite.method === "cancel");
+    const state = this.marks.invite(accountId, key)!;
+    const later = invite.method === "cancel" ? undefined : state.cancelled ? "cancelled" as const : state.sequence > sequence ? "changed" as const : undefined;
+    // Sonst gilt, was der Einladende schon weiß (Zusage von einem anderen Gerät).
+    const answer = state.answer && state.answered >= sequence ? state.answer : invite.people.find((p) => p.address.toLowerCase() === me)?.answer;
+    return {
+      ...rest, ...(answer ? { answer } : {}), ...(later ? { later } : {}), ...(state.eventId ? { eventId: state.eventId } : {}),
+      canAnswer: invite.method === "request" && !later && !!invite.organizer && invite.organizer.address.toLowerCase() !== me,
+    };
+  }
+
+  private async inviteOf(messageId: string) {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("This message does not exist (it may have been moved or deleted).", 404);
+    const invite = (m.body && !this.outdated(m) ? m.body : (await this.load(m)).body).invite;
+    if (!invite || invite.method === "reply") throw new MailError("This message is not an invitation.", 422);
+    return { m, invite, key: MailService.inviteKey(invite), info: this.inviteInfo(m.accountId, invite)! };
+  }
+
+  /** Dem Einladenden antworten. Nur auf Klick; die Antwort geht vom Konto, das die Einladung bekommen hat. */
+  async answerInvite(messageId: string, answer: MailInviteAnswer): Promise<MailInvite> {
+    const { m, invite, key, info } = await this.inviteOf(messageId);
+    if (!info.canAnswer) throw new MailError(info.later === "cancelled" ? "This event was cancelled." : info.later ? "This event has changed. Answer the newer invitation." : "This invitation does not ask for an answer.", 409);
+    const account = this.requireAccount(m.accountId);
+    if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
+    const word = { accepted: "Accepted", tentative: "Maybe", declined: "Declined" }[answer], who = account.senderName || account.email;
+    const text = { accepted: `${who} accepted this invitation.`, tentative: `${who} might come.`, declined: `${who} declined this invitation.` }[answer];
+    const { compose, recipients } = await this.outgoing({ accountId: account.id, to: [{ address: invite.organizer!.address }], subject: `${word}: ${invite.title}`, text, replyTo: m.id }, account, true);
+    await this.submit(account, { ...compose, calendarReply: invitationReply(invite, { address: account.email, name: account.senderName }, answer, this.now()) }, recipients, undefined);
+    this.marks.answerInvite(m.accountId, key, invite.sequence, answer);
+    this.bump();
+    return this.inviteInfo(m.accountId, invite)!;
+  }
+
+  async linkInvite(messageId: string, eventId: string | null): Promise<MailInvite> {
+    const { m, invite, key } = await this.inviteOf(messageId);
+    this.marks.linkInvite(m.accountId, key, eventId);
+    this.bump();
+    return this.inviteInfo(m.accountId, invite)!;
   }
 
   private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown> }>();
 
   /** `done`: Treffer stehen im Zwischenspeicher (oder es gab nichts zu fragen); `running`: der Mailserver sucht noch. */
-  private async searchServer(folders: readonly { accountId: string; path: string }[], terms: readonly string[]): Promise<"done" | "running"> {
-    const { criteria, words } = remoteCriteria(terms);
-    if (criteria.length === 0) return "done";
+  private async searchServer(folders: readonly { accountId: string; path: string }[], query: SearchQuery): Promise<"done" | "running"> {
+    const searches = remoteSearches(query).map((terms) => ({ terms, ...remoteCriteria(terms) })).filter((s) => s.criteria.length > 0);
     const jobs: Promise<unknown>[] = [];
-    for (const f of folders) {
+    for (const { f, terms, criteria, words } of folders.flatMap((f) => searches.map((s) => ({ f, ...s })))) {
       const w = this.workers.get(f.accountId);
       if (!w?.connected) continue;
       const key = [f.accountId, f.path, ...terms].join("\n");
@@ -1274,8 +1548,9 @@ export class MailService implements MailApi {
     return cur;
   }
 
-  private static full(m: MessageRow, body: MessageBody): MailMessage {
-    return { ...MailService.summary(m), snippet: m.snippet, bcc: body.bcc, replyTo: body.replyTo, text: body.text, ...(body.html !== undefined ? { html: body.html } : {}), remoteImages: body.remoteImages, attachments: body.attachments };
+  private full(m: MessageRow, body: MessageBody): MailMessage {
+    const unsubscribe = this.unsubscribeInfo(m.accountId, body.list), invite = this.inviteInfo(m.accountId, body.invite);
+    return { ...MailService.summary(m), snippet: m.snippet, bcc: body.bcc, replyTo: body.replyTo, text: body.text, ...(body.html !== undefined ? { html: body.html } : {}), remoteImages: body.remoteImages, attachments: body.attachments, ...(unsubscribe ? { unsubscribe } : {}), ...(invite ? { invite } : {}) };
   }
 
   /** Inhalt vom Server holen, lesen, zwischenspeichern. Gleichzeitige Anfragen teilen sich einen Abruf. */
@@ -1298,7 +1573,7 @@ export class MailService implements MailApi {
       }
       const mail = await parseMail(source);
       const attachments = mail.attachments.map(({ bytes: _bytes, ...meta }) => meta);
-      const body: MessageBody = { text: mail.text, html: mail.html, remoteImages: mail.remoteImages, bcc: mail.bcc, replyTo: mail.replyTo, attachments };
+      const body: MessageBody = { text: mail.text, html: mail.html, remoteImages: mail.remoteImages, bcc: mail.bcc, replyTo: mail.replyTo, attachments, ...(mail.list ? { list: mail.list } : {}), ...(mail.invite ? { invite: mail.invite } : {}), v: BODY_VERSION };
       const before = this.store.getMessage(m.id);
       this.store.saveBody(m, body, snippetOf(mail.text));
       if (++this.bodySaves % 50 === 0) this.store.trimBodies(m.accountId, this.host.opts.bodyCache);
@@ -1318,12 +1593,17 @@ export class MailService implements MailApi {
     while (this.parsed.size > 4) this.parsed.delete(this.parsed.keys().next().value!);
   }
 
+  /** Der Inhalt wurde gelesen, bevor Based die heutigen Felder kannte, und lässt sich gerade neu holen. */
+  private outdated(m: MessageRow): boolean {
+    return (m.body?.v ?? 1) < BODY_VERSION && !!this.workers.get(m.accountId)?.connected;
+  }
+
   async message(id: string): Promise<MailMessage> {
     const m = this.store.getMessage(this.resolve(id));
     if (!m) throw new MailError("This message does not exist (it may have been moved or deleted).", 404);
-    if (m.body) return MailService.full(m, m.body);
-    const { body } = await this.load(m);
-    return MailService.full(this.store.getMessage(m.id) ?? m, body);
+    if (m.body && !this.outdated(m)) return this.full(m, m.body);
+    const { body } = m.body ? await this.load(m).catch(() => ({ body: m.body! })) : await this.load(m);
+    return this.full(this.store.getMessage(m.id) ?? m, body);
   }
 
   async thread(id: string): Promise<MailThread> {
@@ -1345,19 +1625,20 @@ export class MailService implements MailApi {
     }
     const messages: MailMessage[] = [];
     for (const m of rows) {
-      if (m.body) { messages.push(MailService.full(m, m.body)); continue; }
+      // Vor `BODY_VERSION` gelesen: nur die neueste noch einmal holen, sonst hinge eine lange Unterhaltung am Mailserver.
+      if (m.body && !(m === rows.at(-1) && this.outdated(m))) { messages.push(this.full(m, m.body)); continue; }
       try {
         const { body } = await this.load(m);
-        messages.push(MailService.full(this.store.getMessage(m.id) ?? m, body));
+        messages.push(this.full(this.store.getMessage(m.id) ?? m, body));
       } catch (e) {
         if (e instanceof MailError && e.status === 404) continue;
         // Nicht erreichbar: lieber die Vorschau zeigen als die ganze Unterhaltung verweigern.
-        messages.push(MailService.full(m, { text: m.snippet, remoteImages: false, bcc: [], replyTo: [], attachments: [] }));
+        messages.push(this.full(m, m.body ?? { text: m.snippet, remoteImages: false, bcc: [], replyTo: [], attachments: [] }));
       }
     }
     if (messages.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const kept = rows.filter((m) => messages.some((x) => x.id === m.id)).map((m) => this.store.getMessages([m.id])[0] ?? m);
-    return { ...MailService.threadSummary(kept), messages };
+    return { ...this.withMarks([kept])[0]!, messageIds: kept.map((m) => m.id), messages };
   }
 
   async importMailbox(target: MailImportTarget, messages: string[]): Promise<MailImportResult> {
@@ -1489,13 +1770,16 @@ export class MailService implements MailApi {
     return w;
   }
 
-  async setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void> {
+  async setFlags(ids: readonly string[], change: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void> {
+    // Eine Farbe setzt die Flagge mit; ohne Farbe ist eine neue Flagge rot, und Entfernen räumt die Farbe weg.
+    const flagged = change.flagColor ? true : change.flagged;
+    const flags = { unread: change.unread, flagged, flagColor: change.flagColor ? flagColorIndex(change.flagColor) : flagged === false ? 0 : undefined };
     if (flags.unread === undefined && flags.flagged === undefined) throw new MailError("Nothing to change.", 400);
     const groups = this.groups(ids);
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
     let failure: unknown;
     for (const g of groups) {
-      const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged));
+      const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged) || (flags.flagColor !== undefined && (m.flagColor ?? 0) !== flags.flagColor));
       if (changed.length === 0) continue;
       let w: AccountWorker;
       try { w = this.requireWorker(g.accountId); } catch (e) { failure ??= e; continue; }
@@ -1508,11 +1792,12 @@ export class MailService implements MailApi {
       const add: string[] = [], remove: string[] = [];
       if (flags.unread !== undefined) (flags.unread ? remove : add).push("\\Seen");
       if (flags.flagged !== undefined) (flags.flagged ? add : remove).push("\\Flagged");
+      if (flags.flagColor !== undefined) { const bits = flagColorChange(flags.flagColor); add.push(...bits.add); remove.push(...bits.remove); }
       try {
         await w.run((s) => s.setFlags(g.folder, changed.map((m) => m.uid), { add, remove }));
         // Ein Abgleich, der vor dem Befehl an der Reihe war, hat den alten Stand vom Server zurückgeschrieben – noch einmal setzen.
         const now = new Map(this.store.getMessages(changed.map((m) => m.id)).map((m) => [m.id, m]));
-        const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged)); });
+        const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged) || (flags.flagColor !== undefined && (n.flagColor ?? 0) !== flags.flagColor)); });
         if (stale.length > 0) {
           this.store.transaction(() => {
             for (const m of stale) this.store.setFlags(m.id, flags);
@@ -1522,7 +1807,7 @@ export class MailService implements MailApi {
         }
       } catch (e) {
         this.store.transaction(() => {
-          for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged });
+          for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged, flagColor: m.flagColor ?? 0 });
           this.store.adjustUnread(g.accountId, g.folder, -unreadDelta);
         });
         this.bump();
@@ -1588,6 +1873,12 @@ export class MailService implements MailApi {
         this.bump();
         let map: Map<number, number> | undefined;
         try {
+          // Spam-Filter lernen am Verschieben; die üblichen Merker sagen es auch denen, die darauf achten.
+          const wasJunk = this.store.getFolder(g.accountId, g.folder)?.role === "junk";
+          if ((dest.role === "junk") !== wasJunk && (dest.role === "junk" || dest.role === "inbox")) {
+            const [add, remove] = dest.role === "junk" ? [["$Junk"], ["$NotJunk"]] : [["$NotJunk"], ["$Junk"]];
+            await w.run((s) => s.setFlags(g.folder, full.map((m) => m.uid), { add, remove })).catch(() => undefined);
+          }
           map = await w.run((s) => s.move(g.folder, full.map((m) => m.uid), dest.path));
           settled();
         } catch (e) {
@@ -1600,6 +1891,7 @@ export class MailService implements MailApi {
           this.bump();
           throw e;
         }
+        if (this.store.getFolder(g.accountId, g.folder)?.role === "inbox") this.marks.filed(g.accountId, new Set(full.map((m) => m.threadId)));
         const now = this.store.getFolder(g.accountId, dest.path) ?? dest;
         if (map && now.uidValidity) {
           // Der Server hat die neuen UIDs genannt: gleich am Ziel eintragen (kein „neue Mail“ beim nächsten Abgleich).
@@ -1649,6 +1941,30 @@ export class MailService implements MailApi {
     if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
     const { compose, original, recipients } = await this.outgoing(input, account, true);
     return this.submit(account, compose, recipients, original);
+  }
+
+  /**
+   * „Redirect“ wie in Apple Mail: die ursprünglichen Bytes gehen unverändert an andere, davor nur `Resent-*`
+   * (RFC 5322, 3.6.6). Es entsteht keine Kopie in „Gesendet“; der Empfänger sieht den ursprünglichen Absender.
+   */
+  async redirect(messageId: string, to: readonly MailAddress[]): Promise<void> {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("The original message is no longer available.", 404);
+    const recipients = [...new Set(to.map((a) => a.address.trim()).filter(Boolean))];
+    if (!recipients.length) throw new MailError("Add at least one recipient.", 400);
+    const account = this.requireAccount(m.accountId);
+    if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
+    const source = await this.source(m.id);
+    const creds = this.credentials(this.requireAccount(account.id));
+    if (!creds) throw new MailError("The saved password can no longer be read. Enter it again in the account settings.", 409, "password");
+    const head = [`Resent-Date: ${new Date(this.now()).toUTCString().replace("GMT", "+0000")}`, `Resent-From: <${account.email}>`, `Resent-To: ${recipients.map((r) => `<${r}>`).join(",\r\n ")}`, `Resent-Message-ID: ${newMessageId(account.email)}`];
+    try {
+      await this.transport.sendMail(creds, { from: account.email, to: recipients, raw: Buffer.concat([Buffer.from(head.join("\r\n") + "\r\n"), source]) });
+    } catch (e) {
+      this.log.warning("mail: redirect failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
+      throw describeFailure(e, account, 502);
+    }
+    this.log.info("mail: redirected", { recipients: recipients.length });
   }
 
   private async submit(account: AccountRow, compose: ComposeInput, recipients: string[], original: MessageRow | undefined, begin?: () => void, accepted?: () => void) {
@@ -1732,7 +2048,11 @@ export class MailService implements MailApi {
   // MARK: Long-Poll
 
   async wait(after: number, opts: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined } = {}): Promise<MailChanges> {
-    const reply = (): MailChanges => ({ seq: this.seq, events: this.recent.filter((r) => r.seq > after).map((r) => r.event) });
+    const reply = (): MailChanges => {
+      const fresh = this.recent.filter((r) => r.seq > after);
+      const reminders = fresh.flatMap((r) => r.reminder ?? []);
+      return { seq: this.seq, events: fresh.flatMap((r) => r.event ?? []), ...(reminders.length ? { reminders } : {}) };
+    };
     // `after` größer als der Zähler: der Zwischenspeicher wurde gelöscht – sofort antworten, der Client fängt neu an.
     if (this.seq !== after || opts.signal?.aborted || this.closed) return reply();
     const seconds = opts.timeoutSeconds;
