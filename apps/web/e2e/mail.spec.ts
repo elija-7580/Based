@@ -680,6 +680,8 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toHaveValue("Ann Lee\nNorthwind");
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  // Sagt bei Rot, wo der Fokus stattdessen steht (WebKit ließ ihn im Formular auf der Seite woanders landen).
+  await expect.poll(() => page.evaluate(() => { const a = document.activeElement; return a ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 40)}` : "none"; })).toBe("radio:Plain text");
   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
