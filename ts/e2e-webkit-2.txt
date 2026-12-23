@@ -1,61 +1,61 @@
-failure b65f55f97a257a07e6b2c221a10126e44d34ed36
+success 488b87ed85a6da9db487566720c12caeec61bb2f
+  ✓  250 [webkit] › e2e/editor-polish.spec.ts:198:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (3.8s)
+  -  251 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  253 [webkit] › e2e/elements-size.spec.ts:51:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (7.1s)
+  -  254 [webkit] › e2e/elements-size.spec.ts:89:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  255 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.5s)
+  ✓  256 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (2.5s)
+  ✓  257 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.4s)
+  ✓  252 [webkit] › e2e/editor-polish.spec.ts:237:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (18.1s)
+  ✓  258 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.7s)
+  ✓  260 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (3.4s)
+  ✓  259 [webkit] › e2e/editor-polish.spec.ts:312:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.5s)
+  ✓  261 [webkit] › e2e/feedback-1111.spec.ts:18:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.7s)
+  ✓  263 [webkit] › e2e/feedback-1111.spec.ts:39:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (4.3s)
+  ✓  262 [webkit] › e2e/editor-polish.spec.ts:359:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (5.3s)
+  ✓  265 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (3.2s)
+  ✓  266 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.6s)
+  ✓  264 [webkit] › e2e/feedback-1111.spec.ts:64:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (6.0s)
+  ✓  267 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (2.9s)
+  ✓  268 [webkit] › e2e/feedback-1111.spec.ts:103:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (5.9s)
+  ✓  269 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.0s)
+  ✓  270 [webkit] › e2e/feedback-1111.spec.ts:136:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (3.7s)
+  ✓  271 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (4.0s)
+  ✓  272 [webkit] › e2e/feedback-1111.spec.ts:172:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (4.3s)
+  ✓  273 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (5.9s)
+  ✓  274 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (5.0s)
+  ✓  275 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.5s)
+  ✓  276 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (7.5s)
+  ✓  277 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (4.3s)
+  ✓  278 [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (2.6s)
+  ✓  279 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.7s)
+  ✓  280 [webkit] › e2e/font-consistency.spec.ts:82:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.5s)
+  ✓  281 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.8s)
+  ✓  283 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (3.6s)
+  ✓  282 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.6s)
+  ✓  284 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (3.8s)
+  ✓  286 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (4.1s)
+  ✓  285 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (8.9s)
+  ✓  287 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (4.0s)
+  ✓  289 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (4.1s)
+  ✓  288 [webkit] › e2e/font-consistency.spec.ts:154:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.3s)
+  ✓  290 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (3.1s)
+(node:31116) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  292 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (3.2s)
+  ✓  293 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (3.5s)
+  ✓  294 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (3.3s)
+  ✓  291 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (8.1s)
+{"t":"2026-12-23T15:26:34.795Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
+  ✓  295 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (4.8s)
+{"t":"2026-12-23T15:26:45.513Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  296 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (7.8s)
+  ✓  297 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (1.6s)
+  ✓  298 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (15.6s)
+  ✓  299 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (13.2s)
+  ✓  300 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (7.1s)
+{"t":"2026-12-23T15:27:25.734Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
+  ✓  301 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (4.0s)
 
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  locator('.mail-rows [role=row]:focus')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" locator('.mail-rows [role=row]:focus') with timeout 5000ms
-      - waiting for locator('.mail-rows [role=row]:focus')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      521 |   await page.keyboard.press("j");
-      522 |   await page.keyboard.press("j");
-    > 523 |   await expect(focused).toHaveCount(1);
-          |                         ^
-      524 |   await page.keyboard.press("#");
-      525 |   await expect(page.getByTestId("mail-toast")).toContainText("Moved to Trash");
-      526 |   await page.keyboard.press("ControlOrMeta+z");
-        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:523:25
-
-    Error Context: test-results/daily-flows-Mail-nach-Lösc-bfd6d-ltenes-E-räumt-nur-eine-weg-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  locator('.mail-rows [role=row]:focus')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" locator('.mail-rows [role=row]:focus') with timeout 5000ms
-      - waiting for locator('.mail-rows [role=row]:focus')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      526 |   await page.keyboard.press("ControlOrMeta+z");
-      527 |   await expect(page.getByTestId("mail-toast")).toContainText("Moved back");
-    > 528 |   await expect(focused).toHaveCount(1);
-          |                         ^
-      529 |   const archived = () => page.evaluate(() => (globalThis as unknown as { __mailFake: { calls: { method: string }[] } }).__mailFake.calls.filter((c) => !/^(list|threads|thread|accounts|folders|wait|events|poll|get|search|status|deliver)/i.test(c.method)).length);
-      530 |   const before = await archived();
-      531 |   await page.keyboard.down("e");
-        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:528:25
-
-    Error Context: test-results/daily-flows-Mail-nach-Lösc-bfd6d-ltenes-E-räumt-nur-eine-weg-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/daily-flows.spec.ts:515:1 › Mail: nach Löschen und ⌘Z steht der Fokus wieder auf der Zeile, gehaltenes E räumt nur eine weg 
   12 skipped
-  288 passed (13.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  289 passed (16.0m)

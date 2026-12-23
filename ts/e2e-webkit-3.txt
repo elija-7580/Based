@@ -1,61 +1,61 @@
-success b65f55f97a257a07e6b2c221a10126e44d34ed36
-  -  276 [webkit] › e2e/meeting.spec.ts:492:1 › Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte bleibt auf der Seite
-  -  277 [webkit] › e2e/meeting.spec.ts:519:1 › Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis dahin da und die Notizen bleiben
-  ✓  275 [webkit] › e2e/mail.spec.ts:1660:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (7.1s)
-  ✓  279 [webkit] › e2e/mail.spec.ts:1660:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (6.9s)
-  ✓  280 [webkit] › e2e/mail.spec.ts:1732:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.1s)
-  ✓  281 [webkit] › e2e/mail.spec.ts:1758:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (2.4s)
-  ✓  282 [webkit] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) (4.0s)
-  ✓  278 [webkit] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg (16.1s)
-  ✓  283 [webkit] › e2e/mention-everywhere.spec.ts:165:3 › Seitenkommentar: @ wählt Seite und Aufgabe, der Kommentar verlinkt, das Ziel nennt die Seite (1280, light) (6.3s)
-  ✓  284 [webkit] › e2e/model-picker.spec.ts:35:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (8.5s)
-  ✓  285 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (5.4s)
-  ✓  286 [webkit] › e2e/model-picker.spec.ts:100:1 › Agent model is a dialog draft and leaves the chat unchanged (3.6s)
-  ✓  287 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (4.1s)
-  ✓  288 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (3.8s)
-  ✓  289 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (3.7s)
-  ✓  290 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (4.7s)
-  ✓  291 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (3.9s)
-  ✓  292 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (5.1s)
-  ✓  293 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (4.4s)
-  ✓  294 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (4.7s)
-  ✓  295 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (4.7s)
-  ✓  296 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (2.9s)
-  ✓  297 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (2.6s)
-  ✓  298 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.6s)
-  ✓  299 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.0s)
-  ✓  300 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (2.3s)
-  ✓  301 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.7s)
-  ✓  302 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (2.0s)
-  ✓  303 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (1.7s)
+success 488b87ed85a6da9db487566720c12caeec61bb2f
+  -  278 [webkit] › e2e/meeting.spec.ts:519:1 › Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis dahin da und die Notizen bleiben
+  ✓  277 [webkit] › e2e/mail.spec.ts:1660:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (6.2s)
+  ✓  280 [webkit] › e2e/mail.spec.ts:1732:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.8s)
+  ✓  281 [webkit] › e2e/mail.spec.ts:1758:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (2.3s)
+  ✓  282 [webkit] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) (3.3s)
+  ✓  279 [webkit] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg (15.0s)
+  ✓  283 [webkit] › e2e/mention-everywhere.spec.ts:165:3 › Seitenkommentar: @ wählt Seite und Aufgabe, der Kommentar verlinkt, das Ziel nennt die Seite (1280, light) (4.6s)
+  ✓  285 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (5.1s)
+  ✓  284 [webkit] › e2e/model-picker.spec.ts:35:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (6.4s)
+  ✓  287 [webkit] › e2e/model-picker.spec.ts:100:1 › Agent model is a dialog draft and leaves the chat unchanged (3.3s)
+  ✓  286 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (4.7s)
+  ✓  288 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (4.3s)
+  ✓  289 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (3.3s)
+  ✓  290 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (3.6s)
+  ✓  291 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (3.5s)
+  ✓  292 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (5.0s)
+  ✓  293 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (4.3s)
+  ✓  294 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (4.0s)
+  ✓  295 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (4.1s)
+  ✓  296 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (2.4s)
+  ✓  297 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (2.8s)
+  ✓  298 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.8s)
+  ✓  299 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.8s)
+  ✓  300 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (2.1s)
+  ✓  301 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.9s)
+  ✓  302 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (1.8s)
+  ✓  303 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (1.6s)
 
 
-  1) [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
+  1) [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
 
-    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveCount(expected) failed
 
-    Locator: getByTestId('home-approval')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
+    Locator:  getByTestId('issues-new').locator('[data-issue]')
+    Expected: 2
+    Received: 3
+    Timeout:  5000ms
 
     Call log:
-      - Expect "toBeVisible" getByTestId('home-approval') with timeout 5000ms
-      - waiting for getByTestId('home-approval')
+      - Expect "toHaveCount" getByTestId('issues-new').locator('[data-issue]') with timeout 5000ms
+      - waiting for getByTestId('issues-new').locator('[data-issue]')
+        14 × locator resolved to 3 elements
+           - unexpected value "3"
 
 
-      124 |   await page.keyboard.press("d");
-      125 |   await page.keyboard.press("Escape");
-    > 126 |   await expect(approval(page)).toBeVisible();
-          |                                ^
-      127 |   // offener Dialog
-      128 |   await page.getByRole("button", { name: "More", exact: true }).click();
-      129 |   await page.getByRole("menuitem", { name: /Customize overview/ }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/home-assign-approve.spec.ts:126:32
+      104 |   await page.keyboard.press("a");
+      105 |   await page.getByRole("menuitem", { name: /^Writer/ }).click();
+    > 106 |   await expect(col("new")).toHaveCount(2);
+          |                            ^
+      107 |   await expect(page.locator("[data-issue]", { hasText: "Safari" })).toHaveAttribute("aria-label", /Writer/);
+      108 |
+      109 |   // Suche nach Nummer
+        at /home/runner/work/Based/Based/apps/web/e2e/github-issues.spec.ts:106:28
 
-    Error Context: test-results/home-assign-approve-a-und--54e1d-m-Dialog-entscheiden-nichts-webkit/error-context.md
+    Error Context: test-results/github-issues-GitHub-Issue-0e88d-Tasten-Zuweisen-Seitenblatt-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
+    [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
   29 skipped
-  272 passed (13.9m)
+  272 passed (13.2m)

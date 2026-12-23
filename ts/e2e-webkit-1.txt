@@ -1,61 +1,61 @@
-success b65f55f97a257a07e6b2c221a10126e44d34ed36
-  ✓  265 [webkit] › e2e/chat.spec.ts:123:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (3.3s)
-{"t":"2026-12-23T15:05:07.024Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  266 [webkit] › e2e/chat.spec.ts:145:1 › Fehler mit Retry (2.7s)
-  ✓  264 [webkit] › e2e/chatgpt.spec.ts:78:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (9.5s)
-(node:26244) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  267 [webkit] › e2e/chat.spec.ts:157:1 › Vollseite und zurück ins Panel (4.5s)
-  ✓  269 [webkit] › e2e/chat.spec.ts:175:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.2s)
-  ✓  268 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (7.2s)
-  -  270 [webkit] › e2e/chat.spec.ts:203:1 › Screenshots web-chat-*
-  ✓  271 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (6.7s)
-  ✓  272 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (6.7s)
-  ✓  273 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (3.9s)
-  ✓  275 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (280ms)
-  ✓  276 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (2.3s)
-  ✓  274 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (7.5s)
-  ✓  278 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (4.9s)
-  ✓  277 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (7.7s)
-  ✓  280 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (4.4s)
-  ✓  279 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (4.7s)
-  ✓  281 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (3.0s)
-  ✓  282 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · light (6.2s)
-  ✓  283 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (3.7s)
-(node:27546) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  285 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.2s)
-  ✓  284 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · dark (6.1s)
-  ✓  287 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · light (4.8s)
-  ✓  286 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (8.5s)
-  ✓  288 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · dark (5.8s)
-  ✓  289 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (5.1s)
-  ✓  290 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · light (6.1s)
-  ✓  291 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (7.3s)
-  ✓  292 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · dark (5.8s)
-  ✓  293 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (6.0s)
-  ✓  294 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · light (5.6s)
-  ✓  295 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (4.4s)
-  ✓  297 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (4.2s)
-  ✓  296 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · dark (5.9s)
-  ✓  298 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (3.8s)
-  ✓  299 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · light (6.4s)
-  ✓  300 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (4.0s)
-  ✓  302 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (3.8s)
-  ✓  301 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · dark (5.4s)
-  ✓  303 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (4.0s)
-  ✓  304 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (4.5s)
-  ✓  305 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (3.9s)
-  ✓  306 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (2.5s)
-  ✓  307 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (2.7s)
-  ✓  308 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (2.5s)
-  ✓  309 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (2.7s)
-  ✓  310 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (2.6s)
-  ✓  311 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (3.7s)
-  ✓  312 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (3.6s)
-  ✓  313 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.0s)
-  ✓  314 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (4.8s)
-  ✓  315 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (2.3s)
+failure 488b87ed85a6da9db487566720c12caeec61bb2f
+  ✓  316 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.5s)
 
+
+  1) [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment ─────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('assignment-settings').getByTestId('ai-settings')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('assignment-settings').getByTestId('ai-settings') with timeout 5000ms
+      - waiting for getByTestId('assignment-settings').getByTestId('ai-settings')
+
+
+      475 |     await form.getByRole("button", { name: "Set up a model" }).press("Enter");
+      476 |     const settings = page.getByTestId("assignment-settings");
+    > 477 |     await expect(settings.getByTestId("ai-settings")).toBeVisible();
+          |                                                       ^
+      478 |     await page.keyboard.press("ControlOrMeta+Enter");
+      479 |     await expect(settings).toBeVisible();
+      480 |     if (escape) await page.keyboard.press("Escape");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:477:55
+
+    Error Context: test-results/chat-model-setup-paths-return-to-the-unsent-assignment-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('assignment-settings').getByTestId('ai-settings')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('assignment-settings').getByTestId('ai-settings') with timeout 5000ms
+      - waiting for getByTestId('assignment-settings').getByTestId('ai-settings')
+
+
+      475 |     await form.getByRole("button", { name: "Set up a model" }).press("Enter");
+      476 |     const settings = page.getByTestId("assignment-settings");
+    > 477 |     await expect(settings.getByTestId("ai-settings")).toBeVisible();
+          |                                                       ^
+      478 |     await page.keyboard.press("ControlOrMeta+Enter");
+      479 |     await expect(settings).toBeVisible();
+      480 |     if (escape) await page.keyboard.press("Escape");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:477:55
+
+    Error Context: test-results/chat-model-setup-paths-return-to-the-unsent-assignment-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment ──────────
   21 skipped
-  294 passed (13.4m)
+  293 passed (19.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf
