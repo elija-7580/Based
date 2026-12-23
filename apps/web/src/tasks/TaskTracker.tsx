@@ -252,7 +252,8 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     if (!shown || !paneActive) return;
     const t = setTimeout(() => {
       const a = document.activeElement;
-      if (body.current && idleFocus(a)) focusView(body.current);
+      // Am Telefon gibt es keine Tasten: dort bliebe nur ein Rahmen um die erste Aufgabe.
+      if (body.current && idleFocus(a) && !document.documentElement.hasAttribute("data-phone")) focusView(body.current);
     }, 0);
     return () => clearTimeout(t);
   }, [shown, paneActive]);

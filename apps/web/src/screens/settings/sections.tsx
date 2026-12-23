@@ -131,12 +131,15 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [code, setCode] = useState("");
   // Der Server nimmt dieses Gerät nicht mehr an (abgemeldet, widerrufen): ein Satz und der Weg zurück statt „HTTP 401“.
   const denied = connected && deviceDenied(status);
+  // Wer schon ein Token tippt, hat gewählt: das Formular stellt dann nicht mehr von selbst auf die Anmeldung um. Vorher
+  // verschwand das Token-Feld eine halbe Sekunde nach der Adresse unter den Fingern, wenn der Server ein Konto hat.
+  const typedToken = token.trim() !== "";
   useEffect(() => {
-    if (connected || ticket || chosen || saving || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (connected || ticket || chosen || saving || typedToken || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
     let live = true;
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
-  }, [connected, ticket, chosen, saving, url]);
+  }, [connected, ticket, chosen, saving, typedToken, url]);
   useEffect(() => { if (!connected) setAccount(undefined); }, [connected]);
   const signingIn = byAccount && !ticket && !connected;
   useInvitation((invitation) => {

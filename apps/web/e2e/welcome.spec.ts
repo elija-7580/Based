@@ -311,14 +311,12 @@ test("Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ so
     await expect(logo).toHaveAttribute("aria-label", "Based");
     await expect(logo).toHaveAttribute("data-state", "done");
     const rest = () => logo.evaluate((el) => ({
-      base: el.querySelector(".base")!.getAttribute("width"),
-      caret: el.querySelector(".caret")!.getAttribute("opacity"),
-      blocks: [...el.querySelectorAll("g[opacity]")].map((g) => g.getAttribute("opacity")),
+      opacity: el.querySelector(".stroke")!.getAttribute("opacity"),
+      dash: el.querySelector(".stroke")!.getAttribute("stroke-dasharray"),
+      dot: Number(el.querySelector(".dot")!.getAttribute("r")),
     }));
     const played = await rest();
-    expect(Number(played.base)).toBe(80);
-    expect(Number(played.caret)).toBe(0);
-    expect(played.blocks).toEqual(["1", "1"]);
+    expect(played).toEqual({ opacity: "1", dash: null, dot: 8 });
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();

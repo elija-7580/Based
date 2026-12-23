@@ -5,7 +5,7 @@
 // ist der Standard des Routers; ein Gast-Token bekommt 403. Eingaben werden mit zod geprüft, Fehler des Dienstes
 // (`MailError`) gehen als `{error, field?}` mit ihrem Status zurück.
 import { z } from "zod";
-import { MAIL_FILE_COUNT, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
+import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
 import type { ContactsSync } from "../contacts-sync.js";
 import type { MailService } from "./service.js";
@@ -38,10 +38,10 @@ const accountInput = z.object({
   // Die genaue Grenze (200 KB, mit klarer Meldung) prüft der Dienst; hier nur eine grobe Obergrenze.
   signature, replySignature: signature, forwardSignature: signature,
 });
-const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional() });
+const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional(), followUps: z.boolean().optional() });
 const id = z.string().min(1).max(200);
 const ids = z.array(id).min(1).max(500);
-const flagsInput = z.object({ ids, unread: z.boolean().optional(), flagged: z.boolean().optional() });
+const flagsInput = z.object({ ids, unread: z.boolean().optional(), flagged: z.boolean().optional(), flagColor: z.enum(MAIL_FLAG_COLORS).optional() });
 const moveInput = z.object({ ids, to: z.string().trim().min(1).max(1000) });
 const sendInput = z.object({
   accountId: id,
@@ -205,6 +205,50 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("GET", "/mail/v1/threads/:id", async ({ params }) => {
     try { return json({ thread: await mail.thread(params.id!) }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/threads/marks", async ({ body }) => {
+    const input = read(z.object({
+      ids, remind: z.object({ at: z.number().int().positive(), kind: z.enum(["later", "no-reply", "follow-up"]) }).strict().nullable().optional(), muted: z.boolean().optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { ids: threads, remind, muted } = input.value;
+    if (remind === undefined && muted === undefined) return bad("give remind or muted");
+    try { await mail.mark(threads, { remind, muted }); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/senders", async () => json({ senders: await mail.senders() }));
+  router.add("POST", "/mail/v1/senders", async ({ body }) => {
+    const input = read(z.object({ address: address.shape.address, name: text(200).optional(), vip: z.boolean().optional(), blocked: z.boolean().optional(), images: z.boolean().optional() }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { address: who, ...patch } = input.value;
+    try { return json({ sender: await mail.setSender(who, patch) }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/searches", async () => json({ searches: await mail.searches() }));
+  router.add("POST", "/mail/v1/searches", async ({ body }) => {
+    const input = read(z.object({
+      id: z.string().regex(/^[\w-]{1,64}$/).optional(), name: text(200), q: text(500), accountId: text(200).optional(),
+      apply: z.object({ to: text(1000).optional(), read: z.boolean().optional(), flag: z.boolean().optional() }).strict().optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json({ search: await mail.saveSearch(input.value) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/searches/delete", async ({ body }) => {
+    const input = read(z.object({ id: text(200) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { await mail.deleteSearch(input.value.id); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
+    try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/messages/:id/invite", async ({ params, body }) => {
+    const input = read(z.union([z.object({ answer: z.enum(["accepted", "tentative", "declined"]) }).strict(), z.object({ eventId: z.string().min(1).max(200).nullable() }).strict()]), body);
+    if (!input.ok) return input.reply;
+    const v = input.value;
+    try { return json({ invite: "answer" in v ? await mail.answerInvite(params.id!, v.answer) : await mail.linkInvite(params.id!, v.eventId) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/messages/:id/redirect", async ({ params, body }) => {
+    const input = read(z.object({ to: z.array(address).min(1).max(50) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { await mail.redirect(params.id!, input.value.to); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/messages/:id", async ({ params }) => {
     try { return json({ message: await mail.message(params.id!) }); } catch (e) { return failed(e); }
   });
@@ -249,8 +293,8 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/messages/flags", async ({ body }) => {
     const input = read(flagsInput, body);
     if (!input.ok) return input.reply;
-    if (input.value.unread === undefined && input.value.flagged === undefined) return bad("give unread or flagged");
-    try { await mail.setFlags(input.value.ids, { unread: input.value.unread, flagged: input.value.flagged }); return json({ ok: true }); } catch (e) { return failed(e); }
+    if (input.value.unread === undefined && input.value.flagged === undefined && input.value.flagColor === undefined) return bad("give unread or flagged");
+    try { await mail.setFlags(input.value.ids, { unread: input.value.unread, flagged: input.value.flagged, flagColor: input.value.flagColor }); return json({ ok: true }); } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/messages/move", async ({ body }) => {
     const input = read(moveInput, body);

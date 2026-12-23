@@ -198,3 +198,48 @@ test("Startbildschirm dunkel: Anmeldung und Wiederherstellung passen in alle dre
     await shots(page, "start-token", browserName, ["dark"]);
   } finally { await context.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("Wer ein Token tippt, wird nicht auf die Anmeldung umgestellt: Einstellungen und Startbildschirm", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(120_000);
+  // Der Server hat seit dem ersten Test ein Konto. Die Antwort auf die Frage danach kommt erst, wenn das Token schon
+  // getippt ist – so wie an einem langsamen Gerät. Vorher verschwand dann das Token-Feld unter den Fingern.
+  const hold = async (target: Page) => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    await target.route("**/account/v1/status", async (route) => { await gate; await route.continue(); });
+    return release;
+  };
+
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await openSync(page);
+  let release = await hold(page);
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token", { exact: true }).fill(TOKEN);
+  release();
+  await page.waitForTimeout(1500);
+  await expect(page.getByLabel("Token", { exact: true })).toHaveValue(TOKEN);
+  await expect(page.getByLabel("Email")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
+  // Die Anmeldung bleibt einen Klick entfernt.
+  await page.getByRole("button", { name: "Sign in with email" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();
+
+  const dir = mkdtempSync(join(tmpdir(), "based-account-token-"));
+  const context = await (playwright as unknown as Record<string, BrowserType>)[browserName]!.launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
+  await context.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  const start = context.pages()[0] ?? await context.newPage();
+  try {
+    await start.goto("/");
+    await expect(start.getByTestId("workspace-start")).toBeVisible();
+    await start.getByRole("button", { name: "Open an existing workspace" }).click();
+    release = await hold(start);
+    await start.getByLabel("Server address or pairing link").fill(serverURL);
+    await start.getByLabel("Device token").fill(TOKEN);
+    release();
+    await start.waitForTimeout(1500);
+    await expect(start.getByLabel("Device token")).toHaveValue(TOKEN);
+    await expect(start.getByLabel("Email")).toHaveCount(0);
+  } finally { await context.close(); rmSync(dir, { recursive: true, force: true }); }
+});

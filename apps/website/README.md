@@ -18,10 +18,10 @@ sie aus den Seitenquellen). Nach einer Änderung dort die Dateien hierher kopier
   an den Beta-Umfang, deshalb gibt es für sie keine `CLAIMS`-Patches mehr. Kopfzeile ohne „Agents“ (bleibt im Footer),
   Footer-Zeile „Your data. Based. …“ auf allen Seiten (`patchNav`). Test: `framing (17.11.2026)` in `test/site.test.mjs`.
 - Startseite: am Handy (≤ 760 px) die eigene Mobile-Version (`Mobile.dc.html`), `/?desktop` erzwingt die Desktop-Version.
-- Logo-Intro: auf jeder Seite „tippt“ sich das Zeichen im Kopf beim Laden einmal (Linie, Einfügemarke, Stamm, Bauch; wie in
-  der App, `apps/web/src/components/logoTimeline.ts`). Reines CSS aus `build.mjs`, weil nur CSS-Animationen das Abgleichen
-  des DOM überstehen; `site.js` nimmt danach `lg-intro` weg. Hover gibt einen „Anschlag“ (Linie gibt nach, Blöcke kippeln).
-  Die Hüpf-Animationen aus dem Canvas (`bsdStem`, `bsdBowl`) sind überall abgeschaltet.
+- Logo-Intro: auf jeder Seite zeichnet sich das Zeichen im Kopf beim Laden einmal in einem Strich, dann kommt der blaue
+  Punkt (wie in der App, `apps/web/src/components/logoTimeline.ts`). Reines CSS aus `build.mjs`, weil nur CSS-Animationen
+  das Abgleichen des DOM überstehen; `site.js` nimmt danach `lg-intro` weg. Hover lässt den Punkt kurz nachgeben. Die
+  Canvas-Seiten enthalten noch das alte Zeichen, `build.mjs` ersetzt es (`LOGO_SVG_OLD`).
 - Nur heller Modus: kein dunkler Modus, auch nicht per Systemeinstellung.
 - Mit Google Chrome auf dem Rechner werden alle Seiten vorgerendert (Inhalt ohne JavaScript sichtbar, gut für Suchmaschinen).
 - Für Suchmaschinen (SEO-Audit 1.12.2026): Die Artboard-Vorlage steht als Zeichenkette im Seitenskript, nicht als

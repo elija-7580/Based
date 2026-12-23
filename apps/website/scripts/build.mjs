@@ -182,38 +182,25 @@ function patchNav(s) {
 }
 const patchAssets = (s) => s.split(MARK_LIGHT).join("/mark.svg").split(MARK_DARK).join("/mark-dark.svg");
 
-// ---- logo intro (Elija 17.11.): the mark in the header "types" itself once on every page ----
-// Same order as in the app (apps/web/src/components/logoTimeline.ts): the base line draws in one stroke, a caret
-// blinks, the stem lands, then the bowl; the line gives a little and the blocks rock and settle. Done in CSS because
-// dc-lite morphs the DOM on every state change and only CSS animations survive that. `html.lg-intro` starts it;
-// site.js removes the class when the intro is over and the mark rests. Hovering then gives one "keystroke" (the line
-// gives, the blocks rock). The canvas's own pop animations (bsdStem, bsdBowl) are switched off everywhere: typing,
-// not bouncing. Sizes are tuned for the 34 px mark (a little stronger than in the app).
+// ---- logo intro: the mark in the header draws itself once on every page ----
+// Same order as in the app (apps/web/src/components/logoTimeline.ts): one stroke down the stem and around the bowl, then
+// the blue dot settles in. Done in CSS because dc-lite morphs the DOM on every state change and only CSS animations
+// survive that. `html.lg-intro` starts it; site.js removes the class when the intro is over and the mark rests. Hovering
+// then lets the dot give once. The canvas pages still contain the old mark (LOGO_SVG_OLD), it is replaced here.
 const LOGO_SVG_OLD = '<svg class="logo-svg" aria-hidden="true" width="34" height="34" viewBox="0 0 100 100"><rect x="10" y="80" width="80" height="9" rx="4.5" fill="#E7CE6A"></rect><rect class="lg-stem" x="20" y="7" width="16" height="68" rx="8" fill="var(--ink)"></rect><rect class="lg-bowl" x="40" y="37" width="38" height="38" rx="14" fill="var(--ink)"></rect></svg>';
-const LOGO_SVG_NEW = '<svg class="logo-svg" aria-hidden="true" width="34" height="34" viewBox="0 0 100 100"><g class="lg-dip"><g class="lg-dip2"><line class="lg-base" x1="14.5" y1="84.5" x2="85.5" y2="84.5" pathLength="100" stroke="#E7CE6A" stroke-width="9" stroke-linecap="round"></line><rect class="lg-stem" x="20" y="7" width="16" height="68" rx="8" fill="var(--ink)"></rect><rect class="lg-bowl" x="40" y="37" width="38" height="38" rx="14" fill="var(--ink)"></rect><rect class="lg-caret" x="20" y="9" width="3.2" height="66" rx="1.6" fill="var(--ink)"></rect></g></g></svg>';
-const LOGO_INTRO_MS = 3600; // stem key 1500 + bowl 360 later + settling; site.js waits a little longer
+const LOGO_SVG_NEW = '<svg class="logo-svg" aria-hidden="true" width="34" height="34" viewBox="0 0 100 100"><path class="lg-stroke" d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" pathLength="100" fill="none" stroke="var(--ink)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"></path><circle class="lg-dot" cx="50" cy="65" r="8" fill="#0A66F0"></circle></svg>';
+const LOGO_INTRO_MS = 1520; // stroke 150 + 1000, dot 1100 + 420; site.js waits a little longer
 const LOGO_INTRO_CSS = `
-.bsd .logo-svg{overflow:visible}
-.bsd .logo-svg .lg-caret{opacity:0}
-.bsd .logo-svg .lg-stem,.bsd .logo-svg .lg-bowl,.bsd .logo-link:hover .lg-stem,.bsd .logo-link:hover .lg-bowl{animation:none}
+.bsd .logo-svg{overflow:visible;margin:0 -6px 0 -7px}
+.bsd .logo-svg .lg-dot{transform-origin:50px 65px}
 @media (prefers-reduced-motion: no-preference){
-.bsd .logo-link:hover .lg-stem{animation:bsdLgTapStem 800ms ease-in-out both}
-.bsd .logo-link:hover .lg-bowl{animation:bsdLgTapBowl 800ms ease-in-out 90ms both}
-.bsd .logo-link:hover .lg-dip{animation:bsdLgDip 520ms ease-in-out both}
-html.lg-intro .bsd .logo-svg .lg-base{stroke-dasharray:100;animation:bsdLgLine 600ms cubic-bezier(.17,.84,.44,1) 150ms both}
-html.lg-intro .bsd .logo-svg .lg-stem,html.lg-intro .bsd .logo-link:hover .lg-stem{animation:bsdLgStem 1700ms ease-in-out 1500ms both}
-html.lg-intro .bsd .logo-svg .lg-bowl,html.lg-intro .bsd .logo-link:hover .lg-bowl{animation:bsdLgBowl 1700ms ease-in-out 1860ms both}
-html.lg-intro .bsd .logo-svg .lg-caret{animation:bsdLgCaret 2440ms linear 760ms both}
-html.lg-intro .bsd .logo-svg .lg-dip,html.lg-intro .bsd .logo-link:hover .lg-dip{animation:bsdLgDip 520ms ease-in-out 1610ms both}
-html.lg-intro .bsd .logo-svg .lg-dip2{animation:bsdLgDip 520ms ease-in-out 1970ms both}
+.bsd .logo-link:hover .lg-dot{animation:bsdLgTap 420ms ease-in-out both}
+html.lg-intro .bsd .logo-svg .lg-stroke{animation:bsdLgStroke 1000ms cubic-bezier(.65,0,.35,1) 150ms both}
+html.lg-intro .bsd .logo-svg .lg-dot,html.lg-intro .bsd .logo-link:hover .lg-dot{animation:bsdLgDot 420ms cubic-bezier(.34,1.4,.64,1) 1100ms both}
 }
-@keyframes bsdLgLine{from{stroke-dashoffset:99.9}to{stroke-dashoffset:0}}
-@keyframes bsdLgStem{0%{opacity:0;transform:translateY(-8px)}.1%{opacity:1;transform:translateY(-8px);animation-timing-function:ease-in}6.5%{opacity:1;transform:none}11.3%{transform:rotate(5deg)}20.9%{transform:rotate(-2.9deg)}30.5%{transform:rotate(1.6deg)}40.1%{transform:rotate(-.9deg)}49.7%{transform:rotate(.5deg)}59.4%{transform:rotate(-.25deg)}70.6%,100%{opacity:1;transform:none}}
-@keyframes bsdLgBowl{0%{opacity:0;transform:translateY(-8px)}.1%{opacity:1;transform:translateY(-8px);animation-timing-function:ease-in}6.5%{opacity:1;transform:none}11.3%{transform:rotate(3.5deg)}20.9%{transform:rotate(-2deg)}30.5%{transform:rotate(1.1deg)}40.1%{transform:rotate(-.6deg)}49.7%{transform:rotate(.35deg)}59.4%{transform:rotate(-.2deg)}70.6%,100%{opacity:1;transform:none}}
-@keyframes bsdLgTapStem{0%{transform:none}14%{transform:rotate(4deg)}32%{transform:rotate(-2.3deg)}50%{transform:rotate(1.3deg)}68%{transform:rotate(-.7deg)}84%{transform:rotate(.3deg)}100%{transform:none}}
-@keyframes bsdLgTapBowl{0%{transform:none}14%{transform:rotate(2.8deg)}32%{transform:rotate(-1.6deg)}50%{transform:rotate(.9deg)}68%{transform:rotate(-.5deg)}84%{transform:rotate(.2deg)}100%{transform:none}}
-@keyframes bsdLgDip{0%{transform:none}17%{transform:translateY(3px)}45%{transform:translateY(-1px)}70%{transform:translateY(.4px)}100%{transform:none}}
-@keyframes bsdLgCaret{0%{opacity:0;transform:none}.1%{opacity:1}15.6%{opacity:1}26%{opacity:0}30.2%{opacity:0;transform:none}30.3%{opacity:1;transform:translateX(20px)}45%{opacity:1;transform:translateX(20px)}45.1%{opacity:1;transform:translateX(62px)}60.7%{opacity:1}73%{opacity:0}82%{opacity:0}90%{opacity:.7}100%{opacity:0;transform:translateX(62px)}}
+@keyframes bsdLgStroke{0%{opacity:0;stroke-dasharray:0 200}.1%{opacity:1}100%{opacity:1;stroke-dasharray:100 200}}
+@keyframes bsdLgDot{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes bsdLgTap{0%{transform:none}40%{transform:scale(.72)}75%{transform:scale(1.08)}100%{transform:none}}
 `;
 
 // ---- page-specific patches ----------------------------------------------------------
