@@ -204,6 +204,8 @@
 /* Im Dialog rollen die Felder, die Aktionszeile bleibt stehen (kleinstes Fenster 900 × 600). Der Rand lässt dem
    Fokusrahmen Platz, ohne die Kanten zu verschieben. */
 .mail-form, .mail-composer[data-mode="new"] { max-height: calc(75dvh - 6.5rem); }
+/* Auf der Seite statt im Fenster: die Höhe unter Kopf und Titel gehört dem Formular, Knöpfe bleiben sichtbar. */
+.mail-fill .mail-form, .mail-fill .mail-composer[data-mode="new"] { max-height: calc(100dvh - 12rem); }
 .mail-form-fields { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
 /* Schreiben sieht aus wie Schreiben: ein Blatt mit Haarlinie, darin Zeilen ohne eigene Fläche mit leiser
    Beschriftung davor und der Text darunter. Wie im Composer von Chat und Home (`.composer-field input`) zeigt die
@@ -261,6 +263,10 @@
 .mail-form-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-form-settings { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-soft); }
 .mail-form-server { display: grid; grid-template-columns: minmax(0, 1fr) 5rem auto; align-items: end; gap: var(--space-2); }
+/* Im Formular auf der Seite stehen die Beschriftungen links: „Port“ bekäme sonst die ganze Spalte und das Feld keine Breite.
+   Die Nummer neben dem Server erklärt sich; der Name bleibt für Screenreader. */
+.based-form .mail-form-server > .astryx-field:nth-child(2) { display: block; }
+.based-form .mail-form-server > .astryx-field:nth-child(2) .astryx-field-label { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) { .mail-row, .mail-row-actions, .mail-message { transition: none; } }
 

@@ -1764,6 +1764,14 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
   await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  // Konto mit Servereinstellungen: „Port“ ist ein Feld mit Breite (im Formular auf der Seite war es 0 px breit).
+  await page.getByRole("button", { name: "Add account" }).click();
+  await fill.getByLabel("Email address").fill("a@unknown-host.example");
+  await page.keyboard.press("Enter");
+  await expect(fill.getByLabel("Password")).toBeVisible();
+  for (const port of await fill.getByLabel("Port").all()) expect((await port.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
   for (const name of ["Signature…", "Add account"]) {
     await page.getByRole("button", { name }).click();
     await noWindow();
