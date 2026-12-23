@@ -1,61 +1,61 @@
-success f8e2aa2901b3b628c755d442e74c1b77073b102d
+success e1ff5abce96f4984e2c0f6e0344eef5fd156bf4f
+  ✓  272 [webkit] › e2e/mail.spec.ts:1641:1 › j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der ersten Zeile, der Fokus verlässt die Leiste (3.8s)
+  -  273 [webkit] › e2e/meeting.spec.ts:479:1 › ⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem Stop abspielbar
+  -  275 [webkit] › e2e/meeting.spec.ts:492:1 › Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte bleibt auf der Seite
+  -  276 [webkit] › e2e/meeting.spec.ts:519:1 › Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis dahin da und die Notizen bleiben
+  ✓  274 [webkit] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) (8.5s)
+  ✓  277 [webkit] › e2e/meeting.spec.ts:554:1 › Mitschnitt mit Mikrofon und Systemton: beide Spuren kommen nach dem Start in den Block, WAV mit einem Kopf (9.2s)
+  ✓  278 [webkit] › e2e/mention-everywhere.spec.ts:165:3 › Seitenkommentar: @ wählt Seite und Aufgabe, der Kommentar verlinkt, das Ziel nennt die Seite (1280, light) (9.1s)
+  ✓  280 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (6.8s)
+  ✓  279 [webkit] › e2e/model-picker.spec.ts:35:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (10.8s)
+  ✓  281 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (6.5s)
+  ✓  282 [webkit] › e2e/model-picker.spec.ts:100:1 › Agent model is a dialog draft and leaves the chat unchanged (5.1s)
+  ✓  283 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (6.1s)
+  ✓  284 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (4.6s)
+  ✓  285 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (5.3s)
+  ✓  286 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (4.7s)
+  ✓  287 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (6.4s)
+  ✓  288 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (5.7s)
+  ✓  289 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (5.4s)
+  ✓  290 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (5.7s)
+  ✓  291 [webkit] › e2e/morning.spec.ts:98:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.6s)
+  ✓  292 [webkit] › e2e/morning.spec.ts:98:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.7s)
+  ✓  293 [webkit] › e2e/morning.spec.ts:98:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.4s)
+  ✓  294 [webkit] › e2e/morning.spec.ts:98:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.3s)
+  ✓  295 [webkit] › e2e/morning.spec.ts:128:47 › Home shows work completed while away and Enter opens the result · library (2.7s)
+  ✓  296 [webkit] › e2e/morning.spec.ts:128:47 › Home shows work completed while away and Enter opens the result · hidden tab (2.6s)
+  ✓  297 [webkit] › e2e/morning.spec.ts:163:1 › Home shows the history limit after a weekend and opens Inbox (2.6s)
+  ✓  298 [webkit] › e2e/morning.spec.ts:178:1 › all four long recent names stay reachable by keyboard on a phone (2.1s)
 
-    Error: expect(locator).toBeHidden() failed
 
-    Locator:  getByTestId('mail-mailbox-dialog')
-    Expected: hidden
-    Received: visible
+  1) [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('issues-new').locator('[data-issue]')
+    Expected: 2
+    Received: 3
     Timeout:  5000ms
 
     Call log:
-      - Expect "toBeHidden" getByTestId('mail-mailbox-dialog') with timeout 5000ms
-      - waiting for getByTestId('mail-mailbox-dialog')
-        14 × locator resolved to <dialog open="" aria-modal="true" data-variant="standard" aria-labelledby="_r_3r_" data-astryx-layer-root="" data-testid="mail-mailbox-dialog" class="astryx-dialog x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x9ynric xjm74w1 xxovm9e xw6l6zx x1j61x8r x1yc453h x7ssn7h xzugeeo x6mezaz x1i21sxh xp3md9m x19pm5ym xeaf4i8 x1lldw8n x1h4wwuj xxydokm x1qkaldv x1c9qq8g xixxii4 x1bpp3o7 x1717udv xc342km x13rsnn2 xng3xce xx61lck x1w1tqly x10xzikg xvuvksw xuacgfc x1kcpxr7 xdt5ytf xg7h5cd xish69e xq…>…</dialog>
-           - unexpected value "visible"
+      - Expect "toHaveCount" getByTestId('issues-new').locator('[data-issue]') with timeout 5000ms
+      - waiting for getByTestId('issues-new').locator('[data-issue]')
+        14 × locator resolved to 3 elements
+           - unexpected value "3"
 
 
-      257 |   await expect(field).toBeFocused();
-      258 |   await page.keyboard.press("Escape");
-    > 259 |   await expect(dialog).toBeHidden();
-          |                        ^
-      260 |
-      261 |   // Feste Ordner bieten weder Umbenennen noch Löschen an.
-      262 |   await page.getByTestId("mail-view-inbox").click();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:259:24
+      104 |   await page.keyboard.press("a");
+      105 |   await page.getByRole("menuitem", { name: /^Writer/ }).click();
+    > 106 |   await expect(col("new")).toHaveCount(2);
+          |                            ^
+      107 |   await expect(page.locator("[data-issue]", { hasText: "Safari" })).toHaveAttribute("aria-label", /Writer/);
+      108 |
+      109 |   // Suche nach Nummer
+        at /home/runner/work/Based/Based/apps/web/e2e/github-issues.spec.ts:106:28
 
-    Error Context: test-results/mail-apple-Ordner-verwalte-1b00f-löschen-mit-Rückfrage-dark--webkit/error-context.md
+    Error Context: test-results/github-issues-GitHub-Issue-0e88d-Tasten-Zuweisen-Seitenblatt-webkit/error-context.md
 
-    Error Context: test-results/mail-apple-Ordner-verwalte-1b00f-löschen-mit-Rückfrage-dark--webkit/error-context.md
-
-  2) [webkit] › e2e/mail.spec.ts:637:1 › Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat 
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' }) with timeout 5000ms
-      - waiting for getByTestId('mail-signature-dialog').getByRole('radio', { name: 'Plain text' })
-        14 × locator resolved to <button role="radio" tabindex="0" type="button" data-size="md" data-value="plain" aria-checked="true" data-selected="selected" class="astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x1wfwxd8 x1vwwbsn x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k xzye2dw xc342km xng3xce xjb2p0i xcr08ib x1kq96og x1ypdohk x16khyan xuxw1ft xeuugli x1vix5yk xuedmi6 xlr8y92 x184gfjb xc910v0 xrrkdod x1kzknox x1tgivj0 x1k5gbb1 x2mo6ok x10xzikg x1jzqe4 x1i5ehqx x1fjtqre x7b72wb x1ukc1h5 x1c440c0">…</button>
-           - unexpected value "inactive"
-
-
-      681 |   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
-      682 |   await page.keyboard.press("Shift+Tab");
-    > 683 |   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
-          |                                                                   ^
-      684 |   await page.keyboard.press("ArrowRight");
-      685 |   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
-      686 |   const code = dialog.getByRole("textbox", { name: "HTML code", exact: true });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:683:67
-
-    Error Context: test-results/mail-Mail-Signatur-Text-un-fb809-dem-Text-und-über-dem-Zitat-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (dark) 
-    [webkit] › e2e/mail.spec.ts:637:1 › Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat 
+  1 flaky
+    [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt 
   29 skipped
-  266 passed (14.2m)
+  267 passed (17.9m)

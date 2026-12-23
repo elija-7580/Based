@@ -1,61 +1,61 @@
-failure f8e2aa2901b3b628c755d442e74c1b77073b102d
+success e1ff5abce96f4984e2c0f6e0344eef5fd156bf4f
+(node:19448) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  441 [chromium] › e2e/page-comments.spec.ts:178:1 › Gast kann über die Freigabe kommentieren, lesender Gast nur lesen (5.0s)
+  ✓  442 [chromium] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (3.7s)
+  ✓  443 [chromium] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (2.2s)
+  ✓  444 [chromium] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (3.5s)
+  ✓  439 [chromium] › e2e/overflow.spec.ts:100:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (19.3s)
+  ✓  446 [chromium] › e2e/overflow.spec.ts:120:1 › Gliederung überdeckt nie den Text (3.3s)
+  ✓  445 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light) (5.2s)
+  ✓  448 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark) (4.8s)
+  ✓  449 [chromium] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (3.7s)
+  ✓  447 [chromium] › e2e/overflow.spec.ts:152:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.8s)
+  ✓  450 [chromium] › e2e/page-work.spec.ts:23:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (3.4s)
+  ✓  451 [chromium] › e2e/overflow.spec.ts:173:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.2s)
+  ✓  453 [chromium] › e2e/overflow.spec.ts:204:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (3.5s)
+  ✓  452 [chromium] › e2e/page-work.spec.ts:51:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (5.7s)
+  ✓  455 [chromium] › e2e/page-work.spec.ts:97:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (3.6s)
+  ✓  456 [chromium] › e2e/page-work.spec.ts:115:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (2.5s)
+  ✓  454 [chromium] › e2e/overflow.spec.ts:233:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (8.2s)
+  ✓  457 [chromium] › e2e/page-work.spec.ts:152:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (2.8s)
+  ✓  459 [chromium] › e2e/page-work.spec.ts:162:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (3.1s)
+  ✓  460 [chromium] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (2.3s)
+  ✓  458 [chromium] › e2e/overflow.spec.ts:265:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (7.7s)
+  ✓  461 [chromium] › e2e/page-work.spec.ts:197:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (4.5s)
+  ✓  463 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (2.7s)
+  ✓  462 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (6.0s)
+  ✓  464 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (5.7s)
+  ✓  465 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.8s)
+  ✓  466 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (5.6s)
+  ✓  467 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (6.0s)
+  ✓  468 [chromium] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (4.5s)
+  ✓  469 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.4s)
+  ✓  470 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (light) (4.7s)
+  ✓  471 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.7s)
+  ✓  473 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (2.4s)
+  ✓  472 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (dark) (5.3s)
+  ✓  474 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (4.3s)
+  ✓  475 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (6.1s)
+  -  477 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  476 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (4.4s)
+  ✓  478 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.6s)
+  ✓  479 [chromium] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (7.1s)
+  ✓  480 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.8s)
+  ✓  481 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (6.2s)
+  ✓  482 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (6.2s)
+  ✓  483 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.3s)
+  ✓  484 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.2s)
+  ✓  485 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.1s)
+  ✓  486 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.1s)
+  ✓  487 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.1s)
+  ✓  488 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.2s)
+  ✓  489 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.0s)
+  ✓  490 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.1s)
+  ✓  491 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.1s)
+  ✓  492 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.1s)
+  ✓  493 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (4.8s)
+  ✓  494 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.0s)
 
-    Call log:
-      - Expect "toHaveAttribute" getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true }) with timeout 5000ms
-      - waiting for getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
-        14 × locator resolved to <div data-row="" tabindex="0" aria-level="1" role="treeitem" draggable="true" aria-selected="true" aria-expanded="false" class="tree-row active" aria-label="Budget 2027">…</div>
-           - unexpected value "false"
-
-
-      412 |   const row = treeitem(page, name);
-      413 |   if (await row.getAttribute("aria-expanded") !== "true") await row.getByRole("button", { name: "Expand" }).click({ force: true });
-    > 414 |   await expect(row).toHaveAttribute("aria-expanded", "true");
-          |                     ^
-      415 | }
-      416 |
-      417 | test("Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht", async ({ page, browser, baseURL }) => {
-        at unfold (/home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:414:21)
-        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:671:5
-
-    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium/error-context.md
-
-    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
-    Expected: "true"
-    Received: "false"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true }) with timeout 5000ms
-      - waiting for getByRole('navigation', { name: 'Workspace' }).getByRole('treeitem', { name: 'Budget 2027', exact: true })
-        14 × locator resolved to <div data-row="" tabindex="0" aria-level="1" role="treeitem" draggable="true" aria-selected="true" aria-expanded="false" class="tree-row active" aria-label="Budget 2027">…</div>
-           - unexpected value "false"
-
-
-      412 |   const row = treeitem(page, name);
-      413 |   if (await row.getAttribute("aria-expanded") !== "true") await row.getByRole("button", { name: "Expand" }).click({ force: true });
-    > 414 |   await expect(row).toHaveAttribute("aria-expanded", "true");
-          |                     ^
-      415 | }
-      416 |
-      417 | test("Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht", async ({ page, browser, baseURL }) => {
-        at unfold (/home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:414:21)
-        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:671:5
-
-    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium-retry1/error-context.md
-
-    Error Context: test-results/gast-abnahme-Eingeladene-P-f660f-le-gesenkt-Zugriff-entzogen-chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen 
   9 skipped
-  1 did not run
-  469 passed (17.0m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf
+  485 passed (23.4m)

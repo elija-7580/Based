@@ -1,61 +1,61 @@
-success f8e2aa2901b3b628c755d442e74c1b77073b102d
-  ✓  276 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (5.8s)
-  ✓  277 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · dark (6.3s)
-  ✓  278 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (8.1s)
-  ✓  279 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · light (4.7s)
-  ✓  280 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (6.5s)
-  ✓  281 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · dark (5.4s)
-  ✓  282 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (4.6s)
-  ✓  283 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · light (5.8s)
-  ✓  284 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (3.8s)
-  ✓  286 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (4.2s)
-  ✓  285 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · dark (6.2s)
-  ✓  287 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (4.3s)
-  ✓  288 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (3.8s)
-  ✓  289 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (4.2s)
-  ✓  291 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (3.0s)
-  ✘  290 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (8.1s)
-  ✓  292 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (3.2s)
-  ✓  293 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (retry #1) (3.2s)
-  ✓  295 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (2.3s)
-  ✓  294 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (4.6s)
-  ✓  296 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (3.7s)
-  ✓  297 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (4.5s)
-  ✓  298 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (2.6s)
-  ✓  299 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (2.7s)
-  ✓  300 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (3.6s)
-  ✓  301 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (3.6s)
-  ✓  302 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.3s)
-  ✓  303 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (4.9s)
-  ✓  304 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (2.6s)
+success e1ff5abce96f4984e2c0f6e0344eef5fd156bf4f
+  ✓  288 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (5.2s)
+  ✓  289 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (4.3s)
+  ✓  290 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (5.5s)
+  ✓  291 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (3.8s)
+  ✓  293 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (3.0s)
+  ✓  292 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (5.2s)
+  ✓  294 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (6.1s)
+  ✓  295 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (6.4s)
+  ✓  297 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (4.9s)
+  ✓  296 [webkit] › e2e/computer-access.spec.ts:5:40 › Computer folders · scoped AI access · light (7.9s)
+  ✓  298 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (5.1s)
+  ✓  299 [webkit] › e2e/computer-access.spec.ts:5:40 › Computer folders · scoped AI access · dark (7.0s)
+  ✓  300 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (4.3s)
+  ✓  301 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.4s)
+  ✓  302 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (4.3s)
+  ✓  303 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (4.2s)
+  ✓  304 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.6s)
+  ✓  305 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (4.8s)
+  ✓  306 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (2.9s)
 
 
-  1) [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment ─────────
+  1) [webkit] › e2e/chat-focus.spec.ts:48:1 › a project schedule retains its project without submitting a request 
 
-    Error: expect(locator).toBeVisible() failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByTestId('assignment-settings').getByTestId('ai-settings')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
+    Error: locator.click: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toBeVisible" getByTestId('assignment-settings').getByTestId('ai-settings') with timeout 5000ms
-      - waiting for getByTestId('assignment-settings').getByTestId('ai-settings')
+      - waiting for getByTestId('chat-schedule').getByRole('button', { name: /^Schedule/ })
+        - locator resolved to <button disabled type="button" data-size="md" data-elevation="none" data-variant="primary" data-astryx-pressable="" aria-label="Schedule ⌘↩" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6e…>…</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+          - waiting 100ms
+        51 × waiting for element to be visible, enabled and stable
+           - element is not enabled
+         - retrying click action
+           - waiting 500ms
+        - waiting for element to be visible, enabled and stable
 
 
-      475 |     await form.getByRole("button", { name: "Set up a model" }).press("Enter");
-      476 |     const settings = page.getByTestId("assignment-settings");
-    > 477 |     await expect(settings.getByTestId("ai-settings")).toBeVisible();
-          |                                                       ^
-      478 |     await page.keyboard.press("ControlOrMeta+Enter");
-      479 |     await expect(settings).toBeVisible();
-      480 |     if (escape) await page.keyboard.press("Escape");
-        at /home/runner/work/Based/Based/apps/web/e2e/chat.spec.ts:477:55
+      59 |   const dialog = page.getByTestId("chat-schedule");
+      60 |   await expect(dialog).toContainText("Review");
+    > 61 |   await dialog.getByRole("button", { name: /^Schedule/ }).click();
+         |                                                           ^
+      62 |   await page.getByTestId("chat-scheduled").getByRole("button", { name: "Done" }).click();
+      63 |   await expect(draft).toHaveValue("Collect open decisions");
+      64 |   expect(await schedules(page)).toMatchObject([{ data: { projectID: project.id, prompt: "Collect open decisions" } }]);
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-focus.spec.ts:61:59
 
-    Error Context: test-results/chat-model-setup-paths-return-to-the-unsent-assignment-webkit/error-context.md
+    Error Context: test-results/chat-focus-a-project-sched-a4b6c-ithout-submitting-a-request-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment ──────────
+    [webkit] › e2e/chat-focus.spec.ts:48:1 › a project schedule retains its project without submitting a request 
   21 skipped
-  281 passed (13.3m)
+  283 passed (16.0m)

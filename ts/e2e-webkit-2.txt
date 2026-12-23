@@ -1,61 +1,61 @@
-success f8e2aa2901b3b628c755d442e74c1b77073b102d
-  ✓  280 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (4.1s)
-  ✓  279 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (9.2s)
-  ✓  281 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.8s)
-  ✓  283 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (3.8s)
-  ✓  282 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (9.3s)
-  ✓  284 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.2s)
-  ✓  286 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (4.4s)
-  ✓  285 [webkit] › e2e/font-consistency.spec.ts:154:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.5s)
-  ✓  287 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (3.4s)
-(node:30513) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success e1ff5abce96f4984e2c0f6e0344eef5fd156bf4f
+  ✓  246 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (3.6s)
+  -  247 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  249 [webkit] › e2e/elements-size.spec.ts:51:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (6.4s)
+  -  250 [webkit] › e2e/elements-size.spec.ts:89:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  251 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.4s)
+  ✓  252 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (2.2s)
+  ✓  253 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.1s)
+  ✓  254 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.4s)
+  ✓  248 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (17.6s)
+  ✓  255 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.5s)
+  ✓  257 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.6s)
+  ✓  256 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (5.1s)
+  ✓  258 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (4.0s)
+  ✓  259 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (4.4s)
+  ✓  261 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (3.0s)
+  ✓  260 [webkit] › e2e/feedback-1111.spec.ts:63:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (5.6s)
+  ✓  262 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (2.8s)
+  ✓  263 [webkit] › e2e/feedback-1111.spec.ts:102:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (4.6s)
+  ✓  264 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (2.5s)
+  ✓  265 [webkit] › e2e/feedback-1111.spec.ts:135:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (3.4s)
+  ✓  266 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.3s)
+  ✓  267 [webkit] › e2e/feedback-1111.spec.ts:171:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (4.0s)
+  ✓  268 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (3.4s)
+  ✓  269 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (4.4s)
+  ✓  270 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (4.9s)
+  ✓  271 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (5.3s)
+  ✓  272 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (4.6s)
+  ✓  273 [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (2.3s)
+  ✓  275 [webkit] › e2e/font-consistency.spec.ts:82:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.2s)
+  ✓  274 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (4.1s)
+  ✓  277 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.5s)
+  ✓  278 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (2.9s)
+  ✓  276 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.7s)
+  ✓  279 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (3.3s)
+  ✓  281 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (3.0s)
+  ✓  280 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.3s)
+  ✓  282 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.0s)
+  ✓  283 [webkit] › e2e/font-consistency.spec.ts:154:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (4.4s)
+  ✓  284 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (3.5s)
+  ✓  286 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (2.7s)
+(node:30320) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  289 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.4s)
-  ✓  290 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (3.3s)
-  ✓  291 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (4.0s)
-  ✓  288 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (9.2s)
-{"t":"2026-12-23T03:06:05.630Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
-  ✓  292 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (5.1s)
-  ✓  294 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (4.5s)
-  ✓  293 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (9.4s)
-{"t":"2026-12-23T03:06:19.556Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  295 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (8.2s)
-  ✓  296 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (1.7s)
-  ✓  297 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (14.2s)
-  ✓  298 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (13.6s)
-  ✓  299 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (7.3s)
-{"t":"2026-12-23T03:06:59.051Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
-  ✓  300 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (4.3s)
+  ✓  287 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (2.8s)
+  ✓  288 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.9s)
+  ✓  289 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (3.8s)
+  ✓  285 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (8.4s)
+{"t":"2026-12-23T03:50:36.213Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
+  ✓  290 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (4.1s)
+  ✓  291 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (6.0s)
+{"t":"2026-12-23T03:50:47.604Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  292 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (7.9s)
+  ✓  293 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (1.5s)
+  ✓  294 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (15.1s)
+  ✓  295 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (13.0s)
+  ✓  296 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (6.9s)
+{"t":"2026-12-23T03:51:26.459Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
+  ✓  297 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (3.6s)
 
-
-  1) [webkit] › e2e/daily-flows.spec.ts:314:1 › Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand 
-
-    Error: expect(locator).toHaveText(expected) failed
-
-    Locator:  getByTestId('block-editor').locator('[data-editable-id]').first()
-    Expected: "hallo welt!!"
-    Received: "!!hallo welt"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveText" getByTestId('block-editor').locator('[data-editable-id]').first() with timeout 5000ms
-      - waiting for getByTestId('block-editor').locator('[data-editable-id]').first()
-        14 × locator resolved to <div role="textbox" aria-label="Text" aria-multiline="true" contenteditable="true" writingsuggestions="false" class="bx2-field bx2-t-text" data-placeholder="Type '/' for commands" data-editable-id="35105C7E-832A-4A21-888A-892A22449A2D">!!hallo welt</div>
-           - unexpected value "!!hallo welt"
-
-
-      323 |     await page.keyboard.type("!");
-      324 |   }
-    > 325 |   await expect(field(page)).toHaveText("hallo welt!!");
-          |                             ^
-      326 | });
-      327 |
-      328 | stored("Einfache Tabelle: erste Zelle bereit, Tab ohne Verlust, gespeichert ohne Verlassen, mit Enter hinaus", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:325:29
-
-    Error Context: test-results/daily-flows-Nach-einem-Dia-34006-r-wo-die-Schreibmarke-stand-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/daily-flows.spec.ts:314:1 › Nach einem Dialog schreibt man dort weiter, wo die Schreibmarke stand 
   12 skipped
-  286 passed (17.3m)
+  285 passed (14.4m)
