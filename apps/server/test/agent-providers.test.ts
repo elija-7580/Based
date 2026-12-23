@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
+import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type ChatConnections, type RunData } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { createPage, addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
@@ -40,11 +40,14 @@ function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
   return { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} };
 }
 
+const connectionsAsked: (ChatConnections | undefined)[] = [];
+
 async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
   const coding = new CodingSessions({
     agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
     roots: [root],
+    chatMcpServers: (c) => { connectionsAsked.push(c); return []; },
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
   const codingHost = host(o);
@@ -88,6 +91,8 @@ describe("Agenten auf dem Server mit Abo", () => {
     await app.scheduler.cycle();
     await waitFor(() => runsOf(app).some((x) => x.data.status === "done"));
     expect(runsOf(app)[0]!.data).toMatchObject({ result: "Hi there", model: expect.stringContaining("ChatGPT") });
+    // Die CLI-Sitzung bekommt nur die Verbindungen dieses Laufs (/mcp?run=…).
+    expect(connectionsAsked.at(-1)).toEqual({ run: runsOf(app)[0]!.id });
   });
 
   it("G1: nur die gewählte Serverroute streamt für den Owner, ohne den Schlüssel zu übertragen", async () => {

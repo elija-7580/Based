@@ -17,6 +17,9 @@ export interface ServerProvider {
   summary: string;
   fix?: string | undefined;
   isDefault: boolean;
+  /** Der Schlüssel kam aus der App (./shared.ts); `models` stehen dann auf jedem Gerät im Chat. */
+  shared?: boolean | undefined;
+  models?: readonly string[] | undefined;
 }
 
 /**
@@ -26,6 +29,8 @@ export interface ServerProvider {
 export function serverAgentItems(providers: readonly ServerProvider[], copy: (text: string) => void): ConnectionItem[] {
   const sessionsOff = (p: ServerProvider) => p.summary.startsWith("Agent sessions are off");
   return providers
+    // Ein Schlüssel aus der App steht schon unter seinem Anbieter (builtin.tsx, modelSource).
+    .filter((p) => !p.shared)
     .filter((p) => p.ready || ((p.id === "claude" || p.id === "chatgpt") && !sessionsOff(p)))
     .map((p): ConnectionItem => ({
       id: `server-agent:${p.id}`, group: "models", name: p.name, icon: "model",

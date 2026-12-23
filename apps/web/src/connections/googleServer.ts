@@ -4,6 +4,7 @@
 import { connectionFromCatalog, oauthRefFor, type Connection } from "@based/brain";
 import type { OAuthVault } from "@based/brain/mcp";
 import type { McpRuntime } from "../chat/mcp.js";
+import type { SharedAccountsClient } from "./shared.js";
 import { googleServices, trustedGoogleService } from "./googleWorkspace.js";
 
 export const serverServices = googleServices.filter(s =>
@@ -11,7 +12,7 @@ export const serverServices = googleServices.filter(s =>
 export type ToolBinding = { service: string; key: string };
 type Link = ToolBinding & { server: string; accountID: string };
 
-function readLink(raw: string | undefined): Link | undefined {
+export function readLink(raw: string | undefined): Link | undefined {
   if (!raw) return;
   try {
     const link = JSON.parse(raw)?.basedGoogle;
@@ -19,7 +20,7 @@ function readLink(raw: string | undefined): Link | undefined {
   } catch { /* Ordinary OAuth state. */ }
 }
 
-/** Only a per-service binding lives on the device. Neither bearer crosses the trust boundary. */
+/** Without sharing (./shared.ts), only a per-service binding lives on the device. Neither bearer crosses the trust boundary. */
 export function workspaceFetch(c: Connection, raw: string | undefined): typeof fetch | undefined {
   const link = readLink(raw);
   if (!link) return;
@@ -43,12 +44,16 @@ export function workspaceFetch(c: Connection, raw: string | undefined): typeof f
 }
 
 export async function bindWorkspace(rt: Pick<McpRuntime, "getState" | "add" | "remove" | "verifyNew" | "refresh">,
-  vault: OAuthVault, server: string, accountID: string, selection: ToolBinding[]) {
+  vault: OAuthVault, server: string, accountID: string, selection: ToolBinding[], shared?: SharedAccountsClient) {
+  // Die Anmeldung liegt schon an diesem Server; die Verweise darauf gelten dann gleich für alle Geräte.
+  const everywhere = shared?.url() === server ? shared : undefined;
+  await everywhere?.refresh(true);
   await rt.refresh();
   const prior: Connection[] = [];
   for (const c of rt.getState().connections) {
     if (!trustedGoogleService(c)) continue;
-    const link = readLink(await vault.getSecret(oauthRefFor(c.id)));
+    const remote = everywhere?.find(c)?.google;
+    const link = remote ? { ...remote, server } : readLink(await vault.getSecret(oauthRefFor(c.id)));
     if (link?.server === server && link.accountID === accountID && link.service === c.data.catalogID) prior.push(c);
   }
   const ids: string[] = [];
@@ -62,7 +67,14 @@ export async function bindWorkspace(rt: Pick<McpRuntime, "getState" | "add" | "r
       if (!previous) added.push(c.id);
       if (!trustedGoogleService(c) || c.data.catalogID !== entry.id || (!previous && c.data.exposeToAgents))
         throw Error("Google service changed.");
-      await vault.setSecret(oauthRefFor(c.id), JSON.stringify({ basedGoogle: { ...binding, server, accountID } }));
+      if (everywhere?.canShare()) {
+        await everywhere.putConnection(c.id, c.data.url!, { auth: "google", accountID, ...binding });
+        await vault.setSecret(oauthRefFor(c.id), undefined);
+      } else {
+        // Ein älterer Verweis am Server gilt nach der neuen Anmeldung nicht mehr.
+        if (everywhere?.find(c)) await everywhere.removeConnection(c.id);
+        await vault.setSecret(oauthRefFor(c.id), JSON.stringify({ basedGoogle: { ...binding, server, accountID } }));
+      }
       ids.push(c.id);
     }
     for (const c of prior) if (!ids.includes(c.id)) await rt.remove(c.id);

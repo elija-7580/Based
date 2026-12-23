@@ -8,6 +8,9 @@ import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { CodeSignIn } from "./CodeSignIn.js";
 import { openRouterFlow } from "./openRouterLogin.js";
 import { oauthFetch } from "../connections/oauth.js";
+import { ShareCheck, useShare } from "../connections/ShareCheck.js";
+
+class ShareProblem extends Error {}
 
 export function ProviderEditor({ config, kind, onDone, onCancel }: {
   config: AiConfig; kind: ProviderKind; onDone?: (message: string) => void; onCancel?: (() => void) | undefined;
@@ -16,10 +19,14 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   const info = providerInfo(kind);
   const provider = state.settings.providers[kind];
   const hasKey = state.hasKey[kind];
+  const shared = config.sharedKey(kind);
+  // Von einem anderen Gerät abgelegt: hier gibt es nur Adresse und Modelle, der Schlüssel bleibt am Server.
+  const remote = !hasKey && shared !== undefined;
   const [key, setKey] = useState("");
-  const [baseURL, setBaseURL] = useState(provider.baseURL);
+  const [baseURL, setBaseURL] = useState((remote && shared.baseURL) || provider.baseURL);
+  const share = useShare(config.canShareKey(kind, baseURL), shared !== undefined || !hasKey);
   const [advanced, setAdvanced] = useState(false);
-  const [models, setModels] = useState(provider.models.join(", "));
+  const [models, setModels] = useState((remote ? shared.models : provider.models).join(", "));
   const [busy, setBusy] = useState<"saving" | "reading" | "removing">();
   const [error, setError] = useState<string>();
   const [status, setStatus] = useState<string>();
@@ -30,14 +37,18 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   const list = parseModelList(models);
   const base = modelServer(baseURL);
   const showServer = advanced || !info.needsKey || baseURL !== info.defaultBaseURL;
-  const fresh = needsFreshKey(provider.baseURL, baseURL, hasKey);
-  const missing = (!hasKey && info.needsKey || fresh) && !key.trim();
+  const fresh = needsFreshKey(remote ? shared.baseURL ?? info.defaultBaseURL : provider.baseURL, baseURL, hasKey || remote);
+  // Der Server behält seinen Schlüssel, solange er dort bleiben soll und die Adresse dieselbe ist.
+  const kept = remote && share.on && !fresh;
+  const missing = (!hasKey && info.needsKey && !kept || fresh) && !key.trim();
   const blocked = !!busy || !base || missing;
+  // Die Liste holt dieses Gerät beim Anbieter und braucht dafür den Schlüssel selbst.
+  const unreadable = blocked || remote && !key.trim();
   const reset = () => { setError(undefined); setStatus(undefined); };
   const clearList = () => { reset(); setCatalog([]); setQuery(""); };
 
   const read = async (signedIn?: string) => {
-    if (!signedIn && blocked || busy || !base) return false;
+    if (!signedIn && unreadable || busy || !base) return false;
     clearList();
     setBusy("reading");
     const controller = new AbortController();
@@ -64,33 +75,36 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
     reset();
     setBusy("saving");
     try {
-      await config.saveProvider(kind, { models: list, baseURL: base }, key);
+      // Zuerst der Server: lehnt er ab, bleibt das Formular mit dem eingegebenen Schlüssel stehen.
+      if (share.on) await config.shareKey(kind, { models: list, baseURL: base }, key).catch((e: unknown) => { throw new ShareProblem(e instanceof Error ? e.message : String(e)); });
+      if (!kept || key.trim()) await config.saveProvider(kind, { models: list, baseURL: base }, key);
+      if (shared && share.offered && !share.on) await config.unshareKey(kind).catch((e: unknown) => { throw new ShareProblem(e instanceof Error ? e.message : String(e)); });
       setKey("");
       setStatus("Saved");
       setCatalog([]);
       onDone?.(info.name + " settings saved.");
-    } catch {
-      setError("Could not save the model settings. Check your device’s encrypted storage and try again.");
+    } catch (e) {
+      setError(e instanceof ShareProblem ? e.message : "Could not save the model settings. Check your device’s encrypted storage and try again.");
     } finally { setBusy(undefined); }
   };
 
   const filtered = catalog.filter((m) => m.toLowerCase().includes(query.trim().toLowerCase()));
   return <form className={onDone ? "conn-form" : "fields"} onSubmit={(e) => { e.preventDefault(); if (list.length) void save(); else void read(); }}>
     <p className="t-desc">{info.hint}</p>
-    {kind === "openrouter" && !key && (!hasKey || fresh) && <CodeSignIn testID="openrouter-login" resetKey={kind} site="openrouter.ai"
-      startLabel="Sign in with OpenRouter" intro="OpenRouter creates a key for Based after you approve it. It is stored encrypted on this device."
+    {kind === "openrouter" && !key && !kept && (!hasKey || fresh) && <CodeSignIn testID="openrouter-login" resetKey={kind} site="openrouter.ai"
+      startLabel="Sign in with OpenRouter" intro={`OpenRouter creates a key for Based after you approve it.${share.offered ? "" : " It is stored encrypted on this device."}`}
       flow={() => openRouterFlow((k) => { setKey(k); void read(k).then((ok) => { if (ok) setStatus("Signed in. Choose your models, then save."); }); }, async () => { const f = await oauthFetch(); return f ? (u, i) => f(u, i) : undefined; })}
       onReady={() => {}} />}
     {(info.needsKey || info.optionalKey) && <BasedField type="password" label="API key" value={key} disabled={!!busy}
       autoComplete="off" onChange={(v) => { setKey(v); clearList(); }}
-      placeholder={hasKey && !fresh ? "Saved. Enter a new key to replace it" : info.optionalKey && !fresh ? "Optional" : "Paste your key"}
-      hint="Stored encrypted on this device. Loading models and sending messages use this key." />}
+      placeholder={(hasKey || kept) && !fresh ? "Saved. Enter a new key to replace it" : info.optionalKey && !fresh ? "Optional" : "Paste your key"}
+      hint={remote ? "The key is on your Based server. Enter it again only to replace it or to load the list of models." : `${share.offered ? "" : "Stored encrypted on this device. "}Loading models and sending messages use this key.`} />}
     {showServer && <BasedField type="url" label="Server" value={baseURL} autoComplete="off" required disabled={!!busy}
       onChange={(v) => { setBaseURL(v); clearList(); }} placeholder="https://…"
       {...(baseURL && !base ? { error: "Enter an HTTP or HTTPS API address without credentials, query or fragment." } : {})} />}
     {fresh && !key.trim() && <p className="t-desc" role="status">Enter a new key for this server. Based will not forward the stored key to a different address.</p>}
     <div className="ai-actions">
-      <BasedButton label="Load models" disabled={blocked} busy={busy === "reading"} onClick={() => void read()} />
+      <BasedButton label="Load models" disabled={unreadable} busy={busy === "reading"} onClick={() => void read()} />
       {base && <span className="t-meta ai-command">From {new URL(base).host}</span>}
     </div>
     {catalog.length > 0 && <section className="model-catalog" aria-label="Available models">
@@ -108,6 +122,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
     {!advanced && list.length > 0 && <p className="t-desc" role="status">Selected models · {list.join(", ")}</p>}
     {advanced && <BasedTextArea label="Models" value={models} onChange={(v) => { setModels(v); reset(); }} rows={2} disabled={!!busy}
       placeholder={info.modelsPlaceholder} hint="Choose above or enter IDs separated by commas. The first is the default for a new connection." required />}
+    {(info.needsKey || info.optionalKey) && <ShareCheck share={share} disabled={!!busy} then="Chat on your other devices and your agents can use it." />}
     {error && <p className="chat-error t-desc" role="alert">{error}</p>}
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
       {onCancel && <BasedButton variant="ghost" label="Cancel" disabled={busy === "saving"} onClick={onCancel} />}

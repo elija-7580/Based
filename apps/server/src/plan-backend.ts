@@ -61,7 +61,7 @@ export function localPlanBackend(coding: CodingSessions, host: CodingHost): Code
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
-    create: (i) => coding.create({ agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, purpose: i.purpose }),
+    create: (i) => coding.create({ agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
