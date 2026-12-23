@@ -228,6 +228,8 @@ export const TASK_TRACKER_KIND = "tasks";
 const wsTaskID = (n: number) => "00000000-0000-4000-8000-00007A5C" + n.toString(16).toUpperCase().padStart(4, "0");
 export const WORKSPACE_TASKS_BLOCK_ID = wsTaskID(1);
 export const WORKSPACE_TASKS_DATABASE_ID = wsTaskID(2);
+/** „All tasks“ im Tracker des Bereichs (die erste fortlaufende Kennung einer Ansicht). */
+export const WORKSPACE_TASKS_LIST_ID = wsTaskID(0x15);
 /** „Blocked by“ im Tracker des Bereichs: eigene feste Kennung außerhalb der fortlaufenden, damit nichts verrutscht. */
 const WORKSPACE_TASKS_BLOCKED_BY_ID = wsTaskID(0x100);
 export const TASK_BLOCKED_BY = "Blocked by";
@@ -1424,7 +1426,7 @@ export function addView(store: WorkspaceStore, blockID: string, type: string, na
       updDB(tx, store, db.id, (d) => { d.properties.push(p); });
       v.datePropertyID = p.id;
     }
-    if (type === "board" && !v.groupBy) {
+    if (type === "board" && !v.groupBy?.propertyID) {
       const p = makeProperty(uniquePropertyName("Status", db), "status");
       updDB(tx, store, db.id, (d) => { d.properties.push(p); });
       v.groupBy = { propertyID: p.id };
@@ -1487,7 +1489,7 @@ export function setViewType(store: WorkspaceStore, viewID: string, type: string)
     x.type = type;
     const probe = structuredClone(x);
     viewDefaults(probe, db);
-    if (type === "board" && !x.groupBy && probe.groupBy) x.groupBy = probe.groupBy;
+    if (type === "board" && !x.groupBy?.propertyID && probe.groupBy) x.groupBy = probe.groupBy;
     if ((type === "calendar" || type === "timeline") && !x.datePropertyID && probe.datePropertyID) x.datePropertyID = probe.datePropertyID;
     if (type === "gallery" && !x.cardCover && probe.cardCover) x.cardCover = probe.cardCover;
     if (type === "chart" && !x.chart && probe.chart) x.chart = probe.chart;
@@ -1662,7 +1664,29 @@ export function setFilter(store: WorkspaceStore, viewID: string, filter: FilterG
 }
 
 export function setGroupBy(store: WorkspaceStore, viewID: string, rule: GroupRule | undefined) {
-  updateView(store, viewID, (v) => { if (rule) v.groupBy = rule; else delete v.groupBy; }, "Group");
+  updateView(store, viewID, (v) => {
+    if (rule) v.groupBy = rule;
+    // „All tasks“ ist ohne eigene Regel nach Status gruppiert (`taskListGroup`): „None“ steht dort als leere Regel.
+    else if (viewID === WORKSPACE_TASKS_LIST_ID) v.groupBy = { propertyID: "" };
+    else delete v.groupBy;
+  }, "Group");
+}
+
+/** Reihenfolge der Gruppen nach Farbe des Status: was auf dich wartet, was läuft, was offen ist, zuletzt Fertiges. */
+const STATUS_ORDER: Record<string, number> = { purple: 0, pink: 0, red: 1, orange: 2, yellow: 2, blue: 2 };
+
+/**
+ * „All tasks“ im Bereich Tasks ist nach Status gruppiert, solange niemand etwas anderes wählt (22. 12. 2026, v13). Nur
+ * Anzeige: vorhandene Workspaces werden dafür nicht umgeschrieben, und eine gespeicherte Regel geht immer vor.
+ */
+export function taskListGroup(view: DatabaseView, db: Database): GroupRule | undefined {
+  if (view.id !== WORKSPACE_TASKS_LIST_ID || view.type !== "table" || view.groupBy) return undefined;
+  const status = db.properties.find((p) => p.type === "status");
+  if (!status) return undefined;
+  const done = new Set(status.statusGroups?.at(-1)?.optionIDs ?? []);
+  const rank = (o: { id: string; color: string }) => (done.has(o.id) ? 4 : STATUS_ORDER[o.color] ?? 3);
+  const groupOrder = (status.options ?? []).map((o, i) => [rank(o), i, o.id] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , id]) => id);
+  return { propertyID: status.id, hideEmptyGroups: true, groupOrder: [...groupOrder, ""] };
 }
 
 /** Gruppe ein-/ausblenden. */

@@ -34,13 +34,10 @@
   border-radius: 50%;
   padding-inline: 0;
 }
-.agenda-strip li[data-today]:not([data-active]) button {
-  box-shadow: inset 0 0 0 .0625rem var(--control-border);
-  background: var(--bg);
-}
+/* Heute ist der volle Kreis (wie im Kalender); ist ein anderer Tag gewählt, trägt der ihn und heute nur die Farbe. */
+.agenda-strip:not(:has([data-active])) li[data-today] button { background: var(--button); color: var(--button-ink); }
+.agenda-strip:has([data-active]) li[data-today]:not([data-active]) button { color: var(--accent); }
 .agenda-strip li:is([data-today],[data-active]) .t-meta { color: var(--ink); font-weight: 600; }
-.agenda-dots { display: flex; height: .25rem; gap: .125rem; color: var(--muted); }
-.agenda-dots i { display: block; width: .25rem; height: .25rem; border-radius: 50%; background: currentColor; }
 .home-main > .home-notes { padding-inline: var(--space-2); }
 .home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
 .home .home-dock { flex-shrink: 0; }

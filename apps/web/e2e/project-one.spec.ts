@@ -114,7 +114,7 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   await page.keyboard.press("Escape");
 
   // Zeitachse: die Aufgabe steht mit ihrer Fälligkeit unter dem Projekt
-  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
+  await page.getByRole("radio", { name: "Timeline", exact: true }).click();
   const lane = page.getByTestId("home-flow").getByTestId("home-project").filter({ hasText: "Launch" });
   await expect(lane.getByTestId("axis-step").filter({ hasText: "Write the press release" })).toBeVisible();
 

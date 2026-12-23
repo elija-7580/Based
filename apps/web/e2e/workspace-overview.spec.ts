@@ -31,7 +31,9 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await expect(page.getByTestId("home-agenda")).toHaveCount(0);
   await expect(page.getByTestId("home-sentence")).toHaveCount(0);
   await expect(page.getByTestId("overview-schedule")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await areaMore(page, /^Customize overview/);
+  await expect(options.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await options.getByRole("button", { name: "Done", exact: true }).click();
   await rail.getByRole("button", { name: "Connections" }).click();
   await expect(page).toHaveURL(/#connections/);
   await page.getByRole("group", { name: "Workspace tools" }).getByRole("button", { name: "Settings" }).click();

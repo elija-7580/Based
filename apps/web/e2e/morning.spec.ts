@@ -76,7 +76,9 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.keyboard.press("Escape");
       await expect(list).toBeFocused();
       await expect(home.getByTestId("home-preview")).toHaveCount(0);
-      await home.getByTestId("home-review-replies").press("Enter");
+      // Am Rechner steht der Hinweis links unter „Needs you“ mit eigenem Knopf, am Telefon als Zeile der Liste
+      const replies = home.getByTestId("home-review-replies");
+      await (phone ? replies : replies.getByRole("button", { name: /^Review:/ })).press("Enter");
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);

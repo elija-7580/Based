@@ -19,7 +19,17 @@ export interface BasedApprovalProps {
   always?: boolean;
   /** Beschriftung für „Deny“ (z. B. „No“). */
   denyLabel?: string;
+  /** Statt Deny und Allow ein anderer Knopf („Answer“, „Review in Inbox“): die Zeile nimmt dann keine Tasten an. */
+  action?: ReactNode;
   testID?: string;
+}
+
+/** Zwei Zeilen für `text`: wofür, darunter wer was will. Der Titel öffnet die Einzelheiten. */
+export function BasedApprovalText({ title, detail, onOpen }: { title: string; detail?: string | undefined; onOpen: () => void }) {
+  return <span className="based-approval-lines">
+    <button type="button" className="based-approval-title" title={title} onClick={onOpen}>{title}</button>
+    {detail ? <span className="based-approval-detail" title={detail}>{detail}</span> : null}
+  </span>;
 }
 
 const CIRCLE: Record<BasedApprovalChoice, CircleState> = { allow: "done", always: "done", deny: "failed" };
@@ -62,19 +72,20 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
   return undefined;
 }
 
-export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", testID }: BasedApprovalProps) {
+export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, testID }: BasedApprovalProps) {
   const id = useId();
+  const hasAction = !!action;
   const root = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
 
   useEffect(() => {
-    if (done) return;
+    if (done || hasAction) return;
     open = [...open, id];
     emit();
     return () => { open = open.filter((x) => x !== id); emit(); };
-  }, [id, done]);
+  }, [id, done, hasAction]);
 
   const answer = (c: BasedApprovalChoice) => {
     if (busy || done) return;
@@ -104,7 +115,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       <span className="based-approval-text">{text}</span>
       {done ? (
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
-      ) : (
+      ) : action ? <span className="based-approval-actions">{action}</span> : (
         <span className="based-approval-actions">
           <BasedButton label={denyLabel} {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
           {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy} onClick={() => answer("always")} /> : null}

@@ -135,13 +135,12 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   await expect(approval(page)).toBeVisible();
   const runs = await agents<{ data: { status: string; kind: string } }[]>(page, { op: "runs" });
   expect(runs.filter((r) => r.data.kind === "subagent").map((r) => r.data.status)).toEqual(["needsYou"]);
-  // ohne Auswahl (Vorschau zu) entscheidet A nichts, auch wenn eine Freigabe wartet
+  // Vorschau zu: die Zeile unter „Needs you“ zeigt Deny D und Allow A selbst, D lehnt dort ab
   await page.keyboard.press("Escape");
   await expect(preview(page)).toHaveCount(0);
-  await page.keyboard.press("a");
+  await expect(needs(page, "sync engines").getByRole("button", { name: /^Deny/ })).toBeVisible();
   await page.keyboard.press("d");
-  await expect(needs(page, "sync engines")).toBeVisible();
-  expect((await agents<{ data: { status: string; kind: string } }[]>(page, { op: "runs" })).filter((r) => r.data.kind === "subagent").map((r) => r.data.status)).toEqual(["needsYou"]);
+  await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
 });
 
 test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", async ({ page }) => {
@@ -157,15 +156,20 @@ test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", as
   await second.click();
   await expect(preview(page).getByTestId("approval-details")).toContainText("Calendar APIs compared");
   await preview(page).getByRole("heading", { level: 2 }).focus();
+  // Doppelt gedrückt: das zweite A trifft nicht die andere Freigabe, die danach unter „Needs you“ steht.
+  await page.keyboard.press("a");
   await page.keyboard.press("a");
   await expect(page.getByRole("navigation").getByText("Calendar APIs compared")).toBeVisible({ timeout: 15_000 });
   await expect(needs(page, "sync engines")).toBeVisible();
   await expect(group(page, "needs").getByTestId("home-row")).toHaveCount(1);
-  // Die Vorschau ist nach der Entscheidung zu: ein zweites A trifft nicht die andere, unsichtbare Freigabe.
-  await page.keyboard.press("a");
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1200);
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toHaveCount(0);
-  await expect(needs(page, "sync engines")).toBeVisible();
+  // Sie steht mit Deny D und Allow A in der Zeile; ein neues A gilt ihr.
+  await expect(needs(page, "sync engines").getByRole("button", { name: /^Allow/ })).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page.getByRole("navigation").getByText("Sync engines compared")).toBeVisible({ timeout: 15_000 });
+  // Danach warten nur noch die Ergebnisse auf einen Blick, keine Freigabe
+  await expect(group(page, "needs").getByRole("button", { name: /^Allow/ })).toHaveCount(0);
 });
 
 // MARK: Zuweisen in der Vorschau (B4)

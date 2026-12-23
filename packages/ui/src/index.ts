@@ -6,6 +6,8 @@ export { sameRange, scrollToReveal, windowRange } from "./virtual.js";
 export type { WindowRange } from "./virtual.js";
 export { ProgressCircle, StatusCircle, circleOf } from "./StatusCircle.js";
 export type { CircleState } from "./StatusCircle.js";
+export { PriorityIcon, priorityOf } from "./PriorityIcon.js";
+export type { PriorityLevel } from "./PriorityIcon.js";
 export * from "./holdKey.js";
 export * from "./keys.js";
 export * from "./spatial.js";

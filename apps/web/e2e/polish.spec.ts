@@ -33,12 +33,13 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
 });
 
 // 22.12.2026: In 900 × 600 war „Events“ am Rand der Tagesspalte abgeschnitten und „No model“ auf „N…“ gekürzt.
-test("Home in 900 × 600: Umschalter der Liste und Modellauswahl stehen ganz da", async ({ page }) => {
+test("Home in 900 × 600: Umschalter der Projekte und Modellauswahl stehen ganz da", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await fresh(page);
-  const column = (await page.locator(".home-main").boundingBox())!;
-  const events = (await page.getByRole("radio", { name: "Events" }).boundingBox())!;
-  expect(events.x + events.width).toBeLessThanOrEqual(column.x + column.width);
+  const column = (await page.locator(".home-side").boundingBox())!;
+  const timeline = (await page.getByRole("radio", { name: "Timeline" }).boundingBox())!;
+  expect(timeline.x + timeline.width).toBeLessThanOrEqual(column.x + column.width);
+  await expect(page.locator(".home-dock").getByRole("button", { name: "Send", exact: true })).toBeInViewport({ ratio: 1 });
   const model = page.getByTestId("home-planner").getByText("No model", { exact: true });
   expect(await model.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
@@ -988,7 +989,9 @@ test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der
   await expect(field).toHaveCSS("resize", "none");
   const own = (await field.boundingBox())!.width;
   const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
-  expect(own).toBeGreaterThan(box * 0.8);
+  // seit v13 eine Zeile: der Text nimmt, was die Knöpfe daneben lassen, und der Platzhalter steht ganz da
+  expect(own).toBeGreaterThan(box * 0.5);
+  expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
 });
 
 // 11.12.2026: Eine Suche mit drei Wörtern zeigt zuerst die Seiten; „Hand to the main agent“ nur, wenn nichts gefunden ist.

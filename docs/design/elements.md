@@ -52,8 +52,14 @@ eine Linie, die Felder darin haben keinen eigenen Rahmen.
 nur, wo der zweite Satz zur Wahl nötig ist (Eingang, Connections, Einstellungen). Gewählt ist `accent-soft`, wo rechts
 die Vorschau dazu steht; der Ort in einer Navigation ist `selected`.
 
-**8 · Datenbank.** Nur waagrechte Linien. Status als Kreis mit Text, Priorität und Auswahl als neutrale Marke
-(`surface-raised`) mit kleinem Farbpunkt. Die aktive Ansicht trägt eine Unterlinie.
+**8 · Datenbank.** Nur waagrechte Linien. Status als Kreis mit Text, „Priority“ als Balken mit Text (`PriorityIcon`:
+ein bis drei Balken, „Urgent“ ein volles Feld mit „!“), jede andere Auswahl als neutrale Marke (`surface-raised`) mit
+kleinem Farbpunkt. Die aktive Ansicht trägt eine Unterlinie. **Aufgaben** („All tasks“) stehen nach Status gruppiert:
+zuerst, was auf dich wartet, dann was läuft, was offen ist, zuletzt Fertiges mit leisem Namen; leere Gruppen fehlen.
+„New“ steht einmal, am Ende der offenen. Der
+Gruppenkopf ist Kreis, Name (`heading`) und Anzahl, davor im Rand der Pfeil, beim Überfahren „+“ für eine Aufgabe mit
+diesem Status. Die Spalte „Status“ entfällt, dafür steht der Kreis vor dem Namen: ein Klick oder **S** öffnet sein Menü.
+Die Gruppen sind nur Anzeige (`taskListGroup`), eine eigene Wahl unter „Group“ geht vor. Test: `e2e/tasks-area.spec.ts`.
 
 **9 · Liste und Vorschau.** Auswahl links öffnet rechts die Vorschau hinter einer Linie, ohne eigene Fläche. Unter 38rem
 ersetzt sie die Liste.
@@ -273,6 +279,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads). „An/aus“ einer Einstellung bleibt der Schalter |
 | **Bereich in der Leiste** | `.workspace-nav .rail-btn` (`apps/web/src/components/Sidebar.tsx`, seit 22. 12. 2026) | Eine Zeile je Bereich: Höhe `md`, Radius `radius-md`, Icon 18, Name `ui`/500. Überfahren `surface-raised`, der offene Bereich `selected`, Name 600, Icon gefüllt in `accent`. Hat der Bereich Unterseiten, stehen sie eingerückt darunter (`.area-sub`) und die gewählte trägt `selected`. „More“ öffnet die selteneren Bereiche als `BasedMenu`. Eingeklappt: `.rail` mit Icon-Knöpfen 40 und Tooltip, auf Wunsch mit Namen (Einstellungen → Sidebar) |
 | **Stand** | `StatusCircle`, `circleOf` (`packages/ui/src/StatusCircle.tsx`, seit 22. 12. 2026) | Kreis 18 (14 bis 16 in dichten Fußzeilen): `open`, `running`, `needs`, `done`, `failed`, `stopped`. `circleOf(status)` übersetzt den Stand eines Laufs, Plans oder Agenten. Für Hilfsmittel unsichtbar; das Wort steht daneben. Keine Bewegung |
+| **Priorität** | `PriorityIcon`, `priorityOf` (`packages/ui/src/PriorityIcon.tsx`, seit 22. 12. 2026) | 16, in `ink`, leere Balken in `ring`: `low`, `medium`, `high`, `urgent`. Immer mit dem Wort daneben. In Datenbanken gilt es für das Feld „Priority“ mit diesen vier Namen; andere Optionen behalten die neutrale Marke. |
 | **Fortschritt** | `ProgressCircle` (ebd.) | Ring 20 mit Bogen in `ink` auf `selected`; `part` von 0 bis 1. Daneben steht „1 of 4“ |
 | **Leistenzeile** | `BasedNavRow` (seit 11. 12. 2026) | Zeile in der Leiste eines Bereichs (`AreaSidebar`, `AreaSection` aus `apps/web/src/shell/areaSidebar.tsx`): Höhe `md`, Radius `radius-md`, Icon 16 in `muted`, Name gekürzt, rechts eine Zahl in `meta`. Überfahren `surface-raised`; die gewählte Zeile `selected`, Name 600, mit `aria-current`. Abschnittsüberschrift in `meta`/`muted`. Nur für Ziele und Filter eines Bereichs (Ordner, Kalender, Ansichten), nie für Aktionen mit Folgen |
 | **Leiste des Bereichs (Regel)** | `AreaSidebar` (`apps/web/src/shell/areaSidebar.tsx`) | Es gibt genau eine Leiste. Orte des Bereichs (`sub`) stehen eingerückt unter seiner Zeile; Listen, die nur dort Sinn ergeben (Kalender, Ordner, Chats), stehen darunter und ersetzen den Seitenbaum (`children`). Seit 15. 12. 2026 gilt das auch für Einstellungen (Seitenliste mit „Back“ oben ersetzt den Seitenbaum, wie in Linear und Notion) und Chat (Chat-Liste). Nur wenn die Leiste ausgeblendet ist (⌘\, schmales Fenster), steht diese Liste im Inhalt. Eine zweite Navigationsspalte im Inhalt gibt es nicht |

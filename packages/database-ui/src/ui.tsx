@@ -2,7 +2,8 @@
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { StatusCircle, type CircleState } from "@based/ui";
+import type { PropertySchema } from "@based/core";
+import { PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
 import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
@@ -285,11 +286,24 @@ export const PROPERTY_ICONS: Record<string, string> = {
 /** Farbe eines Status-Werts → Kreis: grau offen, blau und warm in Arbeit, violett beim Nutzer (Review), grün fertig, rot steht. */
 const CIRCLE_OF: Record<string, CircleState> = { gray: "open", blue: "running", orange: "running", pink: "needs", green: "done", red: "failed" };
 
-export function OptionPill({ name, color, status, onRemove }: { name: string; color: string | null | undefined; status?: boolean; onRemove?: () => void }) {
-  const tone = optionTone(color);
+/** Gehört die Option zur letzten Gruppe ihres Status („Complete“)? */
+export const isDoneOption = (prop: PropertySchema | undefined, optionID: string | undefined): boolean =>
+  prop?.type === "status" && !!optionID && (prop.statusGroups?.at(-1)?.optionIDs.includes(optionID) ?? false);
+
+/** Kreis eines Status-Werts; grau und abgeschlossen („Canceled“) ist beendet, nicht offen. */
+export function circleOfOption(prop: PropertySchema, option: { id: string; color: string | null } | undefined): CircleState {
+  const state = CIRCLE_OF[optionTone(option?.color)] ?? "open";
+  return state === "open" && isDoneOption(prop, option?.id) ? "stopped" : state;
+}
+
+/** `of`: das Feld der Option. Status zeigt seinen Kreis, „Priority“ ihre Balken, jede andere Auswahl die neutrale Marke. */
+export function OptionPill({ name, color, of, onRemove }: { name: string; color: string | null | undefined; of?: PropertySchema | undefined; onRemove?: () => void }) {
+  const status = of?.type === "status" ? of : undefined;
+  const level = of?.type === "select" && of.name === "Priority" ? priorityOf(name) : undefined;
   return (
-    <span className={`dbui-pill tone-${tone}${status ? " status" : ""}`}>
-      {status && <StatusCircle state={CIRCLE_OF[tone] ?? "open"} size={16} />}
+    <span className={`dbui-pill tone-${optionTone(color)}${status ? " status" : ""}${status || level ? " mark" : ""}`}>
+      {status && <StatusCircle state={circleOfOption(status, status.options?.find((o) => o.name === name) ?? { id: "", color: color ?? null })} size={16} />}
+      {level && <PriorityIcon level={level} />}
       <span className="dbui-pill-text">{name}</span>
       {onRemove && (
         <button type="button" className="dbui-pill-x" aria-label={`Remove ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}>

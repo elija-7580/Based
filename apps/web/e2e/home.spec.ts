@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { areaMore } from "./area-more.js";
 
 // Startseite als eine Liste (Elija 11.12.2026; vorher Zeitbogen, BSD-162/197/133) mit Auftragskarte am Composer, mit dem
 // Scripted-Planer (`__basedTasks.useRules()`, ohne Netz): frischer Workspace → Leerzustand; Senden → Karte durchläuft
@@ -108,7 +109,7 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
     await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
     // Home beginnt mit dem Überblick; die offene Anfrage steht als Reiter daneben
-    await page.getByRole("tab", { name: "Some thought #invalid" }).click();
+    await page.getByRole("radio", { name: "Some thought #invalid" }).click();
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
   } finally {
     await ctx.close();
@@ -123,7 +124,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
   await send(page, "Research open-source sync engines for Publit project");
   const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
-  await expect(asking).toContainText("Wants to create page", { timeout: 10_000 });
+  await expect(asking).toContainText("Main agent wants to create page", { timeout: 10_000 });
   await expect(asking).toHaveAttribute("data-kind", "approval");
   // was auf einen wartet, steht nicht zusätzlich unter „Running“
   await expect(group(page, "running")).toHaveCount(0);
@@ -216,10 +217,17 @@ test("Work progress opens the matching row and respects the current view", async
   await first.click();
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
-  await page.getByRole("radio", { name: "Agents", exact: true }).click();
+  // Was die Liste zeigt, steht in „Customize overview“
+  const show = async (name: string) => {
+    await areaMore(page, /^Customize overview/);
+    const dialog = page.getByRole("dialog", { name: "Customize overview" });
+    await dialog.getByRole("radio", { name, exact: true }).click();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  };
+  await show("Agents");
   await expect(progress).toBeVisible();
   await expect(first).toHaveCount(0);
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await show("All");
   await expect(first).toBeVisible();
 });
 

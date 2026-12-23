@@ -24,7 +24,7 @@ test("Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen"
   await page.keyboard.type(title);
   await expect(page.getByLabel("Note or link")).toHaveValue(title);
   await key("ControlOrMeta+Enter");
-  const idea = list.getByRole("option").filter({ hasText: title });
+  const idea = page.getByTestId("home").getByTestId("home-row").filter({ hasText: title });
   await expect(idea).toContainText("Idea · Waiting");
   await expect(idea).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("home-preview")).toHaveCount(0);
@@ -38,7 +38,7 @@ test("Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen"
 test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900", async ({ page }) => {
   await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });
   const list = await start(page);
-  const review = list.getByTestId("home-review-replies");
+  const review = page.getByTestId("home").getByTestId("home-review-replies");
   await expect(page.getByTestId("home-summary")).toHaveText("1 needs you · 1 overdue · 5 in your list");
   await expect(review).toBeInViewport({ ratio: 1 });
   await expect(list.locator('[data-kind="due"]').first()).toBeInViewport({ ratio: 1 });
@@ -127,7 +127,7 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#home");
-  const planner = page.getByRole("region", { name: "Main agent settings" });
+  const planner = page.locator(".home-dock");
   await expect(planner).toContainText("codex login");
   await expect(page.getByTestId("home-empty").getByRole("button", { name: "Connect apps" })).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
@@ -166,7 +166,8 @@ test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page
   await expect.poll(async () => (await page.getByTestId("home-preview-close").boundingBox())!.y <=
     (await label.boundingBox())!.y).toBe(true);
   await page.keyboard.press("r");
-  await expect(list.locator('[data-kind="running"]').filter({ hasText: "competitors" })).toBeVisible();
+  // Laufendes steht links im Projektbaum, nicht ein zweites Mal in der Agenda
+  await expect(page.getByTestId("home-flow").getByTestId("map-step").filter({ hasText: "competitors" })).toContainText("Working");
 });
 
 test("Gedrücktes E erledigt nur die bewusst gewählte Zeile", async ({ page }) => {

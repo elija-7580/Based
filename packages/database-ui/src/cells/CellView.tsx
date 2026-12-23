@@ -78,7 +78,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
     case "select": case "status": {
       const id = valueCase(row.values?.[prop.id]);
       const o = id && (id[0] === "select" || id[0] === "status") ? prop.options?.find((x) => x.id === id[1]) : undefined;
-      return o ? <OptionPill name={o.name} color={o.color} status={prop.type === "status"} /> : null;
+      return o ? <OptionPill name={o.name} color={o.color} of={prop} /> : null;
     }
     case "multiSelect": {
       const ids = storedIDs(row, prop, "multiSelect");

@@ -39,7 +39,7 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
       <MenuLabel>Options</MenuLabel>
       {(p.options ?? []).map((o) => (
         <div key={o.id} className="dbui-option-config">
-          <OptionPill name={o.name} color={o.color} status={p.type === "status"} />
+          <OptionPill name={o.name} color={o.color} of={p} />
           <input className="dbui-input small" aria-label={`Rename ${o.name}`} defaultValue={o.name}
             onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== o.name) updateOption(store, db.id, p.id, o.id, (x) => { x.name = t; }); }} />
           <select className="dbui-select small" aria-label={`Color of ${o.name}`} value={o.color} onChange={(e) => updateOption(store, db.id, p.id, o.id, (x) => { x.color = e.target.value; })}>

@@ -45,6 +45,11 @@
 .based-approval { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; min-width: 0; }
 .based-approval-dot { display: grid; flex: none; }
 .based-approval-text { flex: 1 1 14rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* Zweizeilig (BasedApprovalText): der Titel öffnet die Einzelheiten, darunter wer was will. */
+.based-approval-lines { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.based-approval-title { max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: var(--weight-heading); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-approval-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.based-approval-detail { max-width: 100%; color: var(--muted); font-size: var(--type-description-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .based-approval-receipt { color: var(--muted); user-select: none; }
 
@@ -73,6 +78,7 @@
 .based-row-extra { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
 .based-row-end { flex: none; position: relative; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
 .based-row-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.based-row-meta[data-tone="strong"] { color: var(--ink); font-weight: var(--type-label-weight); }
 .based-row-meta[data-tone="danger"] { color: var(--danger); }
 .based-row-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
 .based-row[data-actions="hover"] .based-row-actions {

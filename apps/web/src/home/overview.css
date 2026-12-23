@@ -37,9 +37,6 @@
 .schedule-hours i { position: absolute; min-width: var(--space-half); }
 .schedule-hours i[data-free] { background: var(--block-green-text); }
 .schedule-hours b { position: absolute; background: var(--ink); width: var(--space-half); inset-block: calc(-1 * var(--space-1)); }
-.home .agenda-strip .agenda-dots { width: 58%; background: var(--line); border-radius: var(--radius-sm); }
-.home .agenda-strip .agenda-dots i { display: block; background: var(--muted); border-radius: inherit; }
-.home .agenda-strip li:is([data-today],[data-active]) .agenda-dots i { background: var(--accent); }
 .home .home-planner { flex-wrap: wrap; min-width: 0; }
 .home .home-planner .based-quick-trigger { min-width: 0; max-width: 100%; }
 html:not([data-phone]) .home {
@@ -134,20 +131,46 @@ html:not([data-phone]) .home {
   .home-list .home-row { position: relative; }
   .home-list .home-row::before { display: none; }
 }
+/* Home am Rechner, Designsprache v13: „Needs you“ und „Projects“ als Abschnitte ohne Rahmen, der Tag ohne Balken und
+   die Eingabe als eine runde Zeile (Text, Erwähnen, Projekt, Modell, Diktat, Senden). Ein Hinweis zum Modell steht im
+   Feld als eigene Zeile darüber, langer Text wächst nach oben. */
+html:not([data-phone]) .home {
+  .home-top { border: 0; padding-block-end: var(--space-1); }
+  .home-idle { gap: var(--space-7); }
+  .home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: calc(-1 * var(--space-4)); min-height: var(--control-md); }
+  .home-needs ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+  .home-needs li { cursor: pointer; }
+  .home-needs li + li { border-block-start: 1px solid var(--line); }
+  .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
+  .home-needs .based-approval { min-height: var(--space-8); }
+  .home-needs .based-approval-text { flex-basis: 0; }
+  .home-needs-more { display: block; margin-inline-start: var(--space-4); }
+  .home-agenda-head nav .astryx-button { color: var(--muted); }
+  .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
+  .home-quiet { margin: 0; padding-inline: var(--space-2); }
+  .home-dock .composer-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-radius: calc(var(--space-6) - 1px); background: var(--surface-card); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
+  .home-dock .composer-input { flex: 1 1 14rem; width: auto; min-width: 0; padding: calc((var(--control-md) - 1lh) / 2) 0; }
+  .home-dock .composer-bar { display: contents; }
+  .home-dock .composer-bar > .home-planner { display: contents; }
+  .home-dock .composer-field > .based-inline-status { flex: 1 0 100%; }
+  .home-dock .home-planner > * { flex: 0 1 auto; min-width: 0; }
+  .home-dock .home-planner .based-quick-trigger, .home-dock .home-planner .based-picker .astryx-button { min-width: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
+  .home-dock .composer-bar .send { width: var(--control-md); height: var(--control-md); min-width: 0; min-height: 0; margin: 0 0 0 var(--space-1); border-radius: 50%; }
+}
 /* Die Vorschau eines Eintrags liest sich wie jedes andere Geöffnete: eine Spalte, großer Titel. */
 html:not([data-phone]) .home .home-preview { max-width: 44rem; width: 100%; margin-inline: auto; gap: var(--space-4); }
 html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greeting-size); line-height: 1.25; letter-spacing: var(--type-heading-tracking); text-wrap: balance; }
 @container home (max-width: 60rem) {
-  /* Schmal: der Hinweis zum Modell bekommt eine eigene Zeile über den Knöpfen; Suche steht ohnehin in der Leiste. */
+  /* Schmal: die Suche steht ohnehin in der Leiste. */
   html:not([data-phone]) .home .home-search { display: none; }
+  /* Der Text behält die ganze Breite, die Knöpfe stehen in einer Zeile darunter. */
+  html:not([data-phone]) .home .composer-field .composer-input { flex-basis: 100%; padding-inline-end: var(--space-3); }
+  html:not([data-phone]) .home .home-dock .composer-bar { display: flex; flex: 1 0 100%; gap: var(--space-1); min-width: 0; }
+  html:not([data-phone]) .home .home-dock .home-planner :is(.based-quick-trigger, .based-picker .astryx-button) { padding-inline: var(--space-1); }
+  html:not([data-phone]) .home .composer-bar > .home-planner + * { margin-inline-start: auto; }
+  html:not([data-phone]) .home .composer-bar > :first-child { margin-inline-start: calc(-1 * var(--space-2)); }
   html:not([data-phone]) .home .home-notes-row { gap: var(--space-1); .astryx-button span:has(> svg:only-child) { display: none; } }
   html:not([data-phone]) .home .work-views [role="radio"] { padding-inline: var(--space-2); }
-  html:not([data-phone]) .home .composer-bar:has(> .home-planner > .based-inline-status) { flex-wrap: wrap; }
-  html:not([data-phone]) .home .composer-bar > .home-planner:has(> .based-inline-status) { display: contents; }
-  html:not([data-phone]) .home .composer-bar > .home-planner > .based-inline-status { order: -1; flex: 1 0 100%; flex-wrap: nowrap; padding-inline-start: var(--space-1); }
-  /* Das Projekt gibt Platz ab, damit „Senden“ in der Zeile bleibt. */
-  html:not([data-phone]) .home .composer-bar > .home-planner > .based-picker { flex: 1 1 4rem; max-width: max-content; }
-  html:not([data-phone]) .home .composer-bar > .home-planner:has(> .based-inline-status) + * { margin-inline-start: auto; }
   html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr) 16rem; }
   html:not([data-phone]) .home :is(.home-top, .home-side, .home-bottom) { padding-inline: var(--space-4); }
   html:not([data-phone]) .home .home-main { padding-inline: var(--space-3) var(--space-2); }

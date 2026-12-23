@@ -42,7 +42,7 @@ import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
 export { BasedShowMore, useBasedShowMore, type BasedShowMoreState } from "./more.js";
-export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
+export { approvalKey, BasedApproval, BasedApprovalText, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedIconButtonProps {

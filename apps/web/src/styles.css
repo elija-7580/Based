@@ -781,6 +781,14 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 }
 /* Tasks: die Tasten stehen im Fuß der Fläche (shell/AreaFootKeys.tsx); die Ansicht lässt ihm Platz. */
 .tasks-screen .shell-database.full { height: calc(100vh - var(--space-8) * 4 - var(--space-5)); }
+/* 22.12.2026: am Rechner füllt sie den Platz bis zum Rand; die feste Höhe oben ließ unter der Liste ein Viertel frei. */
+.shell:not([data-phone]) .tasks-screen:has(.shell-database.full) {
+  flex: 1 1 0; min-height: calc(var(--page-measure) / 2); display: flex; flex-direction: column;
+  & .page.page-database { flex: 1 1 0; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; }
+  & .page-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  & .page-body { contain: size; }
+  & .shell-database.full { height: 100%; min-height: 0; }
+}
 .shell-database.inline { margin-block: var(--space-2); }
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im
@@ -802,8 +810,6 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
 html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
-/* Die Seite liegt als Karte mit Abstand zum Fensterrand: ohne Tab-Leiste rückt der Knopf mit ihrer Kopfzeile nach unten. */
-html:not([data-shell="desktop"]) .shell:not([data-phone]):not(:has(.main > .tabbar)) .sidebar-show { top: calc(var(--space-2) + (var(--topbar-height) - var(--control-md)) / 2); left: calc(var(--space-2) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }

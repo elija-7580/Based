@@ -74,7 +74,7 @@ test("Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler 
     }
     return "auto";
   });
-  for (const [area, selector] of [["home", ".t-greeting"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-text span"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
+  for (const [area, selector] of [["home", ".t-greeting"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-market-head h2"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
     await go(page, area);
     await expect(page.locator(selector).first(), area).toBeVisible();
     expect(await select(selector), area).toBe("none");
@@ -93,7 +93,7 @@ test("Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war,
   await page.evaluate(() => { location.hash = "#prefs-sync"; });
   await expect(page.getByTestId("settings-page")).toBeVisible();
   await page.getByTestId("settings-link-appearance").click();
-  await page.getByTestId("settings-link-diagnostics").click();
+  await page.getByTestId("settings-link-about").click();
   await expect(page.locator(".workspace-nav, .sidebar .tree").filter({ visible: true })).toHaveCount(0);
   await page.locator(".settings-leave").getByRole("button", { name: "Back" }).click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#tasks");

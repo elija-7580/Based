@@ -146,9 +146,9 @@
 .tone-red { --dbui-tone: var(--dbui-tone-red); --dbui-strong: var(--dbui-strong-red); }
 /* Auswahl (22.12.2026, v13): neutrale Marke, die gewählte Farbe als kleiner Punkt davor statt als bunte Fläche. */
 .dbui-pill[class*="tone-"] { background: var(--surface-raised); }
-.dbui-pill:not(.status, .tone-gray)::before { content: ""; flex: none; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--dbui-strong); }
-/* Stand (22.12.2026, v13): der Kreis, der sich füllt (StatusCircle), dahinter das Wort; keine Fläche. */
-.dbui-pill.status[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
+.dbui-pill:not(.mark, .tone-gray)::before { content: ""; flex: none; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--dbui-strong); }
+/* Stand und Priorität (22.12.2026, v13): Kreis oder Balken (StatusCircle, PriorityIcon), dahinter das Wort; keine Fläche. */
+.dbui-pill.mark[class*="tone-"] { background: none; padding-inline: 0; gap: calc(var(--space-1) + var(--space-half)); }
 .dbui-person { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .dbui-avatar {
   width: var(--icon-md); height: var(--icon-md); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-2);
@@ -264,6 +264,11 @@
 .dbui-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); min-height: var(--space-7); }
 .dbui-group-title { font-weight: var(--weight-heading); font-size: var(--type-ui-size); color: var(--ink); }
 .dbui-group-page { display: inline-flex; min-width: 0; margin-left: calc(-1 * var(--space-2)); font-weight: var(--weight-heading); }
+/* Aufgaben nach Status (22.12.2026, v13): Kreis und Name halbfett wie eine Überschrift, der Pfeil steht im Rand davor. */
+.dbui-group-head .dbui-pill.status { font-size: var(--type-ui-size); font-weight: var(--weight-heading); gap: var(--space-2); }
+.dbui-row-status { flex: none; display: inline-flex; padding: var(--space-1); margin: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-pill); background: transparent; }
+.dbui-row-status:not(:disabled):hover { background: var(--selected); }
+.dbui-cell.title.done { color: var(--muted); }
 .dbui-group-icon { display: inline-flex; color: var(--muted); line-height: 1; }
 .dbui-group-head, .dbui-tab { user-select: none; -webkit-user-select: none; }
 .dbui-count { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); font-variant-numeric: tabular-nums; }

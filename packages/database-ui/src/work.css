@@ -63,9 +63,12 @@
 /* Die Shell setzt .group auf Spaltenfluss. Ein Tabellenkopf gehört an den Zeilenanfang. */
 @media (pointer: fine) {
   .dbui-scroll .dbui-vrow.group {
-    flex-direction: row; padding: 0; background: transparent; border-radius: 0;
+    flex-direction: row; padding: 0; border: 0; background: transparent; border-radius: 0;
   }
-  .dbui-scroll .dbui-vrow > .dbui-group-head { position: sticky; left: 0; }
+  .dbui-scroll .dbui-vrow > .dbui-group-head { position: sticky; left: 0; padding-left: calc(var(--dbui-gutter) + var(--space-2)); }
+  .dbui-scroll .dbui-vrow .dbui-group-toggle { position: absolute; left: calc(var(--dbui-gutter) - var(--control-sm)); }
+  .dbui-scroll .dbui-vrow .dbui-group-add { opacity: 0; }
+  .dbui-scroll .dbui-vrow:hover .dbui-group-add, .dbui-scroll .dbui-vrow .dbui-group-add:focus-visible { opacity: 1; }
   .dbui-scroll .dbui-vrow > .dbui-group-head .dbui-group-title {
     max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
