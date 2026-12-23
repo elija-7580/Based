@@ -1,61 +1,61 @@
-success c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
-  ✓  241 [webkit] › e2e/polish.spec.ts:1173:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (2.7s)
-  ✓  243 [webkit] › e2e/polish.spec.ts:1191:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (5.7s)
-  ✓  242 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (8.8s)
-  ✓  244 [webkit] › e2e/polish.spec.ts:1209:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.7s)
-  ✓  246 [webkit] › e2e/polish.spec.ts:1225:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (4.2s)
-  ✓  245 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (6.7s)
-  ✓  247 [webkit] › e2e/polish.spec.ts:1252:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (3.1s)
-  ✓  248 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (8.0s)
-  ✓  249 [webkit] › e2e/polish.spec.ts:1264:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (6.0s)
-  ✓  251 [webkit] › e2e/polish.spec.ts:1295:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (5.3s)
-  ✓  250 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (7.8s)
-  ✓  252 [webkit] › e2e/polish.spec.ts:1323:1 › Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (6.3s)
-  ✓  253 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (6.6s)
-  ✓  254 [webkit] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (4.9s)
-  ✓  256 [webkit] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (5.3s)
-  ✓  255 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (8.5s)
-  ✓  258 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (5.5s)
-  ✓  259 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (5.4s)
-  ✓  257 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (11.8s)
-  ✓  261 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (5.0s)
-  ✓  262 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.5s)
-  ✓  260 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (8.9s)
-  ✓  263 [webkit] › e2e/polish.spec.ts:1471:1 › Tasks: the switcher stays on a phone screen (2.5s)
-  ✓  264 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (8.9s)
-  ✓  265 [webkit] › e2e/polish.spec.ts:1484:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (8.8s)
-  ✓  267 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (light) (9.2s)
-  ✓  266 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (12.1s)
-  ✓  268 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (8.3s)
-  ✓  269 [webkit] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (24.8s)
-  ✓  270 [webkit] › e2e/routines.spec.ts:81:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (23.3s)
-  ✓  271 [webkit] › e2e/routines.spec.ts:233:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.0s)
-  ✓  272 [webkit] › e2e/routines.spec.ts:289:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.4s)
-  ✓  273 [webkit] › e2e/routines.spec.ts:316:1 › Create a routine for completed call transcripts (2.6s)
+success 711585d2f59aceca5d90482ecc0f35b5f917689f
+  ✓  228 [webkit] › e2e/polish.spec.ts:873:1 › Hauptaktion zeigt ihr Tastenkürzel: „Assign task“ mit Kappe N, N öffnet dasselbe Formular (1.7s)
+  ✓  229 [webkit] › e2e/polish.spec.ts:884:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.6s)
+  ✓  226 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (11.0s)
+  ✓  230 [webkit] › e2e/polish.spec.ts:902:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.9s)
+  ✓  232 [webkit] › e2e/polish.spec.ts:920:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (2.2s)
+  ✓  233 [webkit] › e2e/polish.spec.ts:937:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (1.8s)
+  ✓  231 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) (7.9s)
+  ✓  234 [webkit] › e2e/polish.spec.ts:946:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (2.3s)
+  ✓  236 [webkit] › e2e/polish.spec.ts:968:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (2.4s)
+  ✓  237 [webkit] › e2e/polish.spec.ts:982:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (2.2s)
+  ✓  238 [webkit] › e2e/polish.spec.ts:995:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (2.7s)
+  ✓  239 [webkit] › e2e/polish.spec.ts:1010:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.9s)
+  ✓  235 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (12.7s)
+  ✓  240 [webkit] › e2e/polish.spec.ts:1035:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (2.6s)
+  ✓  242 [webkit] › e2e/polish.spec.ts:1063:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.8s)
+  ✓  243 [webkit] › e2e/polish.spec.ts:1076:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.8s)
+  ✓  241 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (7.7s)
+  ✓  244 [webkit] › e2e/polish.spec.ts:1104:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.6s)
+  ✓  245 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (3.1s)
+  ✓  246 [webkit] › e2e/polish.spec.ts:1111:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.9s)
+  ✓  247 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.2s)
+  ✓  248 [webkit] › e2e/polish.spec.ts:1133:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (3.3s)
+  ✓  249 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.4s)
+  -  251 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
+  -  252 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung
+  -  253 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung
+  ✓  250 [webkit] › e2e/polish.spec.ts:1149:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (3.2s)
+  ✓  255 [webkit] › e2e/polish.spec.ts:1159:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.8s)
+  ✓  254 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (5.4s)
+  ✓  256 [webkit] › e2e/polish.spec.ts:1173:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.6s)
+  ✓  257 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (4.0s)
+  ✓  258 [webkit] › e2e/polish.spec.ts:1191:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.8s)
+  ✓  260 [webkit] › e2e/polish.spec.ts:1209:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.1s)
+  ✓  261 [webkit] › e2e/polish.spec.ts:1225:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.6s)
+  ✓  259 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (7.3s)
+  ✓  262 [webkit] › e2e/polish.spec.ts:1252:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.1s)
+  ✓  264 [webkit] › e2e/polish.spec.ts:1264:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (4.1s)
+  ✓  263 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (6.1s)
+  ✓  265 [webkit] › e2e/polish.spec.ts:1295:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.0s)
+  ✓  266 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (4.6s)
+  ✓  267 [webkit] › e2e/polish.spec.ts:1324:1 › Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (5.3s)
+  ✓  268 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (5.0s)
+  ✓  269 [webkit] › e2e/polish.spec.ts:1360:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.4s)
+  ✓  271 [webkit] › e2e/polish.spec.ts:1384:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.8s)
+  ✓  270 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (5.4s)
+  ✓  273 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (4.8s)
+  ✓  272 [webkit] › e2e/polish.spec.ts:1418:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (8.5s)
+  ✓  274 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (4.8s)
+  ✓  275 [webkit] › e2e/polish.spec.ts:1442:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.6s)
+  ✓  277 [webkit] › e2e/polish.spec.ts:1459:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.3s)
+  ✓  276 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (4.0s)
+  ✓  278 [webkit] › e2e/polish.spec.ts:1472:1 › Tasks: the switcher stays on a phone screen (1.9s)
+  ✓  279 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (4.2s)
+  ✓  280 [webkit] › e2e/polish.spec.ts:1485:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.2s)
+  ✓  281 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.1s)
+  ✓  282 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (3.6s)
+  ✓  283 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (7.6s)
 
-
-  1) [webkit] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark ──────────────────
-
-    Error: expect(received).toBeGreaterThan(expected)
-
-    Expected: > 0
-    Received:   0
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      165 |         await expect(dialog).toContainText("Waiting for filing");
-      166 |         await action("Play").tap();
-    > 167 |         await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
-          |                                                                                                           ^
-      168 |         await action("Done").tap();
-      169 |         await id("notifications").tap();
-      170 |         await expect(page.locator(".inbox").first()).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-capture.spec.ts:167:107
-
-    Error Context: test-results/phone-capture-Inbox-offline-·-360-×-740-·-dark-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark ───────────────────
   12 skipped
-  259 passed (16.4m)
+  271 passed (11.9m)

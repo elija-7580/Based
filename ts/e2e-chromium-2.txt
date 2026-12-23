@@ -1,61 +1,61 @@
-failure c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
-  ✓  468 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.6s)
-  ✓  469 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (4.7s)
-  ✓  470 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.4s)
-  ✓  471 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.7s)
-  ✓  472 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.7s)
-  ✓  473 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (7.5s)
-  ✓  474 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.4s)
-  ✓  475 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.9s)
-  ✓  476 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.1s)
-  ✓  477 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (4.7s)
+failure 711585d2f59aceca5d90482ecc0f35b5f917689f
+      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
+      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
 
 
-  1) [chromium] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus 
+      74 |   await page.keyboard.press("g");
+      75 |   await page.keyboard.press("d");
+    > 76 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+         |                                                                                        ^
+      77 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+      78 |   await page.keyboard.press("s");
+      79 |   await page.keyboard.press("c");
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:76:88
 
-    Error: expect(received).toBeLessThanOrEqual(expected)
+    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
 
-    Expected: <= 2
-    Received:    51.5
+  9) [chromium] › e2e/mail-apple.spec.ts:281:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück 
 
-      176 |     const back = await guest.locator('.topbar button[aria-label="Back"]').boundingBox();
-      177 |     expect(show!.x + show!.width).toBeLessThanOrEqual(back!.x);
-    > 178 |     expect(Math.abs((show!.y + show!.height / 2) - (back!.y + back!.height / 2))).toBeLessThanOrEqual(2);
-          |                                                                                   ^
-      179 |     // … und ein Klick stellt die Leiste wieder hin.
-      180 |     await guest.getByTestId("sidebar-show").click();
-      181 |     await expect(guest.getByTestId("sidebar-show")).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:178:83
+    Error: expect(locator).toHaveCount(expected) failed
 
-    Error Context: test-results/gast-abnahme-Gast-sieht-nu-710d9-ite-welche-Rolle-Weg-hinaus-chromium/error-context.md
+    Locator:  getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' })
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
 
-    Error Context: test-results/gast-abnahme-Gast-sieht-nu-710d9-ite-welche-Rolle-Weg-hinaus-chromium/error-context.md
+    Call log:
+      - Expect "toHaveCount" getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' }) with timeout 5000ms
+      - waiting for getByTestId('mail-row').filter({ hasText: 'Your appointment on Monday' })
+        14 × locator resolved to 1 element
+           - unexpected value "1"
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(received).toBeLessThanOrEqual(expected)
+      294 |   await expect(target).not.toHaveAttribute("data-drop", "");
+      295 |   await expect(page.getByTestId("mail-toast")).toContainText("Moved 1 to Receipts");
+    > 296 |   await expect(row).toHaveCount(0);
+          |                     ^
+      297 |   await target.click();
+      298 |   await expect(page.getByTestId("mail-row").filter({ hasText: "Your appointment on Monday" })).toBeVisible({ timeout: 20_000 });
+      299 |   // Zurück in den Posteingang, wieder per Ziehen.
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:296:21
 
-    Expected: <= 2
-    Received:    51.5
+    Error Context: test-results/mail-apple-Ziehen-eine-Mai-0b405-bt-sie-Undo-holt-sie-zurück-chromium/error-context.md
 
-      176 |     const back = await guest.locator('.topbar button[aria-label="Back"]').boundingBox();
-      177 |     expect(show!.x + show!.width).toBeLessThanOrEqual(back!.x);
-    > 178 |     expect(Math.abs((show!.y + show!.height / 2) - (back!.y + back!.height / 2))).toBeLessThanOrEqual(2);
-          |                                                                                   ^
-      179 |     // … und ein Klick stellt die Leiste wieder hin.
-      180 |     await guest.getByTestId("sidebar-show").click();
-      181 |     await expect(guest.getByTestId("sidebar-show")).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:178:83
+    Error Context: test-results/mail-apple-Ziehen-eine-Mai-0b405-bt-sie-Undo-holt-sie-zurück-chromium/error-context.md
 
-    Error Context: test-results/gast-abnahme-Gast-sieht-nu-710d9-ite-welche-Rolle-Weg-hinaus-chromium-retry1/error-context.md
-
-    Error Context: test-results/gast-abnahme-Gast-sieht-nu-710d9-ite-welche-Rolle-Weg-hinaus-chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus 
+  7 failed
+    [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
+    [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) 
+    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) 
+    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) 
+    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) 
+    [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) 
+    [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe 
+  2 flaky
+    [chromium] › e2e/go-keys.spec.ts:58:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+    [chromium] › e2e/mail-apple.spec.ts:281:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück 
   10 skipped
-  7 did not run
-  451 passed (18.3m)
+  460 passed (18.2m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

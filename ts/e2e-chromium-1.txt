@@ -1,32 +1,30 @@
-failure c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: locator('.inbox-idea')
-    Expected substring: "Idea filing is off, so this stays in Inbox."
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" locator('.inbox-idea') with timeout 5000ms
-      - waiting for locator('.inbox-idea')
-
-
-      162 |   await page.getByText("Loyalty card for regulars").first().click();
-      163 |   const status = page.locator(".inbox-idea");
-    > 164 |   await expect(status).toContainText("Idea filing is off, so this stays in Inbox.");
-          |                        ^
-      165 |   // Die Größen- und Themenprüfung lädt neu. WebKit behält in Playwright ohne festes Profil den lokalen Speicher nicht
-      166 |   // (andere Specs nehmen dafür `launchPersistentContext`); die noch nicht abgeglichene Idee wäre danach weg.
-      167 |   if (browserName === "chromium") await polish(page, "r2-kette-a5-ohne-regel", () => status, async () => {
-        at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:164:24
-
-    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium/error-context.md
-
-    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium/error-context.md
+failure 711585d2f59aceca5d90482ecc0f35b5f917689f
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
+    Error: times 1280
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 821
+    Received:    1229.421875
+
+      462 |         expect(box.x, `${name} ${size.width}`).toBeGreaterThanOrEqual(0);
+      463 |         expect(box.x + box.width, `${name} ${size.width}`).toBeLessThanOrEqual(size.width + 1);
+    > 464 |         expect(box.y + box.height, `${name} ${size.width}`).toBeLessThanOrEqual(size.height + 1);
+          |                                                             ^
+      465 |         await check();
+      466 |         if (shoot) await page.screenshot({ path: `${screens}web-booking-${name}-${theme}-${size.width}.png` });
+      467 |       }
+        at sized (/home/runner/work/Based/Based/apps/web/e2e/buchung-abnahme.spec.ts:464:61)
+        at /home/runner/work/Based/Based/apps/web/e2e/buchung-abnahme.spec.ts:471:5
+
+    Error Context: test-results/buchung-abnahme-Dialog-und-70dca-1728-×-1000-hell-und-dunkel-chromium-retry1/error-context.md
+
+    Error Context: test-results/buchung-abnahme-Dialog-und-70dca-1728-×-1000-hell-und-dunkel-chromium-retry1/error-context.md
+
+  2) [chromium] › e2e/chain-agents.spec.ts:147:1 › A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt sie verlinkt ab 
+
     Error: expect(locator).toContainText(expected) failed
 
     Locator: locator('.inbox-idea')
@@ -48,14 +46,16 @@ failure c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
       167 |   if (browserName === "chromium") await polish(page, "r2-kette-a5-ohne-regel", () => status, async () => {
         at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:164:24
 
-    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium-retry1/error-context.md
+    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium/error-context.md
 
-    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium-retry1/error-context.md
+    Error Context: test-results/chain-agents-A5-Ablage-ein-666be-us-und-legt-sie-verlinkt-ab-chromium/error-context.md
 
   1 failed
+    [chromium] › e2e/buchung-abnahme.spec.ts:442:1 › Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel 
+  1 flaky
     [chromium] › e2e/chain-agents.spec.ts:147:1 › A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt sie verlinkt ab 
   17 skipped
-  460 passed (16.7m)
+  469 passed (18.0m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf

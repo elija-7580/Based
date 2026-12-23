@@ -1,61 +1,61 @@
-failure c3b41ef59477d13e424e054c4a3b5ca0b4c170a7
+failure 711585d2f59aceca5d90482ecc0f35b5f917689f
+        2 × waiting for element to be visible, enabled and stable
+          - element is not enabled
+        - retrying click action
+          - waiting 100ms
+        55 × waiting for element to be visible, enabled and stable
+           - element is not enabled
+         - retrying click action
+           - waiting 500ms
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toBeFocused() failed
+      135 |   await a.getByLabel("Server URL").fill(url);
+      136 |   await a.getByLabel("Token", { exact: true }).fill(TOKEN);
+    > 137 |   await a.getByRole("button", { name: "Connect", exact: true }).click();
+          |                                                                 ^
+      138 |   await synced(a);
+      139 |
+      140 |   const B = await device(type, "b", baseURL!, true);
+        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:137:65
 
-    Locator:  getByRole('button', { name: 'Split view', exact: true })
-    Expected: focused
-    Received: inactive
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit-retry1/error-context.md
+
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit-retry1/error-context.md
+
+  3) [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('tasks-count')
+    Expected: 0
+    Received: 1
     Timeout:  5000ms
 
     Call log:
-      - Expect "toBeFocused" getByRole('button', { name: 'Split view', exact: true }) with timeout 5000ms
-      - waiting for getByRole('button', { name: 'Split view', exact: true })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-haspopup="menu" data-elevation="none" aria-expanded="false" aria-controls="_r_16_" aria-label="Split view" data-astryx-pressable="" data-astryx-edge-comp="" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i …>…</button>
-           - unexpected value "inactive"
+      - Expect "toHaveCount" getByTestId('tasks-count') with timeout 5000ms
+      - waiting for getByTestId('tasks-count')
+        14 × locator resolved to 1 element
+           - unexpected value "1"
 
 
-      206 |     await page.keyboard.press("Escape");
-      207 |     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    > 208 |     await expect(trigger).toBeFocused();
-          |                           ^
-      209 |   }
-      210 | });
-      211 |
-        at /home/runner/work/Based/Based/apps/web/e2e/split.spec.ts:208:27
+      177 |   await page.keyboard.press("1");
+      178 |   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
+    > 179 |   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
+          |                                                 ^
+      180 | });
+      181 |
+      182 | // Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge und die Projekte des Trackers. Die Ansichten (Liste,
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:179:49
 
-    Error Context: test-results/split-Escape-returns-to-Sp-51ed2--on-Home-Library-and-People-webkit-retry1/error-context.md
+    Error Context: test-results/tasks-area-Tasks-nur-mit-d-d2bf0-bschließen-Ansicht-wechseln-webkit/error-context.md
 
-  2) [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "/account/v1/status",
-    + ]
-
-      33 |   await connect("https://new.example");
-      34 |   await expect(dialog).toBeVisible();
-    > 35 |   expect(requests).toEqual([]);
-         |                    ^
-      36 |   await dialog.getByRole("button", { name: "Merge and sync" }).press("Enter");
-      37 |   await expect.poll(() => requests).toContain("/sync/v2/pull");
-      38 |   await expect(dialog).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/server-change.spec.ts:35:20
-
-    Error Context: test-results/server-change-a-server-swi-2ef76-ves-the-device-disconnected-webkit/error-context.md
-
-  1 failed
+  2 failed
     [webkit] › e2e/split.spec.ts:193:1 › Escape returns to Split view after keyboard navigation on Home, Library and People 
+    [webkit] › e2e/two-devices.spec.ts:123:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
   1 flaky
-    [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected 
+    [webkit] › e2e/tasks-area.spec.ts:141:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
   34 skipped
-  242 passed (10.8m)
+  248 passed (15.6m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf
