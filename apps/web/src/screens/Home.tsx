@@ -23,7 +23,7 @@ import {
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type DelegateResult, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
@@ -586,6 +586,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     document.addEventListener("visibilitychange", visit);
     return () => document.removeEventListener("visibilitychange", visit);
   }, [canVisit]);
+  // Verschwindet die Stelle, an der man gerade war (beantwortete Freigabe, geschlossene Vorschau), bekommt die Liste den
+  // Fokus. Sonst holt ihn die Auffangstelle der Hülle ins Eingabefeld zurück, und das nächste A schreibt nur ein „a“.
+  const at = useRef<Element | null>(null);
+  const mark = (target: EventTarget) => { at.current = target instanceof Element && !target.closest(".home-dock") ? target.closest("button, a, [tabindex]") : null; };
+  useLayoutEffect(() => {
+    if (phone || !at.current || at.current.isConnected) return;
+    at.current = null;
+    if (document.activeElement === document.body) homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus({ preventScroll: true });
+  });
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
     const home = homeRef.current;
@@ -957,7 +966,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
   </aside>;
   return (
-    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
+    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}
+      onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)}>
      <div className="home-inner">
       {headActions}
       {!phone && <div className="home-top">{greet}</div>}

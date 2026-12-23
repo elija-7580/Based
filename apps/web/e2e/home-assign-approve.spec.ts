@@ -153,9 +153,10 @@ test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", as
   const second = needs(page, "calendar APIs");
   await expect(second).toHaveAttribute("data-kind", "approval", { timeout: 15_000 });
   await expect(group(page, "needs").getByTestId("home-row")).toHaveCount(2);
-  await second.click();
+  // Am Titel geöffnet: die Zeile verschwindet dabei, der Fokus darf nicht ins Eingabefeld springen.
+  await second.getByRole("button", { name: "Research calendar APIs" }).click();
   await expect(preview(page).getByTestId("approval-details")).toContainText("Calendar APIs compared");
-  await preview(page).getByRole("heading", { level: 2 }).focus();
+  await expect(field(page)).not.toBeFocused();
   // Doppelt gedrückt: das zweite A trifft nicht die andere Freigabe, die danach unter „Needs you“ steht.
   await page.keyboard.press("a");
   await page.keyboard.press("a");
