@@ -818,7 +818,7 @@ export class MailStore {
         } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); }
         await settle();
       };
-      this.toast(!reminder ? "Reminder removed" : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`, "info", true);
+      this.toast(!reminder ? (rows.every((t) => t.reminder?.kind === "follow-up") ? "Suggestion dismissed" : "Reminder removed") : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`, "info", true);
     }
     await settle();
     return true;
@@ -1338,6 +1338,15 @@ export class MailStore {
     const account = await this.need().updateAccount(id, patch);
     this.set({ accounts: this.state.accounts.map((a) => (a.id === id ? account : a)) });
     return account;
+  }
+
+  /** Vorschläge zum Nachfassen für diese Konten an oder aus; was schon in der Liste steht, geht beim Ausschalten mit. */
+  async suggestFollowUps(ids: readonly string[], on: boolean): Promise<void> {
+    try {
+      for (const id of ids) await this.updateAccount(id, { followUps: on });
+      this.toast(on ? "Based suggests follow-ups again" : "Follow-up suggestions are off", "info");
+    } catch (e) { this.toast(`Could not change follow-up suggestions. ${message(e)}`, "error"); }
+    await this.refresh();
   }
 
   async removeAccount(id: string): Promise<void> {
