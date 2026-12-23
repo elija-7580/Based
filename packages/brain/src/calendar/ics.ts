@@ -7,6 +7,7 @@
 // COUNT, UNTIL, BYDAY, BYMONTHDAY), Ausnahmen (EXDATE), verschobene Einzeltermine (RECURRENCE-ID) und Zeitzonen
 // (TZID, UTC, „floating“, ganztägig) werden aufgelöst. Was die Regel nicht kennt (BYSETPOS, stündlich …), zeigt nur
 // den ersten Termin – lieber einer zu wenig als falsche.
+import { windowsZone } from "./windowsZones.js";
 
 export interface EventRecurrence {
   frequency: "daily" | "weekly" | "monthly" | "yearly";
@@ -70,7 +71,7 @@ export const ICS_MAX_EVENTS = 5000;
 export const ICS_MAX_OCCURRENCES = 2000;
 const MAX_STEPS = 20000;
 
-interface Prop { name: string; params: Record<string, string>; value: string }
+export interface Prop { name: string; params: Record<string, string>; value: string }
 /** Zeit „an der Wand“: als wäre sie UTC gerechnet, dazu woher sie stammt. */
 interface Wall { wall: number; zone: "utc" | "float" | string; date: boolean }
 interface Raw {
@@ -92,11 +93,11 @@ interface Raw {
 const DAY = 86_400_000;
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-function unfold(text: string): string[] {
+export function unfold(text: string): string[] {
   return text.replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n");
 }
 
-function parseLine(line: string): Prop | undefined {
+export function parseLine(line: string): Prop | undefined {
   // Name und Parameter bis zum ersten Doppelpunkt außerhalb von Anführungszeichen.
   let quoted = false, colon = -1;
   for (let i = 0; i < line.length; i++) {
@@ -125,7 +126,7 @@ function parseTime(value: string, params: Record<string, string>): Wall | undefi
   if (Number.isNaN(wall)) return undefined;
   if (date) return { wall, zone: "float", date: true };
   if (z) return { wall, zone: "utc", date: false };
-  const tz = params.TZID;
+  const tz = params.TZID && !zoneKnown(params.TZID) ? windowsZone(params.TZID) : params.TZID;
   return { wall, zone: tz && zoneKnown(tz) ? tz : "float", date: false };
 }
 
@@ -410,6 +411,45 @@ export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[]
     if (out.length >= ICS_MAX_OCCURRENCES) break;
   }
   return out.sort((a, b) => a.startMs - b.startMs || Number(b.allDay) - Number(a.allDay) || a.title.localeCompare(b.title));
+}
+
+/**
+ * Die Termine eines VEVENT-Blocks mit ihrer ersten Zeit, ohne Zone des Betrachters. `wall`: `startMs`/`endMs` sind
+ * Wandzeiten, als UTC gerechnet (ganztägig oder ohne bekannte Zone).
+ */
+export function wallEvents(lines: readonly string[]) {
+  return parseEvents(lines.join("\n")).map((e) => {
+    const wall = e.start.zone === "float", startMs = wall ? e.start.wall : toReal(e.start, "UTC");
+    return { uid: e.uid, title: e.title, location: e.location, notes: e.notes, url: e.url, allDay: e.start.date, wall, startMs, endMs: startMs + e.durationMs,
+      ...(wall || e.start.zone === "utc" ? {} : { zone: e.start.zone }) };
+  });
+}
+
+/** Die Wiederholung eines VEVENT-Blocks, wenn der Kalender von Based sie genauso kennt; sonst nichts. */
+export function eventRecurrence(lines: readonly string[]): EventRecurrence | undefined {
+  const e = parseEvents(lines.join("\n"))[0], r = e?.rrule;
+  if (!e || !r || e.exdates.length || lines.some((l) => /^RDATE[;:]/i.test(l))) return undefined;
+  const s = utcParts(e.start.wall), day = WEEKDAYS[s.dow]!;
+  const frequency = ({ DAILY: "daily", WEEKLY: "weekly", MONTHLY: "monthly", YEARLY: "yearly" } as Record<string, EventRecurrence["frequency"] | undefined>)[r.FREQ ?? ""];
+  const interval = Number(r.INTERVAL ?? 1);
+  if (!frequency || !Number.isInteger(interval) || interval < 1 || interval > 999) return undefined;
+  const known = new Set(["FREQ", "INTERVAL", "UNTIL", "COUNT", "WKST", ...(frequency === "weekly" ? ["BYDAY"] : frequency === "monthly" ? ["BYMONTHDAY"] : frequency === "yearly" ? ["BYMONTH", "BYMONTHDAY"] : [])]);
+  if (Object.keys(r).some((k) => !known.has(k))) return undefined;
+  if ((r.BYMONTHDAY && Number(r.BYMONTHDAY) !== s.d) || (r.BYMONTH && Number(r.BYMONTH) !== s.mo + 1)) return undefined;
+  if (frequency === "weekly" && interval > 1 && r.WKST && r.WKST !== "MO") return undefined;
+  const days = r.BYDAY?.split(",");
+  if (days && (!days.includes(day) || days.some((d) => !WEEKDAYS.includes(d)))) return undefined;
+  let until: string | undefined;
+  if (r.COUNT || r.UNTIL) {
+    // Das letzte Vorkommen selbst zählt: UNTIL steht meist in UTC und meint dort womöglich schon den nächsten Tag.
+    const end = r.UNTIL ? parseTime(r.UNTIL, {}) : undefined;
+    if (r.UNTIL && !end) return undefined;
+    const limit = end && end.zone === "utc" && e.start.zone !== "utc" && e.start.zone !== "float" ? wallAt(end.wall, e.start.zone) : end?.date ? end.wall + DAY - 1 : end?.wall;
+    const last = occurrences(e, limit ?? Infinity).filter((w) => limit === undefined || w <= limit).at(-1);
+    if (last === undefined) return undefined;
+    until = new Date(last).toISOString().slice(0, 10);
+  }
+  return { frequency, ...(interval > 1 ? { interval } : {}), ...(until ? { until } : {}), ...(days && days.length > 1 ? { weekdays: days.map((d) => WEEKDAYS.indexOf(d)).sort() } : {}) };
 }
 
 /** Sieht der Text nach einem Kalender aus? (Für die Meldung „That link is not a calendar“.) */

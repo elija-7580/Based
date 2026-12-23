@@ -54,6 +54,10 @@ export function showMenu(entries: readonly MenuEntry[], anchor: LayerAnchor, opt
     const glyph = icon(e.icon);
     if (glyph) {
       glyph.classList.add("nf-icon");
+      if (e.tone) {
+        (glyph as SVGElement).style.color = e.tone;
+        glyph.querySelector("path")?.setAttribute("fill", "currentColor");
+      }
       row.appendChild(glyph);
     } else if (withIcons) {
       // Platz eines Icons, damit die Beschriftungen fluchten (Breite wie die Icons der App).

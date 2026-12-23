@@ -5,7 +5,7 @@
 // und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen) und
 // am Ende das Konto (hinzufügen, Einstellungen, Signatur). Ungelesene als schlichte Zahl. Liest nur den Speicher.
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
-import type { MailFolder } from "@based/brain/mail";
+import { savedIDOf, savedView, type MailFolder, type MailSavedSearch } from "@based/brain/mail";
 import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
@@ -20,14 +20,32 @@ export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[
   { id: "trash", label: "Trash", icon: "trash" },
 ];
 
+/** Ansichten, die erst erscheinen, wenn es etwas zu zeigen gibt: Erinnerungen und VIP. */
+export function markViews(s: Pick<MailState, "accounts" | "senders" | "selection">): { id: string; label: string; icon: IconName; count: number }[] {
+  const waiting = s.accounts.filter((a) => !s.selection.accountId || a.id === s.selection.accountId).reduce((n, a) => n + (a.reminders ?? 0), 0);
+  return [
+    ...(waiting || s.selection.view === "reminders" ? [{ id: "reminders", label: "Reminders", icon: "history" as const, count: waiting }] : []),
+    ...(s.senders.some((x) => x.vip) || s.selection.view === "vip" ? [{ id: "vip", label: "VIP", icon: "star" as const, count: 0 }] : []),
+  ];
+}
+
+/** Gespeicherte Suchen, die zum gewählten Konto passen. */
+export const savedHere = (s: Pick<MailState, "saved" | "selection">): readonly MailSavedSearch[] =>
+  (s.saved ?? []).filter((x) => !x.accountId || !s.selection.accountId || x.accountId === s.selection.accountId);
+/** Die gerade gezeigte gespeicherte Suche. */
+export const savedOf = (s: Pick<MailState, "saved" | "selection">): MailSavedSearch | undefined => { const id = savedIDOf(s.selection.view); return id ? s.saved?.find((x) => x.id === id) : undefined; };
+
 /** Konto, auf das sich Ordnerpfade beziehen: das gewählte, sonst das einzige. */
 export const folderAccount = (s: Pick<MailState, "accounts" | "selection">): string | undefined => s.selection.accountId ?? (s.accounts.length === 1 ? s.accounts[0]!.id : undefined);
 
 /** Name der gewählten Ansicht („Inbox“, „Newsletters“). */
-export function viewLabel(s: Pick<MailState, "folders" | "selection">): string {
+export function viewLabel(s: Pick<MailState, "folders" | "selection" | "saved">): string {
   const known = MAIL_VIEWS.find((v) => v.id === s.selection.view);
   if (known) return known.label;
   if (s.selection.view === "junk") return "Junk";
+  if (s.selection.view === "reminders") return "Reminders";
+  if (s.selection.view === "vip") return "VIP";
+  if (savedIDOf(s.selection.view)) return savedOf(s)?.name ?? "Saved search";
   return s.folders.find((f) => f.path === s.selection.view && (!s.selection.accountId || f.accountId === s.selection.accountId))?.name ?? s.selection.view;
 }
 
@@ -95,7 +113,17 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
         {MAIL_VIEWS.map((v) => (
           <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
         ))}
+        {markViews(s).map((v) => (
+          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={v.count} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} />
+        ))}
       </AreaSection>
+      {savedHere(s).length ? (
+        <AreaSection label="Saved searches">
+          {savedHere(s).map((x) => (
+            <BasedNavRow key={x.id} label={x.name} icon={icon("search")} count={x.unread ?? 0} current={sel.view === savedView(x.id)} onClick={() => store.select({ view: savedView(x.id) })} testID="mail-saved" />
+          ))}
+        </AreaSection>
+      ) : null}
       {others.length || account ? (
         <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => store.showMailboxDialog({ mode: "new", accountId: account })} testID="mail-new-mailbox" /> : undefined}>
           {others.map((f) => {

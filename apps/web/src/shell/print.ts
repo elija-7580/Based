@@ -2,14 +2,18 @@
 // unsichtbaren Rahmen laden und dessen `print()` rufen – der Druckdialog des Systems bietet „Als PDF sichern“.
 // Derselbe Weg im Browser und in der Tauri-Hülle (kein Plugin). Der Rahmen bekommt nur `srcdoc`, lädt also nichts nach.
 
-/** Lädt `html` in einen unsichtbaren Rahmen und öffnet den Druckdialog. Löst auf, sobald der Dialog angefordert ist. */
-export function printHTML(html: string, title: string, doc: Document = document): Promise<void> {
+/**
+ * Lädt `html` in einen unsichtbaren Rahmen und öffnet den Druckdialog. Löst auf, sobald der Dialog angefordert ist.
+ * `sandbox`: Rechte des Rahmens für fremden Inhalt (Mail); `allow-same-origin allow-modals` reicht zum Drucken.
+ */
+export function printHTML(html: string, title: string, doc: Document = document, sandbox?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     doc.querySelectorAll("iframe[data-based-print]").forEach((f) => f.remove());
     const frame = doc.createElement("iframe");
     frame.setAttribute("data-based-print", "");
     frame.setAttribute("aria-hidden", "true");
     frame.setAttribute("title", title);
+    if (sandbox !== undefined) frame.setAttribute("sandbox", sandbox);
     frame.tabIndex = -1;
     // außerhalb des Bilds statt display:none – manche Browser drucken ausgeblendete Rahmen leer
     Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0", visibility: "hidden" });
