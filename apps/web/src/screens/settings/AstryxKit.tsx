@@ -4,7 +4,8 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedInlineForm, BasedInlineName, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
+import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -59,6 +60,23 @@ export function AstryxKit() {
             <BasedIconButton label="Add to Favorites" pressed={false} icon={<Icon name="star" size={16} />} />
             <Badge label="3" />
           </HStack>
+        </Card>
+      </VStack>
+
+      <VStack gap={2}>
+        <Heading level={2}>Status</Heading>
+        <Card>
+          <VStack gap={3}>
+          <HStack gap={4} wrap="wrap" vAlign="center">
+            {([["open", "Open"], ["running", "In progress"], ["needs", "Needs you"], ["done", "Done"], ["failed", "Failed"], ["stopped", "Stopped"]] as const).map(([state, word]) =>
+              <HStack key={state} gap={2} vAlign="center"><StatusCircle state={state} /><Text>{word}</Text></HStack>)}
+            <HStack gap={2} vAlign="center"><ProgressCircle part={0.25} /><Text>1 of 4</Text></HStack>
+          </HStack>
+          <HStack gap={4} wrap="wrap" vAlign="center">
+            {([["urgent", "Urgent"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]] as const).map(([level, word]) =>
+              <HStack key={level} gap={2} vAlign="center"><PriorityIcon level={level} /><Text>{word}</Text></HStack>)}
+          </HStack>
+          </VStack>
         </Card>
       </VStack>
 
@@ -161,11 +179,13 @@ export function AstryxKit() {
             <BasedHints testID="kit-hints" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }]} />
             <BasedHints testID="kit-library-hints" hints={libraryHints} />
             {/* Arbeit im Überblick: Projektzeile mit Schritt, Punkte im Verlauf, eingebettete Karte (Home) */}
+            <BasedApproval text={<BasedApprovalText title="Draft the launch post" detail="Writer needs one answer" onOpen={() => setPicked("Draft the launch post")} />}
+              onAnswer={() => undefined} action={<BasedButton label="Answer" onClick={() => setPicked("Draft the launch post")} />} />
             <BasedWorkRow title="Website relaunch" detail="Ship before January" mark={<Icon name="folder" size={16} />} status="Working" state="running" progress={{ done: 2, total: 4 }} people={["Writer", "Researcher"]} time="6m"
               toggle={{ open: groupOpen, icon: <Icon name="chevron" size={16} />, onToggle: () => setGroupOpen((o) => !o) }} onClick={() => setPicked("Website relaunch")} />
             <BasedWorkRow child title="Draft the launch post" mark={<BasedStepMark state="needs" />} status="Needs you" state="needs" people={["Writer"]} time="2m" onClick={() => setPicked("Draft the launch post")} />
             <ol className="stage-moments">
-              <BasedMoment state="done" icon={<Icon name="check" size={14} />} title="You asked" time="09:42" />
+              <BasedMoment state="done" title="You asked" time="09:42" />
               <BasedMoment state="running" title="Compare pricing" who="Researcher" time="09:43" />
             </ol>
             <BasedEmbed icon={<Icon name="ask" size={16} />} title="One question" tone="needs"><Text>Which project is this for?</Text></BasedEmbed>

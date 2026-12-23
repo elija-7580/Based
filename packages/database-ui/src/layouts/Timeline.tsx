@@ -12,9 +12,10 @@ import {
 } from "@based/core";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
-import { rowToneClass } from "../logic/values.js";
+import { rowStatus } from "../logic/values.js";
 import { columnWidth } from "../logic/layout.js";
-import { Icon, OptionPill } from "../ui.js";
+import { circleOfOption, Icon, OptionPill } from "../ui.js";
+import { StatusCircle } from "@based/ui";
 import { BasedKeys } from "@based/ui/astryx";
 import { useDateViewKeys } from "./dateViewKeys.js";
 import { useDateDrag, type DateDrag, type DragKind } from "./dateDrag.js";
@@ -35,6 +36,9 @@ const NAME_W = 120;
 const BAR_H = 24;
 const SIDE_ITEM_H = 34;
 const MIN_TITLE_W = 72;
+/** Passt der Name nicht in einen kurzen Balken, steht er ganz daneben statt gekürzt darin (geschätzt, 7 px je Zeichen, 34 px für Kreis und Rand). */
+const LONG_BAR_W = 180;
+const titleBeside = (width: number, title: string) => width < MIN_TITLE_W || (width < LONG_BAR_W && width < title.length * 7 + 34);
 /** Rand links/rechts des sichtbaren Fensters, in dem trotzdem gerendert wird (px). */
 const X_OVERSCAN = 400;
 const EDGE_STEP = 16;
@@ -65,7 +69,8 @@ interface BarActions {
 const Bar = memo(function Bar({ span, left, width, dragging, away, a }: { span: RowSpan; left: number; width: number; dragging: boolean; away: boolean; a: BarActions }) {
   const title = rowTitle(span.row);
   const label = spanLabel(span);
-  const tone = rowToneClass(useDB().db, span.row);
+  const status = rowStatus(useDB().db, span.row);
+  const state = status && circleOfOption(status.prop, status.option);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.open(span.row.id); return; }
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
@@ -87,16 +92,16 @@ const Bar = memo(function Bar({ span, left, width, dragging, away, a }: { span: 
     a.nudge(span.row.id, e.shiftKey ? "end" : "move", e.key === "ArrowLeft" ? -1 : 1);
   };
   return (
-    <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "") + (away ? " away" : "")}
-      data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
-      title={a.picking ? "" : `${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
+    <div className={"dbui-tl-bar" + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (titleBeside(width, title) ? " narrow" : "") + (away ? " away" : "")}
+      data-row-id={span.row.id} data-state={state} role="button" tabIndex={0} aria-label={`${title}, ${label}${status ? `, ${status.option.name}` : ""}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
+      title={a.picking ? "" : `${title} · ${label}${status ? ` · ${status.option.name}` : ""}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
       onClick={() => a.open(span.row.id)} onKeyDown={onKey}
       onContextMenu={(e) => { e.preventDefault(); a.onMenu(span.row, e.currentTarget); }}>
       {a.isAgentEdit(span.row) && <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" />}
       {a.writable && <span className="dbui-tl-handle start" data-testid="bar-start" aria-hidden onPointerDown={(e) => a.begin(e, span.row.id, "start")} />}
-      <span className="dbui-tl-bar-title">{title}</span>
+      <span className="dbui-tl-bar-title">{state && <StatusCircle state={state} size={14} />}{title}</span>
       {a.writable && <span className="dbui-tl-handle end" data-testid="bar-end" aria-hidden onPointerDown={(e) => a.begin(e, span.row.id, "end")} />}
       {a.writable && a.link && <span className="dbui-tl-connect" data-testid="bar-connect" aria-hidden title="Drag to the task that waits for this one" onPointerDown={(e) => a.link!(e, span.row.id)} onClick={(e) => e.stopPropagation()} />}
     </div>
@@ -568,7 +573,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
                         onClick={() => setCollapsed((c) => { const n = new Set(c); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })}>
                         <Icon name={it.collapsed ? "chevronRight" : "chevronDown"} size={14} />
                       </button>
-                      {isOption ? <OptionPill name={it.group.title} color={it.group.color} status={gp?.type === "status"} /> : <span className="dbui-group-title">{it.group.title}</span>}
+                      {isOption ? <OptionPill name={it.group.title} color={it.group.color} of={gp} /> : <span className="dbui-group-title">{it.group.title}</span>}
                       <span className="dbui-count">{it.count}</span>
                     </div>
                   </div>

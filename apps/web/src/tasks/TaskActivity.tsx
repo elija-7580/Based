@@ -4,6 +4,7 @@
 // Kommentare und Verlauf unter einer Aufgabe (Elija 11.12.2026, Multica-Abgleich Schritt 5): im Peek und auf der ganzen
 // Seite einer Zeile des Aufgaben-Trackers. Der Verlauf mischt Kommentare und Läufe nach Zeit; @Agent im Kommentar gibt
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
+import { circleOf, StatusCircle } from "@based/ui";
 import { AssignSource } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
@@ -117,7 +118,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
             </li>
           ) : (
             <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-run" data-status={it.status} data-testid="task-run">
-              <span className={it.status === "running" ? "dot agent" : it.status === "failed" || it.status === "needsYou" ? "dot error-dot" : "dot"} aria-hidden="true" />
+              <StatusCircle state={circleOf(it.status ?? "")} size={16} />
               <span className="task-activity-main t-meta">
                 {it.who} {STATUS[it.status] ?? it.status}{it.viaComment ? " (asked in a comment)" : ""} · {ago(now, it.endMs ?? it.atMs)}
               </span>

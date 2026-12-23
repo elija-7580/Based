@@ -63,16 +63,16 @@
   .create-order-row { height: calc(var(--control-lg) + var(--space-1)); }
 }
 
-/* Keep the action visible. Keycaps replace only its leading icon in the expanded sidebar. */
+/* Die Taste steht am Ende der Zeile, Symbol und Name bleiben, wo sie sind (22.12.2026); nur die Zahl weicht ihr. Die kleinen
+   Knöpfe am Fuß tauschen ihr Symbol gegen die Taste und werden dafür so breit wie sie. */
 .command-hint { display: inline-flex; pointer-events: none; user-select: none; position: absolute; inset-inline-end: 0; inset-block-end: 0; z-index: 3; }
 .command-hint .keycap { background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-.workspace-nav .rail-btn:has(> .command-hint) > svg,
 .workspace-tools .rail-btn:has(> .command-hint) > svg,
 .sidebar-view .rail-btn:has(> .command-hint) > .nav-icon-badge { display: none; }
-.sidebar-view .rail-btn > .command-hint { order: -1; }
-.sidebar-view :is(.workspace-tools,.workspace-nav) .rail-btn:has(> .command-hint) { gap: var(--space-1); padding-inline: var(--space-1); }
+.sidebar-view .workspace-tools .rail-btn:has(> .command-hint) { width: auto; padding-inline: 0; }
 :where(button, [role=treeitem], [role=gridcell], .bx2-block, div, span, [role=option]):has(> .command-hint) { position: relative; }
-.sidebar-view .rail-btn > .command-hint { position: static; }
+.sidebar-view .workspace-tools .rail-btn > .command-hint { position: static; }
+.sidebar-view .workspace-nav .rail-btn > .command-hint { inset-block: 0; inset-inline-end: var(--space-2); align-items: center; }
 .command-hint[data-row], .sidebar-view :not(.rail-btn, .sidebar-hide) > .command-hint { inset-inline-end: var(--space-2); inset-block: 0; align-items: center; }
 .rail .command-hint { inset: 0; justify-content: center; align-items: center; }
 .sidebar-view .sidebar-hide:has(> .command-hint) { opacity: 1; }

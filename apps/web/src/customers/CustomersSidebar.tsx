@@ -27,9 +27,6 @@ export function CustomersSidebar({ data, titles, list, pipelineID, followUps, on
   const pipelines = data?.pipelines ?? [];
   return (
     <AreaSidebar label="People">
-      <AreaSection label="Library">
-        <BasedNavRow label="Pages" icon={<Icon name="library" size={16} />} onClick={() => onNavigate({ name: "library" })} testID="customers-nav-library" />
-      </AreaSection>
       <AreaSection label="Contacts">
         <BasedNavRow label={titles.get(PEOPLE_BLOCK_ID) || "People"} icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
         <BasedNavRow label={titles.get(COMPANIES_BLOCK_ID) || "Companies"} icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />

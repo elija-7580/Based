@@ -6,6 +6,7 @@
 // kommt; nur „Needs you“ und „Failed“ sind eingefärbt (Farbe heißt „schau hier hin“), ein arbeitender Lauf trägt den
 // Marker-Strich. Oben Suche (⌘F) und Agent-Filter. Das Board ist ein Tab-Stopp: H/L wechseln die Spalte, J/K die
 // Karte, Enter öffnet den Lauf, R startet einen gescheiterten neu, ⇧⌫ hält einen offenen an. Gerechnet in ./board.ts.
+import { circleOf, StatusCircle } from "@based/ui";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -23,9 +24,6 @@ import { idleFocus } from "../shell/idleFocus.js";
 const ALL = "all";
 const euro = (n: number) => `€${n.toFixed(2)}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const DOT: Record<BoardCard["status"], string> = {
-  running: "dot agent plan-dot-running", queued: "dot", needsYou: "dot error-dot", done: "dot synced-dot", failed: "dot error-dot", cancelled: "dot",
-};
 
 export interface RunsBoardProps {
   client: StoreClient;
@@ -210,6 +208,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
         {cols.map((col, ci) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-col={col.id} data-testid={`team-runs-${col.id}`}>
             <header className="runs-col-head">
+              <StatusCircle state={circleOf(col.id)} size={16} />
               <span className="runs-col-title">{col.label}</span>
               <span className="t-meta">{columnCount(col)}{unreadIn(col) ? <span className="runs-col-new"> · {unreadIn(col)} new</span> : null}</span>
             </header>
@@ -220,7 +219,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
                 <a key={c.runID} className="runs-card" data-run={c.runID} data-status={c.status} data-unread={c.unread.length ? "" : undefined} data-picked={picked.has(c.runID) ? "" : undefined} aria-selected={picked.has(c.runID)} href={"#" + routeToHash({ name: "agent", id: c.runID })} onClick={click(c)}
                   tabIndex={isAt ? 0 : -1} onFocus={() => { chosen.current = c.runID; setCursor({ col: ci, row: ri }); }} aria-current={isAt && inBoard ? "true" : undefined}
                   aria-label={`${c.unread.length ? "New: " : ""}${c.title}, ${c.agent}, ${c.state}${c.preview ? `. ${c.preview}` : ""}`} title={`${c.title} · ${c.agent} (Enter opens the run)`}>
-                  <span className="runs-card-who t-desc"><span className={DOT[c.status]} aria-hidden="true" /><span className="runs-card-agent">{c.agent}</span>{c.unread.length ? <span className="runs-card-new" title="New" aria-hidden="true" /> : null}</span>
+                  <span className="runs-card-who t-desc"><StatusCircle state={circleOf(c.status)} size={16} /><span className="runs-card-agent">{c.agent}</span>{c.unread.length ? <span className="runs-card-new" title="New" aria-hidden="true" /> : null}</span>
                   <span className="runs-card-title">{c.title}</span>
                   {c.preview ? <span className="runs-card-preview t-desc">{c.preview}</span> : null}
                   <span className="runs-card-foot">

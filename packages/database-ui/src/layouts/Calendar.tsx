@@ -11,8 +11,9 @@ import {
   type Block, type DatabaseView, type LanePlacement, type QueryResult, type RowSpan,
 } from "@based/core";
 import { useDB } from "../context.js";
-import { rowToneClass } from "../logic/values.js";
-import { Icon, Popover, type Anchor } from "../ui.js";
+import { rowStatus } from "../logic/values.js";
+import { circleOfOption, Icon, Popover, type Anchor } from "../ui.js";
+import { StatusCircle } from "@based/ui";
 import { useDateViewKeys, type DateViewAction } from "./dateViewKeys.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
 import { EmptyState, groupProperty, newRowValues, RowMenu, useRowMenu } from "./shared.js";
@@ -50,22 +51,24 @@ const Entry = memo(function Entry({ span, from, to, top, before, after, dragging
 }) {
   const title = rowTitle(span.row);
   const time = timeOf(span);
-  const tone = rowToneClass(useDB().db, span.row);
+  const status = rowStatus(useDB().db, span.row);
+  const state = status && circleOfOption(status.prop, status.option);
+  const label = `${spanLabel(span)}${status ? `, ${status.option.name}` : ""}`;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.open(span.row.id); }
     else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); a.onMenu(span.row, e.currentTarget); }
     else if (a.writable && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); a.nudge(span.row.id, e.key === "ArrowLeft" ? -1 : 1); }
   };
   return (
-    <div className={"dbui-cal-entry" + tone + (before ? " before" : "") + (after ? " after" : "") + (dragging ? " dragging" : "") + (a.writable ? " movable" : "")}
-      data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${spanLabel(span)}`} title={`${title} · ${spanLabel(span)}`}
+    <div className={"dbui-cal-entry" + (before ? " before" : "") + (after ? " after" : "") + (dragging ? " dragging" : "") + (a.writable ? " movable" : "")}
+      data-row-id={span.row.id} data-state={state} role="button" tabIndex={0} aria-label={`${title}, ${label}`} title={`${title} · ${label}`}
       style={{ left: `calc(${pct(from)} + ${before ? 0 : 3}px)`, width: `calc(${pct(to - from + 1)} - ${(before ? 0 : 3) + (after ? 0 : 3)}px)`, top }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
       onClick={() => a.open(span.row.id)} onKeyDown={onKey}
       onContextMenu={(e) => { e.preventDefault(); a.onMenu(span.row, e.currentTarget); }}>
       {a.isAgentEdit(span.row) && <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" />}
       {time && <span className="dbui-cal-time">{time}</span>}
-      <span className="dbui-cal-entry-title">{title}</span>
+      <span className="dbui-cal-entry-title">{state && <StatusCircle state={state} size={14} />}{title}</span>
     </div>
   );
 });

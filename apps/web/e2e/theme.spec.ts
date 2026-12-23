@@ -39,9 +39,9 @@ for (const theme of ["light", "dark"] as const) {
     expect(await css(page, "[data-testid=astryx-kit] h1", "color")).toBe(token("ink", theme));
     expect(await css(page, "[data-testid=kit-picked]", "color")).toBe(token("muted", theme));
     // Radien: Buttons und Eingaben tragen denselben kleinen Radius, Gruppen einen größeren
-    expect(await css(page, primary, "border-top-left-radius")).toBe("6px");
-    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("10px");
-    expect(await css(page, ".astryx-text-input", "border-top-left-radius")).toBe("6px");
+    expect(await css(page, primary, "border-top-left-radius")).toBe("9px");
+    expect(await css(page, ".astryx-card", "border-top-left-radius")).toBe("14px");
+    expect(await css(page, ".astryx-text-input", "border-top-left-radius")).toBe("9px");
     // Systemschrift aus den Based-Tokens, keine Webschrift
     const font = await css(page, primary, "font-family");
     expect(font).toContain("system-ui");
@@ -123,7 +123,7 @@ for (const [theme, os] of [["dark", "light"], ["light", "dark"]] as const) {
     await page.goto("/");
     await ready(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    expect(await css(page, "nav.sidebar .rail [aria-current=page]", "color")).toBe(token("ink", theme));
+    expect(await css(page, "nav.sidebar .workspace-nav [aria-current=page]", "color")).toBe(token("ink", theme));
     await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
     const title = page.getByLabel("Page title");
     await expect(title).toHaveValue("Welcome to Based");

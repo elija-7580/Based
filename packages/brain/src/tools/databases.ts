@@ -496,7 +496,7 @@ export class Databases {
       const f = v.filter as { combinator?: string; items?: unknown[] } | undefined;
       if (f?.items?.length) line += `; filter(${f.combinator ?? "and"}): ` + f.items.map((x) => this.describe(x, db)).join(", ");
       if (v.sorts?.length) line += "; sort: " + v.sorts.map((s) => `${db.properties.find((p) => p.id === s.propertyID)?.name ?? "?"} ${s.ascending === false ? "desc" : "asc"}`).join(", ");
-      if (v.groupBy) line += `; group by ${db.properties.find((p) => p.id === v.groupBy!.propertyID)?.name ?? "?"}`;
+      if (v.groupBy?.propertyID) line += `; group by ${db.properties.find((p) => p.id === v.groupBy!.propertyID)?.name ?? "?"}`;
       const name = (pid: string | undefined) => db.properties.find((p) => p.id === pid)?.name ?? "?";
       if (v.properties?.some((p) => p.visible)) line += `; shows: ${visiblePropertyIDs(v, db).map(name).join(", ")}`;
       if (v.calculations && Object.keys(v.calculations).length) line += `; calculations: ${Object.entries(v.calculations).map(([pid, fn]) => `${name(pid)} ${fn}`).join(", ")}`;

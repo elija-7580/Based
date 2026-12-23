@@ -257,6 +257,18 @@ describe("Signatur", () => {
     expect(splitDraftText("Nur Text\nOn the road, he wrote:\nkein Zitat\n")).toEqual({ text: "Nur Text\nOn the road, he wrote:\nkein Zitat", quoted: "" });
   });
 
+  it("withSignature mit formatiertem eigenem Teil: HTML auch ohne Signatur und mit reiner Text-Signatur", () => {
+    const own = { text: "Hi Ann", html: "<div>Hi <b>Ann</b></div>", quoted: "On Mon, Lena wrote:\n> Hello" };
+    const bare = withSignature(own, undefined);
+    expect(bare.text).toBe("Hi Ann\n\nOn Mon, Lena wrote:\n> Hello\n");
+    expect(bare.html).toBe("<div><div>Hi <b>Ann</b></div><p>On Mon, Lena wrote:</p><blockquote>Hello</blockquote></div>");
+    const plainSig = withSignature({ text: "Hi", html: "<div><i>Hi</i></div>" }, { text: "Ann <ann@example.org>" });
+    expect(plainSig.text).toBe("Hi\n\n-- \nAnn <ann@example.org>");
+    expect(plainSig.html).toBe(`<div><div><i>Hi</i></div><div class="signature"><p>-- <br>Ann &lt;ann@example.org&gt;</p></div></div>`);
+    const htmlSig = withSignature({ text: "Hi", html: "<div><i>Hi</i></div>" }, { text: "Ann", html: "<b>Ann</b>" });
+    expect(htmlSig.html).toBe(`<div><div><i>Hi</i></div><div class="signature"><b>Ann</b></div></div>`);
+  });
+
   it("withSignature: Text, „-- “, Signatur, Zitat; HTML nur mit HTML-Signatur und mit maskiertem Text", () => {
     const quoted = splitDraftText(replyDraft(original, "reply", ME).text).quoted;
     const t = withSignature({ text: "Ja <gern> & bis dann\nE.\n\nPS: 3 Uhr\n", quoted }, { text: "Elija\nbased.example" });

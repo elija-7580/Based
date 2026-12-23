@@ -28,7 +28,7 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
   }, [lastMeeting, client, state.ready, state.outline, state.titles]);
   return <section className="home-agenda" aria-label="Agenda" data-testid="home-agenda">
     <header className="home-agenda-head">
-      <h2 className="t-label">Agenda</h2>
+      <h2 className="t-heading">Agenda</h2>
       {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} /> : null}
       <nav aria-label="Agenda shortcuts">
         {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
@@ -49,9 +49,6 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
             ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + " scheduled"}
             onClick={() => onDay(active ? undefined : at)} />
-          <span className="agenda-dots" title={appointments + " events · " + tasks + " tasks"} aria-hidden="true">
-            <i style={{ width: Math.min(100, count * 16) + "%" }} />
-          </span>
         </li>;
       })}
     </ol>

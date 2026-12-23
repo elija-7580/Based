@@ -114,7 +114,7 @@ test("Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit d
 
   // „Edit“ bringt den Text als Entwurf zurück und erledigt den Hinweis.
   await issue.getByRole("button", { name: "Edit" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(".mail-fill");
   await expect(dialog.getByLabel("Subject")).toHaveValue("Does this reach you?");
   await expect(dialog.getByRole("group", { name: "To", exact: true })).toContainText("full@northwind.test");
   await expect(issue).toHaveCount(0, { timeout: 15_000 });
@@ -154,11 +154,11 @@ test("Unterhaltung sichtbar verbinden und zur Aufgabe machen", async ({ page }) 
   // „T“ legt eine Aufgabe an; der Betreff ist der Vorschlag für den Titel.
   await reader.locator(".mail-reader-subject").focus();
   await page.keyboard.press("t");
-  const task = page.getByRole("dialog", { name: "Create linked task" });
+  const task = page.getByRole("form", { name: "Create linked task" });
   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
   await task.getByLabel("Task title").fill("Review clause 7");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Done" }).click();
   await expect(connected).toContainText("Review clause 7", { timeout: 15_000 });
 
@@ -171,7 +171,7 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   test.setTimeout(150_000);
   await withAccount(page);
   await page.getByRole("button", { name: "Compose" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(".mail-fill");
   const to = dialog.getByRole("combobox", { name: "To" });
   await expect(to).toBeFocused();
   // Wem schon geschrieben wurde oder wer geschrieben hat, wird nach Namensanfang vorgeschlagen.
@@ -196,10 +196,10 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   // Getipptes ohne Komma geht beim Senden trotzdem mit.
   await page.keyboard.type("mara@northwind.test");
   await dialog.getByLabel("Subject").fill("Chips and suggestions");
-  await dialog.getByLabel("Message").fill("Hello both.");
+  await dialog.locator(".mail-body textarea").fill("Hello both.");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-chips-light-1280.png" });
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect.poll(async () => {
     const state = await (await page.request.get(stack.control + "/state")).json() as { sent?: { to: string[]; subject: string }[] };
     return state.sent?.find((m) => m.subject === "Chips and suggestions")?.to?.slice().sort();

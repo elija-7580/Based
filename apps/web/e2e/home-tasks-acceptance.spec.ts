@@ -90,7 +90,7 @@ test("Home: „Buy milk tomorrow“ wird eine Aufgabe im Bereich Tasks, die Kart
   await openTasks(page);
   const line = tracker(page).getByRole("row").filter({ hasText: "Buy milk tomorrow" });
   await expect(line).toBeVisible();
-  await expect(line).toContainText("Not started");
+  await expect(line.getByRole("button", { name: "Status: Not started" })).toBeVisible();
   expect((await (await cell(page, "Buy milk tomorrow", "Due")).innerText()).trim()).not.toBe("");
   // Undo an der Karte nimmt die Aufgabe wieder weg
   await page.goto("/#home");
@@ -196,7 +196,7 @@ test("Home: einem fertigen Lauf nachfassen und seine Aufgabe öffnen, ohne Home 
   // der Folgeauftrag läuft beim selben Agenten, steht danach unter „Finished“ und ist gewählt
   await expect(finished.filter({ hasText: "Send them last year's statements" })).toBeVisible({ timeout: 15_000 });
   await expect(preview).toContainText("Sent the statements.");
-  await expect(field(page)).toHaveAttribute("placeholder", /main agent|next step/);
+  await expect(field(page)).toHaveAttribute("placeholder", /^Ask Based|next step/);
   // „Open task“ führt zur Aufgabe, an der beide Läufe hängen
   await preview.getByRole("button", { name: "Open task" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Call tax advisor");
@@ -344,6 +344,8 @@ test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächs
     await page.getByRole("menuitem", { name: /^Status/ }).click();
     await page.getByRole("menuitem", { name, exact: true }).click();
   };
+  // der Status steht als Kreis vor dem Namen (elements.md, Punkt 8)
+  const withStatus = (name: string) => rows.filter({ has: page.getByRole("button", { name: `Status: ${name}` }) });
   await setStatus(rows.first(), "Completed");
   // die nächste Aufgabe: gleicher Titel, eine Woche später, noch nicht begonnen
   await expect(rows).toHaveCount(2);
@@ -351,14 +353,14 @@ test("Tasks: eine Aufgabe wiederholt sich – beim Erledigen entsteht die nächs
   next.setDate(next.getDate() + 7);
   const follow = rows.filter({ hasText: label(next) });
   await expect(follow).toHaveCount(1);
-  await expect(follow).toContainText("Not started");
-  await expect(rows.filter({ hasText: "Completed" })).toHaveCount(1);
+  await expect(withStatus("Not started").filter({ hasText: label(next) })).toHaveCount(1);
+  await expect(withStatus("Completed")).toHaveCount(1);
   // nach dem Neuladen steht beides noch da, nichts doppelt
   await openTasks(page);
   await expect(rows).toHaveCount(2);
 
   // versehentlich erledigt: wieder öffnen nimmt die unberührte Nachfolgerin zurück
-  await setStatus(rows.filter({ hasText: "Completed" }), "In progress");
+  await setStatus(withStatus("Completed"), "In progress");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(label(day));
   } finally {

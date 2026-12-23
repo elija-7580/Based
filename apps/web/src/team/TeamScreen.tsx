@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { circleOf, StatusCircle } from "@based/ui";
 import { TaskAssignment } from "./TaskAssignment.js";
 import { WriteTargets } from "./WriteTargets.js";
 import { AgentDesigner } from "./AgentDesigner.js";
@@ -172,7 +173,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         </div> : null}
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
-            <span className="dot error-dot" aria-hidden="true" />
+            <StatusCircle state="failed" />
             <span>{usageWarn.map((w) => warningText(w, now)).join(" · ")}</span>
             {tab === "runtimes" ? null : <BasedButton label="See usage" variant="ghost" onClick={() => setTab("runtimes")} />}
           </p>
@@ -222,7 +223,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             <ul className="team-rows" data-testid="team-work">
               {work.map((w) => (
                 <BasedListRow key={w.runID} as="li" ariaLabel={w.title} title={w.title} data={{ status: w.status }}
-                  icon={<span className={`dot${w.status === "running" ? " agent" : w.status === "failed" || w.status === "needsYou" ? " error-dot" : w.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />}
+                  icon={<StatusCircle state={circleOf(w.status)} />}
                   iconTone={w.status === "failed" || w.status === "needsYou" ? "danger" : "muted"}
                   description={`${w.who} · ${w.label}${w.result ? ` · ${w.result}` : ""}`} onClick={() => onNavigate(w.rowID ? { name: "page", id: w.rowID } : { name: "agent", id: w.runID })}
                   actions={<BasedButton label="Open" variant="ghost" ariaLabel={`Open ${w.title}`} onClick={() => onNavigate({ name: "agent", id: w.runID })} />} />
@@ -247,9 +248,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   );
 }
 
-const DOT: Record<Presence, string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" };
 function PresenceDot({ presence }: { presence: Presence }) {
-  return <span className={DOT[presence]} data-presence-dot={presence} aria-hidden="true" />;
+  return <span className="team-presence" data-presence-dot={presence}><StatusCircle state={circleOf(presence)} size={16} /></span>;
 }
 
 function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {

@@ -44,11 +44,12 @@ encrypted_day() {
   if [ $ok -eq 0 ]; then
     [ -f /data/based.collab.sqlite ] && { sqlite3 -readonly /data/based.collab.sqlite ".backup $work/based.collab.sqlite" || ok=1; }
     [ -f /data/based.mail.sqlite ] && { sqlite3 -readonly /data/based.mail.sqlite ".backup $work/based.mail.sqlite" || ok=1; }
-    for f in based.caldav.json based.caldav.key based.contacts.json based.contacts.key based.mail.key; do
+    for f in based.caldav.json based.caldav.key based.contacts.json based.contacts.key based.mail.key based.connections.json based.connections.key based.github.json based.github.key; do
       if [ -f "/data/$f" ]; then cp "/data/$f" "$work/$f" || ok=1; fi
     done
     if [ -f "$work/based.caldav.json" ] && [ ! -s "$work/based.caldav.key" ]; then ok=1; fi
     if [ -f "$work/based.mail.sqlite" ] && [ ! -s "$work/based.mail.key" ]; then ok=1; fi
+    if [ -f "$work/based.connections.json" ] && [ ! -s "$work/based.connections.key" ]; then ok=1; fi
     if [ $ok -eq 0 ] && tar -C /work -cf - "based-$day" | age -r "$RECIPIENT" -o "/backup/based-$day.tar.age.tmp"; then
       mv "/backup/based-$day.tar.age.tmp" "/backup/based-$day.tar.age" || ok=1
     else

@@ -559,6 +559,8 @@ test("BSD-216: Dashboard – Widgets aus anderer Quelle, verschieben, Breite, Ze
   const rows = dash.getByTestId("dashboard-row");
   await expect(rows).toHaveCount(2);
   await expect(dash.getByTestId("dashboard-widget")).toHaveCount(2);
+  // v13, Punkt 2: ein Widget ist ein Abschnitt, keine Kachel
+  expect(await dash.getByTestId("dashboard-widget").first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   // zweites Widget (aus „Other source“) in die Zeile darüber → eine Zeile mit zwei Widgets
   await dash.getByTestId("widget-actions").nth(1).click();
   await page.getByTestId("widget-move-up").click();
@@ -596,6 +598,8 @@ test("BSD-216 Teil 2: Diagramm – Farben und Höhe", async ({ page }) => {
   await expect(chart.locator("rect.mark").first()).toBeVisible();
   const svgH = async () => Number(await chart.locator("svg").first().getAttribute("height"));
   const before = await svgH();
+  // Ohne gewähltes Farbschema haben alle Balken eine ruhige Farbe (elements.md, v13 Punkt 8).
+  await expect(chart.locator("rect.mark.tone-calm")).toHaveCount(await chart.locator("rect.mark").count());
   await page.getByRole("button", { name: "View settings" }).click();
   await page.getByRole("dialog", { name: "View settings" }).getByRole("menuitem", { name: "Chart options" }).click();
   await page.getByLabel("Chart colors").selectOption("green");

@@ -6,9 +6,10 @@
 import type { JSONValue } from "@based/core";
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
 import { oauthRefFor } from "@based/brain";
-import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type McpStatus, type StaticClient } from "@based/brain/mcp";
+import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type OAuthRecord, type McpStatus, type StaticClient } from "@based/brain/mcp";
+import { SHARED_SIGN_IN, shareableConnection, sharedAccounts, type SharedAccountsClient, type SharedGrant } from "../connections/shared.js";
 import type { SecretStore } from "../shell/secrets.js";
-import { workspaceFetch } from "../connections/googleServer.js";
+import { readLink, workspaceFetch } from "../connections/googleServer.js";
 import { trustedGoogleService } from "../connections/googleWorkspace.js";
 import { allowGoogleMcp } from "../drive/googleAccess.js";
 import { askUser } from "../shell/prompts.js";
@@ -26,6 +27,8 @@ export interface ConnectionStatus {
   server?: string | undefined;
   /** Braucht eine (neue) Anmeldung per Browser. */
   signIn?: boolean;
+  /** Wo die Anmeldung liegt: am Based-Server für alle Geräte oder nur hier. Fehlt, wenn es dort nicht geht. */
+  place?: "everywhere" | "device" | undefined;
 }
 
 export interface McpState {
@@ -60,7 +63,17 @@ export class McpRuntime {
     private readonly fetchImpl?: typeof fetch,
     /** Anmeldung per Browser: Fetch für Token-Anfragen (Mac-App ohne CORS) und der Google-Client des Nutzers. */
     private readonly oauth: { fetch?: () => Promise<FetchLike | undefined>; googleClient?: () => Promise<StaticClient | undefined> } = {},
-  ) {}
+    /** Anmeldungen, die am Based-Server für alle Geräte liegen (connections/shared.ts). */
+    private readonly shared?: SharedAccountsClient,
+  ) {
+    let last = shared?.getState().connections;
+    shared?.subscribe(() => {
+      const now = shared.getState().connections;
+      if (now === last) return;
+      last = now;
+      void this.refresh().catch(() => undefined);
+    });
+  }
 
   getState = (): McpState => this.state;
   subscribe = (fn: () => void): (() => void) => {
@@ -72,7 +85,7 @@ export class McpRuntime {
     for (const fn of this.listeners) fn();
   }
   private setStatus(id: string, s: ConnectionStatus) {
-    this.set({ status: { ...this.state.status, [id]: s } });
+    this.set({ status: { ...this.state.status, [id]: { ...s, ...this.placeOf(id) } } });
   }
 
   /** Records neu lesen und Verbindungen abgleichen (läuft nie doppelt; ein Aufruf währenddessen läuft danach). */
@@ -93,6 +106,9 @@ export class McpRuntime {
 
   private async doRefresh() {
     const list = await this.backend.agents<Connection[]>({ op: "connections" });
+    // Was am Server liegt, einmal abwarten, aber nie lange: ohne Netz gilt der letzte Stand.
+    if (this.shared) await Promise.race([this.shared.refresh(), new Promise((r) => setTimeout(r, 3000))]);
+    const server = this.shared?.getState();
     const status: Record<string, ConnectionStatus> = {};
     const keep = new Set<string>();
     for (const c of list) {
@@ -108,21 +124,25 @@ export class McpRuntime {
         status[c.id] = { status: "failed", tools: 0, error: "Reconnect this service from the Google Workspace catalogue." };
         continue;
       }
-      const token = c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
-      const signIn = c.data.auth === "oauth" ? await this.secrets().getSecret(oauthRefFor(c.id)).catch(() => undefined) : undefined;
-      if (c.data.auth === "oauth" && !signIn) {
+      const remote = this.shared?.find(c);
+      const token = !remote && c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
+      const signIn = !remote && c.data.auth === "oauth" ? await this.secrets().getSecret(oauthRefFor(c.id)).catch(() => undefined) : undefined;
+      if (!remote && (c.data.auth === "oauth" ? !signIn : server?.available && c.data.secretRef && !token)) {
         const cur = this.live.get(c.id);
         if (cur) { void cur.conn.close(); this.live.delete(c.id); }
-        status[c.id] = { status: "failed", tools: 0, error: "Not signed in yet.", signIn: true };
+        const waiting = server?.unreachable && "Your Based server could not be reached.";
+        status[c.id] = c.data.auth === "oauth"
+          ? { status: "failed", tools: 0, error: waiting || "Not signed in yet.", signIn: true }
+          : { status: "failed", tools: 0, error: waiting || "The token is on another device. Enter it here, or use the connection on all devices there." };
         continue;
       }
       // Schlüssel ohne das Token selbst (nur ob es eins gibt und wie lang es ist, damit ein neues neu verbindet).
-      const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : ""]);
+      const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : "", ...(remote ? [this.shared!.url() ?? "", remote.at] : [])]);
       keep.add(c.id);
       const cur = this.live.get(c.id);
       if (cur && cur.key === key) continue;
       if (cur) void cur.conn.close();
-      const relay = workspaceFetch(c, signIn);
+      const relay = remote ? this.shared!.fetchFor(c.id) : workspaceFetch(c, signIn);
       const provider = !relay && c.data.auth === "oauth" ? await this.provider(c) : undefined;
       const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
       const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
@@ -131,7 +151,8 @@ export class McpRuntime {
       const before = provider ? this.renew(c, provider) : Promise.resolve();
       live.ready = before.then(() => conn.connect()).catch((e: unknown) => {
         if (this.live.get(c.id) !== live) return;
-        if (provider && (e instanceof SignInRequired || /sign in again|unauthorized|invalid_grant|401/i.test(String((e as Error)?.message ?? e)))) this.needsSignIn.add(c.id);
+        if (remote && String((e as Error)?.message ?? e).endsWith(SHARED_SIGN_IN)) { if (c.data.auth === "oauth") this.needsSignIn.add(c.id); else conn.lastError = "The server did not accept the token. Check it and try again."; }
+        else if (provider && (e instanceof SignInRequired || /sign in again|unauthorized|invalid_grant|401/i.test(String((e as Error)?.message ?? e)))) this.needsSignIn.add(c.id);
         else if (provider && conn.status !== "failed") { conn.status = "failed"; conn.lastError = String((e as Error)?.message ?? e).slice(0, 300); }
       }).finally(() => {
         if (this.live.get(c.id) !== live) return;
@@ -151,6 +172,14 @@ export class McpRuntime {
       this.live.delete(id);
     }
     this.set({ connections: list, status });
+    this.set({ status: Object.fromEntries(Object.entries(this.state.status).map(([id, s]) => [id, { ...s, ...this.placeOf(id) }])) });
+  }
+
+  private placeOf(id: string): Pick<ConnectionStatus, "place"> {
+    const c = this.state.connections.find((x) => x.id === id);
+    if (!c || !this.shared?.getState().available) return {};
+    if (this.shared.find(c)) return { place: "everywhere" };
+    return c.data.transport === "http" ? { place: "device" } : {};
   }
 
   private readonly needsSignIn = new Set<string>();
@@ -273,17 +302,62 @@ export class McpRuntime {
 
   // MARK: Einstellungen
 
-  async add(input: NewConnection, token?: string): Promise<Connection> {
+  /** Kann diese Verbindung von hier aus auf allen Geräten gelten? */
+  canShare(c: Pick<Connection, "data">): boolean { return Boolean(this.shared?.canShare()) && shareableConnection(c); }
+
+  /**
+   * Anmeldung vom Gerät an den Based-Server geben, für alle Geräte und die Agenten dort. Danach vergisst dieses Gerät
+   * sie: zwei Stellen, die dasselbe Refresh-Token erneuern, würden sich gegenseitig abmelden.
+   */
+  async share(id: string): Promise<void> {
+    const c = (await this.backend.agents<Connection[]>({ op: "connections" })).find((x) => x.id === id);
+    if (!c?.data.url || !this.shared || !this.canShare(c)) throw new Error("This connection can only be used on this device.");
+    const ref = c.data.auth === "oauth" ? oauthRefFor(c.id) : c.data.secretRef;
+    const secret = ref ? await this.secrets().getSecret(ref) : undefined;
+    if (ref && !secret) throw new Error(c.data.auth === "oauth" ? "Sign in on this device first." : "Enter the token first.");
+    await this.shared.putConnection(c.id, c.data.url, await this.grant(c, secret));
+    if (ref) await this.secrets().setSecret(ref, undefined);
+    await this.refresh();
+  }
+
+  private async grant(c: Connection, secret: string | undefined): Promise<SharedGrant> {
+    if (c.data.auth !== "oauth") return secret ? { auth: "token", token: secret, headerName: c.data.headerName } : { auth: "none" };
+    const link = readLink(secret);
+    if (link) return { auth: "google", accountID: link.accountID, service: link.service, key: link.key };
+    const { tokens, client, redirect } = JSON.parse(secret!) as OAuthRecord;
+    const own = c.data.oauthClient === "google" ? await this.oauth.googleClient?.() : undefined;
+    return { auth: "oauth", oauth: { tokens, client, redirect }, client: own, scopes: c.data.scopes };
+  }
+
+  /** Mit `everywhere` geht das Token gleich an den Based-Server und liegt nie auf diesem Gerät. */
+  async add(input: NewConnection, token?: string, everywhere = false): Promise<Connection> {
     const id = globalThis.crypto.randomUUID();
     const withSecret = Boolean(token?.trim()) || input.withSecret === true;
     const c = await this.backend.agents<Connection>({ op: "addConnection", id, input: { ...input, withSecret } });
-    if (token?.trim() && c.data.secretRef) await this.secrets().setSecret(c.data.secretRef, token.trim());
+    const secret = token?.trim();
+    if (everywhere) await this.shared?.refresh();
+    if (everywhere && this.shared && this.canShare(c)) {
+      try { await this.shared.putConnection(c.id, c.data.url!, secret ? { auth: "token", token: secret, headerName: c.data.headerName } : { auth: "none" }); }
+      catch (e) {
+        await this.backend.agents({ op: "removeConnection", id: c.id });
+        throw e;
+      }
+    } else if (secret && c.data.secretRef) await this.secrets().setSecret(c.data.secretRef, secret);
     await this.refresh();
     return c;
   }
 
   async update(id: string, patch: ConnectionPatch, token?: string): Promise<void> {
     const withToken = token !== undefined && token.trim() !== "";
+    const before = this.state.connections.find((x) => x.id === id);
+    const remote = before && this.shared?.find(before);
+    const moved = patch.url !== undefined && patch.url !== before?.data.url;
+    if (remote && (withToken || moved)) {
+      if (moved && !withToken && remote.auth !== "none") throw new Error("Enter the token again. Based does not send a saved token to another address.");
+      await this.shared!.putConnection(id, patch.url ?? remote.url, withToken ? { auth: "token", token: token.trim(), headerName: before.data.headerName } : { auth: "none" });
+      await this.backend.agents({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
+      return this.refresh();
+    }
     const c = await this.backend.agents<Connection | undefined>({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
     if (withToken && c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, token.trim());
     await this.refresh();
@@ -294,6 +368,8 @@ export class McpRuntime {
     await this.backend.agents({ op: "removeConnection", id });
     if (c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, undefined);
     if (c?.data.auth === "oauth") await this.secrets().setSecret(oauthRefFor(c.id), undefined);
+    // Ohne Verbindung zum Server vergisst er die Anmeldung von selbst, sobald er den Record nicht mehr sieht.
+    if (this.shared?.getState().connections.some((x) => x.id === id)) await this.shared.removeConnection(id).catch(() => undefined);
     await this.refresh();
   }
 
@@ -343,7 +419,7 @@ export function mcpRuntime(client: ConnectionsBackend & { subscribe(fn: () => vo
     const rt = new McpRuntime(client, secretVault, undefined, {
       fetch: () => import("../connections/oauth.js").then((m) => m.oauthFetch()),
       googleClient: () => import("../connections/oauth.js").then((m) => m.googleClient.get()),
-    });
+    }, sharedAccounts());
     shared = rt;
     let last = client.getState().agents;
     client.subscribe(() => {

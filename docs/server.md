@@ -34,6 +34,9 @@ Neben der Datenbank legt der Server `<db>.collab.sqlite` an (Y-Zustände für `/
 Für Mail kommen `<db>.mail.sqlite` (Konten, Ordner, Nachrichten, geplante Mails) und
 `<db>.mail.key` (Schlüssel für Passwörter und Versandaufträge, Rechte 0600) dazu. Beide Dateien sind für
 [geplante Mails](mail-scheduling.md) erforderlich und bleiben außerhalb des Syncs. Siehe [mail.md](mail.md).
+`<db>.connections.json` und `<db>.connections.key` entstehen, sobald jemand eine Anmeldung „auf allen Geräten“ nutzt
+(Verbindungen, API-Schlüssel, Kalender-Links; [connections.md](connections.md), „One sign-in for every device“). Auch sie
+bleiben außerhalb des Syncs und gehören zusammen in jede Sicherung (`deploy/backup.sh`, `deploy/update-server.sh`).
 
 Ohne Token gibt es keinen Loopback-Sondermodus wie beim Swift-Server (`--insecure-public`): der TS-Server
 verweigert den Start.
@@ -42,6 +45,10 @@ verweigert den Start.
 
 | Methode | Pfad | Zugriff | Body-Grenze | |
 |---|---|---|---|---|
+| GET | `/connections/v1` | Besitzer-Geräte | | Was am Server für alle Geräte liegt: Verbindungen, KI-Anbieter, Kalender-Links. Nie ein Geheimnis. `manage`: dieses Gerät darf ablegen |
+| PUT | `/connections/v1/mcp/:id`, `/models/:kind`, `/calendars/:id` | Haupt-Token, angemeldete Geräte | | Anmeldung ablegen oder ersetzen; nur https-Adressen |
+| DELETE | dieselben | Besitzer-Geräte | | Anmeldung vergessen |
+| POST | `/connections/v1/mcp/:id/relay` | Besitzer-Geräte | 8 MB | eine MCP-Nachricht mit der abgelegten Anmeldung weiterreichen; 409 mit `signIn` = neu anmelden |
 | GET | `/health`, `/` | öffentlich | | `{ok, name, impl: "ts", protocol: 2, time}` |
 | GET | `/sync/v2/info` | Owner, Gast | | `{protocol, seq, oldestSeq}` |
 | POST | `/sync/v2/push` | Owner, Gast | 32 MiB | `{records, deletions}` → `{newer, seq, deleted}`; Gäste nach Rolle geprüft |

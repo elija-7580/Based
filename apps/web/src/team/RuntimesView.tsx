@@ -36,7 +36,7 @@ export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonl
     <ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
         <li key={r.kind} className="row" aria-label={r.name} data-state={r.state}>
-          <span className="tile team-avatar"><Icon name="settings" /><span className={r.state === "ready" ? "dot agent" : "dot"} aria-hidden="true" /></span>
+          <span className="tile team-avatar"><Icon name="settings" /><span className={r.state === "ready" ? "dot synced-dot" : "dot"} aria-hidden="true" /></span>
           <span className="grow team-text">
             <strong>{r.name}</strong>
             <span className="t-desc" title={r.hint}>

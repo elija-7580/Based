@@ -114,7 +114,7 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
 
   // „N“ steht am Knopf „Compose“ und gilt auch auf einer Zeile.
   await page.keyboard.press("n");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(".mail-fill");
   await expect(dialog.getByTestId("mail-composer")).toBeVisible();
   await dialog.getByRole("combobox", { name: "To", exact: true }).fill("full@northwind.test");
   await dialog.getByLabel("Subject").fill("Does this reach you?");

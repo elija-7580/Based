@@ -5,7 +5,7 @@ import {
   addRow, deleteRows, dependencyProperty, duplicateRow, isTaskTracker, propertyOf, repeatProperty, setTaskRepeat, setValue, pv, taskRepeat, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
 } from "@based/core";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
@@ -38,7 +38,7 @@ export function newRowValues(db: Database, view: DatabaseView, groupProp: Proper
 
 /** Property, nach der eine Ansicht gruppiert (auch die implizite Status-Gruppe eines Boards). */
 export function groupProperty(db: Database, view: DatabaseView): PropertySchema | undefined {
-  if (view.groupBy) return propertyOf(db, view.groupBy.propertyID);
+  if (view.groupBy?.propertyID) return propertyOf(db, view.groupBy.propertyID);
   if (view.type === "board") return db.properties.find((p) => p.type === "status" || p.type === "select");
   return undefined;
 }
@@ -116,7 +116,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
         {(open.options ?? []).map((o) => (
           <MenuItem key={o.id} selected={o.id === cur} testID={`row-set-${o.id}`}
             onClick={() => { setValue(store, row.id, open.id, o.id === cur ? null : pv(open.type, o.id)); onClose(); }}>
-            <OptionPill name={o.name} color={o.color} status={open.type === "status"} />
+            <OptionPill name={o.name} color={o.color} of={open} />
           </MenuItem>
         ))}
       </Popover>
@@ -149,8 +149,8 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
   );
 }
 
-/** Kopf einer Gruppe (Tabelle, Liste, Galerie): Auf/Zu, Name als Pille, Anzahl. */
-export function GroupHeader({ group, prop, collapsed, onToggle, drop }: { group: RowGroup; prop: PropertySchema | undefined; collapsed: boolean; onToggle: () => void; drop?: string | undefined }) {
+/** Kopf einer Gruppe (Tabelle, Liste, Galerie): Auf/Zu, Name (Status mit Kreis), Anzahl, „+“ für eine Zeile in dieser Gruppe. */
+export function GroupHeader({ group, prop, collapsed, onToggle, onAdd, drop }: { group: RowGroup; prop: PropertySchema | undefined; collapsed: boolean; onToggle: () => void; onAdd?: (() => void) | undefined; drop?: string | undefined }) {
   const { store, onOpenPage } = useDB();
   const isOption = prop && ["select", "status", "multiSelect"].includes(prop.type) && group.id !== "";
   // Gruppe = eine verknüpfte Seite (z. B. PARA-Projekt): Icon der Seite und Name als Link, wie Notion.
@@ -164,7 +164,7 @@ export function GroupHeader({ group, prop, collapsed, onToggle, drop }: { group:
       <button type="button" className="dbui-icon-btn dbui-group-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} ${group.title}`} onClick={onToggle}>
         <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={14} />
       </button>
-      {isOption ? <OptionPill name={group.title} color={group.color} status={prop?.type === "status"} />
+      {isOption ? <OptionPill name={group.title} color={group.color} of={prop} />
         : page && onOpenPage ? (
           <span className="dbui-group-page">
             <BasedButton variant="ghost" size="sm" label={group.title} ariaLabel={`Open ${group.title}`} onClick={() => onOpenPage(page.id)}
@@ -172,8 +172,24 @@ export function GroupHeader({ group, prop, collapsed, onToggle, drop }: { group:
           </span>
         ) : <span className="dbui-group-title">{group.title}</span>}
       <span className="dbui-count">{group.rows.length}</span>
+      {onAdd && <span className="dbui-group-add"><BasedIconButton label={`New in ${group.title}`} size="sm" icon={<Icon name="plus" size={14} />} onClick={onAdd} /></span>}
       </div>
     </div>
+  );
+}
+
+/** Der Kreis vor dem Namen einer Aufgabe öffnet nur ihren Status – ein Klick, ohne den Umweg über das Zeilenmenü. */
+export function StatusMenu({ row, prop, anchor, onClose }: { row: Block; prop: PropertySchema; anchor: Anchor; onClose: () => void }) {
+  const { store } = useDB();
+  const cur = valueCase(row.values?.[prop.id])?.[1];
+  return (
+    <Popover anchor={anchor} onClose={onClose} role="menu" label={`Set ${prop.name}`}>
+      {(prop.options ?? []).map((o) => (
+        <MenuItem key={o.id} selected={o.id === cur} testID={`row-set-${o.id}`} onClick={() => { setValue(store, row.id, prop.id, pv("status", o.id)); onClose(); }}>
+          <OptionPill name={o.name} color={o.color} of={prop} />
+        </MenuItem>
+      ))}
+    </Popover>
   );
 }
 

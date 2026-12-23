@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Einmal anmelden, überall nutzen: was am verbundenen Based-Server für alle Geräte und die Agenten dort liegt
+// (apps/server/src/shared-accounts.ts, `/connections/v1`). Der Server gibt nie ein Geheimnis zurück; die App erfährt
+// nur, was da ist, und lässt ihn die Anfragen stellen. Zuständig ist allein der Sync-Server des Arbeitsbereichs, nicht
+// der lokale Server der Mac-App: nur dort sehen ihn die anderen Geräte.
+import type { Connection } from "@based/brain";
+import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
+import { syncConfig } from "../shell/storage.js";
+
+type Server = { url: string; token: string };
+export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string } }
+export interface SharedModel { kind: string; models: string[]; baseURL?: string }
+export interface SharedCalendar { id: string; name: string; host: string; paused?: boolean }
+export type SharedGrant =
+  | { auth: "none" }
+  | { auth: "token"; token: string; headerName?: string | undefined }
+  | { auth: "oauth"; oauth: Pick<OAuthRecord, "tokens" | "client" | "redirect">; client?: StaticClient | undefined; scopes?: string[] | undefined }
+  | { auth: "google"; accountID: string; service: string; key: string };
+
+export interface SharedState {
+  /** Der Server kann das (ein älterer oder ein Gastzugang nicht). */
+  available: boolean;
+  /** Dieses Gerät darf Anmeldungen dort ablegen (angemeldet oder mit dem Server-Token verbunden, nicht nur gekoppelt). */
+  manage: boolean;
+  /** Es gibt einen Server, er antwortet gerade nicht. */
+  unreachable: boolean;
+  connections: SharedConnection[];
+  models: SharedModel[];
+  calendars: SharedCalendar[];
+}
+
+/** Der Based-Server hat eine Änderung abgelehnt. */
+export class SharedRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+/** Anbieter, deren Schlüssel der Server verwenden kann (apps/server/src/shared-routes.ts). */
+const SHARED_KINDS = ["anthropic", "openai", "openrouter", "compatible"];
+const hostname = (url: string) => { try { return new URL(url).hostname; } catch { return ""; } };
+/** Ein Modellserver auf diesem Gerät ist für den Based-Server nicht erreichbar. */
+export const shareableModel = (kind: string, baseURL: string): boolean =>
+  SHARED_KINDS.includes(kind) && !["", "localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(hostname(baseURL));
+/** Google Drive bleibt am Gerät: die Dateiansicht dort braucht das Token selbst (McpRuntime.googleDriveToken). */
+export const shareableConnection = (c: Pick<Connection, "data">): boolean =>
+  c.data.transport === "http" && c.data.catalogID !== "google-drive" && /^https:\/\//i.test(c.data.url ?? "");
+
+/** Meldung, wenn der Dienst hinter einer Verbindung ihre Anmeldung nicht mehr annimmt. */
+export const SHARED_SIGN_IN = "Sign in again.";
+
+const NONE: SharedState = { available: false, manage: false, unreachable: false, connections: [], models: [], calendars: [] };
+const FRESH_MS = 30_000;
+
+export class SharedAccountsClient {
+  private state = NONE;
+  private readonly listeners = new Set<() => void>();
+  private asked = 0;
+  private checkedAt = 0;
+  private checkedFor = "";
+  private running: Promise<void> | undefined;
+
+  constructor(private readonly o: { server: () => Server | undefined; fetch?: typeof fetch; now?: () => number }) {}
+
+  getState = (): SharedState => this.state;
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  /** Darf hier etwas Neues abgelegt werden? */
+  canShare = (): boolean => this.state.available && this.state.manage;
+  url = (): string | undefined => this.o.server()?.url;
+
+  private set(next: SharedState) {
+    if (JSON.stringify(next) === JSON.stringify(this.state)) return;
+    this.state = next;
+    for (const fn of this.listeners) fn();
+  }
+  private now() { return (this.o.now ?? Date.now)(); }
+  private key() { const s = this.o.server(); return s ? `${s.url}\n${s.token}` : ""; }
+
+  private send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+    const s = this.o.server();
+    if (!s) return Promise.reject(new Error("Connect your Based server first (Settings → Sync & server)."));
+    return (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}${path}`, {
+      method, headers: { Authorization: `Bearer ${s.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ?? AbortSignal.timeout(20_000),
+    });
+  }
+
+  /** Nachsehen, was am Server liegt. Ohne `force` höchstens alle 30 Sekunden. */
+  refresh(force = false): Promise<void> {
+    if (this.key() !== this.checkedFor) { this.running = undefined; this.checkedAt = 0; if (this.checkedFor) this.set(NONE); }
+    if (this.running) return this.running;
+    if (!force && this.checkedAt && this.now() - this.checkedAt < FRESH_MS) return Promise.resolve();
+    const run = this.check().finally(() => { if (this.running === run) this.running = undefined; });
+    this.running = run;
+    return run;
+  }
+  private async check() {
+    const mine = ++this.asked, key = this.key();
+    this.checkedFor = key;
+    if (!key) return this.set(NONE);
+    let next: SharedState;
+    try {
+      const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
+      if (r.ok) {
+        const b = (await r.json()) as Partial<SharedState>;
+        next = { available: true, manage: b.manage === true, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+      } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
+    } catch { next = { ...this.state, unreachable: true }; }
+    if (mine !== this.asked || key !== this.key()) return;
+    this.checkedAt = this.now();
+    this.set(next);
+  }
+
+  private async change(method: string, path: string, body?: unknown): Promise<unknown> {
+    let r: Response;
+    try { r = await this.send(method, path, body); }
+    catch { throw new Error("Your Based server could not be reached. Try again."); }
+    const reply = (await r.json().catch(() => ({}))) as { error?: string };
+    // Was nicht mehr da ist, ist entfernt.
+    if (!r.ok && !(method === "DELETE" && r.status === 404)) throw new SharedRequestError(reply.error ?? `Your Based server answered with an error (HTTP ${r.status}).`, r.status);
+    await this.refreshNow();
+    return reply;
+  }
+  private async refreshNow() { await this.running; await this.refresh(true); }
+
+  // MARK: Verbindungen
+  find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
+    return this.state.connections.find((x) => x.id === c.id && x.url === c.data.url);
+  }
+  putConnection = (id: string, url: string, grant: SharedGrant) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}`, { url, ...grant });
+  removeConnection = (id: string) => this.change("DELETE", `/connections/v1/mcp/${encodeURIComponent(id)}`);
+
+  /** `fetch` für den MCP-Client: schickt jede Nachricht über den Server. */
+  fetchFor(id: string): typeof fetch {
+    return async (_url, init) => {
+      if ((init?.method ?? "GET") !== "POST" || typeof init?.body !== "string") return new Response(null, { status: 405 });
+      const headers = new Headers(init.headers);
+      const r = await this.send("POST", `/connections/v1/mcp/${encodeURIComponent(id)}/relay`, {
+        message: JSON.parse(init.body) as unknown, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
+      }, init.signal ?? undefined);
+      if (!r.ok) {
+        const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
+        if (reply.signIn) {
+          this.set({ ...this.state, connections: this.state.connections.map((c) => (c.id === id ? { ...c, signIn: true } : c)) });
+          throw new Error(SHARED_SIGN_IN);
+        }
+        throw new Error(reply.error ?? `HTTP ${r.status}`);
+      }
+      return unwrap(r);
+    };
+  }
+
+  // MARK: API-Schlüssel
+  model(kind: string): SharedModel | undefined { return this.state.models.find((m) => m.kind === kind); }
+  putModel = (kind: string, input: { key?: string | undefined; baseURL?: string | undefined; models: string[] }) => this.change("PUT", `/connections/v1/models/${kind}`, input);
+  removeModel = (kind: string) => this.change("DELETE", `/connections/v1/models/${kind}`);
+
+  // MARK: Kalender-Links
+  putCalendar = (id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }) => this.change("PUT", `/connections/v1/calendars/${encodeURIComponent(id)}`, input);
+  removeCalendar = (id: string) => this.change("DELETE", `/connections/v1/calendars/${encodeURIComponent(id)}`);
+  async fetchCalendar(id: string): Promise<string> {
+    const r = await this.send("POST", "/local/calendar/fetch", { id }, AbortSignal.timeout(30_000));
+    if (r.ok) return r.text();
+    const reply = (await r.json().catch(() => ({}))) as { error?: string };
+    throw new Error(`The calendar could not be loaded: ${reply.error ?? `HTTP ${r.status}`}.`);
+  }
+}
+
+/** Antwort des Servers: erste Zeile Status und Kopfzeilen der Gegenseite, danach ihr Körper als Strom. */
+async function unwrap(r: Response): Promise<Response> {
+  const reader = r.body?.getReader();
+  if (!reader) throw new Error("Empty answer from the server.");
+  let head = new Uint8Array();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) { const next = new Uint8Array(head.length + value.length); next.set(head); next.set(value, head.length); head = next; }
+    const cut = head.indexOf(10);
+    if (cut >= 0) {
+      const info = JSON.parse(new TextDecoder().decode(head.subarray(0, cut))) as { status: number; type?: string; session?: string };
+      const rest = head.slice(cut + 1);
+      const headers = new Headers({ ...(info.type ? { "Content-Type": info.type } : {}), ...(info.session ? { "mcp-session-id": info.session } : {}) });
+      if ([204, 205, 304].includes(info.status)) { void reader.cancel(); return new Response(null, { status: info.status, headers }); }
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => { if (rest.length) c.enqueue(rest); },
+        pull: async (c) => { const next = await reader.read(); if (next.done) c.close(); else c.enqueue(next.value); },
+        cancel: (reason) => reader.cancel(reason),
+      });
+      return new Response(body, { status: info.status, headers });
+    }
+    if (done || head.length > 10_000) throw new Error("Unexpected answer from the server.");
+  }
+}
+
+let shared: SharedAccountsClient | undefined;
+/** Der eine Zugang dieser App; fragt neu, wenn der Server wechselt oder das Fenster wieder vorn ist. */
+export function sharedAccounts(): SharedAccountsClient {
+  if (shared) return shared;
+  const client = new SharedAccountsClient({ server: () => { const c = syncConfig.get(); return c?.url ? { url: c.url, token: c.token } : undefined; } });
+  shared = client;
+  syncConfig.subscribe(() => void client.refresh(true));
+  for (const event of ["focus", "online"]) globalThis.addEventListener?.(event, () => void client.refresh());
+  void client.refresh();
+  return client;
+}

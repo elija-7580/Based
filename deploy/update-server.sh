@@ -112,7 +112,7 @@ backup_data() {
     [ "$(sqlite3 "$BK/$f" 'PRAGMA quick_check;')" = ok ] || die "Sicherung von $f ist beschädigt"
     echo "$f" >> "$BK/files.txt"
   done
-  for f in based.caldav.json based.caldav.key based.mail.key; do
+  for f in based.caldav.json based.caldav.key based.contacts.json based.contacts.key based.mail.key based.connections.json based.connections.key based.github.json based.github.key; do
     if [ -f "$d/$f" ]; then cp -p "$d/$f" "$BK/$f"; echo "$f" >> "$BK/files.txt"; fi
   done
   cp -p "$DIR/.env" "$DIR/docker-compose.yml" "$BK/" || die "Konfiguration nicht gesichert"

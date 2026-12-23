@@ -77,8 +77,8 @@ issues and pull requests. A new form with a setup at the provider gets the butto
 Remote MCP servers that support MCP authorization (OAuth 2.1 with PKCE and dynamic client registration) need no app
 of our own: Notion, Linear, Sentry, Stripe, Airtable, Canva, Vercel and the others in the catalog with `auth: "oauth"`.
 The official MCP SDK runs the protocol; Based stores tokens, the registered client and the PKCE verifier as one JSON
-under `mcp-oauth:<connection id>` in the device's encrypted store (`packages/brain/src/mcp/oauth.ts`). Nothing of it
-is in the record or synced.
+under `mcp-oauth:<connection id>` in the device's encrypted store (`packages/brain/src/mcp/oauth.ts`), or on the Based
+server (see "One sign-in for every device"). Nothing of it is in the record or synced.
 
 - Mac app: the sign-in page opens in the default browser and returns to the local Based server
   (`http://127.0.0.1:<port>/oauth/callback`, `apps/server/src/oauth-routes.ts`), which keeps code and state in memory
@@ -89,6 +89,37 @@ is in the record or synced.
 
 Tokens are renewed with the refresh token before each connect. Without a valid sign-in the row says "Not connected"
 and its action is "Sign in again".
+
+## One sign-in for every device
+
+A sign-in used to live on the device where it was made: the phone asked again, and agents on the server had none. With a
+Based server that supports it (`sharedConnections` in `/server/info`), every form that takes a secret has the checkbox
+**Use on all my devices**. It is on for new entries (decided by Elijá, 22 Dec 2026); what is already on a device stays
+there until **Manage → Use on all my devices**.
+
+- With the checkbox on, the secret goes once to the Based server (`apps/server/src/shared-accounts.ts`, sealed with
+  AES-256-GCM next to the database) and is not kept on the device. An API key also stays on the device that entered it,
+  so chat there keeps talking to the provider directly.
+- No answer of the server contains a secret. Devices send their MCP messages to
+  `POST /connections/v1/mcp/<id>/relay`; the server adds the sign-in and only ever sends it to the address it was saved
+  for. Changing the address needs the token again.
+- The server renews OAuth tokens, one renewal at a time, because providers replace the refresh token. If the provider
+  refuses, every device shows "Sign in again"; signing in on any device fixes it for all.
+- **Agents**: a run on the server gets the tools of a connection when "Let agents use it" is on, the agent is allowed to
+  use it and the project permits it, checked again before every call. A tool that writes waits for Allow in the inbox.
+  Chat with a Claude or ChatGPT plan gets the same tools through the server's own MCP endpoint.
+- **API keys** of Anthropic, OpenAI, OpenRouter and OpenAI-compatible servers: their models appear in chat on every
+  device. A subscription or a key set up on the server stays the default. Servers on `localhost` are never shared.
+- **Calendar links** are fetched by the server; devices only see name and host.
+- A device that is only paired can use what is there but not add to it. Adding needs a signed-in device.
+- **Google Drive** stays on the device: the file view needs the token itself. Google tools that come with Gmail are
+  shared on their own, since that sign-in is on the server already.
+- Row text: "all devices" or "this device only". Without such a server nothing changes and the row says nothing.
+- "Remove" takes the sign-in away everywhere. A sign-in whose connection is gone from the workspace is dropped after a
+  week.
+
+Client: `apps/web/src/connections/shared.ts`, checkbox `ShareCheck.tsx`. Tests: `apps/server/test/shared-accounts.test.ts`,
+`connections/shared.test.ts`, `apps/web/e2e/shared-accounts.spec.ts` (two devices, one real server).
 
 ## Google Workspace
 
@@ -148,9 +179,9 @@ Direct device sign-in is still available and remains necessary for Drive with it
 server already has a Google client, the "Google Workspace tools" dialog says so and offers "Use the server sign-in"
 (the Gmail form), so nobody creates a second Google client for Docs, Sheets, Slides, Gmail, Calendar or Tasks.
 
-An API key for a model is stored on the device. Its row says whether the connected server has the same provider
-("also set up on your server") or not ("this device only, agents on your server need their own key",
-`keyReach` in `connections/model.ts`). Based does not copy a key from the device to the server.
+The row of an API key says where it works (`keyReach` in `connections/model.ts`): "all devices", "this device only", or
+"also set up on your server" when the server has a key of its own. Based copies a key from the device to the server only
+when the checkbox or the action "Use on all my devices" says so.
 Existing direct connections keep their own grants. See [Gmail setup](mail-google.md).
 
 ## Writing

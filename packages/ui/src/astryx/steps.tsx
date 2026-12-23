@@ -5,13 +5,14 @@
 // Zeitachse, Punkt im Verlauf einer Anfrage und die eingebettete Karte. Der Zustand steht in Form und Farbe des
 // Zeichens und immer auch als Wort.
 import type { CSSProperties, ReactNode } from "react";
+import { StatusCircle } from "../StatusCircle.js";
 
 export type BasedStepState = "done" | "running" | "needs" | "queued" | "failed";
 export const STEP_LABEL: Record<BasedStepState, string> = { done: "Done", running: "Working", needs: "Needs you", queued: "Next", failed: "Stopped" };
 
-/** Zeichen eines Schritts; `icon` nur für fertig (Haken) und gescheitert (Kreuz), offene Zustände zeichnet das CSS. */
-export const BasedStepMark = ({ state, icon }: { state: BasedStepState; icon?: ReactNode }) =>
-  <span className="based-step-mark" data-state={state} aria-hidden="true">{icon}</span>;
+/** Zeichen eines Schritts: der Kreis, der sich füllt (StatusCircle). */
+export const BasedStepMark = ({ state, size }: { state: BasedStepState; size?: number }) =>
+  <span className="based-step-mark" data-state={state} aria-hidden="true"><StatusCircle state={state === "queued" ? "open" : state} {...(size ? { size } : {})} /></span>;
 
 const tint = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
@@ -51,7 +52,7 @@ export function BasedWorkRow({ title, detail, mark, status, state, progress, peo
       aria-label={[title, status, progress?.total ? `${progress.done} of ${progress.total} steps done` : "", people.join(", ")].filter(Boolean).join(", ")}>
       <span className="based-work-name">{mark}<span className="based-work-title" data-tip={title}>{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span>
       <span className="based-work-status">{status}</span>
-      <span className="based-work-progress">{progress?.total ? <><i style={{ "--part": `${(progress.done / progress.total) * 100}%` } as CSSProperties} /><span>{progress.done}/{progress.total}</span></> : null}</span>
+      <span className="based-work-progress">{progress?.total ? <><span>{progress.done} of {progress.total}</span></> : null}</span>
       <BasedFaces names={people} />
       <span className="t-meta based-work-time">{time}</span>
     </button>
@@ -70,10 +71,10 @@ export function BasedWorkBar({ title, state, who, from, to, mark, onClick, testI
 }
 
 /** Ein Punkt im Verlauf: Satz links, Zeit rechts, Linie durch die Punkte. */
-export function BasedMoment({ state, icon, title, who, time, onClick, testID }: {
-  state: BasedStepState; icon?: ReactNode; title: string; who?: string | undefined; time: string; onClick?: (() => void) | undefined; testID?: string;
+export function BasedMoment({ state, title, who, time, onClick, testID }: {
+  state: BasedStepState; title: string; who?: string | undefined; time: string; onClick?: (() => void) | undefined; testID?: string;
 }) {
-  const body = <><BasedStepMark state={state} icon={icon} /><span className="based-moment-title">{title}</span>{who ? <span className="t-meta">{who}</span> : null}<span className="t-meta based-work-time">{time}</span></>;
+  const body = <><BasedStepMark state={state} /><span className="based-moment-title">{title}</span>{who ? <span className="t-meta">{who}</span> : null}<span className="t-meta based-work-time">{time}</span></>;
   return <li className="based-moment" data-state={state} {...(testID ? { "data-testid": testID } : {})}>
     {onClick ? <button type="button" aria-label={`${STEP_LABEL[state]}: ${title}${who ? `, ${who}` : ""}`} onClick={onClick}>{body}</button> : <span>{body}</span>}
   </li>;

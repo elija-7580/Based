@@ -46,9 +46,11 @@ function useWidth() {
 }
 
 const tone = (p: ChartPoint) => (p.color ? `tone-${optionTone(p.color)}` : "tone-ink");
+/** Balken tragen ihren Namen: ohne gewähltes Farbschema eine ruhige Farbe für alle (elements.md, v13 Punkt 1). */
+const barTone = (p: ChartPoint, calm: boolean) => (calm ? "tone-calm" : tone(p));
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-function Bars({ pts, w, h, fmt, values, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; onPick?: Pick; picked?: string | undefined }) {
+function Bars({ pts, w, h, fmt, values, calm, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; calm: boolean; onPick?: Pick; picked?: string | undefined }) {
   const max = Math.max(1, ...pts.map((p) => p.value));
   const padB = 28, padT = 18, bw = w / Math.max(1, pts.length);
   return (
@@ -61,7 +63,7 @@ function Bars({ pts, w, h, fmt, values, onPick, picked }: { pts: ChartPoint[]; w
         return (
           <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
-            <rect x={x} y={h - padB - bh} width={barW} height={bh} rx={4} className={"mark " + tone(p)} />
+            <rect x={x} y={h - padB - bh} width={barW} height={bh} rx={4} className={"mark " + barTone(p, calm)} />
             {values && <text x={cx} y={h - padB - bh - 4} textAnchor="middle" className="value">{fmt(p.value)}</text>}
             <text x={cx} y={h - 8} textAnchor="middle" className="label">{clip(p.label, Math.max(3, Math.floor(bw / 7)))}</text>
           </g>
@@ -71,7 +73,7 @@ function Bars({ pts, w, h, fmt, values, onPick, picked }: { pts: ChartPoint[]; w
   );
 }
 
-function HBars({ pts, w, fmt, values, onPick, picked }: { pts: ChartPoint[]; w: number; fmt: (n: number) => string; values: boolean; onPick?: Pick; picked?: string | undefined }) {
+function HBars({ pts, w, fmt, values, calm, onPick, picked }: { pts: ChartPoint[]; w: number; fmt: (n: number) => string; values: boolean; calm: boolean; onPick?: Pick; picked?: string | undefined }) {
   const max = Math.max(1, ...pts.map((p) => p.value));
   const row = 28, labelW = Math.min(160, w * 0.3), h = pts.length * row + 8;
   return (
@@ -82,7 +84,7 @@ function HBars({ pts, w, fmt, values, onPick, picked }: { pts: ChartPoint[]; w: 
           <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
             <text x={labelW - 8} y={i * row + 19} textAnchor="end" className="label">{clip(p.label, 22)}</text>
-            <rect x={labelW} y={i * row + 6} width={bw} height={row - 10} rx={4} className={"mark " + tone(p)} />
+            <rect x={labelW} y={i * row + 6} width={bw} height={row - 10} rx={4} className={"mark " + barTone(p, calm)} />
             {values && <text x={labelW + bw + 6} y={i * row + 19} className="value">{fmt(p.value)}</text>}
           </g>
         );
@@ -151,6 +153,7 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
   const fmt = (n: number) => (yProp ? formatNumber(yProp.numberFormat === "percent" ? n : Math.round(n * 100) / 100, yProp.numberFormat) : formatNumber(Math.round(n * 100) / 100));
   const pts = useMemo(() => (c.kind === "number" ? [] : themedPoints(chartPoints(engine, result.rows, db, c), c.colorTheme)), [engine, result, db, c]);
   const h = height ?? HEIGHTS[c.height ?? "medium"] ?? 300;
+  const calm = (c.colorTheme ?? "auto") === "auto";
   const pk = { onPick: toggleDrill, picked: drill };
   const point = drill === undefined ? undefined : pts.find((p) => p.key === drill);
   const byID = useMemo(() => new Map(result.rows.map((r) => [r.id, r])), [result]);
@@ -163,7 +166,7 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
       </div>
     );
   } else if (pts.length === 0) body = <EmptyState>No data to chart.</EmptyState>;
-  else if (c.kind === "horizontalBar") body = <HBars pts={pts} w={w} fmt={fmt} values={c.showValues} {...pk} />;
+  else if (c.kind === "horizontalBar") body = <HBars calm={calm} pts={pts} w={w} fmt={fmt} values={c.showValues} {...pk} />;
   else if (c.kind === "line" || c.kind === "area") body = <Lines pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} area={c.kind === "area"} {...pk} />;
   else if (c.kind === "pie" || c.kind === "donut") {
     body = (
@@ -176,7 +179,7 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
         )}
       </div>
     );
-  } else body = <Bars pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} {...pk} />;
+  } else body = <Bars calm={calm} pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} {...pk} />;
   const close = () => {
     const key = drill;
     setDrill(undefined);

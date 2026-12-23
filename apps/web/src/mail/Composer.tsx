@@ -9,7 +9,10 @@
 import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
+import { RichBody } from "./RichBody.js";
+import { textToRich } from "./richText.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { RecipientField } from "./RecipientField.js";
 import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
@@ -43,7 +46,10 @@ export function draftProblems(d: MailDraft): Problems {
  */
 export function draftInput(d: MailDraft, signature?: MailSignature | undefined): MailSendInput {
   const cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
-  const signed = d.signature !== false && hasSignature(signature) ? withSignature(splitDraftText(d.text), signature) : undefined;
+  const parts = splitDraftText(d.text);
+  // Mit Formatierung gibt es immer eine HTML-Fassung, auch ohne Signatur.
+  const signed = d.html ? withSignature({ ...parts, html: d.html }, d.signature !== false ? signature : undefined)
+    : d.signature !== false && hasSignature(signature) ? withSignature(parts, signature) : undefined;
   return {
     accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
     text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : d.restoredHTML ? { html: d.restoredHTML } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
@@ -85,6 +91,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   }, [mode]);
   const mention = useComposeMention(client, text => set({ text }), "mail");
   if (!d) return null;
+  const quotedPart = d.html !== undefined ? splitDraftText(d.text).quoted : "";
   const account = s.accounts.find((a) => a.id === d.accountId);
   const options = SIGNATURE_CONTEXTS.filter(({ id }) => hasSignature(account?.[id]));
   const slot = d.signatureSlot ?? signatureSlot(account, d.mode);
@@ -149,10 +156,18 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             </>
           ) : null}
           <div className="mail-line"><BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} /></div>
-          <div onInput={mention.onInput} className="mail-body">
-            <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
-            {!s.sending && <MentionText text={d.text} preview={() => store.closeComposer()} />}
-          </div>
+          {d.html !== undefined ? (
+            // Mit Formatierung: bearbeitet wird der eigene Teil; das Zitat der Antwort steht darunter und geht unverändert mit.
+            <div className="mail-body" data-rich="">
+              <RichBody html={d.html} disabled={s.sending} autoFocus onChange={({ html, text }) => set({ html, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
+              {quotedPart ? <p className="mail-rich-quoted" data-testid="mail-rich-quoted">{quotedPart}</p> : null}
+            </div>
+          ) : (
+            <div onInput={mention.onInput} className="mail-body">
+              <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
+              {!s.sending && <MentionText text={d.text} preview={() => store.closeComposer()} />}
+            </div>
+          )}
           {d.original && <div className="mail-compose-files">
             <span className="t-meta">{d.savedAs ? "Attachments saved with this draft" : "Choose original attachments to forward"}</span>
             {d.original.files.map(file => <BasedCheck key={file.id} label={file.filename} disabled={s.sending}
@@ -189,6 +204,8 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
       <div className="mail-form-actions">
         <span className="mail-form-extra">
           <BasedButton label="Discard" variant="ghost" disabled={s.sending} onClick={() => { store.closeComposer(true); onClose(); }} />
+          <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, lists, links"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
+            onClick={() => set(d.html !== undefined ? { html: undefined } : { html: textToRich(splitDraftText(d.text).text) })} testID="mail-format-toggle" />
         </span>
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
         <span className="mail-composer-send">
@@ -213,9 +230,9 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
   };
   return (
     <>
-      <BasedDialog open={open && !asking} onClose={close} title="New message" form busy={s.sending} width={640} testID="mail-compose-dialog">
+      {open ? <BasedInlineForm onClose={close} title="New message" busy={s.sending} testID="mail-compose-dialog">
         <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
-      </BasedDialog>
+      </BasedInlineForm> : null}
       <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="Unsaved changes will be lost. To keep them, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />
     </>

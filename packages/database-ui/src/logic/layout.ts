@@ -11,8 +11,8 @@ export type FlatItem =
 export interface FlattenOptions {
   /** Eingeklappte Gruppen (IDs). */
   collapsed?: ReadonlySet<string>;
-  /** „+ New“ am Ende jeder Gruppe bzw. der Liste. */
-  newRow?: boolean;
+  /** „+ New“ am Ende jeder Gruppe bzw. der Liste; mit `in` nur einmal, in dieser Gruppe (fehlt sie, am Ende). */
+  newRow?: boolean | { in: string };
   /** Galerie: Karten je Zeile (sonst eine Zeile pro Element). */
   columns?: number;
 }
@@ -26,11 +26,12 @@ function chunk<T>(xs: T[], n: number): T[][] {
 /** Flache Liste für einen Virtualisierer: Gruppenköpfe, Zeilen (oder Kartenreihen), „+ New“. */
 export function flatten(result: QueryResult, opts: FlattenOptions = {}): FlatItem[] {
   const out: FlatItem[] = [];
+  const only = typeof opts.newRow === "object" ? opts.newRow.in : undefined;
   const push = (rows: Block[], groupID: string | null) => {
     if (opts.columns && opts.columns > 0) {
       chunk(rows, opts.columns).forEach((rs, i) => out.push({ kind: "cards", key: `c:${groupID ?? ""}:${i}`, rows: rs, groupID }));
     } else for (const r of rows) out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
-    if (opts.newRow) out.push({ kind: "new", key: `n:${groupID ?? ""}`, groupID });
+    if (opts.newRow === true || (only !== undefined && only === groupID)) out.push({ kind: "new", key: `n:${groupID ?? ""}`, groupID });
   };
   if (!result.groups) {
     push(result.rows, null);
@@ -41,6 +42,7 @@ export function flatten(result: QueryResult, opts: FlattenOptions = {}): FlatIte
     out.push({ kind: "group", key: "g:" + g.id, group: g, collapsed });
     if (!collapsed) push(g.rows, g.id);
   }
+  if (only !== undefined && !result.groups.some((g) => g.id === only)) out.push({ kind: "new", key: "n:" + only, groupID: only });
   return out;
 }
 

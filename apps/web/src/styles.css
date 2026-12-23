@@ -95,7 +95,7 @@ input::placeholder { color: var(--muted); }
 .rail-gap { flex: 1 1 0; }
 /* „More“: was oben nicht passt (kleines Fenster, viele Bereiche), steht im Menü neben diesem Knopf. */
 .rail-more { display: contents; }
-.rail .rail-more button { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
+.rail .rail-more button { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail .icon-btn.rail-btn { width: calc(var(--control-lg) - var(--space-1)); height: calc(var(--control-lg) - var(--space-1)); color: var(--muted); }
@@ -153,7 +153,7 @@ input::placeholder { color: var(--muted); }
 .area-section-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-row { width: 100%; flex: none; border: 0; background: transparent; font: inherit; font-weight: var(--type-meta-weight); text-align: left; gap: var(--space-2); padding: 0 var(--space-2); user-select: none; -webkit-user-select: none; }
 .nav-row > * { pointer-events: none; }
-.nav-row[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: var(--type-meta-weight); }
+.nav-row[aria-current="page"] { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
 .nav-row[aria-current="page"] .nav-row-icon { color: var(--ink); }
 /* Ziel beim Ziehen (Mail in einen Ordner): dieselbe Fläche wie die gewählte Zeile, solange etwas darüber schwebt. */
 .nav-row[data-drop] { background: var(--accent-soft); color: var(--ink); }
@@ -264,7 +264,6 @@ input::placeholder { color: var(--muted); }
 .dot.error-dot { background: var(--danger); }
 .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--line); flex: none; }
 .dot.synced-dot { background: var(--synced); }
-.dot.agent { background: var(--marker-strong); }
 
 .main { flex: 1; min-width: 0; min-height: 0; padding: var(--space-3) var(--space-3) var(--space-3) 0; display: flex; }
 [data-sidebar="hidden"] .main { padding-left: var(--space-3); }
@@ -352,9 +351,8 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking);
 }
 .agent-inline { background: var(--marker); border-radius: var(--radius-xs); color: var(--ink); padding: 0 calc(var(--space-1) / 2); }
-/* Von einem Agenten geändert: ein Punkt statt des Strichs links (Elijá, 22. 12. 2026: „die linien mag ich gar nicht links“). */
-.agent-bar { width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); align-self: center; border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
-.agent-bar.off { background: transparent; }
+/* Antwort von Based: Hinweis nur für Screenreader; kein Strich am Rand (22.12.2026). */
+.agent-bar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Home: Hauptagent + Composer */
 .agent-message { display: flex; gap: var(--space-4); align-items: flex-start; padding: var(--space-2) var(--space-1); }
@@ -405,11 +403,11 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .tree { overflow-anchor: none; flex: 1 1 0; min-height: 0; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
 .tree-row, .tree-header, .tree-empty { height: var(--space-6); display: flex; align-items: center; }
 .tree-row {
-  gap: var(--space-1); padding-right: var(--space-1); border-radius: var(--radius-md); color: var(--ink-2); cursor: pointer; user-select: none;
+  gap: var(--tree-gap, var(--space-1)); padding-right: var(--space-1); border-radius: var(--radius-md); color: var(--ink-2); cursor: pointer; user-select: none;
   font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
 }
 .tree-row:hover { background: var(--selected); }
-.tree-row.active { background: var(--accent-soft); color: var(--ink); }
+.tree-row.active { background: var(--selected); color: var(--ink); }
 .tree-row.drop-inside { background: var(--selected); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .tree-row.drop-before { box-shadow: inset 0 2px 0 var(--ink-2); }
 .tree-row.drop-after { box-shadow: inset 0 -2px 0 var(--ink-2); }
@@ -422,20 +420,16 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
    liegt an derselben Stelle und erscheint beim Überfahren oder mit dem Tastaturfokus (wie in Notion). Nur Deckkraft –
    nichts verschiebt sich. Ohne Maus (Touch) stehen Pfeil und Icon wie bisher nebeneinander. */
 @media (hover: hover) {
-  .tree-row > .twisty { position: relative; z-index: 1; margin-right: calc(-1 * (var(--space-5) + var(--space-1))); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
+  .tree-row > .twisty { position: relative; z-index: 1; margin-right: calc(-1 * (var(--space-5) + var(--tree-gap, var(--space-1)))); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
   .tree-row > .tree-icon { width: var(--space-5); transition: opacity var(--duration-fast) var(--ease-out); }
   .tree-row:hover > .twisty, .tree-row:focus-visible > .twisty { opacity: 1; }
   .tree-row:hover > .tree-icon, .tree-row:focus-visible > .tree-icon { opacity: 0; }
 }
 .twisty:hover { background: var(--surface-raised); color: var(--ink); }
 .tree-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
-/* Elija 23.11.2026 („Farbe automatisch“, wie auf der Website): Seiten ohne eigenes Icon tragen eine farbige Kachel.
-   Farbe aus der ID (shell/pageTint.ts); kein Gelb – Gelb ist Agentenarbeit. */
-.page-tile { width: var(--icon-md); height: var(--icon-md); flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--status-neutral); color: var(--ink-2); }
-.page-tile[data-tint="1"] { background: var(--board-highlight-sky); }
-.page-tile[data-tint="2"] { background: var(--board-highlight-rose); }
-.page-tile[data-tint="3"] { background: var(--board-highlight-mint); }
-.page-tile[data-tint="4"] { background: var(--board-highlight-lilac); }
+/* Seiten ohne eigenes Icon: das schlichte Zeichen für Seite oder Datenbank (22.12.2026, Elijá: „viel zu bunt“; vorher
+   seit 23.11. eine farbige Kachel aus der ID). */
+.page-tile { width: var(--icon-md); height: var(--icon-md); flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-rename { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-1); outline: none; }
 .tree-actions { display: none; gap: 1px; flex: none; }
@@ -789,6 +783,14 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 }
 /* Tasks: die Tasten stehen im Fuß der Fläche (shell/AreaFootKeys.tsx); die Ansicht lässt ihm Platz. */
 .tasks-screen .shell-database.full { height: calc(100vh - var(--space-8) * 4 - var(--space-5)); }
+/* 22.12.2026: am Rechner füllt sie den Platz bis zum Rand; die feste Höhe oben ließ unter der Liste ein Viertel frei. */
+.shell:not([data-phone]) .tasks-screen:has(.shell-database.full) {
+  flex: 1 1 0; min-height: calc(var(--page-measure) / 2); display: flex; flex-direction: column;
+  & .page.page-database { flex: 1 1 0; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; }
+  & .page-grid { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  & .page-body { contain: size; }
+  & .shell-database.full { height: 100%; min-height: 0; }
+}
 .shell-database.inline { margin-block: var(--space-2); }
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im
@@ -810,8 +812,6 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
 html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
-/* Die Seite liegt als Karte mit Abstand zum Fensterrand: ohne Tab-Leiste rückt der Knopf mit ihrer Kopfzeile nach unten. */
-html:not([data-shell="desktop"]) .shell:not([data-phone]):not(:has(.main > .tabbar)) .sidebar-show { top: calc(var(--space-2) + (var(--topbar-height) - var(--control-md)) / 2); left: calc(var(--space-2) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
 .tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
@@ -824,8 +824,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):not(:has(.main > .tabb
 .tab:hover { background: var(--selected); color: var(--ink-2); }
 .tab.active { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
 .tab:focus-visible { outline: var(--marker-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--marker-width)); }
-.tab.drop-before { box-shadow: inset var(--marker-width) 0 0 var(--marker-strong); }
-.tab.drop-after { box-shadow: inset calc(-1 * var(--marker-width)) 0 0 var(--marker-strong); }
+.tab.drop-before { box-shadow: inset var(--space-half) 0 0 var(--focus-ring); }
+.tab.drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 0 var(--focus-ring); }
 .tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-close {
   flex: none; width: var(--icon-md); height: var(--icon-md); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
@@ -1057,6 +1057,13 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):not(:has(.main > .tabb
 :is(.astryx-text-input, .astryx-text-area) :is(input, textarea):focus-visible { outline: none; }
 /* Feld mit Einträgen (BasedTokenField, elements.md): dieselbe feine Kante und derselbe eine Fokusrahmen wie das einzeilige Feld. */
 .based-token-field { display: block; min-width: 0; }
+/* Fehler am Feld: rote Kante und ein roter Satz darunter statt einer lachsfarbenen Kachel (v13, Punkt 1 und 2). */
+:is(.astryx-text-input, .astryx-text-area):has([aria-invalid="true"]):not(:focus-within) { box-shadow: inset 0 0 0 1px var(--danger); }
+.astryx-field-status { background: transparent; }
+.astryx-field-status:is(.error, [data-type="error"]) { color: var(--danger); padding-inline: 0; }
+/* Auswahl-Feld: dieselbe Kante, damit es in einem Formular nicht dunkler umrandet ist als die Textfelder daneben. */
+.astryx-selector { background: var(--bg); border-color: var(--control-edge); border-radius: var(--radius-control); }
+.astryx-selector:hover { border-color: var(--control-border); }
 .astryx-tokenizer { background: var(--bg); border-color: transparent; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--control-edge); }
 .astryx-tokenizer:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--control-border); }
 .astryx-tokenizer:focus-within { outline: none; box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
@@ -1243,3 +1250,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 :root:not([data-sidebar]) .shell:not([data-phone]):has(.panel :is([data-testid="mail-toast"], [data-testid="drive-toast"])) .sidebar .area-slot {
   margin-bottom: calc(var(--space-8) + var(--space-7));
 }
+
+/* Eine Ansicht ist abgestürzt (shell/ViewBoundary.tsx): steht mittig in ihrer Fläche statt lose in der Ecke. */
+.view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
+.view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }

@@ -21,9 +21,9 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot, type DelegateResult, type TaskAssignees } from "@based/brain";
+import { agentName, githubIssueRowID, inboxRows, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type DelegateResult, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
@@ -34,6 +34,7 @@ import { WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
+import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
@@ -47,6 +48,7 @@ import { DaySchedule, WorkProgress } from "../home/WorkSummary.js";
 import { workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
+import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
 import { ASSIGN_KEY, HomePreview, type PreviewAssign } from "../home/HomePreview.js";
 import { assignables } from "../tasks/assignees.js";
@@ -68,7 +70,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedTabs, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages, WELCOME_TITLE } from "../shell/storage.js";
 
@@ -584,6 +586,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     document.addEventListener("visibilitychange", visit);
     return () => document.removeEventListener("visibilitychange", visit);
   }, [canVisit]);
+  // Verschwindet die Stelle, an der man gerade war (beantwortete Freigabe, geschlossene Vorschau), bekommt die Liste den
+  // Fokus. Sonst holt ihn die Auffangstelle der Hülle ins Eingabefeld zurück, und das nächste A schreibt nur ein „a“.
+  const at = useRef<Element | null>(null);
+  const mark = (target: EventTarget) => { at.current = target instanceof Element && !target.closest(".home-dock") ? target.closest("button, a, [tabindex]") : null; };
+  useLayoutEffect(() => {
+    if (phone || !at.current || at.current.isConnected) return;
+    at.current = null;
+    if (document.activeElement === document.body) homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus({ preventScroll: true });
+  });
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
     const home = homeRef.current;
@@ -674,7 +685,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => window.removeEventListener("keydown", onKey);
   }, [paneActive]);
 
-  const needs = today.groups.find(group => group.id === "needs")?.items.length ?? 0;
+  const needsItems = today.groups.find(group => group.id === "needs")?.items ?? [];
+  const needs = needsItems.length;
+  // Antwort direkt in der Zeile; ein Fehler steht am Eingabefeld und lässt die Zeile stehen.
+  const answerApproval = async (it: HomeItem, allow: boolean) => {
+    if (it.needs?.kind !== "approval") return;
+    setError(undefined);
+    try { await rt.agents.approve(it.needs.runID, it.needs.callID, allow); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+  };
   const summary = homeListSummary(today);
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.
   const agentOnly = model && !phone && needs !== model.needsYou.length;
@@ -688,7 +707,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const pageButton = (r: typeof recent[number]) => (
     <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-      icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
+      icon={<IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
   );
   const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
@@ -703,8 +722,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     ...(assign ? [{ keys: ASSIGN_KEY, label: "assign" }] : []),
     ...(toast?.undo ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
   ];
-  const sentence = prefs.briefing && <p data-testid="home-sentence" className="home-sentence">
-                {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
+  const sentence = prefs.briefing && <p data-testid="home-sentence" className={phone ? "home-sentence" : "home-sentence sr-only"}>
+                {segments.map((s, i) => (s.pageID && phone ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
               </p>;
   const openLayout = () => { showEvents(false); setFocusDay(undefined); customize(true); };
@@ -800,23 +819,29 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); if (!phone) homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} />
   </> : null;
+  // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
+  const elsewhere = phone ? undefined : new Set([...(!selected || selected.group !== "needs" ? ["needs"] : []),
+    ...(projects && shown !== "request" && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
+  const listed = list.groups.some((g) => !elsewhere?.has(g.id));
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
   const cardSlot = projects ? null : (
     <div className="home-cardslot">
       {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
     </div>
   );
+  // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
+  const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
+    .some(card => card?.phase === "received" && card.waiting === "no model set up");
   const planner = (
     <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
-      hideNotice={[composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
-        .some(card => card?.phase === "received" && card.waiting === "no model set up")} />
+      hideNotice={!phone || waitingShown} />
   );
   const dock = (
     <div className="home-dock">
               {cardSlot}
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
-                placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Give the main agent a task…"}
-                {...(phone ? {} : { modelPicker: planner })}
+                placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
+                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
               {phone && planner}
             </div>
@@ -838,7 +863,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           {commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
           <PhoneStart now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
-              tile: <IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} /> }))}
+              tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => {
@@ -852,7 +877,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         </>}
       {showAgenda && <>
       {agenda}
-      <div className="work-heading work-views">
+      {phone && <div className="work-heading work-views">
         <BasedSwitcher label="Show work" items={prefs.calendar ? [...workViews, { id: "events", label: "Events" }] : workViews}
           value={view} onChange={v => {
             showEvents(v === "events");
@@ -860,7 +885,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             setSelectedKey(undefined); setFocusDay(undefined);
           }} />
         <span className="t-meta">{list.items.length}</span>
-      </div>
+      </div>}
       {!phone && <h2 className="sr-only">Work list</h2>}
       {loadError}
       {empty && loadError ? null : empty && !phone ? (
@@ -882,7 +907,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         </section>
       ) : (
         <>
-          <HomeList desktop={!phone} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+          {!listed && <p className="t-desc home-quiet">No tasks or events coming up.</p>}
+          <HomeList desktop={!phone} elsewhere={elsewhere} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
           <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
         </>
       )}
@@ -899,6 +925,17 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined} />
       ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
+            {!phone && <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={(it) => {
+              const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
+              return id && (id === MAIN_AGENT_ID ? "Main agent" : agentName(id, snap?.agents ?? []));
+            }} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />}
+            {!phone && projects && <header className="home-section-head">
+              <h2 className="t-heading">Projects</h2>
+              <BasedSwitcher label="Home view" value={shown} onChange={(id) => {
+                setStage(id as typeof stage);
+                if (id !== "request") updateLayout({ stage: id as StageView });
+              }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} />
+            </header>}
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
             {phone && sentence}
@@ -929,16 +966,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
   </aside>;
   return (
-    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
+    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}
+      onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)}>
      <div className="home-inner">
       {headActions}
-      {!phone && <div className="home-top">{greet}
-        {prefs.projects && snap ? <BasedTabs label="Home view" value={shown} onChange={(id) => {
-          setSelectedKey(undefined);
-          setStage(id as typeof stage);
-          if (id !== "request") updateLayout({ stage: id as StageView });
-        }} tabs={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} /> : null}
-      </div>}
+      {!phone && <div className="home-top">{greet}</div>}
       {phone && beside ? beside : phone ? <>{dayColumn}{selected || step || section === "ask" || error ? <>{stageArea}{bottom}</> : section === "pages" ? bottom : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
      </div>
 

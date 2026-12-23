@@ -52,11 +52,7 @@ function InlineHints({ ai, commands }: Props) {
       add(button, key);
     }
     for (const button of document.querySelectorAll("[data-testid=sidebar-hide], [data-testid=sidebar-show]")) add(button, "toggleSidebar");
-    add(document.querySelector("[data-testid=workspace-chat]"), "chat");
     if (plain) {
-      add(document.querySelector("[data-testid=sidebar-meetings]"), "go.meetings");
-      add(document.querySelector("[data-testid=sidebar-people]"), "go.customers");
-      add(document.querySelector("[data-testid=sidebar-drive]"), "go.drive");
       add(active?.querySelector("#home-ask"), "home.ask");
       add(active?.querySelector(".drive-search input"), "drive.find");
       add(active?.querySelector(".mail-search input"), "mail.search");

@@ -69,7 +69,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!agentId || !cwd) return error("agent and cwd are required", 400);
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
-    const view = await coding.create({ agentId, cwd, mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, purpose });
+    const view = await coding.create({ agentId, cwd, mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
   }));

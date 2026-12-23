@@ -18,6 +18,9 @@ import { PermissionInbox, type InboxItem } from "./inbox.js";
 
 export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "closed";
 
+/** Verbindungen einer Chat-Sitzung: „chat“ = der Mensch selbst, sonst das, was der Lauf dieses Agenten darf. */
+export type ChatConnections = "chat" | { run: string };
+
 export interface CodingSessionView {
   id: string;
   agentId: string;
@@ -60,7 +63,7 @@ export interface CodingSessionsOptions {
   roots: readonly string[];
   mcpServers?: () => readonly AcpMcpServer[];
   /** BSD-257: MCP-Server für Chat-Sitzungen (z. B. die Werkzeuge des Workspaces über /mcp). */
-  chatMcpServers?: () => readonly AcpMcpServer[];
+  chatMcpServers?: (connections?: ChatConnections) => readonly AcpMcpServer[];
   /** Globale Regeln (Text wie in den Einstellungen). */
   rules?: () => string | undefined;
   now?: () => number;
@@ -139,7 +142,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; purpose?: "chat" | "coding" | undefined }): Promise<CodingSessionView> {
+  async create(input: { agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     const agent = found ? withCodexEffort(found, input.effort) : undefined;
@@ -165,7 +168,7 @@ export class CodingSessions {
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.() ?? [] : [])],
+        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections) ?? [] : [])],
         resumeSessionId: input.resume,
         inbox: this.inbox,
         permissions,

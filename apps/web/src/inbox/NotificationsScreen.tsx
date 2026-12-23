@@ -34,7 +34,7 @@ import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { InboxApproval, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
-import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -275,17 +275,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
-      <AreaSidebar label="Inbox">
-        <AreaSection label="Inbox">
-          <BasedNavRow label="Notifications" icon={<Icon name="bell" size={16} />} current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
-          {showSuggestions ? <BasedNavRow label="For you" icon={<Icon name="bulb" size={16} filled={false} />} onClick={() => onNavigate({ name: "foryou" })} testID="inbox-nav-foryou" /> : null}
-        </AreaSection>
-        {showSuggestions ? (
-          <AreaSection label="Routines">
-            <BasedNavRow label="Your routines" icon={<Icon name="history" size={16} />} count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team" })} />
-          </AreaSection>
-        ) : null}
-      </AreaSidebar>
+      <AreaSidebar label="Inbox" sub={<>
+          <BasedNavRow label="Notifications" current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
+          {showSuggestions ? <BasedNavRow label="For you" onClick={() => onNavigate({ name: "foryou" })} testID="inbox-nav-foryou" /> : null}
+          {showSuggestions ? <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
+      </>} />
       <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>}
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}

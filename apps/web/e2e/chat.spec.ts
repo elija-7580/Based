@@ -78,7 +78,7 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page).getByRole("button", { name: "Stop" })).toBeVisible();
   // Freigabe per Taste (Multica-Abgleich): die älteste offene Freigabe zeigt A und D; außerhalb des Eingabefelds gilt A
   const approval = card.getByTestId("chat-approval");
-  await expect(approval.locator(".keycap")).toHaveText(["A", "D"]);
+  await expect(approval.locator(".keycap")).toHaveText(["D", "A"]);
   if (process.env.BASED_SCREENSHOTS === "1") await approval.screenshot({ path: "../../docs/design/screens/web-chat-approval-keys.png" });
   await input(page).press("a"); // im Feld bleibt „a“ ein Buchstabe
   await expect(card).toHaveAttribute("data-status", "waiting");
