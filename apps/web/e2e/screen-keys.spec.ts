@@ -360,7 +360,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(calendar).toBeVisible();
     await holding(page, async () => {
       await expect(calendar.locator('[data-key-target="dates.zoom"]')).toHaveText("+");
+      // Beim Ändern der Fenstergröße bleibt der Monat stehen, auch nicht für ein Bild der falsche
+      const titles = await page.getByTestId("calendar-title").evaluateHandle((el) => {
+        const seen = new Set([el.textContent]);
+        new MutationObserver(() => seen.add(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+        return seen;
+      });
       await capsClear(page);
+      expect(await titles.evaluate((seen) => [...seen])).toHaveLength(1);
       await shots(page, "calendar", theme, browserName);
     });
     await page.getByRole("tab", { name: "Calendar" }).focus();

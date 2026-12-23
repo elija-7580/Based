@@ -209,8 +209,10 @@ function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRe
       anchor.current = el.scrollTop / shown.current.weekH + (shown.current.first - range.first) / 7;
     } else return;
     shown.current = { weekH, first: range.first };
-    virtualizer.measure();
     el.scrollTop = anchor.current * weekH;
+    // Das Scroll-Ereignis kommt erst im nächsten Bild; bis dahin stünden sonst der falsche Monat und leere Wochen da.
+    virtualizer.scrollOffset = el.scrollTop;
+    virtualizer.measure();
   }, [height, weekH, range.first]);
 
   const offset = virtualizer.scrollOffset ?? 0;
