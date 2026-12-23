@@ -1,61 +1,61 @@
-success b3a19f674688733f8e7300a325faca0b801b0c78
-(node:18485) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  445 [chromium] › e2e/page-comments.spec.ts:178:1 › Gast kann über die Freigabe kommentieren, lesender Gast nur lesen (5.0s)
-  ✓  446 [chromium] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (3.8s)
-  ✓  447 [chromium] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (2.2s)
-  ✓  448 [chromium] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (3.4s)
-  ✓  444 [chromium] › e2e/overflow.spec.ts:100:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (18.5s)
-  ✓  449 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light) (3.9s)
-  ✓  450 [chromium] › e2e/overflow.spec.ts:120:1 › Gliederung überdeckt nie den Text (2.8s)
-  ✓  451 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark) (5.5s)
-  ✓  453 [chromium] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (3.6s)
-  ✓  454 [chromium] › e2e/page-work.spec.ts:23:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (2.7s)
-  ✓  452 [chromium] › e2e/overflow.spec.ts:152:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.4s)
-  ✓  456 [chromium] › e2e/overflow.spec.ts:173:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.0s)
-  ✓  455 [chromium] › e2e/page-work.spec.ts:51:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (4.7s)
-  ✓  457 [chromium] › e2e/overflow.spec.ts:204:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (3.9s)
-  ✓  458 [chromium] › e2e/page-work.spec.ts:97:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (3.8s)
-  ✓  460 [chromium] › e2e/page-work.spec.ts:115:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (3.7s)
-  ✓  461 [chromium] › e2e/page-work.spec.ts:152:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (2.2s)
-  ✓  459 [chromium] › e2e/overflow.spec.ts:233:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (7.8s)
-  ✓  462 [chromium] › e2e/page-work.spec.ts:162:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (2.4s)
-  ✓  464 [chromium] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (3.3s)
-  ✓  463 [chromium] › e2e/overflow.spec.ts:265:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (7.7s)
-  ✓  465 [chromium] › e2e/page-work.spec.ts:197:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (3.6s)
-  ✓  467 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (2.9s)
-  ✓  466 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (6.4s)
-  ✓  468 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (5.3s)
-  ✓  469 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.6s)
-  ✓  470 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (4.9s)
-  ✓  472 [chromium] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (4.2s)
-  ✓  471 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (6.0s)
-  ✓  473 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (light) (5.4s)
-  ✓  474 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (6.2s)
-  ✓  476 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.1s)
-  ✓  475 [chromium] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.9s)
-  ✓  477 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.6s)
-  ✓  478 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (4.9s)
-  ✓  479 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (6.9s)
-  -  481 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  480 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (4.2s)
-  ✓  482 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.3s)
-  ✓  484 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.7s)
-  ✓  483 [chromium] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (6.8s)
-  ✓  485 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (6.5s)
-  ✓  486 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (6.1s)
-  ✓  487 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.3s)
-  ✓  488 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.1s)
-  ✓  489 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.1s)
-  ✓  490 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.0s)
-  ✓  491 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.1s)
-  ✓  492 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.2s)
-  ✓  493 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.1s)
-  ✓  494 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.0s)
-  ✓  495 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.1s)
-  ✓  496 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.2s)
-  ✓  497 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.0s)
-  ✓  498 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.0s)
+success 848e3d313064239ab6a229672153c39329eb0b5a
+    > 77 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+         |                                                                                        ^
+      78 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+      79 |   await page.keyboard.press("s");
+      80 |   await page.keyboard.press("c");
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:77:88
 
+    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
+
+  2) [chromium] › e2e/mail-real.spec.ts:49:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByTestId('mail-composer').locator('textarea').first()
+    Timeout: 15000ms
+    Expected pattern: /Sounds good, see you there\./
+    Received string:  "Sounds good,·
+    On Wed, 23 Dec 2026 at 04:28, Lena Hoffmann <lena@northwind.test> wrote:
+    > Hi Ann,
+    >
+    > the Q4 numbers are attached. Revenue is up 12 % on last quarter. Could you look at page 3 before Thursday?
+    >
+    > Thanks,
+    > Lena
+    "
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('mail-composer').locator('textarea').first() with timeout 15000ms
+      - waiting for getByTestId('mail-composer').locator('textarea').first()
+        34 × locator resolved to <textarea rows="11" id="_r_4h_" spellcheck="true" data-autofocus="true" placeholder="Write your message" class="astryx-text-area-control x1lliihq xh8yej3 x9f619 xeuugli xc342km xng3xce xu0wf1k x1w6f3ag x9ynric xjm74w1 xf9zqsd xw6l6zx x1tgivj0 xjbqb8w x1a2a7pz xeyghm5 x288g5">Sounds good,↵↵On Wed, 23 Dec 2026 at 04:28, Lena …</textarea>
+           - unexpected value "Sounds good,
+    
+    On Wed, 23 Dec 2026 at 04:28, Lena Hoffmann <lena@northwind.test> wrote:
+    > Hi Ann,
+    >
+    > the Q4 numbers are attached. Revenue is up 12 % on last quarter. Could you look at page 3 before Thursday?
+    >
+    > Thanks,
+    > Lena
+    "
+
+
+       95 |   await expect(again).toBeVisible({ timeout: 15_000 });
+       96 |   await again.click();
+    >  97 |   await expect(composer.locator("textarea").first()).toHaveValue(/Sounds good, see you there\./, { timeout: 15_000 });
+          |                                                      ^
+       98 |
+       99 |   // ⌘Enter sendet auch, wenn der Fokus auf einem Knopf des Schreibfelds steht – ohne dessen Menü zu öffnen.
+      100 |   await composer.getByRole("button", { name: /Delivery|Send in|Send now/ }).first().focus();
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-real.spec.ts:97:54
+
+    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
+
+    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
+
+  2 flaky
+    [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+    [chromium] › e2e/mail-real.spec.ts:49:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
   9 skipped
-  489 passed (23.1m)
+  487 passed (18.2m)
