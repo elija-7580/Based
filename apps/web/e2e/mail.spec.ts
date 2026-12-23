@@ -634,7 +634,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await expect(page.getByTestId("mail-reader").getByRole("button", { name: "Forward", exact: true })).toBeVisible();
 });
 
-test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat", async ({ page }) => {
+test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat", async ({ page, browserName }) => {
   const errors = watchConsole(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
@@ -679,9 +679,12 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await pickAccount(page, "Work signature…");
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toHaveValue("Ann Lee\nNorthwind");
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
+  const where = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 40)}` : "none"; });
   await page.keyboard.press("Shift+Tab");
-  // Sagt bei Rot, wo der Fokus stattdessen steht (WebKit ließ ihn im Formular auf der Seite woanders landen).
-  await expect.poll(() => page.evaluate(() => { const a = document.activeElement; return a ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 40)}` : "none"; })).toBe("radio:Plain text");
+  // WebKit hält es wie Safari: auf einer Seite (anders als im Fenster mit Fokusfalle) erreicht Tab nur Textfelder,
+  // Knöpfe erst mit Option+Tab. Bleibt der Fokus im Feld, ist das dort der Tastaturweg zum Umschalter.
+  if (browserName === "webkit" && (await where()).startsWith("textarea")) await page.keyboard.press("Alt+Shift+Tab");
+  await expect.poll(where).toBe("radio:Plain text");
   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
