@@ -48,6 +48,27 @@ async function fits(page: Page) {
   await page.setViewportSize(SIZES[0]!);
 }
 
+/** Keine Taste im Kopf einer Datumsansicht verdeckt einen anderen Knopf, auch wenn der Kopf im schmalen Fenster umbricht. */
+async function capsClear(page: Page) {
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await expect.poll(() => page.evaluate(() => {
+      const bar = [...document.querySelectorAll(".dbui-cal-bar")].find((b) => b.getClientRects().length)!;
+      const buttons = [...bar.querySelectorAll("button")];
+      const caps = [...bar.querySelectorAll('[data-key-target^="dates."] .keycap')];
+      const hits = caps.flatMap((cap) => {
+        const c = cap.getBoundingClientRect();
+        return buttons.filter((b) => {
+          const r = b.getBoundingClientRect();
+          return !b.contains(cap) && Math.min(c.right, r.right) - Math.max(c.left, r.left) > 1 && Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top) > 1;
+        }).map((b) => `${cap.textContent} auf ${b.textContent || b.getAttribute("aria-label")}`);
+      });
+      return caps.length ? hits : ["keine Kappen"];
+    }), { message: `Kappen bei ${size.width}` }).toEqual([]);
+  }
+  await page.setViewportSize(SIZES[0]!);
+}
+
 /** ⌘/Strg lange halten, prüfen, loslassen. */
 async function holding(page: Page, check: () => Promise<void>) {
   const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent));
@@ -302,6 +323,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(timeline.locator('[data-key-target="dates.today"]')).toHaveText("T");
       await expect(timeline.locator('[data-key-target="dates.undated"]')).toHaveText("U");
       await expect(timeline.locator('[data-key-target="dates.step"]')).toHaveCount(2);
+      await capsClear(page);
       await shots(page, "timeline", theme, browserName);
     });
     await expect(timeline).toHaveAttribute("data-scale", "week");
@@ -338,6 +360,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(calendar).toBeVisible();
     await holding(page, async () => {
       await expect(calendar.locator('[data-key-target="dates.zoom"]')).toHaveText("+");
+      await capsClear(page);
       await shots(page, "calendar", theme, browserName);
     });
     await page.getByRole("tab", { name: "Calendar" }).focus();
