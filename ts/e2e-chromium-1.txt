@@ -1,61 +1,61 @@
-success 848e3d313064239ab6a229672153c39329eb0b5a
-  ✓  453 [chromium] › e2e/database-speed.spec.ts:76:1 › Spalten und Rückweg aus der geöffneten Zeile (4.3s)
-  ✓  452 [chromium] › e2e/database-views.spec.ts:110:1 › Peek: öffnen, blättern (Buttons und ⌃⇧↑/↓), Esc, Neuladen, Center Peek, Full page @smoke (8.3s)
-  ✓  454 [chromium] › e2e/database-speed.spec.ts:116:1 › Zurück nach manuellem Scrollen und Herausfiltern der geöffneten Zeile (3.9s)
-chromium 10.000 öffnen, scrollen, ändern (ms) 229 62 117
-  ✓  456 [chromium] › e2e/database-speed.spec.ts:150:1 › 10.000 Zeilen innerhalb der Grenzen von BSD-215 (2.6s)
-  ✓  455 [chromium] › e2e/database-views.spec.ts:214:1 › Formular: Fragen bearbeiten, ausfüllen, Pflicht/Typ prüfen, absenden → Zeile da (6.1s)
-  ✓  458 [chromium] › e2e/database-views.spec.ts:271:1 › Datumsfilter: Zeitraum, dessen Ende im Fenster liegt, bleibt sichtbar (2.1s)
-  ✓  457 [chromium] › e2e/database-speed.spec.ts:170:1 › 20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel (5.3s)
-  ✓  460 [chromium] › e2e/database-speed.spec.ts:225:1 › Aktive Ansicht bleibt beim Verkleinern sichtbar (2.8s)
-  ✓  459 [chromium] › e2e/database-views.spec.ts:301:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben (3.7s)
-  ✓  462 [chromium] › e2e/database-views.spec.ts:380:1 › Karte: kein Land-Band über die ganze Welt (Datumsgrenze) (3.5s)
-  ✓  463 [chromium] › e2e/database-views.spec.ts:511:1 › Files-&-Media-Property: Datei hochladen, nach Neuladen da, öffnet als Blob (BSD-208) (2.8s)
-  ✓  464 [chromium] › e2e/database-views.spec.ts:541:1 › BSD-216: Dashboard – Widgets aus anderer Quelle, verschieben, Breite, Zeilenhöhe, entfernen (3.2s)
-  ✓  465 [chromium] › e2e/database-views.spec.ts:585:1 › BSD-216 Teil 2: Diagramm – Farben und Höhe (2.5s)
-  ✓  466 [chromium] › e2e/database-views.spec.ts:610:1 › BSD-216 Teil 3: Personen aus einer Liste wählen (schon verwendete Namen) (2.6s)
-  ✓  461 [chromium] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (light) (15.3s)
-  ✓  467 [chromium] › e2e/database-views.spec.ts:628:1 › BSD-225 Teil 2 / BSD-293: Property per AI ausfüllen (Skript-Engine), ⌘Z/⇧⌘Z in der Datenbank (3.2s)
-  ✓  469 [chromium] › e2e/database-views.spec.ts:671:1 › BSD-238 Teil 3: Pfeiltasten wandern zwischen Kalender-Einträgen und Timeline-Balken (2.4s)
-  ✓  470 [chromium] › e2e/database-views.spec.ts:710:1 › BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F10 öffnet das Zeilenmenü (2.7s)
-  ✓  471 [chromium] › e2e/database-views.spec.ts:761:1 › Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeiten (2.5s)
-  ✓  472 [chromium] › e2e/database-views.spec.ts:819:1 › Liste: Duplizieren und Löschen an der Zeile und per Taste, Undo, Tastenleiste nennt beides (2.3s)
-  ✓  473 [chromium] › e2e/editor-ai.spec.ts:25:1 › Leertaste auf leerer Zeile: AI schreibt, Insert fügt ein, ⌘Z nimmt es in einem Schritt zurück (1.8s)
-  ✓  468 [chromium] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (dark) (15.4s)
-  ✓  474 [chromium] › e2e/editor-ai.spec.ts:43:1 › Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt alles stehen (3.2s)
-  ✓  475 [chromium] › e2e/drive.spec.ts:286:1 › Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei (2.8s)
-  ✓  476 [chromium] › e2e/editor-ai.spec.ts:70:1 › /Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung (2.1s)
-  ✓  478 [chromium] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (1.8s)
-  ✓  477 [chromium] › e2e/drive.spec.ts:325:1 › Drive: Tastatur in der Liste und ⌘K (3.9s)
-  ✓  480 [chromium] › e2e/drive.spec.ts:356:1 › Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist (1.8s)
-  ✓  479 [chromium] › e2e/editor-ai.spec.ts:105:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (3.1s)
-  ✓  482 [chromium] › e2e/editor-bookmark.spec.ts:67:1 › Bookmark: „Fetch preview“ holt Titel und Beschreibung nur auf Klick; bleibt nach dem Neuladen (3.4s)
-  ✓  481 [chromium] › e2e/drive.spec.ts:368:1 › Drive: sehr lange Namen in Liste, Pfad und Dateiansicht (4.7s)
-  ✓  483 [chromium] › e2e/editor-bookmark.spec.ts:96:1 › Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur aus der Desktop-App) (2.2s)
-  -  485 [chromium] › e2e/editor-bookmark.spec.ts:104:1 › Bildschirmfotos: Bookmark mit Vorschau
-  ✓  484 [chromium] › e2e/drive.spec.ts:396:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht (4.5s)
-  ✓  486 [chromium] › e2e/editor-corpus.spec.ts:67:1 › Swift-Korpus: jeder Blocktyp erscheint im Block-Editor, Öffnen und Neuladen ändern keinen Record (4.5s)
-  ✓  487 [chromium] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben (2.6s)
-  ✓  488 [chromium] › e2e/editor-default.spec.ts:39:1 › frisches Gerät: Block-Editor (1.5s)
-  ✓  490 [chromium] › e2e/editor-default.spec.ts:44:1 › früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg (2.3s)
-  ✓  489 [chromium] › e2e/drive.spec.ts:526:1 › Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums (3.6s)
-  ✓  491 [chromium] › e2e/editor-default.spec.ts:61:1 › früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein Schalter mehr in Diagnostics (2.3s)
-  ✓  493 [chromium] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (1.7s)
-  -  494 [chromium] › e2e/editor-html-block.spec.ts:12:1 › Bildschirmfotos: HTML-Block
-  ✓  492 [chromium] › e2e/drive.spec.ts:568:1 › Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort (4.4s)
-  ✓  496 [chromium] › e2e/drive.spec.ts:594:1 › Drive retries an initial read failure with the keyboard (1.9s)
-  ✓  497 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (2.4s)
-  ✓  498 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (2.3s)
-  ✓  495 [chromium] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher (9.7s)
-  ✓  499 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (2.4s)
-  ✓  500 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.1s)
-  ✓  501 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.1s)
-  ✓  502 [chromium] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.1s)
-  ✓  503 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (2.6s)
-  ✓  504 [chromium] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (2.6s)
-  ✓  505 [chromium] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (1.5s)
-  ✓  506 [chromium] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (1.6s)
-  ✓  507 [chromium] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (1.8s)
+failure 2b3b12e9da6aa8dc8e13afaaf773706455c1e274
 
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button', { name: /^12:00 – 13:00 · Standup/ })
+    Expected: 2
+    Received: 3
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button', { name: /^12:00 – 13:00 · Standup/ }) with timeout 5000ms
+      - waiting for getByRole('button', { name: /^12:00 – 13:00 · Standup/ })
+        14 × locator resolved to 3 elements
+           - unexpected value "3"
+
+
+      248 |     sourcePosition: { x: 40, y: 6 }, targetPosition: { x: from.x + 40 - area.x, y: from.y + 6 + 2 * from.height - area.y },
+      249 |   });
+    > 250 |   await expect(atNoon).toHaveCount(2);
+          |                        ^
+      251 |   await expect(events).toHaveCount(3);
+      252 |   await undo.click();
+      253 |   await expect(atNoon).toHaveCount(3);
+        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:250:24
+
+    Error Context: test-results/daily-flows-Termin-ziehen--09559-inzelner-Termin-einer-Serie-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button', { name: /^12:00 – 13:00 · Standup/ })
+    Expected: 2
+    Received: 3
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button', { name: /^12:00 – 13:00 · Standup/ }) with timeout 5000ms
+      - waiting for getByRole('button', { name: /^12:00 – 13:00 · Standup/ })
+        14 × locator resolved to 3 elements
+           - unexpected value "3"
+
+
+      248 |     sourcePosition: { x: 40, y: 6 }, targetPosition: { x: from.x + 40 - area.x, y: from.y + 6 + 2 * from.height - area.y },
+      249 |   });
+    > 250 |   await expect(atNoon).toHaveCount(2);
+          |                        ^
+      251 |   await expect(events).toHaveCount(3);
+      252 |   await undo.click();
+      253 |   await expect(atNoon).toHaveCount(3);
+        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:250:24
+
+    Error Context: test-results/daily-flows-Termin-ziehen--09559-inzelner-Termin-einer-Serie-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/daily-flows.spec.ts:225:1 › Termin ziehen und löschen: beides lässt sich zurücknehmen, auch ein einzelner Termin einer Serie 
   18 skipped
-  489 passed (17.3m)
+  490 passed (21.8m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf
