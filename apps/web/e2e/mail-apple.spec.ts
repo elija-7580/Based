@@ -418,6 +418,10 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   await expect(screen).toHaveAttribute("data-layout", "split");
   await page.reload();
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "split", { timeout: 30_000 });
+  // Erst wenn die Liste geladen ist: solange sie lädt, kommen Einträge ins Menü „More“ dazu („Select loaded
+  // conversations“, Nachfassen) und schieben „Show list only“ nach unten. WebKit traf so den Eintrag darüber.
+  await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(page.getByTestId("mail-row").first()).toBeVisible({ timeout: 30_000 });
   await areaMore(page, /Show list only/);
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list");
   await page.reload();
