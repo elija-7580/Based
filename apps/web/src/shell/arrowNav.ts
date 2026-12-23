@@ -173,9 +173,11 @@ export function focusRenderedRoute(doc: Document) {
 // A closing popover can lose focus while its menu is still mounted (WebKit).
 // Remember the exact controller before Escape, even after a long menu traversal.
 // The widget gets first choice. Only repair a lost focus after it has collapsed.
+/** So lange kann der Fokus nach dem Zuklappen noch verloren gehen: Ausblenden und ein verspätetes „erste Zeile fokussieren“. */
+const MENU_RETURN_MS = 600;
 function installMenuReturn(win: Window) {
   const doc = win.document;
-  let pending: { trigger: HTMLElement; popup: Element; hash: string } | undefined;
+  let pending: { trigger: HTMLElement; popup: Element | null; hash: string; until: number } | undefined;
   let frame = 0;
   const clear = () => {
     pending = undefined;
@@ -187,29 +189,35 @@ function installMenuReturn(win: Window) {
     frame = win.requestAnimationFrame(() => {
       frame = 0;
       if (!pending) return;
-      const { trigger, hash } = pending;
+      const { trigger, hash, until } = pending;
       if (trigger.getAttribute("aria-expanded") === "true") return;
-      clear();
-      if (hash !== win.location.hash || doc.activeElement !== doc.body) return;
-      if (!trigger.isConnected || !visible(trigger) || trigger.matches(":disabled,[aria-disabled=true]") ||
-          trigger.closest('[inert],[aria-hidden="true"]')) return;
-      const modal = [...doc.querySelectorAll<HTMLElement>('dialog[open],[aria-modal="true"]')].filter(visible).at(-1);
-      if (!modal || modal.contains(trigger)) trigger.focus({ preventScroll: true });
+      if (hash !== win.location.hash || !trigger.isConnected || !visible(trigger) || trigger.matches(":disabled,[aria-disabled=true]") ||
+          trigger.closest('[inert],[aria-hidden="true"]')) return clear();
+      if (doc.activeElement === doc.body) {
+        const modal = [...doc.querySelectorAll<HTMLElement>('dialog[open],[aria-modal="true"]')].filter(visible).at(-1);
+        if (modal && !modal.contains(trigger)) return clear();
+        trigger.focus({ preventScroll: true });
+      }
+      // Beim ersten Bild kann der Fokus noch im ausblendenden Menü oder schon am Knopf stehen und danach verloren gehen,
+      // in WebKit auch ohne `focusout`. Deshalb bis zum Ende der Frist weiter hinsehen.
+      if (performance.now() < until) check();
+      else clear();
     });
   };
   const key = (event: KeyboardEvent) => {
     clear();
     if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element)) return;
-    const popup = event.target.closest('[role="menu"],[role="dialog"],[role="listbox"]');
-    if (!popup?.id) return;
-    const trigger = [...doc.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-controls]')]
-      .find(el => el.getAttribute("aria-controls")?.split(/\s+/).includes(popup.id));
+    // Schnell getippt steht der Fokus noch am Knopf: das Menü nimmt ihn erst ein Bild nach dem Öffnen.
+    const opener = event.target.closest<HTMLElement>('[aria-expanded="true"][aria-haspopup][aria-controls]');
+    const popup = opener ? doc.getElementById(opener.getAttribute("aria-controls")!) : event.target.closest('[role="menu"],[role="dialog"],[role="listbox"]');
+    const trigger = opener ?? (popup?.id ? [...doc.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-controls]')]
+      .find(el => el.getAttribute("aria-controls")?.split(/\s+/).includes(popup.id)) : undefined);
     if (!trigger) return;
-    pending = { trigger, popup, hash: win.location.hash };
+    pending = { trigger, popup, hash: win.location.hash, until: performance.now() + MENU_RETURN_MS };
     check();
   };
   const onFocus = (event: FocusEvent) => {
-    if (pending && event.target instanceof Node && !pending.popup.contains(event.target)) clear();
+    if (pending && event.target instanceof Node && event.target !== pending.trigger && !pending.popup?.contains(event.target)) clear();
   };
   win.addEventListener("focusin", onFocus, true);
   win.addEventListener("keydown", key, true);
