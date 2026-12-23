@@ -1130,7 +1130,7 @@ test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e h
   await page.keyboard.press("e");
   await expect(row).toHaveCount(0);
   await page.evaluate(() => { location.hash = "#tasks"; });
-  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" }).getByRole("button", { name: "Status: Completed" })).toBeVisible();
 });
 
 test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu", async ({ page }) => {
@@ -1377,7 +1377,7 @@ test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt
   const set = page.getByRole("menu", { name: "Set Status" });
   await set.getByRole("menuitem", { name: "In progress" }).click();
   await expect(set).toHaveCount(0);
-  await expect(row).toContainText("In progress");
+  await expect(row.getByRole("button", { name: "Status: In progress" })).toBeVisible();
 });
 
 test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“", async ({ page }) => {
