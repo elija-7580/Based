@@ -618,6 +618,10 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   const following = s.accounts.filter((a) => a.followUps !== undefined && (!sel.accountId || a.id === sel.accountId));
   const suggesting = following.some((a) => a.followUps);
   const tools: BasedMenuItem[] = [
+    // Zuerst, was nicht von geladenen Daten abhängt: kommt beim Laden ein Eintrag dazu, rutscht dieser nicht unter dem Zeiger weg.
+    ...(layout ? [layout === "split"
+      ? { label: "Show list only", description: "A message takes the whole area", onSelect: () => onLayout("list") }
+      : { label: "Show list next to message", description: "Read without leaving the list", onSelect: () => onLayout("split") }] : []),
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
@@ -625,9 +629,6 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
     ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
-    ...(layout ? [layout === "split"
-      ? { label: "Show list only", description: "A message takes the whole area", onSelect: () => onLayout("list") }
-      : { label: "Show list next to message", description: "Read without leaving the list", onSelect: () => onLayout("split") }] : []),
   ];
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
