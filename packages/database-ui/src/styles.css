@@ -43,8 +43,10 @@
   --dbui-strong-gray: var(--muted); --dbui-strong-blue: var(--accent); --dbui-strong-pink: var(--block-purple-text);
   --dbui-strong-orange: var(--block-orange-text); --dbui-strong-green: var(--synced); --dbui-strong-red: var(--danger); }
 .dbui-root *, .dbui-popover *, .dbui-rowprops * { box-sizing: border-box; }
-/* Ohne Gewicht (`:where`): sonst schlägt die Grundregel Größe und Farbe jeder einzelnen Knopf-Klasse („+2 more“, „New“). */
-:where(.dbui-root, .dbui-popover, .dbui-rowprops) button:not(:where(.astryx-button)) { font: inherit; color: inherit; cursor: pointer; }
+/* Schrift mit Gewicht: Anklickbares bleibt 14 px, auch wo eine Klasse `label` oder `meta` nennt (elements.md, Abschnitt 2).
+   Farbe ohne Gewicht (`:where`): sonst schlägt sie die gedämpfte Farbe jeder Knopf-Klasse („+2 more“, „New“, Ansichten). */
+:is(.dbui-root, .dbui-popover, .dbui-rowprops) button:not(:where(.astryx-button)) { font: inherit; cursor: pointer; }
+:where(.dbui-root, .dbui-popover, .dbui-rowprops) button:not(:where(.astryx-button)) { color: inherit; }
 .dbui-root button:disabled, .dbui-popover button:disabled, .dbui-rowprops button:disabled { cursor: default; opacity: 0.5; }
 :where(.dbui-root, .dbui-popover, .dbui-rowprops) :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .dbui-icon { flex: none; }
