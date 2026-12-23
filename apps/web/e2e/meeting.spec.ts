@@ -629,8 +629,8 @@ test("Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start i
   const player = page.getByTestId("call-player");
   await expect(player).toBeVisible();
   await reset();
-  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await player.getByRole("button", { name: /^Play/ }).click();
   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-  await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(player.getByRole("button", { name: /^Play/ })).toBeVisible({ timeout: 10_000 });
   expect(await starts()).toEqual([0, 0, 0]);
 });
