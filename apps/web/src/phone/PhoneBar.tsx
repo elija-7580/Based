@@ -15,6 +15,7 @@ import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
 import "./skin.css";
+import "./rows.css";
 
 interface PhoneBarProps {
   writable?: boolean;
@@ -207,7 +208,9 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
                 <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
                 <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
                 <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
-                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools.</dd></>}
+                <dt>Rows</dt><dd>Swipe left to finish or clear a row: complete a task, archive mail, mark a notification done. Swipe right for its date, for unread mail, or to open it.</dd>
+                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
+                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools. Swipe down to hide the keyboard.</dd></>}
               </dl>
               <p className="t-meta">Slide back to where you started to cancel.</p>
             </details>

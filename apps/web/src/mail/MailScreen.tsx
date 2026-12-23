@@ -48,6 +48,8 @@ import { mailStore, originOf, type ComposeMode, type MailState, type MailStore }
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
+import { useRowGestures } from "@based/ui/native";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const listKeys = [{ keys: "J / K", label: "to move" }, { keys: "Enter", label: "to open" }, { keys: "X", label: "select" }, { keys: "E", label: "archive" }, { keys: "C", label: "compose" }];
@@ -723,8 +725,21 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
   };
   const cursorAt = s.cursor ? items.findIndex((it) => it.kind === "thread" && it.thread.id === s.cursor) : -1;
 
+  // Am Telefon wie in Apple Mail: links wischen archiviert (im Archiv: Papierkorb), rechts wischen ändert gelesen/ungelesen.
+  const phone = useIsPhone();
+  const listRoot = useRef<HTMLElement>(null);
+  useRowGestures(listRoot, phone ? { row: ".mail-row[data-thread]", at: (el) => {
+    const t = s.threads.find((x) => x.id === el.dataset.thread);
+    if (!t) return undefined;
+    const away = sel.view === "archive" || sel.view === "junk";
+    return {
+      left: sel.view === "trash" ? undefined : away ? { label: "Trash", tone: "danger", leaves: true, run: () => act.trash(t.id) } : { label: "Archive", tone: "done", leaves: true, run: () => act.archive(t.id) },
+      right: { label: t.unread ? "Read" : "Unread", run: () => act.unread(t.id) },
+    };
+  } } : undefined);
+
   return (
-    <section className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
+    <section ref={listRoot} className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
       <header className="mail-head">
         <div className="mail-head-title">
           <h2 className="t-label" title={label}>{label}</h2>
