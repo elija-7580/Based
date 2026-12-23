@@ -586,6 +586,8 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dbui-calendar, .dbui-timeline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dbui-cal-bar { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--dbui-inset) var(--space-2); flex-wrap: wrap; }
+/* Bricht der Kopf um, bleibt über jeder Zeile Platz für die Tasten, die ⌘ halten einblendet (Kappe 20); das Telefon hat keine. */
+html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 /* Der Titel behält die erste Zeile: im schmalen Fenster rutscht zuerst die Navigation nach unten, als Ganzes. */
 .dbui-cal-title { font-size: var(--type-section-size); font-weight: var(--type-section-weight); letter-spacing: var(--type-section-tracking); flex: 1 1 auto; min-width: calc(var(--space-8) * 3); }
 .dbui-cal-spacer { flex: 1; }
