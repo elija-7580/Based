@@ -1,61 +1,61 @@
-success d1db21ecfaf491e57d62bf267deb6c40f9577ce1
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:24877) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-23T13:11:34.685Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2026-12-23T13:11:35.728Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  247 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (11.6s)
-  ✓  248 [webkit] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (8.3s)
-{"t":"2026-12-23T13:11:47.857Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-(node:25209) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  249 [webkit] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.9s)
-  ✓  250 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 light (9.7s)
-  ✓  240 [webkit] › e2e/two-devices.spec.ts:136:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (58.1s)
-  ✓  252 [webkit] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (2.0s)
-  ✓  251 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 dark (10.8s)
-  ✓  253 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (8.4s)
-  ✓  255 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.3s)
-  ✓  256 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.2s)
-  ✓  257 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (2.6s)
-  -  258 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
-  ✓  254 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 light (10.8s)
-  ✓  259 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (6.6s)
-  ✓  260 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 dark (11.7s)
-  ✓  261 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (8.0s)
-  ✓  263 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.4s)
-  ✓  264 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.9s)
-  ✓  262 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 light (10.7s)
-  ✓  265 [webkit] › e2e/welcome.spec.ts:331:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.1s)
-  ✓  267 [webkit] › e2e/welcome.spec.ts:360:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.7s)
-  ✓  266 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (10.8s)
-  ✓  268 [webkit] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.9s)
-  ✓  270 [webkit] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.3s)
-  -  271 [webkit] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
-  ✓  272 [webkit] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.9s)
-  ✓  269 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (11.2s)
-  ✓  273 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (2.9s)
-  ✓  275 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (6.1s)
-  ✓  276 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.4s)
-  ✓  274 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.7s)
-  ✓  277 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.6s)
-  ✓  279 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.4s)
-  ✓  280 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.4s)
-  ✓  278 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (11.2s)
-  ✓  281 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (6.2s)
-  ✓  283 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.3s)
-  ✓  282 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.0s)
-  -  285 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
-  ✓  284 [webkit] › e2e/workspace-overview.spec.ts:60:1 › Personal Home and agent overview remain separate (2.2s)
-  ✓  287 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.1s)
-  ✓  288 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.0s)
-  ✓  286 [webkit] › e2e/workspace-overview.spec.ts:78:1 › People opens from More, and calls and meetings share the calendar header (4.7s)
-  ✓  289 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.0s)
-  ✓  290 [webkit] › e2e/workspace-overview.spec.ts:97:1 › The overview header fits a small laptop without a separate menu row (3.0s)
-  ✓  292 [webkit] › e2e/workspace-overview.spec.ts:109:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.6s)
-  ✓  291 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.3s)
-  ✓  293 [webkit] › e2e/workspace-overview.spec.ts:150:1 › A phone keeps the squad lead readable and the run accessible without hover (3.5s)
-  ✓  294 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.5s)
+success 5ef3ba6188cd2947b76d14f56c6f6dbf47e5b042
+  ✓  276 [webkit] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.1s)
+  ✓  275 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (11.6s)
+  ✓  277 [webkit] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.5s)
+  -  279 [webkit] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
+  ✓  280 [webkit] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.5s)
+  ✓  281 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (3.6s)
+  ✓  278 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (11.3s)
+  ✓  282 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (7.2s)
+  ✓  284 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.8s)
+  ✓  283 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.2s)
+  -  286 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
+  ✓  285 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.0s)
+  ✓  288 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.3s)
+  ✓  289 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.0s)
+  ✓  287 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (8.0s)
+  ✓  291 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.2s)
+  ✓  290 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.8s)
+  ✓  292 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.3s)
+  ✓  293 [webkit] › e2e/workspace-overview.spec.ts:60:1 › Personal Home and agent overview remain separate (3.4s)
+  ✓  294 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.5s)
+  ✓  296 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.3s)
+  ✓  295 [webkit] › e2e/workspace-overview.spec.ts:78:1 › People opens from More, and calls and meetings share the calendar header (5.4s)
+  ✓  298 [webkit] › e2e/workspace-overview.spec.ts:97:1 › The overview header fits a small laptop without a separate menu row (3.2s)
+  ✓  297 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.1s)
+  ✓  299 [webkit] › e2e/workspace-overview.spec.ts:109:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.7s)
+  ✓  300 [webkit] › e2e/workspace-overview.spec.ts:150:1 › A phone keeps the squad lead readable and the run accessible without hover (1.9s)
 
+
+  1) [webkit] › e2e/shortcuts.spec.ts:243:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('based-root')
+    Expected: ""
+    Received: serializes to the same string
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
+      - waiting for getByTestId('based-root')
+        4 × locator resolved to <div class="shell" data-testid="based-root">…</div>
+          - unexpected value "null"
+
+
+       8 |   await page.setViewportSize({ width: 1400, height: 900 });
+       9 |   await page.goto("/");
+    > 10 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+         |                                                ^
+      11 | }
+      12 |
+      13 | test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite", async ({ page }) => {
+        at ready (/home/runner/work/Based/Based/apps/web/e2e/shortcuts.spec.ts:10:48)
+        at /home/runner/work/Based/Based/apps/web/e2e/shortcuts.spec.ts:244:3
+
+    Error Context: test-results/shortcuts-Neue-Seite-sofor-54502-Enter-und-Weitertippen-auch-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/shortcuts.spec.ts:243:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch 
   34 skipped
-  260 passed (11.5m)
+  264 passed (13.5m)
