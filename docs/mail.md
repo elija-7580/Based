@@ -376,6 +376,12 @@ und andere Mailprogramme sehen davon nichts.
   Antwort kam. Eine neue Antwort beendet beides. Solange etwas wartet, steht in der Leiste **Reminders**. Fällige
   Erinnerungen verschwinden nach „Done“, Archivieren oder Löschen, spätestens nach 30 Tagen; weiter als ein Jahr
   voraus geht nicht. War der Server aus, holt er fällige beim Start nach.
+- **Nachfassen**: steht in einer eigenen, neu gesendeten Mail eine Frage und antwortet drei Tage niemand, stellt Based
+  die Unterhaltung in den Posteingang („No reply yet“) mit **Follow up** und **Dismiss**. Es zählt nur der eigene Text
+  ohne Zitat und Signatur, höchstens fünf Empfänger und keine reinen Automaten-Adressen. Eine Antwort, eine weitere
+  eigene Mail oder eine selbst gesetzte Erinnerung erledigt den Vorschlag, stumme Unterhaltungen bekommen keinen, und
+  er meldet sich nicht als Benachrichtigung. Aus- und einschalten je Konto unter „More“ (`PATCH /mail/v1/accounts/:id`
+  mit `followUps`). Tests: `mail-followup.test.ts`.
 - **Mute** (`m`): die Unterhaltung bleibt, meldet sich aber nicht. **VIP**: eigene Ansicht, sobald es einen gibt.
 - **Block sender**: neue Mail dieser Adresse geht nach Junk und löst nichts aus. `!` verschiebt nach Junk oder zurück
   und setzt dabei `$Junk`/`$NotJunk`, damit der Filter des Anbieters lernt.

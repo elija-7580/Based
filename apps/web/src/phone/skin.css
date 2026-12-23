@@ -86,11 +86,7 @@ html[data-phone-typing] dialog.astryx-dialog .astryx-text-area-control { min-hei
 html[data-phone-typing] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: none; min-height: var(--phone-hit); }
 html[data-phone-typing] dialog.astryx-dialog .astryx-heading { font-size: var(--type-section-size); }
 /* Eingang am Telefon (Vorbild Linear): die Liste als eine Karte in voller Breite, Zeilen zweizeilig; Wischen nach
-   links zieht die Zeile mit und zeigt dahinter „Done“ (phone/useSwipeDone.ts). */
+   links zieht die Zeile mit und zeigt dahinter „Done“ (Gesten aller Zeilen: rows.css). */
 .shell[data-phone] .inbox-list { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: flex-start; min-height: 0; overflow: hidden; }
 .shell[data-phone] .inbox-list .inbox-divider { padding: var(--space-3) var(--space-1) var(--space-1); font-weight: var(--type-heading-weight); }
-.shell[data-phone] .inbox-row { position: relative; transform: translateX(var(--swipe, 0)); touch-action: pan-y; }
-.shell[data-phone] .inbox-row:not([data-swipe]) { transition: transform var(--duration-fast) var(--ease-out); }
-.shell[data-phone] .inbox-row[data-swipe]::after { content: "Done"; position: absolute; inset-block: 0; inset-inline-start: 100%; display: grid; place-items: center; width: 100vw; padding-inline-end: calc(100vw - 6rem); box-sizing: border-box; background: var(--block-green-text); color: var(--button-ink); font-weight: var(--type-heading-weight); }
-.shell[data-phone] .inbox-row[data-swipe=""]::after { background: var(--muted); }
 .shell[data-phone] .based-faces > span { font-weight: var(--type-heading-weight); }

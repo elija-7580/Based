@@ -6,19 +6,23 @@ import { memo, useContext, useMemo, useRef, useState, type DragEvent } from "rea
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
-import { InlineView, useDB } from "../context.js";
+import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
 import { CardBody, cardProperties, EmptyState, groupProperty, RowMenu, useAddRow } from "./shared.js";
 import { scoped } from "../logic/filters.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { BasedIconButton } from "@based/ui/astryx";
+import { useRowGestures, type RowSort } from "@based/ui/native";
 
 const CARD_ESTIMATE = 72;
 const CARD_GAP = 8;
 const DRAG_TYPE = "application/x-based-row";
 
 let dragging: { rowID: string; from: string; lane?: string | undefined } | null = null;
+
+/** Ziel beim Ziehen mit dem Finger: Spalte, Bahn und die Karte, vor der abgelegt wird (`null` = am Ende). */
+interface TouchDrop { groupID: string; laneID: string | undefined; before: string | null }
 
 /** Bahn einer Zelle: Property und Gruppe (wie im Abfrageergebnis). */
 interface Lane { propertyID: string; id: string }
@@ -40,7 +44,8 @@ const Card = memo(function Card({ row, props, agent, draggable, groupID, laneID,
   );
 });
 
-function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: {
+function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, touch }: {
+  touch: TouchDrop | null;
   group: RowGroup; gp: PropertySchema; view: DatabaseView; props: PropertySchema[];
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
   /** In einer Bahn: deren Property und Gruppe; die Spalte wächst dann mit ihren Karten (kein eigener Scroller). */
@@ -50,7 +55,9 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: 
 }) {
   const { store, locked, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [drop, setDrop] = useState<{ before: string | null } | null>(null);
+  const phone = useContext(PhoneRows);
+  const [over, setDrop] = useState<{ before: string | null } | null>(null);
+  const drop = over ?? (touch && touch.groupID === group.id && touch.laneID === lane?.id ? touch : null);
   const addRow = useAddRow(addView ?? view);
   // BSD-255 Teil 2: inline wächst die Spalte mit der Seite (kein eigener Scroller), „Load more“ je Spalte.
   // In einer Bahn genauso: die Bahnen stehen übereinander, das Board rollt als Ganzes.
@@ -84,7 +91,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: 
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const t = target(e);
-    if (t.before !== drop?.before || !drop) setDrop(t);
+    if (t.before !== over?.before || !over) setDrop(t);
   };
   const onDrop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
@@ -113,7 +120,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: 
           <div className="dbui-board-inner static">
             {rows.map((row) => (
               <div key={row.id} className={"dbui-card-slot static" + (drop?.before === row.id ? " drop-before" : "")}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             ))}
           </div>
@@ -124,7 +131,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: 
             return (
               <div key={vi.key} className={"dbui-card-slot" + (drop?.before === row.id ? " drop-before" : "")} data-index={vi.index} ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${vi.start}px)` }}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             );
           })}
@@ -164,7 +171,8 @@ function laneView(view: DatabaseView, prop: PropertySchema, laneID: string): Dat
   return scoped(view, { combinator: "and", items: [{ condition: { _0: { id: "lane", propertyID: prop.id, op: "equals", value: { options: { _0: [laneID] } } } } }] });
 }
 
-function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle }: {
+function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
+  touch: TouchDrop | null;
   view: DatabaseView; gp: PropertySchema; props: PropertySchema[]; prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[];
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
 }) {
@@ -185,7 +193,7 @@ function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle }: {
             </header>
             {!shut && (
               <div className="dbui-lane-cols">
-                {columns.map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} lane={{ propertyID: prop.id, id: group.id }} addView={laneView(view, prop, group.id)} />)}
+                {columns.map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} lane={{ propertyID: prop.id, id: group.id }} addView={laneView(view, prop, group.id)} touch={touch} />)}
               </div>
             )}
           </section>
@@ -204,6 +212,38 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   const [editing, setEditing] = useState<{ rowID: string; anchor: Anchor } | null>(null);
   const onMenu = useMemo(() => (row: Block, el: HTMLElement) => setMenu({ rowID: row.id, anchor: el }), []);
   const onEditTitle = useMemo(() => (row: Block, el: HTMLElement) => setEditing({ rowID: row.id, anchor: el }), []);
+  // Telefon: Karte anheben und mit dem Finger in eine andere Spalte oder an eine andere Stelle ziehen, derselbe Schritt wie mit der Maus.
+  const phone = useContext(PhoneRows);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [touch, setTouch] = useState<TouchDrop | null>(null);
+  const lift = (card: HTMLElement): RowSort => {
+    const rowID = card.dataset.rowId!, home = card.closest<HTMLElement>(".dbui-board-col");
+    const from = home?.dataset.groupId ?? "", lane = home?.dataset.laneId;
+    let last: (TouchDrop & { after: string | undefined }) | null = null;
+    return {
+      move(x, y) {
+        const at = document.elementFromPoint(x, y), col = at?.closest<HTMLElement>(".dbui-board-col");
+        if (!col || !boardRef.current?.contains(col)) return;
+        const over = at!.closest<HTMLElement>("[data-row-id]");
+        const cards = [...col.querySelectorAll<HTMLElement>("[data-row-id]")];
+        const r = over?.getBoundingClientRect();
+        const next = over && r ? (y < r.top + r.height / 2 ? over : cards[cards.indexOf(over) + 1]) : undefined;
+        const t = { groupID: col.dataset.groupId!, laneID: col.dataset.laneId, before: next?.dataset.rowId ?? null, after: cards.filter((c) => c !== card).at(-1)?.dataset.rowId };
+        if (last && last.groupID === t.groupID && last.laneID === t.laneID && last.before === t.before) return;
+        last = t;
+        setTouch(t);
+      },
+      drop() {
+        setTouch(null);
+        if (!last || !gp || last.before === rowID) return;
+        const position = view.sorts?.length ? undefined : last.before ? { before: last.before } : last.after ? { after: last.after } : undefined;
+        if (lanes && lane !== undefined && last.laneID !== undefined) moveRowToCell(store, rowID, { propertyID: gp.id, from, to: last.groupID }, { propertyID: lanes.prop.id, from: lane, to: last.laneID }, position);
+        else moveRowToGroup(store, rowID, gp.id, from, last.groupID, position);
+      },
+      cancel() { setTouch(null); },
+    };
+  };
+  useRowGestures(boardRef, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked ? {} : { lift: () => lift(el) }) } : undefined);
   if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
   const hidden = view.groupBy?.hiddenGroups ?? [];
   const hiddenNames = hidden.map((id) => ({ id, name: id === "" ? `No ${gp.name}` : gp.options?.find((o) => o.id === id)?.name ?? id }));
@@ -211,13 +251,12 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
   // 11. 12. 2026: Reichen die Spalten über den Rand, blendet die Kante aus – man sieht, dass es seitlich weitergeht.
-  const boardRef = useRef<HTMLDivElement>(null);
   const more = useScrollEdges(boardRef);
   return (
     <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
-      {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} />
-        : result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} />)}
+      {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />
+        : result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />)}
       {hiddenNames.length > 0 && (
         <section className="dbui-board-hidden" aria-label="Hidden groups">
           <span className="dbui-field-label">Hidden groups</span>

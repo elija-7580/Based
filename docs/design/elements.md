@@ -175,6 +175,31 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
    Main Agent steht als Kapsel fest über der Leiste.
 
+7. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
+   Sortieren mit dem Finger“). Ein Baustein für alle Listen: `useRowGestures` aus `packages/ui/src/native/rowGestures.ts`,
+   Aussehen in `phone/rows.css`. Keine Liste baut eigene Gesten.
+   - *Wischen:* nach links erledigt oder räumt weg, nach rechts die zweite Aktion. Hinter der Zeile steht in einer vollen
+     Fläche, was geschieht: grau bis 96 px, danach grün (erledigt), rot (weg) oder dunkel (neutral), dazu ein Tick.
+     Kürzer gezogen federt die Zeile zurück. Alles, was etwas wegnimmt, zeigt danach „Undo“.
+
+     | Zeile | nach links | nach rechts |
+     |---|---|---|
+     | Aufgabe | Complete / Reopen | Due (Datum) |
+     | Datenbankzeile ohne Status | Delete | Datum, falls es eines gibt |
+     | Mail | Archive (im Archiv: Trash) | Read / Unread |
+     | Eingang | Done | Open |
+   - *Langes Drücken* (450 ms) öffnet dasselbe Menü wie der Rechtsklick. Ist die Zeile sortierbar, hebt es sie an:
+     ziehen sortiert, loslassen ohne Bewegung öffnet das Menü. Die angehobene Zeile hängt als Karte am Finger, das Ziel
+     ist eine kräftige Linie, am Rand rollt die Liste mit. In einer sortierten Ansicht bietet der Hinweis „Sort by hand“ an.
+   - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
+   - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
+   - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
+8. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
+   Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
+   `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
+   dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
+   den Block, nur gehalten öffnet das Blockmenü.
+
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
 (zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
 `@based/ui/astryx` (`phone.tsx`).

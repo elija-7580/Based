@@ -2,17 +2,21 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isTaskTracker, plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
-import { CellView } from "../cells/CellView.js";
+import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
+import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, RowNoun, TypeToEdit, useDB } from "../context.js";
+import { dueLabel } from "../logic/due.js";
+import { scoped } from "../logic/filters.js";
+import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
-import { CardBody, cardProperties, EmptyState, GroupHeader, groupProperty, hasValue, RowMenu, useAddRow } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GestureNote, GroupHeader, groupProperty, hasValue, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
 import { DeletedBar, touchOnly, type RowTool } from "./Table.js";
 import { BasedIconButton, BasedRowEntry } from "@based/ui/astryx";
+import { useRowGestures } from "@based/ui/native";
 
 type DragRow = ReturnType<typeof useRowDrag>["row"];
 /** Feld einer Listenzeile direkt bearbeiten (F28): derselbe Editor wie in der Tabelle, am Feld verankert. */
@@ -22,25 +26,38 @@ const LIST_ROW = 32;
 const GROUP_ROW = 44;
 const PHONE_ROW = 60;
 
+const emojiOf = (row: Block): string | undefined => {
+  const icon = row.props?.icon;
+  return typeof icon === "string" ? icon : (icon as { emoji?: string } | undefined)?.emoji;
+};
 /** Liste wie Notion: Seiten-Icon (Emoji oder Seite) vor dem Namen, keine Tabellenlinien. */
 function RowIcon({ row }: { row: Block }) {
-  const icon = row.props?.icon;
-  const emoji = typeof icon === "string" ? icon : (icon as { emoji?: string } | undefined)?.emoji;
+  const emoji = emojiOf(row);
   return <span className="dbui-list-icon" aria-hidden>{emoji ?? <Icon name="file" size={16} />}</span>;
 }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked }: {
+/** Aufgabe am Telefon wie bei Things: Kästchen vorn, Fälligkeit rechts, darunter klein, was sonst noch dazugehört. */
+interface TaskRow { completion: Completion; due: PropertySchema | undefined; onToggle: ((row: Block, done: boolean) => void) | undefined }
+
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked, task }: {
   /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
   stacked: boolean;
+  task: TaskRow | undefined;
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
 }) {
   const { db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
-  const fields = stacked ? props.filter((p) => hasValue(row, p)).slice(0, 2) : props;
+  const done = task ? isCompleted(row, task.completion) : false;
+  const status = task ? valueCase(row.values?.[task.completion.property.id])?.[1] : undefined;
+  // Bei Aufgaben sagt das Kästchen, ob sie offen oder erledigt ist; der Status steht nur da, wenn er mehr sagt („In review“).
+  const told = (p: PropertySchema) => task !== undefined && (p.id === task.due?.id || (p.id === task.completion.property.id && (done || status === task.completion.open)));
+  const fields = stacked ? props.filter((p) => hasValue(row, p) && !told(p)).slice(0, 2) : props;
+  const dueCase = task?.due ? valueCase(row.values?.[task.due.id]) : undefined;
+  const due = dueCase?.[0] === "date" ? dueLabel(dueCase[1] as DateValue, task!.due) : undefined;
   return (
-    <div className="dbui-list-row" data-stacked={stacked ? "" : undefined}
+    <div className="dbui-list-row" data-stacked={stacked ? "" : undefined} data-task={task ? (done ? "done" : "open") : undefined}
       onClick={stacked ? (e) => { if (!(e.target as Element).closest("button, a, input")) onOpenPage?.(row.id); } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
       // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
@@ -51,7 +68,9 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
         e.preventDefault(); e.stopPropagation(); onTool(row, tool);
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
-      <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
+      {task && <span className="dbui-list-check"><Check checked={done} label={`${done ? "Reopen" : "Complete"} ${rowTitle(row)}`} onToggle={task.onToggle && (() => task.onToggle!(row, !done))} /></span>}
+      <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
+      {due && <span className="dbui-list-due" data-tone={done ? undefined : due.tone} title={task!.due!.name}>{due.text}</span>}
       {fields.length > 0 && <span className="dbui-list-props">
         {fields.map((p) => onEdit && isEditable(p.type) ? (
           // Ein Klick oder Enter auf ein Feld öffnet dessen Editor, ohne die Seite zu öffnen.
@@ -149,20 +168,58 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const noun = useContext(RowNoun);
   const stacked = useContext(PhoneRows);
-  const { store, db, locked, scope, isAgentEdit, onOpenPage } = useDB();
+  const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const { items, toggle } = useGroups(result, locked);
   const { menu, setMenu, onMenu } = useMenus();
   const addRow = useAddRow(view);
   const gp = groupProperty(db, view);
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
-  const drag = useRowDrag({ store, view, group: gp, locked, axis: "y" });
+  const wrap = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState<NoteAction | null>(null);
+  const undo = (text: string): NoteAction => ({ text, label: "Undo", run: () => store.undo() });
+  const drag = useRowDrag({ store, view, group: gp, locked, axis: "y", touch: stacked, onSorted: (rowID, drop) => {
+    // Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an.
+    const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
+    setNote({ text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
+      const order = result.rows.map((r) => r.id).filter((id) => id !== rowID);
+      const at = order.indexOf(drop.rowID!);
+      if (at < 0) return;
+      order.splice(drop.side === "before" ? at : at + 1, 0, rowID);
+      sortByHand(store, view.id, order);
+    } });
+  } });
+  const completion = useMemo(() => (stacked ? completionOf(db) : undefined), [stacked, db]);
   const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: Anchor } | null>(null);
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editProp = editing ? propertyOf(db, editing.propID) : undefined;
   const [deleted, setDeleted] = useState(0);
-  const wrap = useRef<HTMLDivElement>(null);
+  const due = completion ? props.find((p) => p.type === "date") : undefined;
+  /** Erledigt per Kästchen: die Zeile bleibt durchgestrichen stehen, auch wenn der Filter der Ansicht Erledigtes ausblendet. */
+  const complete = useRef<(row: Block, done: boolean, stay: boolean) => void>(() => undefined);
+  complete.current = (row, done, stay) => {
+    if (stay) engine.keep(scoped(view, scope), row.id);
+    setCompleted(store, row.id, completion!, done);
+    setNote(done ? undo("Completed") : null);
+  };
+  const task = useMemo<TaskRow | undefined>(() => (completion
+    ? { completion, due, onToggle: locked ? undefined : (row, done) => complete.current(row, done, true) } : undefined), [completion, due, locked]);
+  // Telefon: Wischen, langes Drücken und Sortieren mit dem Finger (packages/ui native/rowGestures.ts).
+  useRowGestures(wrap, stacked ? { row: ".dbui-list-row[data-row-id]", ghost: "dbui-root row-ghost-list", at: (el) => {
+    const row = store.blocks.get(el.dataset.rowId!);
+    if (!row) return undefined;
+    if (locked) return {};
+    const done = completion ? isCompleted(row, completion) : false;
+    const day = props.find((p) => p.type === "date");
+    return {
+      left: completion
+        ? { label: done ? "Reopen" : "Complete", tone: done ? "plain" : "done", leaves: !!view.filter?.items.length || !!view.groupBy, run: () => complete.current(row, !done, false) }
+        : { label: "Delete", tone: "danger", leaves: true, run: () => { deleteRows(store, [row.id]); setNote(undo("Deleted")); } },
+      right: day ? { label: day.name, run: () => setEditing({ rowID: row.id, propID: day.id, anchor: el.parentElement ?? el }) } : undefined,
+      lift: () => drag.lift(row.id, el.dataset.groupId ?? null, wrap.current),
+    };
+  } } : undefined);
   /** Duplizieren oder Löschen aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫; nach dem Löschen steht der Fokus auf der Nachbarzeile. */
   const tool = useRef<(row: Block, t: RowTool) => void>(() => undefined);
   // Handy: Serieneingabe wie in der Tabelle, und nur dort, wo die neue Zeile auch am sichtbaren Ende landet.
@@ -202,6 +259,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   return (
     <div className="dbui-list-wrap" ref={wrap} data-row-entry-start={startEntry ? "" : undefined}>
       {deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {note ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new" && appending) return <div className="dbui-list-entry"><BasedRowEntry inputRef={entry} onAdd={(title) => { addRow(null, { title }); }} onFinish={finishEntry} /></div>;
@@ -210,7 +268,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
           const id = addRow(it.groupID);
           if (stacked && id) onOpenPage?.(id);
         }}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} />;
         return null;
       }} />
       {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
@@ -252,6 +310,7 @@ export function GalleryLayout({ view, result }: { view: DatabaseView; result: Qu
   const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
+  const phone = useContext(PhoneRows);
   const outer = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   useEffect(() => {
@@ -270,7 +329,9 @@ export function GalleryLayout({ view, result }: { view: DatabaseView; result: Qu
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
-  const drag = useRowDrag({ store, view, group: gp, locked, axis: "x" });
+  const drag = useRowDrag({ store, view, group: gp, locked, axis: "x", touch: phone });
+  useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked ? {}
+    : { lift: () => drag.lift(el.dataset.rowId!, el.dataset.groupId ?? null, outer.current) }) } : undefined);
   return (
     <div className="dbui-gallery-wrap" ref={outer} onKeyDown={cardKeys}>
       <Virtual items={items} label={view.name} testID="gallery-scroll" container={drag.container} estimate={(it) => (it.kind === "cards" ? (CARD_HEIGHT[view.cardSize ?? "medium"] ?? 220) + 16 : GROUP_ROW)} render={(it) => {

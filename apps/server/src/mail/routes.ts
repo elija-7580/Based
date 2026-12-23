@@ -38,7 +38,7 @@ const accountInput = z.object({
   // Die genaue Grenze (200 KB, mit klarer Meldung) prüft der Dienst; hier nur eine grobe Obergrenze.
   signature, replySignature: signature, forwardSignature: signature,
 });
-const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional() });
+const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional(), followUps: z.boolean().optional() });
 const id = z.string().min(1).max(200);
 const ids = z.array(id).min(1).max(500);
 const flagsInput = z.object({ ids, unread: z.boolean().optional(), flagged: z.boolean().optional(), flagColor: z.enum(MAIL_FLAG_COLORS).optional() });
@@ -207,7 +207,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   });
   router.add("POST", "/mail/v1/threads/marks", async ({ body }) => {
     const input = read(z.object({
-      ids, remind: z.object({ at: z.number().int().positive(), kind: z.enum(["later", "no-reply"]) }).strict().nullable().optional(), muted: z.boolean().optional(),
+      ids, remind: z.object({ at: z.number().int().positive(), kind: z.enum(["later", "no-reply", "follow-up"]) }).strict().nullable().optional(), muted: z.boolean().optional(),
     }).strict(), body);
     if (!input.ok) return input.reply;
     const { ids: threads, remind, muted } = input.value;

@@ -37,10 +37,10 @@ function RichRuns({ runs }: { runs: FormulaRun[] }) {
   );
 }
 
-function Check({ checked, onToggle, disabled }: { checked: boolean; onToggle?: (() => void) | undefined; disabled?: boolean }) {
+export function Check({ checked, onToggle, disabled, label }: { checked: boolean; onToggle?: (() => void) | undefined; disabled?: boolean; label?: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} className={"dbui-check" + (checked ? " on" : "")} disabled={disabled || !onToggle}
-      onClick={(e) => { e.stopPropagation(); onToggle?.(); }} aria-label={checked ? "Checked" : "Unchecked"}>
+      onClick={(e) => { e.stopPropagation(); onToggle?.(); }} aria-label={label ?? (checked ? "Checked" : "Unchecked")}>
       {checked && <Icon name="check" size={12} />}
     </button>
   );

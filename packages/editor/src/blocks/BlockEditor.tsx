@@ -15,7 +15,7 @@ import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from
 import { rememberSyncClipboard } from "../ui/syncClipboard.js";
 import { ChevronIcon, GripIcon, PlusIcon } from "../ui/icons.js";
 import { MenuIcon, menuIconMarkup, type MenuIconName } from "../ui/menuIcons.js";
-import { DateField, MenuGlyph, TimeField } from "@based/ui/native";
+import { DateField, MenuGlyph, TimeField, useRowGestures } from "@based/ui/native";
 import { EmojiPicker } from "../ui/EmojiPicker.js";
 import { ImageViewer, imageAt, type ImageView } from "../ui/ImageViewer.js";
 import { PageOutline } from "../ui/Outline.js";
@@ -1308,19 +1308,17 @@ export function BlockEditor(props: PageEditorProps) {
     return out;
   };
 
-  const startHandle = (e: React.PointerEvent, id: string) => {
-    e.preventDefault();
-    e.stopPropagation();
+  /** Blöcke ziehen, gleich ob am Griff mit der Maus (`startHandle`) oder am Telefon mit dem Finger (`useRowGestures`). */
+  const beginDrag = (id: string, start: { x: number; y: number }, columns = true) => {
     const root = rootRef.current!;
     const doc = root.ownerDocument;
     const scroller = scrollParent(root) ?? doc.documentElement;
     const ids = ctrl.isSelected(id) ? [...ctrl.selected] : [id];
-    const start = { x: e.clientX, y: e.clientY };
     let dragging = false;
     let rows: Measured[] = [];
     let drop: { id: string; side: BlockDropZone } | undefined;
     let frame = 0;
-    let last = { x: e.clientX, y: e.clientY };
+    let last = start;
     const indicator = doc.createElement("div");
     indicator.className = "bx2-drop";
     const ghost = doc.createElement("div");
@@ -1363,13 +1361,15 @@ export function BlockEditor(props: PageEditorProps) {
       }
       if (dragging && (last.y < sb.top + edge || last.y > sb.bottom - edge)) frame = requestAnimationFrame(update);
     };
-    const onMove = (ev: PointerEvent) => {
-      last = { x: ev.clientX, y: ev.clientY };
+    const move = (x: number, y: number) => {
+      if (cancelled) return;
+      last = { x, y };
       if (!dragging) {
-        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return;
+        if (Math.hypot(x - start.x, y - start.y) < 4) return;
         dragging = true;
         for (const x of ids) root.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(x)}"]`)?.setAttribute("data-dragging", "");
         rows = measure(new Set(ids));
+        if (!columns) for (const r of rows) r.columnable = false;
         ghost.textContent = ids.map((x) => plainText(store.blocks.get(x)?.text) || labelOf(store.blocks.get(x))).join(" · ").slice(0, 80) || "Block";
         doc.body.append(cover, indicator, ghost);
         doc.documentElement.classList.add("bx2-is-dragging");
@@ -1377,9 +1377,6 @@ export function BlockEditor(props: PageEditorProps) {
       if (!frame) frame = requestAnimationFrame(update);
     };
     const cleanup = () => {
-      doc.removeEventListener("pointermove", onMove);
-      doc.removeEventListener("pointerup", finish);
-      doc.removeEventListener("pointercancel", finish);
       doc.removeEventListener("keydown", onKey, true);
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
@@ -1397,17 +1394,17 @@ export function BlockEditor(props: PageEditorProps) {
       cancelled = true;
       cleanup();
     };
-    const finish = (ev: PointerEvent) => {
+    const finish = (at: { x: number; y: number }) => {
       if (cancelled) return;
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       // letzte Position sicher auswerten (schnelle Bewegungen, gedrosseltes rAF)
-      if (dragging) { last = { x: ev.clientX, y: ev.clientY }; update(); if (frame) cancelAnimationFrame(frame); }
+      if (dragging) { last = at; update(); if (frame) cancelAnimationFrame(frame); }
       cleanup();
       if (!dragging) {
         // Klick auf den Griff: Block wählen und Blockmenü öffnen (die Seite bewegt sich nicht)
         ctrl.select(ids);
-        setMenu({ id, x: ev.clientX, y: ev.clientY });
+        setMenu({ id, ...at });
         return;
       }
       if (drop && editable) {
@@ -1415,11 +1412,41 @@ export function BlockEditor(props: PageEditorProps) {
         ctrl.select(ids);
       }
     };
+    doc.addEventListener("keydown", onKey, true);
+    return { move, finish, cancel: () => { cancelled = true; cleanup(); }, last: () => last };
+  };
+
+  const startHandle = (e: React.PointerEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const doc = rootRef.current!.ownerDocument;
+    const drag = beginDrag(id, { x: e.clientX, y: e.clientY });
+    const onMove = (ev: PointerEvent) => drag.move(ev.clientX, ev.clientY);
+    const finish = (ev: PointerEvent) => {
+      doc.removeEventListener("pointermove", onMove);
+      doc.removeEventListener("pointerup", finish);
+      doc.removeEventListener("pointercancel", finish);
+      drag.finish({ x: ev.clientX, y: ev.clientY });
+    };
     doc.addEventListener("pointermove", onMove);
     doc.addEventListener("pointerup", finish);
     doc.addEventListener("pointercancel", finish);
-    doc.addEventListener("keydown", onKey, true);
   };
+
+  // Telefon und Tablet: langes Drücken auf Kästchen, Punkt oder Nummer hebt den Block an, loslassen ohne Bewegung öffnet
+  // das Blockmenü. Im Text selbst wählt langes Drücken weiter Wörter aus.
+  useRowGestures(rootRef, editable && touchScreen() ? { row: ".bx2-block[data-block-id]", ghost: null, at: (el, hit) => {
+    const id = el.dataset.blockId!;
+    if (!hit.closest(".bx2-marker") || hit.closest(".bx2-toggle")) return undefined;
+    return {
+      menu: (x, y) => { ctrl.select([id]); setMenu({ id, x, y }); },
+      lift: () => {
+        const r = el.getBoundingClientRect();
+        const drag = beginDrag(id, { x: r.left, y: r.top }, false); // Spalten entstehen am schmalen Schirm nur aus Versehen
+        return { move: drag.move, drop: () => drag.finish(drag.last()), cancel: drag.cancel };
+      },
+    };
+  } } : undefined);
 
   /** Text-Auswahl, die einen anderen Block erreicht, wird zur Blockauswahl (wie Notion). */
   const startTextDrag = (e: React.PointerEvent, origin: string) => {
@@ -1748,6 +1775,9 @@ const BlockList = memo(function BlockList({ parent, depth }: { parent: string; d
     </>
   );
 });
+
+/** Bedienung mit dem Finger (Telefon, Tablet): dann gibt es keinen Griff beim Überfahren. */
+const touchScreen = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 const BlockView = memo(function BlockView({ id, depth, number }: { id: string; depth: number; number: number }) {
   const { store, ctrl, places, props } = useCtx();
