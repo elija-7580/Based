@@ -48,8 +48,8 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
       if (e.isComposing) return;
       const target = e.target as HTMLElement;
       if (e.key === "Escape") {
-        // Ein offenes Menü gehört zuerst zu
-        if (e.defaultPrevented || target.getAttribute("aria-expanded") === "true") return;
+        // Ein offenes Menü gehört zuerst zu; ebenso ein Fenster, das im Formular liegt (Auswahl für „@“): Esc schließt nur dieses
+        if (e.defaultPrevented || target.getAttribute("aria-expanded") === "true" || target.closest("dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
         e.preventDefault();
         e.stopPropagation();
         if (!now.current.busy) now.current.onClose();

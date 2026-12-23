@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Locator } from "@playwright/test";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
@@ -634,7 +634,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await expect(page.getByTestId("mail-reader").getByRole("button", { name: "Forward", exact: true })).toBeVisible();
 });
 
-test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat", async ({ page }) => {
+test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat", async ({ page, browserName }) => {
   const errors = watchConsole(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
@@ -679,7 +679,12 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await pickAccount(page, "Work signature…");
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toHaveValue("Ann Lee\nNorthwind");
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
+  const where = () => page.evaluate(() => { const a = document.activeElement; return a ? `${a.getAttribute("role") ?? a.tagName.toLowerCase()}:${(a.getAttribute("aria-label") ?? a.textContent ?? "").trim().slice(0, 40)}` : "none"; });
   await page.keyboard.press("Shift+Tab");
+  // WebKit hält es wie Safari: auf einer Seite (anders als im Fenster mit Fokusfalle) erreicht Tab nur Textfelder,
+  // Knöpfe erst mit Option+Tab. Bleibt der Fokus im Feld, ist das dort der Tastaturweg zum Umschalter.
+  if (browserName === "webkit" && (await where()).startsWith("textarea")) await page.keyboard.press("Alt+Shift+Tab");
+  await expect.poll(where).toBe("radio:Plain text");
   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
@@ -915,7 +920,7 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
     expect(b.y).toBeGreaterThanOrEqual(0);
     expect(b.y + b.height).toBeLessThanOrEqual(600);
     // … und liegt ganz im Dialog, mit Rand darunter (war am unteren Rand angeschnitten)
-    const d = (await page.locator("dialog[open]").last().boundingBox())!;
+    const d = (await page.locator(".mail-fill").boundingBox())!;
     expect(b.y + b.height).toBeLessThanOrEqual(d.y + d.height - 8);
   };
   await inside("Connect");
@@ -1650,4 +1655,137 @@ test("j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der erste
   await expect(first).toBeVisible();
   await expect(first).toBeFocused();
   await expect(first).toHaveAttribute("aria-selected", "true");
+});
+
+for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (${theme})`, async ({ page, browserName }) => {
+  await start(page, { accounts: 1 }, { theme });
+  await page.getByTestId("mail-row").filter({ hasText: "Quarterly numbers are in" }).click();
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  // Ohne „Format“ bleibt es beim Textfeld; der Schalter stellt um und zurück, der Text bleibt.
+  await page.keyboard.type("Hi Lena,");
+  await composer.getByTestId("mail-format-toggle").click();
+  const rich = composer.getByRole("textbox", { name: "Message" });
+  await expect(rich).toBeFocused();
+  await expect(rich).toContainText("Hi Lena,");
+  await expect(composer.getByTestId("mail-rich-quoted")).toContainText("wrote:");
+  await expect(composer.getByRole("toolbar", { name: "Format" })).toBeVisible();
+
+  // Fett per Taste, Liste per Knopf, Link über die Zeile unter der Leiste.
+  await page.keyboard.press(`${MOD}+End`);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press(`${MOD}+b`);
+  await expect(composer.getByTestId("mail-format-bold")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Page 3");
+  await page.keyboard.press(`${MOD}+b`);
+  await page.keyboard.type(" looks right.");
+  await page.keyboard.press("Enter");
+  await composer.getByTestId("mail-format-insertUnorderedList").click();
+  await page.keyboard.type("numbers");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("chart");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Source: ");
+  await composer.getByTestId("mail-format-link").click();
+  const address = composer.getByLabel("Link address");
+  await expect(address).toBeFocused();
+  await address.fill("java script:alert(1)");
+  await address.press("Enter");
+  await expect(composer.getByTestId("mail-format-link-row")).toContainText("Use a web address");
+  await address.fill("example.org/q4");
+  await address.press("Enter");
+  await expect(rich.getByRole("link", { name: "example.org/q4" })).toHaveAttribute("href", "https://example.org/q4");
+  await expect(rich.locator("b, strong")).toHaveText("Page 3");
+  await expect(rich.locator("li")).toHaveText(["numbers", "chart"]);
+
+  await page.mouse.move(1, 1);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  // Listenpunkte sind zu sehen (der Reset der App nimmt sie Listen sonst weg).
+  expect(await rich.locator("ul").evaluate((el) => getComputedStyle(el).listStyleType)).toBe("disc");
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  const axe = await new AxeBuilder({ page }).include("[data-testid=mail-composer]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-${theme}-${size.width}.png` });
+    }
+  }
+
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
+  expect(sent).toHaveLength(1);
+  const { text, html } = sent[0]!;
+  expect(text.startsWith("Hi Lena,\nPage 3 looks right.\n- numbers\n- chart\nSource: example.org/q4 (https://example.org/q4)")).toBe(true);
+  expect(text).toContain("wrote:\n> ");
+  expect(html).toContain("<b>Page 3</b>");
+  expect(html).toContain("<ul><li>numbers</li><li>chart</li></ul>");
+  expect(html).toContain(`<a href="https://example.org/q4">example.org/q4</a>`);
+  expect(html).toContain("<blockquote>");
+  expect(html).not.toMatch(/style=|<span|<script/);
+});
+
+test("Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await page.keyboard.press("c");
+  const composer = page.getByTestId("mail-composer");
+  await composer.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example,");
+  await composer.getByLabel("Subject").fill("Paste");
+  await composer.getByTestId("mail-format-toggle").click();
+  const rich = composer.getByRole("textbox", { name: "Message" });
+  await rich.click();
+  await rich.evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/html", `<p style="color:red" onclick="x()">Hello <b>there</b><img src="https://tracker.example/p.gif"><script>alert(1)</script></p>`);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(rich.locator("b")).toHaveText("there");
+  expect(await rich.evaluate((el) => el.innerHTML)).not.toMatch(/style|onclick|img|script/);
+  await composer.getByTestId("mail-format-toggle").click();
+  await expect(composer.getByLabel("Message")).toHaveValue("Hello there");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
+  expect(sent[0]).toMatchObject({ text: "Hello there" });
+  expect(sent[0]!.html).toBeUndefined();
+});
+
+// Elija 22.12.2026: weniger Fenster. Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste.
+test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await page.goto("/#mail");
+  await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  const fill = page.locator(".mail-fill");
+  const noWindow = async () => { await expect(fill).toBeVisible(); await expect(page.locator("dialog[open]")).toHaveCount(0); await expect(page.locator(".mail-main")).toBeHidden(); };
+  await page.keyboard.press("c");
+  await noWindow();
+  // Der Nachrichtentext beginnt an derselben Kante wie „Subject“ (stand in der Beschriftungsspalte des Formulars eingerückt).
+  const left = async (l: Locator) => Math.round((await l.boundingBox())!.x);
+  expect(Math.abs(await left(fill.locator(".mail-body textarea")) - await left(fill.locator(".mail-sheet")))).toBeLessThanOrEqual(2);
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
+  await expect(page.getByTestId("mail-row").first()).toBeVisible();
+  // Konto mit Servereinstellungen: „Port“ ist ein Feld mit Breite (im Formular auf der Seite war es 0 px breit).
+  await page.getByRole("button", { name: "Add account" }).click();
+  await fill.getByLabel("Email address").fill("a@unknown-host.example");
+  await page.keyboard.press("Enter");
+  await expect(fill.getByLabel("Password")).toBeVisible();
+  for (const port of await fill.getByLabel("Port").all()) expect((await port.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
+  for (const name of ["Signature…", "Add account"]) {
+    await page.getByRole("button", { name }).click();
+    await noWindow();
+    await page.keyboard.press("Escape");
+    await expect(fill).toBeHidden();
+  }
+  await page.getByTestId("mail-new-mailbox").click();
+  await noWindow();
+  await expect(fill.getByLabel("Name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(fill).toBeHidden();
 });

@@ -132,10 +132,10 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
-        {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>
+      {addingTask && <LinkedTask inline key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
       {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>

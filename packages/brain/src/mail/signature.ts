@@ -69,15 +69,19 @@ function quotedHtml(quoted: string): string {
 /**
  * Nachricht mit Signatur: eigener Text, Leerzeile, „-- “, Signatur, dann das Zitat. `html` gibt es nur, wenn die
  * Signatur eine HTML-Fassung hat – dann ist es die ganze Nachricht (Text als Absätze, Signatur, Zitat als
- * `<blockquote>`). Ohne Signatur bleibt es beim Text (eigener Teil, Leerzeile, Zitat).
+ * `<blockquote>`). Ohne Signatur bleibt es beim Text (eigener Teil, Leerzeile, Zitat). Mit `parts.html` (eigener Teil mit
+ * Formatierung, schon bereinigt) gibt es die HTML-Fassung immer; eine reine Text-Signatur steht dann als Absatz darin.
  */
-export function withSignature(parts: { text: string; quoted?: string | undefined }, signature: MailSignature | null | undefined): { text: string; html?: string } {
+export function withSignature(parts: { text: string; quoted?: string | undefined; html?: string | undefined }, signature: MailSignature | null | undefined): { text: string; html?: string } {
   const own = parts.text.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
   const quoted = (parts.quoted ?? "").replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, "");
   const blocks = own ? [own] : [];
+  // Eigener Teil mit Formatierung (fett, Listen, Links): dann gibt es immer eine HTML-Fassung, auch ohne HTML-Signatur.
+  const ownHtml = parts.html?.trim();
   if (!hasSignature(signature)) {
     if (quoted) blocks.push(quoted);
-    return { text: blocks.join("\n\n") + (quoted ? "\n" : "") };
+    const plain = blocks.join("\n\n") + (quoted ? "\n" : "");
+    return ownHtml ? { text: plain, html: `<div>${ownHtml}${quoted ? quotedHtml(quoted) : ""}</div>` } : { text: plain };
   }
   const html = signature.html?.trim();
   const sigText = signature.text.trim() || (html ? signatureTextFromHtml(html) : "");
@@ -85,6 +89,7 @@ export function withSignature(parts: { text: string; quoted?: string | undefined
   if (sigText) blocks.push(`-- \n${sigText}`);
   if (quoted) blocks.push(quoted);
   const text = blocks.join("\n\n") + (quoted ? "\n" : "");
-  if (!html) return { text };
-  return { text, html: `<div>${paragraphs(own)}<div class="signature">${html}</div>${quoted ? quotedHtml(quoted) : ""}</div>` };
+  if (!html && !ownHtml) return { text };
+  const sig = html ?? (sigText ? `<p>-- <br>${lineBreaks(sigText)}</p>` : "");
+  return { text, html: `<div>${ownHtml ?? paragraphs(own)}${sig ? `<div class="signature">${sig}</div>` : ""}${quoted ? quotedHtml(quoted) : ""}</div>` };
 }
