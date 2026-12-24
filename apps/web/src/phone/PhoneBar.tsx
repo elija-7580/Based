@@ -216,7 +216,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
         </div>
         {tabs.includes("notifications") ? (
           <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
-            openRecording={active === "library" || active === "calls"} openPage={id => onNavigate({ name: "page", id })} />
+            openRecording={active === "library" || active === "calls"} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
         ) : writable ? (
           <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" />} onClick={toggleVoiceNote} />
         ) : null}
