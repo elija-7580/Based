@@ -98,6 +98,13 @@ async function prompt(p) {
     await new Promise((resolve) => { s.onCancel = resolve; });
     return { stopReason: "cancelled" };
   }
+  if (t === "slow") {
+    // Antwort in zwei Teilen mit Pause: dazwischen reißt im Test die Verbindung ab.
+    text(sid, "First half.");
+    await new Promise((r) => setTimeout(r, 6000));
+    text(sid, " Second half.");
+    return { stopReason: "end_turn" };
+  }
   if (t === "steps") {
     // Zwischenmeldung, ein Schritt, dann das Ergebnis: zwei Absätze, nicht ein Satz.
     text(sid, "I check the inbox.");

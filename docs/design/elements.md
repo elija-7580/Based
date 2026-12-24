@@ -653,6 +653,18 @@ mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sei
 und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
 ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
 Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
+Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
+Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
+Angabe des Agenten im Wortlaut. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
+Klick öffnet die Vorschau.
+
+### Unterbrochen und gescheitert (24.12.2026)
+
+Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile
+„This answer failed.“. Ist der Server mitten in der Antwort weg, heißt der Stand „Waiting for your server“ und die Antwort läuft
+danach weiter; hat er neu gestartet, steht „The answer was interrupted“ mit „Retry“, und der schon gezeigte Text bleibt. Eine
+Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
+Verlauf den Statuskreis mit „Working…“ oder „Needs approval“; eine wartende Freigabe dort meldet eine Zeile über dem Feld.
 
 ### Chat als Fläche (24.12.2026)
 
@@ -660,5 +672,9 @@ Das Chat-Panel ist eine volle Fläche bis zum Fensterrand mit einer Linie zur Ha
 wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu, „More“, „Open full size“ (zurück:
 „Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
 dem Zeiger. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
-(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), rechts „Schedule“. Das Eingabefeld hat einen Rahmen wie auf Home;
+(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
 Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
+Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer
+Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
+der Klick führt dorthin. „Jump to latest“ ist ein runder Symbol-Knopf am rechten Rand der Lesespalte; eine eigene neue Nachricht
+holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „More“, nicht am Feld.

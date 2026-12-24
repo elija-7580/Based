@@ -4,6 +4,7 @@
 // Die Schritte eines Agenten im Chat in normaler Sprache (Elijá, 24.12.2026: „Die einzelnen Schritte, das schaut
 // ganz schlimm aus“). Ein Werkzeug heißt, was es tut („Read mail“), nicht wie es im Protokoll steht
 // („based: mail_list execute“); gleiche Schritte hintereinander stehen einmal mit Anzahl. Rein, ohne DOM.
+import { createdPageID } from "./artifacts.js";
 import { BRAIN_TOOL_LABELS, toolSummary, type ChatPart, type JSONValue } from "@based/brain";
 
 const LABELS: Record<string, string> = {
@@ -102,6 +103,35 @@ export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean 
   }
   const kind = obj(part.input)?.kind;
   return typeof kind === "string" && READ_KINDS.has(kind);
+}
+
+/**
+ * Die Seite oder Zeile, die ein schreibender Schritt angelegt hat (aus der Quittung „… (id: …)“ am Ende). Agenten vom
+ * Server melden sie im MCP-Umschlag. Eine Kennung mitten im Text zählt nicht: sie könnte aus fremdem Inhalt stammen.
+ */
+export function stepPage(part: Pick<ChatPart, "output" | "status" | "toolName" | "input">): string | undefined {
+  if (part.status !== "done" || !part.output || isReadStep(part)) return undefined;
+  const tool = basedTool(part.toolName);
+  if (tool !== "create_page" && tool !== "add_row" && tool !== "create_database") return undefined;
+  let text = part.output.trim();
+  if (text.startsWith("{") || text.startsWith("[")) {
+    try {
+      const data = JSON.parse(text) as { content?: { text?: unknown }[] } | { text?: unknown }[];
+      const first = (Array.isArray(data) ? data : data.content)?.[0]?.text;
+      if (typeof first !== "string") return undefined;
+      text = first;
+    } catch { return undefined; }
+  }
+  return createdPageID(text);
+}
+
+/** Was eine Freigabe tun würde, wenn Based keine eigene Vorschau hat: der Befehl oder die Angabe des Agenten. */
+export function approvalDetail(name: string, input: JSONValue | undefined): string | undefined {
+  const o = obj(input);
+  if (!o || typeof o.kind !== "string") return undefined;
+  if (o.kind === "execute" && !basedTool(name)) return name.trim();
+  for (const v of [o.argument, o.detail]) if (typeof v === "string" && v.trim()) return v.trim();
+  return undefined;
 }
 
 export interface StepGroup {

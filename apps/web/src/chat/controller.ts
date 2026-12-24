@@ -56,7 +56,12 @@ export interface TurnRequest {
   /** Frühere Fassungen der Antwort und wie die neue entsteht. */
   variants?: AnswerVariant[];
   label?: RewriteKind;
+  /** Was beim Senden offen war. Gilt für diese Nachricht, auch wenn sie wartet und inzwischen etwas anderes offen ist. */
+  about?: TurnAbout;
 }
+
+/** `prompt` geht ans Modell und steht nicht im Verlauf; `key` und `label` stehen an der Nachricht. */
+export interface TurnAbout { key: string; label: string; prompt?: string }
 
 /**
  * Anweisung für /compact – Aufbau nach Odysseus' Self-Summary (src/context_compactor.py, AGPL-3.0-or-later),
@@ -177,9 +182,12 @@ export interface TurnContext {
   chatID: string;
   reach: TurnReach;
   signal: AbortSignal;
+  about?: TurnAbout;
 }
 
 export interface TurnHooks {
+  /** Was gerade offen ist, im Augenblick des Sendens. */
+  about?: () => TurnAbout | undefined;
   prepare?: (text: string, ctx: TurnContext) => Promise<TurnPrep | undefined>;
   /** Nach dem Turn (gespeichert): weitere Ereignisse, die angehängt werden (Memory-Vorschläge). */
   after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
@@ -367,14 +375,16 @@ export class ChatController {
   send(text: string): string | undefined {
     const t = text.trim();
     if (!t) return undefined;
+    const about = this.hooks.about?.();
+    const req: TurnRequest = { text: t, ...(about ? { about } : {}) };
     const editing = this.state.editing;
     if (editing !== undefined && !this.state.running) {
       // Bearbeitete Nachricht: sie und alles danach weichen, dann geht die neue Fassung raus.
       this.set({ editing: undefined });
-      void this.rewindTo(this.userIndex(editing)).then(() => { this.queue.submit(t, { text: t }); }, (e: unknown) => this.set({ error: message(e) }));
+      void this.rewindTo(this.userIndex(editing)).then(() => { this.queue.submit(t, req); }, (e: unknown) => this.set({ error: message(e) }));
       return undefined;
     }
-    return this.queue.submit(t, { text: t });
+    return this.queue.submit(t, req);
   }
 
   /**
@@ -477,7 +487,7 @@ export class ChatController {
     if (this.state.running) return;
     const start = this.userIndex(ordinal);
     if (start < 0) return;
-    const text = (this.state.events[start] as ChatEventOf<"userMessage">).text;
+    const { text, about } = this.state.events[start] as ChatEventOf<"userMessage">;
     const old = foldTranscript(this.state.events.slice(start, this.turnEnd(ordinal))).items.find((i) => i.kind === "assistant");
     const variants: AnswerVariant[] = [];
     if (old?.kind === "assistant") {
@@ -489,7 +499,7 @@ export class ChatController {
     const slot = this.slot;
     await this.rewindTo(start);
     if (slot !== this.slot) return; // inzwischen in einen anderen Chat gewechselt
-    const req: TurnRequest = { text, label: kind, ...(variants.length ? { variants } : {}) };
+    const req: TurnRequest = { text, label: kind, ...(variants.length ? { variants } : {}), ...(about ? { about: { key: about.key, label: about.label } } : {}) };
     if (kind !== "again" && last) {
       req.modelPrompt = REWRITE_PROMPTS[kind];
       req.extraHistory = [{ role: "user", content: text }, { role: "assistant", content: last.text }];
@@ -602,7 +612,8 @@ export class ChatController {
     const text = this.userText(ordinal);
     if (text === undefined || this.state.chatID !== id || asked() !== ordinal) return;
     const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolResult");
-    if (acted) this.queue.submit(text, { text });
+    const about = (this.state.events[this.userIndex(ordinal)] as ChatEventOf<"userMessage">).about;
+    if (acted) this.queue.submit(text, { text, ...(about ? { about: { key: about.key, label: about.label } } : {}) });
     else await this.rewrite(ordinal, "again");
   }
 
@@ -824,7 +835,7 @@ export class ChatController {
     const prior = before;
     const start = base;
     let expectedEvents = start;
-    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now() }];
+    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
     if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const show = () => {
       this.patch(slot, { events: [...prior, ...turn], error: undefined });
@@ -899,7 +910,7 @@ export class ChatController {
     await this.catalog?.catch(() => undefined);
     let prep: TurnPrep | undefined;
     try {
-      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal });
+      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal, ...(req.about ? { about: req.about } : {}) });
     } catch (e) {
       turn.push({ type: "notice", text: "Skills and privacy checks were skipped: " + message(e) });
     }

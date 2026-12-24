@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { ChatPart } from "@based/brain";
-import { basedTool, groupSteps, isReadStep, stepLabel, stepTarget } from "./steps.js";
+import { approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget } from "./steps.js";
 
 const tool = (id: string, toolName: string, extra: Partial<ChatPart> = {}): ChatPart =>
   ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
@@ -59,5 +59,24 @@ describe("Schritte in normaler Sprache", () => {
     expect(groupSteps(parts.slice(2, 4), (p) => p.id === "4").length).toBe(2);
     const twice = [tool("1", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("2", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("3", "make", { status: "failed", input: { kind: "execute" } })];
     expect(groupSteps(twice).map((g) => g.parts.length)).toEqual([2, 1]);
+  });
+});
+
+describe("Schritt mit Ergebnis und Freigabe", () => {
+  const done = "Created page “Garden notes” (id: 0a1b2c3d-0000-4000-8000-00000000000a)";
+
+  it("findet die angelegte Seite, auch in der Antwort eines MCP-Werkzeugs", () => {
+    expect(stepPage(tool("1", "create_page", { output: done }))).toBe("0a1b2c3d-0000-4000-8000-00000000000a");
+    expect(stepPage(tool("2", "based: create_page", { input: { kind: "execute" }, output: JSON.stringify({ content: [{ type: "text", text: done }] }) }))).toBe("0a1b2c3d-0000-4000-8000-00000000000a");
+    expect(stepPage(tool("3", "read_page", { output: done }))).toBeUndefined();
+    expect(stepPage(tool("4", "create_page", { output: done, status: "failed" }))).toBeUndefined();
+    expect(stepPage(tool("5", "create_page", { output: "{broken" }))).toBeUndefined();
+  });
+
+  it("sagt bei einer Freigabe, was genau laufen würde", () => {
+    expect(approvalDetail("rm -r build", { kind: "execute" })).toBe("rm -r build");
+    expect(approvalDetail("based: mail_send", { kind: "execute" })).toBeUndefined();
+    expect(approvalDetail("Edit", { kind: "edit", detail: " src/a.ts " })).toBe("src/a.ts");
+    expect(approvalDetail("create_page", { title: "x" })).toBeUndefined();
   });
 });

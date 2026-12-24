@@ -97,7 +97,11 @@ async function lisbonFlow(page: Page) {
   await answer.getByRole("button", { name: /Show details/ }).click();
   await expect(answer.getByTestId("thinking")).toBeVisible();
   await expect(answer.getByTestId("thinking")).toContainText("Thought");
-  await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
+  // Der Verbrauch steht im Menü „More“, nicht ständig unter dem Gespräch
+  await expect(panel(page).getByTestId("chat-usage")).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /2k tokens · ~\$0\.01/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(answer.getByTestId("turn-usage")).toContainText("2k tokens");
 
   // die Seite ist echt: Inhalt aus dem Markdown des Werkzeugs
@@ -110,7 +114,6 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page).getByTestId("user-message")).toHaveText("Make a page for my Lisbon trip");
   await expect(panel(page).getByTestId("tool-card")).toHaveAttribute("data-status", "done");
   await expect(panel(page).getByText("is in your sidebar with a packing list.")).toBeVisible();
-  await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
 
   // Verlaufsliste
   await panel(page).getByRole("button", { name: "Chats", exact: true }).click();

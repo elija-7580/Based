@@ -53,7 +53,7 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPic
           onMouseDown={(e) => { e.preventDefault(); onPick(h); }}>
           <span className="mention-icon" aria-hidden="true"><Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} /></span>
           <span className="mention-title">{h.title}</span>
-          <span className="t-meta mention-kind">{objectNoun(h.type)}</span>
+          <span className="t-meta mention-kind">{h.type === "run" ? "Agent run" : objectNoun(h.type)}</span>
         </div>
       ))}
       {hits.length === 0 ? <p className="mention-empty t-desc" role="status">{loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."}</p> : null}

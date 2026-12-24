@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import type { ProviderEvent } from "@based/brain";
+import { describe, expect, it, vi } from "vitest";
+import { serverProvider } from "./serverProvider.js";
+
+const server = { url: "https://s", token: "t" };
+const lines = (...frames: unknown[]) => new Response(frames.map((f) => JSON.stringify(f) + "\n").join(""));
+const text = (t: string) => ({ event: { type: "textDelta", text: t } });
+const result = { result: { text: "Hello world", toolCalls: [] } };
+
+async function run(replies: (() => Response)[], reconnect = true) {
+  const request = vi.fn(async () => (replies.shift() ?? (() => { throw new Error("one call too many"); }))());
+  const events: ProviderEvent[] = [];
+  const waiting: boolean[] = [];
+  const answer = serverProvider(server, "openai/m", request as unknown as typeof fetch, reconnect ? (w) => waiting.push(w) : undefined)
+    .stream([], { onEvent: (e: ProviderEvent) => events.push(e) } as never);
+  const out = await answer.then((value) => ({ value }), (error: Error) => ({ error }));
+  return { ...out, calls: request.mock.calls.length, events, waiting };
+}
+
+describe("Modell über den Server, der neu startet", () => {
+  it("fragt nach einem Aussetzer noch einmal und zeigt den Text nicht doppelt", async () => {
+    const r = await run([() => lines(text("Hello ")), () => new Response("", { status: 503 }), () => lines(text("Hello "), text("world"), result)]);
+    expect(r).toMatchObject({ value: { text: "Hello world" }, calls: 3 });
+    expect(r.events).toEqual([{ type: "textDelta", text: "Hello " }]);
+    expect(r.waiting[0]).toBe(true);
+    expect(r.waiting.at(-1)).toBe(false);
+  }, 15_000);
+
+  it("wiederholt nicht, sobald ein Werkzeug begonnen hat, und nicht ohne Rückmeldung an den Chat", async () => {
+    const tool = await run([() => lines({ event: { type: "toolStart", id: "1", name: "create_page" } })]);
+    expect(tool).toMatchObject({ calls: 1, error: expect.objectContaining({ message: expect.stringContaining("interrupted") }) });
+    expect((await run([() => new Response("", { status: 503 })], false)).calls).toBe(1);
+  });
+
+  it("ein Fehler des Modells ist kein Aussetzer", async () => {
+    expect(await run([() => lines({ error: "No credit" })])).toMatchObject({ calls: 1, error: expect.objectContaining({ message: "No credit" }) });
+    expect((await run([() => new Response("", { status: 401 })])).calls).toBe(1);
+  });
+});

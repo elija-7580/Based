@@ -6,10 +6,21 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import type { ChatPart } from "@based/brain";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
 import { ModelNotice } from "../../components/ModelState.js";
+
+// Schritt-Zeile des Chats: nachgeladen, damit die Einstellungen den Chat nicht mitziehen.
+const StepRow = lazy(() => import("../../chat/ChatMessages.js").then((m) => ({ default: m.StepRow })));
+const step = (id: string, toolName: string, extra: Partial<ChatPart>): ChatPart =>
+  ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
+const KIT_STEPS = [
+  { id: "s1", label: "Read inbox", parts: ["a", "b", "c"].map((id) => step(id, "mail_list", {})) },
+  { id: "s2", label: "Create page", parts: [step("d", "create_page", { detail: "Garden notes", output: "Created page “Garden notes” (id: 00000000-0000-4000-8000-000000000001)" })] },
+  { id: "s3", label: "Run command", parts: [step("e", "ls", { detail: "ls -la /srv/app", input: { kind: "execute" }, status: "failed", output: "Permission denied" })] },
+];
 
 const KIT_PEOPLE: BasedTokenItem[] = [
   { id: "katherine@example.org", label: "Katherine Johnson", auxiliaryData: { detail: "katherine@example.org" } },
@@ -189,6 +200,10 @@ export function AstryxKit() {
               <BasedMoment state="running" title="Compare pricing" who="Researcher" time="09:43" />
             </ol>
             <BasedEmbed icon={<Icon name="ask" size={16} />} title="One question" tone="needs"><Text>Which project is this for?</Text></BasedEmbed>
+            {/* Schritte im Chat: zusammengefasst, mit „Open“, gescheitert (elements.md „Schritte im Chat“) */}
+            <Suspense fallback={null}><div className="chat-steps" role="list" aria-label="Steps" data-testid="kit-steps">
+              {KIT_STEPS.map((g) => <StepRow key={g.id} group={g} approval={undefined} onAnswer={() => undefined} undo={undefined} />)}
+            </div></Suspense>
             <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."

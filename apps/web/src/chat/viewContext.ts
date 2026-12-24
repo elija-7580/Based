@@ -140,6 +140,32 @@ export function viewContextPrompt(s: ViewContextState = state): string | undefin
   return `What the user is looking at right now in Based: ${s.context.prompt} When they say “this”, “here” or “it” without naming something, they mean this. Do not mention this note unless it helps.`;
 }
 
+/** Was mit der nächsten Nachricht mitgeht: Name und Kennung für den Verlauf, der Satz fürs Modell. */
+export function viewContextAbout(s: ViewContextState = state): { key: string; label: string; prompt: string } | undefined {
+  const prompt = viewContextPrompt(s);
+  return prompt && s.context ? { key: s.context.key, label: s.context.label, prompt } : undefined;
+}
+
+/** Nach „Regenerate“ oder „Retry“ gibt es nur noch Name und Kennung: der Satz fürs Modell daraus. */
+export const pastViewPrompt = (about: { key: string; label: string }): string =>
+  `When the user wrote this message they had this open in Based: ${about.label} (${about.key}). When they say “this”, “here” or “it” without naming something, they mean this.`;
+
+/** Die Adresse zu einem gemerkten Stand; `undefined` für ganze Bereiche („Mail“), die nichts Bestimmtes meinen. */
+export function routeOfView(key: string): Route | undefined {
+  const at = key.indexOf(":");
+  const id = key.slice(at + 1);
+  if (at < 1 || !id) return undefined;
+  switch (key.slice(0, at)) {
+    case "page": return { name: "page", id };
+    case "project": return { name: "project", id };
+    case "agent": return { name: "agent", id };
+    case "call": return { name: "call", id };
+    case "customer": return { name: "customer", id };
+    case "mail": return { name: "mail", thread: id };
+    default: return undefined;
+  }
+}
+
 /** Nur für Tests. */
 export function resetViewContext() {
   routeContext = undefined;

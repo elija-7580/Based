@@ -52,6 +52,22 @@ describe("ChatController", () => {
     expect(c.answerText(2)).toBe("Two.");
   });
 
+  it("eine wartende Nachricht behält, was beim Senden offen war, und ein neuer Versuch auch", async () => {
+    const { c, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "Again." }]]);
+    let open = { key: "page:a", label: "Page “A”", prompt: "A is open" };
+    const asked: unknown[] = [];
+    c.hooks = { about: () => open, prepare: async (text, ctx) => { asked.push([text, ctx.about]); return undefined; } };
+    c.send("first");
+    c.send("second");
+    open = { key: "mail:b", label: "Mail “B”", prompt: "B is open" };
+    await idle();
+    await c.rewrite(2, "again");
+    await idle();
+    const about = { key: "page:a", label: "Page “A”" };
+    expect(asked).toEqual([["first", { ...about, prompt: "A is open" }], ["second", { ...about, prompt: "A is open" }], ["second", about]]);
+    expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
+  });
+
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
     const { c, idle } = setup([[{ fail: "overloaded" }], [{ text: "Here you go." }]]);
     let retried: Promise<void> | undefined;

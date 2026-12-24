@@ -17,8 +17,8 @@ async function open(page: Page, hash: string) {
 
 /** Der Zusatz fürs System-Prompt, den der Chat der nächsten Nachricht mitgibt. */
 const system = (page: Page) => page.evaluate(async () => {
-  const c = (globalThis as unknown as { __basedChat: { controller: { hooks: { prepare(text: string, ctx: unknown): Promise<{ system?: string }> } } } }).__basedChat.controller;
-  return (await c.hooks.prepare("What is this?", { chatID: "x", reach: "external", signal: new AbortController().signal })).system ?? "";
+  const c = (globalThis as unknown as { __basedChat: { controller: { hooks: { about(): unknown; prepare(text: string, ctx: unknown): Promise<{ system?: string }> } } } }).__basedChat.controller;
+  return (await c.hooks.prepare("What is this?", { chatID: "x", reach: "external", signal: new AbortController().signal, about: c.hooks.about() })).system ?? "";
 });
 
 test.beforeEach(async ({ page }) => {
