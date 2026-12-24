@@ -193,6 +193,8 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
   const settle = (s: Rec<SuggestionData> | SuggestionView, as: "done" | "dismissed") => {
     hold(s.id);
     setOpenID(undefined);
+    // Der Hinweis zum vorigen Vorschlag zeigt „Undo Z“, Z meint aber ab jetzt diesen.
+    setToast(undefined);
     const text = as === "done" ? "Marked done" : "Dismissed";
     const run = () => client.agents({ op: "suggestionSettle", id: s.id, as });
     const job = run();

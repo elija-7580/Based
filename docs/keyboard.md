@@ -43,6 +43,8 @@ Ausnahme ist das Whiteboard mit seinen Werkzeugtasten.
 hat; ⇧⌘Z wiederholt sie. Im Text gehört ⌘Z dem Text. Steht eine Datenbank auf dem Bildschirm, geht die jüngere
 Änderung vor. Wer etwas löscht, archiviert, erledigt oder verschiebt, meldet den Rückweg an: `runUndoable` für Befehle
 an den Speicher, `offerUndo` für alles andere (Server, Mail). Was nicht mehr geht (Mail ist gesendet), sagt `valid`.
+Ein Tastendruck nimmt einen Schritt zurück, gehalten bleibt es bei dem einen. Scheitert er (Netz weg), bleibt er der nächste;
+nach dem dritten Fehlschlag gibt er den Weg frei. ⌘Z nach „Assign“ nimmt nur den eben ergänzten Zuständigen zurück.
 
 ## Regeln
 

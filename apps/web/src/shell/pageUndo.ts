@@ -81,7 +81,7 @@ export function offerUndo(text: string | undefined, undo: () => Promise<unknown>
     const step = steps.find((s) => s.seq === mine);
     if (!step) return;
     set(steps.filter((s) => s.seq !== mine));
-    await undo().then(() => tookBack(step), () => undefined);
+    await undo().then(() => tookBack(step), () => { putBack(step); });
   };
 }
 
@@ -138,6 +138,43 @@ export function takeStep(): PageStep | undefined {
   return last;
 }
 
+/** So oft darf ein Schritt scheitern; danach fällt er weg, sonst käme ⌘Z nie an ihm vorbei. */
+const MAX_FAILURES = 3;
+const failures = new Map<number, number>();
+const mayRetry = (step: PageStep) => {
+  const n = (failures.get(step.seq) ?? 0) + 1;
+  if (n < MAX_FAILURES) failures.set(step.seq, n); else failures.delete(step.seq);
+  return n < MAX_FAILURES;
+};
+/** Das Zurücknehmen ging gerade nicht (Netz weg): wieder an seine Stelle, sonst nähme das nächste ⌘Z etwas anderes zurück. */
+function putBack(step: PageStep): void {
+  if (mayRetry(step)) set([...steps, step].sort((a, b) => a.seq - b.seq).slice(-MAX_STEPS));
+}
+
+// Schnelles ⌘Z ⌘Z ⇧⌘Z ⌘Z: eins nach dem anderen. Welcher Schritt gemeint ist, entscheidet sich erst, wenn er dran ist;
+// vorher fehlte der, den ein laufendes ⇧⌘Z gerade erst zurücklegt.
+let line: Promise<unknown> = Promise.resolve();
+function inLine<T>(job: () => Promise<T>): Promise<T> {
+  const p = line.then(job);
+  line = p.catch(() => undefined);
+  return p;
+}
+
+/**
+ * Den jüngsten Schritt zurücknehmen. `run` führt ihn aus; `false`: es hat sich seither geändert, der Schritt ist erledigt.
+ * Antwort: der Schritt und was daraus wurde, oder nichts, wenn es keinen gibt.
+ */
+export const undoNext = (run: (step: PageStep) => Promise<boolean>): Promise<{ step: PageStep; result: "done" | "changed" | "failed" } | undefined> => inLine(async () => {
+  const step = takeStep();
+  if (!step) return undefined;
+  try {
+    if (!(await run(step))) return { step, result: "changed" };
+    tookBack(step);
+    return { step, result: "done" };
+  } catch { putBack(step); return { step, result: "failed" }; }
+});
+export const redoNext = (): Promise<PageStep | undefined> => inLine(redoStep);
+
 /** Zurückgenommen: ab jetzt lässt er sich wiederholen. */
 export function tookBack(step: PageStep): void {
   if (step.redo) undone = [...undone, step].slice(-MAX_STEPS);
@@ -149,8 +186,10 @@ export const nextRedo = (): PageStep | undefined => undone[undone.length - 1];
 export async function redoStep(): Promise<PageStep | undefined> {
   const step = nextRedo();
   if (!step?.redo) return undefined;
-  undone = undone.slice(0, -1);
-  const back = await step.redo();
+  const before = undone = undone.slice(0, -1);
+  let back: WayBack | void;
+  // Gescheitert: ⇧⌘Z meint beim nächsten Mal wieder diesen, außer es kam inzwischen etwas Neues dazu.
+  try { back = await step.redo(); } catch (e) { if (undone === before && mayRetry(step)) undone = [...before, step]; throw e; }
   const { seq: _seq, at: _at, ...rest } = step;
   // Der Bereich zeigt beim Wiederholen keinen eigenen Hinweis: dann sagt ihn der gemeinsame.
   push({ ...rest, text: step.text ?? step.label, ...(back ? { undo: back } : {}) });

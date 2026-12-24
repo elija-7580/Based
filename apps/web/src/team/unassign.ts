@@ -29,8 +29,30 @@ export async function assignTaskTo(client: StoreClient, rowID: string, to: Assig
   return result;
 }
 
+/**
+ * Weg zurück und noch einmal hin für eine Zuweisung: nimmt nur den eben ergänzten Zuständigen und seinen neuen Lauf
+ * zurück. Wer schon vorher an der Aufgabe arbeitete, arbeitet weiter.
+ */
+export function assignSteps(client: StoreClient, first: Exclude<DelegateResult, { status: "rejected" }>, to: AssignTo): { undo: () => Promise<void>; redo: () => Promise<void> } {
+  let last = first;
+  return {
+    undo: async () => {
+      await client.agents({ op: "undoAssign", rowID: last.rowID, back: last.back ?? {} });
+      const run = client.getState().agents?.runs.find((r) => r.id === last.run.id);
+      if (!run || !isRunFinished(run.data.status)) {
+        tasksRuntime(client).agents.cancel(last.run.id);
+        await client.agents({ op: "updateRun", id: last.run.id, patch: { status: "cancelled", lease: null } });
+      }
+      window.dispatchEvent(new Event("based:relations-changed"));
+    },
+    redo: async () => { last = await assignTaskTo(client, last.rowID, to); },
+  };
+}
+
 /** Wie `assignTaskTo`, mit Hinweis und ⌘Z. */
 export async function assignWithUndo(client: StoreClient, rowID: string, to: AssignTo, name: string): Promise<void> {
   const result = await assignTaskTo(client, rowID, to);
-  if (result.status !== "duplicate") offerUndo(`Assigned to ${name}`, () => unassignTask(client, rowID), { redo: () => assignTaskTo(client, rowID, to) });
+  if (result.status === "duplicate") return;
+  const { undo, redo } = assignSteps(client, result, to);
+  offerUndo(`Assigned to ${name}`, undo, { redo });
 }

@@ -162,7 +162,8 @@ test("Zwei Freigaben warten: Y gilt der gezeigten, die andere wartet weiter", as
   await page.keyboard.press("y");
   await expect(page.getByRole("navigation").getByText("Calendar APIs compared")).toBeVisible({ timeout: 15_000 });
   await expect(needs(page, "sync engines")).toBeVisible();
-  await expect(group(page, "needs").getByTestId("home-row")).toHaveCount(1);
+  // Eine Freigabe wartet noch. Daneben kann schon das fertige Ergebnis des ersten Laufs auf einen Blick warten.
+  await expect(group(page, "needs").getByRole("button", { name: /^Allow/ })).toHaveCount(1);
   await page.waitForTimeout(1200);
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toHaveCount(0);
   // Sie steht mit Deny D und Allow A in der Zeile; ein neues A gilt ihr.

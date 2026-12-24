@@ -1065,6 +1065,8 @@ export class MailStore {
   /** Rückweg in die gemeinsame Liste (⌘Z, auch aus einem anderen Bereich) und an den Hinweis; gilt nur für diesen Server. */
   private offer(label: string, undo: () => Promise<void>, o: Pick<UndoOptions, "redo" | "valid"> = {}) {
     const api = this.api;
+    // Der Hinweis davor bietet noch „Undo“ an, meinte aber ab jetzt diesen Schritt: weg damit, der neue kommt gleich.
+    if (this.state.toast?.undo) this.set({ toast: undefined });
     this.undoAction = offerUndo(undefined, undo, { label, redo: o.redo, valid: () => this.api === api && (o.valid?.() ?? true) });
   }
 

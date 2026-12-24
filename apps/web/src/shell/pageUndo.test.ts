@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { chatDeleted, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
+import { chatDeleted, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, redoNext, subscribeSteps, takeStep, trashedText, undoNext } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -97,5 +97,46 @@ describe("Schritte an Seiten zurücknehmen", () => {
     expect(undoKey({ ...e, key: "Z", shiftKey: true })).toBe("redo");
     expect(undoKey({ ...e, metaKey: false, ctrlKey: true, key: "y" })).toBe("redo");
     expect(undoKey({ ...e, metaKey: false })).toBeUndefined();
+  });
+});
+
+describe("⌘Z und ⇧⌘Z schnell hintereinander, und wenn es einmal nicht geht", () => {
+  afterEach(() => { while (takeStep()); });
+  const run = async (s: { undo: unknown }) => { await (s.undo as () => Promise<unknown>)(); return true; };
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const gone = () => {
+    const at: Record<string, boolean> = { A: true, B: true };
+    for (const k of ["A", "B"]) offerUndo(undefined, async () => { await later(); at[k] = false; }, { label: k, redo: async () => { await later(); at[k] = true; } });
+    return at;
+  };
+  it("⇧⌘Z und gleich danach ⌘Z meint denselben Schritt, nicht den davor", async () => {
+    const at = gone();
+    await undoNext(run);
+    expect(at).toEqual({ A: true, B: false });
+    void redoNext();
+    expect((await undoNext(run))?.step.label).toBe("B");
+    expect(at).toEqual({ A: true, B: false });
+  });
+  it("scheitert ein Schritt, kommt er beim nächsten ⌘Z noch einmal dran; nach dem dritten Mal gibt er den Weg frei", async () => {
+    let offline = true;
+    const done: string[] = [];
+    offerUndo(undefined, async () => { done.push("A"); }, { label: "A" });
+    offerUndo(undefined, async () => { if (offline) throw new Error("offline"); done.push("B"); }, { label: "B" });
+    expect((await undoNext(run))?.result).toBe("failed");
+    offline = false;
+    expect((await undoNext(run))?.step.label).toBe("B");
+    expect(done).toEqual(["B"]);
+    offerUndo(undefined, async () => { throw new Error("gone"); }, { label: "C" });
+    for (let i = 0; i < 3; i++) expect((await undoNext(run))?.step.label).toBe("C");
+    expect((await undoNext(run))?.step.label).toBe("A");
+  });
+  it("scheitert das Wiederholen, bleibt es für das nächste ⇧⌘Z stehen", async () => {
+    let offline = true, count = 0;
+    offerUndo(undefined, async () => undefined, { label: "A", redo: async () => { if (offline) throw new Error("offline"); count += 1; } });
+    await undoNext(run);
+    await expect(redoNext()).rejects.toThrow("offline");
+    offline = false;
+    await redoNext();
+    expect(count).toBe(1);
   });
 });

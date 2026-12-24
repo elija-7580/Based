@@ -8,7 +8,7 @@ import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { overlayOpen } from "../shell/areaKeys.js";
-import { lastStep, nextRedo, redoStep, subscribeSteps, takeStep, tookBack, undoKey, type PageStep } from "../shell/pageUndo.js";
+import { lastStep, nextRedo, redoNext, subscribeSteps, undoKey, undoNext } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 
 const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=button])"));
@@ -42,29 +42,26 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
   const say = useCallback((text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text })), []);
   const seen = useRef(open);
   seen.current = open;
-  // Schnelles ⌘Z ⌘Z ⇧⌘Z: eins nach dem anderen, sonst gäbe es beim dritten noch nichts zu wiederholen.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const takeBack = useCallback(async (t: PageStep, told: boolean) => {
-    try {
-      const done = await (typeof t.undo === "function" ? t.undo() : client.command(t.undo));
-      if (typeof t.undo !== "function" && t.undo.op === "undoStep" && done === false) { say("Couldn’t undo. It has changed since."); return; }
-      tookBack(t);
-      if (t.reopen) onOpenPage(t.reopen);
-      t.after?.();
-      const what = t.text ?? t.label;
-      if (!told && what && !areaSaysIt()) say(`Undone: ${what}`);
-    } catch { if (!areaSaysIt()) say("Couldn’t undo that."); }
-  }, [client, onOpenPage, say]);
-  const undo = useCallback(() => {
+  const undo = useCallback(async () => {
     const told = seen.current;
     setShown(undefined);
     setNote(undefined);
-    const t = takeStep();
-    if (t) queue.current = queue.current.then(() => takeBack(t, told));
-  }, [takeBack]);
-  const redo = useCallback(() => {
+    const done = await undoNext(async (t) => {
+      const ok = await (typeof t.undo === "function" ? t.undo() : client.command(t.undo));
+      return !(typeof t.undo !== "function" && t.undo.op === "undoStep" && ok === false);
+    });
+    if (!done) return;
+    const { step: t, result } = done;
+    if (result === "changed") { say("Couldn’t undo. It has changed since."); return; }
+    if (result === "failed") { if (!areaSaysIt()) say("Couldn’t undo that."); return; }
+    if (t.reopen) onOpenPage(t.reopen);
+    t.after?.();
+    const what = t.text ?? t.label;
+    if (!told && what && !areaSaysIt()) say(`Undone: ${what}`);
+  }, [client, onOpenPage, say]);
+  const redo = useCallback(async () => {
     setNote(undefined);
-    queue.current = queue.current.then(redoStep).catch(() => say("Couldn’t redo that."));
+    await redoNext().catch(() => say("Couldn’t redo that."));
   }, [say]);
 
   const busy = useRef(0);
@@ -73,13 +70,14 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
       const k = undoKey(e);
       if (!k || e.defaultPrevented || isText(e.target) || ownUndo(e.target) || overlayOpen()) return;
       const last = k === "undo" ? lastStep() : nextRedo();
-      if (!(last || (k === "redo" && busy.current)) || (last && databaseFirst(client, last.at, k))) return;
+      if (!(last || busy.current) || (last && databaseFirst(client, last.at, k))) return;
       e.preventDefault();
       // Vor den Hörern der Bereiche und Datenbanken: sonst nähmen zwei dieselbe Taste.
       e.stopImmediatePropagation();
+      // Gehalten: ein Schritt je Tastendruck, sonst liefen in einer Sekunde Änderungen aus mehreren Bereichen zurück.
+      if (e.repeat) return;
       busy.current += 1;
-      if (k === "undo") undo(); else redo();
-      void queue.current.finally(() => { busy.current -= 1; });
+      void (k === "undo" ? undo() : redo()).finally(() => { busy.current -= 1; });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -88,7 +86,7 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
   const hide = useCallback(() => { setShown(undefined); setNote(undefined); }, []);
   return (
     <BasedToast key={note ? "note" + note.id : "step" + (shown ?? "")} open={open || !!note} onClose={hide} testID="trash-toast"
-      {...(note ? {} : { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={undo} /> })}>
+      {...(note ? {} : { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => void undo()} /> })}>
       {note?.text ?? step?.text ?? ""}
     </BasedToast>
   );

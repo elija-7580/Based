@@ -5,7 +5,7 @@
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
 import { offerUndo } from "../shell/pageUndo.js";
-import { assignTaskTo, unassignTask } from "../team/unassign.js";
+import { assignSteps, assignTaskTo, unassignTask } from "../team/unassign.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { CaptureDialog } from "../inbox/CaptureDialog.js";
@@ -551,8 +551,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     setDueRev((n) => n + 1);
     // Der Lauf steht gewählt in der Liste, während er von „Queued“ über „Running“ nach „Finished“ wandert.
     setStep(undefined); setFollowRun(undefined); setWantRun(result.run.id);
-    if (result.status === "duplicate") say(`Already assigned to ${name}`);
-    else say(`Assigned to ${name}`, () => unassign(rowID), async () => { await assignTaskTo(client, rowID, to); setAssignRev((n) => n + 1); setDueRev((n) => n + 1); });
+    if (result.status === "duplicate") { say(`Already assigned to ${name}`); return; }
+    const steps = assignSteps(client, result, to);
+    const reload = () => { setAssignRev((n) => n + 1); setDueRev((n) => n + 1); };
+    say(`Assigned to ${name}`, () => steps.undo().then(reload), () => steps.redo().then(reload));
   });
   const unassign = async (rowID: string) => {
     await unassignTask(client, rowID);

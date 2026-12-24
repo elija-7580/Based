@@ -231,6 +231,19 @@ describe("MailStore", () => {
     expect(f.folderOf("t2")).toBe("Archive");
   });
 
+  it("während das nächste Verschieben läuft, bietet der Hinweis zum vorigen kein Undo mehr an", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.archive("t2");
+    expect(store.getState().toast?.undo).toBe(true);
+    f.hold("move");
+    const next = store.archive("t1");
+    expect(store.getState().toast).toBeUndefined();
+    f.release("move");
+    await next;
+    expect(store.getState().toast?.undo).toBe(true);
+  });
+
   it("scheitert das Verschieben, nimmt ⌘Z nicht stattdessen etwas anderes davon zurück", async () => {
     const f = fake();
     const store = await ready(f);
