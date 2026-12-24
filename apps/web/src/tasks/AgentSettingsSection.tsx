@@ -61,7 +61,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
     <VStack gap={4} data-testid="agent-settings">
       <Group>
         <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
-          <Selector label="Planner model" isLabelHidden width={240} value={main.model ?? SAME}
+          <Selector label="Planner model" isLabelHidden width={240} value={main.model ? config.rowRef(main.model) : SAME}
             options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref }))]}
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
         </Row>

@@ -163,7 +163,9 @@ export function BasedQuickPicker({ label, title, scope, value, options, onChange
         </div>)}
       </div>
       {!target && <div role="status" className="based-quick-scope">{options.length ? "No matches" : "No models available"}</div>}
-      {footer && <div className="based-quick-footer" onClick={() => close(false)}>{footer}</div>}
+      {/* Wie bei den Zeilen bleibt der Fokus beim Drücken im Suchfeld: sonst kann er in WebKit (Mac-App) verloren gehen
+          und das Menü schließt, bevor der Klick den Knopf erreicht. */}
+      {footer && <div className="based-quick-footer" onMouseDown={e => e.preventDefault()} onClick={() => close(false)}>{footer}</div>}
     </div>}
   </span>;
 }

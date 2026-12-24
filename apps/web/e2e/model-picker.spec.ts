@@ -2,7 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 
-async function subscriptions(page: Page) {
+const PLAN_MODELS = {
+  codex: { agent: "codex", current: "gpt-a", at: 1, models: [
+    { id: "gpt-a", name: "GPT A", description: "Best for most tasks", effort: "medium", efforts: ["low", "medium", "high", "xhigh"].map(id => ({ id, name: id === "xhigh" ? "Extra high" : id[0]!.toUpperCase() + id.slice(1) })) },
+    { id: "gpt-a-mini", name: "GPT A mini", description: "Fast and light", effort: "low", efforts: [{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }] },
+  ] },
+  claude: { agent: "claude", current: "default", at: 1, models: [
+    { id: "default", name: "Default (recommended)" },
+    { id: "opus", name: "Opus", effort: "high", efforts: [{ id: "medium", name: "Medium" }, { id: "high", name: "High" }] },
+  ] },
+};
+
+async function subscriptions(page: Page, planModels = false) {
   await page.addInitScript(() => {
     if (!localStorage.getItem("based.ai")) localStorage.setItem("based.ai", JSON.stringify({
       model: "chatgpt/auto", pinnedPlan: true, permission: "plan",
@@ -11,8 +22,11 @@ async function subscriptions(page: Page) {
   });
   let paid = false;
   await page.context().route("https://home.example/**", async route => {
-    const path = new URL(route.request().url()).pathname;
-    const json = path.endsWith("/providers") ? {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    // Ohne `planModels` antwortet der Server wie eine ältere Version: keine Modellliste, die drei Stufen bleiben.
+    if (path.endsWith("/coding/models") && !planModels) return route.fulfill({ status: 404, json: { error: "not found" }, headers: { "Access-Control-Allow-Origin": "*" } });
+    const json = path.endsWith("/coding/models") ? PLAN_MODELS[url.searchParams.get("agent") as "codex" | "claude"] : path.endsWith("/providers") ? {
       providers: ["chatgpt", "claude"].map(id => ({ id, ready: true, summary: "Test" })),
       model: paid ? { ready: true, ref: "openai/Mock", source: "server" } : { ready: true, ref: "claude/auto", source: "plan" },
     } : path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false }
@@ -25,7 +39,7 @@ async function subscriptions(page: Page) {
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#chat");
-  await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Standard");
+  await expect(page.getByTestId("chat-model")).toContainText(planModels ? "ChatGPT · Default" : "ChatGPT · Standard");
   return async () => {
     paid = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -108,4 +122,72 @@ test("Agent model is a dialog draft and leaves the chat unchanged", async ({ pag
   await page.keyboard.press("Escape");
   await page.goto("/#chat");
   await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Standard");
+});
+
+test("Manage models opens the chat settings from the picker", async ({ page }) => {
+  await subscriptions(page);
+  const picker = page.getByTestId("chat-model");
+  await picker.getByRole("button", { name: /^Model:/ }).click();
+  await picker.getByRole("button", { name: "Manage models…" }).click();
+  await expect(page.locator(".chat-title")).toHaveText("Chat settings");
+  await expect(picker.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Subscription models come from the CLI; model and thinking level are separate choices", async ({ playwright, browserName, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), { baseURL: baseURL!, serviceWorkers: "block" });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await subscriptions(page, true);
+    const picker = page.getByTestId("chat-model");
+    const trigger = picker.getByRole("button", { name: /^Model:/ });
+    const thinking = page.getByTestId("chat-model-thinking");
+    await expect(thinking).toContainText("Thinking: Medium");
+    await trigger.click();
+    await expect(picker.getByRole("option", { name: /ChatGPT · Default/ })).toContainText("Picked by Codex · now GPT A");
+    await expect(picker.getByRole("option", { name: /Claude · Opus/ })).toBeVisible();
+    // Der Name einer Zeile bleibt ganz lesbar; gekürzt wird die Beschreibung dahinter (24.12.2026).
+    for (const row of await picker.getByRole("option").filter({ hasText: /^(ChatGPT|Claude) · / }).all())
+      expect(await row.locator("span").first().evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(picker.getByRole("option", { name: /^Claude · Default/ })).toHaveCount(1);
+    await picker.getByRole("combobox").fill("mini");
+    await picker.getByRole("option", { name: /ChatGPT · GPT A mini/ }).click();
+    await expect(trigger).toContainText("ChatGPT · GPT A mini · Subscription");
+    await expect(thinking).toContainText("Thinking: Low");
+    await thinking.getByRole("button").click();
+    await expect(page.getByRole("menuitem")).toHaveText([/Default/, /Low/, /Medium/]);
+    await page.getByRole("menuitem", { name: "Medium" }).click();
+    await expect(thinking).toContainText("Thinking: Medium");
+    await expect(thinking).toHaveAttribute("data-active", "");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!).model)).toBe("chatgpt/gpt-a-mini@medium");
+    // Anderes Modell: die Stufe bleibt, weil es sie kennt.
+    await trigger.click();
+    await picker.getByRole("option", { name: /ChatGPT · GPT A\b(?! mini)/ }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!).model)).toBe("chatgpt/gpt-a@medium");
+    // Schmal bleibt alles in der Leiste: die Denkstufe ganz lesbar, der Modellname gekürzt, nichts ragt hinaus.
+    const wide = page.viewportSize()!;
+    await page.setViewportSize({ width: 900, height: 600 });
+    const bar = page.locator(".composer-bar").last();
+    await expect.poll(() => bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await thinking.getByRole("button").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await trigger.boundingBox())!.width).toBeGreaterThan(120);
+    await page.setViewportSize(wide);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+    await expect(trigger).toContainText("ChatGPT · GPT A · Subscription", { timeout: 15_000 });
+    await expect(thinking).toContainText("Thinking: Medium");
+    // Im Agenten-Dialog dieselbe Wahl als Entwurf.
+    await page.goto("/#team");
+    await page.getByRole("button", { name: "New agent" }).click();
+    const agent = page.getByTestId("team-agent-model");
+    await agent.getByRole("button", { name: /^Model:/ }).click();
+    await agent.getByRole("option", { name: /Claude · Opus/ }).click();
+    const level = page.getByTestId("team-agent-model-thinking");
+    await expect(level).toContainText("Thinking: High");
+    await level.getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Medium" }).click();
+    await expect(level).toContainText("Thinking: Medium");
+  } finally {
+    await context.close();
+  }
 });

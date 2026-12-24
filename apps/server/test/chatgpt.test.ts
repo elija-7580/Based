@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudePlanAgent, CodexChatEngine, CodingClient, CodingSessions, runTurn, type AgentDefinition, type ChatEvent, type ToolCall } from "@based/brain";
+import { claudePlanAgent, CodexChatEngine, CodingClient, CodingSessions, planSessionChoice, runTurn, type AgentDefinition, type ChatEvent, type ToolCall } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { get, startApp, TOKEN } from "./helpers.js";
 import { selfHost } from "../src/main.js";
@@ -88,6 +88,30 @@ describe("BSD-257 ChatGPT über Codex", () => {
     expect(sessions.get("chat-1\nhigh")).toBe(id);
     expect(textOf(await turn(engine(), "mcp"))).toBe('["based"]');
     expect((await client.sessions()).length).toBe(1);
+  });
+
+  it("Modelle des Abos: Liste von der CLI, Chat-Turn mit Modell und Denkstufe, nicht angebotene Wahl als Hinweis", async () => {
+    const { client, url } = await setup("chatgpt", [{ ...codex, args: [FAKE, "--models"] }]);
+    const list = await client.models("codex");
+    expect(list.current).toBe("gpt-fake");
+    expect(list.models.map((m) => m.id + ":" + m.efforts?.map((e) => e.id).join(","))).toEqual(["gpt-fake:low,medium,high", "gpt-fake-mini:low,medium", "gpt-fake-pro:medium,high,xhigh"]);
+    expect((await get(`${url}/coding/models`)).status).toBe(400);
+    expect((await get(`${url}/coding/models?agent=nope`)).status).toBe(400);
+    expect((await client.sessions()).length).toBe(0);
+
+    const sessions = new Map<string, string>();
+    const picked = new CodexChatEngine({ backend: client, ...planSessionChoice("gpt-fake-pro@xhigh", true), sessions, key: "m", waitMs: 1000 });
+    expect(textOf(await turn(picked, "config"))).toBe("gpt-fake-pro@xhigh");
+    // Mit eigener Wahl kein Codex-Override daneben: die Sitzung setzt die Stufe selbst.
+    expect(textOf(await turn(picked, "args"))).not.toContain("model_reasoning_effort");
+    // Andere Wahl im selben Chat: eigene Sitzung.
+    const other = new CodexChatEngine({ backend: client, ...planSessionChoice("gpt-fake-mini", true), sessions, key: "m", waitMs: 1000 });
+    expect(textOf(await turn(other, "config"))).toBe("gpt-fake-mini@medium");
+    expect(sessions.size).toBe(2);
+
+    const gone = await turn(new CodexChatEngine({ backend: client, ...planSessionChoice("gpt-old@low", true), sessions: new Map(), key: "g", waitMs: 1000 }), "config");
+    expect(gone.filter((e) => e.type === "notice").map((e) => (e as { text: string }).text)).toEqual(["Codex does not offer the model “gpt-old” with this sign-in. Using its default."]);
+    expect(textOf(gone)).toBe("gpt-fake@low");
   });
 
   it("neue Sitzung mit Verlauf bekommt das Transkript; Einzelaufruf schließt die Sitzung", async () => {
