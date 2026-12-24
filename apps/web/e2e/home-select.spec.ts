@@ -150,7 +150,8 @@ test("Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen 
   await openHome(page);
   const blockID = await command(page, { op: "seedDueTasks" });
   await openHome(page);
-  await expect(page.getByTestId("home-list")).toContainText("File the tax return");
+  // WebKit holt die fälligen Zeilen nach dem Anlegen später als Chromium (wie in home.spec.ts)
+  await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toBeVisible({ timeout: 10_000 });
   await page.goto(`/#page-${blockID}`);
   await page.getByRole("button", { name: "Page menu", exact: true }).click();
   const item = page.getByRole("menuitemcheckbox", { name: "Show on Home" });
@@ -167,5 +168,5 @@ test("Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen 
   await page.getByRole("menuitemcheckbox", { name: "Show on Home" }).click();
   await settled(page);
   await openHome(page);
-  await expect(page.getByTestId("home-list")).toContainText("File the tax return");
+  await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toBeVisible({ timeout: 10_000 });
 });
