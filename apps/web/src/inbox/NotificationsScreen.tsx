@@ -16,6 +16,7 @@ import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSumma
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedCheck, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
+import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
 import { useNow } from "../home/hooks.js";
 import { VoiceStatus } from "./VoiceStatus.js";
@@ -28,7 +29,7 @@ import { MAIL_ALERT_OPTIONS, mailAlerts, type MailAlertMode } from "../mail/aler
 import { featureVisible } from "../shell/beta.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { idleFocus } from "../shell/idleFocus.js";
-import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { categoryIcon, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
@@ -361,9 +362,10 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   const text = inboxText(h);
   // Zwei Zeilen wie bei Linear (Elijá, 22. 12. 2026): oben worum es geht, darunter was passiert ist; links wer es war.
   const who = h.actor && h.actor.kind !== "system" ? h.actor.name : undefined;
+  const circle = inboxCircle(h.kind);
   return (
     <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" lines={2} title={text.title}
-      icon={who ? <BasedFaces names={[who]} /> : <Icon name={categoryIcon(h.category)} size={16} />} iconTone={h.category === "approvals" ? "ink" : "muted"} unread={row.unseen} description={text.detail} meta={shortAge(row.atMs, now)}
+      icon={circle ? <StatusCircle state={circle} size={18} /> : who ? <BasedFaces names={[who]} /> : <Icon name={categoryIcon(h.category)} size={16} />} iconTone={h.category === "approvals" ? "ink" : "muted"} unread={row.unseen} description={text.detail} meta={shortAge(row.atMs, now)}
       data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
       extra={more > 0 ? (
         <span className="inbox-stack" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -400,16 +402,16 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         <span className="inbox-detail-meta"><BasedToken label={kindLabel(h.kind)} /><span className="t-meta">{full(row.atMs)}</span></span>
         {/* Die Karte der Anfrage nennt Titel, Empfänger und Text schon selbst. */}
         {request ? null : <h2 className="t-heading">{h.subject ?? h.title}</h2>}
-        {h.subject && !request ? <p className="inbox-detail-who">{h.title}</p> : null}
+        {h.subject && !request ? <p className="inbox-detail-who">{h.kind === "due" && h.body ? h.title + " · " + h.body : h.title}</p> : null}
       </header>
-      {h.body && !pending && !request ? <p className="inbox-detail-body">{h.body}</p> : null}
+      {h.body && !pending && !request && !(h.subject && h.kind === "due") ? <p className="inbox-detail-body">{h.body}</p> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
       {request && state.agents ? <PhoneRequest key={"request-" + h.id} client={client} snap={state.agents} runID={request} writable={writable} onOpen={onOpen} /> : null}
       {pending && !request ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
-      {request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
-        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant={pending || request ? "secondary" : "primary"} onClick={onOpen} /> : null}
+        {request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
+        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />

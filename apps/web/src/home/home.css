@@ -140,6 +140,7 @@
 .timeline .bar[data-kind="planned"] { background: transparent; border: 1.5px dashed var(--muted); top: 2px; bottom: 2px; }
 .timeline .bar[data-dot] { width: 10px !important; min-width: 10px; height: 10px; top: 4px; transform: translateX(-50%); background: var(--ink); }
 .timeline .now { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px solid var(--ink); }
+/* `flex-direction` ausdrücklich: `.axis` der Arbeitsfläche (workStage.css) stellt sonst die Enden untereinander („1 Jan“ unter „10 Dec“). */
 .timeline .axis { display: flex; flex-direction: row; justify-content: space-between; }
 .timeline-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .timeline-legend span { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -282,3 +283,50 @@ html[data-phone] .project-overview .metrics { display: grid; grid-template-colum
 html[data-phone] .project-overview .metric { overflow-wrap: anywhere; }
 html[data-phone] .project-overview .timeline { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); }
 html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap) { display: none; }
+
+/* Projekt als Seite (24.12.2026): eine Spalte, eine linke Kante; nur der Inhalt rollt, das Eingabefeld steht unten fest wie auf Home. */
+.project-page { height: 100%; min-height: 0; display: flex; flex-direction: column; container: project / inline-size; }
+.project-page-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-6) var(--space-5); }
+.project-page-inner { width: 100%; max-width: 46rem; margin-inline: auto; }
+.project-page-flow { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.project-page-flow[hidden] { display: none; }
+.project-page-head { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.project-page-title { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
+.project-page-title h1 { margin: 0; font-size: var(--type-title-size); font-weight: var(--type-title-weight); line-height: var(--type-title-leading); letter-spacing: var(--type-title-tracking); overflow-wrap: anywhere; }
+.project-page-title .project-subtitle { font-size: var(--type-body-size); color: var(--ink-2); }
+.project-page-title .based-inline-name { max-width: none; }
+.project-page-props { display: flex; flex-direction: column; min-width: 0; }
+.project-page-props .based-property-value > button, .project-page-props .based-property-value .astryx-button { margin-inline-start: calc(-1 * var(--space-3)); }
+.project-page-section { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.project-page-section > h2, .project-page-sectionhead h2 { margin: 0; }
+.project-page-section > p { margin: 0; }
+.project-page-sectionhead { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); }
+.project-page-sectionhead h2 { flex: 1; min-width: 0; }
+.project-page-body { min-width: 0; }
+.project-page-body [data-testid="project-write"] { display: block; padding-block: var(--space-1); font-size: var(--type-body-size); }
+.project-page-entry { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; }
+.project-page-entrytitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Dieselben Kanten wie die Spalte darüber */
+/* Der Rollbalken (--space-2 breit, styles.css) bekommt auf beiden Seiten festen Platz, damit die Spalte mittig bleibt
+   und das Eingabefeld darunter dieselben Kanten hat, ob die Seite rollt oder nicht (WebKit, 900 px). */
+html:not([data-phone]) .project-page-scroll { scrollbar-gutter: stable both-edges; }
+.project-page-dock { flex: none; padding: var(--space-2) max(calc(var(--space-6) + var(--space-2)), calc((100% - 46rem) / 2)) var(--space-4); }
+.project-page-closed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; padding-block: var(--space-2); border-top: 1px solid var(--line); }
+html[data-phone] .project-page-scroll { padding: var(--space-4); }
+html[data-phone] .project-page-dock { padding: var(--space-2) var(--space-4) var(--space-3); }
+/* Der Text beginnt an der Kante der Seite; der Rand für die Griffe bleibt links davon, rechts braucht es keinen. */
+.project-page .project-page-body .shell-editor { margin-inline: calc(-1 * var(--space-8)) 0; }
+.project-page .project-page-body .bx2-editor { padding: 0 0 0 calc(var(--space-8) - var(--space-half)); }
+.project-page-body .bx2-tail { min-height: var(--space-4); }
+/* Dasselbe Feld wie auf Home (overview.css, „die Eingabe als eine runde Zeile“), hier ohne Projekt- und Modellwahl. */
+.project-page-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-page-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
+html:not([data-phone]) .project-page-dock {
+  .composer { border-radius: var(--radius-lg); background: none; padding: 0; }
+  .composer-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-radius: var(--space-6); background: var(--surface-card); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
+  .composer-field:has(:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+  .composer-input { flex: 1 1 14rem; width: auto; min-width: 0; padding: calc((var(--control-md) - 1lh) / 2) 0; }
+  .composer-bar { display: contents; }
+  .composer-field > .based-inline-status { flex: 1 0 100%; }
+  .composer-bar .send { width: var(--control-md); height: var(--control-md); min-width: 0; min-height: 0; margin: 0 0 0 var(--space-1); border-radius: 50%; }
+}

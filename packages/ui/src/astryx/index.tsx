@@ -41,6 +41,7 @@ export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from 
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
 export { BasedFormDialog, BasedInlineForm, BasedInlineName, type BasedInlineFormProps, type BasedInlineNameProps } from "./inline.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
+export { BasedEditableText, BasedPropertyRow, type BasedPropertyRowProps } from "./property.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";
 import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
