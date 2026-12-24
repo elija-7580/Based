@@ -16,6 +16,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { OwnerAccount } from "./account.js";
+import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
 import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
@@ -328,7 +329,10 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     // Passwort und Wiederherstellungs-Codes verloren: nur die Datei, kein Server. Wer an die Konsole des Servers
     // kommt, darf das. Arbeitsbereich und gekoppelte Geräte bleiben; nur Konto und dessen Anmeldungen verschwinden.
     const db = openNodeDatabase(opts.db);
-    const had = new OwnerAccount(db).reset(new OwnerDevices(db));
+    const resetDevices = new OwnerDevices(db);
+    // Apps, die sich mit dem Konto verbunden haben (claude.ai), verlieren ihren Zugang mit.
+    new McpGrants(db, resetDevices).removeAll();
+    const had = new OwnerAccount(db).reset(resetDevices);
     db.close();
     process.stderr.write(had ? `based-server: the account is removed (${opts.db}). The main token works from anywhere again; restart the server and set up a new account.\n` : `based-server: ${opts.db} has no account.\n`);
     return;

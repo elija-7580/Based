@@ -604,7 +604,7 @@ export function createApp(opts: AppOptions): App {
   const mainOnly = canManage(account);
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly);
-  const { attempt } = registerAccount(router, account, devices, opts.nowMillis);
+  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants);
   registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL });
   registerCloudFolders(router, assets, opts.cloudRoots);
 

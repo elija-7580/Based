@@ -21,7 +21,7 @@ import { tooMany, type RouteResult, type Router } from "./router.js";
 export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 90 * 24 * 60 * 60_000;
 export const CODE_TTL_MS = 5 * 60_000;
-/** Ein schon getauschtes Erneuerungstoken, das später noch einmal kommt, gilt als gestohlen: der Zugang endet. */
+/** Ein schon getauschtes Erneuerungstoken gilt so lange noch einmal (verlorene Antwort); danach gilt es als gestohlen und der Zugang endet. */
 export const REFRESH_REUSE_GRACE_MS = 60_000;
 export const MAX_OAUTH_CLIENTS = 200;
 const MAX_CODES = 100;
@@ -128,12 +128,16 @@ export class McpGrants {
     if (!r || String(r.client) !== client) return undefined;
     const device = String(r.device);
     if (r.spent != null) {
-      if (now - Number(r.spent) > REFRESH_REUSE_GRACE_MS) this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ?", [device]);
+      // Kurz nach dem Tausch noch einmal dasselbe Token: die Antwort ging verloren oder zwei Anfragen liefen zugleich.
+      // Die App bekommt ein weiteres Paar, statt die Verbindung zu verlieren. Später gilt das Token als gestohlen.
+      if (now - Number(r.spent) <= REFRESH_REUSE_GRACE_MS && this.devices.touch(device)) return this.issue(device, String(r.client));
+      this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ?", [device]);
       return undefined;
     }
     if (Number(r.expires) <= now || !this.devices.touch(device)) return undefined;
     this.db.run("UPDATE mcp_oauth_tokens SET spent = ? WHERE hash = ?", [now, sha(token)]);
-    this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ? AND kind = 'access'", [device]);
+    // Ältere Paare dieses Zugangs enden hier, auch eines, das nach einer verlorenen Antwort nie benutzt wurde.
+    this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ? AND (kind = 'access' OR (spent IS NULL AND expires < ?))", [device, now + REFRESH_TTL_MS - REFRESH_REUSE_GRACE_MS]);
     return this.issue(device, String(r.client));
   }
 
@@ -154,6 +158,14 @@ export class McpGrants {
     this.forget(String(r.device));
     this.devices.remove(String(r.device));
     return String(r.device);
+  }
+
+  /** Alle über die Anmeldung verbundenen Apps entfernen (Konto zurückgesetzt, „überall abmelden“). */
+  removeAll(): number {
+    const ids = this.db.all("SELECT DISTINCT device FROM mcp_oauth_tokens").map((r) => String(r.device));
+    for (const id of ids) this.devices.remove(id);
+    this.db.run("DELETE FROM mcp_oauth_tokens");
+    return ids.length;
   }
 
   /** Eintrag wurde in Based entfernt. */

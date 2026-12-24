@@ -167,13 +167,17 @@ it("turns a code into short-lived tokens that work on /mcp only, and rotates the
   expect(next.body.refresh_token).not.toBe(refresh);
   expect((await t.mcp(access)).status).toBe(401);
   expect((await t.mcp(next.body.access_token)).status).toBe(200);
-  // Dasselbe Token gleich noch einmal (Wiederholung nach Zeitüberschreitung): abgelehnt, Zugang bleibt.
-  expect((await renew(refresh)).body.error).toBe("invalid_grant");
+  // Dasselbe Token gleich noch einmal (Antwort ging verloren): die App bekommt ein weiteres Paar, beide gelten.
+  const again = await renew(refresh);
+  expect(again.status).toBe(200);
+  expect((await t.mcp(again.body.access_token)).status).toBe(200);
   expect((await t.mcp(next.body.access_token)).status).toBe(200);
-  // Zugangstoken läuft nach einer Stunde ab; Erneuern geht weiter.
+  expect((await renew(refresh.replace("bdr_", "bdr_x"))).body.error).toBe("invalid_grant");
+  // Zugangstoken läuft nach einer Stunde ab; Erneuern geht weiter, das nie benutzte Paar endet dabei.
   t.advance(ACCESS_TTL_MS + 1);
   expect((await t.mcp(next.body.access_token)).status).toBe(401);
   const third = await renew(next.body.refresh_token!);
+  expect((await renew(again.body.refresh_token!)).body.error).toBe("invalid_grant");
   expect((await t.mcp(third.body.access_token)).status).toBe(200);
   // Ein altes Erneuerungstoken taucht später wieder auf: der ganze Zugang endet.
   t.advance(REFRESH_REUSE_GRACE_MS + 1);
@@ -197,6 +201,12 @@ it("ends access when the app is removed in Based or disconnects itself", async (
   expect((await t.mcp(b.access_token)).status).toBe(401);
   expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
   expect((await t.form("/oauth/revoke", { token: "unknown" })).status).toBe(200);
+  // „Überall abmelden“ beim Ändern des Passworts trennt auch verbundene Apps.
+  const c = await connect();
+  const changed = await post(t.app.url + "/account/v1/password", { current: PASSWORD, password: "another long password", signOutOthers: true });
+  expect(changed.body).toMatchObject({ ok: true, signedOut: 1 });
+  expect((await t.mcp(c.access_token)).status).toBe(401);
+  expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
   // Das Haupt-Token bleibt, wie es war.
   expect((await t.mcp(TOKEN)).status).toBe(200);
 });
