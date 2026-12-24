@@ -17,6 +17,7 @@ import type { OwnerAccount } from "./account.js";
 import type { AuditLog } from "./audit.js";
 import { normalizeLogin } from "./account.js";
 import type { OwnerDevices } from "./devices.js";
+import { OWNER_ACCOUNT, type SecondFactorCheck } from "./two-factor.js";
 import { tooMany, type RouteResult, type Router } from "./router.js";
 
 export const ACCESS_TTL_MS = 60 * 60_000;
@@ -33,7 +34,7 @@ export const HOSTED_REDIRECTS: readonly string[] = ["https://claude.ai/api/mcp/a
 
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
  * Schlüssel einer erlaubten Rückkehradresse, sonst `undefined`. Loopback (RFC 8252) gilt ohne Port: Claude Code
@@ -221,17 +222,19 @@ input{display:block;width:100%}
 button{cursor:pointer;font-weight:500}
 button.go{background:var(--button);color:#fff;box-shadow:none}
 :focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.code{margin:24px 0;color:var(--ink);font:600 28px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
 .bad{color:var(--danger);font-size:13px;margin-top:12px}
 @media(pointer:coarse){input,button{height:44px;font-size:16px}.row button{flex:1}}`;
 
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="#0A66F0"/></svg>`;
 
-const page = (title: string, inner: string, status = 200): RouteResult => ({
+/** Seite dieses Servers rund um die Anmeldung; auch company-login.ts nutzt sie. */
+export const signInPage = (title: string, inner: string, status = 200): RouteResult => ({
   status, headers: PAGE_HEADERS,
   html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Based</title><style>${STYLE}</style></head><body><header>${LOGO}Based</header><main>${inner}</main></body></html>`,
 });
 
-const note = (title: string, text: string, status = 400) => page(title, `<h1>${escape(title)}</h1><p>${escape(text)}</p>`, status);
+const note = (title: string, text: string, status = 400) => signInPage(title, `<h1>${escape(title)}</h1><p>${escape(text)}</p>`, status);
 
 const FIELDS = ["client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "response_type", "scope", "resource"] as const;
 
@@ -242,9 +245,17 @@ export interface McpOAuthDeps {
   attempt: (req: IncomingMessage, secret: string, path: string, verify: () => boolean) => { ok: true } | { ok: false; retryAfter?: number };
   publicURL?: string | undefined;
   audit?: AuditLog | undefined;
+  /** Zweiter Faktor des Besitzers (two-factor.ts); ohne: nur das Passwort. */
+  second?: SecondFactorCheck | undefined;
+  now?: (() => number) | undefined;
 }
 
-export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit }: McpOAuthDeps) {
+/** So lange gilt das richtige Passwort, bis der Code eingegeben ist. */
+export const SECOND_STEP_MS = 5 * 60_000;
+
+export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit, second = () => undefined, now = Date.now }: McpOAuthDeps) {
+  // Passwort war richtig, der Code fehlt noch. Gilt nur für genau diese Anfrage einer App.
+  const waiting = new Map<string, { client: string; redirect: string; challenge: string; login: string; expires: number }>();
   const open = { access: "public" as const, bodyLimit: 16 * 1024 };
   const meta = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "max-age=300", "Access-Control-Allow-Origin": "*" } });
   const fail = (code: string, description: string, status = 400): RouteResult => ({ status, json: { error: code, error_description: description }, headers: { "Cache-Control": "no-store" } });
@@ -314,12 +325,24 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
     const host = new URL(redirect).host;
     const loopback = redirectKey(redirect)?.startsWith("loopback ");
     const login = normalizeLogin(get("login")) ?? "";
-    return page(`Connect ${client.name}`, `<h1>Connect ${escape(client.name)} to Based</h1>
+    return signInPage(`Connect ${client.name}`, `<h1>Connect ${escape(client.name)} to Based</h1>
 <p>Sign in with your Based account to allow it. After that you return to <strong>${escape(host)}</strong>${loopback ? " (an app on this computer)" : ""}.</p>
 <ul><li>It can read and change pages, databases, tasks, mail and calendar in this workspace.</li><li>Deleting, sending and other actions that reach outside still wait for your OK in Based.</li><li>You can remove it any time in Based under Settings → Connect AI apps.</li></ul>
 <form method="post" action="/oauth/authorize">${hidden}
 <label for="login">Email</label><input id="login" name="login" type="email" autocomplete="username" required maxlength="254" value="${escape(login)}"${login ? "" : " autofocus"}>
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"${login ? " autofocus" : ""}>
+${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
+<div class="row"><button type="submit" name="decision" value="deny" formnovalidate>Cancel</button><button class="go" type="submit" name="decision" value="allow">Allow</button></div>
+</form>`, status);
+  };
+
+  /** Zweiter Schritt: nur der Code. Das Passwort steht nicht noch einmal in der Seite, nur ein Verweis auf den ersten Schritt. */
+  const askCode = (get: (name: string) => string | undefined, client: Client, ticket: string, problem?: string, status = 200) => {
+    const hidden = FIELDS.map((f) => { const val = get(f); return val === undefined ? "" : `<input type="hidden" name="${f}" value="${escape(val)}">`; }).join("");
+    return signInPage(`Connect ${client.name}`, `<h1>Enter your code</h1>
+<p>Open your authenticator app and enter the code for Based to connect <strong>${escape(client.name)}</strong>. A recovery code works too.</p>
+<form method="post" action="/oauth/authorize">${hidden}<input type="hidden" name="step" value="${escape(ticket)}">
+<label for="code">Code</label><input id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required maxlength="64" autofocus>
 ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
 <div class="row"><button type="submit" name="decision" value="deny" formnovalidate>Cancel</button><button class="go" type="submit" name="decision" value="allow">Allow</button></div>
 </form>`, status);
@@ -342,6 +365,22 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     if ("stop" in c) return c.stop;
     if (get("decision") !== "allow") return c.back({ error: "access_denied" });
     if (!account.state().configured) return noAccount();
+    const allow = () => {
+      router.config.log.info("MCP app allowed", { client: c.client.id });
+      return c.back({ code: grants.code(c.client, c.redirect, c.challenge) });
+    };
+    const step = get("step");
+    if (step !== undefined) {
+      const w = waiting.get(sha(step));
+      if (!w || w.expires <= now() || w.client !== c.client.id || w.redirect !== c.redirect || w.challenge !== c.challenge || w.login !== account.state().login) {
+        return consent(get, c.client, c.redirect, "This took too long. Sign in again.", 401);
+      }
+      const refused = second(req, OWNER_ACCOUNT, get("code"), "/oauth/authorize");
+      if (refused?.status === 429) return { ...askCode(get, c.client, step, "Too many wrong codes. Use a recovery code or try again later.", 429)!, headers: { ...PAGE_HEADERS, ...refused.headers } };
+      if (refused) return askCode(get, c.client, step, "This code is wrong or was already used. Wait for the next one and try again.", 401);
+      waiting.delete(sha(step));
+      return allow();
+    }
     const login = normalizeLogin(get("login"));
     const password = get("password") ?? "";
     if (!password) return consent(get, c.client, c.redirect, "Enter your email and password.", 400);
@@ -351,8 +390,14 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
       if (found.retryAfter !== undefined) return { ...consent(get, c.client, c.redirect, "Too many failed attempts. Try again later.", 429)!, headers: { ...PAGE_HEADERS, ...tooMany(found.retryAfter)!.headers } };
       return consent(get, c.client, c.redirect, "Wrong email or password.", 401);
     }
-    router.config.log.info("MCP app allowed", { client: c.client.id });
-    return c.back({ code: grants.code(c.client, c.redirect, c.challenge) });
+    if (second(req, OWNER_ACCOUNT, undefined, "/oauth/authorize")) {
+      const t = now(), ticket = secret("");
+      for (const [k, w] of waiting) if (w.expires <= t) waiting.delete(k);
+      while (waiting.size >= MAX_CODES) waiting.delete(waiting.keys().next().value!);
+      waiting.set(sha(ticket), { client: c.client.id, redirect: c.redirect, challenge: c.challenge, login: login!, expires: t + SECOND_STEP_MS });
+      return askCode(get, c.client, ticket);
+    }
+    return allow();
   }, open);
 
   router.add("POST", "/oauth/token", ({ body }) => {
