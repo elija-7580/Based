@@ -315,4 +315,4 @@ it("wrong passwords lock only the account they were tried on", async () => {
   for (let i = 0; i < MEMBER_FAILURE_LIMIT; i++) expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: "wrong password " + i }, `198.51.100.${i}`)).status).toBe(401);
   expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD }, "192.0.2.1")).status).toBe(429);
   expect((await call("POST", "/account/v1/login", "", { login: "mia@example.org", password: MEMBER_PASSWORD }, "192.0.2.2")).status).toBe(201);
-});
+}, 30_000); // rechnet dutzende echte Passwort-Prüfungen: allein 2,5 s, auf einem vollen CI-Rechner über 5 s
