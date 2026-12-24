@@ -42,6 +42,8 @@ let objects: ObjectDirectory | undefined;
 let dropSources: (() => void) | undefined;
 let meeting: WebMeetingHost | undefined;
 
+/** Titel, Icon und Papierkorb beliebiger Seiten, wie Erwähnungen im Editor sie zeigen (Chat-Antworten). */
+export const pageDirectory = (): ShellPageDirectory | undefined => directory;
 /** Codex-Review F20: dieselbe Objektsuche wie im @-Menü, für den Verbinden-Dialog (Connected). */
 export const objectSearch = (): ObjectDirectory | undefined => objects;
 /** BSD-281: die Aufnahme-Pille in der Seitenleiste liest den Zustand der laufenden Aufnahme. */

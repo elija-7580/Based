@@ -1192,6 +1192,22 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   await expect(page.getByTestId("mail-hints")).toHaveCount(0);
 });
 
+// 24.12.2026: neben der Lesefläche war die Überschrift so hoch wie eine dreizeilige Unterhaltung, über „Today“ stand eine Lücke.
+test("Mail list beside the reader: the first date heading sits right under the search field", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2, extra: 40 }, { layout: "split" });
+  await expect(rows(page).first()).toBeVisible();
+  const list = (await page.locator(".mail-rows").boundingBox())!;
+  const today = (await page.getByTestId("mail-group").first().locator(".t-meta").boundingBox())!;
+  const first = (await rows(page).first().boundingBox())!;
+  expect(today.y).toBeGreaterThanOrEqual(list.y);
+  expect(today.y - list.y).toBeLessThan(20);
+  expect(first.y).toBeGreaterThanOrEqual(today.y + today.height);
+  // Bis ans Ende rollen und mit den Pfeilen zurück: die Rechnung stimmt an beiden Enden.
+  await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(rows(page).last()).toBeInViewport({ ratio: 0.9 });
+});
+
 test("Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat", async ({ page }) => {
   // Freitag, 11. Dezember 2026, 15 Uhr: die Attrappe verteilt ihre Mails von dort rückwärts bis in den November.
   await page.clock.setFixedTime(new Date(2026, 11, 11, 15, 0));

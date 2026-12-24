@@ -1,17 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.artifact-link {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-block: var(--space-2);
-  padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: inset 0 0 0 1px var(--line);
-}
 .artifact-thumb { flex: 1 0 100%; height: calc(var(--space-8) * 4); overflow: hidden; border-radius: var(--radius-md); background: var(--bg); cursor: pointer; }
 .artifact-thumb iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
-.artifact-link .backlink {
-  flex: 1; min-width: 0; margin: 0; min-height: var(--control-md); font-size: var(--type-ui-size);
-}
-.artifact-link .backlink:hover { background: var(--selected); }
-.artifact-link .connected-label { margin-left: auto; }
 .artifact-panel {
   flex: 0 1 52%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   gap: var(--space-2); margin: var(--space-2) var(--space-3) var(--space-3) 0;
@@ -38,7 +29,7 @@
   .chat-main:has(+ .artifact-panel), .chat-side:has(~ .artifact-panel) { display: none; }
   .artifact-panel { flex: 1; margin-inline: var(--space-2); }
 }
-html[data-phone] :is(.artifact-link, .artifact-panel) button {
+html[data-phone] .artifact-panel button {
   min-height: var(--phone-hit); min-width: var(--phone-hit);
 }
 /* Apply the existing small composer layout to its actual column in split view. */

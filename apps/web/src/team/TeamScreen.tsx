@@ -121,7 +121,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const now = useNow(60_000);
   const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
-  const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
+  const work = useMemo(() => (snap && (tab === "squads" || tab === "routines") ? workRows(snap, 12, tab) : []), [snap, tab]);
   // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
@@ -218,7 +218,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         )}
         {tab === "squads" && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {!work.length || !(tab === "squads" || tab === "routines") ? null : <section className="team-work" aria-label="Recent tasks">
+        {!work.length ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
             <ul className="team-rows" data-testid="team-work">
               {work.map((w) => (
