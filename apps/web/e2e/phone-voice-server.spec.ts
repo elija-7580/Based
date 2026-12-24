@@ -89,16 +89,22 @@ async function open(playwright: PlaywrightWorkerArgs["playwright"], baseURL: str
   return { context, page, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
 }
 
-/** „Record“ auf Home, ein paar Sekunden sprechen lassen, „Stop“. Die Karte bleibt offen. */
-async function record(page: Page) {
+/**
+ * „Record“ auf Home, ein paar Sekunden sprechen lassen, „Stop“ in der Kapsel über der Leiste. Seit 24.12.2026 öffnet
+ * die Aufnahme keinen Dialog mehr: sie sichert sich nach dem Stopp selbst und meldet sich mit einem Hinweis.
+ */
+async function record(page: Page, during?: () => Promise<void>) {
   await page.getByTestId("phone-voice").tap();
-  const dialog = page.getByTestId("phone-note");
-  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  const bar = page.getByTestId("phone-recording");
+  const stop = bar.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toBeEnabled();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.waitForTimeout(1800);
+  await during?.();
   await stop.tap();
-  await expect(dialog).toContainText("Saved on this device");
-  return dialog;
+  await expect(page.getByTestId("phone-voice-saved")).toContainText("Voice note saved to Inbox");
+  await expect(bar).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 }
 
 async function plays(dialog: ReturnType<Page["getByTestId"]>) {
@@ -120,13 +126,10 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     const { page, close } = await open(playwright, baseURL!);
     try {
       const before = await captures(page);
-      const dialog = await record(page);
-      // Die Karte zeigt, was verstanden wurde; die Quittung im Eingang trägt denselben Titel.
-      await expect(dialog.getByTestId("phone-heard")).toHaveText("Abo-Kiste mit Gemüse der Woche anbieten", { timeout: 20_000 });
-      await plays(dialog);
-      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      await record(page);
+      // Ohne weiteres Zutun: die Quittung im Eingang heißt nach dem Gesagten.
+      await expect.poll(async () => (await added(page, before)).title, { timeout: 20_000 }).toBe("Abo-Kiste mit Gemüse der Woche anbieten");
       const note = await added(page, before);
-      expect(note).toMatchObject({ title: "Abo-Kiste mit Gemüse der Woche anbieten" });
       await page.goto("/#page-" + note.page);
       await expect(page.getByLabel("Page title")).toHaveValue("Abo-Kiste mit Gemüse der Woche anbieten");
       const block = page.getByTestId("meeting-block");
@@ -149,9 +152,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     try {
       const before = await captures(page);
       await offline(context, true);
-      const dialog = await record(page);
-      await plays(dialog);
-      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      await record(page);
       const note = await added(page, before);
       expect(note.title).toMatch(/^Voice note — /);
       await page.goto("/#page-" + note.page);
@@ -177,9 +178,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     try {
       const before = await captures(page);
       writeFileSync(failFlag, "1");
-      const dialog = await record(page);
-      await plays(dialog);
-      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      await record(page);
       const note = await added(page, before);
       await page.goto("/#page-" + note.page);
       const block = page.getByTestId("meeting-block");
@@ -206,7 +205,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     try {
       const before = await captures(page);
       await page.getByTestId("phone-voice").tap();
-      await expect(page.getByTestId("phone-note").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+      await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
       await page.waitForTimeout(3200);
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -238,7 +237,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       await other.goto("/favicon.svg");
       await page.bringToFront();
       await page.getByTestId("phone-voice").tap();
-      await expect(page.getByTestId("phone-note").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+      await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
       await page.waitForTimeout(2200);
       await other.evaluate(async () => {
         const name = (await navigator.locks.query()).held!.map(l => l.name!).find(n => n.startsWith("based-recording:"))!;
@@ -246,6 +245,45 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       });
       await page.reload();
       await expect(page.getByTestId("phone-note").getByRole("alert")).toContainText("An unsent recording was recovered", { timeout: 15_000 });
+    } finally { await close(); }
+  });
+
+  // Elija, 24.12.2026: „das recording blockt alles, das soll wenn als background activity sein die dann
+  // transkribiert und in die inbox kommt“. Während der Aufnahme bleibt Based bedienbar, Verstecken beendet sie nicht.
+  test("Aufnahme läuft nebenher: Ort wechseln, Notiz tippen, App verstecken; danach Text und Eingang von selbst", async ({ playwright, baseURL }) => {
+    test.setTimeout(90_000);
+    const { page, close } = await open(playwright, baseURL!);
+    try {
+      const before = await captures(page);
+      const bar = page.getByTestId("phone-recording");
+      await record(page, async () => {
+        await page.getByTestId("phone-tasks").tap();
+        await expect(page.locator(".tasks-screen")).toBeVisible();
+        await expect(bar).toContainText("Recording");
+        // Eine getippte Notiz nebenher: ihr Blatt öffnet und schließt, die Aufnahme läuft weiter.
+        await page.getByTestId("phone-create").tap();
+        await page.getByTestId("new-text").tap();
+        const sheet = page.getByTestId("phone-note");
+        await sheet.getByRole("textbox").fill("Nebenbei getippt");
+        await sheet.getByRole("button", { name: "Save", exact: true }).tap();
+        await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+        await expect(bar).toContainText("Recording");
+        // Versteckt (andere App, gesperrt): früher endete die Aufnahme hier.
+        await page.evaluate(() => {
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.waitForTimeout(1200);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await expect(bar).toContainText("Recording");
+        const time = await bar.locator(".based-recording-time").innerText();
+        expect(Number(time.split(":")[1])).toBeGreaterThanOrEqual(3);
+      });
+      // Genau eine Sprachnotiz, und sie bekommt Text und Titel, ohne dass jemand etwas bestätigt.
+      await expect.poll(async () => (await added(page, before)).title, { timeout: 20_000 }).toBe("Abo-Kiste mit Gemüse der Woche anbieten");
     } finally { await close(); }
   });
 
@@ -259,8 +297,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       test.skip(!decoder.decoder, "ffmpeg fehlt auf diesem Rechner");
       await context.route("**/local/transcribe**", route => route.request().method() === "POST" ? route.abort() : route.continue());
       const before = await captures(page);
-      const dialog = await record(page);
-      await dialog.getByRole("button", { name: "Done", exact: true }).tap();
+      await record(page);
       const note = await added(page, before);
       await expect.poll(async () => (await added(page, before)).title, { timeout: 30_000 }).toBe("Abo-Kiste mit Gemüse der Woche anbieten");
       await page.goto("/#page-" + note.page);
