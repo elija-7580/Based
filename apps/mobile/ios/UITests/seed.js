@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+/* global document, window, location */
 // Beispieldaten für die UI-Tests im Simulator (BasedUITests.swift). Läuft nur in Debug-Bauten und nur in einem leeren
 // Workspace des Test-Simulators.
 (async () => {
@@ -36,7 +37,6 @@
     const status = { id: 'st', name: 'Status', type: 'status', options: [{ id: 'dr', name: 'Drafting', color: 'blue' }, { id: 'id', name: 'Idea', color: 'gray' }, { id: 'pb', name: 'Published', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['id'] }, { id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['dr'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['pb'] }] };
     
     const sort = { sorts: [{ propertyID: 'du', ascending: true }] };
-    const f = (id) => ({ filter: { conjunction: 'and', conditions: [{ propertyID: 'st', op: 'is', value: st(id) }] } });
     const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }];
     o.t = await seed('Tasks this week', [{ id: 'st', name: 'Status', type: 'status', options: [{ id: 'to', name: 'To do', color: 'gray' }, { id: 'dn', name: 'Done', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['to'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['dn'] }] }, { id: 'du', name: 'Due', type: 'date' }],
       [['Review the landing page copy', { st: st('to'), du: dt(0) }], ['Send invoice to Studio Nord', { st: st('to'), du: dt(0) }]], [{ name: 'List' }]);
