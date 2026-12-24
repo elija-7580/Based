@@ -424,7 +424,7 @@ test("BSD-281: Meeting-Notizen stehen unter Calendar → Calls, nicht als Librar
   await expect(page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Meetings" })).toHaveCount(0);
   await page.goto("/#meetings");
   await expect(page.getByTestId("calls-screen")).toContainText("Roadmap planning");
-  await expect(page.getByTestId("rail").getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 // BSD-407 Teil 5: ⌘N → Meeting notes öffnet im Block-Editor; Notizen sind ein eigener Bereich: Pfeile bleiben darin,
