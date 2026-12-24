@@ -80,7 +80,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize(SIZES[0]!);
     const screen = await openCalendar(page);
-    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks", overdue: 9 }));
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks", overdue: 9, nowMs: Date.now() }));
     const today = screen.locator(".cal-whole").filter({ has: page.getByTestId("calendar-due-task") }).first();
     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });

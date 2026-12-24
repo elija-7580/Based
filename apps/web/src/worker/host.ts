@@ -687,7 +687,7 @@ export class StoreHost {
       case "seed": return this.seed(c.count, c.prefix ?? "Page");
       case "seedDatabase": return this.seedDatabase(c.count);
       case "seedRelated": return this.seedRelated(c.target, c.count);
-      case "seedDueTasks": return this.seedDueTasks(c.overdue);
+      case "seedDueTasks": return this.seedDueTasks(c.overdue, c.nowMs);
       case "seedDatedPages": return this.seedDatedPages();
       case "storeInfo": return { partial: store.isPartial, loadedBlocks: store.blocks.loadedSize, totalBlocks: store.blocks.size, fullLoads: [...this.fullLoads] } satisfies StoreInfo;
     }
@@ -819,7 +819,8 @@ export class StoreHost {
     return true;
   }
 
-  private seedDueTasks(overdue = 0): string {
+  /** `nowMs`: die festgestellte Uhr eines Tests; sie gilt nur in der Seite, nicht hier im Worker. */
+  private seedDueTasks(overdue = 0, nowMs = Date.now()): string {
     const store = this.store;
     const made = createDatabase(store, { parent: "w", title: "Due tasks", viewType: "board", sampleRows: 0, undoable: false });
     const db = structuredClone(store.databases.get(made.databaseID)!);
@@ -827,13 +828,13 @@ export class StoreHost {
     const date = { id: crypto.randomUUID(), name: "Due", type: "date" };
     db.properties.push(date);
     const [open, , done] = status.options!.map((o) => o.id);
-    const day = new Date();
+    const day = new Date(nowMs);
     day.setHours(0, 0, 0, 0);
     const sw = (ms: number) => (ms - 978_307_200_000) / 1000;
     const rows: [string, number, boolean, string][] = [
       ["Pay rent", sw(day.getTime()), false, open!],
       ["Call the dentist", sw(day.getTime()), false, done!],
-      ["Ship the release", sw(Date.now() + 2 * 3_600_000), true, open!],
+      ["Ship the release", sw(nowMs + 2 * 3_600_000), true, open!],
       // „Good morning“-Überblick (11.12.2026): eine überfällige und eine Zeile in drei Tagen (liegen außerhalb des Bogens von heute)
       ["File the tax return", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3).getTime()), false, open!],
       ["Plan the offsite", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 3).getTime()), false, open!],
