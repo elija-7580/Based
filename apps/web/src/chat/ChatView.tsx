@@ -337,7 +337,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     const user = controller.userText(ordinal) ?? "";
     const answer = controller.answerText(ordinal) ?? "";
     toast.show("Drafting a skill from this answer…");
-    const text = await controller.write(SKILL_DRAFT_SYSTEM, skillDraftPrompt(researchQuestion(user) ?? user, answer), new AbortController().signal);
+    const write = await controller.maskedWrite({ redacted: controller.getState().events.some((e) => e.type === "redaction") });
+    const text = await write(SKILL_DRAFT_SYSTEM, skillDraftPrompt(researchQuestion(user) ?? user, answer), new AbortController().signal);
     toast.show(undefined);
     setSkillDraft(parseSkillDraft(text, researchQuestion(user) ?? user));
   };
@@ -616,7 +617,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                     if (runCommand(text)) return;
                     if (config.needsApproval()) return false;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
-                    if (brain && !brain.gate(text, controller.reach(text))) return false;
+                    // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
+                    if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
                     brain?.captureSend(text);
                     void controller.send(text);
                   }}

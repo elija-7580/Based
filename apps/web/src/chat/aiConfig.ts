@@ -7,11 +7,12 @@
 // (ACP-Sitzung, BSD-223). Kein Schlüssel, kein OAuth-Client, nichts Geheimes im Browser. Modelle und Denkstufen
 // eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
 import {
-  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
-  type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
+  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
+  type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { serverProvider } from "../ai/serverProvider.js";
 import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
+import { privacyMask } from "../brain/mask.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
@@ -180,6 +181,8 @@ export interface AiConfigOptions {
   secrets?: () => SecretStore;
   /** Verbundener based-server (für ChatGPT über Codex); Standard: Einstellungen → Sync & server. */
   server?: () => { url: string; token: string } | undefined;
+  /** Schwärzt, was an ein Modell außer Haus geht; `undefined` = ausgeschaltet. */
+  mask?: () => Promise<Redactor | undefined>;
 }
 
 /** Was eine Engine außer dem Modell braucht. */
@@ -197,6 +200,8 @@ export interface EngineOptions {
   /** Der Server ist mitten in der Antwort weg (`true`) oder wieder da (`false`). */
   onReconnect?: ((waiting: boolean) => void) | undefined;
   wrapProvider?: ((p: AIProvider) => AIProvider) | undefined;
+  /** Der Aufrufer hat selbst entschieden, was geschwärzt wird (Chat-Turn: je Nachricht wählbar). Sonst gilt die Einstellung. */
+  ownMask?: boolean | undefined;
 }
 
 function browserStorage(): Storage | undefined {
@@ -227,10 +232,12 @@ export class AiConfig {
   }
   private readonly runtime: AiConfigOptions["runtime"];
   private readonly shared: AiConfigOptions["shared"];
+  private readonly privacy: AiConfigOptions["mask"];
 
   constructor(opts: AiConfigOptions = {}) {
     this.runtime = opts.runtime;
     this.shared = opts.shared;
+    this.privacy = opts.mask;
     this.automaticServer = opts.automaticServer;
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
@@ -830,8 +837,21 @@ export class AiConfig {
     return s ? new CodingClient({ ...s, ...(fetch ? { fetch } : {}) }) : undefined;
   }
 
-  /** Engine für ein Modell: API-Anbieter → ModelEngine, ChatGPT → Codex-Sitzung auf dem Server. */
+  private async mask(choice: ModelChoice, own?: boolean): Promise<Redactor | undefined> {
+    return own || this.isLocal(choice) ? undefined : this.privacy?.();
+  }
+
+  /**
+   * Engine für ein Modell: API-Anbieter → ModelEngine, ChatGPT → Codex-Sitzung auf dem Server. Hier und in `provider`
+   * greift die Schwärzung: jede Anfrage dieser App an ein Modell kommt an einer der beiden Stellen vorbei.
+   */
   async engine(choice: ModelChoice, o: EngineOptions = {}): Promise<ChatEngine> {
+    const engine = await this.bareEngine(choice, o);
+    const mask = providerInfo(choice.kind).viaServer ? await this.mask(choice, o.ownMask) : undefined;
+    return mask ? new RedactingEngine(engine, mask) : engine;
+  }
+
+  private async bareEngine(choice: ModelChoice, o: EngineOptions): Promise<ChatEngine> {
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
@@ -842,7 +862,7 @@ export class AiConfig {
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
       return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
-    let provider = await this.provider(choice, o.fetch, o.onReconnect);
+    let provider = await this.provider(choice, { fetch: o.fetch, onReconnect: o.onReconnect, ownMask: o.ownMask });
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     return new ModelEngine({
       provider, model: choice.model,
@@ -852,7 +872,13 @@ export class AiConfig {
   }
 
   /** Anbieter für ein Modell bauen (liest dafür den Schlüssel aus der Ablage). */
-  async provider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
+  async provider(choice: ModelChoice, o: Pick<EngineOptions, "fetch" | "onReconnect" | "ownMask"> = {}): Promise<AIProvider> {
+    const provider = await this.bareProvider(choice, o.fetch, o.onReconnect);
+    const mask = await this.mask(choice, o.ownMask);
+    return mask ? new RedactingProvider(provider, mask) : provider;
+  }
+
+  private async bareProvider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     if (choice.source === "server") {
@@ -891,7 +917,7 @@ function appConfig(): AiConfig {
     return remote ? sync : sidecar;
   };
   const accounts = sharedAccounts();
-  const config = new AiConfig({ shared: () => accounts, server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync });
+  const config = new AiConfig({ shared: () => accounts, server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync, mask: privacyMask });
   let previous = runtime();
   for (const rt of [sync, sidecar]) rt.subscribe(() => {
     const selected = runtime();
