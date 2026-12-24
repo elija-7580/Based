@@ -208,7 +208,7 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
 });
 
 test("Work progress opens the matching row and respects the current view", async ({ page }) => {
-  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize overview“ wählbar
+  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize this page“ wählbar
   await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ progress: true })));
   await open(page);
   await seedDue(page);
@@ -217,10 +217,10 @@ test("Work progress opens the matching row and respects the current view", async
   await first.click();
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
-  // Was die Liste zeigt, steht in „Customize overview“
+  // Was die Liste zeigt, steht in „Customize this page“
   const show = async (name: string) => {
-    await areaMore(page, /^Customize overview/);
-    const dialog = page.getByRole("form", { name: "Customize overview" });
+    await areaMore(page, /^Customize this page/);
+    const dialog = page.getByRole("form", { name: "Customize this page" });
     await dialog.getByRole("radio", { name, exact: true }).click();
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
   };

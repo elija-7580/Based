@@ -733,7 +733,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
     more={[
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
-      { label: "Customize overview…", description: "What this page shows", onSelect: openLayout },
+      // Elija 24.12.2026: Auf die Begrüßung folgt, was einen braucht. Älteres Fertiges steht hier statt im Kopf.
+      { label: "Completed work…", description: `Everything finished, beyond the last ${HOME_FINISHED_MS / 3_600_000} hours`, onSelect: () => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS)) },
+      { label: "Customize this page…", description: "What this page shows", onSelect: openLayout },
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
     ]} />;
@@ -742,14 +744,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
             {prefs.briefing && <HomeBriefExport {...(phone ? {} : { request: briefOpen })} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
-            {phone ? <BasedIconButton label="Customize overview" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={openLayout} /> : null}
+            {phone ? <BasedIconButton label="Customize this page" testID="customize-overview" icon={<Icon name="more" size={18} />} onClick={openLayout} /> : null}
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{phone || (replies.count || limited) && !allItems.items.length && !composerView ? null
             : <span className={!phone && prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {!phone && sentence}
-          {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
+          {phone && limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
-          {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
+          {phone && limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
             onOpen={item => { setHistoryStart(undefined); open(item); }} />}
           {replies.action}
@@ -806,7 +808,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
     if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
-    else if (next.runID) flushSync(() => { selectKey(undefined); setStep(next); });
+    // Elija 24.12.2026: ein fertiger Schritt ersetzt nicht mehr die Übersicht, er öffnet seinen Lauf (Zurück führt hierher).
+    else if (next.runID) onNavigate({ name: "agent", id: next.runID });
     else onNavigate({ name: "notifications" });
   };
   const requestWork = useMemo(() => requested && snap
@@ -949,7 +952,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             {phone && schedule}
             {!phone && prefs.notes ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
               {recentStrip}
-              {quickActions}
+              {/* Elija 24.12.2026: „New page“, „Import from Notion“ … sind ein Schnellstart für den leeren Workspace. */}
+              {resume ? null : quickActions}
             </section> : null}
 
           </section>
@@ -964,7 +968,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   );
   // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
   const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details">
-    {customizing ? <BasedInlineForm title="Customize overview" onClose={() => customize(false)} testID="overview-customize"
+    {customizing ? <BasedInlineForm title="Customize this page" onClose={() => customize(false)} testID="overview-customize"
       actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
       <LayoutOptionsPanel area="overview" />
     </BasedInlineForm> : event ? <EventDialog key={event.id} client={client} event={event} calendars={cal.writable}

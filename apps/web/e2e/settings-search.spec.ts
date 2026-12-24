@@ -109,7 +109,7 @@ test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal"
   // Der gleichnamige Abschnitt hat keine zweite Überschrift.
   const settings = page.getByTestId("settings-page");
   await expect(settings.getByRole("heading", { name: "Appearance", exact: true })).toHaveCount(1);
-  await expect(settings.getByRole("heading", { level: 2 })).toHaveText(["Areas", "Overview"]);
+  await expect(settings.getByRole("heading", { level: 2 })).toHaveText(["Areas", "Today"]);
   await page.goto("/#prefs-editor");
   await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Home", "New pages"]);
 });

@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
@@ -727,7 +728,7 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
-    if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? "Use dashboard as Home" : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });
+    if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });
     for (const job of actions.jobs) {
       if (job === "recall") continue;
       commands.push({ label: jobs[job] + "…", icon: "history", run: () => actions.run(job) });

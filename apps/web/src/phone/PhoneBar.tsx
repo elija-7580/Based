@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { TODAY_NAME } from "../shell/names";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
@@ -219,7 +220,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
                 {group.title !== "Manage" ? <h2>{group.title}</h2> : null}
                 <div>{group.items.map(row)}
                   {overview && group.title === "Workspace" ? (
-                    <BasedNavRow label="Overview" testID="phone-overview" current={onOverview}
+                    <BasedNavRow label={TODAY_NAME} testID="phone-overview" current={onOverview}
                       icon={<Icon name="auto" size={20} />} onClick={() => { setOpen(false); onNavigate({ name: "home" }); }} />
                   ) : null}
                 </div>

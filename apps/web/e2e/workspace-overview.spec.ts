@@ -21,8 +21,8 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await menu.getByRole("radio", { name: "Large" }).click();
   await menu.getByRole("switch", { name: "Connections" }).click();
   await page.goto("/#home");
-  await areaMore(page, /^Customize overview/);
-  const options = page.getByRole("form", { name: "Customize overview" });
+  await areaMore(page, /^Customize this page/);
+  const options = page.getByRole("form", { name: "Customize this page" });
   await options.getByRole("radio", { name: "Agents" }).click();
   for (const label of ["Calendar and events", "Daily briefing", "Projects", "Work progress"]) await options.getByText(label, { exact: true }).click();
   await options.getByRole("button", { name: "Done", exact: true }).click();
@@ -32,7 +32,7 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await expect(page.getByTestId("home-agenda")).toHaveCount(0);
   await expect(page.getByTestId("home-sentence")).toHaveCount(0);
   await expect(page.getByTestId("overview-schedule")).toHaveCount(0);
-  await areaMore(page, /^Customize overview/);
+  await areaMore(page, /^Customize this page/);
   await expect(options.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
   await options.getByRole("button", { name: "Done", exact: true }).click();
   await rail.getByRole("button", { name: "Connections" }).click();

@@ -60,7 +60,10 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
     {view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
       <ul className="stage-tree">
         {map.map((p) => {
-          const open = isOpen(p), steps = lineSteps(p.steps, SHOWN), rest = p.steps.length - steps.length;
+          // Ohne Projekt wächst die Liste sonst mit jedem Lauf: Offenes und nur das zuletzt Fertige (Elija 24.12.2026).
+          const last = p.steps.findLast((s) => s.state === "done" || s.state === "failed");
+          const own = p.id ? p.steps : p.steps.filter((s) => s === last || (s.state !== "done" && s.state !== "failed"));
+          const open = isOpen(p), steps = lineSteps(own, SHOWN), rest = p.steps.length - steps.length;
           return <li key={p.id || "none"} data-testid="home-project">
             <BasedWorkRow title={p.name || "No project"} detail={p.goal} mark={<Part p={p} />} status={STATUS[p.status]} state={STATE[p.status]}
               progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
@@ -82,17 +85,26 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
 }
 
 function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; onStep: (s: MapStep) => void }) {
-  const today = dayStart(now), from = dayStart(now, -BEFORE), to = dayStart(now, DAYS - BEFORE);
-  const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, i - BEFORE));
+  // Elija 24.12.2026: Die Achse lässt sich blättern (eine Woche vor und zurück), „Today“ führt zurück.
+  const [shift, setShift] = useState(0);
+  const today = dayStart(now), from = dayStart(now, shift - BEFORE), to = dayStart(now, shift + DAYS - BEFORE);
+  const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, shift + i - BEFORE));
+  const shown = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const at = ((now - from) / (to - from)) * 100;
   // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
   const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
-  return <div className="axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
+  return <div className="axis" data-testid="home-axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
+    <div className="axis-nav" role="group" aria-label="Timeline range">
+      <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(to - DAY)}</span>
+      {shift ? <BasedButton label="Today" variant="ghost" onClick={() => setShift(0)} /> : null}
+      <BasedIconButton label="Earlier" tooltip="One week earlier" icon={<span className="axis-back"><Icon name="forward" size={16} /></span>} onClick={() => setShift((n) => n - 7)} />
+      <BasedIconButton label="Later" tooltip="One week later" icon={<Icon name="forward" size={16} />} onClick={() => setShift((n) => n + 7)} />
+    </div>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
       {new Date(d).toLocaleDateString("en-GB", { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
     <div className="axis-body">
       <div className="axis-grid" aria-hidden="true">{days.map((d) => <span key={d} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined} />)}</div>
-      <i className="axis-now" aria-hidden="true" />
+      {at >= 0 && at <= 100 ? <i className="axis-now" aria-hidden="true" /> : null}
       {groups.length ? groups.map(({ p, rows }) => <section key={p.id || "none"} aria-label={p.name} data-testid="home-project">
         <h3 className="t-label axis-name"><Part p={p} />{p.name}<span className="t-meta">{p.done}/{p.total}</span></h3>
         <ol>{rows.map(({ step, from: x, to: end, after }, i) => <li key={step.id}>

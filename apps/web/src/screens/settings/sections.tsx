@@ -1,5 +1,6 @@
 // Die eingebauten Abschnitte der Einstellungen – angemeldet über dieselbe Registry, die auch andere Bereiche nutzen.
 // Nur was in Based Next wirklich wirkt; alles andere nennt die Seite ehrlich unter „Not available yet“.
+import { TODAY_NAME } from "../../shell/names";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -595,11 +596,11 @@ function StartPageSection({ state, navigate }: SettingsSectionProps) {
   // Feedback 20. 11.: Wurde Home auf diesem Gerät schon vergeben (oder zurückgesetzt), rückt keine Seite mehr nach.
   const empty = homeStaysEmpty(value, { cleared: startPage.cleared(), trashedID: startPage.trashed() }, state.outline);
   const firstPage = !ai && !empty && state.outline ? fallbackHomePage(state.outline, state.titles) : undefined;
-  const fallback = ai ? "Overview" : firstPage ? state.titles.get(firstPage) || "Untitled" : "No page chosen";
+  const fallback = ai ? TODAY_NAME : firstPage ? state.titles.get(firstPage) || "Untitled" : "No page chosen";
   return (
     <Group>
       <Row label="Home" hint={ai
-        ? "Opens at startup and in new tabs. Overview stays available in the sidebar."
+        ? `Opens at startup and in new tabs. ${TODAY_NAME} stays available in the sidebar.`
         : "Opens at startup and in new tabs."}>
         <HStack gap={2} vAlign="center">
           <Text type="body" color="secondary" data-testid="home-current">{current ?? fallback}</Text>
@@ -607,10 +608,10 @@ function StartPageSection({ state, navigate }: SettingsSectionProps) {
           <BasedButton label="Choose page…" variant="secondary" onClick={() => setPicking(true)} />
         </HStack>
       </Row>
-      {AI_OPTION && <Row label="Agent overview" hint={ai ? "See your work list, calendar and main agent together." : "Enable AI features on this device to use the overview. You choose the model and permissions."}>
+      {AI_OPTION && <Row label={TODAY_NAME} hint={ai ? "See your work list, calendar and main agent together." : `Enable AI features on this device to use ${TODAY_NAME}. You choose the model and permissions.`}>
         <HStack gap={2} vAlign="center">
           {ai && current ? <BasedButton label="Set as Home" onClick={() => startPage.set(undefined)} /> : null}
-          <BasedButton label={ai ? "Open overview" : "Enable AI and open overview"} variant="primary" onClick={() => {
+          <BasedButton label={ai ? `Open ${TODAY_NAME}` : `Enable AI and open ${TODAY_NAME}`} variant="primary" onClick={() => {
             if (!ai) aiSetting.set(true);
             navigate({ name: "home" });
           }} />
@@ -665,8 +666,8 @@ function AiSwitchSection({ navigate }: SettingsSectionProps) {
         labelSpacing="spread"
         width="100%"
       />
-      {on ? <Row label="Agent overview">
-        <BasedButton label="Open overview" variant="secondary" onClick={() => navigate({ name: "home" })} />
+      {on ? <Row label={TODAY_NAME}>
+        <BasedButton label={`Open ${TODAY_NAME}`} variant="secondary" onClick={() => navigate({ name: "home" })} />
       </Row> : null}
     </Group>
   );
@@ -733,8 +734,8 @@ export function registerBuiltinSettings() {
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
     keywords: ["Sidebar", "Show in sidebar", "Hide", ...areaNames(false)],
     aiKeywords: AI_OPTION ? areaNames(true).filter((n) => !areaNames(false).includes(n)) : [] });
-  if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "appearance", ai: true, title: "Overview", order: 40,
-    component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home"] });
+  if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "appearance", ai: true, title: TODAY_NAME, order: 40,
+    component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home", "Overview"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });

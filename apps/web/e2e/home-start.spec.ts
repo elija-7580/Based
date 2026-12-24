@@ -98,7 +98,7 @@ test("Home wählen im Menü oben rechts: auf der Seite und in der Übersicht", a
   await expect(page).toHaveURL(new RegExp(`#page-${id}`));
   await page.getByRole("button", { name: "Page menu" }).click();
   await expect(page.getByRole("menuitem", { name: "Set as Home" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Use dashboard as Home" }).click();
+  await page.getByRole("menuitem", { name: "Use Today as Home" }).click();
   expect(await stored(page, "based.startPage")).toBeNull();
 
   // In der Übersicht: „More“ → „Choose Home page…“ sucht über alle Seiten.
@@ -140,4 +140,53 @@ test("ohne AI: die automatisch besetzte Home-Seite überschreibt die gewählte n
   await page.reload();
   await expect(page.getByTestId("home")).toBeVisible();
   await expect(page.getByTestId("sidebar-dashboard")).toHaveCount(0);
+});
+
+test("Zeitachse blättert wochenweise und findet mit „Today“ zurück", async ({ page }) => {
+  await ready(page);
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  // Ohne Arbeit gibt es keine Achse: eine erledigte Anfrage genügt.
+  await call(page, "useRules", 0);
+  const field = page.getByLabel("Tell Based", { exact: true });
+  await field.fill("Write a page about green tea");
+  await field.press("Enter");
+  await expect(page.getByTestId("home-task-card")).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
+  await page.getByTestId("home-task-card").getByRole("button", { name: "Put card away" }).click();
+  await page.getByRole("radio", { name: "Timeline" }).click();
+  const axis = page.getByTestId("home-axis"), range = page.getByTestId("axis-range");
+  const first = await range.textContent();
+  await expect(axis.locator(".axis-now")).toHaveCount(1);
+  await expect(axis.getByRole("button", { name: "Today" })).toHaveCount(0);
+  await axis.getByRole("button", { name: "Later" }).click();
+  await expect(range).not.toHaveText(first!);
+  await expect(axis.locator(".axis-now")).toHaveCount(0);
+  await shots(page, "home-timeline-later");
+  await axis.getByRole("button", { name: "Earlier" }).click();
+  await expect(range).toHaveText(first!);
+  await axis.getByRole("button", { name: "Earlier" }).click();
+  await axis.getByRole("button", { name: "Today" }).click();
+  await expect(range).toHaveText(first!);
+  await expect(axis.locator(".axis-now")).toHaveCount(1);
+});
+
+test("Overview mit „Recent pages“: keine Bildlaufleiste, Schnellstart-Knöpfe nur im leeren Workspace", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+  await ready(page);
+  const notes = page.getByTestId("home-notes");
+  await expect(notes.getByRole("button", { name: "New page", exact: true })).toBeVisible();
+  for (let i = 0; i < 6; i++) {
+    const id = await command<string>(page, { op: "createPage", title: `Sample page number ${i} with a long name` });
+    await page.goto("/#page-" + id);
+    await expect(page.getByTestId("block-editor")).toBeVisible();
+  }
+  await page.goto("/#home");
+  const recent = page.getByTestId("home-recent");
+  await expect(recent.getByRole("button")).toHaveCount(6);
+  await expect(notes.getByRole("button", { name: "New page", exact: true })).toHaveCount(0);
+  await expect(notes.getByRole("button", { name: "Import from Notion" })).toHaveCount(0);
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    expect(await recent.evaluate((el) => el.scrollWidth - el.clientWidth), `${width}×${height}`).toBeLessThanOrEqual(1);
+  }
+  await shots(page, "home-recent-pages");
 });

@@ -82,7 +82,7 @@ test("Phone overview keeps all seven dates tappable, respects customization and 
   await keyboard(false);
   await page.keyboard.press("Escape");
   await sections.getByText(/^Agenda/).tap();
-  await page.getByRole("button", { name: "Customize overview" }).tap();
+  await page.getByRole("button", { name: "Customize this page" }).tap();
   await page.getByText("Calendar and events", { exact: true }).tap();
   await page.getByRole("button", { name: "Done", exact: true }).tap();
   await expect(days).toHaveCount(0);

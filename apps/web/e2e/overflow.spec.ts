@@ -292,9 +292,7 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
       await expect(palette.getByRole("option", { name: "New database", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(palette).toBeHidden();
-    } else {
-      await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
-    }
+    } // Schnellstart-Knöpfe auf Home: nur im leeren Workspace, geprüft in e2e/home-start.spec.ts (24.12.2026).
     // Auf dem Telefon sitzt der Seitenbaum im Editor, Home hat stattdessen die Tab-Leiste.
     if (w === 640) {
       const other = await command(page, { op: "createPage", title: "Second page" });

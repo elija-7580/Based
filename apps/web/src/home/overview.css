@@ -140,6 +140,8 @@ html:not([data-phone]) .home {
   .home-top { border: 0; padding-block-end: var(--space-1); }
   .home-idle { gap: var(--space-7); }
   .home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: calc(-1 * var(--space-4)); min-height: var(--control-md); }
+  /* „Recent“ bricht um, statt seitlich zu rollen (Elija 24.12.2026: Bildlaufleiste unter der Zeile). */
+  .home-notes .based-action-strip { flex-wrap: wrap; overflow: visible; }
   /* Die Anfrage an den Main Agent: eigener Abschnitt über den Projekten, bündig mit den Überschriften. */
   .home-request { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .home-request .home-section-head { margin-block-end: 0; }
