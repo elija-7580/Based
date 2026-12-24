@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
-import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { BasedAskField, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { PhoneGestures } from "./PhoneGestures.js";
 import { PhoneWriting } from "./PhoneWriting.js";
-import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
-import { QUICK_NOTE } from "./PhoneQuickActions.js";
 import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
-import { PHONE_ASK, PHONE_SEARCH, readLook } from "./look.js";
-import { currentArea, phoneNavigation, type Area } from "./navigation.js";
+import { PHONE_ASK, PHONE_SEARCH, QUICK_NOTE } from "./phoneEvents.js";
+import { phoneGestures, phoneShortcut } from "./phonePrefs.js";
+import { currentArea, phoneNavigation, PLACE_LABEL, type Area } from "./navigation.js";
+import { destination, placeIcon } from "./places.js";
+import type { StoreClient } from "../worker/client.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
 import "./skin.css";
 import "./rows.css";
-import "./looks.css";
+import "./console.css";
+
+// Das Blatt zum Fragen lädt nach dem Start im Hintergrund, damit es beim ersten Tipp sofort da ist.
+const loadAsk = () => import("./PhoneAsk.js");
+const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: m.PhoneAsk })));
 
 interface PhoneBarProps {
+  client?: StoreClient;
   writable?: boolean;
   history: History;
   route: Route;
@@ -37,31 +43,10 @@ interface PhoneBarProps {
   create: readonly PaletteCommand[] | undefined;
 }
 
-const labels: Record<Area, string> = {
-  home: "Home", notifications: "Inbox", tasks: "Tasks", library: "Library", search: "Search",
-  projects: "Projects", chat: "Chat", team: "Agents", drive: "Drive", graph: "Graph", coding: "Coding",
-  foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "Contacts",
-  connections: "Connections", settings: "Settings", trash: "Trash",
-};
-
 // Die aktive Stelle ist gefüllt – aber nur, wo das Zeichen dabei lesbar bleibt: Flächen ohne Innenlinien oder mit
 // einem Ausschnitt (Tür, Haken, Linie, Klappe). Zahnrad und Kette bleiben Linien; sonst wird daraus ein Fleck.
 const cuts: Partial<Record<IconName, IconName>> = { home: "homeDoor", tasks: "tasksCheck", calendar: "calendarRule", mail: "mailFlap", drive: "driveRule" };
 const solid: ReadonlySet<IconName> = new Set(["home", "bell", "chat", "agent", "library", "tasks", "calendar", "mail", "drive"]);
-
-const shortcutKey = "based.phone.shortcut";
-
-function readShortcut() {
-  try { return localStorage.getItem(shortcutKey); }
-  catch { return null; }
-}
-
-function destination(id: Exclude<Area, "search">): Route {
-  if (id === "projects") return { name: "team", tab: "projects" };
-  if (id === "calls") return { name: "meetings" };
-  if (id === "customers") return { name: "customers", view: "people" };
-  return { name: id };
-}
 
 // Check again on return from suspension. Connectivity alone cannot confirm a successful sync.
 const connectionEvents = ["offline", "online", "pageshow"] as const;
@@ -122,69 +107,63 @@ function watchOfflineEditor() {
   };
 }
 
-export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
+/**
+ * Die Konsole (Elijá, 24.12.2026: „nah an Linear“, gebaut um „kurze anfragen, ideen geben, sachen approven, kurz was
+ * nachschauen“): oben das Feld zum Fragen, darunter die Orte und in der Mitte groß das Mikrofon für eine Idee. Kein
+ * „More“: Orte zeigt die Suche, Einstellungen stehen in den Einstellungen.
+ */
+export function PhoneBar({ client, writable, history, route, titles, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
   usePhoneHistory(history, route);
-  const [gestures, setGestures] = useState(() => {
-    try { return localStorage.getItem("based.phone.gestures") !== "off"; } catch { return true; }
-  });
-  const [open, setOpen] = useState(false);
+  const gestures = useSyncExternalStore(phoneGestures.subscribe, phoneGestures.get) !== "off";
+  const choice = useSyncExternalStore(phoneShortcut.subscribe, phoneShortcut.get);
   const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   useEffect(watchOfflineEditor, []);
-  const [choice, setChoice] = useState(readShortcut);
-  const { tabs, more, shortcut, options } = phoneNavigation({ ai, advanced }, choice);
+  const { tabs } = phoneNavigation({ ai, advanced }, choice);
   const quickNote = !!writable && !!create?.length && tabs.includes("notifications");
   const onCreate = (at: Element) => openPhoneNew(at, phoneNewEntries(create ?? [], quickNote));
   const createAt = useEffectEvent((e: Event) => {
     const at = (e as CustomEvent<Element | undefined>).detail ?? [...document.querySelectorAll(PHONE_PLUS)].find(el => el.getClientRects().length)
-      ?? document.querySelector(PHONE_PLUS);
+      ?? document.querySelector(".phone-dock");
     if (at && create?.length) onCreate(at);
   });
-  useEffect(() => {
-    window.addEventListener(PHONE_CREATE, createAt);
-    return () => window.removeEventListener(PHONE_CREATE, createAt);
-  }, []);
-  function choose(id: string) {
-    setChoice(id);
-    try { localStorage.setItem(shortcutKey, id); } catch { /* Private browsing: session only. */ }
-  }
-  const overview = !!homePage && ai;
-  const onOverview = overview && route.name === "home";
-  const active = currentArea(route, homePage);
+  const active = currentArea(route);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
-  const windows = useSyncExternalStore(history.subscribe, () => history.tabs);
-  useEffect(() => setOpen(false), [route]);
-  // Der Kopf einer Wurzelseite (Suche, Plus) ruft die Hülle über Ereignisse; die Leiste selbst trägt nur Orte und das Mikrofon.
+  const [asking, setAsking] = useState<{ taskID?: string | undefined }>();
   const searchNow = useEffectEvent(() => onSearch());
   useEffect(() => {
     const search = () => searchNow();
+    const ask = (e: Event) => setAsking({ taskID: (e as CustomEvent<string | undefined>).detail ?? undefined });
+    window.addEventListener(PHONE_CREATE, createAt);
     window.addEventListener(PHONE_SEARCH, search);
-    return () => window.removeEventListener(PHONE_SEARCH, search);
+    window.addEventListener(PHONE_ASK, ask);
+    const warm = setTimeout(() => void loadAsk().catch(() => undefined), 1500);
+    return () => {
+      window.removeEventListener(PHONE_CREATE, createAt);
+      window.removeEventListener(PHONE_SEARCH, search);
+      window.removeEventListener(PHONE_ASK, ask);
+      clearTimeout(warm);
+    };
   }, []);
-  const look = readLook();
-  useEffect(() => { document.documentElement.dataset.look = look; }, [look]);
-  const ask = () => {
-    if (route.name === "home") { window.dispatchEvent(new CustomEvent(PHONE_ASK)); return; }
-    onNavigate({ name: "home" });
-    setTimeout(() => window.dispatchEvent(new CustomEvent(PHONE_ASK)), 80);
-  };
 
   function go(id: Area) {
-    setOpen(false);
-    if (id === "home") onHome();
-    else if (id === "search") onSearch();
+    if (id === "search") onSearch();
+    else if (id === "home" && !ai) onHome();
     else onNavigate(destination(id));
   }
 
   function row(id: Area) {
-    const icon = id === "search" ? "search" : id === "projects" ? "teamspace" : id === "customers" ? "person" : routeIcon(destination(id));
-    const selected = !onOverview && active === id;
-    const label = tabs.includes(id) && id === "connections" ? "Connect" : labels[id];
+    const icon = placeIcon(id), selected = active === id;
     return (
-      <BasedNavRow key={id} testID={"phone-" + id} label={label} current={selected}
-        icon={<Icon name={icon} size={tabs.includes(id) ? 22 : 20} filled={selected && solid.has(icon)} cut={cuts[icon]} />}
+      <BasedNavRow key={id} testID={"phone-" + id} label={id === "connections" ? "Connect" : PLACE_LABEL[id]} current={selected}
+        icon={<Icon name={icon} size={24} filled={selected && solid.has(icon)} cut={cuts[icon]} />}
         count={id === "notifications" ? Math.min(99, unread) : 0} onClick={() => go(id)} />
     );
   }
+  // Auf Home ist das Feld offen da; anderswo bleibt die Konsole eine Zeile hoch, fragen geht dort über den Kopf.
+  const field = ai && !!writable && active === "home";
+  const page = route.name === "page" ? { id: route.id, title: titles.get(route.id)?.trim() || "this page" } : undefined;
+  // Links und rechts vom Mikrofon gleich viele Orte.
+  const half = Math.ceil(tabs.length / 2);
 
   return (
     <>
@@ -192,89 +171,30 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
       <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} onCreate={create?.length ? onCreate : undefined} />
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
-        <div className="phone-bar">
-          {look === "sheet" && route.name !== "home" ? <BasedIconButton label="Home" testID="phone-home" icon={<Icon name="home" size={24} filled cut="homeDoor" />} onClick={() => go("home")} /> : null}
-          {look !== "desk" ? <button type="button" className="lk-ask" data-testid="phone-ask" onClick={ask}>{route.name === "page" ? "Ask about this page…" : "Ask Based…"}</button> : null}
-          {look === "sheet" ? null : <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
-            {tabs.map(row)}
-            <BasedNavRow label="More" current={open || onOverview || !tabs.includes(active)} icon={<Icon name="more" size={22} />}
-              testID="phone-more" onClick={() => setOpen(true)} />
-          </nav>}
-          {create?.length ? (
-            <div className="phone-create">
-              <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />}
-                onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE))} />
-            </div>
+        <div className="phone-bar" data-ask={field ? "" : undefined}>
+          {field ? <BasedAskField testID="phone-ask" label="Ask Based…" onClick={() => setAsking({})} /> : null}
+          {tabs.includes("notifications") ? (
+            <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
+              openRecording={false} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
           ) : null}
-          {/* Eine Idee ist einen Daumen entfernt: das Mikrofon nimmt sofort auf (Elija, 22.12.2026). */}
-          {quickNote ? (
+          <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
+            {tabs.slice(0, half).map(row)}
+            {writable ? <span className="phone-tabs-gap" /> : null}
+            {tabs.slice(half).map(row)}
+          </nav>
+          {/* Eine Idee ist einen Daumen entfernt: tippen nimmt sofort auf, halten öffnet die getippte Notiz. */}
+          {writable ? (
             <div className="phone-speak">
-              <BasedIconButton label="Record an idea" testID="phone-speak" icon={<Icon name="mic" size={24} />}
+              {quickNote ? <BasedIconButton label="Record an idea" testID="phone-speak" icon={<Icon name="mic" size={26} />}
                 onClick={() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "voice" }))} />
+                : <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={26} />} onClick={toggleVoiceNote} />}
             </div>
           ) : null}
         </div>
-        {tabs.includes("notifications") ? (
-          <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
-            openRecording={active === "library" || active === "calls"} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
-        ) : writable ? (
-          <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" />} onClick={toggleVoiceNote} />
-        ) : null}
-        {open ? (
-          <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
-            <div className="phone-menu-search">
-              <BasedNavRow label="Search" testID="phone-menu-search" icon={<Icon name="search" size={20} />} onClick={() => go("search")} />
-              <span className="t-meta">{gestures ? "Swipe up from any tab" : "Find pages across your workspace"}</span>
-            </div>
-            {[...more].sort((x, y) => Number(x.title === "Manage") - Number(y.title === "Manage")).map(group => (
-              <section className="phone-group" key={group.title}>
-                {group.title !== "Manage" ? <h2>{group.title}</h2> : null}
-                <div>{group.items.map(row)}
-                  {overview && group.title === "Workspace" ? (
-                    <BasedNavRow label="Overview" testID="phone-overview" current={onOverview}
-                      icon={<Icon name="auto" size={20} />} onClick={() => { setOpen(false); onNavigate({ name: "home" }); }} />
-                  ) : null}
-                </div>
-              </section>
-            ))}
-            {shortcut ? (
-              <div className="phone-shortcut">
-                <BasedPicker label="Pinned tab" value={shortcut} testID="phone-shortcut"
-                  options={options.map(id => ({ id, label: labels[id] }))} onChange={choose} />
-              </div>
-            ) : null}
-            {windows.length > 1 ? (
-              <section className="phone-group">
-                <h2>Open tabs</h2>
-                <div>{windows.map(tab => (
-                  <BasedNavRow key={tab.id} label={routeTitle(tab.route, titles)} current={tab.id === history.activeID}
-                    icon={<Icon name={routeIcon(tab.route)} />} onClick={() => { setOpen(false); history.activate(tab.id); }} />
-                ))}</div>
-              </section>
-            ) : null}
-            <details className="phone-guide">
-              <summary>Gestures</summary>
-              <BasedSwitcher label="Swipe shortcuts" fill value={gestures ? "on" : "off"}
-                items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]}
-                onChange={value => {
-                  setGestures(value === "on");
-                  try { localStorage.setItem("based.phone.gestures", value); } catch { /* Session only. */ }
-                }} />
-              <dl>
-                <dt>Find a page</dt><dd>Swipe up from any tab or pull down at the top of a page.</dd>
-                {quickNote && <><dt>Quick note</dt><dd>Swipe up from the plus button.</dd></>}
-                <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
-                <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
-                <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
-                <dt>Rows</dt><dd>Swipe left to finish or clear a row: complete a task, archive mail, mark a notification done. Swipe right for its date, for unread mail, or to open it.</dd>
-                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
-                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools. Swipe down to hide the keyboard.</dd></>}
-              </dl>
-              <p className="t-meta">Slide back to where you started to cancel.</p>
-            </details>
-          </BasedDialog>
-        ) : null}
       </footer>
+      {asking && client ? <Suspense fallback={null}>
+        <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
+      </Suspense> : null}
     </>
   );
 }

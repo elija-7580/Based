@@ -1,6 +1,7 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import type { ReactNode } from "react";
 import { StatusCircle } from "@based/ui";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -11,6 +12,8 @@ import { Icon } from "../icons.js";
 import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
 
 export interface TaskCardHandlers {
+  /** Die Antwort gesetzt statt als Text; am Telefon steht sie groß im Blatt (phone/PhoneAsk.tsx). */
+  answerView?: ReactNode;
   onAnswer: (option: string) => void;
   onConfirm: () => void;
   onFile: () => void;
@@ -31,9 +34,9 @@ export interface TaskCardHandlers {
 }
 
 /** Die Antwort bleibt auch nach dem Schließen des Auftrags direkt auf Home benutzbar. */
-export function TaskAnswer({ answer, onSaveAsPage, onContinueInChat, writable = true }: { answer: string; writable?: boolean } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
+export function TaskAnswer({ answer, view, onSaveAsPage, onContinueInChat, writable = true }: { answer: string; view?: ReactNode; writable?: boolean } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
   return <>
-    <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{answer}</span>
+    <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{view ?? answer}</span>
     {writable && <span className="task-actions">
       <Button variant="secondary" label="Save as page" onClick={onSaveAsPage} />
       <Button variant="ghost" label="Continue in chat" onClick={onContinueInChat} />
@@ -119,7 +122,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
     ) : null}
 
     {p === "answered" && card.answer !== undefined ?
-      <TaskAnswer answer={card.answer} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
+      <TaskAnswer answer={card.answer} view={h.answerView} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
 
     {p === "done" || p === "undone" || p === "handedOff" ? (
       <>

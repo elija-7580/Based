@@ -24,7 +24,8 @@ import { FindBar } from "../components/FindBar.js";
 import { ExportDialog } from "../components/ImportExport.js";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
-import { ShareButton } from "../components/Share.js";
+import { ShareButton, SharePanel } from "../components/Share.js";
+import { openPhoneAsk } from "../phone/phoneEvents.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
 import { VersionHistory } from "../components/VersionHistory.js";
@@ -104,6 +105,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const [replica, setReplica] = useState<PageReplica | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [exporting, setExporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   useEffect(() => {
     let alive = true;
     let opened: PageReplica | undefined;
@@ -386,6 +388,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           ))}
         </>}>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
+        {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
+        <span className="page-tools">
         {board ? assign : null}
         {page && !trashed ? (
           <>
@@ -396,17 +400,18 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 <BasedIconButton testID="page-favorite" label={favorite ? "Remove from Favorites" : "Add to Favorites"} tooltip="Favorite" pressed={favorite} icon={<Icon name="star" size={18} filled={favorite} />}
                   onClick={() => void client.command({ op: "favorite", ids: [pageID], on: !favorite })} />
                 {/* BSD-460: Teilen ist nicht in der Beta (Beta-Gate). */}
-                {featureVisible("sharing") ? <ShareButton pageID={pageID} title={title} onNavigate={onNavigate} /> : null}
+                {featureVisible("sharing") && !phone ? <ShareButton pageID={pageID} title={title} onNavigate={onNavigate} /> : null}
               </>
             )}
             {/* BSD-168: AI-Knopf wie Swift NotionChrome – öffnet/schließt das Chat-Panel (⌘J), aktiv solange es offen ist. */}
             {ai ? (
-              <BasedIconButton label="AI chat" tooltip="AI chat (⌘J)" pressed={chatOpen} testID="topbar-ai" icon={<Icon name="chat" size={18} filled={chatOpen} />} onClick={toggleChatPanel} />
+              phone ? <BasedIconButton label="Ask about this page" testID="topbar-ai" icon={<Icon name="chat" size={18} />} onClick={() => openPhoneAsk()} />
+                : <BasedIconButton label="AI chat" tooltip="AI chat (⌘J)" pressed={chatOpen} testID="topbar-ai" icon={<Icon name="chat" size={18} filled={chatOpen} />} onClick={toggleChatPanel} />
             ) : null}
             {/* Geteilte Ansicht direkt vor „More“, wie im Kopf jedes Bereichs (22.12.2026). */}
             {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
             {/* 22. 11. 2026 (wie basednotes.app): Export und Papierkorb stehen nur noch im •••-Menü. */}
-            {dbID && document.documentElement.hasAttribute("data-phone") ? <BasedIconButton label="New row" testID="phone-new-row" icon={<Icon name="plus" size={24} />}
+            {dbID && phone ? <BasedIconButton label="New row" testID="phone-new-row" icon={<Icon name="plus" size={24} />}
               onClick={() => document.querySelector<HTMLButtonElement>(".panel .dbui-split > .dbui-chip.primary")?.click()} /> : null}
             <BasedIconButton label="Page menu" tooltip="More" menu={{ expanded: menu !== undefined }} icon={<Icon name="more" size={18} />} onClick={(el) => {
               const r = el.getBoundingClientRect();
@@ -414,6 +419,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             }} />
           </>
         ) : splitMenu ? <span className="page-split">{splitMenu}</span> : null}
+        </span>
       </BasedPageHeader>
       {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} title={title} snap={state.agents}
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
@@ -428,11 +434,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             run: setJob,
             assign: assign ? () => setAssignment(pageID) : undefined,
             copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
-            openWindow: () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
+            openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
             // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
             duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
             move: guestReadOnly ? undefined : () => setMoving(true),
             favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
+            share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
+            tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
             exportPage: () => setExporting(true),
             find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
             stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
@@ -441,6 +449,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             edited,
           } : undefined} />
       ) : null}
+      {sharing ? <SharePanel pageID={pageID} title={title} onNavigate={onNavigate} onClose={() => setSharing(false)} /> : null}
       {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
       {moving && outline ? (
         <MoveDialog client={client} state={state} ids={[pageID]} onClose={() => setMoving(false)} />
@@ -657,12 +666,16 @@ interface PageActions {
   /** Auch hier, weil der Knopf über dem Titel nur beim Überfahren erscheint und am Handy fehlt (22.12.2026). */
   assign?: (() => void) | undefined;
   copyLink: () => void;
-  openWindow: () => void;
+  /** Fehlt am Telefon: dort gibt es ein Fenster. */
+  openWindow?: (() => void) | undefined;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
   duplicate?: (() => void) | undefined;
   move?: (() => void) | undefined;
   /** BSD-402: Gäste haben keine Favoriten (der Gast-Arbeitsbereich lebt nur im Speicher). */
   favorite?: { on: boolean; toggle: () => void } | undefined;
+  /** Nur am Telefon: dort stehen „Share“ und der Seitenbaum im Menü statt im Kopf. */
+  share?: (() => void) | undefined;
+  tree?: (() => void) | undefined;
   exportPage: () => void;
   find: () => void;
   /** Board-Seite: kein „Find in page“, keine Wortzahl (Menüs je Seitentyp, Elija 17.11.). */
@@ -717,7 +730,11 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
   useMenuKeys(ref, onClose);
   const commands: { label: string; icon: IconName; run: () => void; keys?: string }[] = [];
   if (actions) {
-    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink }, { label: "Open in new window", icon: "expand", run: actions.openWindow });
+    // Am Telefon steht „Share“ hier statt im Kopf, und die Seiten rundherum gibt es nur auf Wunsch.
+    if (actions.share) commands.push({ label: "Share…", icon: "teamspace", run: actions.share });
+    if (actions.tree) commands.push({ label: "Pages around this one", icon: "sidebar", run: actions.tree });
+    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink });
+    if (actions.openWindow) commands.push({ label: "Open in new window", icon: "expand", run: actions.openWindow });
     if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
     if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });

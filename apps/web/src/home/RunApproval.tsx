@@ -30,7 +30,7 @@ export function RunApproval({ client, snap, run, title, approval, agents, onNavi
       ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} />
       : <BasedApproval testID="run-approval"
         always={canRemember}
-        text={approval.name === "remember" ? approvalText(approval.name, approval.input).replace(/^Wants/, `${title} wants`) + "." : `${title} wants to use ${approval.name.replace(/_/g, " ")}.`}
+        text={`${title} ${approvalText(approval.name, approval.input).replace(/^W/, "w")}.`}
         onAnswer={async (choice) => {
           if (choice === "always") {
             if (!canRemember) throw new Error("Only a one-time approval is available.");

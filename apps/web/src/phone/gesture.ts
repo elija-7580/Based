@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-export type Zone = "tabs" | "create" | "writing" | "back" | "forward" | "pages" | "agenda" | "ask" | "page";
+export type Zone = "tabs" | "create" | "writing" | "back" | "forward" | "pages" | "agenda" | "page";
 type Action = Exclude<Zone, "tabs" | "page" | "writing"> | "search" | "scrub" | "close";
 export type Origin = { zone: Zone; atTop: boolean; width: number };
 type Lock = { action: Action; axis: "x" | "y"; sign: number; distance: number };
@@ -15,7 +15,7 @@ export function lockGesture(origin: Origin, x: number, y: number): Lock | "wait"
   if (dy >= 2 * dx) {
     if (y < 0 && (zone === "tabs" || zone === "create"))
       return { action: zone === "tabs" ? "search" : "create", axis: "y", sign: -1, distance: 58 };
-    if (y > 0 && origin.atTop && ["pages", "agenda", "ask", "page"].includes(zone))
+    if (y > 0 && origin.atTop && ["pages", "agenda", "page"].includes(zone))
       return { action: "search", axis: "y", sign: 1, distance: 76 };
     if (y > 0 && zone === "writing") return { action: "close", axis: "y", sign: 1, distance: 40 };
     return;
@@ -26,8 +26,8 @@ export function lockGesture(origin: Origin, x: number, y: number): Lock | "wait"
     ({ action, axis: "x", sign: Math.sign(x), distance });
   if (zone === "tabs") return slide("scrub", 14);
   if (zone === "back" && !left || zone === "forward" && left) return slide(zone, 64);
-  if (zone === "pages" && left || zone === "ask" && !left) return slide("agenda");
-  if (zone === "agenda") return slide(left ? "ask" : "pages");
+  if (zone === "pages" && left) return slide("agenda");
+  if (zone === "agenda" && !left) return slide("pages");
 }
 
 // A short, purposeful flick only counts on horizontal navigation. Recheck

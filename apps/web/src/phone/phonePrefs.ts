@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Was man am Telefon einstellen kann (Einstellungen → Appearance → Phone): welcher Ort neben Home und Inbox in der
+// Konsole steht und ob Wischen gilt. Je Gerät; ohne Speicher (privates Fenster) nur für diese Sitzung.
+function stored(key: string) {
+  const listeners = new Set<() => void>();
+  let value: string | null = null, read = false;
+  return {
+    get() {
+      if (!read) { read = true; try { value = localStorage.getItem(key); } catch { /* Privates Fenster. */ } }
+      return value;
+    },
+    set(next: string) {
+      read = true;
+      value = next;
+      try { localStorage.setItem(key, next); } catch { /* Privates Fenster. */ }
+      for (const fn of listeners) fn();
+    },
+    subscribe(fn: () => void) { listeners.add(fn); return () => void listeners.delete(fn); },
+  };
+}
+
+export const phoneShortcut = stored("based.phone.shortcut");
+/** „off“ schaltet das Wischen ab, Tippen und langes Drücken bleiben. */
+export const phoneGestures = stored("based.phone.gestures");

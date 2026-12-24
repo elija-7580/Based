@@ -8,9 +8,9 @@ import { nativePort } from "../mobile/nativeInbox.js";
 import type { History } from "../shell/router.js";
 import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
 import { PHONE_PLUS, PLUS_HOLD_MS } from "./phoneNew.js";
-import { QUICK_NOTE } from "./PhoneQuickActions.js";
+import { QUICK_NOTE } from "./phoneEvents.js";
 
-const captions = { back: "Back", forward: "Forward", pages: "Pages", ask: "Ask", agenda: "Agenda",
+const captions = { back: "Back", forward: "Forward", pages: "Home", agenda: "Agenda",
   search: "Search", create: "Quick note", close: "Hide keyboard" };
 
 /** Langes Drücken öffnet hier das Menü des Rechtsklicks. Zeilen mit eigenen Gesten (Aufgaben, Eingang, Mail) melden sich selbst. */
@@ -34,7 +34,7 @@ function originFor(target: Element, x: number, history: History, quickNote: bool
     ({ zone, atTop, width: innerWidth });
   if (writing) return origin("writing");
   if (target.closest(".phone-tabs")) return origin("tabs");
-  if (quickNote && target.closest(".phone-create")) return origin("create");
+  if (quickNote && target.closest(".phone-speak")) return origin("create");
 
   const panel = target.closest(".panel");
   if (!panel) return;
@@ -52,7 +52,7 @@ function originFor(target: Element, x: number, history: History, quickNote: bool
   if (forward) return history.canForward ? origin("forward") : undefined;
   const section = !horizontal && target.closest(".home:not([data-selected])")
     ?.querySelector<HTMLElement>(".based-switcher [aria-checked=true]")?.dataset.value;
-  if (section === "pages" || section === "agenda" || section === "ask") return origin(section, top);
+  if (section === "pages" || section === "agenda") return origin(section, top);
   return top ? origin("page", true) : undefined;
 }
 
@@ -80,13 +80,16 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
   const hint = useRef<HTMLDivElement>(null);
   const search = useEffectEvent(() => flushSync(onSearch));
   const create = useEffectEvent((hit: Element) => { const at = hit.closest(PHONE_PLUS); if (at) onCreate?.(at); });
-  // Drücken, Anheben und Sortieren gelten auch ohne Wischgesten; nur das Wischen hängt am Schalter unter „More“.
+  const type = useEffectEvent(() => { if (quickNote) flushSync(() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }))); });
+  // Drücken, Anheben und Sortieren gelten auch ohne Wischgesten; nur das Wischen hängt am Schalter in den Einstellungen.
   useEffect(() => {
     const tick = () => void nativePort()?.postMessage({ op: "selection" }).catch(() => {});
     window.addEventListener(GESTURE_TICK, tick);
     const uninstall = installHold(document, HOLDS);
     const uninstallPlus = installHold(document, PHONE_PLUS, { open: create, delay: PLUS_HOLD_MS });
-    return () => { window.removeEventListener(GESTURE_TICK, tick); uninstall(); uninstallPlus(); };
+    // Das Mikrofon nimmt beim Tippen auf; gehalten öffnet es die getippte Notiz.
+    const uninstallType = installHold(document, "[data-testid=phone-speak]", { open: type, delay: PLUS_HOLD_MS * 2 });
+    return () => { window.removeEventListener(GESTURE_TICK, tick); uninstall(); uninstallPlus(); uninstallType(); };
   }, []);
   useEffect(() => {
     document.documentElement.dataset.phoneGestures = enabled ? "on" : "off";

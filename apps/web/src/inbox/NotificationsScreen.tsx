@@ -32,6 +32,7 @@ import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, inboxText, type In
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
+import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { InboxApproval, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
@@ -386,6 +387,9 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
   const canOpen = targetRoute(h.target) !== undefined;
   const waiting = useInboxApproval(client, state, h.target);
   const pending = writable && h.kind === "needsYou" ? waiting : undefined;
+  // Anfragen von AI-Apps entscheidet man am Telefon hier, mit derselben Karte wie auf Home (Elijá, 24.12.2026: „sachen approven“).
+  const phone = useIsPhone();
+  const request = phone && h.target?.type === "run" && state.agents?.runs.some((r) => r.id === h.target?.id && r.data.kind === "request" && r.data.status === "needsYou") ? h.target.id : undefined;
   // Eine festgehaltene Idee, um die sich noch keine Ablage kümmert (keine Regel am Server, kein Datei-Ziel).
   // Hat die Idee einen Stand vom Server, sagt `IdeaStatus` selbst, warum sie liegt (ein Hinweis, nicht zwei).
   const unfiled = writable && data?.kind === "capture" && !filed && !data.captureIdea && !data.captureFiling && !data.captureFile?.mime?.startsWith("audio/");
@@ -394,16 +398,18 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
       <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
       <header className="inbox-detail-head">
         <span className="inbox-detail-meta"><BasedToken label={kindLabel(h.kind)} /><span className="t-meta">{full(row.atMs)}</span></span>
-        <h2 className="t-heading">{h.subject ?? h.title}</h2>
-        {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
+        {/* Die Karte der Anfrage nennt Titel, Empfänger und Text schon selbst. */}
+        {request ? null : <h2 className="t-heading">{h.subject ?? h.title}</h2>}
+        {h.subject && !request ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
-      {h.body && !pending ? <p className="inbox-detail-body">{h.body}</p> : null}
+      {h.body && !pending && !request ? <p className="inbox-detail-body">{h.body}</p> : null}
       {capture ? <IdeaStatus key={h.id + ":" + capture.captureIdea?.runID + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} onFiling={onFiling} /> : null}
-      {pending ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
-      <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />
+      {request && state.agents ? <PhoneRequest key={"request-" + h.id} client={client} snap={state.agents} runID={request} writable={writable} onOpen={onOpen} /> : null}
+      {pending && !request ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
+      {request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
       <VoiceStatus withProgress={!!capture?.captureIdea && capture.captureIdea.status !== "waiting"} data={capture} />
       <div className="inbox-detail-actions">
-        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant={pending ? "secondary" : "primary"} onClick={onOpen} /> : null}
+        {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant={pending || request ? "secondary" : "primary"} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />

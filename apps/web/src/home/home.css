@@ -12,11 +12,10 @@
 .home-greet { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2); }
 .home-date { user-select: none; font-variant-numeric: tabular-nums; }
 .home-sentence { margin: 0; color: var(--muted); text-wrap: pretty; }
-.home-sentence mark, .home-mark {
+.home-sentence mark {
   background: transparent; color: inherit; padding: 0 1px;
   box-shadow: inset 0 -0.42em 0 color-mix(in srgb, var(--marker) 85%, transparent);
 }
-.home-sentence button.home-mark { border: 0; font: inherit; cursor: pointer; color: var(--ink); }
 
 /* Die Liste: ein Tab-Stopp, Gruppen nach Zeit, Zeilen in Standardhöhe. Ein Rahmen zur Zeit: die Liste zeigt den
    Fokusrahmen nur ohne Auswahl, sonst trägt ihn die gewählte Zeile (innen). */
@@ -141,7 +140,7 @@
 .timeline .bar[data-kind="planned"] { background: transparent; border: 1.5px dashed var(--muted); top: 2px; bottom: 2px; }
 .timeline .bar[data-dot] { width: 10px !important; min-width: 10px; height: 10px; top: 4px; transform: translateX(-50%); background: var(--ink); }
 .timeline .now { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px solid var(--ink); }
-.timeline .axis { display: flex; justify-content: space-between; }
+.timeline .axis { display: flex; flex-direction: row; justify-content: space-between; }
 .timeline-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .timeline-legend span { display: inline-flex; align-items: center; gap: var(--space-1); }
 .timeline-legend i { display: inline-block; width: 14px; height: 6px; border-radius: var(--radius-pill); }
@@ -282,5 +281,4 @@ html[data-phone] .project-overview .task-actions { flex-basis: 100%; }
 html[data-phone] .project-overview .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 html[data-phone] .project-overview .metric { overflow-wrap: anywhere; }
 html[data-phone] .project-overview .timeline { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); }
-html[data-phone] .project-overview .timeline .axis span:nth-child(2) { position: static !important; transform: none !important; }
 html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap) { display: none; }

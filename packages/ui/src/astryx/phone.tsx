@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bausteine für den Start am Telefon (docs/design/elements.md, „Telefon: Start“; Elija, 22.12.2026: „ähnlich wie
-// Notion, aber sehr an die Startseite vom Desktop angelehnt“, Aufgaben wie Things). Karte für zuletzt Geöffnetes,
-// zweizeilige Zeile mit Zeichen links und Angabe rechts, Ring für den Fortschritt eines Projekts.
-// Aussehen in elements.css (.based-jump, .based-phone-row, .based-ring), nur Tokens.
-import type { CSSProperties, ReactNode } from "react";
-import { Glyph, RIGHT } from "./mediaIcons.js";
+// Bausteine fürs Telefon (docs/design/elements.md, „Telefon“; Elijá, 24.12.2026: nah an Linear, gebaut um „kurze
+// Anfragen, Ideen geben, Sachen approven, kurz was nachschauen“): Feld zum Fragen, Karte für eine Freigabe, Zeile,
+// Ort, Ring und laufende Aufnahme. Aussehen in elements.css, Farben der Konsole in apps/web/src/phone/console.css.
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { BasedButton } from "./button.js";
 
 /** Fortschritt als Ring mit „2/4“ in der Mitte. */
 export function BasedRing({ done, total }: { done: number; total: number }) {
@@ -14,39 +13,98 @@ export function BasedRing({ done, total }: { done: number; total: number }) {
     style={{ "--part": `${total ? (done / total) * 100 : 0}%` } as CSSProperties}><span aria-hidden="true">{total ? `${done}/${total}` : ""}</span></span>;
 }
 
-/** Karte in einer waagrechten Reihe: Kachel oben, Name, darunter eine Angabe. */
-export function BasedJumpCard({ title, meta, tile, onClick, testID }: { title: string; meta?: string; tile: ReactNode; onClick: () => void; testID?: string }) {
-  return <button type="button" className="based-jump" aria-label={`Open ${title}`} onClick={onClick}
-    onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })} {...(testID ? { "data-testid": testID } : {})}>
-    <span className="based-jump-tile" aria-hidden="true">{tile}</span>
-    <span className="based-jump-title">{title}</span>
-    {meta ? <span className="based-jump-meta t-meta">{meta}</span> : null}
-  </button>;
-}
-
 export interface BasedPhoneRowProps {
-  /** Ring, Kästchen oder Icon. */
+  /** Statuskreis, Kachel oder Zeichen. */
   lead?: ReactNode;
   title: string;
-  /** Zweite Zeile in `description`. */
+  /** Zweite Zeile. */
   detail?: string | undefined;
   /** Rechts: Zustand oder Zeit. */
   end?: string | undefined;
-  endTone?: "muted" | "accent" | "danger" | "needs" | undefined;
-  /** Pfeil rechts: die Zeile führt weiter (wie in iOS-Listen). */
-  chevron?: boolean;
+  endTone?: "muted" | "needs" | "danger" | undefined;
+  /** Links ein Kreis zum Abhaken statt `lead` (Aufgaben). */
+  onCheck?: (() => void) | undefined;
   onClick: () => void;
   testID?: string;
 }
 
-/** Zeile fürs Telefon: mindestens ein Daumen hoch, Titel und darunter eine Angabe. */
-export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", chevron, onClick, testID }: BasedPhoneRowProps) {
-  return <button type="button" className="based-phone-row" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
-    {lead ? <span className="based-phone-row-lead" aria-hidden="true">{lead}</span> : null}
-    <span className="based-phone-row-text"><span className="based-phone-row-title">{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span>
+/** Zeile fürs Telefon: ein Daumen hoch, Titel, darunter eine Angabe, rechts Zeit oder Stand. */
+export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", onCheck, onClick, testID }: BasedPhoneRowProps) {
+  const row = <button type="button" className="based-phone-row" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+    {lead && !onCheck ? <span className="based-phone-row-lead" aria-hidden="true">{lead}</span> : null}
+    <span className="based-phone-row-text"><span className="based-phone-row-title">{title}</span>{detail ? <span className="based-phone-row-detail">{detail}</span> : null}</span>
     {end ? <span className="based-phone-row-end" data-tone={endTone}>{end}</span> : null}
-    {chevron ? <span className="based-phone-row-go" aria-hidden="true"><Glyph d={RIGHT} size={16} /></span> : null}
   </button>;
+  return onCheck ? <div className="based-phone-check-row">
+    <button type="button" role="checkbox" aria-checked="false" className="based-phone-check" aria-label={`Complete ${title}`} onClick={onCheck}><span /></button>
+    {row}
+  </div> : row;
+}
+
+/** Das Feld in der Konsole: sieht aus wie ein Eingabefeld, öffnet beim Antippen das Blatt mit der Tastatur. */
+export function BasedAskField({ label, onClick, testID }: { label: string; onClick: () => void; testID?: string }) {
+  return <button type="button" className="based-ask" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>{label}</button>;
+}
+
+/** Ort zum Nachschauen als Kachel: Zeichen und Name. */
+export function BasedPlace({ label, icon, onClick, testID }: { label: string; icon: ReactNode; onClick: () => void; testID?: string }) {
+  return <button type="button" className="based-place" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+    <span aria-hidden="true">{icon}</span><span>{label}</span>
+  </button>;
+}
+
+export interface BasedReviewCardProps {
+  /** Wer fragt; der erste Buchstabe steht in der Kachel. */
+  who: string;
+  /** Was geschehen soll, in Worten („wants to send a mail“). */
+  action: string;
+  title: string;
+  /** Das Wichtigste zum Entscheiden: Empfänger, Betreff, Zeit. */
+  fields?: readonly { label: string; value: string }[];
+  /** Anfang des Inhalts, höchstens drei Zeilen. */
+  body?: string | undefined;
+  /** Alles, was der Agent übergibt; klappt an Ort und Stelle auf. */
+  details?: ReactNode;
+  /** Wie viele danach noch warten; die nächsten schauen unter der Karte hervor. */
+  waiting?: number;
+  /** Deny und Allow. Fehlt sie, steht nur `open`. */
+  onAnswer?: ((allow: boolean) => void) | undefined;
+  /** Statt Deny und Allow ein Knopf („Answer“). */
+  open?: { label: string; onClick: () => void } | undefined;
+  busy?: boolean;
+  error?: string | undefined;
+  testID?: string;
+}
+
+/**
+ * Freigabe am Telefon (Elijá, 24.12.2026: „sachen approven“): lesen und entscheiden an derselben Stelle. Wer was will,
+ * Empfänger und Anfang des Textes stehen offen da; „Show all“ zeigt jede Angabe. Deny links, Allow rechts.
+ */
+export function BasedReviewCard({ who, action, title, fields = [], body, details, waiting = 0, onAnswer, open, busy = false, error, testID }: BasedReviewCardProps) {
+  const [all, setAll] = useState(false);
+  // Nach einer Antwort rückt die nächste Karte an dieselbe Stelle: ein zweiter, zu schneller Tipp darf sie nicht treffen.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setArmed(true), 500); return () => clearTimeout(t); }, []);
+  return <article className="based-review" data-waiting={Math.min(2, waiting) || undefined} data-arming={armed ? undefined : ""} aria-label={`${who} ${action}: ${title}`} {...(testID ? { "data-testid": testID } : {})}>
+    <header className="based-review-head">
+      <span className="based-review-mark" aria-hidden="true">{who.slice(0, 1).toUpperCase()}</span>
+      <span className="based-review-who"><b>{who}</b> {action}</span>
+      {waiting ? <span className="based-review-count">1 of {waiting + 1}</span> : null}
+    </header>
+    <h3 className="based-review-title">{title}</h3>
+    {all ? <div className="based-review-all">{details}</div> : <>
+      {fields.length ? <dl className="based-review-fields">{fields.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl> : null}
+      {body ? <p className="based-review-body">{body}</p> : null}
+    </>}
+    {details ? <button type="button" className="based-review-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</button> : null}
+    {error ? <p className="based-review-error" role="alert">{error}</p> : null}
+    <footer className="based-review-actions">
+      {onAnswer ? <>
+        <BasedButton label="Deny" variant="secondary" disabled={busy || !armed} onClick={() => onAnswer(false)} />
+        <BasedButton label="Allow" variant="primary" disabled={busy || !armed} onClick={() => onAnswer(true)} />
+      </> : open ? <BasedButton label={open.label} variant="primary" onClick={open.onClick} /> : null}
+    </footer>
+  </article>;
 }
 
 /**

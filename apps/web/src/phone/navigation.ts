@@ -4,15 +4,18 @@ import { navAvailable, type NavID, type NavOpts } from "../shell/sidebarNav.js";
 import type { Route } from "../shell/router.js";
 
 export type Area = NavID;
-const groups: { title: string; items: Area[] }[] = [
-  { title: "Manage", items: ["settings", "connections"] },
-  { title: "Workspace", items: ["library", "tasks", "drive", "graph", "trash"] },
-  { title: "Agents", items: ["chat", "team", "projects", "foryou", "coding"] },
-  { title: "Communication", items: ["mail", "calendar", "calls", "customers"] },
-];
 
-// Keep direct capture, search and the route back home predictable. One personal shortcut
-// replaces Tasks. Its previous destination stays accessible in the grouped menu.
+export const PLACE_LABEL: Record<Area, string> = {
+  home: "Home", notifications: "Inbox", tasks: "Tasks", library: "Library", search: "Search",
+  projects: "Projects", chat: "Chat", team: "Agents", drive: "Drive", graph: "Graph", coding: "Coding",
+  foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "Contacts",
+  connections: "Connections", settings: "Settings", trash: "Trash",
+};
+
+// Was die Suche mit leerem Feld als Orte zeigt: zuerst, was man unterwegs nachschaut, zuletzt das Verwalten.
+const places: Area[] = ["calendar", "mail", "library", "tasks", "team", "projects", "settings", "chat", "calls", "customers", "drive", "connections", "graph", "foryou", "coding", "trash"];
+
+// Home, Eingang und Suche stehen fest. Der eine Ort dazwischen lässt sich in den Einstellungen wählen.
 const shortcuts: Area[] = ["tasks", "calendar", "mail", "chat", "team", "library", "drive", "connections", "settings"];
 
 export function phoneNavigation(opts: NavOpts, choice?: string | null) {
@@ -21,13 +24,13 @@ export function phoneNavigation(opts: NavOpts, choice?: string | null) {
   const options = available("tasks") ? shortcuts.filter(available) : [];
   const shortcut = options.find(id => id === choice) ?? options[0];
   if (shortcut) tabs.push(shortcut);
-  const more = groups.map(group => ({ ...group, items: group.items.filter(id => !tabs.includes(id) && available(id)) }));
-  return { tabs, shortcut, options, more: more.filter(group => group.items.length > 0) };
+  tabs.push("search");
+  return { tabs, shortcut, options, places: places.filter(id => !tabs.includes(id) && available(id)) };
 }
 
-export function currentArea(route: Route, homePage?: string): Area {
+export function currentArea(route: Route): Area {
   switch (route.name) {
-    case "page": return route.id === homePage ? "home" : "library";
+    case "page": return "library";
     case "meetings": return "calls";
     case "call": return "calls";
     case "customer": return "customers";

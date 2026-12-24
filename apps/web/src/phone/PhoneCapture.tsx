@@ -11,7 +11,7 @@ import { saveCapture } from "../inbox/capture.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
-import { QUICK_NOTE } from "./PhoneQuickActions.js";
+import { QUICK_NOTE } from "./phoneEvents.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
 

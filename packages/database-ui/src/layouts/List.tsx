@@ -52,9 +52,8 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   const done = task ? isCompleted(row, task.completion) : false;
   const status = task ? valueCase(row.values?.[task.completion.property.id])?.[1] : undefined;
   // Bei Aufgaben sagt das Kästchen, ob sie offen oder erledigt ist; der Status steht nur da, wenn er mehr sagt („In review“).
-  const plain = stacked && document.documentElement.dataset.look === "desk";
-  const told = (p: PropertySchema) => task !== undefined && (p.id === task.due?.id || (!plain && p.id === task.completion.property.id && (done || status === task.completion.open)));
-  const fields = stacked ? props.filter((p) => hasValue(row, p) && !told(p)).slice(0, 3) : props;
+  const told = (p: PropertySchema) => task !== undefined && (p.id === task.due?.id || (p.id === task.completion.property.id && (done || status === task.completion.open)));
+  const fields = stacked ? props.filter((p) => hasValue(row, p) && !told(p)).slice(0, 2) : props;
   const dueCase = task?.due ? valueCase(row.values?.[task.due.id]) : undefined;
   const due = dueCase?.[0] === "date" ? dueLabel(dueCase[1] as DateValue, task!.due) : undefined;
   return (
@@ -257,13 +256,11 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
   };
   const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
-  // Fassung „sheet“ am iPhone: neue Zeilen legt das Plus im Kopf an, die Gruppen schließen ohne eigene „New“-Zeile.
-  const shown = useMemo(() => (stacked && gp && document.documentElement.dataset.look === "sheet" ? items.filter((it) => it.kind !== "new") : items), [items, stacked, gp]);
   return (
     <div className="dbui-list-wrap" ref={wrap} data-row-entry-start={startEntry ? "" : undefined}>
       {deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       {note ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
-      <Virtual items={shown} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
+      <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new" && appending) return <div className="dbui-list-entry"><BasedRowEntry inputRef={entry} onAdd={(title) => { addRow(null, { title }); }} onFinish={finishEntry} /></div>;
         if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => {

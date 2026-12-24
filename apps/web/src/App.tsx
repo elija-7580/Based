@@ -28,7 +28,8 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
-import { PhoneSearchButton } from "./phone/PhoneSearch.js";
+import { phoneNavigation, phonePlaces } from "./phone/places.js";
+import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
@@ -583,8 +584,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
-    const headerAction = main && phone ? <PhoneSearchButton onSearch={() => setQuickFind(true)} />
-      : main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
+    // Am Telefon steht die Suche in der Leiste, eine je Bildschirm.
+    const headerAction = main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
   if (state.error) {
     screen = (
@@ -707,7 +708,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone && !guest ? (
-        <PhoneBar writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
+        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}
@@ -728,7 +729,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+      {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
         {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
         onCommand={(id) => {

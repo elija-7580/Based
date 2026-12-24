@@ -6,10 +6,10 @@
 // zieht und dort loslässt (packages/ui/src/native/rowGestures.ts). Alles Übrige findet die Suche („new database“).
 import { closeLayers, showMenu, type MenuEntry } from "@based/ui/native";
 import type { PaletteCommand } from "../components/NewPalette.js";
-import { QUICK_NOTE } from "./PhoneQuickActions.js";
+import { QUICK_NOTE } from "./phoneEvents.js";
 
-/** Das Plus in der Leiste und, falls vorhanden, das im Kopf. */
-export const PHONE_PLUS = "[data-testid=phone-create], [data-testid=phone-head-create]";
+/** Das Plus im Kopf von Home. */
+export const PHONE_PLUS = "[data-testid=phone-head-create]";
 /** „New“ von anderswo öffnen (Kopf, Seitenleiste); `detail` ist der Knopf, an dem das Menü hängt. */
 export const PHONE_CREATE = "based:phone-create";
 /** Kürzer als sonst (`HOLD_MS`): Das Plus hat keine andere Bedeutung, auf die man warten müsste. */
