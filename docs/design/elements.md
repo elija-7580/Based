@@ -629,6 +629,27 @@ Semikolon, Einfügen und Verlassen des Feldes machen aus gültigem Text einen Ei
 beim Absenden am Feld gemeldet. Rücktaste im leeren Feld nimmt den letzten Eintrag weg. Gleicher Eintrag im Design-Kit
 unter „Form fields“.
 
+### Eigenschaften einer Seite und Projekt als Seite (24.12.2026)
+
+Elija 24.12.2026 zur Projektseite: „eher auch wieder wie so 'ne Seite … die man bearbeiten kann“, das Eingabefeld „wie bei
+Overview“. Ein Ding mit eigenem Screen (Projekt) ist eine Seite in **einer Spalte** (höchstens 46rem, eine linke Kante für
+Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Leiste.
+
+- **Titel und Untertitel** sind Text, der beim Anklicken an seiner Stelle zum Feld wird: `BasedEditableText` zeigt, 
+  `BasedInlineName` schreibt. Enter und Verlassen speichern, Escape verwirft. Leer steht gedämpft die Aktion („Add a goal“).
+- **Eigenschaften** stehen als `BasedPropertyRow` darunter: Höhe `md`, links gedämpft der Name, rechts der Wert, keine
+  Fläche, keine Kante. Eine Auswahl ist `BasedMenu` in `ghost` mit dem Wert als Beschriftung, ein Betrag oder Text
+  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Seltenes bleibt unter „More“.
+- **Wie weit** ist eine Aussage in der Zeile „Progress“ mit `ProgressCircle` davor („3 of 8 tasks done · Beta 12 Jan, on track“).
+- **Abschnitte** (Now, Tasks, Milestones, Connected, Activity) sind Überschrift `t-section` plus Zeilen mit `StatusCircle`.
+  Ein leerer Abschnitt erklärt sich nicht in einem Absatz: er fehlt oder zeigt nur seine eine Aktion („Add milestone“, „Link…“).
+- **Der Text** der Seite steht eingebettet zum Schreiben da; gibt es noch keine Seite, steht „Write something…“, und die Seite
+  entsteht erst mit dem ersten Schreiben.
+- **Das Eingabefeld** an den Hauptagenten steht unten fest (außerhalb des rollenden Inhalts), in der Form von Home und mit
+  den Kanten der Spalte. Ist das Ding geschlossen, steht dort ein Satz und „Reopen“.
+
+Gleicher Eintrag im Design-Kit unter „Page properties“.
+
 ### Suchbare Auswahl mit Favoriten
 
 `BasedQuickPicker` in `@based/ui/astryx` erweitert die Auswahlpille für lange Listen im Chat, in Einstellungen und im Agentendialog.
