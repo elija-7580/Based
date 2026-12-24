@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { InboxRow } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { forYouDateLine, forYouKey, inboxCountLabel, inboxKey, inboxLines, inboxText, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { forYouDateLine, forYouKey, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 
 const NOW = new Date(2026, 11, 11, 15, 0).getTime();
 const row = (key: string, agoMs: number): InboxRow => {
@@ -81,4 +81,9 @@ it("Eingang: oben worum es geht, darunter was passiert ist", () => {
   expect(inboxText({ title: "Morning briefing finished", body: "3 meetings" })).toEqual({ title: "Morning briefing finished", detail: "3 meetings" });
   expect(inboxText({ title: "Writer needs your approval", subject: "Send the issue", body: "Wants to create page", kind: "needsYou", actor: { name: "Writer" } })).toEqual({ title: "Send the issue", detail: "Writer wants to create page" });
   expect(inboxText({ title: "Idea" })).toEqual({ title: "Idea" });
+});
+
+it("zeigt den Stand als Kreis, wo die Meldung einen hat, sonst Gesicht oder Icon", () => {
+  expect(["needsYou", "taskQuestion", "runFailed", "routineFailed", "due", "runDone", undefined].map((k) => inboxCircle(k as Parameters<typeof inboxCircle>[0])))
+    .toEqual(["needs", "needs", "failed", "failed", "open", undefined, undefined]);
 });
