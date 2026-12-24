@@ -200,11 +200,12 @@
 /* Die Denkstufe daneben behält ihre Breite; wird es eng, gibt zuerst der Modellname nach. */
 .chat-main .composer-bar > .based-picker { flex: none; }
 .chat-main .composer-bar:has(> .based-picker) > .based-quick { flex-shrink: 100; }
-/* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus nur sein Zeichen (wie sonst erst ganz schmal). */
+/* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus seine Kurzfassung (wie sonst erst ganz schmal). */
 @container chat-body (max-width: 42rem) {
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { padding-inline: var(--space-1); flex: none; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-icon { display: inline-flex; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-label { max-width: 0; }
+  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-label { display: none; }
+  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-short { display: inline; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] > svg { display: none; }
 }
 @container chat-body (max-width: 34rem) {
@@ -260,6 +261,11 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
   .chat-main .composer-bar .pill[data-option="permission"] .pill-short { display: inline; }
   .chat-main .composer-bar .pill[data-option="permission"] > svg { display: none; }
   .chat-main .composer-bar .pill[data-option="compute"] { flex: 1 1 auto; justify-content: center; }
+  /* Modell, Denkstufe und Rechte passen hier nicht in eine Zeile: Modell und Denkstufe stehen in der ersten, der Rest darunter. */
+  .chat-main .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
+  .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
+  .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 1 1 0; }
+  .chat-main .composer-bar > .based-picker { order: -2; }
 }
 
 /* Keep the reading column aligned with the input. A detached reader owns the scroll position. */

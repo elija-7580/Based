@@ -678,6 +678,7 @@ In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz
 Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
 (`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
 Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus seine Kurzfassung; die Denkstufe bleibt lesbar.
+Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den übrigen Knöpfen.
 
 ### Schritte im Chat (24.12.2026)
 
