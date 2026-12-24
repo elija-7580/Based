@@ -40,7 +40,7 @@ final class BasedUITests: XCTestCase {
     private func tab(_ name: String, line: UInt = #line) { press(app.tabBars.buttons[name].firstMatch, "tab \(name)", line: line) }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        press(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, words, line: line)
+        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label.length < 160", words)).firstMatch, words, line: line)
     }
 
     func testWalk() throws {
@@ -50,7 +50,8 @@ final class BasedUITests: XCTestCase {
         app.webViews.firstMatch.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
-        app.webViews.firstMatch.swipeDown(velocity: .fast)
+        // A second tap on the tab leads back to the top; pulling Home down would open Search.
+        tab("Home")
 
         bar("native-Create")
         XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
@@ -73,6 +74,10 @@ final class BasedUITests: XCTestCase {
         bar("native-back")
         row("Launch plan")
         photo("08-page")
+        bar("native-Page menu")
+        XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
+        photo("11-page-menu")
+        dismissMenu()
         bar("native-back")
 
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
@@ -80,8 +85,16 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.isHittable, "The tab bar covers the sheet")
         press(app.webViews.buttons["Close"].firstMatch, "Close")
 
+        row("When does the lease")
+        photo("12-answer")
+        press(app.webViews.buttons["Close"].firstMatch, "Close")
+
         tab("Search")
         photo("10-search")
+        row("Calendar")
+        photo("13-calendar")
+        bar("native-back")
+        tab("Search")
         press(app.webViews.buttons["Close"].firstMatch, "Close")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
     }

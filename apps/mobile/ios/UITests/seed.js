@@ -58,8 +58,15 @@
     try { await c.agents({ op: 'apply', id: q.id, event: { type: 'understand' } }); await c.agents({ op: 'apply', id: q.id, event: { type: 'planned', plan, decisions: { a1: 'auto' }, next: 'executing' } });
       await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March** ([Launch plan](based://page/' + o.p1 + ')). You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
     o.pr = w.id; await c.agents({ op: 'inboxSync' });
+  for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
+    await c.command({ op: 'linkedTask', title, from: o.p1 });
+  const press = (name) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === name)?.click();
+  press("Skip");
+  await wait(300);
   for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
   location.hash = "home";
   await wait(500);
+  press("Skip");
+  await wait(300);
   ready();
 })().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

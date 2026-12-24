@@ -7,6 +7,11 @@ set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
 type=${BASED_SIMULATOR:-iPhone 17 Pro}
+# Die App spricht ihren Inhalt über einen festen Port an, und Simulatoren teilen sich die Ports des Mac.
+if lsof -nP -iTCP:54781 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Port 54781 is in use: Based is open in another simulator. Quit it there first." >&2
+  exit 1
+fi
 ./generate.sh
 xcodegen generate --spec uitests.yml
 device=$(xcrun simctl create "Based UI" "$type")
