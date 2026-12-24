@@ -1325,6 +1325,22 @@ test("Mail: Bilder laden von selbst über den Based-Server, das Gerät fragt nie
   expect(errors).toEqual([]);
 });
 
+test("Mail: hinter einem langen Betreff bleibt kein Stummel vom Textanfang stehen", async ({ page }) => {
+  for (const width of [1280, 900, 700]) {
+    await page.setViewportSize({ width, height: 820 });
+    await start(page, { accounts: 2 });
+    await expect(rows(page).first()).toBeVisible();
+    const stubs = await page.locator(".mail-row-snippet").evaluateAll((all) => all.flatMap((el) => {
+      const box = el.getBoundingClientRect(), line = el.parentElement!.getBoundingClientRect();
+      const shown = box.width > 0 && box.top < line.bottom - 1;
+      return shown && box.width < 70 && el.textContent ? [`${el.textContent.slice(0, 20)}: ${Math.round(box.width)}`] : [];
+    }));
+    expect(stubs, `${width} px`).toEqual([]);
+    // Der Betreff bleibt auf seiner Zeile sichtbar
+    await expect(row(page, "The Weekly Brief").locator(".mail-row-subject")).toBeVisible();
+  }
+});
+
 test("Mail: Höhen in vh lassen den Rahmen nicht endlos wachsen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });

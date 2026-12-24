@@ -97,8 +97,12 @@
 .mail-row-names, .mail-row-subject, .mail-row-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mail-row-count { flex: none; font-variant-numeric: tabular-nums; }
 .mail-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-right: var(--space-3); }
-.mail-row-subject { flex: 0 1 auto; color: var(--ink); }
-.mail-row-snippet { flex: 1 1 0; color: var(--muted); }
+/* Betreff und Textanfang teilen sich eine Zeile; bleibt dem Textanfang zu wenig Platz, fällt er ganz weg statt als Stummel
+   („V.“) stehen zu bleiben: er bricht in die zweite Zeile um, und die ist abgeschnitten. */
+.mail-row-text { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-width: 0; height: 1lh; overflow: hidden; }
+.mail-row-text > * { line-height: inherit; }
+.mail-row-subject { flex: 0 1 auto; max-width: 100%; color: var(--ink); }
+.mail-row-snippet { flex: 1 1 5rem; color: var(--muted); }
 .mail-row[data-unread] :is(.mail-row-names, .mail-row-subject) { color: var(--ink); font-weight: var(--weight-heading); }
 .mail-row-glyph { flex: none; display: inline-flex; color: var(--muted); }
 .mail-row-glyph[data-glyph="flag"] { color: var(--ink); }
@@ -358,6 +362,7 @@
 .mail[data-layout="split"] .mail-row-from { grid-area: sender; }
 .mail[data-layout="split"] .mail-row-end { grid-area: time; }
 .mail[data-layout="split"] .mail-row-line { grid-area: line; display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; align-self: stretch; gap: 0 var(--space-2); padding-right: 0; }
+.mail[data-layout="split"] .mail-row-text { display: contents; }
 .mail[data-layout="split"] .mail-row-subject { grid-area: 1 / 1; }
 .mail[data-layout="split"] .mail-row-snippet { display: block; grid-area: 2 / 1 / 3 / -1; }
 .mail[data-layout="split"] .mail-row .mail-row-actions { display: none; }
