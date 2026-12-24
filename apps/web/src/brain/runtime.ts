@@ -6,7 +6,7 @@
 //   die Zuordnung bleibt je Chat im Speicher. Lokale Modelle: aus. CLI-Engines: nur Hinweis.
 // - BSD-163: Memory-Vorschläge nach dem Turn (opt-in), gespeichert wird erst nach „Save“; Zitate werden aufgelöst.
 import {
-  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, detectSensitive, exchangeText, MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt,
+  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, PLAN_REDACT_WARNING, detectSensitive, exchangeText, MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt,
   MIN_MEMORY_USER_CHARS, parseMemorySuggestions, privacyGate, RedactingEngine, RedactingProvider, redactionPlan, Redactor, skillsPrompt,
   type ChatEvent, type Detection, type PendingMemory, type SkillMatch, type SkillRouting, type StoredChatEvent, type ToolHost,
 } from "@based/brain";
@@ -50,6 +50,8 @@ export class BrainChat {
   private state: BrainChatState = { draft: "", routing: undefined, chips: [], edited: false, sensitive: [], redactOnce: false, citations: new Map() };
   private listeners = new Set<() => void>();
   private redactors = new Map<string, Redactor>();
+  /** Chats, in denen der Hinweis zu Abo-Agenten schon steht (einmal je Chat genügt). */
+  private warned = new Set<string>();
   private names: string[] = [];
   private routeSeq = 0;
   private routeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -78,6 +80,7 @@ export class BrainChat {
       prepare: (text, ctx) => this.prepare(text, ctx),
       after: (turn, ctx) => this.after(turn, ctx.complete),
       tools: () => this.tools(),
+      mask: (o) => this.mask(o),
     };
     void this.refreshNames();
   }
@@ -184,7 +187,26 @@ export class BrainChat {
 
   async comparisonMask() {
     const s = this.settings.getState().redact;
-    if (!s.check && !s.enabled && !this.state.redactOnce) return undefined;
+    return s.check || s.enabled || this.state.redactOnce ? this.newMask() : undefined;
+  }
+
+  /**
+   * Für Aufrufe neben dem Turn. Eine Recherche folgt der Wahl für ihre Nachricht; beim Zusammenfassen geht der ganze
+   * Verlauf noch einmal raus, deshalb schwärzt es auch, wenn der Mensch darin schon einmal geschwärzt hat.
+   */
+  private async mask(o: { text?: string; redacted?: boolean }) {
+    const s = this.settings.getState().redact;
+    const on = s.enabled || (o.text !== undefined ? this.takeSent(o.text)?.redactOnce : s.check || o.redacted);
+    return on ? this.newMask() : undefined;
+  }
+
+  private takeSent(text: string) {
+    const i = this.sent.findIndex((x) => x.text === text.trim());
+    return i >= 0 ? this.sent.splice(i, 1)[0] : undefined;
+  }
+
+  private async newMask() {
+    const s = this.settings.getState().redact;
     await this.refreshNames();
     const mask = new Redactor();
     mask.configure({ names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
@@ -202,8 +224,7 @@ export class BrainChat {
 
   private async prepare(text: string, ctx: TurnContext): Promise<TurnPrep> {
     const s = this.settings.getState();
-    const i = this.sent.findIndex((x) => x.text === text.trim());
-    const st = i >= 0 ? this.sent.splice(i, 1)[0]! : { text, routing: undefined, chips: [] as SkillChip[], edited: false, redactOnce: false };
+    const st = this.takeSent(text) ?? { text, routing: undefined, chips: [] as SkillChip[], edited: false, redactOnce: false };
     const prep: TurnPrep = {};
     const events: StoredChatEvent[] = [];
     let system = "";
@@ -223,7 +244,7 @@ export class BrainChat {
         const now = chips.map((c) => c.id);
         this.settings.addCorrection({ query: text, added: now.filter((id) => !auto.includes(id)), removed: auto.filter((id) => !now.includes(id)), at: Date.now() });
       }
-      const full = chips.length > 0 ? await this.client.skillsByID(chips.map((c) => c.id)) : [];
+      const full = chips.length > 0 ? await this.client.skillsByID(chips.map((c) => c.id)).catch(() => []) : [];
       const ordered = chips.map((c) => full.find((f) => f.id === c.id)).filter((x) => x !== undefined);
       system = skillsPrompt(ordered, routing?.candidates ?? []);
       if (chips.length > 0) events.push({ type: "skills", skills: chips, ...(st.edited ? { corrected: true } : {}) } satisfies SkillsEvent);
@@ -237,6 +258,10 @@ export class BrainChat {
       await this.refreshNames();
       const r = this.redactor(ctx.chatID);
       r.beginTurn();
+      if (ctx.planAgent && !this.warned.has(ctx.chatID)) {
+        this.warned.add(ctx.chatID);
+        events.push({ type: "notice", text: PLAN_REDACT_WARNING });
+      }
       prep.wrapEngine = (e) => new RedactingEngine(e, r);
       prep.wrapProvider = (p) => new RedactingProvider(p, r);
       prep.finish = () => {
