@@ -206,6 +206,7 @@ store files. A server without that field (the Swift `based-server`) doesn't; cli
 - **Upload, resumable:** ask `status`, continue at `received`, send chunks in order. `offset` must equal what the
   server has (`409 {"received": n}` otherwise: continue there); `offset=0` starts over. Without query parameters a
   `PUT` is a whole small file. An existing blob answers `complete` at once (idempotent, deduplication across devices).
+  Guests are the exception: they send a file they can't read yet in full (`docs/sharing.md`, "Files").
 - **Verification:** with the last chunk the server hashes the file; if it isn't `<sha256>`: `422`, partial upload
   dropped. Clients verify downloads the same way.
 - **Limits and errors:** `total` above `maxBytes` (default 100 MiB, `--max-asset-mb`) → `413 {"error": "asset too

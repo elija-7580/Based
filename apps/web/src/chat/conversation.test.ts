@@ -18,25 +18,23 @@ class EchoEngine implements ChatEngine {
   constructor(private readonly log: ChatRequest[]) {}
   async *run(request: ChatRequest): AsyncIterable<ChatEvent> {
     this.log.push(request);
-    const text = request.system?.includes("summarize a conversation") ? "SUMMARY" : `A${this.log.length}: ${request.prompt}`;
+    const text = request.system?.includes("the handover you write now") ? "SUMMARY" : `A${this.log.length}: ${request.prompt}`;
     yield { type: "started", model: "echo" };
     yield { type: "text", text };
     yield { type: "result", text, isError: false };
   }
 }
 
-/** Antwortet wie ein Modell in einer Recherche (Plan, Anfragen, Notizen, Bericht) und merkt sich die Prompts. */
+/** Antwortet wie ein Modell in einer Recherche (Plan, Belegblatt, Bericht) und merkt sich die Prompts. */
 class ResearchEngine implements ChatEngine {
   readonly label = "research";
   constructor(private readonly log: ChatRequest[]) {}
   async *run(request: ChatRequest): AsyncIterable<ChatEvent> {
     this.log.push(request);
     const p = request.prompt;
-    const text = p.includes("make a plan") ? `{"sub_questions":["Who makes it?"]}`
-      : p.includes("web search queries") ? `["based notes app"]`
-      : p.includes("evolving research notes") ? "Based is made by Elija [1]."
-      : p.includes("well enough") ? "YES - done"
-      : p.includes("research report") ? "Based is a notes app [1].\n\n## Conclusion\nYes."
+    const text = p.includes("Split this into the parts") ? `{"parts":["Who makes it?"],"searches":["based notes app"]}`
+      : p.includes("evidence sheet up to date") ? "Based is made by Elija [1].\nNEXT: done"
+      : p.includes("the page the person keeps") ? "Based is a notes app [1].\n\n## Conclusion\nYes."
       : `A: ${p}`;
     yield { type: "started", model: "echo" };
     yield { type: "text", text };
@@ -127,7 +125,7 @@ describe("Gesprächsführung (Odysseus)", () => {
     await c.rewrite(1, "shorter");
     await idle();
     const req = log.at(-1)!;
-    expect(req.prompt).toMatch(/shorter/);
+    expect(req.prompt).toMatch(/too long for me/);
     expect(req.history?.slice(-2)).toEqual([{ role: "user", content: "explain sync" }, { role: "assistant", content: "A3: explain sync" }]);
     turn = foldTranscript(c.getState().events).items.find((i) => i.kind === "assistant");
     expect(turn?.kind === "assistant" && turn.turn.variants.map((v) => v.label ?? "first")).toEqual(["first", "again"]);
@@ -231,7 +229,7 @@ describe("Deep Research, Vorlagen, Memory (Odysseus, Etappe 2)", () => {
     const t = foldTranscript(events).items.find((i) => i.kind === "assistant");
     expect(t?.kind === "assistant" && t.turn.text).toContain("Based is a notes app [[1]](https://basednotes.app/)");
     expect(t?.kind === "assistant" && t.turn.text).toContain("## Sources\n\n1. [Based – notes](https://basednotes.app/)");
-    expect(log.length).toBe(5); // Plan, Anfragen, Notizen, „reicht das?“ (Ja: keine zweite Runde), Bericht
+    expect(log.length).toBe(3); // Plan mit Suchen, Belegblatt (nichts fehlt: keine zweite Runde), Bericht
   });
 
   it("/research ohne Server sagt, warum; Antwort als Seite speichern legt eine Seite an", async () => {
