@@ -69,7 +69,7 @@ const C = [
       ["Price", "Free for 250 issues, Basic $10, Business $16 per user and month with yearly billing.", OURS.price]],
     them: ["You run a software team with cycles and triage", "You need many integrations with developer tools", "You want something polished that everyone knows"],
     us: ["Your tasks come from mails and calls more often than from bug reports", "You need the tracker on your own server", "You want tasks and notes in the same database"],
-    took: "Speed, one key per action, and the habit of showing the key next to the button.",
+    took: "Speed, and one key per action that the button can tell you.",
     move: "Export your issues as CSV in Linear and import the file. Titles, status, priority, dates and labels become properties.",
     faq: [["Can Based connect to Linear?", "Agents can work with Linear through its MCP server. A two-way sync of issues exists only for GitHub."], ["Does Based have cycles?", "No. Projects with milestones and dates are the closest thing."]],
     sources: [["https://linear.app/pricing", "linear.app/pricing"], ["https://linear.app/docs", "linear.app/docs"]],

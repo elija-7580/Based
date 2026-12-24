@@ -229,11 +229,12 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 .win .i, .st .i, .fl .i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
 .win .n { margin-inline-start: 4px; font-weight: 400; color: var(--muted); }
 .ava { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--raised); font-size: 11px; font-weight: 600; color: var(--ink-2); }
-.ab, .win .ab { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--control); box-shadow: var(--lift); font: 550 14px/1 var(--font); color: var(--ink); white-space: nowrap; cursor: pointer; }
+.ab, .win .ab { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--control); box-shadow: var(--lift); font: 550 14px/1 var(--font); color: var(--ink); white-space: nowrap; cursor: pointer; }
 .ab:hover { background: var(--raised); } .ab:active { transform: scale(.97); }
 .ab:disabled, .win .ab:disabled { opacity: .5; cursor: default; box-shadow: none; }
 .ab.blue, .win .ab.blue { background: var(--button); color: #fff; box-shadow: none; } .ab.blue:hover { filter: brightness(1.08); }
-.ab kbd { font-size: 12px; font-weight: 500; opacity: .6; }
+/* Wie in der App: Tastenkappen erst, wenn man ⌘ hält */
+.ab kbd { display: none; } [data-keys] .ab kbd { position: absolute; z-index: 3; top: -9px; right: -7px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; }
 
 .a-nav { display: flex; flex-direction: column; gap: 1px; padding: 12px 8px; background: var(--sidebar); border-inline-end: 1px solid var(--line); }
 .a-nav [data-lv="5"] { padding: 16px 9px 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
@@ -241,7 +242,7 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 .nv span { flex: 1; }
 .nv b { font-size: 13px; font-weight: 550; color: var(--you); }
 .nv kbd { display: none; font-size: 12px; color: var(--muted); }
-.nv:hover kbd, .nv.find kbd { display: inline; } .nv:hover b { display: none; }
+[data-keys] .nv kbd, .nv.find kbd { display: inline; } .nv:hover b { display: none; }
 .nv:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .nv[aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 600; }
 .nv.find { margin-bottom: 8px; background: var(--control); box-shadow: var(--lift); }

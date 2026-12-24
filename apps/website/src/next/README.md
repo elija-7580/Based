@@ -44,5 +44,7 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
    KI-Guthaben, Server in der EU, Lizenz für Firmen) sind ein Vorschlag.
 2. Imprint und Privacy: Der Imprint sagt „private, nichts wird verkauft“. Vor bezahlten Plänen ändern.
 3. Die Website beschreibt main. Die Beta, die Leute bekommen, muss auf diesem Stand sein.
-4. Statistik: Die alte Seite lädt `analytics.*.js`, die neue nicht. Entscheiden, dann Privacy anpassen.
-5. `build-next.mjs` nach `public/` schreiben lassen und `site.test.mjs` umstellen; `sitemap.xml` neu einreichen.
+4. Bilder in `shots/` neu aufnehmen, sobald die Seitenleiste mit sieben Bereichen, „Today“ und die Tastenkappen beim
+   Halten von ⌘ auf main sind. Die Seite „Keyboard“ beschreibt die Kappen schon so.
+5. Statistik: Die alte Seite lädt `analytics.*.js`, die neue nicht. Entscheiden, dann Privacy anpassen.
+6. `build-next.mjs` nach `public/` schreiben lassen und `site.test.mjs` umstellen; `sitemap.xml` neu einreichen.

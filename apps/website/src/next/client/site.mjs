@@ -24,6 +24,14 @@ function menus() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const d of all) if (d.open) { d.open = false; if (d.contains(document.activeElement)) d.querySelector("summary").focus(); } });
 }
 
+/* Key caps show while ⌘ (or Ctrl) is held for a moment, the way the app does it. */
+function keyCaps() {
+  const root = document.documentElement; let t;
+  const off = () => { clearTimeout(t); delete root.dataset.keys; };
+  addEventListener("keydown", (e) => { off(); if ((e.key === "Meta" || e.key === "Control") && !e.repeat) t = setTimeout(() => { root.dataset.keys = "true"; }, 350); });
+  addEventListener("keyup", off); addEventListener("blur", off);
+}
+
 /* Waitlist: same address and fields as today (server/waitlist.mjs). */
 function waitlist() {
   for (const f of $$("form[data-waitlist]:not([data-ready])")) {
@@ -158,6 +166,6 @@ function filters() {
   for (const b of $$("[data-copy]")) b.addEventListener("click", async () => { const t = b.parentElement.querySelector("code").textContent; try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; } setTimeout(() => { b.textContent = "Copy"; }, 1600); });
 }
 
-export function start() { menus(); page(); }
+export function start() { menus(); keyCaps(); page(); }
 /** Everything inside <main>; the preview calls it again after changing the page. */
 export function page() { waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); }
