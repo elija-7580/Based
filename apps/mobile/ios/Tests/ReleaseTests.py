@@ -109,7 +109,7 @@ class ReleaseTest(unittest.TestCase):
         identity = "F" * 40
         _, config = release.manual_signing(profiles, identity, self.base)
         lines = Path(config).read_text().splitlines()
-        for name, profile in zip(["Based", "BasedShare", "BasedWatch", "BasedWatchComplication"], profiles.values()):
+        for name, profile in zip(["Based", "BasedShare", "BasedWatch", "BasedWatchComplication", "BasedActivity"], profiles.values()):
             self.assertIn(f"BASED_PROFILE_{name} = {profile}", lines)
         for upload in (False, True):
             result = release.options(TEAM, upload, profiles, identity)
