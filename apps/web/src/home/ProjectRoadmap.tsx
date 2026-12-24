@@ -19,7 +19,7 @@ const grow = { flex: 1, minWidth: 0 } as const;
 
 type Editing = { mode: "add" } | { mode: "rename" | "date"; milestone: domain.RoadmapMilestone } | { mode: "remove"; milestone: domain.RoadmapMilestone };
 
-export function ProjectRoadmap({ client, projectID, projectName, writable, refresh, hasTasks, onOpenTask, onOpenTimeline }: {
+export function ProjectRoadmap({ client, projectID, projectName, writable, refresh, hasTasks, onOpenTask, onOpenTimeline, onRoad }: {
   client: StoreClient; projectID: string; projectName: string; writable: boolean;
   /** Ändert sich, wenn Aufgaben oder das Projekt sich geändert haben: dann neu lesen. */
   refresh: unknown;
@@ -27,6 +27,8 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   onOpenTask: (id: string) => void;
   /** Zum Gantt mit Abhängigkeiten im Bereich Tasks; fehlt, solange das Projekt dort keine Aufgaben hat. */
   onOpenTimeline?: (() => void) | undefined;
+  /** Die gelesene Roadmap für den Kopf der Projektseite (nächster Meilenstein in „Progress“). */
+  onRoad?: ((road: domain.ProjectRoadmap | undefined) => void) | undefined;
 }) {
   const [road, setRoad] = useState<domain.ProjectRoadmap>();
   const [rev, setRev] = useState(0);
@@ -41,7 +43,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   }, []);
   useEffect(() => {
     let live = true;
-    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) setRoad(r); }, () => undefined);
+    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) { setRoad(r); onRoad?.(r); } }, () => undefined);
     return () => { live = false; };
   }, [client, projectID, refresh, rev, day]);
 
@@ -69,18 +71,16 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
     </li>
   );
 
+  // Ohne Meilenstein und ohne Schreibrecht gibt es nichts zu zeigen
+  if (road.milestones.length === 0 && !writable) return null;
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Roadmap" data-testid="project-roadmap">
       <span style={{ ...row, flexWrap: "wrap" }}>
-        <h2 className="t-section" style={grow}>Roadmap</h2>
+        <h2 className="t-section" style={grow}>Milestones</h2>
         {onOpenTimeline ? <BasedButton variant="ghost" label="Open timeline" onClick={onOpenTimeline} /> : null}
-        {writable ? <BasedButton label="Add milestone" onClick={() => setEditing({ mode: "add" })} /> : null}
+        {writable ? <BasedButton variant="ghost" label="Add milestone" onClick={() => setEditing({ mode: "add" })} /> : null}
       </span>
-      {road.milestones.length === 0 ? (
-        <p className="t-desc" style={{ margin: 0 }}>
-          {`A milestone is a date ${projectName} is working toward. Tasks due by then are listed under it, so you can see what is left and whether it is late.`}
-        </p>
-      ) : (
+      {road.milestones.length === 0 ? null : (
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", minWidth: 0 }} aria-label="Milestones">
           {road.milestones.map((m) => {
             const isOpen = open.has(m.id);

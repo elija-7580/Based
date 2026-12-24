@@ -96,8 +96,9 @@ test("Projekt bearbeiten: F2 öffnet den Dialog, Ziel und Stand werden gespeiche
   await page.goto(`/#project-${p.id}`);
   const detail = page.getByTestId("project-detail");
   await expect(detail.getByRole("heading", { name: "Spring launch", exact: true })).toBeVisible();
-  await expect(detail.getByText("No goal set", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Active", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Add a goal", { exact: true })).toBeVisible();
+  const status = detail.getByRole("group", { name: "Status" });
+  await expect(status.getByRole("button", { name: "Active" })).toBeVisible();
   await page.keyboard.press("F2");
   const dialog = page.getByTestId("project-edit-dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
@@ -115,10 +116,10 @@ test("Projekt bearbeiten: F2 öffnet den Dialog, Ziel und Stand werden gespeiche
   await rules.fill("deny based.mail_send\nask based.create_page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toHaveCount(0);
-  // Der Stand steht neben dem Prüfmodus, das Ziel unter dem Projektnamen.
-  await expect(detail.getByText("Paused", { exact: true })).toBeVisible();
+  // Der Stand steht in den Eigenschaften, das Ziel unter dem Projektnamen.
+  await expect(status.getByRole("button", { name: "Paused" })).toBeVisible();
   await expect(detail.getByText("Ship the beta to 50 testers", { exact: true })).toBeVisible();
-  await expect(detail.getByText("No goal set", { exact: true })).toHaveCount(0);
+  await expect(detail.getByText("Add a goal", { exact: true })).toHaveCount(0);
   await page.keyboard.press("F2");
   await expect(dialog.getByRole("textbox", { name: "Goal" })).toHaveValue("Ship the beta to 50 testers");
   await expect(dialog.getByRole("radio", { name: "Paused" })).toBeChecked();

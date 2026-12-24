@@ -95,7 +95,7 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   // Projektseite: die Aufgabe ist einfach da; nichts zu verbinden, und im Record steht keine Verbindung
   const tasks = page.getByTestId("project-tasks");
   await expect(tasks).toContainText("Write the press release");
-  await expect(tasks).toContainText("1 open · 0 done");
+  await expect(page.getByTestId("project-progress")).toContainText("0 of 1 tasks done");
   await expect(page.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Choose…" })).toHaveCount(0);
   const stored = await agents<{ id: string; data: { trackerOptions?: unknown } }[]>(page, { op: "projects" });
@@ -155,8 +155,9 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
 
   await page.goto(`/#project-${project.id}`);
   const roadmap = page.getByTestId("project-roadmap");
-  // leer: ein Satz, wofür ein Meilenstein da ist, und die Aktion
-  await expect(roadmap).toContainText("A milestone is a date Launch is working toward");
+  // leer: nur die Überschrift und die Aktion, kein erklärender Absatz (Elija 24.12.2026: Projekt als Seite)
+  await expect(roadmap.getByRole("list", { name: "Milestones" })).toHaveCount(0);
+  await expect(roadmap.locator("p")).toHaveCount(0);
   const add = async (name: string, day: Date) => {
     await roadmap.getByRole("button", { name: "Add milestone", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add milestone" });
@@ -242,5 +243,5 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await page.getByRole("menuitem", { name: "Remove…" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(milestones).toHaveCount(1);
-  await expect(page.getByTestId("project-tasks")).toContainText("3 open · 0 done");
+  await expect(page.getByTestId("project-progress")).toContainText("0 of 3 tasks done");
 });
