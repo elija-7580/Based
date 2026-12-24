@@ -6,7 +6,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
+import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
@@ -99,6 +99,12 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const daysShown=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
   const weeksShown=useSyncExternalStore(calendarWeeks.subscribe,calendarWeeks.get);
   const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
+  const weekends=useSyncExternalStore(calendarWeekends.subscribe,calendarWeekends.get);
+  // Ein Schritt mehr oder weniger: Woche 2 bis 14 Tage (7 = „One week“), Monat 1 bis 12 Wochen (aus „One month“ heraus von 6 an).
+  const resize=(step:1|-1)=>{
+    if(view==="week") { const n=Math.min(14,Math.max(2,(daysShown||7)+step)); calendarDays.set(n===7?0:n); }
+    else { const n=Math.min(12,Math.max(1,(weeksShown||6)+step)); calendarWeeks.set(n); }
+  };
   const {from,to}=range(day,view,first,rolling,span);
   const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
@@ -202,7 +208,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     const key = derivedID("visible-calendar", id);
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
   };
-  // Kalender-Sets (BusyCal: Smart Filter): die Auswahl der Kalender unter einem Namen, umschalten mit 1–9.
+  // Kalender-Sets (BusyCal: Smart Filter): die Auswahl der Kalender unter einem Namen, umschalten mit Alt+1–9.
   const sameSet=(a:readonly string[])=>a.length===hidden.length && a.every(k=>hidden.includes(k));
   const saveSet=()=>{
     const name=naming?.trim();
@@ -337,6 +343,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         go(nudgeView(day,view,e.key==="ArrowRight"?1:-1,span),view);
         return;
       }
+      // Wie BusyCal (⌘1–5 für die Ansichten): hier 1–5 ohne Zusatztaste, weil ⌘1–9 im Browser die Tabs wechselt.
+      // Die Kalender-Sets liegen deshalb auf Alt+1–9, Alt+0 zeigt alle. `code` statt `key`: Alt+Ziffer tippt am Mac ein Zeichen.
+      const digit=/^Digit([0-9])$/.exec(e.code)?.[1];
+      if(digit!==undefined && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !typing) {
+        if(digit==="0") hiddenCalendarIDs.set([]);
+        else if(sets[+digit-1]) hiddenCalendarIDs.set([...sets[+digit-1]!.hidden]);
+        else return;
+        e.preventDefault();
+        return;
+      }
       if(e.metaKey || e.ctrlKey || e.altKey) return;
       if(search && (e.target as HTMLElement)?.closest?.(".cal-controls-search")){
         if(e.key==="Escape"){setSearch(false);setQuery("");body.current?.focus();e.preventDefault();}
@@ -375,8 +391,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       if (e.shiftKey && /^[a-z]$/.test(k)) return;
       const mode=views.find(v=>v[0]===k);
       if(mode) go(day,mode);
-      else if(k==="0" && !e.shiftKey) hiddenCalendarIDs.set([]);
-      else if(/^[1-9]$/.test(k) && !e.shiftKey && sets[+k-1]) hiddenCalendarIDs.set([...sets[+k-1]!.hidden]);
+      else if(/^[1-5]$/.test(k) && !e.shiftKey) go(day,views[+k-1]!);
+      // Wie BusyCal (⌘⌥+ / ⌘⌥−): mehr oder weniger Tage in der Woche bzw. Wochen im Monat.
+      else if((k==="+" || k==="=" || k==="-") && (view==="week" || view==="month")) resize(k==="-"?-1:1);
+      else if(k==="h") calendarWeekends.set(!weekends);
       else if(k==="f") {setQuick(false);setSearch(true);}
       else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
@@ -499,7 +517,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
@@ -519,6 +537,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <p className="t-desc">Hidden calendars still count toward availability.</p>
             {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
             <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
+            <BasedCheck label="Show weekends in the week" checked={weekends} onChange={v=>calendarWeekends.set(v)}/>
             <BasedPicker label="Week view shows" value={String(daysShown)} options={[{id:"0",label:"One week"},...[2,3,4,5,7,10,14].map(n=>({id:String(n),label:n+" days"}))]} onChange={id=>calendarDays.set(+id)} />
             <BasedPicker label="Month view shows" value={String(weeksShown)} options={[{id:"0",label:"One month"},...[1,2,3,4,6,8,12].map(n=>({id:String(n),label:n===1?"1 week":n+" weeks"}))]} onChange={id=>calendarWeeks.set(+id)} />
             <BasedCheck label="Show tasks on their due date" description="Overdue tasks move to today until they are done." checked={dueOn} onChange={v=>calendarDueTasks.set(v)}/>
