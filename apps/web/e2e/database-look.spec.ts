@@ -158,12 +158,12 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   expect(dates.length).toBeGreaterThan(0);
   for (const d of dates) expect(d).toMatch(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
 
-  // aktive Ansicht: Linie in Tinte statt gefüllter Fläche; „New“ liegt auf der Seite
+  // aktive Ansicht: Linie in Tinte statt gefüllter Fläche; „New“ ist auf der ganzen Seite die eine blaue Handlung (Vorschau v13)
   const colorsNow = () => db.evaluate((el) => {
     const probe = document.createElement("span");
-    probe.style.cssText = "background: var(--ink); color: var(--bg)";
+    probe.style.cssText = "background: var(--ink); color: var(--button)";
     el.appendChild(probe);
-    const out = { ink: getComputedStyle(probe).backgroundColor, plain: getComputedStyle(probe).color,
+    const out = { ink: getComputedStyle(probe).backgroundColor, button: getComputedStyle(probe).color,
       tab: getComputedStyle(el.querySelector('.dbui-tab[aria-selected="true"]')!).backgroundColor, clear: "rgba(0, 0, 0, 0)",
       mark: getComputedStyle(el.querySelector('.dbui-tab[aria-selected="true"]')!, "::after").borderBottomColor, fresh: getComputedStyle(el.querySelector(".dbui-chip.primary")!).backgroundColor };
     probe.remove();
@@ -172,7 +172,7 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   // Der Zeiger liegt nach dem Klick noch auf dem Reiter: wegfahren, sonst gilt die Fläche von „Überfahren“.
   await page.mouse.move(4, 4);
   // (der Wechsel der Fläche läuft 120 ms – deshalb warten, bis er steht)
-  await expect.poll(async () => { const c = await colorsNow(); return [c.mark === c.ink || c.mark, c.tab === c.clear || c.tab, c.fresh === c.plain || c.fresh]; }).toEqual([true, true, true]);
+  await expect.poll(async () => { const c = await colorsNow(); return [c.mark === c.ink || c.mark, c.tab === c.clear || c.tab, c.fresh === c.button || c.fresh]; }).toEqual([true, true, true]);
 
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) for (const theme of ["light", "dark"] as const) {
@@ -310,7 +310,7 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
   await show("Board");
   expect(await db.locator(".dbui-actions").getByRole("button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)))
     .toEqual(["Filter", "Sort", "Group", "Search", "View settings", "New", "New page templates"]);
-  await expect(db.getByRole("button", { name: "Group", exact: true })).toHaveText("Status");
+  await expect(db.getByRole("button", { name: "Group", exact: true })).toHaveText("Grouped by status");
 
   // Kleines Fenster (22. 12. 2026): Felder der Liste stehen untereinander, Zurück/Today/Weiter bleiben in einer Zeile, und
   // ein Pfeil „dorthin“ steht nie über einem Balken, der schon im Bild ist.

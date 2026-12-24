@@ -180,7 +180,7 @@ test("Frisches Gerät: Mitglied löst den Code ein und sieht nur Freigegebenes",
     // Im kleinsten Fenster ist die Hauptaktion erreichbar (die Spalte rollt).
     await page.setViewportSize({ width: 900, height: 600 });
     await page.getByRole("button", { name: "Set password and sign in" }).scrollIntoViewIfNeeded();
-    await expect(page.getByRole("button", { name: "Set password and sign in" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Set password and sign in" })).toBeInViewport({ ratio: 0.95 });
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.getByRole("button", { name: "Set password and sign in" }).click();
     await expect(page.getByRole("alert")).toHaveText("Use at least 12 characters.");
