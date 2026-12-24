@@ -435,6 +435,8 @@ export const calendarRolling = devicePref<boolean>("based.calendar.rolling", tru
 const isCount = (max: number) => (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && (v === 0 || (v >= 1 && v <= max));
 export const calendarDays = devicePref<number>("based.calendar.days", 0, (v): v is number => isCount(14)(v) && v !== 1);
 export const calendarWeeks = devicePref<number>("based.calendar.weeks", 0, isCount(12));
+/** Wie BusyCal („Show Weekends“): aus blendet Samstag und Sonntag in der Wochenansicht aus. */
+export const calendarWeekends = devicePref<boolean>("based.calendar.weekends", true, isBool);
 /** Wie BusyCal: fällige Aufgaben stehen an ihrem Tag im Kalender, Überfälliges wandert auf heute. */
 export const calendarDueTasks = devicePref<boolean>("based.calendar.dueTasks", true, isBool);
 /** Gespeicherte Sets von Kalendern (BusyCal: Smart Filter). `hidden` sind dieselben abgeleiteten Schlüssel wie in `hiddenCalendarIDs`. */
