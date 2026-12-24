@@ -166,11 +166,15 @@ function putBack(step: PageStep): void {
 // Schnelles ⌘Z ⌘Z ⇧⌘Z ⌘Z: eins nach dem anderen. Welcher Schritt gemeint ist, entscheidet sich erst, wenn er dran ist;
 // vorher fehlte der, den ein laufendes ⇧⌘Z gerade erst zurücklegt.
 let line: Promise<unknown> = Promise.resolve();
+let running = 0;
 function inLine<T>(job: () => Promise<T>): Promise<T> {
-  const p = line.then(job);
+  running += 1;
+  const p = line.then(job).finally(() => { running -= 1; });
   line = p.catch(() => undefined);
   return p;
 }
+/** Ein Schritt läuft noch, auch aus dem „Undo“ eines Bereichs: ⌘Z und ⇧⌘Z gelten dem, was danach dran ist. */
+export const undoBusy = (): boolean => running > 0;
 
 /**
  * Den jüngsten Schritt zurücknehmen. `run` führt ihn aus; `false`: es hat sich seither geändert, der Schritt ist erledigt.

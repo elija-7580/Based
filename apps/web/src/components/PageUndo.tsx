@@ -8,7 +8,7 @@ import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { overlayOpen } from "../shell/areaKeys.js";
-import { fromClosingDialog, lastStep, nextRedo, redoNext, subscribeSteps, undoKey, undoNext } from "../shell/pageUndo.js";
+import { fromClosingDialog, lastStep, nextRedo, redoNext, subscribeSteps, undoBusy, undoKey, undoNext } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 
 const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=button])"));
@@ -64,21 +64,19 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
     await redoNext().catch(() => say("Couldn’t redo that."));
   }, [say]);
 
-  const busy = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = undoKey(e);
       if (!k || e.defaultPrevented || isText(e.target) || ownUndo(e.target)) return;
       const last = k === "undo" ? lastStep() : nextRedo();
       if (overlayOpen() && !(k === "undo" && fromClosingDialog(last))) return;
-      if (!(last || busy.current) || (last && databaseFirst(client, last.at, k))) return;
+      if (!(last || undoBusy()) || (last && databaseFirst(client, last.at, k))) return;
       e.preventDefault();
       // Vor den Hörern der Bereiche und Datenbanken: sonst nähmen zwei dieselbe Taste.
       e.stopImmediatePropagation();
       // Gehalten: ein Schritt je Tastendruck, sonst liefen in einer Sekunde Änderungen aus mehreren Bereichen zurück.
       if (e.repeat) return;
-      busy.current += 1;
-      void (k === "undo" ? undo() : redo()).finally(() => { busy.current -= 1; });
+      void (k === "undo" ? undo() : redo());
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
