@@ -11,6 +11,7 @@ import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
 import { toMs, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { runActorName } from "../agents/squads.js";
 import { needsUser } from "../agents/task.js";
 import type { TaskSource } from "./notifications.js";
 
@@ -129,7 +130,7 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
   for (const r of input.runs) {
     const d = r.data;
     if (d.parentID || typeof d.purpose === "string" || d.kind === "chat") continue;
-    const who = input.agentName(d.agentID);
+    const who = runActorName(d, input.agentName);
     const title = d.title || r.name || "Task";
     if (d.status === "needsYou") {
       out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {

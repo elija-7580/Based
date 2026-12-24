@@ -170,6 +170,8 @@ html[data-phone] .qf-list[data-places] > .qf-item:nth-of-type(-n + 6)[data-testi
 .shell[data-phone] .inbox-bar > * { flex: none; }
 .shell[data-phone] .inbox-bar .based-switcher { max-inline-size: none; }
 .shell[data-phone] .inbox[data-open] .inbox-bar { display: none; }
+/* Eine Zeile zum Schieben läuft am Rand aus, statt ein Wort hart abzuschneiden. */
+.shell[data-phone] :is(.inbox-bar, .agents-who, .lib-switch .lib-toolbar [role="toolbar"]) { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
 /* Ohne Auswahl braucht eine Zeile kein leeres Kästchen vorne. */
 .shell[data-phone] .lib:not(:has(.lib-bulk)) .lib-list .lib-row { grid-template-columns: var(--space-5) minmax(0, 1fr) auto; padding-inline: var(--space-1); }
 .shell[data-phone] .lib:not(:has(.lib-bulk)) .lib-check { display: none; }

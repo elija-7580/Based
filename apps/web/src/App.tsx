@@ -728,8 +728,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
-      {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+      {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
+      {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
         {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
         onCommand={(id) => {

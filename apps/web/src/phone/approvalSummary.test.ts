@@ -21,3 +21,13 @@ it("writes times the way a person reads them and leaves rules alone", () => {
     { label: "Title", value: "Studio" }, { label: "Starts", value: "Thu 14 Jan 2027, 10:00" }, { label: "Ends", value: "Fri 15 Jan 2027" }]);
   expect(approvalSummary({ when: "daily 08:00" }).fields).toEqual([{ label: "When", value: "daily 08:00" }]);
 });
+
+it("shows the account and every recipient the mail really goes to", () => {
+  const input = { to: "a@example.invalid", reply_to: "m1", reply_all: true, text: "Yes." };
+  expect(approvalSummary(input, { from: "me@example.invalid", to: "a@example.invalid", cc: "b@example.invalid", subject: "Re: Offer", answers: "Offer" }).fields).toEqual([
+    { label: "From", value: "me@example.invalid" }, { label: "To", value: "a@example.invalid" }, { label: "Cc", value: "b@example.invalid" }, { label: "Subject", value: "Re: Offer" }]);
+  // Mail not reachable: the card still says that more people get it.
+  expect(approvalSummary(input).fields).toEqual([{ label: "To", value: "a@example.invalid" }, { label: "Cc", value: "Everyone else on the mail it answers" }]);
+  expect(approvalSummary({ reply_to: "m1", account: "me@example.invalid", text: "Yes." }).fields).toEqual([
+    { label: "Account", value: "me@example.invalid" }, { label: "To", value: "The sender of the mail it answers" }]);
+});

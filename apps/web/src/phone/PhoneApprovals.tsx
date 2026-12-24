@@ -8,9 +8,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { approvalText, type HomeItem } from "@based/brain/home";
+import { mailEnvelope, type MailEnvelope } from "@based/brain/mail";
 import { BasedReviewCard } from "@based/ui/astryx";
-import { ApprovalDetails, replyTarget } from "../home/ApprovalDetails.js";
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import type { Review } from "../inbox/approval.js";
+import { mailApi } from "../mail/store.js";
 import { tasksRuntime, type TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { approvalSummary } from "./approvalSummary.js";
@@ -29,18 +31,23 @@ function useReviews(client: StoreClient, snap: AgentSnapshot, wanted: boolean) {
   return { reviews, failed, reload: () => setRound((n) => n + 1) };
 }
 
-/** Antwortet der Agent auf eine Mail, nennt er nur ihre Kennung. Wer zustimmt, muss die Adresse sehen. */
-function useReplyTarget(input: unknown) {
-  const o = input && typeof input === "object" ? input as { reply_to?: unknown; reply_all?: unknown } : {};
-  const id = typeof o.reply_to === "string" ? o.reply_to.trim() : "", all = o.reply_all === true;
-  const [found, setFound] = useState<{ id: string; text: string }>();
+const MAIL_TOOLS = new Set(["mail_send", "mail_draft"]);
+
+/**
+ * Konto und Empfänger, mit denen die Mail wirklich hinausgeht: aus demselben Code, der sie sendet (`mailEnvelope`).
+ * Nur aus den Angaben des Agenten gelesen fehlten die Cc einer Antwort an alle und das absendende Konto.
+ */
+function useEnvelope(tool: string | undefined, input: unknown): MailEnvelope | undefined {
+  const asked = tool && MAIL_TOOLS.has(tool) && input && typeof input === "object" ? JSON.stringify(input) : "";
+  const [found, setFound] = useState<{ asked: string; envelope: MailEnvelope }>();
   useEffect(() => {
-    if (!id) return;
+    if (!asked) return;
     let live = true;
-    void replyTarget(id, all).then((text) => { if (live && text) setFound({ id, text }); });
+    void mailApi().then((mail) => mail && mailEnvelope(mail, JSON.parse(asked)))
+      .then((envelope) => { if (live && envelope) setFound({ asked, envelope }); }, () => undefined);
     return () => { live = false; };
-  }, [id, all]);
-  return !id ? undefined : found?.id === id ? found.text : "The sender of the mail it answers";
+  }, [asked]);
+  return asked && found?.asked === asked ? found.envelope : undefined;
 }
 
 export function PhoneApprovals({ client, snap, items, approvals, writable, onOpen }: {
@@ -87,12 +94,12 @@ function Approval({ client, snap, item, run, waiting, approvals, review, failed,
   const request = run?.data.kind === "request";
   // Bei einer Anfrage gilt, was in der gelesenen Fassung steht: genau darüber wird mit `revision` entschieden.
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID ? run.data.approval.arguments : approvals.find((a) => a.callID === needs.callID)?.input ?? needs.args : undefined;
-  const reply = useReplyTarget(input);
+  const envelope = useEnvelope(needs?.tool, input);
   const agent = run?.data.agentID === MAIN_AGENT_ID ? "Main agent" : snap.agents?.find((a) => a.id === run?.data.agentID)?.name;
   const who = agent ?? (review && review.app !== "An AI app" ? review.app : request ? "An AI app" : "Based");
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={item.kind === "question" ? "has a question" : "stopped and needs you"} title={item.title}
     waiting={waiting} open={{ label: item.kind === "question" ? "Answer" : "Review", onClick: onOpen }} />;
-  const { fields, body } = approvalSummary(input);
+  const { fields, body } = approvalSummary(input, envelope);
   const answer = async (allow: boolean) => {
     setBusy(true);
     setError(undefined);
@@ -109,7 +116,7 @@ function Approval({ client, snap, item, run, waiting, approvals, review, failed,
     }
   };
   return <BasedReviewCard testID="phone-approval" who={who} action={approvalText(needs.tool, input).replace(/^W/, "w")} title={item.title} waiting={waiting}
-    fields={reply && !fields.some((f) => f.label === "To") ? [{ label: "To", value: reply }, ...fields] : fields} body={review?.preview || body}
+    fields={fields} body={review?.preview || body}
     details={input === undefined && !review ? undefined : <>
       {review ? <p>{review.effect}</p> : null}
       <ApprovalDetails input={input} />

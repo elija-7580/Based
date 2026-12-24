@@ -12,7 +12,7 @@
 import type { JSONValue } from "@based/core";
 import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
-import { mailDateLabel, replyDraft } from "./reply.js";
+import { mailDateLabel, replyDraft, type ReplyDraft } from "./reply.js";
 import { hasSignature, signatureSlot, splitDraftText, withSignature } from "./signature.js";
 import { formatAddress, invalidAddresses, parseAddressList } from "./text.js";
 import { MAIL_ROLES, type MailAccount, type MailAddress, type MailApi, type MailMessage, type MailSendInput, type MailThreadQuery } from "./types.js";
@@ -321,10 +321,10 @@ async function move(api: MailApi, a: Args): Promise<ToolResult> {
   return ok(`Moved ${plural(ids.length, "message")} to ${to}. They have new ids now – call mail_list to see them.`);
 }
 
-/** Aus den Argumenten von `mail_draft` / `mail_send` die fertige Mail machen (oder der Grund, warum es nicht geht). */
-async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, sending: boolean): Promise<{ input: MailSendInput; account: MailAccount } | ToolResult> {
-  const text = typeof a.text === "string" ? a.text.replace(/\r\n?/g, "\n").replace(/\s+$/, "") : "";
-  if (!text.trim()) return fail("`text` is required: the body of the email.");
+interface Envelope { account: MailAccount; original?: MailMessage; draft?: ReplyDraft; to: MailAddress[]; cc: MailAddress[]; subject: string }
+
+/** Konto, Empfänger und Betreff aus den Argumenten. Gilt fürs Senden und für die Anzeige vor der Freigabe. */
+async function envelope(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<Envelope | ToolResult> {
   const replyId = str(a.reply_to);
   let original: MailMessage | undefined;
   if (replyId) {
@@ -348,7 +348,31 @@ async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, 
   }
   const to = str(a.to) ? parseAddressList(str(a.to)) : draft?.to ?? [];
   const cc = str(a.cc) ? parseAddressList(str(a.cc)) : (draft?.cc ?? []).filter((c) => !to.some((t) => t.address.toLowerCase() === c.address.toLowerCase()));
-  const subject = oneLine(str(a.subject) || draft?.subject || "");
+  return { account, ...(original ? { original } : {}), ...(draft ? { draft } : {}), to, cc, subject: oneLine(str(a.subject) || draft?.subject || "") };
+}
+
+export interface MailEnvelope { from: string; to: string; cc: string; subject: string; answers?: string }
+
+/**
+ * Was `mail_send` / `mail_draft` mit diesen Argumenten wirklich täte: absendendes Konto, alle Empfänger, Betreff und
+ * der Betreff der beantworteten Mail. `undefined`, wenn es sich nicht feststellen lässt (offline, Mail verschoben).
+ */
+export async function mailEnvelope(api: MailApi, input: unknown): Promise<MailEnvelope | undefined> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const accounts = await api.accounts().catch(() => undefined);
+  if (!accounts?.length) return undefined;
+  const e = await envelope(api, accounts, input as Args);
+  if ("isError" in e) return undefined;
+  return { from: e.account.email, to: addresses(e.to), cc: addresses(e.cc), subject: e.subject, ...(e.original ? { answers: oneLine(e.original.subject) } : {}) };
+}
+
+/** Aus den Argumenten von `mail_draft` / `mail_send` die fertige Mail machen (oder der Grund, warum es nicht geht). */
+async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, sending: boolean): Promise<{ input: MailSendInput; account: MailAccount } | ToolResult> {
+  const text = typeof a.text === "string" ? a.text.replace(/\r\n?/g, "\n").replace(/\s+$/, "") : "";
+  if (!text.trim()) return fail("`text` is required: the body of the email.");
+  const e = await envelope(api, accounts, a);
+  if ("isError" in e) return e;
+  const { account, draft, to, cc, subject } = e;
   if (sending && !to.length) return fail("`to` is required to send: at least one recipient.");
   if (sending && !subject) return fail("`subject` is required to send.");
   // Signatur des Kontos: unter den Text des Agenten, über das Zitat – in beiden Fassungen (Text und HTML).

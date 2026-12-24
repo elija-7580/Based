@@ -12,6 +12,7 @@ import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
 import { fromMs, toMs, type Rec, type RunData } from "../agents/records.js";
+import { runActorName } from "../agents/squads.js";
 import { needsUser, type TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
@@ -124,7 +125,7 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
     // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
     if (d.captureIdea && d.status !== "failed") continue;
-    const who = src.agentName(d.agentID);
+    const who = runActorName(d, src.agentName);
     const actor = { kind: "agent" as const, id: d.agentID, name: who };
     const target: NotificationTarget = d.taskID ? { type: "task", id: d.taskID } : { type: "run", id: r.id };
     const subject = clip(d.title || r.name, 120);

@@ -81,6 +81,23 @@ test("A request is read and decided on Home without a detour", async ({ page }) 
   await expect(page).toHaveURL(/#home$/);
 });
 
+test("A reply to all names the sending account and every Cc before it is allowed", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await page.evaluate(async () => {
+    const based = (window as unknown as Harness & { __based: { mailApi?: unknown } }).__based;
+    const mail = { id: "m1", accountId: "a1", threadId: "t1", folder: "INBOX", subject: "Offer", text: "", date: 0, from: { address: "lena@example.invalid" },
+      to: [{ address: "me@example.invalid" }], cc: [{ address: "boss@example.invalid" }], bcc: [], replyTo: [] };
+    based.mailApi = { accounts: async () => [{ id: "a1", name: "Me", email: "me@example.invalid", state: "connected", unread: 0 }], thread: async () => ({ messages: [mail] }), message: async () => mail,
+      threads: async () => ({ threads: [], more: false }), folders: async () => [], wait: () => new Promise(() => undefined) };
+    await based.client.agents({ op: "createRun", data: { kind: "request", status: "needsYou", title: "Answer Lena", agentID: "test",
+      approval: { name: "mail_send", callID: "request", arguments: { to: "lena@example.invalid", reply_to: "t1", reply_all: true, text: "See you at ten." } } } });
+    await based.client.agents({ op: "inboxSync" });
+  });
+  const fields = page.getByTestId("phone-approval").locator(".based-review-fields > div");
+  await expect(fields).toHaveText(["Fromme@example.invalid", "Tolena@example.invalid", "Ccboss@example.invalid", "SubjectRe: Offer"]);
+});
+
 test("Several requests wait behind the first and the Inbox shows the same card", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });

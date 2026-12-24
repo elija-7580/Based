@@ -4,7 +4,7 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
-import { fold, parseObjectLink, typoBudget, typoDistance } from "@based/core";
+import { fold, parseObjectLink, typoBudget, typoDistance, type Outline } from "@based/core";
 import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
@@ -31,6 +31,8 @@ interface Props {
   client: StoreClient;
   titles: ReadonlyMap<string, string>;
   recent: RecentEntry[];
+  /** Art der zuletzt geöffneten Seiten: eine Datenbank heißt hier wie in der Library „Database“. */
+  outline?: Outline | undefined;
   /** Offene Seite: bietet „In this page“ an. */
   currentPage?: { id: string; title: string } | undefined;
   /** `block`: Stelle auf der Seite, wenn nur ihr Text passt. */
@@ -90,7 +92,7 @@ export function refOfItem(it: Item): ObjectRef | undefined {
 }
 
 export const QuickFind = guarded("QuickFind", QuickFindContent);
-function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen, onClose, onCommand, objects, create, places }: Props) {
+function QuickFindContent({ desktop, client, titles, recent, outline, currentPage, onOpen, onClose, onCommand, objects, create, places }: Props) {
   // Die Abschnitte der Einstellungen melden sich erst mit deren Modul an.
   useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
   useEffect(() => { if (onCommand) void import("../screens/Settings.js").catch(() => undefined); }, [onCommand !== undefined]);
@@ -200,7 +202,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   }, [directory, q, filters.inPage, attempt]);
   const directoryHits = !filters.inPage && found && found.q === q ? found.refs : [];
 
-  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
+  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.

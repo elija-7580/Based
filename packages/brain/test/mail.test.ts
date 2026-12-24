@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { alwaysAsks, executeTool, mustAsk, Permissions, toolCategoryOf, type ChatEvent, type ToolPolicy } from "../src/index.js";
 import {
   displayName, formatAddress, guessMailSettings, htmlToText, invalidAddresses, MAIL_BODY_LIMIT, MAIL_NO_ACCOUNT, MAIL_PROVIDERS, MAIL_READ_LIMIT,
-  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailProviderPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
+  MAIL_TOOL_SPECS, mailDateLabel, mailEnvelope, mailPreset, mailProviderPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
   splitDraftText, withSignature,
 } from "../src/mail/index.js";
 import { account, fakeMail, message } from "./mail-fake.js";
@@ -465,6 +465,22 @@ describe("Werkzeuge", () => {
     const reply = await host(api).call("mail_send", { reply_to: "m1", reply_all: true, text: "Bin dabei." });
     expect(reply.text).toBe(`Sent from ${ME} to Ann Lee <ann@x.org>, subject “Re: Termin am Freitag”, as a reply.`);
     expect(api.log[1]!.input!.replyTo).toBe("m1");
+  });
+
+  it("mailEnvelope: sagt vor der Freigabe dieselben Empfänger, an die mail_send dann sendet", async () => {
+    const api = fakeMail([me], [message("m1", { cc: [{ address: "boss@x.org" }, { address: ME }], to: [{ address: ME }, { address: "bob@y.de" }] }), message("m2", { from: { address: ME }, to: [{ address: "eva@z.com" }] })]);
+    for (const input of [
+      { reply_to: "m1", reply_all: true, to: "ann@x.org", text: "Ok" }, { reply_to: "m1", reply_all: true, text: "Ok" },
+      { reply_to: "m1", text: "Ok" }, { reply_to: "m2", text: "Ok" }, { to: "ann@x.org", cc: "bob@y.de", subject: "Plan", text: "Ok" },
+    ]) {
+      const shown = (await mailEnvelope(api, input))!;
+      await host(api).call("mail_send", input);
+      const sent = api.log.at(-1)!.input!;
+      expect(shown).toMatchObject({ from: ME, to: sent.to.map(formatAddress).join(", "), cc: (sent.cc ?? []).map(formatAddress).join(", "), subject: sent.subject });
+    }
+    expect(await mailEnvelope(api, { reply_to: "m1", reply_all: true, to: "ann@x.org", text: "Ok" })).toMatchObject({ to: "ann@x.org", cc: "boss@x.org" });
+    expect(await mailEnvelope(api, { reply_to: "gone", text: "Ok" })).toBeUndefined();
+    expect(await mailEnvelope(fakeMail([]), { to: "ann@x.org" })).toBeUndefined();
   });
 
   it("mail_send: ohne Empfänger, Betreff oder gültige Adressen geht nichts raus; Serverfehler wird gemeldet", async () => {
