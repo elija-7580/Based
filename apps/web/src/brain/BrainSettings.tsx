@@ -121,7 +121,7 @@ function PrivacySection({ client: store }: SettingsSectionProps) {
           description="When your message contains details like these, Based shows what it found and lets you send anyway, redact and send, or use a model on this computer."
           value={r.check === true} onChange={(on) => update({ check: on })} labelPosition="start" labelSpacing="spread" width="100%"
         />
-        <Text type="supporting" color="secondary">Detection runs on this device with rules and checksums. It is best effort, not a guarantee. Command-line agents (Claude Code, Codex) send text to their provider themselves — Based can only warn there.</Text>
+        <Text type="supporting" color="secondary">Detection runs on this device with rules and checksums. It is best effort, not a guarantee. With a ChatGPT or Claude plan, only your message is redacted: the agent reads pages itself, and Based stops it from saving placeholders. Agent runs on your Based server are not redacted.</Text>
       </Group>
       <Group>
         <Row label="What to redact" />
@@ -228,7 +228,7 @@ function AnywhereSection(_: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "brain-skills", page: "agents", title: "Skills", order: 20, component: SkillsSection, provides: ["Skills"], keywords: ["Import skills", "Agent Brain"] });
-registerSettingsSection({ id: "brain-privacy", page: "agents", title: "Privacy", order: 30, ai: true, component: PrivacySection, keywords: ["Redact", "What to redact"] });
+registerSettingsSection({ id: "brain-skills", page: "agent-skills", title: "Skills", order: 20, component: SkillsSection, provides: ["Skills"], keywords: ["Import skills", "Agent Brain"] });
+registerSettingsSection({ id: "brain-privacy", page: "agent-privacy", title: "Privacy", order: 30, ai: true, component: PrivacySection, keywords: ["Redact", "What to redact"] });
 if (anywhereAvailable()) registerSettingsSection({ id: "brain-anywhere", page: "agents", title: "Write anywhere", order: 45, ai: true, component: AnywhereSection, keywords: ["Write anywhere on this Mac", "Shortcut", "Accessibility"] });
-registerSettingsSection({ id: "brain-memories", page: "agents", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Learn from my notes", "Writing style"] });
+registerSettingsSection({ id: "brain-memories", page: "agent-memories", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Learn from my notes", "Writing style"] });

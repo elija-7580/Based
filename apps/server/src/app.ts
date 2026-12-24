@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
+import { keyOf, parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -18,9 +18,10 @@ import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
-import { registerBookingRoutes } from "./booking-routes.js";
+import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
+import { mcpChallenge, McpGrants, registerMcpOAuth, requestOrigin } from "./mcp-oauth.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { noteMailContacts } from "@based/brain/crm";
 import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
@@ -35,7 +36,7 @@ import { runScope, scopeRefusal, SharedConnectionTools } from "./shared-tools.js
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
-import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
+import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
 import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
@@ -109,6 +110,8 @@ export interface AppOptions extends SyncServiceOptions {
   webURL?: string | undefined;
   /** Etappe 6: öffentliche Adresse des Tors (BASED_SHARE_URL); Teilen-Links und /share/v1/me nennen sie. */
   shareURL?: string | undefined;
+  /** Adresse, unter der Clients diesen Server erreichen (BASED_PUBLIC_URL); für die MCP-Anmeldung, sonst aus der Anfrage. */
+  publicURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   runTimeoutMs?: number;
@@ -158,6 +161,8 @@ export interface App {
   mail: MailService;
   /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
   caldav: CalDavAccounts;
+  /** Buchungslinks als Werkzeuge für Agenten und MCP-Clients (booking-routes.ts). */
+  bookingTools: ToolHost;
   /** Verbindungen, deren Anmeldung am Server liegt, als Werkzeuge. */
   connections: SharedConnectionTools;
   images: ImageIndex;
@@ -221,7 +226,10 @@ export function createApp(opts: AppOptions): App {
   const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
   if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
   const connections = new SharedConnectionTools(sync.store, shared);
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
+  // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
+  const booking: { api?: BookingApi } = {};
+  const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -237,8 +245,11 @@ export function createApp(opts: AppOptions): App {
   const devices = new OwnerDevices(db);
   // Based-Konto (account.ts): Anmeldung mit E-Mail und Passwort; das Haupt-Token lässt sich damit von außen abschalten.
   const account = new OwnerAccount(db, opts.nowMillis);
+  // Anmeldung für MCP-Clients ohne Token im Header (claude.ai): Tokens auf Zeit zu einem Eintrag der Geräteliste.
+  const grants = new McpGrants(db, devices, opts.nowMillis);
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
+  const router = new Router({ mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+    challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
   const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
@@ -256,12 +267,14 @@ export function createApp(opts: AppOptions): App {
   // `mcpExtra` führt zugestimmte Rückfragen aus; die Liste für einen Client zeigt nur, was verbunden ist (`mcpTools`).
   const mailTools = opts.mail === false ? undefined : mailToolHost(mail);
   const calendarTools = opts.caldav === false ? undefined : caldav.tools;
-  const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : [])];
+  const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : []), bookingTools];
   const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
   const mcpTools = async (): Promise<ToolHost | undefined> => {
     const on: ToolHost[] = [];
     if (mailTools && (await mail.accounts()).length) on.push(mailTools);
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
+    // Buchungslinks brauchen die öffentliche Adresse des Servers; ohne sie stünden Werkzeuge da, die nur scheitern.
+    if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
@@ -414,8 +427,19 @@ export function createApp(opts: AppOptions): App {
     const p = principalOf(caller);
     return p.kind === "owner" || share.roots(p).some((r) => r.role === "edit" || r.role === "full");
   };
+  /** Gast, der die Datei (noch) nicht lesen darf und ihren Inhalt nicht nachgewiesen hat: Kennung seines eigenen Uploads. */
+  const ownUpload = (caller: Parameters<typeof principalOf>[0], hash: string) => {
+    const who = ShareService.who(principalOf(caller));
+    return who === undefined || guestMayRead(caller, hash) || share.assets.proven(who, hash) ? undefined : who;
+  };
   router.add("GET", "/sync/v2/asset/:hash/status", ({ params, caller }) =>
-    assetReply(() => (guestMayWrite(caller) ? json(assets.status(assetHash(params))) : error("forbidden", 403))), { access: "shared" });
+    assetReply(() => {
+      const hash = assetHash(params);
+      if (!guestMayWrite(caller) && !guestMayRead(caller, hash)) return error("forbidden", 403);
+      // Ob es eine fremde Datei gibt, erfährt der Gast nicht: für ihn ist sie noch nicht da, er schickt sie ganz.
+      const own = ownUpload(caller, hash);
+      return json(own === undefined ? assets.status(hash) : assets.ownStatus(hash, own));
+    }), { access: "shared" });
   router.add("HEAD", "/sync/v2/asset/:hash", ({ params, caller }) =>
     assetReply(() => {
       const hash = assetHash(params);
@@ -433,7 +457,9 @@ export function createApp(opts: AppOptions): App {
         const hash = assetHash(params);
         const offset = intParam(url, "offset", 0);
         const total = intParam(url, "total", offset + body.length);
-        const status = await assets.write(hash, offset, total, body);
+        const own = ownUpload(caller, hash);
+        const status = await assets.write(hash, offset, total, body, own);
+        if (status.complete && own !== undefined) share.assets.prove(own, hash);
         if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); voiceTranscripts.onAsset(hash); }
         return json(status, status.complete ? 200 : 202);
       }),
@@ -482,7 +508,7 @@ export function createApp(opts: AppOptions): App {
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
-  registerBookingRoutes(router, {
+  booking.api = registerBookingRoutes(router, {
     db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
     providers: opts.caldav === false ? undefined : {
       // Auch Google Calendar zählt für freie Zeiten; ein Konto, das gerade nicht zu lesen ist, hält die Buchung an.
@@ -507,7 +533,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
-    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false);
+    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false, mailImageLoader(opts.mail?.imageGet));
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
@@ -536,7 +562,7 @@ export function createApp(opts: AppOptions): App {
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
   // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
   const voiceTranscripts = registerVoiceTranscripts({
-    assets, transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
+    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
   });
   const captureTriage = registerCaptureTriage(router, {
@@ -592,13 +618,14 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   const mainOnly = canManage(account);
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly);
-  registerAccount(router, account, devices, opts.nowMillis);
+  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants);
+  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL });
   registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem
@@ -667,6 +694,7 @@ export function createApp(opts: AppOptions): App {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
     if (!devices.remove(params.id!)) return error("device not found", 404);
     account.forgetSession(params.id!);
+    grants.forget(params.id!);
     log.info("access revoked", { device: params.id });
     return json({ ok: true });
   });
@@ -707,6 +735,8 @@ export function createApp(opts: AppOptions): App {
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
       const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
+      // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
+      const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
       const [own, linked] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined]);
       const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
@@ -716,6 +746,7 @@ export function createApp(opts: AppOptions): App {
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, write) => scope && name.startsWith("mcp__") ? scopeRefusal(scope(), name, write) : undefined,
+        ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
@@ -777,7 +808,7 @@ export function createApp(opts: AppOptions): App {
     pages,
     brain,
     mail,
-    caldav, connections,
+    caldav, bookingTools, connections,
     images,
     share,
     scheduler,

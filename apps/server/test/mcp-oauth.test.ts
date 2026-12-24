@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Anmeldung für MCP-Clients wie claude.ai (mcp-oauth.ts): Entdecken, Registrieren, Zustimmen mit dem Based-Konto,
+// Tokens auf Zeit, Erneuern mit Wechsel, Widerruf in Based und durch die App.
+import { createHash } from "node:crypto";
+import { afterEach, expect, it } from "vitest";
+import { ACCESS_TTL_MS, REFRESH_REUSE_GRACE_MS, redirectKey } from "../src/mcp-oauth.js";
+import { auth, get, post, startApp, TOKEN } from "./helpers.js";
+
+const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
+const LOGIN = "me@example.com", PASSWORD = "correct horse battery";
+const VERIFIER = "v".repeat(64);
+const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
+
+let close: (() => Promise<void> | void) | undefined;
+afterEach(async () => { await close?.(); close = undefined; });
+
+async function setup() {
+  let now = 1_800_000_000_000;
+  const app = await startApp({ db: ":memory:", nowMillis: () => now });
+  close = () => app.close();
+  const form = (path: string, fields: Record<string, string>) => fetch(app.url + path, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
+  const register = async (redirect_uris: string[], client_name = "Claude") => post(app.url + "/oauth/register", { client_name, redirect_uris }, {});
+  const query = (client: string, extra: Record<string, string> = {}) => ({ response_type: "code", client_id: client, redirect_uri: CLAUDE, state: "s 1", code_challenge: CHALLENGE, code_challenge_method: "S256", resource: app.url + "/mcp", ...extra });
+  const allow = async (client: string, extra: Record<string, string> = {}) => {
+    const r = await form("/oauth/authorize", { ...query(client), decision: "allow", login: LOGIN, password: PASSWORD, ...extra });
+    return { status: r.status, to: r.headers.get("location") ? new URL(r.headers.get("location")!) : undefined, text: await r.text() };
+  };
+  const token = async (fields: Record<string, string>) => { const r = await form("/oauth/token", fields); return { status: r.status, cache: r.headers.get("cache-control"), body: (await r.json()) as Record<string, string> }; };
+  const mcp = (bearer?: string) => fetch(app.url + "/mcp", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...(bearer ? { Authorization: "Bearer " + bearer } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+  const account = () => post(app.url + "/account/v1/setup", { login: LOGIN, password: PASSWORD });
+  return { app, form, register, query, allow, token, mcp, account, advance: (ms: number) => { now += ms; } };
+}
+
+it("tells an MCP client where sign-in starts and serves the discovery documents", async () => {
+  const t = await setup();
+  const r = await t.mcp();
+  expect(r.status).toBe(401);
+  expect(r.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${t.app.url}/.well-known/oauth-protected-resource/mcp"`);
+  expect((await t.mcp("bdm_wrong")).headers.get("www-authenticate")).toContain('error="invalid_token"');
+  // Andere Routen verraten nichts über die Anmeldung.
+  expect((await fetch(t.app.url + "/devices")).headers.get("www-authenticate")).toBeNull();
+  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
+    expect((await get(t.app.url + path, {})).body).toMatchObject({ resource: t.app.url + "/mcp", authorization_servers: [t.app.url] });
+  }
+  const meta = (await get(t.app.url + "/.well-known/oauth-authorization-server", {})).body!;
+  expect(meta).toMatchObject({
+    issuer: t.app.url, authorization_endpoint: t.app.url + "/oauth/authorize", token_endpoint: t.app.url + "/oauth/token", registration_endpoint: t.app.url + "/oauth/register",
+    code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"], grant_types_supported: ["authorization_code", "refresh_token"],
+  });
+});
+
+it("registers only Claude's callback and loopback addresses", async () => {
+  const t = await setup();
+  expect(redirectKey("http://localhost:3118/callback")).toBe(redirectKey("http://localhost:52001/callback"));
+  expect(redirectKey("http://127.0.0.1:1/callback")).not.toBe(redirectKey("http://localhost:1/callback"));
+  for (const bad of ["https://evil.example/cb", "https://claude.ai/api/mcp/auth_callback?x=1", "https://claude.ai.evil.example/api/mcp/auth_callback", "http://192.168.1.5/callback", "javascript:alert(1)", "http://user@localhost/callback"]) {
+    expect(redirectKey(bad), bad).toBeUndefined();
+    expect((await t.register([bad])).status, bad).toBe(400);
+  }
+  expect((await t.register([CLAUDE, "https://evil.example/cb"])).status).toBe(400);
+  expect((await t.register([])).status).toBe(400);
+  const ok = await t.register([CLAUDE]);
+  expect(ok.status).toBe(201);
+  expect(ok.body).toMatchObject({ client_name: "Claude", redirect_uris: [CLAUDE], token_endpoint_auth_method: "none" });
+  expect(ok.body).not.toHaveProperty("client_secret");
+});
+
+it("asks for the Based account, never redirects to an address the app did not register", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE], `<b>"Claude"</b>`)).body!.client_id);
+  const page = (extra: Record<string, string> = {}) => fetch(t.app.url + "/oauth/authorize?" + new URLSearchParams(t.query(client, extra)), { redirect: "manual" });
+  // Ohne Konto: Hinweis statt Formular.
+  const none = await page();
+  expect(none.status).toBe(409);
+  expect(await none.text()).toContain("Create a Based account first");
+  expect((await t.account()).status).toBe(201);
+  const shown = await page();
+  expect(shown.status).toBe(200);
+  expect(shown.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  expect(shown.headers.get("cache-control")).toBe("no-store");
+  const html = await shown.text();
+  expect(html).toContain("&#60;b&#62;&#34;Claude&#34;&#60;/b&#62;");
+  expect(html).not.toContain("<b>");
+  expect(html).toContain("<strong>claude.ai</strong>");
+  expect(html).toContain('name="state" value="s 1"');
+  // Fremde Adresse oder fremde App: Seite mit Hinweis, keine Weiterleitung.
+  for (const r of [await page({ redirect_uri: "https://evil.example/cb" }), await page({ client_id: "mcpc-unknown" })]) {
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+  }
+  const stolen = await t.form("/oauth/authorize", { ...t.query(client), redirect_uri: "https://evil.example/cb", decision: "allow", login: LOGIN, password: PASSWORD });
+  expect(stolen.status).toBe(400);
+  expect(stolen.headers.get("location")).toBeNull();
+  // Ohne PKCE geht es mit Fehler zurück zur App.
+  const plain = await page({ code_challenge_method: "plain" });
+  expect(plain.status).toBe(302);
+  expect(new URL(plain.headers.get("location")!).searchParams.get("error")).toBe("invalid_request");
+  expect(new URL((await page({ resource: "https://other.example/api" })).headers.get("location")!).searchParams.get("error")).toBe("invalid_target");
+  // Falsches Passwort: Seite bleibt, kein Code.
+  const wrong = await t.allow(client, { password: "not the password" });
+  expect(wrong.status).toBe(401);
+  expect(wrong.to).toBeUndefined();
+  expect(wrong.text).toContain("Wrong email or password.");
+  expect(wrong.text).not.toContain("not the password");
+  const denied = await t.form("/oauth/authorize", { ...t.query(client), decision: "deny" });
+  expect(new URL(denied.headers.get("location")!).searchParams.get("error")).toBe("access_denied");
+  const ok = await t.allow(client);
+  expect(ok.status).toBe(302);
+  expect(ok.to!.origin + ok.to!.pathname).toBe(CLAUDE);
+  expect(ok.to!.searchParams.get("state")).toBe("s 1");
+  expect(ok.to!.searchParams.get("code")).toMatch(/^[\w-]{43}$/);
+  // Vor dem Tausch steht noch nichts in der Geräteliste.
+  expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
+});
+
+it("locks the sign-in page after too many wrong passwords", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE])).body!.client_id);
+  await t.account();
+  let last = 0;
+  for (let i = 0; i < 12; i++) last = (await t.allow(client, { password: "wrong password " + i })).status;
+  expect(last).toBe(429);
+  expect((await t.allow(client)).status).toBe(429);
+});
+
+it("turns a code into short-lived tokens that work on /mcp only, and rotates the refresh token", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE])).body!.client_id);
+  await t.account();
+  const code = async () => (await t.allow(client)).to!.searchParams.get("code")!;
+  const exchange = (c: string, extra: Record<string, string> = {}) => t.token({ grant_type: "authorization_code", code: c, code_verifier: VERIFIER, client_id: client, redirect_uri: CLAUDE, ...extra });
+  // Falscher Prüfwert verbraucht den Code.
+  const first = await code();
+  expect((await exchange(first, { code_verifier: "w".repeat(64) })).body.error).toBe("invalid_grant");
+  expect((await exchange(first)).body.error).toBe("invalid_grant");
+  expect((await exchange(await code(), { client_id: "mcpc-other" })).status).toBe(401);
+  expect((await exchange(await code(), { redirect_uri: "http://localhost/callback" })).body.error).toBe("invalid_grant");
+  expect((await t.token({ grant_type: "password", client_id: client })).body.error).toBe("unsupported_grant_type");
+  const late = await code();
+  t.advance(6 * 60_000);
+  expect((await exchange(late)).body.error).toBe("invalid_grant");
+
+  const granted = await exchange(await code());
+  expect(granted.status).toBe(200);
+  expect(granted.cache).toBe("no-store");
+  expect(granted.body).toMatchObject({ token_type: "Bearer", expires_in: ACCESS_TTL_MS / 1000, scope: "mcp" });
+  const { access_token: access, refresh_token: refresh } = granted.body as { access_token: string; refresh_token: string };
+  expect(access).toMatch(/^bdm_/);
+  expect(refresh).toMatch(/^bdr_/);
+  // Wie ein Zugang aus „Connect AI apps“: nur POST /mcp, sichtbar und einzeln widerrufbar in der Liste.
+  const listed = await t.mcp(access);
+  expect(listed.status).toBe(200);
+  expect(JSON.stringify(await listed.json())).toContain("search");
+  for (const path of ["/devices", "/sync/v2/info", "/account/v1"]) expect((await get(t.app.url + path, { Authorization: "Bearer " + access })).status, path).toBe(403);
+  expect((await t.mcp(refresh)).status).toBe(401);
+  const apps = (await get(t.app.url + "/devices")).body!.devices as { id: string; name: string; scope?: string }[];
+  expect(apps).toMatchObject([{ name: "Claude", scope: "mcp" }]);
+  // Zweite Verbindung derselben App bekommt einen eigenen Namen.
+  await exchange(await code());
+  expect(((await get(t.app.url + "/devices")).body!.devices as { name: string }[]).map((d) => d.name)).toEqual(["Claude", "Claude 2"]);
+
+  const renew = (r: string) => t.token({ grant_type: "refresh_token", refresh_token: r, client_id: client });
+  const next = await renew(refresh);
+  expect(next.status).toBe(200);
+  expect(next.body.refresh_token).not.toBe(refresh);
+  expect((await t.mcp(access)).status).toBe(401);
+  expect((await t.mcp(next.body.access_token)).status).toBe(200);
+  // Dasselbe Token gleich noch einmal (Antwort ging verloren): die App bekommt ein weiteres Paar, beide gelten.
+  const again = await renew(refresh);
+  expect(again.status).toBe(200);
+  expect((await t.mcp(again.body.access_token)).status).toBe(200);
+  expect((await t.mcp(next.body.access_token)).status).toBe(200);
+  expect((await renew(refresh.replace("bdr_", "bdr_x"))).body.error).toBe("invalid_grant");
+  // Zugangstoken läuft nach einer Stunde ab; Erneuern geht weiter, das nie benutzte Paar endet dabei.
+  t.advance(ACCESS_TTL_MS + 1);
+  expect((await t.mcp(next.body.access_token)).status).toBe(401);
+  const third = await renew(next.body.refresh_token!);
+  expect((await t.mcp(third.body.access_token)).status).toBe(200);
+  // Das zweite Paar meldet sich danach doch noch: zwei Stellen hatten den Zugang, er endet ganz.
+  expect((await renew(again.body.refresh_token!)).body.error).toBe("invalid_grant");
+  expect((await t.mcp(third.body.access_token)).status).toBe(401);
+  expect((await renew(third.body.refresh_token!)).body.error).toBe("invalid_grant");
+});
+
+it("ends the whole connection when an old refresh token shows up after the grace time", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE])).body!.client_id);
+  await t.account();
+  const first = (await t.token({ grant_type: "authorization_code", code: (await t.allow(client)).to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client })).body;
+  const renew = (r: string) => t.token({ grant_type: "refresh_token", refresh_token: r, client_id: client });
+  const next = await renew(first.refresh_token!);
+  t.advance(REFRESH_REUSE_GRACE_MS + 1);
+  expect((await renew(first.refresh_token!)).body.error).toBe("invalid_grant");
+  expect((await t.mcp(next.body.access_token)).status).toBe(401);
+  expect((await renew(next.body.refresh_token!)).body.error).toBe("invalid_grant");
+});
+
+it("ends access when the app is removed in Based or disconnects itself", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE])).body!.client_id);
+  await t.account();
+  const connect = async () => (await t.token({ grant_type: "authorization_code", code: (await t.allow(client)).to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client })).body;
+  const a = await connect(), b = await connect();
+  const [first] = (await get(t.app.url + "/devices")).body!.devices as { id: string }[];
+  expect((await fetch(`${t.app.url}/devices/${first!.id}`, { method: "DELETE", headers: auth })).status).toBe(200);
+  expect((await t.mcp(a.access_token)).status).toBe(401);
+  expect((await t.token({ grant_type: "refresh_token", refresh_token: a.refresh_token!, client_id: client })).body.error).toBe("invalid_grant");
+  expect((await t.mcp(b.access_token)).status).toBe(200);
+  expect((await t.form("/oauth/revoke", { token: b.refresh_token! })).status).toBe(200);
+  expect((await t.mcp(b.access_token)).status).toBe(401);
+  expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
+  expect((await t.form("/oauth/revoke", { token: "unknown" })).status).toBe(200);
+  // „Überall abmelden“ beim Ändern des Passworts trennt auch verbundene Apps.
+  const c = await connect();
+  const pending = (await t.allow(client)).to!.searchParams.get("code")!;
+  const changed = await post(t.app.url + "/account/v1/password", { current: PASSWORD, password: "another long password", signOutOthers: true });
+  expect(changed.body).toMatchObject({ ok: true, signedOut: 1 });
+  expect((await t.mcp(c.access_token)).status).toBe(401);
+  // Eine Zustimmung von vorher lässt sich danach nicht mehr einlösen.
+  expect((await t.token({ grant_type: "authorization_code", code: pending, code_verifier: VERIFIER, client_id: client })).body.error).toBe("invalid_grant");
+  expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
+  // Das Haupt-Token bleibt, wie es war.
+  expect((await t.mcp(TOKEN)).status).toBe(200);
+});
+
+it("lets Claude Code return to any loopback port", async () => {
+  const t = await setup();
+  const client = String((await t.register(["http://localhost/callback", "http://127.0.0.1/callback"], "Claude Code")).body!.client_id);
+  await t.account();
+  const ok = await t.allow(client, { redirect_uri: "http://localhost:53124/callback" });
+  expect(ok.to!.host).toBe("localhost:53124");
+  expect((await t.allow(client, { redirect_uri: "http://localhost:53124/other" })).status).toBe(400);
+  const granted = await t.token({ grant_type: "authorization_code", code: ok.to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client, redirect_uri: "http://localhost:53124/callback" });
+  expect(granted.status).toBe(200);
+});

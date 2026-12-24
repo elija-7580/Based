@@ -22,6 +22,8 @@ import type { registerTranscribeRoutes } from "./transcribe.js";
 
 export interface VoiceTranscriptOptions {
   assets: AssetStore;
+  /** Zählt der Verweis eines Gastes auf die Datei noch nicht (share-assets.ts)? Dann bekommt er auch ihren Text nicht. */
+  unproven?: (meeting: string, asset: string) => boolean;
   transcribe: ReturnType<typeof registerTranscribeRoutes> | undefined;
   store: WorkspaceStore;
   db: SqlDatabase;
@@ -68,7 +70,7 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     if (!asset || store.isReadOnly) return;
     const before = tried.get(asset);
     if (before && (before.state === "done" || before.state === "empty" || before.tries >= MAX_TRIES)) return;
-    const file = opts.assets.locate(asset);
+    const file = opts.unproven?.(meeting, asset) ? undefined : opts.assets.locate(asset);
     if (!file) {
       // Die Datei kommt nach dem Record: `onAsset` meldet sich.
       const set = waitingForAsset.get(asset) ?? new Set();

@@ -1,9 +1,10 @@
 # Web search and Deep Research
 
 Since 14 December 2026 the chat can search the web and read pages (`web_search`, `web_fetch`), and `/research <question>`
-runs a Deep Research: a plan with sub-questions, web searches, reading the best new sources, notes after each round and a
-report with numbered sources. The flow follows Odysseus (github.com/odysseus-dev/odysseus, AGPL-3.0-or-later,
-`src/deep_research.py`, `services/search/`); Based rebuilt it, see `packages/brain/src/research/`.
+runs a Deep Research: the parts of the question, web searches, reading the best new sources, an evidence sheet that also
+says what is still missing, and a report with numbered sources. The first version followed Odysseus
+(github.com/odysseus-dev/odysseus, AGPL-3.0-or-later, `src/deep_research.py`, `services/search/`). Since 24 December 2026
+the flow and the instructions of the research are Based's own, see `packages/brain/src/research/`.
 
 ## Where it runs
 
@@ -41,5 +42,5 @@ set wins:
 
 ## Model calls
 
-A Deep Research makes about 5 to 8 model calls without tools (plan, queries, notes per round, "is this enough?",
-report). They go through the chat's model, also with a Claude or ChatGPT plan via the server.
+A Deep Research makes 3 to 5 model calls without tools (plan with the first searches, evidence sheet per round, new
+searches if something is missing, report). They go through the chat's model, also with a Claude or ChatGPT plan via the server.

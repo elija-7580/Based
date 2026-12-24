@@ -56,10 +56,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const [message, setMessage] = useState<string>();
-  const [target, setTarget] = useState("");
   const [details, setDetails] = useState(false);
-  useEffect(() => { void ls.cliStatus(); }, [ls]);
-  useEffect(() => { if (s.cli.target && target === "") setTarget(s.cli.target); }, [s.cli.target, target]);
   if (s.status === "unavailable") {
     return (
       <Group>
@@ -78,7 +75,6 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       setMessage(await connectSync(client, cfg) ? "Local server selected." : undefined);
     } catch { setMessage("Could not save the local server settings."); }
   };
-  const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();
   // Node fehlt oder ist zu alt: das muss man sehen (sonst startet nichts). Gefundene Node nur unter „Details“.
   const nodeProblem = s.node && !s.node.ok;
   return (
@@ -86,10 +82,10 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       <Group>
         <Switch
           label="Local server"
-          description="While Based is open, a small server runs on this computer. The terminal command, AI apps and your phone connect to it. Only this computer can reach it unless you turn on phone access below."
+          description="Lets your phone, AI apps and the terminal command use this workspace while Based is open. Only this computer can reach it unless you turn on phone access."
           value={s.enabled} onChange={(on) => void ls.setEnabled(on)} labelPosition="start" labelSpacing="spread" width="100%"
         />
-        <Row label="Status" hint={s.error}>
+        <Row label="Local server status" hint={s.error}>
           <HStack gap={2} vAlign="center">
             <Value testID="local-server-status">{STATUS[s.status] ?? s.status}</Value>
             {s.status === "failed" && <BasedButton label="Retry" onClick={() => void ls.setEnabled(true)} />}
@@ -115,7 +111,40 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       </Group>
 
       <TailnetGroup syncing={syncsHere} />
-      <CloudFoldersGroup client={client} />
+      <ToolCard
+        testID="tool-agents"
+        title="AI apps (Based MCP)"
+        description={running
+          ? "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Set each app up once."
+          : "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Turn on the local server first."}
+        control={<BasedButton label="Set up…" variant="secondary" disabled={!running} onClick={() => navigate({ name: "settings", page: "ai-apps" })} />}
+        details={<Text type="supporting" color="secondary">{`Apps start \`${PLACES.cliName} mcp\` (MCP), which talks to the local server. No token ends up in their settings.`}</Text>}
+      />
+
+      <BackupsGroup />
+    </VStack>
+  );
+}
+
+registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
+
+/**
+ * Elijá, 24.12.2026 („Sync und Connect … so unfassbar viel Zeug in den Einstellungen“): „This computer“ zeigt vorn nur
+ * noch, was man täglich braucht (Server an/aus, Handy, AI-Apps, Sicherungen). Terminal-Befehl, verbundene Ordner und
+ * iCloud stehen auf dem Reiter „Advanced“.
+ */
+function ComputerToolsSection({ client }: SettingsSectionProps) {
+  const ls = localServer();
+  const s = useSyncExternalStore(ls.subscribe, ls.getState);
+  const [target, setTarget] = useState("");
+  useEffect(() => { void ls.cliStatus(); }, [ls]);
+  useEffect(() => { if (s.cli.target && target === "") setTarget(s.cli.target); }, [s.cli.target, target]);
+  if (s.status === "unavailable") {
+    return <Group><Row label="Terminal command and connected folders" hint="Available in the Based desktop app." /></Group>;
+  }
+  const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();
+  return (
+    <VStack gap={4}>
       <ToolCard
         testID="tool-cli"
         title="Terminal command"
@@ -133,22 +162,10 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
         }
       />
       {s.cli.message ? <Text type="supporting" color="secondary" role="status" data-testid="cli-status">{s.cli.message}</Text> : null}
-
-      <ToolCard
-        testID="tool-agents"
-        title="AI apps"
-        description={running
-          ? "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Set each app up once."
-          : "Claude Code, Codex, Cursor and other AI apps can read and edit your pages. Turn on the local server first."}
-        control={<BasedButton label="Set up…" variant="secondary" disabled={!running} onClick={() => navigate({ name: "settings", page: "ai-apps" })} />}
-        details={<Text type="supporting" color="secondary">{`Apps start \`${PLACES.cliName} mcp\` (MCP), which talks to the local server. No token ends up in their settings.`}</Text>}
-      />
-
-
+      <CloudFoldersGroup client={client} />
       <ICloudGroup />
-      <BackupsGroup />
     </VStack>
   );
 }
 
-registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "Command line tool", "Terminal command", "based", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Connected folders", "Tailscale", "Pair a device", "Reachable from your phone"] });
+registerSettingsSection({ id: "computer-tools", page: "sync-advanced", title: "This computer", order: 20, component: ComputerToolsSection, keywords: ["Command line tool", "Terminal command", "based", "Connected folders", "Folder access", "iCloud Drive", "Google Drive", "Dropbox"] });

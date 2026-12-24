@@ -69,9 +69,16 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!agentId || !cwd) return error("agent and cwd are required", 400);
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
-    const view = await coding.create({ agentId, cwd, mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
+    const view = await coding.create({ agentId, cwd, mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
+  }));
+
+  // Modelle und Denkstufen eines Abo-Agenten, gelesen aus seiner CLI (kurze Sitzung ohne Prompt, 30 min gemerkt).
+  router.add("GET", "/coding/models", ({ url }) => guarded(async () => {
+    const agent = url.searchParams.get("agent");
+    if (!agent) return error("agent is required", 400);
+    return json(await coding.models(agent, url.searchParams.get("refresh") === "1"));
   }));
 
   router.add("GET", "/coding/sessions/:id", ({ params }) => guarded(() => {

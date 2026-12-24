@@ -12,6 +12,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isPageLike, isTrashed, keyOf, parseKey, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import { asText, type SqlitePersistence } from "@based/sync";
+import { SharedAssets } from "./share-assets.js";
 import { OLDEST_SEQ_KEY, type DecodedPush, type PullPage, type PushReply, type SyncService, type WireDeletion } from "./sync.js";
 
 export type ShareRole = "view" | "comment" | "edit" | "full";
@@ -110,6 +111,8 @@ export class ShareService {
    */
   private readonly trashedBy = new Map<string, { who: string; at: number }>();
   private deletedSincePrune = 0;
+  /** Welche Verweise auf Dateien für Gäste zählen (share-assets.ts). */
+  readonly assets: SharedAssets;
   private readonly unobserve: () => void;
   /** BSD-284: Long-Polls wecken, wenn eine Freigabe neuen Inhalt sichtbar macht (setzt die App). */
   onScopeChange?: () => void;
@@ -136,7 +139,11 @@ export class ShareService {
     for (const [id, d] of store.databases) this.dbBlocks.set(id, d.blockID);
     for (const [id, v] of store.views) this.viewBlocks.set(id, v.blockID);
     for (const [id, p] of store.properties) this.propertyDatabases.set(id, p.databaseID);
-    this.unobserve = store.observe((change) => this.noteMoves(change.keys));
+    this.assets = new SharedAssets(store, persistence.db);
+    this.unobserve = store.observe((change) => {
+      this.noteMoves(change.keys);
+      this.assets.changed(change.keys);
+    });
   }
 
   close() {
@@ -394,7 +401,7 @@ export class ShareService {
 
   // MARK: Papierkorb der Gäste
 
-  private static who(p: SharePrincipal): string | undefined {
+  static who(p: SharePrincipal): string | undefined {
     return p.kind === "link" ? "link:" + p.link.id : p.kind === "user" ? "user:" + p.user.id : undefined;
   }
 
@@ -679,11 +686,13 @@ export class ShareService {
       else deletions.push(w.key);
     }
     const stamps = new Map([...body.stamps].filter(([k]) => deletions.includes(k)));
+    const who = ShareService.who(p);
+    const settle = who ? this.assets.beforePush(who, allowed, deletions, (hash) => this.canReadAsset(p, hash)) : undefined;
     const reply = sync.pushDecoded({ records: allowed, deletions, stamps });
+    settle?.();
     // Was dieser Push in den Papierkorb gelegt hat, merkt sich der Server als „von diesem Gast gelöscht“: nur das
     // sieht er dort weiter und kann es zurückholen. Maßgeblich ist, was jetzt im Store steht (ein älterer Stand des
     // Gastes verliert gegen einen neueren und zählt nicht).
-    const who = ShareService.who(p);
     if (who) for (const r of allowed) {
       if (r.kind !== "block" || r.data.trashedAt === undefined) continue;
       if (this.store.blocks.get(r.data.id)?.trashedAt === r.data.trashedAt && this.trashedBy.get(r.data.id)?.at !== r.data.trashedAt) this.markTrashed(r.data.id, who, r.data.trashedAt);
@@ -715,16 +724,10 @@ export class ShareService {
 
   // MARK: Veröffentlichen
 
-  /** Gehört die Datei (SHA-256) zu einem Record, den der Principal lesen darf? */
+  /** Gehört die Datei (SHA-256) zu einem Record, den der Principal lesen darf? Der Hash allein genügt nicht (share-assets.ts). */
   canReadAsset(p: SharePrincipal, hash: string): boolean {
     if (p.kind === "owner") return true;
-    // Erst die Rolle (ein Weg nach oben), dann der Text: Records außerhalb des geteilten Bereichs – fast alle – werden
-    // nicht mehr je Datei-Anfrage als JSON ausgegeben (bei 600 000 Records ~1 s je Bild einer geteilten Seite).
-    for (const r of this.store.allRecords()) {
-      if (r.kind === "workspace" || !this.canRead(p, r)) continue;
-      if (JSON.stringify(r.data).includes(hash)) return true;
-    }
-    return false;
+    return this.assets.records(hash).some((r) => this.canRead(p, r));
   }
 }
 

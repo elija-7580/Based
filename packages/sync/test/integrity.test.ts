@@ -323,7 +323,9 @@ describe.each([
       expect(deferred(d)).toEqual([]);
       expect(d.store.blocks.get("replaced")?.text).toBe("from the other device");
       expect(server.store.blocks.get("replaced")?.text).toBe("from the other device");
-      expect(server.persistence.tombstone("block:gone" as RecordKeyString) ?? server.store.blocks.get("gone")).toBeUndefined();
+      expect(server.store.blocks.get("gone")).toBeUndefined();
+      // Seit 24.12.2026 merkt sich der Server auch Löschungen von etwas, das er nie hatte (deletion-order.test.ts).
+      expect(server.persistence.tombstone("block:gone" as RecordKeyString)).toBeDefined();
     });
 
     it("scheitert der Push, bleibt der Cursor stehen und nach dem Neustart geht alles noch einmal raus (offline bearbeitet)", async () => {

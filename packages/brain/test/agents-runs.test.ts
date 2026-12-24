@@ -314,14 +314,14 @@ describe("Unteragenten", () => {
   });
 
   // Abnahme Runde 2 (22. 12. 2026), Fund aus der Mail-Kette: `web_fetch` lief nach gelesener Mail ohne Rückfrage.
-  it("nach fremdem Text (Mail, GitHub) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
+  it("nach fremdem Text (Mail, GitHub, Kalender) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
     const { agents, store } = setup();
     const tools = new WorkspaceTools(store);
     // Elijá 24.12.2026: auch mit der Regel `allow based.create_schedule` legt ein Lauf, der fremden Text gelesen hat,
     // keine Routine ohne Rückfrage an.
     agents.saveMain((d) => { d.permissions.rules = "allow based.create_schedule"; });
     const routines: unknown[][] = [];
-    const verdicts = async (trigger?: Record<string, unknown>) => {
+    const verdicts = async (trigger?: Record<string, unknown>, read = "mail_read") => {
       const seen: unknown[] = [];
       const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
       const runner = new AgentRunner({
@@ -331,7 +331,7 @@ describe("Unteragenten", () => {
           const ask = (name: string) => policy.rules!({ id: name, name, arguments: {} });
           return { label: scripted.label, run: async function* (request, signal) {
             const before = await ask("create_schedule");
-            seen.push(await ask("web_fetch"), await ask("mail_read"), await ask("web_fetch"), await ask("web_search"), await ask("search"));
+            seen.push(await ask("web_fetch"), await ask(read), await ask("web_fetch"), await ask("web_search"), await ask("search"));
             routines.push([before, await ask("create_schedule")]);
             yield* scripted.run(request, signal);
           } };
@@ -342,7 +342,14 @@ describe("Unteragenten", () => {
     };
     expect(await verdicts()).toEqual([undefined, undefined, "ask", "ask", undefined]);
     expect(routines[0]).toEqual(["allow", "ask"]);
+    // 24.12.2026: Einladungen landen ohne Zutun im Kalender, Titel und Ort schreibt der Absender.
+    expect(await verdicts(undefined, "calendar_events")).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts(undefined, "calendar_find")).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts({ kind: "event", event: "calendar.event", key: "c1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
     expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
+    // Ein Verbot bleibt ein Verbot, eine Erlaubnis wird zur Frage.
+    agents.saveMain((d) => { d.permissions = { ...d.permissions, rules: "deny based.web_fetch\nallow based.web_search" }; });
+    expect(await verdicts()).toEqual(["deny", undefined, "deny", "ask", undefined]);
   });
 
   // Abnahme Runde 2 (22. 12. 2026): `remember` fragte mit „Ask before edits“ je Merksatz. Jetzt eine Freigabe am Ende.

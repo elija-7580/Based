@@ -30,7 +30,9 @@ import type { NewRun, RunPatch } from "./store.js";
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue"]);
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find"]);
+/** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */
+const FOREIGN_EVENTS: ReadonlySet<unknown> = new Set([MAIL_EVENT, "calendar.event"]);
 const WEB_READS = new Set(["web_fetch", "web_search"]);
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
@@ -373,22 +375,22 @@ export class AgentRunner {
       let uncertain = false;
       /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
       let approvedCallID: string | undefined;
-      let readForeign = (run.data.trigger as { event?: unknown } | undefined)?.event === MAIL_EVENT
+      let readForeign = FOREIGN_EVENTS.has((run.data.trigger as { event?: unknown } | undefined)?.event)
         || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && FOREIGN_READS.has(e.name));
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
-          // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub), fragt vor jedem Abruf im Web. Sonst
+          // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
           if (FOREIGN_READS.has(call.name)) readForeign = true;
-          else if (readForeign && WEB_READS.has(call.name)) return "ask";
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
           const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
           // A delegated or project-scoped job must not silently confer the main agent's future rights. Nor may a run
-          // that read foreign text (mail, GitHub): an allow rule does not let it create a routine without the user.
+          // that read foreign text (mail, GitHub, calendar): an allow rule does not let it create a routine without the user.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
             (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow" || readForeign)))) return "ask";
           if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget

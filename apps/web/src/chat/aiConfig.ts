@@ -4,16 +4,16 @@
 // rufen den eingestellten Anbieter erst auf, wenn der Nutzer eine Nachricht sendet.
 // Modellnamen sind nicht fest verdrahtet: der Nutzer trägt die Modelle seines Anbieters ein.
 // BSD-257: „ChatGPT“ ist kein API-Anbieter: Based nutzt den Login der offiziellen Codex-CLI auf dem based-server
-// (ACP-Sitzung, BSD-223). Kein Schlüssel, kein OAuth-Client, nichts Geheimes im Browser; die Modelle sind die
-// Stufen Low/Auto/High (BSD-242).
+// (ACP-Sitzung, BSD-223). Kein Schlüssel, kein OAuth-Client, nichts Geheimes im Browser. Modelle und Denkstufen
+// eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
 import {
-  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, routeModel,
-  type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
+  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
+  type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { serverProvider } from "../ai/serverProvider.js";
 import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import type { SecretStore } from "../shell/secrets.js";
-import { modelServer, needsFreshKey } from "./modelCatalog.js";
+import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
@@ -90,6 +90,41 @@ export interface AiState {
 }
 
 const STORAGE_KEY = "based.ai.models";
+/** Zuletzt gelesene Modelllisten der Abos (je Server), damit die Auswahl ohne Warten steht. Nichts Geheimes. */
+const PLAN_MODELS_KEY = "based.ai.planModels";
+const PLAN_MODELS_TTL = 30 * 60_000;
+export type PlanKind = "chatgpt" | "claude";
+const PLAN_AGENT: Record<PlanKind, string> = { chatgpt: "codex", claude: "claude" };
+const isPlanKind = (kind: string): kind is PlanKind => kind === "chatgpt" || kind === "claude";
+
+function readPlanModels(raw: unknown, server: string | undefined): Partial<Record<PlanKind, PlanModels>> {
+  const r = raw as { server?: unknown; lists?: Partial<Record<PlanKind, PlanModels>> } | null;
+  if (!r || typeof r !== "object" || r.server !== (server ?? "") || !r.lists || typeof r.lists !== "object") return {};
+  const out: Partial<Record<PlanKind, PlanModels>> = {};
+  for (const kind of ["chatgpt", "claude"] as const) {
+    const list = r.lists[kind];
+    if (list && Array.isArray(list.models) && list.models.every((m) => m && typeof m.id === "string" && typeof m.name === "string")) out[kind] = list;
+  }
+  return out;
+}
+/** Zuletzt gelesene Modelllisten der Anbieter mit Schlüssel oder eigener Adresse (nur Modellnamen, je Adresse). */
+const CATALOG_KEY = "based.ai.catalog";
+const CATALOG_TTL = 30 * 60_000;
+const CATALOG_TIMEOUT = 8_000;
+interface ModelCatalog { server: string; at: number; models: string[] }
+/** Was an einer OpenAI-Adresse kein Chat-Modell ist (Bilder, Sprache, Einbettungen …), gehört nicht in die Auswahl. */
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|audio|realtime|image|transcribe|davinci|babbage|sora|computer-use/i;
+
+function readCatalogs(raw: unknown): Partial<Record<ProviderKind, ModelCatalog>> {
+  const out: Partial<Record<ProviderKind, ModelCatalog>> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [kind, value] of Object.entries(raw as Record<string, Partial<ModelCatalog> | null>)) {
+    if (!PROVIDERS.some((p) => p.kind === kind && !p.viaServer) || !value || typeof value.server !== "string" || typeof value.at !== "number") continue;
+    if (Array.isArray(value.models) && value.models.every((m) => typeof m === "string")) out[kind as ProviderKind] = { server: value.server, at: value.at, models: value.models };
+  }
+  return out;
+}
+
 const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
@@ -129,7 +164,7 @@ function sanitize(raw: unknown): AiSettings {
   if (r.planReturn === "ask" || r.planReturn === "askEdits" || r.planReturn === "free") out.planReturn = r.planReturn;
   if (isComputeLevel(r.compute)) out.compute = r.compute;
   else if (out.model && (/^chatgpt\/(low|high)$/.test(out.model) ||
-    (r.pinnedPlan && /^(claude|chatgpt)\/auto$/.test(out.model)))) out.pinnedPlan = true;
+    (r.pinnedPlan && /^(claude|chatgpt)\/./.test(out.model)))) out.pinnedPlan = true;
   else if (r.pinnedServer && out.model) out.pinnedServer = true;
   else if (r.pinnedDevice && out.model && splitModelRef(out.model)) out.pinnedDevice = true;
   return out;
@@ -178,6 +213,10 @@ export class AiConfig {
   private readonly server: () => { url: string; token: string } | undefined;
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
+  private planLists: Partial<Record<PlanKind, PlanModels>> = {};
+  private planLoads = new Map<PlanKind, Promise<void>>();
+  private catalogs: Partial<Record<ProviderKind, ModelCatalog>> = {};
+  private catalogLoads = new Map<ProviderKind, Promise<void>>();
 
   private readonly automaticServer: AiConfigOptions["automaticServer"];
   private snapshot: AiState | undefined;
@@ -199,6 +238,16 @@ export class AiConfig {
       raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? this.storage?.getItem("based.ai") ?? "null");
     } catch {
       raw = undefined;
+    }
+    try {
+      this.planLists = readPlanModels(JSON.parse(this.storage?.getItem(PLAN_MODELS_KEY) ?? "null"), this.server()?.url);
+    } catch {
+      this.planLists = {};
+    }
+    try {
+      this.catalogs = readCatalogs(JSON.parse(this.storage?.getItem(CATALOG_KEY) ?? "null"));
+    } catch {
+      this.catalogs = {};
     }
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
   }
@@ -310,7 +359,9 @@ export class AiConfig {
       next.disabledPlans = patch.models.length ? others : [...others, kind];
     }
     const chosen = next.model ? splitModelRef(next.model) : undefined;
-    if (!next.pinnedServer && chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
+    // Bei einem Abo ist die Liste nur „an“ oder „aus“: seine Modelle meldet die CLI.
+    const gone = isPlanKind(kind) ? next.providers[kind].models.length === 0 : chosen !== undefined && !next.providers[kind].models.includes(chosen.model);
+    if (!next.pinnedServer && chosen && chosen.kind === kind && gone) {
       delete next.model;
       delete next.pinnedPlan;
       delete next.pinnedDevice;
@@ -322,6 +373,12 @@ export class AiConfig {
   async setKey(kind: ProviderKind, key: string | undefined): Promise<void> {
     const value = key?.trim() || undefined;
     await this.secretStore().setSecret(secretName(kind), value);
+    // Ein anderer Schlüssel hat andere Modelle: die gemerkte Liste des alten nicht weiter zeigen.
+    if (this.catalogs[kind]) {
+      const { [kind]: _old, ...rest } = this.catalogs;
+      this.catalogs = rest;
+      try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
+    }
     this.set({ hasKey: { ...this.state.hasKey, [kind]: value !== undefined } });
   }
 
@@ -383,11 +440,20 @@ export class AiConfig {
   }
 
   taskModel(ref?: string) {
-    if (ref) return this.models().find(m => m.usable && (m.ref === ref || (!splitModelRef(ref) && m.model === ref)));
+    if (ref) return this.withChoice(this.models().find(m => m.usable && (this.rowRef(m.ref) === this.rowRef(ref) || (!splitModelRef(ref) && m.model === ref))), ref) ?? this.planFallback(this.models(), ref);
     const saved = this.state.settings.taskDefault;
     if (!saved) return this.activeModel();
     if (saved === "server") return this.serverDefault();
-    return this.models().find(m => m.usable && m.ref === saved);
+    return this.withChoice(this.models().find(m => m.usable && this.rowRef(m.ref) === this.rowRef(saved)), saved) ?? this.planFallback(this.models(), saved);
+  }
+
+  /**
+   * Eine ausdrückliche Abo-Wahl gilt, solange das Abo bereit ist, auch wenn die Modellliste der CLI hier (noch) fehlt:
+   * gewählt auf einem anderen Gerät oder vor dem Laden. Ein Modell, das die CLI nicht kennt, fängt die Sitzung ab.
+   */
+  private planFallback(rows: readonly ModelChoice[], ref: string): ModelChoice | undefined {
+    const c = splitModelRef(ref);
+    return c && isPlanKind(c.kind) ? this.withChoice(rows.find((m) => m.usable && m.kind === c.kind), ref) : undefined;
   }
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
@@ -454,14 +520,172 @@ export class AiConfig {
     for (const kind of ["chatgpt", "claude"] as const) {
       if (this.state.settings.disabledPlans?.includes(kind)) continue;
       if (selected?.kind !== kind && !this.providers().some(p => p.id === kind && p.ready)) continue;
-      for (const model of kind === "chatgpt" ? CHATGPT_MODELS : CLAUDE_PLAN_MODELS) {
+      for (const model of this.planRows(kind)) {
         const ref = kind + "/" + model;
         if (!local.some(m => m.ref === ref)) local.push({ ref, kind, model, source: "plan", usable: true });
       }
     }
     if (!selected || (this.state.settings.model === selected.ref && !this.state.settings.pinnedServer &&
       local.some(m => m.ref === selected.ref && (this.state.settings.pinnedDevice || this.isLocal(m))))) return local;
-    return [selected, ...local.filter(m => m.ref !== selected.ref)];
+    return [selected, ...local.filter(m => this.rowRef(m.ref) !== this.rowRef(selected.ref))];
+  }
+
+  // MARK: Modelle der Abos (aus der CLI gelesen)
+
+  /** Zuletzt gelesene Modelle und Denkstufen eines Abos; `undefined`, solange die CLI dort nichts gemeldet hat. */
+  planModels(kind: ProviderKind): PlanModels | undefined {
+    const list = isPlanKind(kind) ? this.planLists[kind] : undefined;
+    return list && list.models.length > 0 ? list : undefined;
+  }
+
+  /** Zeilen eines Abos: mit Liste „auto“ und jedes Modell der CLI, sonst wie bisher die festen Stufen. */
+  private planRows(kind: PlanKind): readonly string[] {
+    const list = this.planModels(kind);
+    if (!list) return kind === "chatgpt" ? CHATGPT_MODELS : CLAUDE_PLAN_MODELS;
+    // „auto“ ist die Wahl der CLI; ihr eigener Eintrag dafür („default“ bei Claude Code) wäre dieselbe Zeile noch einmal.
+    return ["auto", ...list.models.map((m) => m.id).filter((id) => id !== "auto" && id !== "default")];
+  }
+
+  /**
+   * Die Zeile der Auswahl, zu der eine Wahl gehört: bei einem Abo mit gelesener Liste nur das Modell, ohne Denkstufe
+   * („chatgpt/high“ → „chatgpt/auto“). Alles andere bleibt, wie es ist.
+   */
+  rowRef(ref: string): string {
+    const c = splitModelRef(ref);
+    return c && isPlanKind(c.kind) && this.planModels(c.kind) ? c.kind + "/" + planModelBase(c.model) : ref;
+  }
+
+  /** Die Zeile mit der ganzen Wahl (Modell und Denkstufe), wie sie gespeichert ist. */
+  private withChoice(row: ModelChoice | undefined, ref: string): ModelChoice | undefined {
+    const c = splitModelRef(ref);
+    return row && c && isPlanKind(c.kind) && row.kind === c.kind ? { ...row, ref, model: c.model } : row;
+  }
+
+  /** Modell des Abos hinter einer Wahl: das gewählte, sonst das, das die CLI von sich aus nimmt. */
+  planModel(choice: Pick<ModelChoice, "kind" | "model">): PlanModel | undefined {
+    const list = this.planModels(choice.kind);
+    const id = parsePlanModel(choice.model).model ?? list?.current;
+    return list?.models.find((m) => m.id === id);
+  }
+
+  /** Denkstufen, die das Modell dieser Wahl annimmt, und die gewählte („“ = die des Modells). */
+  thinking(choice: Pick<ModelChoice, "kind" | "model"> | undefined): { efforts: PlanEffort[]; value: string; standard: PlanEffort | undefined } | undefined {
+    if (!choice || !isPlanKind(choice.kind)) return undefined;
+    const model = this.planModel(choice);
+    if (!model?.efforts || model.efforts.length < 2) return undefined;
+    const value = parsePlanModel(choice.model).effort ?? "";
+    return { efforts: model.efforts, value: model.efforts.some((e) => e.id === value) ? value : "", standard: model.efforts.find((e) => e.id === model.effort) };
+  }
+
+  /** Dieselbe Wahl mit anderer Denkstufe („“ = die des Modells). */
+  withThinking(ref: string, effort: string): string {
+    const c = splitModelRef(ref);
+    return c && isPlanKind(c.kind) ? c.kind + "/" + planModelValue(parsePlanModel(c.model).model, effort || undefined) : ref;
+  }
+
+  /** Anderes Modell desselben Abos wählen: die Denkstufe der bisherigen Wahl bleibt, wenn das neue Modell sie kennt. */
+  keepThinking(ref: string, from: string | undefined): string {
+    const to = splitModelRef(ref), was = from ? splitModelRef(from) : undefined;
+    if (!to || !was || to.kind !== was.kind || !isPlanKind(to.kind)) return ref;
+    const effort = parsePlanModel(was.model).effort;
+    return effort && !parsePlanModel(to.model).effort && this.planModel(to)?.efforts?.some((e) => e.id === effort) ? this.withThinking(ref, effort) : ref;
+  }
+
+  /**
+   * Modelllisten der bereiten Abos vom Server holen (dort fragt eine kurze Sitzung die CLI). Still: ein älterer
+   * Server ohne diese Abfrage oder eine CLI ohne Auswahl lässt die bisherigen Stufen stehen.
+   */
+  async loadPlanModels(force = false, fetch?: typeof globalThis.fetch): Promise<void> {
+    const client = this.codingClient(fetch);
+    if (!client) return;
+    const now = Date.now();
+    await Promise.all((["chatgpt", "claude"] as const).map((kind) => {
+      if (this.state.settings.disabledPlans?.includes(kind)) return undefined;
+      // Nur fragen, wo das Abo bereit ist (laut Server) bzw. ohne Serverstand: wo es auf diesem Gerät eingeschaltet ist.
+      const ready = this.runtime ? this.providers().some((p) => p.id === kind && p.ready) || this.runtime().serverModel()?.ref?.startsWith(kind + "/")
+        : this.state.settings.providers[kind].models.length > 0;
+      if (!ready) return undefined;
+      const have = this.planLists[kind];
+      if (!force && have && now - have.at < PLAN_MODELS_TTL) return undefined;
+      const running = this.planLoads.get(kind);
+      if (running) return running;
+      const load = client.models(PLAN_AGENT[kind], force).then((list) => {
+        if (!list || !Array.isArray(list.models) || !list.models.every((m) => m && typeof m.id === "string" && typeof m.name === "string") || this.server()?.url !== client.opts.url) return;
+        this.planLists = { ...this.planLists, [kind]: { ...list, at: now } };
+        try { this.storage?.setItem(PLAN_MODELS_KEY, JSON.stringify({ server: client.opts.url, lists: this.planLists })); } catch { /* nur für diese Sitzung */ }
+        this.set({});
+      }, () => undefined).finally(() => { this.planLoads.delete(kind); });
+      this.planLoads.set(kind, load);
+      return load;
+    }));
+  }
+
+  // MARK: Modelllisten der Anbieter mit Schlüssel oder eigener Adresse
+
+  /** Anbieter, deren Modellliste dieses Gerät selbst holen kann: mit Schlüssel bzw. (ohne Schlüssel) schon in Gebrauch. */
+  private catalogKinds(): ProviderKind[] {
+    const { settings, hasKey } = this.state;
+    return KINDS.filter((kind) => {
+      const info = providerInfo(kind), p = settings.providers[kind];
+      return !info.viaServer && modelServer(p.baseURL) !== undefined && (info.needsKey ? hasKey[kind] : p.models.length > 0);
+    });
+  }
+
+  private catalog(kind: ProviderKind): ModelCatalog | undefined {
+    const c = this.catalogs[kind];
+    return c && c.server === modelServer(this.state.settings.providers[kind].baseURL) && this.catalogKinds().includes(kind) ? c : undefined;
+  }
+
+  /** Modelle, die ein verbundener Anbieter anbietet, die hier aber noch nicht eingetragen sind. Wählen trägt sie ein. */
+  catalogModels(): ModelChoice[] {
+    return KINDS.flatMap((kind) => {
+      const have = this.state.settings.providers[kind].models;
+      return (this.catalog(kind)?.models ?? []).filter((model) => !have.includes(model)).map((model): ModelChoice => ({ ref: `${kind}/${model}`, kind, model, usable: true }));
+    });
+  }
+
+  /**
+   * Modelllisten der verbundenen Anbieter holen, wenn jemand die Auswahl öffnet (nie von selbst im Hintergrund). Die
+   * Anfrage geht nur an die eingetragene Adresse des Anbieters, mit dessen eigenem Schlüssel. Still: scheitert sie,
+   * bleiben die eingetragenen Modelle.
+   */
+  async loadCatalogs(force = false, fetch?: typeof globalThis.fetch): Promise<void> {
+    const now = Date.now();
+    await Promise.all(this.catalogKinds().map((kind) => {
+      const server = modelServer(this.state.settings.providers[kind].baseURL)!;
+      const have = this.catalogs[kind];
+      if (!force && have && have.server === server && now - have.at < CATALOG_TTL) return undefined;
+      const running = this.catalogLoads.get(kind);
+      if (running) return running;
+      const load = (async () => {
+        const key = this.state.hasKey[kind] ? await this.key(kind) : undefined;
+        const ids = await loadModels({ kind, server, key, signal: AbortSignal.timeout(CATALOG_TIMEOUT) }, fetch);
+        if (modelServer(this.state.settings.providers[kind].baseURL) !== server) return;
+        this.catalogs = { ...this.catalogs, [kind]: { server, at: now, models: kind === "openai" ? ids.filter((id) => !NOT_CHAT.test(id)) : ids } };
+        try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
+        this.set({});
+      })().catch(() => undefined).finally(() => { this.catalogLoads.delete(kind); });
+      this.catalogLoads.set(kind, load);
+      return load;
+    }));
+  }
+
+  /** Ein Modell aus der Liste des Anbieters eintragen (wie von Hand in den Einstellungen). */
+  addModel(ref: string): boolean {
+    const c = splitModelRef(ref);
+    if (!c || !this.catalog(c.kind)?.models.includes(c.model)) return false;
+    const p = this.state.settings.providers[c.kind];
+    if (!p.models.includes(c.model)) this.setProvider(c.kind, { models: [...p.models, c.model] });
+    return true;
+  }
+
+  /** Anbieter, zu denen dieses Gerät noch keinen Zugang hat, mit dem Schritt, der fehlt. */
+  unconnected(): { kind: ProviderKind; name: string; step: string }[] {
+    const usable = new Set(this.models().filter((m) => m.usable).map((m) => m.kind));
+    return KINDS.filter((kind) => !usable.has(kind) && !this.catalogKinds().includes(kind)).map((kind) => {
+      const info = providerInfo(kind);
+      return { kind, name: kind === "claude" ? "Claude" : info.name, step: info.viaServer ? "Sign in with your subscription…" : info.needsKey ? "Add an API key…" : kind === "ollama" ? "Add a local server…" : "Add your own server…" };
+    });
   }
 
   private planReady(kind: ProviderKind) {
@@ -477,7 +701,8 @@ export class AiConfig {
       const usable = providerInfo(kind).viaServer
         ? this.planReady(kind)
         : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
-      return p.models.map((model) => ({ ref: `${kind}/${model}`, kind, model, usable }));
+      const models = isPlanKind(kind) && p.models.length > 0 ? this.planRows(kind) : p.models;
+      return models.map((model) => ({ ref: `${kind}/${model}`, kind, model, usable }));
     });
   }
 
@@ -540,7 +765,8 @@ export class AiConfig {
 
   private localChoice(loopbackOnly = false): ModelChoice | undefined {
     const all = this.deviceModels().filter((m) => m.usable && (!loopbackOnly || this.isLocal(m)));
-    return all.find((m) => m.ref === this.state.settings.model) ?? all[0];
+    const saved = this.state.settings.model;
+    return (saved ? this.withChoice(all.find((m) => this.rowRef(m.ref) === this.rowRef(saved)), saved) ?? this.planFallback(all, saved) : undefined) ?? all[0];
   }
 
   /** BSD-257: ChatGPT (über Codex) ein- oder ausschalten; eingeschaltet wird es das gewählte Modell. */
@@ -582,7 +808,14 @@ export class AiConfig {
   serverChanged() {
     this.approvedDefault = undefined;
     this.codexSessions.clear();
+    // Ein anderer Server hat eine andere Anmeldung und damit andere Modelle.
+    try {
+      this.planLists = readPlanModels(JSON.parse(this.storage?.getItem(PLAN_MODELS_KEY) ?? "null"), this.server()?.url);
+    } catch {
+      this.planLists = {};
+    }
     this.set({});
+    void this.loadPlanModels();
   }
 
   /** Client für den verbundenen based-server (ChatGPT-Status); `undefined` ohne Verbindung. */
@@ -596,13 +829,12 @@ export class AiConfig {
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
-      const level = isComputeLevel(choice.model) ? choice.model : "auto";
-      return new CodexChatEngine({ backend, level, sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, ...(o.connections ? { connections: "chat" } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, level: "auto", sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
     let provider = await this.provider(choice, o.fetch);
     if (o.wrapProvider) provider = o.wrapProvider(provider);

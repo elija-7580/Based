@@ -53,6 +53,16 @@ describe("welcomeTour", () => {
     expect(tourStepText("beta", web).points[0]!.text).not.toMatch(/meeting/);
   });
 
+  it("sagt je Kanal, was es wirklich gibt: der volle Build hat Mail, Teilen und Sync über den eigenen Server", () => {
+    for (const env of [mac, { mac: false, meetings: false }]) {
+      const point = (channel: "dev" | "beta", title: string) => tourStepText("beta", env, channel).points.find((p) => p.title === title)!.text;
+      expect(point("dev", "In this beta")).toMatch(/own Based server also mail, sharing and sync/);
+      expect(point("dev", "Not yet")).not.toMatch(/iPhone|sharing|iCloud/);
+      expect(point("beta", "In this beta")).not.toMatch(/mail|server|calendar/);
+      expect(point("beta", "Not yet")).toMatch(/iPhone app and sharing/);
+    }
+  });
+
   it("kurz: jeder Text höchstens zwei Sätze, keine Gedankenstriche", () => {
     for (const env of [mac, { mac: false, meetings: false }]) {
       for (const s of ["welcome", "data", "meetings", "beta"] as const) {

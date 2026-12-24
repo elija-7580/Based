@@ -89,7 +89,7 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
 /** Was die Engine vom Server braucht (erfüllt `CodingClient`). */
 export interface CodexChatBackend {
   chatgpt(): Promise<ChatGPTStatus>;
-  create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
+  create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
   events(id: string, since: number, waitMs?: number, signal?: AbortSignal): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState }>;
@@ -102,6 +102,10 @@ export interface CodexChatBackend {
 export interface CodexChatEngineOptions {
   backend: CodexChatBackend;
   level: ComputeLevel;
+  /** Bestimmtes Modell des Abos, wie die CLI es nennt; ohne: ihr Standard. */
+  model?: string | undefined;
+  /** Bestimmte Denkstufe, wie die CLI sie nennt; ohne: `level` bzw. die des Modells. */
+  thinking?: string | undefined;
   /** Zuordnung Chat → Server-Sitzung (je Stufe), damit Folge-Turns dieselbe Codex-Sitzung nutzen. */
   sessions: Map<string, string>;
   /** Schlüssel des Chats (z. B. Chat-ID); ohne: jede Engine eine neue Sitzung. */
@@ -156,7 +160,9 @@ function optionFor(item: InboxItem, allow: boolean): string | undefined {
 export class CodexChatEngine implements ChatEngine {
   constructor(private readonly o: CodexChatEngineOptions) {}
 
-  get label(): string { return this.o.plan?.label ?? `ChatGPT (Codex, ${this.o.level})`; }
+  private get choice(): string { return [this.o.model, this.o.thinking ?? (this.o.model ? undefined : this.o.level)].filter(Boolean).join(", "); }
+
+  get label(): string { return this.o.plan ? this.o.plan.label + (this.o.model ? ` · ${this.choice}` : "") : `ChatGPT (Codex, ${this.choice})`; }
 
   private get agentName(): string { return this.o.plan?.name ?? "Codex"; }
 
@@ -167,7 +173,8 @@ export class CodexChatEngine implements ChatEngine {
   }
 
   private cacheKey(): string | undefined {
-    return this.o.key !== undefined ? `${this.o.key}\n${this.o.level}` : undefined;
+    // Je Chat und Wahl eine Sitzung: ein anderes Modell beginnt eine neue (mit Transkript).
+    return this.o.key !== undefined ? `${this.o.key}\n${this.o.model || this.o.thinking ? `${this.o.model ?? ""}@${this.o.thinking ?? ""}` : this.o.level}` : undefined;
   }
 
   /** Bestehende Sitzung des Chats (noch nutzbar) oder neue; `fresh` = der Agent kennt den Verlauf noch nicht. */
@@ -183,7 +190,7 @@ export class CodexChatEngine implements ChatEngine {
     const status: PlanStatus = this.o.plan ? await this.o.plan.status() : await b.chatgpt();
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
-    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
@@ -206,7 +213,8 @@ export class CodexChatEngine implements ChatEngine {
     if (system) parts.push(`# Instructions\n\n${system}`);
     if (fresh && (request.history?.length ?? 0) > 0) parts.push(handoffTranscript(request.history!, "Based"));
     parts.push(request.prompt);
-    let since = view.eventCount;
+    // Eine neue Sitzung kann schon einen Hinweis tragen (Modell nicht angenommen): von vorn lesen.
+    let since = fresh ? 0 : view.eventCount;
     await b.prompt(view.id, parts.join("\n\n"));
 
     const stop = new AbortController();

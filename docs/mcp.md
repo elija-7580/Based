@@ -25,13 +25,37 @@ client can do in the workspace what the user does in the app — and learn how B
 - **Answers are compact**: pages come back as Markdown, lists as one line per item; long lists are paged with
   `limit` / `offset` and end with `… N more (offset: K)`.
 
-**Connect an app (BSD-581):** Settings → System → „Connect AI apps“ shows one dialog with two targets, the same MCP
+**Connect an app (BSD-581):** Settings → Connections → „Based MCP“ (bis 24. 12. 2026 „Connect AI apps“) shows one dialog with two targets, the same MCP
 on both. *This Mac*: the client starts `based mcp` (stdio; the CLI finds the Mac app's local server and its token
 itself, so no token lands in the client's config) – Claude Code `claude mcp add --scope user based -- <path>/based mcp`,
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
-Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538), OAuth.
+Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+
+**Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
+send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
+asks (`apps/server/src/mcp-oauth.ts`, test `apps/server/test/mcp-oauth.test.ts`). In Claude: Settings → Connectors →
+Add custom connector, URL `https://<your server>/mcp` (without `?tools=…`, the address must match exactly). Claude
+opens a page of your server; you sign in there with your Based account (`docs/server.md` „Based-Konto“) and press
+Allow. What happens:
+
+- `POST /mcp` without a valid token answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`; the documents
+  are `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414).
+- The app registers itself at `POST /oauth/register` (RFC 7591, public client). Return addresses are fixed: Claude's
+  `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com) and loopback on any port (Claude Code).
+  Anything else is refused, at registration and again at sign-in. Registering grants nothing.
+- `GET/POST /oauth/authorize` is the sign-in page: email and password of the Based account on every connection, the
+  same lock after wrong passwords as the account login, PKCE S256 required. Without an account the page says where
+  to create one; the main token is never accepted there.
+- `POST /oauth/token` gives an access token for one hour (`bdm_…`) and a refresh token (`bdr_…`, 90 days, replaced on
+  every use; an old one is honoured once more within a minute, for a lost answer, and ends the whole connection
+  when it shows up later). Only SHA-256 hashes are stored. `--account-reset`, recovering the account with a code
+  and „sign out other devices“ when changing the password remove these apps too.
+- The connection is an entry in the same list as the tokens above (named after the app, „Claude“, „Claude 2“ …):
+  only `POST /mcp`, the same approvals in the inbox for deleting, sending and other protected writes, commands can
+  be limited per app, and removing the entry (or disconnecting in Claude, `POST /oauth/revoke`) ends access at once.
+- Behind a proxy the server reads its address from `Host` and `X-Forwarded-Proto`; set `BASED_PUBLIC_URL` to fix it.
 
 Test: in Claude Desktop add the server (`based-server --stdio --db ~/Library/…/based.sqlite`, or the HTTP URL with
 token) and ask "Which projects are running and what needs me?".
@@ -67,10 +91,17 @@ grammars moved out of the descriptions into `based_guide` (topics `blocks`, `boa
 When an email account (docs/mail.md) or a CalDAV calendar (docs/calendar.md) is connected on the server, `POST /mcp`
 also lists their tools: `mail_list`, `mail_read`, `mail_mark`, `mail_move`, `mail_draft`, `mail_send` and
 `calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event`, `calendar_invite`,
-`calendar_delete_event`. Without an account they are not in the list (no tokens spent). The tools come from the
+`calendar_delete_event`. With a public address (`BASED_SHARE_URL`) the scheduling links are listed too:
+`booking_link_list`, `booking_link_create` (slots of one length inside working hours between two dates, busy times
+left out, the address is returned once) and `booking_link_delete`. Without an account they are not in the list (no tokens spent). The tools come from the
 server's own hosts (`mailToolHost`, `caldav.tools`; `extra` in `createMcpServer`), not from `WorkspaceTools`, so
 `more_tools` does not show them; they are always in the list, compact or not. Writing calls follow the permission
 rules like every other tool.
+
+Mail and events are foreign text: anyone can send an invitation, and its title lands in the calendar. The tools return
+it inside `<untrusted_email>` or `<untrusted_calendar>`. An agent run that has read mail, events or a GitHub issue, or
+that was started by a mail or an event, asks before every `web_fetch` and `web_search` (`FOREIGN_READS` in
+packages/brain/src/agents/agentRunner.ts), so an instruction hidden there cannot carry content out in an address.
 
 Every HTTP MCP write to the mail or CalDAV account, including creating drafts, setting flags and moving mail,
 requires approval in Based's inbox. The client gets the request ID.
@@ -117,7 +148,7 @@ command result with `ok` and `value`. Link changes return a request ID first. Se
 | `move_page` | One page or several (`ids`): under a page, to a section (Private or a teamspace), or right `before` / `after` another page |
 | `duplicate_page` | Copy a page with its content |
 | `trash_page` / `restore_page` / `list_trash` | Trash (restorable); works for database rows too |
-| `delete_forever` / `empty_trash` | Delete for good – always asks the user in the inbox first (see above). Based Notes Beta has no inbox: there the request waits under Settings → Connect AI apps (“Requests from AI apps”, Allow/Decline), and the answer tells the app so (BSD-609; until then BSD-608 refused these tools on beta) |
+| `delete_forever` / `empty_trash` | Delete for good – always asks the user in the inbox first (see above). Based Notes Beta has no inbox: there the request waits under Settings → Based MCP (“Requests from AI apps”, Allow/Decline), and the answer tells the app so (BSD-609; until then BSD-608 refused these tools on beta) |
 | `page_history` / `read_version` / `restore_version` | Saved versions of a page (only inside the Based app; the server keeps no history) |
 | `list_meetings` / `read_meeting` / `update_meeting` | Meetings: list; notes, summary and paged transcript with speakers; title, summary, speaker names, context pages |
 | `export_page` / `export_workspace` | Files: Markdown, HTML, Word, JSON, OPML; whole workspace as Markdown or HTML ZIP or lossless archive. Returns a file ref, over stdio also saves to `path` |

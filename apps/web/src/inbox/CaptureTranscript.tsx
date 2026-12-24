@@ -82,8 +82,8 @@ export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaR
   if (data.kind !== "capture" || !idea || idea.runID || idea.status !== "waiting" || data.state === "done") return undefined;
   if (!connected) return { text: "Ideas are developed and filed by your server. Connect one under Sync & server.", setup: true };
   if (!rule) return undefined;
-  if (!rule.enabled) return { text: "Idea filing is off, so this stays in Inbox.", setup: true };
-  if (rule.available === false) return { text: "Idea filing is on, but your server has no subscription connected.", setup: true };
+  if (!rule.enabled) return { text: "Automatic filing is off, so this stays in Inbox.", setup: true };
+  if (rule.available === false) return { text: "Automatic filing is on, but your server has no subscription connected.", setup: true };
   if (rule.since !== undefined && Number.isFinite(data.at) && toMs(data.at) < rule.since) return { text: "Saved before idea filing was turned on, so it stays in Inbox." };
   return { text: "Waiting for your server to develop it." };
 }
