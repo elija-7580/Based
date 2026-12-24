@@ -455,6 +455,12 @@ Server lässt die Tabellen liegen.
   Webhook-Geheimnis von GitHub (`/github/v1/connection/webhook`), weil sie für alle gelten und das Konto überlebten;
   Coding-Sitzungen, ihr Terminal und die Abo-Anmeldungen (`/coding/*`), weil man damit Befehle am Server ausführt und
   das Haupt-Token lesen könnte. Den Stand der Modelle lesen Admins weiter.
+- **Einem Admin vertraut man den Server an** (Entscheidung vom 24.12.2026): Hintergrund-Agenten mit Abo laufen über eine CLI
+  (Claude Code, Codex …), die Befehle am Server ausführt. Ein Admin schreibt ihre Aufträge und erlaubt ihre Rückfragen und
+  kann so an alles kommen, auch an das Haupt-Token. Die Sperren oben schützen vor Versehen und einzelnen Zugängen, nicht vor
+  einem Admin, der es darauf anlegt. Wer einen solchen Admin entfernt, wechselt danach `BASED_TOKEN`.
+- **Agenten-Sitzungen kennen das Haupt-Token nicht:** für das eigene `/mcp` bekommen sie ein Token `bds_…`
+  (`self-access.ts`). Es gilt nur für diese Sitzung mit ihrem Lauf, nur vom Server selbst aus und endet mit ihr.
 - **Widerruf gilt sofort:** wird ein Gerät entfernt (auch eines des Besitzers), schließt der Server dessen offene
   `/collab`- und Terminal-Verbindungen; vorher galt eine offene Verbindung bis zum nächsten Verbindungsaufbau.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse des Anfragenden; zusätzlich

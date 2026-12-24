@@ -99,7 +99,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
   const text = ask?.kind === "role" ? {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
-      ? "Admins see and change everything in this workspace, including mail and agents, and manage members."
+      ? "Admins see and change everything in this workspace, including mail and agents, and manage members. Through agents they can also run commands on your server, so choose only people you trust with it."
       : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again. Links and invitations they created stop working.${check}`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {

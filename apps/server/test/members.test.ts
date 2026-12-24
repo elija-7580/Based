@@ -315,7 +315,7 @@ it("wrong passwords lock only the account they were tried on", async () => {
   for (let i = 0; i < MEMBER_FAILURE_LIMIT; i++) expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: "wrong password " + i }, `198.51.100.${i}`)).status).toBe(401);
   expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD }, "192.0.2.1")).status).toBe(429);
   expect((await call("POST", "/account/v1/login", "", { login: "mia@example.org", password: MEMBER_PASSWORD }, "192.0.2.2")).status).toBe(201);
-});
+}, 20_000); // über 30 Passwortprüfungen (scrypt): auf einem ausgelasteten Rechner länger als die 5 s von Vitest
 
 // MARK: Was ein Admin angefangen oder verteilt hat, überlebt sein Konto nicht (Gegenprüfung vom 24.12.2026)
 
