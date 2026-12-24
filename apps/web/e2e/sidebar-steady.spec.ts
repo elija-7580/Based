@@ -112,6 +112,18 @@ test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) =
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
   expect((await column.boundingBox())!.x).toBeGreaterThanOrEqual(nav.x + nav.width - 1);
   await expect(page.locator("nav.sidebar").getByTestId("customers-nav-people")).toHaveCount(0);
+  // „People“ steht in der Spalte nur einmal, und nur eine Zeile ist gefüllt: der gewählte Ort, nicht auch seine Familie darüber
+  const filled = () => column.locator(".nav-row").evaluateAll((els) => els.filter((e) => getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)").map((e) => e.querySelector(".nav-row-label")!.textContent));
+  await expect(column.getByRole("button", { name: "People", exact: true })).toHaveCount(1);
+  // Pages, People, Drive, Graph stehen so dicht wie die Zeilen darunter
+  const step = async (one: string, two: string) => (await column.getByTestId(two).boundingBox())!.y - (await column.getByTestId(one).boundingBox())!.y;
+  expect(await step("family-customers", "family-drive")).toBe(await step("customers-nav-people", "customers-nav-companies"));
+  await expect.poll(filled).toEqual(["All people"]);
+  await page.evaluate(() => { location.hash = "#drive"; });
+  await expect.poll(filled).toEqual(["My Drive"]);
+  await page.evaluate(() => { location.hash = "#graph"; });
+  await expect.poll(filled).toEqual(["Graph"]);
+  await page.evaluate(() => { location.hash = "#customers"; });
   // Im schmalen Fenster weicht die Spalte, der Umschalter im Kopf übernimmt
   await page.setViewportSize({ width: 1000, height: 700 });
   await expect(column).toBeHidden();
