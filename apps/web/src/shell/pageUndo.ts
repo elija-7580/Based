@@ -88,8 +88,8 @@ export function offerUndo(text: string | undefined, undo: () => Promise<unknown>
 const wayBack = (step: string | undefined): WayBack | undefined => (step ? { op: "undoStep", step } : undefined);
 
 /** Schritt eines Befehls im Store merken; ⇧⌘Z führt denselben Befehl noch einmal aus. */
-function addCommand(client: StoreClient, command: UndoableCommand, step: string, text: string | undefined, after?: () => void) {
-  add({ text, undo: { op: "undoStep", step }, after, redo: async () => {
+function addCommand(client: StoreClient, command: UndoableCommand, step: string, text: string | undefined, after?: () => void, label?: string) {
+  add({ text, label, undo: { op: "undoStep", step }, after, redo: async () => {
     const again = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
     const back = wayBack(again?.step);
     if (!back) throw new Error("Nothing to redo.");
@@ -115,14 +115,14 @@ export async function runUndoableResult<T>(client: StoreClient, command: Undoabl
 }
 
 /**
- * Termin des Based-Kalenders löschen oder verschieben. Ohne Schrittkennung hat ein älteres Based-Fenster geantwortet,
+ * Termin des Based-Kalenders anlegen, löschen oder verschieben. `own`: der Kalender zeigt seinen eigenen Hinweis. Ohne Schrittkennung hat ein älteres Based-Fenster geantwortet,
  * das den Befehl nicht kennt (wie `receiptWrites` in worker/client.ts): dann ist nichts geschehen.
  */
-export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string): Promise<void> {
+export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string, own = false): Promise<void> {
   const command: UndoableCommand = { op: "calendar", change };
   const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
   if (!done?.step) throw new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload.");
-  addCommand(client, command, done.step, text);
+  addCommand(client, command, done.step, own ? undefined : text, undefined, own ? text : undefined);
 }
 
 /** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. Was inzwischen nicht mehr geht, zählt nicht. */

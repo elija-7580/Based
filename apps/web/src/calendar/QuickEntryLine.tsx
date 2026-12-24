@@ -4,6 +4,7 @@
 // Quick Entry wie in BusyCal: eine Zeile unter der Leiste, kein Fenster. Man tippt den Termin als Satz, darunter steht,
 // was Based daraus liest; Enter legt ihn an. Steht nur ein Datum da, springt Enter dorthin. Gelesen wird in quickEntry.ts.
 import { useMemo, useRef, useState } from "react";
+import { changeEventUndoable } from "../shell/pageUndo.js";
 import { LOCAL_CALENDAR, deviceZone } from "@based/brain/calendar";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -53,8 +54,8 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
     const { title, startMs, endMs, allDay, location = "", url = "", recurrence } = entry;
     try {
       if (target.id === LOCAL_CALENDAR.id) {
-        await client.agents({ op: "calendarChange", change: { kind: "create", fields: {
-          title, startMs, endMs, allDay, location, url, notes: "", free: false, taskID: "", zone: deviceZone(), ...(recurrence ? { recurrence } : {}) } } });
+        await changeEventUndoable(client, { kind: "create", fields: {
+          title, startMs, endMs, allDay, location, url, notes: "", free: false, taskID: "", zone: deviceZone(), ...(recurrence ? { recurrence } : {}) } }, "Event created", true);
       } else {
         // CalDAV: ganztägig als Datum mit letztem Tag einschließlich, wie im Dialog.
         await caldavStore().run("calendar_create_event", { title, location, url, notes: "", free: false, calendar: target.id,

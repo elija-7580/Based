@@ -23,7 +23,7 @@ import { addGoogleCalendar } from "./googleCalendar.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
-import { changeEventUndoable } from "../shell/pageUndo.js";
+import { changeEventUndoable, offerUndo } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
@@ -292,10 +292,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     try {
       const local=item.calendarID===LOCAL_CALENDAR.id;
       const {title,allDay,location="",notes="",url="",free=false}=item;
-      if(copy && local) await client.agents({op:"calendarChange",change:{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone(),...(typeof item.remind==="number"?{remind:item.remind}:{})}}});
+      if(copy && local) await changeEventUndoable(client,{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone(),...(typeof item.remind==="number"?{remind:item.remind}:{})}},"Event duplicated",true);
       else if(copy) await caldavStore().run("calendar_create_event",{title,location,notes,url,free,calendar:item.calendarID??"",...remoteTimes(allDay,a,b)});
       else if(local) await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
-      else await caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,a,b),...(item.etag?{ifVersion:item.etag}:{})});
+      else {
+        const put=(x:number,y:number,seen?:string)=>caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,x,y),...(seen?{ifVersion:seen}:{})});
+        await put(a,b,item.etag);
+        // Zurück gehen nur die Zeiten; was am Termin inzwischen sonst geändert wurde, bleibt.
+        offerUndo(undefined,()=>put(item.startMs,item.endMs).finally(()=>refresh(n=>n+1)),{label:"Event moved",redo:()=>put(a,b).finally(()=>refresh(n=>n+1))});
+      }
       if (a < from || a >= to) go(startOfDay(a), view);
       if(copy) {setFresh({title,startMs:a});showToast("Event duplicated.");}
       else if(!local) showToast("Event moved.");
