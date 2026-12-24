@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { beforeEach, describe, expect, it } from "vitest";
-import { contextOfRoute, dismissViewContext, resetViewContext, restoreViewContext, setRouteContext, setViewDetail, subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
+import { routeOfView, viewContextAbout, contextOfRoute, dismissViewContext, resetViewContext, restoreViewContext, setRouteContext, setViewDetail, subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
 const titles = new Map([["p1", "Roadmap"]]);
 
@@ -76,5 +76,24 @@ describe("viewContext", () => {
     expect(n).toBe(3);
     expect(viewContextState().dismissed).toBe(false);
     off();
+  });
+});
+
+describe("Worauf sich eine Nachricht bezieht", () => {
+  it("merkt sich Name und Kennung, abgewählt nichts", () => {
+    resetViewContext();
+    expect(viewContextAbout()).toBeUndefined();
+    setRouteContext(contextOfRoute({ name: "page", id: "p1" }, titles));
+    expect(viewContextAbout()).toMatchObject({ key: "page:p1", label: "Page “Roadmap”", prompt: expect.stringContaining("p1") });
+    dismissViewContext();
+    expect(viewContextAbout()).toBeUndefined();
+    resetViewContext();
+  });
+
+  it("führt nur zu Bestimmtem zurück, nicht zu ganzen Bereichen", () => {
+    expect(routeOfView("page:p1")).toEqual({ name: "page", id: "p1" });
+    expect(routeOfView("mail:a:b")).toEqual({ name: "mail", thread: "a:b" });
+    expect(routeOfView("mail")).toBeUndefined();
+    expect(routeOfView("drive:computer")).toBeUndefined();
   });
 });

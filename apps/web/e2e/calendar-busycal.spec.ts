@@ -177,3 +177,48 @@ test("Keys sit on the buttons: Today shows T, the selected event shows Enter and
     }
   }
 });
+
+test("Views on 1 to 5, plus and minus change the days or weeks shown, H hides weekends", async ({ page, browserName }) => {
+  await page.addInitScript(() => localStorage.setItem("based.calendar.view", JSON.stringify("week")));
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await screen.locator(".cal-body").focus();
+  const tab = (name: string) => screen.getByRole("radio", { name, exact: true });
+  // Wie BusyCal ⌘1–5: Tag, Woche, Monat, Jahr, Liste.
+  for (const [key, name] of [["1", "Day"], ["3", "Month"], ["4", "Year"], ["5", "List"], ["2", "Week"]] as const) {
+    await page.keyboard.press(key);
+    await expect(tab(name)).toBeChecked();
+  }
+  const columns = screen.locator(".cal-hours");
+  await expect(columns).toHaveCount(7);
+  // Minus und Plus: ein Tag weniger, ein Tag mehr; sieben Tage sind wieder „One week“.
+  await page.keyboard.press("-");
+  await expect(columns).toHaveCount(6);
+  await page.keyboard.press("-");
+  await expect(columns).toHaveCount(5);
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await expect(columns).toHaveCount(7);
+  expect(await page.evaluate(() => localStorage.getItem("based.calendar.days"))).toBe("0");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("+");
+  await expect(columns).toHaveCount(14);
+  for (let i = 0; i < 7; i++) await page.keyboard.press("-");
+  await expect(columns).toHaveCount(7);
+  // E blendet Samstag und Sonntag aus: fünf Spalten, keine heißt Sat oder Sun.
+  await page.keyboard.press("h");
+  await expect(columns).toHaveCount(5);
+  await expect(screen.locator(".cal-day").filter({ hasText: /Sat|Sun/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    await page.screenshot({ path: "../../docs/design/screens/web-calendar-workweek-light-1280.png" });
+  }
+  await page.keyboard.press("h");
+  await expect(columns).toHaveCount(7);
+  // Monat: Plus und Minus ändern die Wochen.
+  await page.keyboard.press("3");
+  const rows = screen.locator(".cal-date");
+  await page.keyboard.press("-");
+  await expect(rows).toHaveCount(35);
+  await page.keyboard.press("-");
+  await expect(rows).toHaveCount(28);
+});

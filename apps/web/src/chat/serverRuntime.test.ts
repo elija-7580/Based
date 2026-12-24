@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ServerRuntime, runsOnServer } from "./serverRuntime.js";
 
 const reply = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -76,5 +76,28 @@ describe("Eine KI-Laufzeit (Etappe 2b)", () => {
     await rt.refresh();
     expect(changes).toBe(2);
     expect(runsOnServer(rt.getState())).toBe(false);
+  });
+});
+
+describe("Server startet neu", () => {
+  it("fragt bald wieder nach statt erst nach fünf Minuten", async () => {
+    vi.useFakeTimers();
+    try {
+      let up = false, calls = 0;
+      const runtime = new ServerRuntime({ server: () => ({ url: "https://s", token: "t" }), fetch: (async () => {
+        calls += 1;
+        if (!up) throw new TypeError("offline");
+        return new Response(JSON.stringify({ executes: true, providers: [{ ready: true }] }));
+      }) as unknown as typeof fetch });
+      runtime.start();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runtime.getState().reachable).toBe(false);
+      up = true;
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(runtime.getState().reachable).toBe(true);
+      const settled = calls;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toBe(settled);
+    } finally { vi.useRealTimers(); }
   });
 });

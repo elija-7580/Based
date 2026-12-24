@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import { CodexChatEngine, runTurn, SERVER_RESTARTED, waitForServer, type ChatEvent, type CodexChatBackend, type CodingSessionView, type StoredChatEvent } from "../src/index.js";
+
+const down = () => Promise.reject(new TypeError("Failed to fetch"));
+const http = (status: number) => Promise.reject(Object.assign(new Error("HTTP " + status), { status }));
+
+function backend(polls: (() => Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionView["state"] }>)[], states: Record<string, CodingSessionView["state"]> = {}) {
+  const closed: string[] = [];
+  let made = 0;
+  const view = (id: string): CodingSessionView => ({ id, agentId: "codex", agentName: "Codex", cwd: "/w", state: states[id] ?? "idle", acpSessionId: id, mode: "askEdits", modes: [], createdAt: 0, eventCount: 0, error: undefined, handoffFrom: undefined }) as unknown as CodingSessionView;
+  const b: CodexChatBackend = {
+    chatgpt: async () => ({ ready: true, installed: true, version: "1", login: "chatgpt", summary: "", fix: undefined, agent: "codex", cwd: "/w" }),
+    create: async () => view("s" + ++made),
+    session: async (id) => view(id),
+    prompt: async () => undefined,
+    events: () => polls.shift()!(),
+    inbox: (_v, _w, signal) => new Promise((_, no) => signal?.addEventListener("abort", () => no(new Error("aborted")), { once: true })),
+    answer: async () => undefined, cancel: async () => undefined,
+    close: async (id) => { closed.push(id); },
+  };
+  return { b, closed };
+}
+
+async function run(b: CodexChatBackend, extra: Partial<ConstructorParameters<typeof CodexChatEngine>[0]> = {}, signal = new AbortController().signal) {
+  const events: ChatEvent[] = [];
+  const engine = new CodexChatEngine({ backend: b, level: "auto", sessions: new Map(), key: "c", reconnect: { delays: [1] }, ...extra });
+  for await (const e of runTurn(engine, { prompt: "hi" }, signal)) events.push(e);
+  return events;
+}
+
+describe("Antwort bei einem Neustart des Servers", () => {
+  const start: StoredChatEvent[] = [{ type: "textDelta", text: "Hel" }];
+  const end: StoredChatEvent[] = [{ type: "text", text: "Hello" }, { type: "result", text: "Hello", isError: false }];
+
+  it("übersteht einen kurzen Ausfall und setzt an derselben Stelle fort", async () => {
+    const waiting: boolean[] = [];
+    const { b } = backend([async () => ({ events: start, next: 1, state: "running" }), down, () => http(502), async () => ({ events: end, next: 3, state: "idle" })]);
+    const ev = await run(b, { onReconnect: (w) => waiting.push(w) });
+    expect(ev.at(-1)).toMatchObject({ type: "result", text: "Hello" });
+    expect(waiting).toEqual([true, false]);
+  });
+
+  it("sagt es, wenn der Server die Sitzung nicht mehr kennt oder sie beim Beenden schloss", async () => {
+    const sessions = new Map<string, string>();
+    const lost = await run(backend([down, () => http(404)]).b, { sessions });
+    expect(lost.at(-1)).toMatchObject({ type: "failed", message: SERVER_RESTARTED });
+    expect(sessions.size).toBe(0);
+    const closed = await run(backend([async () => ({ events: [], next: 0, state: "closed" })]).b);
+    expect(closed.at(-1)).toMatchObject({ type: "failed", message: SERVER_RESTARTED });
+  });
+
+  it("Stop beendet auch das Warten", async () => {
+    const stop = new AbortController();
+    const { b } = backend(Array.from({ length: 50 }, () => down));
+    const ev = await run(b, { reconnect: { delays: [10_000] }, onReconnect: (w) => { if (w) stop.abort(); } }, stop.signal);
+    expect(ev.at(-1)).toMatchObject({ type: "failed", stopped: true });
+  });
+
+  it("gibt nach der Frist auf und wiederholt andere Fehler nicht", async () => {
+    let asked = 0;
+    await expect(waitForServer(() => { asked++; return http(500); }, { signal: new AbortController().signal, delays: [1] })).rejects.toThrow("HTTP 500");
+    expect(asked).toBe(1);
+    await expect(waitForServer(down, { signal: new AbortController().signal, delays: [2], giveUpMs: 5 })).rejects.toThrow("Failed to fetch");
+  });
+
+  it("beendet keine Sitzung, in der gerade geantwortet wird", async () => {
+    const sessions = new Map([["a", "busy"], ["b", "old"]]);
+    const { b, closed } = backend([async () => ({ events: end, next: 2, state: "idle" })], { busy: "running" });
+    await run(b, { sessions });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(closed).toEqual(["old"]);
+    expect([...sessions.values()]).toEqual(["busy", "s1"]);
+  });
+});

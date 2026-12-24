@@ -10,7 +10,7 @@ import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 
-export interface ComposerOption { name: string; desc: string; icon: IconName; meta?: string }
+export interface ComposerOption { name: string; /** Kurzfassung für den Knopf im schmalen Panel. */ short?: string; desc: string; icon: IconName; meta?: string }
 type Option = ComposerOption;
 export type ComposerMenuKey = "agent" | "compute" | "permission";
 interface Menu { key: "agent" | "compute" | "permission"; title: string; hint: string; foot: string; icon: IconName; options: Option[] }
@@ -83,11 +83,13 @@ export interface ComposerProps {
   submitRequest?: number;
   /** Hinweis im Feld über dem Text (z. B. kein Modell eingerichtet). */
   notice?: ReactNode;
+  /** Weitere Symbol-Knöpfe in der Werkzeugzeile, gleich nach „@“. */
+  tools?: ReactNode;
   /** Anhängen (Knopf „+“ erscheint nur damit). */
   onAttach?: () => void;
 }
 
-export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, onAttach }: ComposerProps) {
+export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, tools, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -106,7 +108,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const mention = useComposeMention(client, setText);
+  const mention = useComposeMention(client, setText, "inline");
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -210,10 +212,12 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     };
   }, [open]);
 
+  const short = (m: Pick<Menu, "key" | "options">) => m.options.find((o) => o.name === picked[m.key])?.short;
   const menu = menus.find((m) => m.key === open);
   return (
     <div className="composer" ref={ref}>
       {mention.dialog}
+      {mention.list}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -233,7 +237,9 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
               setText(e.target.value);
               mention.onInput(e);
             }}
+            onBlur={mention.dismiss}
             onKeyDown={(e) => {
+              if (mention.onKeyDown(e)) return;
               if (modelPicker && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -253,6 +259,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
+          {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
@@ -272,9 +279,10 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
                   setOpen(m.key);
                 }
               }}>
-              <span className="pill-icon"><Icon name={m.icon} size={15} /></span>
+              <span className="pill-icon"><Icon name={m.icon} size={16} /></span>
               <span className="sr-only">{m.title}: </span>
               <span className="pill-label">{picked[m.key]}</span>
+              {short(m) ? <span className="pill-short" aria-hidden="true">{short(m)}</span> : null}
               <Icon name="chevron" size={14} />
             </button>
           ))}
@@ -282,11 +290,11 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
           {live && dictation.button}
           {busy && onStop ? (
             <button type="button" className={"icon-btn stop" + (showDetails ? "" : " push")} aria-label="Stop" title="Stop the answer" onClick={onStop}>
-              <Icon name="stop" size={16} />
+              <Icon name="stop" size={14} />
             </button>
           ) : null}
           <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
-            <Icon name="send" size={18} />
+            <Icon name="send" size={16} />
           </button>
         </div>
       </form>

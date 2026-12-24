@@ -218,6 +218,7 @@ Based is a Notion-like workspace (pages, blocks, databases). Pages are read and 
 - Find pages with \`search\` or \`list_pages\`, read them with \`read_page\` (ids are UUIDs; links look like based://page/<id>).
 - Create with \`create_page\`, add content with \`append_markdown\`, change a passage with \`find_replace\`; use \`replace_page_content\` only when the user wants a rewrite.
 - Databases: \`list_databases\` shows ids and properties, \`query_database\` the rows, \`add_row\` / \`update_row\` set properties by name.
+- Tasks are rows in a task tracker database. For “what is done?” or “what is open?” in a project call \`get_project\` through \`run_tool\` (tasks with their state, and the tracker to add to); \`overview\` shows what is due across everything. To make a task, \`add_row\` in that tracker. Look a database or tool up once: do not call \`list_databases\` or \`more_tools\` again for something you already have.
 - There are more tools than your list shows (views, schema, whiteboards, moving pages, trash, history, meetings): \`more_tools\` lists them, \`run_tool\` calls one.
 
 How you work:

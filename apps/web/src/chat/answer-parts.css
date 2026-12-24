@@ -96,7 +96,7 @@ p.answer-note { margin-block-start: var(--space-1); }
 
 /* HTML und Dokumente laufen nur auf Wunsch: ruhiger Rahmen (Haarlinie, Radius) mit Titel, Art und „Show“. */
 .answer-frame {
-  display: flex; align-items: center; gap: var(--space-2); margin-block: var(--space-2); min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-2); min-width: 0;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg);
 }
 .answer-frame-icon { display: inline-flex; color: var(--muted); flex: none; }

@@ -4,7 +4,7 @@ import { ScriptedEngine, type ChatMeta, type ScriptStep, type StoredChatEvent } 
 import { describe, expect, it } from "vitest";
 import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
 import { AiConfig } from "./aiConfig.js";
-import { ChatController, type ChatBackend } from "./controller.js";
+import { ChatController, cleanTitle, type ChatBackend } from "./controller.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 
 function setup(turns: ScriptStep[][]) {
@@ -31,6 +31,11 @@ function setup(turns: ScriptStep[][]) {
   return { store, host, c, idle, backend };
 }
 
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 2));
+  expect(ok()).toBe(true);
+};
+
 describe("ChatController", () => {
   it("Retry schreibt den gescheiterten Versuch an derselben Stelle neu, statt die Frage zu verdoppeln", async () => {
     const { host, c, idle } = setup([[{ text: "One." }], [{ fail: "Failed to fetch" }], [{ text: "Two." }]]);
@@ -45,6 +50,22 @@ describe("ChatController", () => {
     expect(saved.filter((e) => e.type === "userMessage").map((e) => (e as { text: string }).text)).toEqual(["first", "second"]);
     expect(saved.some((e) => e.type === "failed")).toBe(false);
     expect(c.answerText(2)).toBe("Two.");
+  });
+
+  it("eine wartende Nachricht behält, was beim Senden offen war, und ein neuer Versuch auch", async () => {
+    const { c, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "Again." }]]);
+    let open = { key: "page:a", label: "Page “A”", prompt: "A is open" };
+    const asked: unknown[] = [];
+    c.hooks = { about: () => open, prepare: async (text, ctx) => { asked.push([text, ctx.about]); return undefined; } };
+    c.send("first");
+    c.send("second");
+    open = { key: "mail:b", label: "Mail “B”", prompt: "B is open" };
+    await idle();
+    await c.rewrite(2, "again");
+    await idle();
+    const about = { key: "page:a", label: "Page “A”" };
+    expect(asked).toEqual([["first", { ...about, prompt: "A is open" }], ["second", { ...about, prompt: "A is open" }], ["second", about]]);
+    expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
@@ -292,4 +313,68 @@ it("continues from just the selected comparison answer and rejects a stale choic
   await idle();
   const events = (await backend.chatLoad(id)).events;
   expect(events.filter(e => e.type === "text" || e.type === "userMessage").map(e => e.text)).toEqual(["Compare", "Chosen", "Continue", "Next"]);
+});
+
+describe("Mehrere Chats gleichzeitig (24.12.2026)", () => {
+  it("eine laufende Antwort geht weiter, auch die wartende Nachricht; zurück im Chat steht der Stand da", async () => {
+    const { c, host, idle } = setup([[{ text: "One. " }, { hold: true }], [{ text: "Other." }], [{ text: "Queued answer." }]]);
+    c.send("first");
+    await until(() => c.getState().events.some((e) => e.type === "text"));
+    const first = c.getState().chatID!;
+    c.send("queued");
+    c.newChat();
+    expect(c.getState()).toMatchObject({ running: false, waiting: [], events: [], active: { [first]: "running" } });
+    c.send("second chat");
+    await idle();
+    const second = c.getState().chatID!;
+    expect(second).not.toBe(first);
+    expect(c.answerText(1)).toBe("Other.");
+    await c.open(first);
+    expect(c.getState()).toMatchObject({ running: true, loading: false });
+    expect(c.getState().waiting).toHaveLength(1);
+    expect(c.answerText(1)).toBe("One.");
+    c.stop();
+    await idle();
+    expect(c.answerText(2)).toBe("Queued answer.");
+    expect(c.getState().active).toEqual({});
+    expect(host.chats.load(first).filter((e) => e.type === "userMessage")).toHaveLength(2);
+    expect(host.chats.load(second).filter((e) => e.type === "userMessage")).toHaveLength(1);
+  });
+
+  it("eine Freigabe im verlassenen Chat bleibt dort offen und lässt sich nach der Rückkehr beantworten", async () => {
+    const { c, store, idle } = setup([[{ tool: "create_page", input: { title: "From chat one", markdown: "x" } }, { text: "Done." }]]);
+    c.send("make a page");
+    await until(() => c.getState().approvals.length === 1);
+    const first = c.getState().chatID!;
+    c.newChat();
+    expect(c.getState().approvals).toEqual([]);
+    expect(c.getState().active).toEqual({ [first]: "needs" });
+    await c.open(first);
+    expect(c.getState().approvals).toHaveLength(1);
+    c.answer(c.getState().approvals[0]!.call.id, true);
+    await idle();
+    expect(c.answerText(1)).toBe("Done.");
+    expect([...store.blocks.values()].some((b) => plainText(b.text) === "From chat one")).toBe(true);
+  });
+
+  it("Löschen beendet die Antwort im verlassenen Chat", async () => {
+    const { c, host } = setup([[{ text: "One." }, { hold: true }]]);
+    c.send("first");
+    await until(() => c.getState().events.some((e) => e.type === "text"));
+    const first = c.getState().chatID!;
+    c.newChat();
+    await c.remove(first);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(host.chats.get(first)).toBeUndefined();
+    expect(c.getState()).toMatchObject({ active: {}, error: undefined });
+  });
+});
+
+describe("cleanTitle", () => {
+  it("nimmt eine Zeile ohne Anführungszeichen und Vorsatz, Unbrauchbares nicht", () => {
+    expect(cleanTitle("Title: „Offene Aufgaben im Projekt Garten“.\nmore")).toBe("Offene Aufgaben im Projekt Garten");
+    expect(cleanTitle("## Weekly review")).toBe("Weekly review");
+    expect(cleanTitle("  ")).toBe("");
+    expect(cleanTitle("x".repeat(200))).toBe("");
+  });
 });

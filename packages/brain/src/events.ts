@@ -10,8 +10,11 @@ const ev = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.l
 export const chatEvent = z.union([
   /** Der Turn beginnt (Modell, ggf. Sitzung der Engine zum Fortsetzen). */
   ev("started", { model: z.string().optional(), sessionID: z.string().optional() }),
-  /** Was der Nutzer geschrieben hat (steht im Transkript vor dem Turn). `at` = ms seit 1970. */
-  ev("userMessage", { text: z.string(), at: z.number().optional() }),
+  /**
+   * Was der Nutzer geschrieben hat (steht im Transkript vor dem Turn). `at` = ms seit 1970. `about` (24. 12. 2026) =
+   * was dabei offen war („Mail “…”“), damit „das hier“ auch später noch sagt, was gemeint war.
+   */
+  ev("userMessage", { text: z.string(), at: z.number().optional(), about: z.looseObject({ key: z.string(), label: z.string() }).optional().catch(undefined) }),
   /** Teilstücke, während ein Block gestreamt wird. */
   ev("thinkingDelta", { text: z.string() }),
   ev("textDelta", { text: z.string() }),
