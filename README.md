@@ -41,8 +41,7 @@ It's open source, built in Austria by one person and a night shift of agents, an
 - **Databases at the heart of it.** Tables, boards, timelines and calendars over the same rows, with filters, relations,
   rollups, formulas and a full page inside every row. Local, so a large database opens as fast as a small one.
 - **Bring your Notion.** Drop in your Notion export and pages, databases, relations and nesting come back on your Mac.
-- **Open and European.** AGPL-licensed, built in Austria. At release, Based Cloud runs on EU servers with end-to-end
-  encryption, or you run the server yourself.
+- **Open and European.** AGPL-licensed, built in Austria. If you want sync through a server, you run your own.
 - **Built with the people who use it.** The [roadmap](https://basednotes.app/roadmap) is public and comes straight from
   the backlog. What testers run into decides the order.
 
@@ -51,7 +50,8 @@ It's open source, built in Austria by one person and a night shift of agents, an
 Based has no investors and sells no ads. During the beta every feature is free for everyone, and donations pay for
 the servers. **$3 a month is enough.** It's a donation: you get nothing extra for it, just a notes app that stays yours.
 
-**Paid plans start once Based is out of beta and has 1,000 users.** Until then, nothing costs money.
+**The app stays free for everyone.** Companies will be able to pay for support and for a license other than the AGPL.
+Prices are not set yet.
 
 <p>
   <a href="https://github.com/sponsors/elija-7580"><img alt="Sponsor Based on GitHub" src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%99%A5-E7CE6A?style=for-the-badge&labelColor=1F1F1D"></a>
@@ -65,8 +65,8 @@ the servers. **$3 a month is enough.** It's a donation: you get nothing extra fo
 timeline, calendar, list and gallery views, Notion import, Markdown export and a lossless archive, version history,
 backups to a folder on your Mac, and sync between your Macs through iCloud Drive (preview).
 
-**At release:** Based Cloud on EU servers with end-to-end encryption, self-hosting with `based-server`, and apps for
-iPhone, iPad and the web, then Windows, Linux and Android.
+**At release:** self-hosting with `based-server`, and apps for iPhone, iPad and the web, then Windows, Linux and Android.
+There is no Based Cloud at release: your data stays on your devices, or on a server you run.
 
 **After that, opt-in:** agents that work inside your pages and mark every line they write, using the AI you already have
 (ChatGPT login, Claude Code CLI or an API key), plus morning briefings, scheduled runs and MCP for every AI you use.

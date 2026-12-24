@@ -142,7 +142,8 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    „Open …“, „Edit …“. Drei Punkte am Ende, wenn noch etwas auszufüllen ist, außer am Textknopf im Kopf. Menschen heißen
    „Person“, nie „Contact“ oder „Customer“; der Dialog heißt wie der Knopf, der ihn öffnet.
 6. **Zeilen:** Klick öffnet, ⋯ am Zeilenende zeigt Weiteres. Aktionen einer Auswahl stehen rechts in der Leiste über der
-   Liste, nie darunter.
+   Liste, nie darunter. Gewählte Zeilen zeigen ein gefülltes Kästchen (16 px) und eine ruhige Fläche, keinen Rahmen
+   je Zeile; steht die Liste neben einer Lesefläche, stehen die Aktionen dort (Mail, 24. 12. 2026).
 7. **Datenbank:** links die Ansichten, rechts immer Anzahl · Filter · Sort · Group · Suche · Einstellungen · „New“. Filter,
    Sort und Group öffnen dieselbe Liste der Felder (`PropertyPicker`): ein Klick aufs Feld setzt die Regel. Der aktive
    Reiter, Rechtsklick auf einen Reiter und der Knopf „View settings“ öffnen dasselbe Blatt. Neue Listen, Boards und
