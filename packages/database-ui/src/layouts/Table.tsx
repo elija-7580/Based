@@ -245,6 +245,35 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const { store, db, engine, scope, locked, onOpenPage, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  // Die Zeile unter dem Zeiger (24.12.2026): genau eine trägt `data-hot`, daran hängen Kästchen, Griff, „Open“ und
+  // Werkzeuge (styles.css). `:hover` blieb in der Mac-App an jeder überfahrenen Zeile stehen. Direkt am DOM gesetzt,
+  // damit eine Zeigerbewegung die Tabelle nicht neu rendert; beim Rollen ohne Bewegung wird neu gemessen.
+  const hot = useRef<{ row: HTMLElement | null; x: number; y: number }>({ row: null, x: 0, y: 0 });
+  const setHot = useCallback((row: HTMLElement | null) => {
+    const h = hot.current;
+    if (h.row === row) return;
+    h.row?.removeAttribute("data-hot");
+    h.row = row;
+    row?.setAttribute("data-hot", "");
+  }, []);
+  const onHotMove = useCallback((e: { target: EventTarget; clientX: number; clientY: number }) => {
+    hot.current.x = e.clientX;
+    hot.current.y = e.clientY;
+    setHot((e.target as Element).closest<HTMLElement>(".dbui-vrow"));
+  }, [setHot]);
+  useEffect(() => {
+    const grid = gridRef.current;
+    const view = grid?.ownerDocument.defaultView;
+    if (!grid || !view) return;
+    const onScroll = () => {
+      const h = hot.current;
+      if (!h.row) return;
+      const under = grid.ownerDocument.elementFromPoint(h.x, h.y);
+      setHot(under && grid.contains(under) ? under.closest<HTMLElement>(".dbui-vrow") : null);
+    };
+    view.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => { view.removeEventListener("scroll", onScroll, { capture: true }); setHot(null); };
+  }, [setHot]);
   const history = useContext(TableHistoryContext);
   const [visit] = useState(() => history?.restore);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => visit?.collapsed ?? new Set());
@@ -902,7 +931,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
-        tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} data-range={rect ? "" : undefined} onFocus={(e) => {
+        tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onPointerLeave={() => setHot(null)} data-range={rect ? "" : undefined} onFocus={(e) => {
           if (e.target !== e.currentTarget || focusByPointer.current || editing || appending) return;
           setActive((a) => a ?? firstCell());
         }}
