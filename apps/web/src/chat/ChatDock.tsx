@@ -78,6 +78,12 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         if (onPage) history.back({ leave: true });
         else setOpenSaved(!open);
       }
+      // Ganz öffnen und zurück (24.12.2026): dieselbe Taste mit Shift, derselbe Weg wie der Knopf im Chat-Kopf.
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        if (onPage) { setOpenSaved(true); history.back({ leave: true }); }
+        else { setOpenSaved(false); history.navigate({ name: "chat" }); }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

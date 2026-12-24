@@ -165,7 +165,8 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   useEffect(() => recentPages.subscribe(setRecent), []);
   // „KI überall“: der Chat weiß, welcher Bereich oder welche Seite offen ist (chat/viewContext.ts).
-  useEffect(() => setRouteContext(contextOfRoute(route, state.titles)), [route, state.titles]);
+  const openProjectName = route.name === "project" ? state.agents?.projects.find((p) => p.id === route.id)?.name : undefined;
+  useEffect(() => setRouteContext(contextOfRoute(route, state.titles, () => openProjectName)), [route, state.titles, openProjectName]);
   // AI-Schalter (shell/ai.ts): ohne AI kein Chat, kein Hauptagent, keine Aufträge, kein Coding; Home ist eine Seite.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // Hauptagent: offene Aufträge fortsetzen, Unteragenten und Zeitpläne (solange die App offen ist und AI an ist)
@@ -708,7 +709,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette("button"); }} />
       ) : null}
-      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
+      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />

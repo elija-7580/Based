@@ -1005,6 +1005,24 @@ export class AgentStore {
     return getRecord<ProjectData>(this.store, PROJECT_TYPE, id)!;
   }
 
+  /**
+   * Projektseite zum Schreiben (24.12.2026, Projekt als Seite): gibt die Seite des Projekts zurück und legt sie an,
+   * wenn es noch keine gibt. Nur auf ausdrückliche Eingabe eines Menschen, nie beim bloßen Ansehen. Dasselbe Feld
+   * `pageID`, das der Hauptagent beim Ablegen setzt (executor.ts, `projectPage`).
+   */
+  ensureProjectPage(id: string): string {
+    const p = getRecord<ProjectData>(this.store, PROJECT_TYPE, id);
+    if (!p) throw new Error("This project no longer exists.");
+    const current = p.data.pageID ? this.store.blocks.get(p.data.pageID) : undefined;
+    if (p.data.pageID && current && !isTrashed(this.store, p.data.pageID)) return p.data.pageID;
+    let pageID = "";
+    this.store.transact("Project page", (tx) => {
+      pageID = insertPage(this.store, tx, { title: p.name || "Project" });
+      updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => { d.pageID = pageID; });
+    }, { undoable: false });
+    return pageID;
+  }
+
   updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {

@@ -108,7 +108,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
     },
     {
       group: "agents", write: false,
-      spec: { name: "get_project", description: "One project: status, goal, budget, project page and recent runs (by id or name).", inputSchema: obj({ project_id: str("Project id or name") }, ["project_id"]) },
+      spec: { name: "get_project", description: "One project: status, goal, its tasks with how many are done and open, the tracker to add tasks to, project page and recent runs (by id or name). Use it for “what is done?” in a project.", inputSchema: obj({ project_id: str("Project id or name") }, ["project_id"]) },
       run: (a) => getProjectText(store, needStr(a, "project_id")),
     },
     // BSD-221 Teil 3d: Projekte schreiben
