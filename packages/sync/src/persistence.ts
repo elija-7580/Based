@@ -394,6 +394,40 @@ export class SqlitePersistence implements Persistence {
     return decodeStamp(asText(row?.deleted_stamp));
   }
 
+  raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
+    const raise: { kind: string; id: string; stamp: Stamp }[] = [];
+    this.guard("read tombstones", () => {
+      for (const [key, stamp] of stamps) {
+        const i = key.indexOf(":");
+        const kind = key.slice(0, i), id = key.slice(i + 1);
+        const row = first(this.db, "SELECT deleted, deleted_stamp FROM changes WHERE kind = ? AND id = ?", [kind, id]);
+        if (row) {
+          const old = asInt(row.deleted) !== 0 ? decodeStamp(asText(row.deleted_stamp)) : undefined;
+          if (asInt(row.deleted) === 0 || (old && compareStamps(stamp, old) <= 0)) continue;
+        } else if (!unknown || first(this.db, "SELECT 1 AS x FROM records WHERE kind = ? AND id = ?", [kind, id])) continue;
+        raise.push({ kind, id, stamp });
+      }
+    });
+    if (raise.length === 0) return;
+    this.guard("write", () => {
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const { kind, id, stamp } of raise) {
+          this.db.run("DELETE FROM changes WHERE kind = ? AND id = ?", [kind, id]);
+          this.db.run("INSERT INTO changes(kind, id, deleted, local, deleted_stamp) VALUES(?, ?, 1, 0, ?)", [kind, id, encodeStamp(stamp)]);
+        }
+        this.db.exec("COMMIT");
+      } catch (e) {
+        try {
+          this.db.exec("ROLLBACK");
+        } catch {
+          // nichts offen
+        }
+        throw e;
+      }
+    });
+  }
+
   checkWritable(): void {
     this.guard("write probe", () => {
       this.db.exec("BEGIN IMMEDIATE");

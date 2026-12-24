@@ -314,7 +314,7 @@ export function pagePathCandidates(store: WorkspaceStore, id: string): string[] 
   // Datenbank oder Ansicht → der Block, an dem die Datenbank hängt
   const dbBlock = store.databases.get(id)?.blockID ?? store.views.get(id)?.blockID;
   let page = store.blocks.get(dbBlock ?? id);
-  while (page && !isPageLike(page) && page.parent.startsWith("b:")) page = store.blocks.get(page.parent.slice(2));
+  for (let n = 0; n < 10_000 && page && !isPageLike(page) && page.parent.startsWith("b:"); n++) page = store.blocks.get(page.parent.slice(2));
   if (!page) return [];
   const chain = [...pageAncestors(store, page.id), page.id];
   const path = chain.map((x) => titleOf(store, x).replaceAll("/", "∕") || "Untitled").join("/");

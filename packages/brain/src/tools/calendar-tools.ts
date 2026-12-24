@@ -26,6 +26,8 @@ const fields = {
     until: str("Last calendar date inclusive, YYYY-MM-DD"),
   }, ["frequency"]),
   taskID: { type: "string", maxLength: 200, description: "Row id in Based's Tasks database. Empty string unlinks it." },
+  remind: { type: "integer", minimum: -1, maximum: 40320, description: "Reminder in minutes before the start of a timed event. 0 = at the start, -1 = no reminder." },
+  remindDefault: { type: "boolean", description: "True removes the event's own reminder, so the device default applies again." },
 };
 const range = {
   from: str("Inclusive ISO time with offset or YYYY-MM-DD in the host time zone."),
@@ -52,7 +54,7 @@ function format(ms: number, allDay = false) {
 function describe(e: CalendarEvent) {
   return { id: e.id, ref: e.ref, title: e.title, start: format(e.startMs, e.allDay), end: format(e.endMs, e.allDay),
     allDay: e.allDay, location: e.location, taskID: e.taskID, notes: e.notes, url: e.url, zone: e.zone,
-    free: e.free === true, recurrence: e.recurrence, seriesID: e.seriesID,
+    free: e.free === true, recurrence: e.recurrence, seriesID: e.seriesID, ...(e.remind !== undefined ? { remind: e.remind } : {}),
     ...(e.seriesFields ? { seriesStart: format(e.seriesFields.startMs, e.seriesFields.allDay), seriesEnd: format(e.seriesFields.endMs, e.seriesFields.allDay) } : {}) };
 }
 function windowFor(a: Args) {
@@ -91,6 +93,7 @@ export function workspaceCalendarTools({ store }: ToolCtx): ToolDef[] {
       ...(typeof a.zone === "string" ? { zone: a.zone } : {}),
       ...(typeof a.free === "boolean" ? { free: a.free } : {}),
       ...(a.recurrence ? { recurrence: a.recurrence as unknown as EventRecurrence } : {}),
+      ...(a.remindDefault === true ? { remind: null } : typeof a.remind === "number" ? { remind: a.remind } : {}),
       location: optStr(a, "location") ?? before?.location ?? "", ...(taskID !== undefined ? { taskID } : {}) };
     const id = changeWorkspaceEvent(store, before ? { kind: "update", ref: needStr(a, "ref"), fields: data, ...(a.scope === "occurrence" || a.scope === "series" ? { scope: a.scope } : {}) } : { kind: "create", fields: data });
     const saved = workspaceEventAfterChange(store, id, selected?.ref);

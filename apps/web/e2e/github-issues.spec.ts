@@ -116,3 +116,27 @@ test("Ohne GitHub-Issues steht kein leerer Ort in der Leiste", async ({ page }) 
   await expect(page.getByTestId("tasks-nav-tasks")).toBeVisible();
   await expect(page.getByTestId("tasks-nav-issues")).toHaveCount(0);
 });
+
+// 24.12.2026 (in WebKit viermal): Beim Schließen des Seitenblatts holte ein verspätetes Bild den Fokus auf das alte Issue
+// zurück. Wer inzwischen beim nächsten war und A gedrückt hatte, gab dem Agenten das falsche.
+test("Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await seed(page);
+  const issue = (text: string) => page.locator("[data-issue]", { hasText: text });
+  await issue("umlauts").click();
+  await expect(page.getByTestId("issue-detail")).toBeVisible();
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => window.setTimeout(() => frame(f), 700);
+    setTimeout(() => { window.requestAnimationFrame = frame; }, 60);
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("issue-detail")).toBeHidden();
+  await issue("Safari").focus();
+  await page.keyboard.press("a");
+  await expect(page.getByRole("menuitem", { name: /^Writer/ })).toBeVisible();
+  await page.waitForTimeout(900);
+  await page.getByRole("menuitem", { name: /^Writer/ }).click();
+  await expect(issue("Safari")).toHaveAttribute("aria-label", /Writer/);
+  await expect(issue("umlauts")).not.toHaveAttribute("aria-label", /Writer/);
+});
