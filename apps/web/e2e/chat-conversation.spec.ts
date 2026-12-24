@@ -129,10 +129,8 @@ async function useWeb(page: Page, pages: Record<string, { title: string; text: s
 }
 
 const RESEARCH_SCRIPT: Step[][] = [
-  [{ text: '{"sub_questions":["What does Based do?","Who builds it?"],"success_criteria":"Both answered"}' }],
-  [{ text: '["based notes app","based notes developer"]' }],
-  [{ text: "Based is a notes and management app [1]. It runs on Mac, web and a server [2]." }],
-  [{ text: "YES - both answered" }],
+  [{ text: '{"parts":["What does Based do?","Who builds it?"],"searches":["based notes app","based notes developer"]}' }],
+  [{ text: "Based is a notes and management app [1]. It runs on Mac, web and a server [2].\n\nNEXT: done" }],
   [{ text: "Based is a notes and management app [1] that runs on Mac, web and your own server [2].\n\n## What it does\nNotes, databases and agents in one place [1].\n\n## Conclusion\nA workspace with AI built in." }],
 ];
 const RESEARCH_WEB = {

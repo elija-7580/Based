@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailImage, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -71,6 +71,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     answerInvite: async (m, answer) => (await call<{ invite: MailInvite }>("POST", `/mail/v1/messages/${id(m)}/invite`, { answer })).invite,
     linkInvite: async (m, eventId) => (await call<{ invite: MailInvite }>("POST", `/mail/v1/messages/${id(m)}/invite`, { eventId })).invite,
     redirect: async (m, to) => { await call("POST", `/mail/v1/messages/${id(m)}/redirect`, { to }); },
+    images: async (urls) => (await call<{ images: MailImage[] }>("POST", "/mail/v1/images", { urls })).images,
     unsubscribe: async (m) => (await call<{ unsubscribe: MailUnsubscribe }>("POST", `/mail/v1/messages/${id(m)}/unsubscribe`, {})).unsubscribe,
     delivery: {
       enqueue: payload => call("POST", "/mail/v1/delivery", payload),
