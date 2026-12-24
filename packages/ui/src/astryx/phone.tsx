@@ -48,3 +48,19 @@ export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", che
     {chevron ? <span className="based-phone-row-go" aria-hidden="true"><Glyph d={RIGHT} size={16} /></span> : null}
   </button>;
 }
+
+/**
+ * Laufende Aufnahme am Telefon (Elija, 24.12.2026: „das Recording blockt alles“): eine dunkle Kapsel über der Leiste
+ * statt eines Dialogs. Roter Punkt, ein Wort für den Stand, die Zeit und genau eine Aktion; der Rest der App bleibt
+ * bedienbar. Die Zeit tickt stumm, nur das Wort ist die Live-Region.
+ */
+export function BasedRecordingBar({ label, time, tone = "live", action, testID }: {
+  label: string; time?: string | undefined; tone?: "live" | "quiet" | "failed"; action?: ReactNode; testID?: string;
+}) {
+  return <section className="based-recording" aria-label="Voice note" data-tone={tone} {...(testID ? { "data-testid": testID } : {})}>
+    <span className="based-recording-dot" aria-hidden="true" />
+    <span className="based-recording-label" role="status">{label}</span>
+    {time ? <strong className="based-recording-time" aria-hidden="true">{time}</strong> : null}
+    {action}
+  </section>;
+}
