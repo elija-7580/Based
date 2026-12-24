@@ -163,6 +163,18 @@ test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page })
   await expect(commands.getByRole("option").first()).toHaveText("New page");
   // Field and list are both above the keyboard, the rows are finger sized.
   await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
+  // iOS moves the page up on focus. The head stays below the clock and the field on the keyboard.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 333 });
+    visualViewport!.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(333);
+  await expect.poll(() => ask.evaluate(el => Math.round(el.closest(".composer")!.getBoundingClientRect().bottom))).toBeGreaterThan(333 + 440);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 0 });
+    visualViewport!.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(80);
   const row = (await commands.getByRole("option").first().boundingBox())!;
   expect(row.height).toBeGreaterThanOrEqual(44);
   expect(row.y).toBeGreaterThanOrEqual(0);

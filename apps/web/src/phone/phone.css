@@ -757,6 +757,6 @@ html[data-phone] .mention-foot { display: none; }
 
 /* Wer in „Ask Based…“ schreibt, sieht nur das Feld, direkt auf der Tastatur: Modellwahl und Hinweis kommen mit dem
    Schließen zurück. iOS schiebt die Seite beim Fokus nach oben; der Abstand oben holt den Kopf wieder ins Bild. */
-html[data-phone-typing]:has(#home-ask:focus) .shell[data-phone] { padding-top: max(env(safe-area-inset-top), var(--phone-pan)); }
+html[data-phone-typing]:has(#home-ask:focus) .shell[data-phone] { padding-top: calc(env(safe-area-inset-top) + var(--phone-pan)); }
 html[data-phone-typing] .shell[data-phone] .home .home-dock:has(#home-ask:focus) > .home-planner { display: none; }
 html[data-phone-typing] .shell[data-phone] .home .home-bottom:has(#home-ask:focus) { padding-bottom: var(--space-2); }

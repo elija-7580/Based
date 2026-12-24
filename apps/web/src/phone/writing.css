@@ -3,7 +3,8 @@
 
 .phone-writing { display: none; }
 html[data-phone-writing] {
-  --writing-top: max(env(safe-area-inset-top), var(--phone-pan));
+  /* Uhrzeit und Akku liegen auch dann über der Seite, wenn iOS sie nach oben geschoben hat: beides zählt zusammen. */
+  --writing-top: calc(env(safe-area-inset-top) + var(--phone-pan));
   --writing-height: var(--writing-rail, calc(var(--phone-hit) + var(--space-1)));
   --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
 }
