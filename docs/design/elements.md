@@ -205,7 +205,8 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
   Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
   „Show agent details“ auch die Denkstufe oder ihre Pille), alles Weitere im Menü. Keine Technik-Zeile daneben. Ein
-  Hinweis zum Modell steht im Feld darüber (`notice`). In schmalen Fenstern rücken die Knöpfe in eine zweite Zeile.
+  Hinweis zum Modell steht im Feld darüber (`notice`). In schmalen Fenstern rücken die Knöpfe in eine zweite Zeile. Die Spalte
+  darüber rollt als Ganzes unter dem Feld durch, ihre Laufleiste liegt im Seitenrand und verschiebt den Inhalt nicht.
 - **Projektbaum** `BasedWorkRow`: Projekt, darunter eingerückt höchstens vier Schritte. Spalten Status, Progress, Agents,
   Activity. Offen steht, wo etwas passiert. Klick auf ein Projekt wählt es für das Eingabefeld, der Pfeil am Zeilenende
   öffnet seine Seite, Klick auf einen Schritt öffnet ihn auf der Bühne.
