@@ -186,6 +186,12 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-title { flex-grow: 1; }
   html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
+/* Ganz schmal (900 px mit Seitenleiste): neben „Failed“ blieben dem Titel sechs Buchstaben. Dass etwas scheiterte, zeigt
+   dann der rote Kreis; der Grund steht in der Vorschau und für den Vorleser weiter in der Zeile. */
+@container agenda (max-width: 18rem) {
+  html:not([data-phone]) .home .home-list .based-row-title { flex-grow: 1; }
+  html:not([data-phone]) .home .home-list .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */
   html:not([data-phone]) .home .home-search { display: none; }
