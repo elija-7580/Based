@@ -57,7 +57,7 @@ const AREAS: Area[] = [
   { name: "Squads", hash: "#team-squads" }, { name: "Plans", hash: "#team-plans" }, { name: "Analytics", hash: "#team-analytics" }, { name: "Memory", hash: "#team-memory" },
   { name: "Calendar", hash: "#calendar" }, { name: "Mail", hash: "#mail" }, { name: "Calls", hash: "#calls" }, { name: "Voice notes", hash: "#voice-notes" },
   { name: "People", hash: "#customers" }, { name: "Drive", hash: "#drive" }, { name: "Graph", hash: "#graph" }, { name: "Trash", hash: "#trash" }, { name: "Chat", hash: "#chat" },
-  { name: "Connections", hash: "#connections" }, { name: "Connections setup", hash: "#connections/setup" }, { name: "Connections welcome", hash: "#connections/welcome" },
+  { name: "Connections", hash: "#connections" }, { name: "Connections setup", hash: "#connections/setup", scope: "dialog[open]" }, { name: "Connections welcome", hash: "#connections/welcome", scope: "dialog[open]" },
   ...["sync", "agents", "notifications", "workspace", "import", "appearance", "editor", "meetings", "language", "account", "ai-apps", "updates", "diagnostics", "about"]
     .map((p) => ({ name: "Settings " + p, hash: "#prefs-" + p, scope: "[data-testid=settings-page]", limit: 12 })),
 ];
@@ -79,6 +79,8 @@ for (const area of AREAS) {
     // Das Chatfenster bleibt offen, wenn der Bereich davor es geöffnet hat.
     const close = page.getByTestId("chat-dock").getByRole("button", { name: "Close chat" });
     if (await close.isVisible()) await close.click();
+    // Das Schließen der Einstellungen (Escape in reset) kommt verzögert an und setzt sonst die neue Adresse wieder zurück.
+    if (hash.startsWith("#prefs-")) { await page.waitForTimeout(200); await goHash(page, "#home"); }
     await goHash(page, hash);
     await quiet(page, 300, 3000);
     for (const [width, height] of SIZES) {
@@ -104,6 +106,9 @@ for (const area of AREAS) {
       found.push(...(await layout(page)).filter((f) => !found.some((g) => g.endsWith(f))).map((f) => `nach „${name}“: ${f}`));
       await shot(page, `${slug(area.name)}-klick-${slug(name)}`);
     });
+    // „Dark“ und „System“ gehören zum Durchlauf, die nächsten Bilder sollen wieder hell sein.
+    const system = page.getByTestId("settings-page").getByRole("radio", { name: "System" }).first();
+    if (await system.isVisible()) await system.click();
     expect.soft(found, "Überlauf oder Überlappung").toEqual([]);
     expect.soft(dead, "tote Knöpfe").toEqual([]);
     expect.soft(errors, "Konsolenfehler").toEqual([]);

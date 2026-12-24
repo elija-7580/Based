@@ -185,12 +185,16 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
           <BasedEmpty testID="calls-empty" icon={<Icon name="calendar" />} title="No meetings yet"
             description="Start with an agenda or open a calendar event from Home. Recording is optional."
             action={{ label: "New meeting notes", onClick: () => void create(false, false) }} />
+        ) : filter === "voice" && !rows.length && !searching && !pending ? (
+          <BasedEmpty testID="calls-empty" icon={<Icon name="mic" />} title="No voice notes yet"
+            description="Capture an idea by talking. It appears here with its transcript."
+            action={canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : total === 0 ? (
           <BasedEmpty testID="calls-empty" icon={<Icon name="phone" />} title="No calls yet" description="Record a meeting or a voice note and it appears here with its transcript and summary."
             action={canRecord ? { label: "Record a meeting", onClick: () => void create(false, true) } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
-            {searching ? <>No {meetings ? "meetings" : "calls"} match “{q}”. The search looks at names and transcripts.</> : filter === "voice" ? "No voice notes yet." : "No meetings yet."}{" "}
+            {searching ? <>No {meetings ? "meetings" : "calls"} match “{q}”. The search looks at names and transcripts.</> : "No meetings yet."}{" "}
             {searching ? <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} /> : <BasedButton label="Show all calls" variant="ghost" onClick={() => setFilter("all")} />}
           </p>
         ) : (

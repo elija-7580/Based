@@ -16,6 +16,8 @@ export const SKIP: { re: RegExp; why: string }[] = [
   { re: /delete|remove|empty trash|discard|clear|reset|erase/i, why: "löscht oder setzt zurück" },
   { re: /sign (in|out)|log ?out|connect|disconnect|subscribe|upgrade|buy/i, why: "Konto oder Kauf, nach außen" },
   { re: /check for updates|install|restart|quit|relaunch/i, why: "App-Steuerung" },
+  { re: /^(zoom in|zoom out|fit)$/i, why: "zeichnet nur auf die Leinwand, im DOM ändert sich nichts (graph-overview.spec.ts)" },
+  { re: /^AI features/i, why: "schaltet Agents, Runs und Chat für alle folgenden Bereiche aus" },
   { re: /move to trash|trash page/i, why: "verschiebt die gerade geprüfte Seite" },
 ];
 
@@ -72,7 +74,11 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
   }, [scope, CLICKABLE, t] as const);
   if (!found) return "missing";
   const target = page.locator("[data-crawl-target]");
-  await target.hover({ timeout: 500 }).catch(() => undefined);
+  await target.hover({ timeout: 500 }).catch(async () => {
+    // Knöpfe, die erst beim Überfahren ihrer Zeile Klicks annehmen (Datenbank): den Zeiger hinbewegen wie eine Hand.
+    const box = await target.boundingBox().catch(() => null);
+    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+  });
   // Die App rendert weiter, während Playwright auf einen stabilen Treffer wartet.
   // Nach dem Lernfenster bis zum Zeigerdruck weder neue Störquellen noch Treffer zählen.
   const observation = await page.evaluateHandle(() => {
@@ -184,7 +190,9 @@ export async function crawl(page: Page, screen: { name: string; hash: string; sc
       continue;
     }
     const t0 = Date.now();
-    const r = await probe(page, screen.scope, t);
+    let r = await probe(page, screen.scope, t);
+    // Zeichnete die Fläche gerade noch, zählt ihre Änderung als Rauschen: erst ein zweiter Klick ohne Wirkung ist ein toter Knopf.
+    if (r === "dead") { await reset(page, screen.hash); r = await probe(page, screen.scope, t); }
     clicked += 1;
     if (process.env.CRAWL_DEBUG) console.log(screen.name, JSON.stringify(t.name), r, Date.now() - t0, "ms");
     if (r === "dead") dead.push(`${screen.name}: „${t.name || "(ohne Namen)"}“ #${t.nth}`);
