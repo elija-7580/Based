@@ -26,6 +26,7 @@ Bereits empfangene, noch offene Watch-Aufnahmen im früheren nativen Eingang wer
 - Wähle in Fotos einen Screenshot und dann **Teilen → Based → Save to Inbox**. Öffne Based und prüfe den Eingang. Dasselbe funktioniert mit Text oder einem Weblink. Bis zu acht Anhänge pro Vorgang und bis zu 32 MB je Datei werden angenommen.
 - Installiere die eingebettete Begleit-App auf der gekoppelten Watch. Über **Dictate or type** erfasst du Text. Die Mikrofontaste zeichnet eine Sprachnotiz auf. Die Übertragung erfolgt über WatchConnectivity, sobald iPhone und Watch die Datei austauschen können. Eine Transkription benötigt einen verfügbaren Transkriptionsdienst.
 - Tippe auf das Mikrofon in der Leiste. Über der Leiste erscheint eine Kapsel mit Zeit und **Stop**, kein Dialog; wechsle währenddessen den Bereich oder schreibe in einer Seite. Sperre das iPhone oder wechsle in eine andere App und komm zurück: die Zeit ist weitergelaufen (Hintergrundmodus `audio`). Nimmt iOS das Mikrofon doch weg, steht dort **Paused**, und die Aufnahme geht beim Zurückkommen weiter. **Stop** sichert von selbst in den Eingang.
+- Sperre das iPhone während der Aufnahme: am Sperrbildschirm steht „Recording“ mit laufender Zeit und **Stop**, auf Geräten mit Dynamic Island auch dort (Ziel `BasedActivity`, Kennung `<Bundle-ID>.activity`). **Stop** dort beendet und sichert die Notiz, ohne Based zu öffnen; die Anzeige verschwindet. Sind Live Activities in den iOS-Einstellungen für Based aus, läuft die Aufnahme ohne Anzeige weiter.
 - Eine Freigabe oder Watch-Aufnahme wird erst aus der lokalen Warteschlange entfernt, wenn Based sie im dauerhaften Workspace gesichert hat. Wird ein Eintrag nicht übernommen, prüfe zuerst die App Group und den verfügbaren Gerätespeicher.
 
 ## Transkripte
@@ -53,7 +54,7 @@ Aus dem entpackten Ordner mit `Based.xcodeproj` kannst du eine der folgenden Akt
 | Befehl | Ergebnis |
 | --- | --- |
 | `python3 release.py unsigned` | Lokales Gerätearchiv ohne Signatur und ohne Kontakt zum Entwicklerkonto |
-| `python3 release.py export` | Signiertes Archiv und lokale IPA mit Prüfung der vier Profile, Signaturen und Web-Dateien |
+| `python3 release.py export` | Signiertes Archiv und lokale IPA mit Prüfung der fünf Profile, Signaturen und Web-Dateien |
 | `python3 release.py testflight` | Neuer signierter Build mit lokaler IPA-Prüfung und anschließendem Upload für interne TestFlight-Tests |
 
 Die signierten Aktionen erlauben Xcode, Kennungen, Zertifikate und Profile automatisch einzurichten. Ein fehlender Zugriff auf die App Group muss im Entwicklerkonto behoben werden. Die Ergebnisse und lokalen Diagnoseprotokolle liegen in `.build/release/`. Teile die Protokolle nur nach Entfernen persönlicher Daten. Jeder Aufruf erstellt ein neues Archiv. Die Buildnummer wird pro UTC-Minute gebildet und kann über `BASED_IOS_BUILD` festgelegt werden.

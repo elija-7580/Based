@@ -171,7 +171,18 @@ test("Subscription models come from the CLI; model and thinking level are separa
     await expect.poll(() => bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await thinking.getByRole("button").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect((await trigger.boundingBox())!.width).toBeGreaterThan(120);
-    await page.setViewportSize(wide);
+    // Im Seitenpanel ist die Leiste zu schmal für alles: Modell und Denkstufe stehen darüber, beide lesbar.
+    await page.goto("/#home");
+    await page.keyboard.press("ControlOrMeta+j");
+    const panel = page.getByTestId("chat-panel");
+    await expect(panel.getByTestId("chat-model-thinking")).toBeVisible();
+    for (const size of [{ width: 900, height: 600 }, wide]) {
+      await page.setViewportSize(size);
+      await expect.poll(async () => (await panel.getByRole("button", { name: /^Model:/ }).boundingBox())!.width).toBeGreaterThan(120);
+      expect(await panel.locator(".composer-bar").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await expect(panel.getByRole("button", { name: /^Permission: / })).toBeInViewport({ ratio: 1 });
+    }
+    await page.goto("/#chat");
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
     await expect(trigger).toContainText("ChatGPT · GPT A · Subscription", { timeout: 15_000 });

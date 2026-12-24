@@ -45,7 +45,9 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   const seen = new Set(exclude);
   // Wie im Blockeditor: Kontakte und Firmen sind auch Zeilen. Die Fachansicht kennt den Rückverweis.
   const typed = new Map(objects.filter(o => o.type === "person" || o.type === "company").map(o => [o.id, o]));
-  for (const o of [...pages.map(p => typed.get(p.id) ?? p), ...objects]) {
+  // Läufe von Agenten heißen wie die Aufgabe, aus der sie kamen: sie stehen hinter allem, was man eher meint.
+  const rest = [...objects.filter(o => o.type !== "run"), ...objects.filter(o => o.type === "run")];
+  for (const o of [...pages.map(p => typed.get(p.id) ?? p), ...rest]) {
     if (seen.has(o.id)) continue;
     seen.add(o.id);
     out.push(o);

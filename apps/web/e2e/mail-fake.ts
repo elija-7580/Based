@@ -25,6 +25,8 @@ export interface MailFakeOptions {
   /** Das Konto „Work“ hat schon eine Signatur: reiner Text oder HTML mit Logo, Tabelle und Link. */
   signature?: "plain" | "html";
   replyReview?: boolean;
+  /** Der Server holt die Bilder einer Mail (`MailApi.images`); ohne die Angabe verhält sich die Attrappe wie ein älterer Server. */
+  imageProxy?: boolean;
   /** Server mit Erinnerungen, VIP, Blockieren und Abbestellen; dazu eine Mail mit Bild, Tabelle und PDF zum Ansehen. */
   marks?: boolean;
   /** Termineinladungen: eine offene, die `cancelInvite` absagt, und die Antwort eines Gasts. */
@@ -121,7 +123,7 @@ export function installMailFake(opts: MailFakeOptions) {
   // 6 · HTML-Newsletter mit Bildern aus dem Netz
   add({ threadId: "t-news", from: p("The Weekly Brief", "hello@weeklybrief.example"), subject: "This week: five ideas for calmer mornings", date: now - 9 * HOUR, accountId: "home", remoteImages: true,
     text: "View in browser https://weeklybrief.example/v/8841?utm=mail\nFive ideas https://weeklybrief.example/c/1?utm=mail\nRead more https://weeklybrief.example/c/2?utm=mail\nUnsubscribe https://weeklybrief.example/u/8841",
-    html: "<table width=\"100%\" bgcolor=\"#f4f1ea\"><tr><td align=\"center\"><table width=\"560\" style=\"background:#ffffff;color:#222222\"><tr><td><img src=\"https://weeklybrief.example/head.png\" width=\"560\" height=\"120\" alt=\"The Weekly Brief\"></td></tr><tr><td style=\"padding:24px;font-family:Georgia,serif\"><h1 style=\"margin:0 0 12px\">Five ideas for calmer mornings</h1><p>Start with the window open. Leave the phone in the hall. Write three lines before reading anything.</p><p><a href=\"https://weeklybrief.example/c/1\">Read the whole piece</a></p><img src=\"https://weeklybrief.example/photo.jpg\" width=\"512\" height=\"240\" alt=\"A desk by a window\"></td></tr></table></td></tr></table>" });
+    html: "<table width=\"100%\" bgcolor=\"#f4f1ea\"><tr><td align=\"center\"><table width=\"560\" style=\"background:#ffffff;color:#222222\"><tr><td><img src=\"https://weeklybrief.example/head.png\" width=\"560\" height=\"120\" alt=\"The Weekly Brief\"></td></tr><tr><td style=\"padding:24px;font-family:Georgia,serif\"><h1 style=\"margin:0 0 12px\">Five ideas for calmer mornings</h1><p>Start with the window open. Leave the phone in the hall. Write three lines before reading anything.</p><p><a href=\"https://weeklybrief.example/c/1\">Read the whole piece</a></p><img src=\"https://weeklybrief.example/photo.jpg\" width=\"512\" height=\"240\" alt=\"A desk by a window\"><img src=\"https://weeklybrief.example/open.gif?u=8841\" width=\"1\" height=\"1\" alt=\"\"></td></tr></table></td></tr></table>" });
   if (opts.marks) {
     messages[messages.length - 1]!.unsubscribe = { how: "request", to: "weeklybrief.example" };
     add({ threadId: "t-plans", from: mara, subject: "Floor plan and room list", date: now - 1 * HOUR, text: "Hi Ann,\n\nhere is the floor plan, the list of rooms and the contract. Tell me which room you would like.\n\nMara",
@@ -228,6 +230,7 @@ export function installMailFake(opts: MailFakeOptions) {
   };
   let reviewWaiting = opts.replyReview;
   const impl: Record<string, (...args: never[]) => unknown> = {
+    ...(opts.imageProxy ? { images: (urls: string[]) => urls.map((url) => (/missing/.test(url) ? { url } : { url, type: "image/gif", data: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" })) } : {}),
     reviewBatch: (accountId: string) => ({ more: false, rows: reviewWaiting ? [{
       accountId, messageId: "review-1", date: Date.now(), from: { address: "leon@example.org" }, to: { address: "leon@example.org" },
       subject: "Re: Next meeting", source: "When are you free?", text: "Which dates work for you?", uncertain: false,

@@ -7,3 +7,4 @@ App/Based.entitlements
 Share/BasedShare.entitlements
 .build/
 __pycache__/
+Activity/Info.plist

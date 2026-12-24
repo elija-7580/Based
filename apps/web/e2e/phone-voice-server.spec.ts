@@ -212,6 +212,10 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       const dialog = page.getByTestId("phone-note");
       await expect(dialog.getByRole("alert")).toContainText("An unsent recording was recovered");
+      // One recording, one offer: the desktop draft ("A recording was interrupted…") stays away on the phone.
+      await page.waitForTimeout(1500);
+      await expect(page.getByText("A recording was interrupted")).toHaveCount(0);
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
       expect(await captures(page)).toHaveLength(before.length);
       await dialog.getByRole("button", { name: "Retry", exact: true }).tap();
       await expect(dialog).toContainText("Saved on this device");
@@ -246,6 +250,10 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       });
       await page.reload();
       await expect(page.getByTestId("phone-note").getByRole("alert")).toContainText("An unsent recording was recovered", { timeout: 15_000 });
+      // One recording, one offer: the desktop draft ("A recording was interrupted…") stays away on the phone.
+      await page.waitForTimeout(1500);
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+      await expect(page.getByText("A recording was interrupted")).toHaveCount(0);
     } finally { await close(); }
   });
 

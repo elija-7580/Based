@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-"""Kurzlebiges Apple-Distribution-Zertifikat und vier App-Store-Profile für einen CI-Lauf (mobile.yml, TestFlight).
+"""Kurzlebiges Apple-Distribution-Zertifikat und die App-Store-Profile für einen CI-Lauf (mobile.yml, TestFlight).
 
 Warum nicht „Cloud signing“ von Xcode: Der Name im Zertifikat enthält ein „Á“. Beim Signieren in der Cloud landet
 er zerlegt (NFD, „A“ + Akzent) im designated requirement, das Zertifikat selbst trägt ihn zusammengesetzt; codesign
 meldet „does not satisfy its designated Requirement“ und App Store Connect „Invalid Signature“ (Läufe vom 13.12.2026).
 Lokal mit codesign signiert stimmt beides überein.
 
-  setup   erstellt auf dem kurzlebigen Runner ein Zertifikat und je ein Profil für die vier App-Ziele.
+  setup   erstellt auf dem kurzlebigen Runner ein Zertifikat und je ein Profil für jedes App-Ziel (release.py, BUNDLES).
+          Fehlt die Kennung der Live Activity im Entwicklerkonto, wird sie einmal angelegt.
   cleanup entfernt ausschließlich die Profile und das Zertifikat dieses Laufs.
 
 Braucht APPLE_API_KEY, APPLE_API_ISSUER und APPLE_API_KEY_P8.
@@ -34,6 +35,8 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
 API = "https://api.appstoreconnect.apple.com/v1"
+# Kennungen, die dieses Skript selbst anlegen darf, wenn sie fehlen. Alle anderen legt ein Mensch an.
+REGISTER = {".activity": "Based Next Activity"}
 
 
 def token() -> str:
@@ -110,6 +113,11 @@ def setup() -> None:
         bundle_id = ROOT_ID + suffix
         bundles = call("GET", f"/bundleIds?filter[identifier]={bundle_id}&limit=200")["data"]
         bundle = next((b for b in bundles if b["attributes"]["identifier"] == bundle_id), None)
+        if bundle is None and suffix in REGISTER:
+            # Von Elija am 24.12.2026 freigegeben: nur diese eine Kennung, ohne zusätzliche Rechte.
+            bundle = call("POST", "/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                "identifier": bundle_id, "name": REGISTER[suffix], "platform": "IOS"}}})["data"]
+            print(f"Kennung {bundle_id} angelegt.")
         if bundle is None:
             sys.exit(f"Kennung {bundle_id} ist in App Store Connect nicht registriert.")
         profile = call("POST", "/profiles", {"data": {
@@ -161,12 +169,12 @@ def setup() -> None:
         IOS_PROFILES=json.dumps(profiles),
         IOS_KEYCHAIN=keychain,
     )
-    print("Die vier Profile sind für diesen Lauf installiert.")
+    print(f"{len(profiles)} Profile sind für diesen Lauf installiert.")
 
 
 def cleanup() -> None:
     # Jeder Schritt für sich: scheitert einer, laufen die anderen trotzdem.
-    items = [("Profil", f"IOS_PROFILE_ID_{i}", "/profiles/") for i in range(4)]
+    items = [("Profil", f"IOS_PROFILE_ID_{i}", "/profiles/") for i in range(8)]
     items.append(("Zertifikat", "IOS_CERT_ID", "/certificates/"))
     for name, var, path in items:
         if ident := os.environ.get(var):

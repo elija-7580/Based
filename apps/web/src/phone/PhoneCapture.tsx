@@ -8,6 +8,7 @@ import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { saveCapture } from "../inbox/capture.js";
+import { mirrorRecording } from "../mobile/nativeRecording.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
@@ -86,6 +87,9 @@ function RecordingBar({ session, onStop }: { session: Recording; onStop: () => v
     const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused() }), 250);
     return () => clearInterval(timer);
   }, [session]);
+  // On the iPhone the same three parts stand on the Lock Screen while Based is hidden; its Stop ends up here.
+  const stopFromPhone = useEffectEvent(onStop);
+  useEffect(() => mirrorRecording(session, () => stopFromPhone()), [session]);
   return <BasedRecordingBar testID="phone-recording" label={now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
     time={Math.floor(now.seconds / 60) + ":" + String(now.seconds % 60).padStart(2, "0")}
     action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;
@@ -156,7 +160,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
-      if (item.file) await forgetVoice(item);
+      if (item.file) await forgetVoice(item).catch(() => {});
       show("saved");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
@@ -188,7 +192,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (page !== derivedID("capture-page-v1", item.source, item.id)) {
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
-      await forgetVoice(item);
+      // The note is in Inbox. A failed cleanup of the device copy must not read as "not saved".
+      await forgetVoice(item).catch(() => {});
       setVoice(undefined);
       setFiled(true);
     } catch (e) {
