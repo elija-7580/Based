@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CHECK, Glyph, SearchGlyph } from "./mediaIcons.js";
 
 export interface QuickChoice {
@@ -22,6 +22,8 @@ interface Props {
   onChange: (id: string) => void;
   onFavorite: (id: string) => void;
   footer?: ReactNode;
+  /** Das Menü geht auf: Zeitpunkt, um eine Liste nachzuladen, die erst auf Wunsch geholt wird. */
+  onOpen?: () => void;
   testID?: string;
   disabled?: boolean;
   shortcut?: string;
@@ -31,13 +33,16 @@ interface Props {
 const star = "M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.7l6.4-.9z";
 
 /** The persistent choice and the current keyboard target are independent. */
-export function BasedQuickPicker({ label, title, scope, value, options, onChange, onFavorite, footer, testID, disabled, shortcut, placeholder }: Props) {
+export function BasedQuickPicker({ label, title, scope, value, options, onChange, onFavorite, footer, onOpen, testID, disabled, shortcut, placeholder }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+  useEffect(() => { if (open) opened.current?.(); }, [open]);
   const [cursor, setCursor] = useState<string>();
   const words = query.trim().toLowerCase().split(/\s+/);
   const matches = options.filter(o => {

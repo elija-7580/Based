@@ -13,7 +13,7 @@ import {
 import { serverProvider } from "../ai/serverProvider.js";
 import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import type { SecretStore } from "../shell/secrets.js";
-import { modelServer, needsFreshKey } from "./modelCatalog.js";
+import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
@@ -107,6 +107,24 @@ function readPlanModels(raw: unknown, server: string | undefined): Partial<Recor
   }
   return out;
 }
+/** Zuletzt gelesene Modelllisten der Anbieter mit Schlüssel oder eigener Adresse (nur Modellnamen, je Adresse). */
+const CATALOG_KEY = "based.ai.catalog";
+const CATALOG_TTL = 30 * 60_000;
+const CATALOG_TIMEOUT = 8_000;
+interface ModelCatalog { server: string; at: number; models: string[] }
+/** Was an einer OpenAI-Adresse kein Chat-Modell ist (Bilder, Sprache, Einbettungen …), gehört nicht in die Auswahl. */
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|audio|realtime|image|transcribe|davinci|babbage|sora|computer-use/i;
+
+function readCatalogs(raw: unknown): Partial<Record<ProviderKind, ModelCatalog>> {
+  const out: Partial<Record<ProviderKind, ModelCatalog>> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [kind, value] of Object.entries(raw as Record<string, Partial<ModelCatalog> | null>)) {
+    if (!PROVIDERS.some((p) => p.kind === kind && !p.viaServer) || !value || typeof value.server !== "string" || typeof value.at !== "number") continue;
+    if (Array.isArray(value.models) && value.models.every((m) => typeof m === "string")) out[kind as ProviderKind] = { server: value.server, at: value.at, models: value.models };
+  }
+  return out;
+}
+
 const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
@@ -197,6 +215,8 @@ export class AiConfig {
   private readonly codexSessions = new Map<string, string>();
   private planLists: Partial<Record<PlanKind, PlanModels>> = {};
   private planLoads = new Map<PlanKind, Promise<void>>();
+  private catalogs: Partial<Record<ProviderKind, ModelCatalog>> = {};
+  private catalogLoads = new Map<ProviderKind, Promise<void>>();
 
   private readonly automaticServer: AiConfigOptions["automaticServer"];
   private snapshot: AiState | undefined;
@@ -223,6 +243,11 @@ export class AiConfig {
       this.planLists = readPlanModels(JSON.parse(this.storage?.getItem(PLAN_MODELS_KEY) ?? "null"), this.server()?.url);
     } catch {
       this.planLists = {};
+    }
+    try {
+      this.catalogs = readCatalogs(JSON.parse(this.storage?.getItem(CATALOG_KEY) ?? "null"));
+    } catch {
+      this.catalogs = {};
     }
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
   }
@@ -578,6 +603,74 @@ export class AiConfig {
       this.planLoads.set(kind, load);
       return load;
     }));
+  }
+
+  // MARK: Modelllisten der Anbieter mit Schlüssel oder eigener Adresse
+
+  /** Anbieter, deren Modellliste dieses Gerät selbst holen kann: mit Schlüssel bzw. (ohne Schlüssel) schon in Gebrauch. */
+  private catalogKinds(): ProviderKind[] {
+    const { settings, hasKey } = this.state;
+    return KINDS.filter((kind) => {
+      const info = providerInfo(kind), p = settings.providers[kind];
+      return !info.viaServer && modelServer(p.baseURL) !== undefined && (info.needsKey ? hasKey[kind] : p.models.length > 0);
+    });
+  }
+
+  private catalog(kind: ProviderKind): ModelCatalog | undefined {
+    const c = this.catalogs[kind];
+    return c && c.server === modelServer(this.state.settings.providers[kind].baseURL) && this.catalogKinds().includes(kind) ? c : undefined;
+  }
+
+  /** Modelle, die ein verbundener Anbieter anbietet, die hier aber noch nicht eingetragen sind. Wählen trägt sie ein. */
+  catalogModels(): ModelChoice[] {
+    return KINDS.flatMap((kind) => {
+      const have = this.state.settings.providers[kind].models;
+      return (this.catalog(kind)?.models ?? []).filter((model) => !have.includes(model)).map((model): ModelChoice => ({ ref: `${kind}/${model}`, kind, model, usable: true }));
+    });
+  }
+
+  /**
+   * Modelllisten der verbundenen Anbieter holen, wenn jemand die Auswahl öffnet (nie von selbst im Hintergrund). Die
+   * Anfrage geht nur an die eingetragene Adresse des Anbieters, mit dessen eigenem Schlüssel. Still: scheitert sie,
+   * bleiben die eingetragenen Modelle.
+   */
+  async loadCatalogs(force = false, fetch?: typeof globalThis.fetch): Promise<void> {
+    const now = Date.now();
+    await Promise.all(this.catalogKinds().map((kind) => {
+      const server = modelServer(this.state.settings.providers[kind].baseURL)!;
+      const have = this.catalogs[kind];
+      if (!force && have && have.server === server && now - have.at < CATALOG_TTL) return undefined;
+      const running = this.catalogLoads.get(kind);
+      if (running) return running;
+      const load = (async () => {
+        const key = this.state.hasKey[kind] ? await this.key(kind) : undefined;
+        const ids = await loadModels({ kind, server, key, signal: AbortSignal.timeout(CATALOG_TIMEOUT) }, fetch);
+        if (modelServer(this.state.settings.providers[kind].baseURL) !== server) return;
+        this.catalogs = { ...this.catalogs, [kind]: { server, at: now, models: kind === "openai" ? ids.filter((id) => !NOT_CHAT.test(id)) : ids } };
+        try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
+        this.set({});
+      })().catch(() => undefined).finally(() => { this.catalogLoads.delete(kind); });
+      this.catalogLoads.set(kind, load);
+      return load;
+    }));
+  }
+
+  /** Ein Modell aus der Liste des Anbieters eintragen (wie von Hand in den Einstellungen). */
+  addModel(ref: string): boolean {
+    const c = splitModelRef(ref);
+    if (!c || !this.catalog(c.kind)?.models.includes(c.model)) return false;
+    const p = this.state.settings.providers[c.kind];
+    if (!p.models.includes(c.model)) this.setProvider(c.kind, { models: [...p.models, c.model] });
+    return true;
+  }
+
+  /** Anbieter, zu denen dieses Gerät noch keinen Zugang hat, mit dem Schritt, der fehlt. */
+  unconnected(): { kind: ProviderKind; name: string; step: string }[] {
+    const usable = new Set(this.models().filter((m) => m.usable).map((m) => m.kind));
+    return KINDS.filter((kind) => !usable.has(kind) && !this.catalogKinds().includes(kind)).map((kind) => {
+      const info = providerInfo(kind);
+      return { kind, name: kind === "claude" ? "Claude" : info.name, step: info.viaServer ? "Sign in with your subscription…" : info.needsKey ? "Add an API key…" : kind === "ollama" ? "Add a local server…" : "Add your own server…" };
+    });
   }
 
   private planReady(kind: ProviderKind) {

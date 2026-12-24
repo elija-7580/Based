@@ -191,3 +191,25 @@ test("Subscription models come from the CLI; model and thinking level are separa
     await context.close();
   }
 });
+
+test("Models are grouped by provider; a connected provider lists all its models, others lead to setup", async ({ page }) => {
+  await page.context().route("http://localhost:11434/**", route => route.fulfill({ json: { data: [{ id: "Mock Local" }, { id: "llama-extra" }] }, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } }));
+  await subscriptions(page, true);
+  const picker = page.getByTestId("chat-model");
+  const trigger = picker.getByRole("button", { name: /^Model:/ });
+  await trigger.click();
+  // Jeder Abschnitt ist ein Anbieter, in fester Reihenfolge; was noch keinen Zugang hat, steht am Ende.
+  await expect(picker.getByRole("option", { name: /^llama-extra/ })).toBeVisible();
+  expect((await picker.locator(".based-quick-group").allTextContents()).map(t => t.split(" · ")[0])).toEqual(["ChatGPT subscription", "Claude subscription", "Ollama", "Not connected"]);
+  await expect(picker.getByRole("option", { name: /, Not connected$/ })).toHaveText([/Anthropic.*Add an API key…/, /OpenAI.*Add an API key…/, /OpenRouter.*Add an API key…/, /OpenAI-compatible server.*Add your own server…/]);
+  await picker.getByRole("combobox").fill("ollama");
+  await expect(picker.getByRole("option")).toHaveText([/Mock Local/, /llama-extra/]);
+  // Wählen trägt das Modell ein, es bleibt nach dem Neuladen gewählt.
+  await picker.getByRole("option", { name: /^llama-extra/ }).click();
+  await expect(trigger).toContainText("llama-extra · Local");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!).providers.ollama.models)).toEqual(["Mock Local", "llama-extra"]);
+  // Ein Anbieter ohne Zugang führt zu den Einstellungen.
+  await trigger.click();
+  await picker.getByRole("option", { name: /^Anthropic, Add an API key/ }).click();
+  await expect(page.locator(".chat-title")).toHaveText("Chat settings");
+});

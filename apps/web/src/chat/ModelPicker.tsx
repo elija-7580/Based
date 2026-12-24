@@ -35,7 +35,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
   const [pending, setPending] = useState<ModelRow>();
   // Modelle und Denkstufen der Abos meldet die CLI am Server; die Liste kommt nach und bleibt eine halbe Stunde.
   useEffect(() => { void config.loadPlanModels(); }, [config]);
-  const rows = modelChoices(config, fixed);
+  const rows = modelChoices(config, fixed, !!setup);
   const value = fixed ? fixed.value && config.rowRef(fixed.value) : currentChoice(config, rows);
   const selected = rows.find(row => row.id === value);
   // Die ganze Wahl (mit Denkstufe): beim Agenten sein gespeichertes Modell, im Chat das aktive.
@@ -53,6 +53,8 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
   const apply = (row: ModelRow) => {
+    // Ein Modell aus der Liste des Anbieters wird mit der Wahl eingetragen.
+    if (row.catalog && !config.addModel(row.id)) return;
     if (fixed) fixed.onChange(row.id === fixed.id ? row.id : config.keepThinking(row.id, chosen?.ref));
     else if (row.level) config.setCompute(row.level);
     else if (row.id === "server") config.followServer();
@@ -61,6 +63,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
   const pick = (id: string) => {
     const row = rows.find(r => r.id === id);
     if (!row) return;
+    if (row.connect) return setup?.open();
     if ((row.api || (fixed && row.id === fixed.id && fixed.api)) && (id !== value || (!fixed && config.needsApproval()))) setPending(row);
     else apply(row);
   };
@@ -75,15 +78,15 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
           : config.planModel(row.choice)!.description ?? "Subscription" : undefined;
         return {
           ...row,
-          detail: row.group === "Subscriptions" ? planDetail ?? effort?.description ?? "Automatic" : row.detail,
+          detail: row.subscription && row.group !== "Favorites" ? planDetail ?? effort?.description ?? "Automatic" : row.detail,
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
-          group: row.group === "Subscriptions" && config.serverReachable()
-            ? "Subscriptions · " + (config.executionLocation() === "This Mac" ? "Ready on this Mac" : "Ready on your server")
-            : row.group === "Local models" || row.group === "API & other servers" ? "Models" : row.group,
+          group: row.subscription && row.group !== "Favorites" && config.serverReachable()
+            ? row.group + " · " + (config.executionLocation() === "This Mac" ? "Ready on this Mac" : "Ready on your server")
+            : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
           icon: <Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
-            : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
+            : row.connect ? "plus" : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
         };
-      })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick}
+      })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadCatalogs(); }}
       footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />{!fixed && <BasedKeys keys="Mod+Shift+M" />}</>} />
     {thinking && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
@@ -92,7 +95,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
     {pending && <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={() => {
-        const current = modelChoices(config, fixed).find(row => row.id === pending.id);
+        const current = modelChoices(config, fixed, !!setup).find(row => row.id === pending.id);
         if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
       }} />}
   </>;
