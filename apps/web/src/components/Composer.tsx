@@ -271,6 +271,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
             <button key={m.key} type="button" className="pill" data-option={m.key} aria-haspopup="listbox" aria-expanded={open === m.key}
               aria-controls={open === m.key ? menuID : undefined}
               title={m.title + ": " + picked[m.key]}
+              aria-label={m.title + ": " + picked[m.key]}
               onClick={(e) => { trigger.current = e.currentTarget; setOpen(open === m.key ? null : m.key); }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -280,9 +281,8 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
                 }
               }}>
               <span className="pill-icon"><Icon name={m.icon} size={16} /></span>
-              <span className="sr-only">{m.title}: </span>
               <span className="pill-label">{picked[m.key]}</span>
-              {short(m) ? <span className="pill-short" aria-hidden="true">{short(m)}</span> : null}
+              {short(m) ? <span className="pill-short">{short(m)}</span> : null}
               <Icon name="chevron" size={14} />
             </button>
           ))}
