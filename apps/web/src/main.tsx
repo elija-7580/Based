@@ -56,7 +56,7 @@ import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
-import { connectRunRow, RunRow } from "./team/RunRow.js";
+import { connectRunRow, RunRow } from "./team/RunRowSlot.js";
 import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import type { RowActivityProps } from "./slots.js";

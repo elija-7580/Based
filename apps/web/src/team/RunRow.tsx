@@ -16,33 +16,16 @@ import { RunApproval } from "../home/RunApproval.js";
 import { RunWait } from "../home/RunWait.js";
 import "../home/home.css";
 import { routeToHash, type Route } from "../shell/router.js";
-import type { RowActivityProps } from "../slots.js";
 import "../tasks/tasks.css";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { reviewRun } from "./runReview.js";
 
-let client: StoreClient | undefined;
-/** In main.tsx: den Client bekannt machen (der Steckplatz bekommt nur die Zeile). */
-export function connectRunRow(c: StoreClient) { client = c; }
-
 const noSub = () => () => undefined;
 const go = (r: Route) => { location.hash = routeToHash(r); };
 
-/** Für Zeilen der Datenbank „Runs“: der Lauf dahinter. Für jede andere Zeile nichts. */
-export function RunRow({ rowID, readOnly }: RowActivityProps) {
-  const c = client;
-  const [runID, setRunID] = useState<string>();
-  useEffect(() => {
-    let alive = true;
-    setRunID(undefined);
-    c?.agents<string | undefined>({ op: "runOfRow", rowID }).then((id) => { if (alive) setRunID(id); }, () => undefined);
-    return () => { alive = false; };
-  }, [c, rowID]);
-  return c && runID ? <RunRowBody client={c} runID={runID} readOnly={readOnly} /> : null;
-}
-
-function RunRowBody({ client, runID, readOnly }: { client: StoreClient; runID: string; readOnly: boolean }) {
+/** Abschnitt „Run“ einer Zeile der Datenbank „Runs“. Geladen erst für eine solche Zeile (team/RunRowSlot.tsx). */
+export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; runID: string; readOnly: boolean }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const snap = state.agents;
   const rt = tasksRuntime(client);
