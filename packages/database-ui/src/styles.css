@@ -118,6 +118,10 @@
 .dbui-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .dbui-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; overscroll-behavior: contain; }
 /* Tabelle auf einer Seite: Spalten rechts außerhalb laufen weich aus wie im Board, statt mitten im Wort zu enden. */
+/* Mitten in einer Seite zeigt die Tabelle ihre Laufleiste erst unter dem Zeiger (24.12.2026): in der Mac-App stand
+   sonst unter jeder schmalen Tabelle dauerhaft ein Balken. */
+.dbui-root.inline .dbui-scroll::-webkit-scrollbar-thumb { background-color: transparent; }
+.dbui-root.inline:hover .dbui-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .dbui-scroll[data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
 .dbui-empty { padding: var(--space-6); color: var(--muted); font-size: var(--type-description-size); text-align: center; }
 .dbui-hint { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); margin: var(--space-1) 0; }
@@ -208,14 +212,17 @@
 .dbui-vrow.new { border-bottom: 0; }
 .dbui-entry { position: sticky; left: 0; box-sizing: border-box; padding-inline: var(--dbui-gutter) var(--space-2); align-self: center; }
 .dbui-scroll:has(.dbui-entry) { scroll-padding-block: calc(var(--dbui-row) + var(--space-4)); }
-.dbui-vrow:not(.group):not(.new):hover { background: var(--surface-soft); }
+/* Die Zeile unter dem Zeiger trägt `data-hot` (layouts/Table.tsx, 24.12.2026): immer genau eine. An `:hover` blieben
+   in der Mac-App (WKWebView) Kästchen, Griff, „Open“ und Werkzeuge jeder überfahrenen Zeile stehen. Ohne schwebenden
+   Zeiger (Touch) gilt weiter `:hover`. */
+.dbui-vrow:not(.group):not(.new)[data-hot] { background: var(--surface-soft); }
 /* Linien und Flächen der Zeilen beginnen an der ersten Spalte – die Kästchen-Spalte, die links in den Rand hängt, bleibt
    frei (wie Notion). Sonst liefen die Linien über den Seitenrand bzw. in einer Spalte über den Abstand in die Nachbarspalte. */
 .dbui-table :is(.dbui-thead, .dbui-vrow) { border-bottom: 0; }
 .dbui-table .dbui-thead::after, .dbui-table .dbui-vrow:not(.group):not(.new)::after {
   content: ""; position: absolute; left: var(--dbui-gutter); right: 0; bottom: 0; border-bottom: 1px solid var(--line); pointer-events: none;
 }
-.dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
+.dbui-table .dbui-vrow:not(.group):not(.new)[data-hot] { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 .dbui-table .dbui-new-row:hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 .dbui-cell {
   flex: none; position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); min-width: 0; overflow: hidden;
@@ -232,7 +239,7 @@
   border: 0; border-radius: var(--radius-sm); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--muted);
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); padding: 0 var(--space-2); height: calc(var(--space-5) - var(--space-1));
 }
-.dbui-vrow:hover .dbui-open-btn { display: inline-flex; }
+.dbui-vrow[data-hot] .dbui-open-btn { display: inline-flex; }
 /* Werkzeuge der Zeile (14.12.2026): ohne eigene Breite am Ende der Zeile, kleben am rechten Rand des sichtbaren
    Bereichs; blenden beim Überfahren, mit Fokus und in der Zeile der aktiven Zelle ein (120 ms, nur Deckkraft). */
 .dbui-row-tools { position: sticky; right: 0; flex: none; width: 0; margin-left: auto; align-self: stretch; z-index: 1; }
@@ -241,11 +248,11 @@
   padding: 0; border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-control);
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
-.dbui-vrow:hover .dbui-row-tools-in, .dbui-vrow[data-active] .dbui-row-tools-in, .dbui-row-tools-in:focus-within { opacity: 1; pointer-events: auto; }
+.dbui-vrow[data-hot] .dbui-row-tools-in, .dbui-vrow[data-active] .dbui-row-tools-in, .dbui-row-tools-in:focus-within { opacity: 1; pointer-events: auto; }
 .dbui-table[data-editing] .dbui-row-tools-in, .dbui-table[data-range] .dbui-row-tools-in { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .dbui-row-tools-in { transition: none; } }
 .dbui-row-handle { border: 0; background: transparent; color: var(--muted); padding: 0; opacity: 0; display: inline-flex; border-radius: var(--radius-xs); }
-.dbui-vrow:hover .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
+.dbui-vrow[data-hot] .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
 /* Von einem Agenten geändert: ruhiger Punkt statt Strich links (Elijá, 22. 12. 2026). */
 .dbui-agent-bar { position: absolute; left: var(--space-1); top: 50%; translate: 0 -50%; width: calc(var(--space-1) + var(--space-half)); height: calc(var(--space-1) + var(--space-half)); border-radius: var(--radius-pill); background: var(--muted); }
 .dbui-agent-bar.off { background: transparent; }
@@ -816,8 +823,15 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 .dbui-table { --dbui-gutter: calc(var(--space-7) + var(--space-2)); }
 .dbui-table .dbui-gutter { justify-content: flex-end; gap: var(--space-1); padding-right: var(--space-1); }
 .dbui-row-check { margin: 0; opacity: 0; accent-color: var(--ink); }
-.dbui-vrow:hover .dbui-row-check, .dbui-vrow.selected .dbui-row-check, .dbui-thead:hover .dbui-row-check, .dbui-row-check.shown, .dbui-row-check:focus-visible { opacity: 1; }
+.dbui-vrow[data-hot] .dbui-row-check, .dbui-vrow.selected .dbui-row-check, .dbui-thead:hover .dbui-row-check, .dbui-row-check.shown, .dbui-row-check:focus-visible { opacity: 1; }
 .dbui-table:has(.dbui-vrow.selected) .dbui-row-check { opacity: 1; }
+@media (hover: none) {
+  .dbui-vrow:not(.group):not(.new):hover { background: var(--surface-soft); }
+  .dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
+  .dbui-vrow:hover .dbui-open-btn { display: inline-flex; }
+  .dbui-vrow:hover :is(.dbui-row-handle, .dbui-row-check) { opacity: 1; }
+  .dbui-vrow:hover .dbui-row-tools-in { opacity: 1; pointer-events: auto; }
+}
 .dbui-vrow.selected { background: var(--selected); }
 .dbui-table .dbui-vrow.selected { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--selected) var(--dbui-gutter)); }
 .dbui-selection-bar {
