@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedKeys, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { AiConfig } from "./aiConfig.js";
-import { currentChoice, modelChoices, modelText, type ModelRow } from "./modelChoices.js";
+import { currentChoice, modelChoices, modelText, shortTitle, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
   low: { description: "Faster replies", search: "fast" },
@@ -25,19 +25,21 @@ interface Props {
   };
   testID: string;
   label?: string;
+  /** Am Knopf nur der Name („ChatGPT“); `thinking` nennt dazu die Denkstufe. Was extra kostet, steht immer dabei, alles Übrige im Menü. */
+  short?: "name" | "thinking" | undefined;
   fallback?: string;
   disabled?: boolean;
   setup?: { label: string; open: () => void };
 }
 
-export function ModelPicker({ config, fixed, testID, label = "Model", fallback, setup, disabled }: Props) {
+export function ModelPicker({ config, fixed, short, testID, label = "Model", fallback, setup, disabled }: Props) {
   useSyncExternalStore(config.subscribe, config.getState);
   const [pending, setPending] = useState<ModelRow>();
   const rows = modelChoices(config, fixed);
   const value = fixed ? fixed.value : currentChoice(config, rows);
   const selected = rows.find(row => row.id === value);
   const active = selected?.choice;
-  const title = active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
+  const title = short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";

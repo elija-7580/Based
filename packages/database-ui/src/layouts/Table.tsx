@@ -559,6 +559,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     setPendingEdit(id);
   };
 
+  /** `data-rest` (TaskTracker): der Bereich hat die Tabelle beim Öffnen selbst fokussiert. Bis zur ersten Taste oder zum ersten Klick bleibt sie ruhig. */
+  const wake = (e: { currentTarget: HTMLElement }) => e.currentTarget.removeAttribute("data-rest");
+
   /** BSD-238: erste Zelle, wenn das Raster per Tastatur den Fokus bekommt und noch keine Zelle aktiv ist. */
   const firstCell = (): Active | null => {
     const n = nextRowIndex(items, -1, 1);
@@ -931,7 +934,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
-        tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onPointerLeave={() => setHot(null)} data-range={rect ? "" : undefined} onFocus={(e) => {
+        tabIndex={0} ref={gridRef} onKeyDownCapture={wake} onPointerDownCapture={wake} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onPointerLeave={() => setHot(null)} data-range={rect ? "" : undefined} onFocus={(e) => {
           if (e.target !== e.currentTarget || focusByPointer.current || editing || appending) return;
           setActive((a) => a ?? firstCell());
         }}

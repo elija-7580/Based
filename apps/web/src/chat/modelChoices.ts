@@ -19,6 +19,13 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
   return { name, detail, api, title: name + " · " + detail };
 }
 
+/** Beschriftung am Knopf, wo wenig Platz ist (Home): „ChatGPT“, mit Denkstufe „ChatGPT · Standard“, bei Kosten je Aufruf „gpt-5 · OpenAI API“. */
+export function shortTitle(config: AiConfig, row: ModelRow, thinking = false): string {
+  if (!row.choice) return row.label;
+  const { name, api, title } = modelText(config, row.choice);
+  return api ? title : thinking || row.choice.kind !== "chatgpt" ? name : name.split(" · ")[0]!;
+}
+
 export interface ModelRow {
   id: string;
   label: string;
