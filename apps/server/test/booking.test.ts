@@ -217,6 +217,14 @@ it("lets an agent create, list and remove a scheduling link from working hours, 
   const shown = (await call("POST", path + "/slots", { secret: new URL(link.url).hash.slice(1) }, "public")).data();
   expect(shown.slots.map((s: { startMs: number }) => s.startMs)).toEqual([Date.UTC(2027, 0, 11, 8), Date.UTC(2027, 0, 11, 8, 30), Date.UTC(2027, 0, 11, 9, 30)]);
 
+  // Zweite Meinung zu PR 364: 256 Zeiten gelten erst nach dem Abzug belegter Zeiten, und der Agent erfährt, wo der Link endet.
+  // 4.1. bis 5.3.2027, 16 Zeiten je Werktag: die ersten 16 Werktage (bis 25.1.) sind belegt, angeboten wird ab 26.1.
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: { title: "Away", startMs: Date.UTC(2027, 0, 4, 6), endMs: Date.UTC(2027, 0, 25, 20), allDay: false } });
+  const long = JSON.parse((await tools.call("booking_link_create", { title: "Long range", from: "2027-01-04", to: "2027-03-05", zone: "Europe/Vienna" })).text);
+  expect(long).toMatchObject({ slotsOffered: 256, truncated: true, timesLeftOut: 208, lastSlot: new Date(Date.UTC(2027, 1, 16, 15, 30)).toISOString() });
+  expect(long.note).toContain("2027-03-05");
+  expect((await tools.call("booking_link_delete", { id: long.id })).isError).toBe(false);
+
   const listed = JSON.parse((await tools.call("booking_link_list", {})).text);
   expect(listed.links).toEqual([expect.objectContaining({ id: link.id, title: "Intro call", bookings: 0, singleUse: true })]);
   // Die Adresse steht nur beim Anlegen da.

@@ -68,4 +68,19 @@ describe("Seiten mit Datum im Kalender", () => {
     expect(datedPages(store, base + 3 * day, base + 4 * day, [journal.id]).map((p) => p.rowID)).toEqual([range]);
     expect(datedPages(store, base, base + day, [journal.id, other.id]).map((p) => p.title).sort()).toEqual(["Book", "Call", "Review of the year"]);
   });
+  // Zweite Meinung zu PR 364: + 24 h ließ den 28.3. bis 01:00 des Folgetags dauern und den 31.10. um 23:00 enden.
+  it("lässt eine ganztägige Seite am Tag der Zeitumstellung genau diesen Tag belegen", () => {
+    const before = process.env.TZ;
+    process.env.TZ = "Europe/Vienna";
+    try {
+      const { store, mk, row } = setup();
+      const journal = mk("Journal", [{ id: "d", name: "Date", type: "date" }]);
+      for (const [m, d] of [[2, 28], [9, 31]] as const) {
+        const start = new Date(2027, m, d).getTime(), next = new Date(2027, m, d + 1).getTime(), after = new Date(2027, m, d + 2).getTime();
+        const id = row(journal.id, "Clock change", { d: date(start, false) });
+        expect(datedPages(store, start, next, [journal.id]).find((p) => p.rowID === id)).toMatchObject({ startMs: start, endMs: next, allDay: true });
+        expect(datedPages(store, next, after, [journal.id]).some((p) => p.rowID === id)).toBe(false);
+      }
+    } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+  });
 });

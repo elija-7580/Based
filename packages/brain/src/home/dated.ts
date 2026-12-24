@@ -24,7 +24,9 @@ export interface DatedPage {
 }
 
 const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
-const DAY = 86_400_000, HOUR = 3_600_000;
+const HOUR = 3_600_000;
+/** Mitternacht nach dem Tag, in der Zone des Geräts. Nicht + 24 h: am Tag der Zeitumstellung hat der Tag 23 oder 25 Stunden. */
+const dayAfter = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
 
 function sources(store: WorkspaceStore) {
   const out = [];
@@ -59,7 +61,7 @@ export function datedPages(store: WorkspaceStore, fromMs: number, toMs_: number,
       const startMs = toMs(v.start);
       // Ohne Uhrzeit ist das Ende der letzte Tag (einschließend); mit Uhrzeit ohne Ende dauert es eine Stunde.
       const endMs = v.includeTime ? Math.max(startMs + 15 * 60_000, v.end === undefined ? startMs + HOUR : toMs(v.end))
-        : Math.max(startMs, v.end === undefined ? startMs : toMs(v.end)) + DAY;
+        : dayAfter(Math.max(startMs, v.end === undefined ? startMs : toMs(v.end)));
       if (endMs <= fromMs || startMs >= toMs_) continue;
       out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: title, startMs, endMs, allDay: !v.includeTime });
     }

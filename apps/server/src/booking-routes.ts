@@ -122,10 +122,11 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     shown.delete(id);
     return found;
   };
-  const create = async (input: Record<string, unknown>) => {
+  // `wide` (nur für `bookingToolHost`): mehr Zeiten annehmen und erst nach dem Abzug belegter Zeiten auf 256 kürzen.
+  const create = async (input: Record<string, unknown>, wide = false) => {
     if (!base) return fail("Set BASED_SHARE_URL to the HTTPS address of your Based share gate.", 503);
     const title = text(input.title, 100), zone = text(input.zone, 80);
-    if (!title || !zone || !Array.isArray(input.slots) || !input.slots.length || input.slots.length > 256)
+    if (!title || !zone || !Array.isArray(input.slots) || !input.slots.length || input.slots.length > (wide ? 20000 : 256))
       return fail("Add a meeting title, time zone and up to 256 times.", 400);
     try { new Intl.DateTimeFormat("en", { timeZone: zone }); } catch { return fail("Invalid time zone.", 400); }
     const slots: Slot[] = [];
@@ -144,13 +145,14 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     try { remote = await external(offer, { startMs: slots[0]!.startMs, endMs: slots.at(-1)!.endMs }); }
     catch { return unavailable(); }
     const busy = [...workspaceEvents(store, { fromMs: slots[0]!.startMs, toMs: slots.at(-1)!.endMs, zone }), ...remote];
-    offer.slots = slots.filter((slot) => slot.startMs > now() && free(slot, busy));
+    const open = slots.filter((slot) => slot.startMs > now() && free(slot, busy));
+    offer.slots = open.slice(0, 256);
     if (!offer.slots.length) return conflict();
     const id = randomUUID(), secret = randomBytes(32).toString("base64url");
     const expiresMs = offer.slots.at(-1)!.startMs;
     prune();
     db.run("INSERT INTO booking_links(id,hash,offer,expires) VALUES(?,?,?,?)", [id, digest(secret), JSON.stringify(offer), expiresMs]);
-    return reply({ id, title, url: base + page + "#" + secret, count: offer.slots.length, expiresMs, singleUse: offer.singleUse, bookings: 0 }, 201);
+    return reply({ id, title, url: base + page + "#" + secret, count: offer.slots.length, ...(open.length > 256 ? { left: open.length - 256 } : {}), expiresMs, singleUse: offer.singleUse, bookings: 0 }, 201);
   };
   router.add("GET", root, () => reply(list()));
   router.add("DELETE", root + "/:id", ({ params }) => { remove(params.id!); return reply({ ok: true }); });
@@ -225,14 +227,14 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     db.run("UPDATE booking_claims SET receipt=?, event=? WHERE link=? AND start=?", [receipt, event, id, slot.startMs]);
     return confirmed();
   }, publicPost);
-  const api: BookingApi = { list, remove, create: async (input) => { const made = await create(input); return { status: made.status, ...(made.json as object) }; } };
+  const api: BookingApi = { list, remove, create: async (input) => { const made = await create(input, true); return { status: made.status, ...(made.json as object) }; } };
   return api;
 }
 
 /** Was die Werkzeuge der Agenten von den Buchungslinks brauchen. */
 export interface BookingApi {
   list(): { configured: boolean; links: { id: string; title: string; expiresMs: number; singleUse: boolean; bookings: number }[] };
-  create(input: Record<string, unknown>): Promise<{ status: number; error?: string; id?: string; url?: string; count?: number; expiresMs?: number }>;
+  create(input: Record<string, unknown>): Promise<{ status: number; error?: string; id?: string; url?: string; count?: number; left?: number; expiresMs?: number }>;
   remove(id: string): boolean;
 }
 
@@ -270,13 +272,13 @@ const dateOf = (value: unknown) => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? ms : undefined;
 };
 
-/** Zeiten für einen Link: je Tag Stück an Stück zwischen `dayStart` und `dayEnd` in der Zone, höchstens 256. */
+/** Zeiten für einen Link: je Tag Stück an Stück zwischen `dayStart` und `dayEnd` in der Zone. Gekürzt wird erst beim Anlegen, nach dem Abzug belegter Zeiten. */
 export function bookingSlots(a: { fromDay: number; toDay: number; duration: number; dayStart: number; dayEnd: number; weekends: boolean; zone: string; now: number }): Slot[] {
   const slots: Slot[] = [];
-  for (let wallDay = a.fromDay; wallDay <= a.toDay && slots.length < 256; wallDay += day) {
+  for (let wallDay = a.fromDay; wallDay <= a.toDay; wallDay += day) {
     const weekday = new Date(wallDay).getUTCDay();
     if (!a.weekends && (weekday === 0 || weekday === 6)) continue;
-    for (let at = a.dayStart; at + a.duration <= a.dayEnd && slots.length < 256; at += a.duration) {
+    for (let at = a.dayStart; at + a.duration <= a.dayEnd; at += a.duration) {
       const startMs = fromWall(wallDay + at * minute, a.zone), endMs = startMs + a.duration * minute;
       // Am Tag der Zeitumstellung kann eine Wandzeit fehlen oder doppelt sein: nur Stücke, die wirklich so liegen.
       if (startMs > a.now && wallAt(startMs, a.zone) === wallDay + at * minute && (!slots.length || startMs >= slots.at(-1)!.endMs)) slots.push({ startMs, endMs });
@@ -324,7 +326,9 @@ export function bookingToolHost(api: () => BookingApi | undefined, opts: { now?:
       const made = await booking.create({ title: a.title, zone, slots, singleUse: a.singleUse !== false });
       if (made.status !== 201 || !made.url) return bad(made.error ?? "The link could not be created.");
       return ok({ id: made.id, url: made.url, title: a.title, zone, slotsOffered: made.count, lastSlot: iso(made.expiresMs!), singleUse: a.singleUse !== false,
-        note: "The address is shown only now. Times that were busy have been left out." });
+        ...(made.left ? { truncated: true, timesLeftOut: made.left } : {}),
+        note: "The address is shown only now. Times that were busy have been left out."
+          + (made.left ? ` A link holds at most 256 times, so it ends at lastSlot and not at ${String(a.to)}. Tell the user, or create a second link for the rest.` : "") });
     },
   };
 }
