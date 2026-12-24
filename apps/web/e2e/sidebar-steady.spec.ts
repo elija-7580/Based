@@ -66,8 +66,11 @@ test("Leiste ohne Private: Favorites und Recent, alle Seiten über die Library",
   await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ pageTree: true })));
   await page.goto("/#page-" + b);
   await page.reload();
-  await expect(tree.getByRole("treeitem", { name: "Private" })).toBeVisible();
-  await expect(tree.getByRole("treeitem", { name: "Beta" })).toBeVisible();
+  const priv = tree.getByRole("treeitem", { name: "Private" });
+  await expect(priv).toBeVisible();
+  // Der Abschnitt merkt sich, ob er zugeklappt war; aufgeklappt zeigt er die Seiten (WebKit lädt sie in der CI langsamer).
+  if ((await priv.getAttribute("aria-expanded")) === "false") await priv.getByRole("button", { name: "Private" }).click();
+  await expect(tree.getByRole("treeitem", { name: "Beta" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("Recent hält seine Plätze: Öffnen ordnet die Liste nicht um", async ({ page }) => {
