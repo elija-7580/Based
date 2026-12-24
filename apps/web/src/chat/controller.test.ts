@@ -68,6 +68,26 @@ describe("ChatController", () => {
     expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
+  it("eine lange Antwort in vielen Stücken baut den Verlauf nicht für jedes Stück neu", async () => {
+    const text = "word ".repeat(2000).trim();
+    const { c, idle } = setup([[{ text, chunk: 5 }]]);
+    const seen = new Set<unknown>();
+    c.subscribe(() => seen.add(c.getState().events));
+    const t0 = Date.now();
+    c.send("write it down");
+    await idle();
+    expect(c.answerText(1)).toBe(text);
+    // Höchstens ein Stand je Bild, dazu Anfang, ganzer Text und Ende (vorher einer je Stück, also über 2000).
+    expect(seen.size).toBeLessThan((Date.now() - t0) / 16 + 15);
+  });
+
+  it("steht der Strom still, ist das letzte Stück trotzdem zu sehen", async () => {
+    const { c } = setup([[{ event: { type: "textDelta", text: "Hel" } }, { event: { type: "textDelta", text: "lo" } }, { hold: true }]]);
+    c.send("hi");
+    await until(() => c.getState().events.filter((e) => e.type === "textDelta").length === 2);
+    c.stop();
+  });
+
   it("Werkzeuge, die erst beim Senden geladen werden, hat schon die erste Nachricht", async () => {
     const { c, idle } = setup([[{ tool: "late_lookup", input: {} }, { text: "Done." }]]);
     let loaded = false;

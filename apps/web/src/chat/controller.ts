@@ -217,6 +217,9 @@ export const RESEARCH_PREFIX = "/research ";
 /** Die Frage einer Recherche-Nachricht; `undefined` bei normalen Nachrichten. */
 export const researchQuestion = (text: string): string | undefined => (text.startsWith(RESEARCH_PREFIX) && text.slice(RESEARCH_PREFIX.length).trim() ? text.slice(RESEARCH_PREFIX.length).trim() : undefined);
 
+/** Ein Bild bei 60 Hz. */
+const FRAME_MS = 16;
+
 export class ChatController {
   /** Haken für das Agent Brain (Skills, Redact, Memories); ohne bleibt der Chat wie er ist. */
   hooks: TurnHooks = {};
@@ -869,7 +872,18 @@ export class ChatController {
     const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
     if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const show = () => {
+      clearTimeout(frame);
+      frame = undefined;
+      shownAt = Date.now();
       this.patch(slot, { events: [...prior, ...turn], error: undefined });
+    };
+    // Eine Antwort kommt in sehr vielen kleinen Stücken. Höchstens einmal je Bild zeigen, sonst baut jedes Stück den
+    // ganzen Verlauf neu und eine lange Antwort hält die Oberfläche an.
+    let frame: ReturnType<typeof setTimeout> | undefined, shownAt = 0;
+    const showSoon = () => {
+      const wait = shownAt + FRAME_MS - Date.now();
+      if (wait <= 0 || wait > FRAME_MS) show();
+      else frame ??= setTimeout(show, wait);
     };
     show();
 
@@ -974,7 +988,8 @@ export class ChatController {
       for await (const e of runTurn(engine, request, signal)) {
         turn.push(e);
         if (e.type === "result" || e.type === "failed") ended = true;
-        show();
+        if (e.type === "textDelta" || e.type === "thinkingDelta") showSoon();
+        else show();
         scheduleSave();
       }
       const extra = ended ? prep?.finish?.() ?? [] : [];
