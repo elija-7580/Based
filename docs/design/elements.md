@@ -214,7 +214,7 @@ Elija, 24. 12. 2026, an drei Richtungen aus der laufenden App: „eher in den ri
 angelehnt was die iphone app sein soll … also kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“. Davor
 am selben Tag zur weißen, linierten Fassung: „das ist so flach“, „das sind keine gold standards“. Weiter gilt vom
 22. 12.: nicht flach, nicht eckig, nicht dünn, nativ. Gilt nur unter `[data-phone]`; der Desktop bleibt bei den Regeln
-oben. Farben, Grund und Flächen stehen nur in `apps/web/src/phone/console.css`, Zeilen und Schrift in `phone/skin.css`,
+oben. Die Farben (`--phone-*`) stehen in `packages/design-tokens`, Grund und Flächen in `apps/web/src/phone/console.css`, Zeilen und Schrift in `phone/skin.css`,
 Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`.
 
 1. **Vier Handgriffe zuerst.** Fragen, Idee festhalten, freigeben, nachschauen gehen vom ersten Schirm aus mit einem
