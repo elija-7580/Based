@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Lizenztexte der Pakete, die mit Based ausgeliefert werden (Web-App und mitgelieferter Server): MIT, BSD und Apache
+// verlangen, dass Copyright und Lizenztext beim Programm liegen. Der Build schreibt sie nach third-party-licenses.txt,
+// gelesen aus den installierten Paketen – die Liste kann also nicht veralten. Settings → About zeigt sie.
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
+
+interface Manifest {
+  name?: string;
+  version?: string;
+  license?: string | { type?: string };
+  licenses?: { type?: string }[];
+  author?: string | { name?: string };
+  homepage?: string;
+  repository?: string | { url?: string };
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}
+
+export interface PackageLicense {
+  name: string;
+  version: string;
+  license: string;
+  source: string;
+  text: string;
+}
+
+const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+const ISC = `Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.`;
+/** Rund zehn Pakete nennen ihre Lizenz nur beim Namen. Dann steht hier der übliche Text dazu. */
+const STANDARD: Record<string, string> = { MIT, ISC, "Apache-2.0": "The full text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0" };
+
+const apps = ["../../web", "../../server"].map((p) => fileURLToPath(new URL(p, import.meta.url)));
+const read = (dir: string) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
+
+/** Ordner eines Pakets, wie Node ihn von `from` aus findet. Optionale Pakete anderer Plattformen fehlen: undefined. */
+function locate(from: string, name: string): string | undefined {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const candidate = join(dir, "node_modules", name);
+    if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+function describe(dir: string, m: Manifest): PackageLicense {
+  const files = readdirSync(dir).filter((f) => /^(licen[cs]e|copying|notice)([.-].*)?$/i.test(f) && !/\.(js|ts|json)$/i.test(f)).sort();
+  const author = typeof m.author === "string" ? m.author : m.author?.name;
+  const repo = typeof m.repository === "string" ? m.repository : m.repository?.url;
+  const license = typeof m.license === "string" ? m.license : m.license?.type ?? m.licenses?.map((l) => l.type).join(" OR ");
+  const own = files.map((f) => readFileSync(join(dir, f), "utf8").trim()).join("\n\n");
+  return {
+    name: m.name ?? dir,
+    version: m.version ?? "",
+    license: license || "see source",
+    source: (m.homepage ?? repo ?? "").replace(/^git\+/, ""),
+    text: own || [`Copyright ${author ?? `the ${m.name} authors`}`, STANDARD[license ?? ""]].filter(Boolean).join("\n\n"),
+  };
+}
+
+/** Alle fremden Pakete, die von `roots` aus zur Laufzeit gebraucht werden, sortiert nach Name und Version. */
+export function collectLicenses(roots: string[] = apps): PackageLicense[] {
+  const seen = new Set<string>();
+  const found = new Map<string, PackageLicense>();
+  const queue = roots.map((r) => realpathSync(r));
+  for (let dir = queue.pop(); dir; dir = queue.pop()) {
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    const m = read(dir);
+    // Eigene Pakete (@based/*) stehen unter der Lizenz von Based selbst; nur ihre Abhängigkeiten zählen.
+    if (m.name && !m.name.startsWith("@based/")) {
+      const entry = describe(dir, m);
+      found.set(`${entry.name}@${entry.version}`, entry);
+    }
+    for (const name of Object.keys({ ...m.dependencies, ...m.optionalDependencies })) {
+      const next = locate(dir, name);
+      if (next) queue.push(next);
+    }
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+export function renderLicenses(list: PackageLicense[]): string {
+  const line = "-".repeat(72);
+  const head = "Based includes the following open source packages. The Mac app also contains Node.js and whisper.cpp; "
+    + "their licenses are inside the app, in Contents/Resources/node and Contents/Resources/whisper. "
+    + "The server image also contains ffmpeg from Debian; its license is in /usr/share/doc/ffmpeg.\n";
+  return [head, ...list.map((p) => [line, `${p.name} ${p.version}`, `License: ${p.license}`, ...(p.source ? [p.source] : []), "", p.text].join("\n").trimEnd())].join("\n\n") + "\n";
+}
+
+export function thirdPartyLicenses(): Plugin {
+  return {
+    name: "based-third-party-licenses",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "third-party-licenses.txt", source: renderLicenses(collectLicenses()) });
+    },
+  };
+}

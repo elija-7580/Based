@@ -89,3 +89,7 @@
 .settings-screen .settings-choice { min-width: 0; }
 /* Gewählte Seite wie in jeder Leiste: selected. */
 .settings-nav [data-testid^="settings-link-"][aria-current] { background: var(--selected); }
+
+/* Lizenztexte (About): lange Zeilen brechen um, es scrollt der Dialog. */
+.licenses-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--type-meta-size); line-height: 1.6; color: var(--ink-2); -webkit-user-select: text; user-select: text; }
+.licenses-text:focus-visible { outline: none; }
