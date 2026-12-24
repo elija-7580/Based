@@ -27,18 +27,17 @@ export interface PackageLicense {
   license: string;
   source: string;
   text: string;
+  /** Falsch: weder Lizenzdatei im Paket noch ein üblicher Text dazu – dann fehlt etwas (der Test wird rot). */
+  complete: boolean;
 }
 
-const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+const licenseText = (file: string) => readFileSync(fileURLToPath(new URL(`licenses/${file}`, import.meta.url)), "utf8").trim();
+const MIT = licenseText("MIT.txt");
 const ISC = `Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
 
 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.`;
 /** Rund zehn Pakete nennen ihre Lizenz nur beim Namen. Dann steht hier der übliche Text dazu. */
-const STANDARD: Record<string, string> = { MIT, ISC, "Apache-2.0": "The full text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0" };
+const STANDARD: Record<string, string> = { MIT, ISC, "Apache-2.0": licenseText("Apache-2.0.txt") };
 
 const apps = ["../../web", "../../server"].map((p) => fileURLToPath(new URL(p, import.meta.url)));
 const read = (dir: string) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
@@ -57,13 +56,15 @@ function describe(dir: string, m: Manifest): PackageLicense {
   const author = typeof m.author === "string" ? m.author : m.author?.name;
   const repo = typeof m.repository === "string" ? m.repository : m.repository?.url;
   const license = typeof m.license === "string" ? m.license : m.license?.type ?? m.licenses?.map((l) => l.type).join(" OR ");
+  const standard = files.some((f) => !/^notice/i.test(f)) ? undefined : STANDARD[license ?? ""];
   const own = files.map((f) => readFileSync(join(dir, f), "utf8").trim()).join("\n\n");
   return {
     name: m.name ?? dir,
     version: m.version ?? "",
     license: license || "see source",
     source: (m.homepage ?? repo ?? "").replace(/^git\+/, ""),
-    text: own || [`Copyright ${author ?? `the ${m.name} authors`}`, STANDARD[license ?? ""]].filter(Boolean).join("\n\n"),
+    text: [standard && `Copyright ${author ?? `the ${m.name} authors`}`, standard, own].filter(Boolean).join("\n\n"),
+    complete: !!standard || files.some((f) => !/^notice/i.test(f)),
   };
 }
 
@@ -89,9 +90,12 @@ export function collectLicenses(roots: string[] = apps): PackageLicense[] {
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
 
+/** Rust-Pakete der Mac-App, fertig im Repo: die Web-App baut ohne Rust. Neu erzeugen mit ci/rust-licenses.mjs. */
+export const rustLicenses = (): string => licenseText("rust.txt");
+
 export function renderLicenses(list: PackageLicense[]): string {
   const line = "-".repeat(72);
-  const head = "Based includes the following open source packages. The Mac app also contains Node.js and whisper.cpp; "
+  const head = "Based includes the following open source packages. The packages of the Mac app that are written in Rust are at the end. The Mac app also contains Node.js and whisper.cpp; "
     + "their licenses are inside the app, in Contents/Resources/node and Contents/Resources/whisper. "
     + "The server image also contains ffmpeg from Debian; its license is in /usr/share/doc/ffmpeg.\n";
   return [head, ...list.map((p) => [line, `${p.name} ${p.version}`, `License: ${p.license}`, ...(p.source ? [p.source] : []), "", p.text].join("\n").trimEnd())].join("\n\n") + "\n";
@@ -102,7 +106,7 @@ export function thirdPartyLicenses(): Plugin {
     name: "based-third-party-licenses",
     apply: "build",
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "third-party-licenses.txt", source: renderLicenses(collectLicenses()) });
+      this.emitFile({ type: "asset", fileName: "third-party-licenses.txt", source: `${renderLicenses(collectLicenses())}\n${"=".repeat(72)}\n${rustLicenses()}\n` });
     },
   };
 }

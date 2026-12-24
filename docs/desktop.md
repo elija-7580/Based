@@ -32,7 +32,9 @@ ersten Start nicht einfach durch:
 
 - App in den Papierkorb: der Workspace bleibt liegen und ist nach einer Neuinstallation wieder da. Endgültig weg ist er
   erst ohne `~/Library/WebKit/com.friedrich-ulrich.based.next` und
-  `~/Library/Application Support/com.friedrich-ulrich.based.next`. Backups liegen in `~/Documents/Based Backups`.
+  `~/Library/Application Support/com.friedrich-ulrich.based.next`. „Based Notes Beta“ hat eigene Ordner mit der Endung
+  `based.beta` statt `based.next`: nur die der gemeinten App löschen, vorher das Archiv einmal woanders
+  importieren. Backups liegen in `~/Documents/Based Backups`.
 - Neuer Mac: am einfachsten über einen Based-Server („Open an existing workspace“). Ohne Server: Settings → Import →
   Export workspace… → Based archive, am neuen Mac importieren.
 - „Based Notes Beta“ und „Based Next“ haben getrennte Daten; der Weg dazwischen ist dasselbe Archiv.
