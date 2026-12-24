@@ -6,7 +6,7 @@
 //   die Zuordnung bleibt je Chat im Speicher. Lokale Modelle: aus. CLI-Engines: nur Hinweis.
 // - BSD-163: Memory-Vorschläge nach dem Turn (opt-in), gespeichert wird erst nach „Save“; Zitate werden aufgelöst.
 import {
-  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, detectSensitive, exchangeText, MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt,
+  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, PLAN_REDACT_WARNING, detectSensitive, exchangeText, MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt,
   MIN_MEMORY_USER_CHARS, parseMemorySuggestions, privacyGate, RedactingEngine, RedactingProvider, redactionPlan, Redactor, skillsPrompt,
   type ChatEvent, type Detection, type PendingMemory, type SkillMatch, type SkillRouting, type StoredChatEvent, type ToolHost,
 } from "@based/brain";
@@ -50,6 +50,8 @@ export class BrainChat {
   private state: BrainChatState = { draft: "", routing: undefined, chips: [], edited: false, sensitive: [], redactOnce: false, citations: new Map() };
   private listeners = new Set<() => void>();
   private redactors = new Map<string, Redactor>();
+  /** Chats, in denen der Hinweis zu Abo-Agenten schon steht (einmal je Chat genügt). */
+  private warned = new Set<string>();
   private names: string[] = [];
   private routeSeq = 0;
   private routeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -256,6 +258,10 @@ export class BrainChat {
       await this.refreshNames();
       const r = this.redactor(ctx.chatID);
       r.beginTurn();
+      if (ctx.planAgent && !this.warned.has(ctx.chatID)) {
+        this.warned.add(ctx.chatID);
+        events.push({ type: "notice", text: PLAN_REDACT_WARNING });
+      }
       prep.wrapEngine = (e) => new RedactingEngine(e, r);
       prep.wrapProvider = (p) => new RedactingProvider(p, r);
       prep.finish = () => {

@@ -117,6 +117,15 @@ describe("Agent Brain in the chat", () => {
     expect(engines[1]!.requests[0]!.prompt).toBe("Call +49 30 1234567 again");
   });
 
+  it("a plan agent gets placeholders, and the chat says once that its tools read pages unredacted", async () => {
+    const { c, settings } = setup();
+    const notices = async (chatID: string, planAgent: boolean) => (await c.hooks.prepare!("Hi", { chatID, reach: "external", planAgent, signal: new AbortController().signal }))?.events?.filter((e) => e.type === "notice").length;
+    expect(await notices("a", true)).toBe(0);
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: true } }));
+    expect(await notices("a", false)).toBe(0);
+    expect([await notices("a", true), await notices("a", true), await notices("b", true)]).toEqual([1, 0, 1]);
+  });
+
   it("summarizing and research follow the same redaction as a message", async () => {
     const { c, brain, settings, idle, saved } = setup();
     const mail = "anna@example.org";

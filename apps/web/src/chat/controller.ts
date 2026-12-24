@@ -185,6 +185,8 @@ export interface TurnPrep {
 export interface TurnContext {
   chatID: string;
   reach: TurnReach;
+  /** Antwortet ein Abo-Agent (Codex, Claude Code)? Seine Werkzeuge lesen den Workspace an der App vorbei. */
+  planAgent?: boolean;
   signal: AbortSignal;
   about?: TurnAbout;
 }
@@ -751,6 +753,11 @@ export class ChatController {
     return choice && config.isLocal(choice) ? "local" : "external";
   }
 
+  private planAgent(text: string): boolean {
+    const choice = this.override ? undefined : this.o.config?.modelFor({ text }).choice;
+    return !!choice && viaSession(choice.kind);
+  }
+
   /**
    * BSD-225: Text für den Editor („Ask AI“) – ein Turn ohne Werkzeuge mit der Test-Engine (falls gesetzt) oder dem
    * eingestellten Modell. Liefert den Text der letzten Antwort; ohne Modell oder bei Fehler: Ausnahme.
@@ -973,7 +980,7 @@ export class ChatController {
     await this.catalog?.catch(() => undefined);
     let prep: TurnPrep | undefined;
     try {
-      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal, ...(req.about ? { about: req.about } : {}) });
+      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), ...(this.planAgent(text) ? { planAgent: true } : {}), signal, ...(req.about ? { about: req.about } : {}) });
     } catch (e) {
       turn.push({ type: "notice", text: "Skills and privacy checks were skipped: " + message(e) });
     }
