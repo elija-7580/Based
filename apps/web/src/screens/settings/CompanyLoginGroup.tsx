@@ -76,7 +76,7 @@ export function CompanyLoginGroup({ server, onChanged }: { server: SyncConfig; o
           <BasedButton label="Save" variant="primary" busy={busy} disabled={!form.issuer.trim() || !form.clientID.trim() || !current || second.missing} onClick={() => void submit()} keys="Mod+Enter" />
         </>}>
         <Snippet testID="company-redirect">{setup.redirectURI}</Snippet>
-        <BasedButton label={copied ? "Copied" : "Copy address"} onClick={() => void copyText(setup.redirectURI).then(setCopied)} />
+        <span><BasedButton label={copied ? "Copied" : "Copy address"} onClick={() => void copyText(setup.redirectURI).then(setCopied)} /></span>
         <BasedField label="Issuer address" type="url" autoComplete="off" autoFocus value={form.issuer} onChange={set("issuer")} disabled={busy} placeholder="https://login.microsoftonline.com/your-tenant-id/v2.0" hint="For Google Workspace: https://accounts.google.com" />
         <BasedField label="Client ID" autoComplete="off" value={form.clientID} onChange={set("clientID")} disabled={busy} />
         <BasedField label="Client secret" type="password" autoComplete="off" value={secret} onChange={setSecret} disabled={busy} {...(c?.hasSecret ? { placeholder: "Saved. Leave empty to keep it" } : {})} hint="Stored encrypted on your server. No device gets it." />

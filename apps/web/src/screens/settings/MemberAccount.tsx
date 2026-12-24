@@ -43,7 +43,7 @@ function Menu({ server, login, onSignedOut }: { server: SyncConfig; login: strin
     try { await changeOwnPassword(server, current, password, others, second.value); setStep(undefined); } catch (e) { setError(second.explain(e, "Could not change the password.")); } finally { setBusy(false); }
   };
   return <span data-testid="member-account">
-    <BasedMenu label={login} align="start" items={[
+    <BasedMenu label={login} variant="ghost" align="start" items={[
       ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
       ...security.items,
       {},

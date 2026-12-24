@@ -143,6 +143,10 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
   const scan = page.getByTestId("security-scan");
   await expect(scan.getByAltText("Setup code for your authenticator app")).toBeVisible();
   ownerSecret = await page.getByTestId("security-secret").innerText();
+  // Auch im kleinen Fenster stehen QR und Code-Feld zusammen da, ohne zu rollen.
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(scan.getByAltText("Setup code for your authenticator app")).toBeInViewport({ ratio: 1 });
+  await expect(scan.getByLabel("Code", { exact: true })).toBeInViewport({ ratio: 1 });
   await shots(page, "scan", browserName);
   await scan.getByLabel("Code", { exact: true }).fill("000000");
   await scan.getByRole("button", { name: /Turn on/ }).click();
@@ -198,14 +202,28 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
 test("Frisches Gerät: Besitzer braucht den Code", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(180_000);
   await fresh(playwright, browserName, baseURL, async (page) => {
-    await page.getByLabel("Email").fill(LOGIN);
-    await page.getByLabel("Password").fill(PASSWORD);
-    await expect(page.getByRole("button", { name: "Sign in with Firma" })).toBeVisible();
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     const code = page.getByLabel("Code from your authenticator app");
-    await expect(code).toBeFocused();
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await shots(page, "start-code", browserName);
+    const askCode = async () => {
+      await page.getByLabel("Email").fill(LOGIN);
+      await page.getByLabel("Password").fill(PASSWORD);
+      await expect(page.getByRole("button", { name: "Sign in with Firma" })).toBeVisible();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(code).toBeFocused();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    };
+    // Der Startbildschirm liest das Erscheinungsbild beim Laden: für die dunklen Bilder neu öffnen.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open an existing workspace" }).click();
+    await page.getByLabel("Server address or pairing link").fill(serverURL);
+    await askCode();
+    await shots(page, "start-code", browserName, ["dark"]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open an existing workspace" }).click();
+    await page.getByLabel("Server address or pairing link").fill(serverURL);
+    await askCode();
+    await shots(page, "start-code", browserName, ["light"]);
     await code.fill("000000");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("This code is wrong");
@@ -233,13 +251,19 @@ test("Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigege
     await popup.waitForURL(idp.issuer + "/**");
     await popup.getByRole("link", { name: "Sign in as Lena Test" }).click();
     await expect(page.getByRole("heading", { name: "Nothing is shared with you yet" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("You are signed in as lena@firma.example.")).toBeVisible();
+    await expect(page.locator("#root").getByText("You are signed in as lena@firma.example.")).toBeVisible();
     const menu = page.getByTestId("member-account").getByRole("button");
     await menu.click();
     // Ohne eigenes Passwort gibt es hier nichts zu ändern außer abmelden.
     await expect(page.getByRole("menuitem")).toHaveCount(1);
-    await shots(page, "member", browserName);
+    await shots(page, "member", browserName, ["light"]);
     await page.keyboard.press("Escape");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await menu.click();
+    await shots(page, "member", browserName, ["dark"]);
+    await page.keyboard.press("Escape");
+    await page.emulateMedia({ colorScheme: "light" });
 
     const lena = ((await api("/members/v1")).json!.members as { login: string; shareUser: string; companyOnly: boolean }[]).find((m) => m.login === "lena@firma.example")!;
     expect(lena.companyOnly).toBe(true);
@@ -250,6 +274,9 @@ test("Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigege
     await page.getByRole("button", { name: "Reload" }).click();
     await expect(page.getByText("Welcome to the team")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("member-account")).toContainText("lena@firma.example");
+    await expect(page.getByTestId("sync-status")).toContainText("Shared with you");
+    const fits = await page.getByTestId("member-account").getByRole("button").evaluate((el) => [el, ...el.querySelectorAll("*")].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflow === "visible"));
+    expect(fits, "the address is not cut off").toBe(true);
     await shots(page, "member-page", browserName);
     await page.getByTestId("member-account").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

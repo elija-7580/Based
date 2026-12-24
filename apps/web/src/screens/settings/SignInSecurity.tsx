@@ -13,6 +13,7 @@ import { copyText } from "../../shell/copyText.js";
 import { qrDataURL } from "../../shell/qr.js";
 import { confirmTwoFactor, newTwoFactorCodes, readableSecret, startTwoFactor, stopTwoFactor, twoFactorState, type TwoFactorState } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
+import "../pairing.css";
 import { Snippet } from "./parts.js";
 
 type Step = "on" | "scan" | "off" | "codes" | "connect" | "disconnect";
@@ -129,15 +130,19 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
         </BasedDialog>
       ) : null}
       {step === "scan" && setup ? (
-        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Scan this with your authenticator app" testID="security-scan"
+        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Scan this with your authenticator app" testID="security-scan" width={520}
           subtitle="Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows."
           actions={<>
             <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
             <BasedButton label="Turn on" variant="primary" busy={busy} disabled={!code.trim()} onClick={submit} keys="Mod+Enter" />
           </>}>
-          {qr ? <img className="tailnet-qr security-qr" src={qr} alt="Setup code for your authenticator app" width={192} height={192} /> : null}
+          <div className="security-scan">
+          {qr ? <img className="tailnet-qr security-qr" src={qr} alt="Setup code for your authenticator app" width={176} height={176} /> : null}
+          <div>
           <Snippet testID="security-secret">{readableSecret(setup.secret)}</Snippet>
           <BasedField label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus value={code} onChange={setCode} disabled={busy} placeholder="123456" onEnter={submit} hint="No camera? Type the key above into the app." />
+          </div>
+          </div>
           {error ? <p role="alert" className="dialog-error">{error}</p> : null}
         </BasedDialog>
       ) : null}

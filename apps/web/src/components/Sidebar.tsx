@@ -621,16 +621,18 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   );
   // BSD-422: Überfahren oder Tastaturfokus zeigt, was genau los ist (Speicherort, Zustand, Dateien, Uhr, Warnungen);
   // Klick öffnet Einstellungen → Sync.
+  // Wer mit eigenem Zugang da ist, hat keinen Link geöffnet.
+  const guestLabel = memberServer ? "Shared with you" : "Shared link";
   const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
   const syncStatus = (
     <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
-      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${guest && status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}`}
+      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}`}
       // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
       onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
       onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
       <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
       <span className="synced-text">
-        {guest && status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}
+        {guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}
         {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}
       </span>
     </div>
@@ -782,10 +784,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <div className="area-section sidebar-files" role="group" aria-label="Shared view">
           {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} count={outline.trash.length} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
-          {/* Mitglied mit eigenem Konto (24.12.2026): Passwort, zweiter Faktor, abmelden. Gäste über einen Link sehen nichts davon. */}
-          {memberServer ? <MemberAccount server={memberServer} onSignedOut={() => leaveGuest()} /> : null}
         </div>
       ) : null}
+      {/* Mitglied mit eigenem Konto (24.12.2026): Passwort, zweiter Faktor, abmelden. Gäste über einen Link sehen nichts davon.
+          Eigene Zeile: neben „Open Based“ kürzten sich beide gegenseitig. */}
+      {memberServer ? <div><MemberAccount server={memberServer} onSignedOut={() => leaveGuest()} /></div> : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="sidebar-foot">
         <div className="synced-row">{syncStatus}{syncCard}</div>
@@ -1327,7 +1330,7 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   const out: { label: string; value: string }[] = [];
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
-  out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "Shared link, in memory" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
+  out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "On the server, not on this device" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
   out.push({ label: "Status", value: syncText(status) });
   if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
