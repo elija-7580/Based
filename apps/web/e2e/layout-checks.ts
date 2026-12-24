@@ -44,8 +44,8 @@ export async function overflows(page: Page): Promise<string[]> {
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || cs.opacity === "0" || cs.clipPath !== "none" || (cs.clip !== "auto" && cs.clip !== "")) continue;
       if (inScroller(el)) continue;
-      // Mit „…“ gekürzt, aber auf fast nichts (weniger als drei Zeichen Platz)
-      if (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth < parseFloat(cs.fontSize) * 2) out.push(`auf fast nichts gekürzt: ${label(el)} (${el.clientWidth} px)`);
+      // Mit „…“ gekürzt, aber auf fast nichts (weniger als drei Zeichen Platz; der Titel einer Zeile braucht mehr, er ist das Einzige, woran man sie erkennt)
+      if (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth < parseFloat(cs.fontSize) * (el.matches(".based-row-title") ? 5 : 2)) out.push(`auf fast nichts gekürzt: ${label(el)} (${el.clientWidth} px)`);
       // Toleranz 4 px: WebKit zählt das Leerzeichen am Zeilenende umbrochener Zeilen mit (unsichtbar).
       if (el.scrollWidth > el.clientWidth + 4 && cs.display !== "inline") {
         const clipped = cs.overflowX === "hidden" || cs.overflowX === "clip";
