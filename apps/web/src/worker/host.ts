@@ -687,7 +687,7 @@ export class StoreHost {
       case "seed": return this.seed(c.count, c.prefix ?? "Page");
       case "seedDatabase": return this.seedDatabase(c.count);
       case "seedRelated": return this.seedRelated(c.target, c.count);
-      case "seedDueTasks": return this.seedDueTasks(c.overdue, c.now);
+      case "seedDueTasks": return this.seedDueTasks(c.overdue);
       case "seedDatedPages": return this.seedDatedPages();
       case "storeInfo": return { partial: store.isPartial, loadedBlocks: store.blocks.loadedSize, totalBlocks: store.blocks.size, fullLoads: [...this.fullLoads] } satisfies StoreInfo;
     }
@@ -819,7 +819,7 @@ export class StoreHost {
     return true;
   }
 
-  private seedDueTasks(overdue = 0, now = Date.now()): string {
+  private seedDueTasks(overdue = 0): string {
     const store = this.store;
     const made = createDatabase(store, { parent: "w", title: "Due tasks", viewType: "board", sampleRows: 0, undoable: false });
     const db = structuredClone(store.databases.get(made.databaseID)!);
@@ -827,14 +827,14 @@ export class StoreHost {
     const date = { id: crypto.randomUUID(), name: "Due", type: "date" };
     db.properties.push(date);
     const [open, , done] = status.options!.map((o) => o.id);
-    // `now`: die Uhr der Seite. Eine im Test gestellte Uhr (page.clock) gilt nicht im Worker.
-    const day = new Date(now);
+    const day = new Date();
     day.setHours(0, 0, 0, 0);
     const sw = (ms: number) => (ms - 978_307_200_000) / 1000;
     const rows: [string, number, boolean, string][] = [
       ["Pay rent", sw(day.getTime()), false, open!],
       ["Call the dentist", sw(day.getTime()), false, done!],
-      ["Ship the release", sw(now + 2 * 3_600_000), true, open!],
+      // Höchstens 23:59: nach 22 Uhr läge „in zwei Stunden“ sonst schon auf morgen.
+      ["Ship the release", sw(Math.min(Date.now() + 2 * 3_600_000, new Date(day).setHours(23, 59))), true, open!],
       // „Good morning“-Überblick (11.12.2026): eine überfällige und eine Zeile in drei Tagen (liegen außerhalb des Bogens von heute)
       ["File the tax return", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3).getTime()), false, open!],
       ["Plan the offsite", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 3).getTime()), false, open!],
@@ -844,10 +844,10 @@ export class StoreHost {
     const keys = keysBetween(rows.length, undefined, undefined);
     store.transact("Seed due tasks", (tx) => {
       tx.put({ kind: "database", data: db });
-      const at = store.now();
+      const now = store.now();
       rows.forEach(([text, start, includeTime, option], i) => {
         tx.put({ kind: "block", data: {
-          id: crypto.randomUUID().toUpperCase(), type: "page", parent: "d:" + db.id, sk: keys[i]!, text, createdAt: at, updatedAt: at,
+          id: crypto.randomUUID().toUpperCase(), type: "page", parent: "d:" + db.id, sk: keys[i]!, text, createdAt: now, updatedAt: now,
           values: { [status.id]: { status: { _0: option } }, [date.id]: { date: { _0: { start, includeTime } } } },
         } });
       });

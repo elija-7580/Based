@@ -76,11 +76,12 @@ for (const theme of ["light", "dark"] as const) {
 for (const theme of ["light", "dark"] as const) {
   test(`Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (${theme})`, async ({ page, browserName }) => {
     test.slow();
-    await page.clock.install({ time: new Date(2026, 11, 24, 14, 50) });
+    // Der Tag ist der echte: der Worker legt die Aufgaben nach seiner eigenen, ungestellten Uhr an.
+    await page.clock.install({ time: new Date(new Date().setHours(14, 50, 0, 0)) });
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize(SIZES[0]!);
     const screen = await openCalendar(page);
-    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks", overdue: 9, now: Date.now() }));
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks", overdue: 9 }));
     const today = screen.locator(".cal-whole").filter({ has: page.getByTestId("calendar-due-task") }).first();
     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
