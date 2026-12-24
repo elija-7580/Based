@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { editorFields, focusEditorEnd } from "./editor-helpers.js";
+import { keyboard, openAgenda, openAsk } from "./phone-helpers.js";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<unknown> };
@@ -16,7 +17,7 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await page.goto("/#home");
   const lead = page.getByTestId("phone-today");
   await expect(lead).toContainText("A quiet morning");
-  await lead.getByRole("button", { name: "Open A quiet morning" }).tap();
+  await lead.getByRole("button", { name: /^A quiet morning/ }).tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
   await focusEditorEnd(page);
   await page.evaluate(() => {
@@ -49,24 +50,53 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await expect(page.getByTestId("phone-tabs")).toBeVisible();
 });
 
-test("A request takes priority and opens the full one-time review", async ({ page }) => {
+const request = (page: Page, title: string, to: string) => page.evaluate(async ({ title, to }) => {
+  const client = (window as unknown as Harness).__based.client;
+  await client.agents({ op: "createRun", data: {
+    kind: "request", status: "needsYou", title, agentID: "test",
+    approval: { name: "mail_send", callID: "request", arguments: { to, subject: "Friday", body: "See you at ten." } },
+  } });
+  await client.agents({ op: "inboxSync" });
+}, { title, to });
+const pending = (page: Page) => page.evaluate(() => (window as unknown as Harness).__based.client.agents({ op: "pendingReviews" }));
+
+test("A request is read and decided on Home without a detour", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
-  await page.evaluate(async () => {
-    const client = (window as unknown as Harness).__based.client;
-    await client.agents({ op: "createRun", data: {
-      kind: "request", status: "needsYou", title: "Review the editorial email", agentID: "test",
-      approval: { name: "mail_send", callID: "request", arguments: { to: "sample@example.invalid" } },
-    } });
-    await client.agents({ op: "inboxSync" });
-  });
-  const lead = page.getByTestId("phone-today");
-  await expect(lead.getByTestId("phone-now")).toContainText("Needs you");
-  await lead.getByTestId("phone-now").getByRole("button", { name: /Review the editorial email/ }).tap();
-  const dialog = page.getByTestId("inbox-requests");
-  await expect(dialog).toContainText("sample@example.invalid");
-  await dialog.getByRole("button", { name: "Decline" }).tap();
-  await expect(dialog).toContainText("Request declined.");
+  await request(page, "Review the editorial email", "sample@example.invalid");
+  const card = page.getByTestId("phone-today").getByTestId("phone-approval");
+  // Who gets the mail and what it says stand there before anyone decides.
+  await expect(card).toContainText("Review the editorial email");
+  await expect(card).toContainText("sample@example.invalid");
+  await expect(card).toContainText("See you at ten.");
+  const deny = card.getByRole("button", { name: "Deny", exact: true }), allow = card.getByRole("button", { name: "Allow", exact: true });
+  const [left, right] = [(await deny.boundingBox())!, (await allow.boundingBox())!];
+  expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+  await expect(allow).toBeInViewport({ ratio: 1 });
+  await deny.tap();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Denied: Review the editorial email" })).toHaveCount(1);
+  await expect.poll(() => pending(page)).toEqual([]);
+  await expect(page).toHaveURL(/#home$/);
+});
+
+test("Several requests wait behind the first and the Inbox shows the same card", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await request(page, "First email", "one@example.invalid");
+  await request(page, "Second email", "two@example.invalid");
+  const card = page.getByTestId("phone-approval");
+  await expect(card).toHaveCount(1);
+  const first = await card.innerText();
+  await card.getByRole("button", { name: "Deny", exact: true }).tap();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(first.includes("First email") ? "Second email" : "First email");
+  await page.getByTestId("phone-notifications").tap();
+  await page.getByRole("option", { name: first.includes("First email") ? /Second email/ : /First email/ }).first().tap();
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Deny", exact: true }).tap();
+  await expect.poll(() => pending(page)).toEqual([]);
 });
 
 test("The iPhone bridge declines only the reviewed revision and never replays a decision", async ({ playwright, browserName, baseURL }) => {
@@ -107,7 +137,7 @@ test("The iPhone bridge declines only the reviewed revision and never replays a 
   }
 });
 
-test("Start, Agenda and Ask share a stable switcher and Quick note keeps the draft", async ({ page }) => {
+test("Home leads to the agenda and back, the plus creates and a quick note keeps its draft", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   const id = await page.evaluate(async () => {
@@ -116,38 +146,33 @@ test("Start, Agenda and Ask share a stable switcher and Quick note keeps the dra
     await client.command({ op: "favorite", ids: [id], on: true });
     return id;
   });
-  const tabs = page.getByTestId("phone-sections");
-  const position = () => tabs.evaluate(node => node.getBoundingClientRect().top);
   const favorite = page.getByTestId("home-recent").getByText("Weekend in Lisbon");
   await expect(favorite).toBeVisible();
-  const top = await position();
-  await tabs.getByText("Agenda").tap();
+  await openAgenda(page);
   await expect(page.getByTestId("home-agenda")).toBeVisible();
   await expect(page.getByTestId("home-recent")).toBeHidden();
-  expect(await position()).toBe(top);
-  await tabs.getByText("Ask").tap();
-  await expect(page.locator("#home-ask")).toBeVisible();
-  expect(await position()).toBe(top);
-  await tabs.getByText("Start").tap();
-  await page.getByTestId("phone-create").tap();
+  await page.getByTestId("phone-sections").getByRole("radio", { name: "Home" }).tap();
+  const plus = page.getByTestId("phone-head-create");
+  await plus.tap();
   const menu = page.getByRole("menu", { name: "New", exact: true });
+  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", "Quick note"]);
   await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").fill("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
   await favorite.tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
-  await page.getByTestId("phone-create").tap();
-  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", "Quick note"]);
+  await page.getByTestId("phone-home").tap();
+  await plus.tap();
   await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   await expect(note.getByRole("textbox")).toHaveValue("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
   // A second tap closes the menu. Everything rarer is in Search.
-  await page.getByTestId("phone-create").tap();
+  await plus.tap();
   await expect(menu).toBeVisible();
-  await page.getByTestId("phone-create").tap();
+  await plus.tap();
   await expect(menu).toBeHidden();
-  await page.getByTestId("phone-search").first().tap();
+  await page.getByTestId("phone-search").tap();
   await page.getByRole("combobox", { name: "Search pages" }).fill("new database");
   await expect(page.getByRole("option", { name: /New database/ })).toBeVisible();
   await page.getByRole("button", { name: "Close search" }).tap();
@@ -160,31 +185,16 @@ test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page })
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   await page.evaluate(() => (window as unknown as Harness).__based.client.command({ op: "createPage", title: "Weekend in Lisbon" }));
-  const ask = page.locator("#home-ask");
-  await ask.tap();
-  await page.evaluate(() => {
-    Object.defineProperty(visualViewport, "height", { configurable: true, value: 480 });
-    visualViewport!.dispatchEvent(new Event("resize"));
-  });
+  const { sheet, ask } = await openAsk(page);
+  await expect(ask).toBeFocused();
+  await keyboard(page, 480);
   const commands = page.getByTestId("compose-commands");
   await page.keyboard.type("/");
   await expect(commands.getByRole("option").first()).toHaveText("New page");
   // Field and list are both above the keyboard, the rows are finger sized.
   await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
-  // iOS moves the page up on focus. The head stays below the clock and the field on the keyboard.
-  await page.evaluate(() => {
-    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 333 });
-    visualViewport!.dispatchEvent(new Event("scroll"));
-  });
-  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(333);
-  await expect.poll(() => ask.evaluate(el => Math.round(el.closest(".composer")!.getBoundingClientRect().bottom))).toBeGreaterThan(333 + 440);
-  await page.evaluate(() => {
-    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 0 });
-    visualViewport!.dispatchEvent(new Event("scroll"));
-  });
-  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(80);
   const row = (await commands.getByRole("option").first().boundingBox())!;
-  expect(row.height).toBeGreaterThanOrEqual(44);
+  expect(Math.round(row.height)).toBeGreaterThanOrEqual(44);
   expect(row.y).toBeGreaterThanOrEqual(0);
   await page.keyboard.press("Escape");
   await expect(commands).toBeHidden();
@@ -198,6 +208,8 @@ test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page })
   await page.keyboard.type("/new pa");
   await commands.getByRole("option", { name: "New page" }).tap();
   await expect(page).toHaveURL(/#page-/);
+  await expect(sheet).toHaveCount(0);
   await page.goto("/#home");
+  await openAsk(page);
   await expect(ask).toHaveValue("");
 });

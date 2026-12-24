@@ -83,7 +83,9 @@ html[data-phone][data-theme="dark"] {
 .phone-bar .phone-pending .nav-row { color: var(--phone-on-dark); }
 /* Beim Tippen gehört der Platz dem Text; eine laufende Aufnahme bleibt sichtbar. */
 html[data-phone-typing] .phone-bar > :is(.based-ask, .phone-tabs, .phone-speak) { display: none; }
-html[data-phone-typing] .phone-dock:not(:has(.based-recording)) { display: none; }
+html[data-phone-typing] .phone-dock:not(:has(.based-recording, dialog[open])) { display: none; }
+/* Das Blatt der Notiz liegt im DOM in der Konsole: Mit ihr verschwände es, sobald die Tastatur kommt. */
+html[data-phone-typing] .phone-bar:has(dialog[open]):not(:has(.based-recording)) { padding: 0; background: none; box-shadow: none; }
 @media (max-height: 32rem) and (orientation: landscape) {
   .phone-bar[data-ask] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
   .phone-bar[data-ask] .phone-speak { inset-inline-start: calc(100% / 2.4); }

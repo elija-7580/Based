@@ -708,7 +708,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone && !guest ? (
-        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
+        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}

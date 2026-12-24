@@ -32,7 +32,6 @@ interface PhoneBarProps {
   history: History;
   route: Route;
   titles: ReadonlyMap<string, string>;
-  homePage: string | undefined;
   ai: boolean;
   advanced: boolean;
   notifications: Parameters<typeof unreadCount>[0] | undefined;
@@ -193,7 +192,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
         </div>
       </footer>
       {asking && client ? <Suspense fallback={null}>
-        <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
+        <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} create={create} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
       </Suspense> : null}
     </>
   );

@@ -12,6 +12,7 @@ const GUIDE: readonly [string, string][] = [
   ["Ideas", "Tap the microphone to record. Touch and hold it to type instead."],
   ["Look something up", "Swipe up from the bar, or pull down at the top of a page."],
   ["Switch places", "Slide along the bar and lift on the one you want."],
+  ["Agenda", "Swipe left on Home for the week, right to come back."],
   ["Back and forward", "Swipe in from the left or right edge."],
   ["Rows", "Swipe left to finish or clear a row, right for its date, for unread mail, or to open it."],
   ["Touch and hold", "Opens the menu of a row, card or link. Keep holding and drag to move it."],

@@ -65,7 +65,7 @@ import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
 import { PhoneStart } from "../phone/PhoneStart.js";
-import { openPhoneAsk } from "../phone/phoneEvents.js";
+import { openPhoneAsk, PHONE_SECTION } from "../phone/phoneEvents.js";
 import { PhoneApprovals } from "../phone/PhoneApprovals.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
@@ -136,6 +136,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => recentPages.subscribe(setRecentList), []);
   const [section, setSection] = useState(() => entry ? sections.get(entry) ?? "pages" : "pages");
   useEffect(() => { if (entry && phone) sections.set(entry, section); }, [entry, phone, section]);
+  useEffect(() => {
+    if (!phone) return;
+    const go = (e: Event) => setSection((e as CustomEvent<typeof section>).detail);
+    window.addEventListener(PHONE_SECTION, go);
+    return () => window.removeEventListener(PHONE_SECTION, go);
+  }, [phone]);
   const { recent, favorites } = useMemo(() => {
     const o = state.outline;
     if (!o) return { recent: [], favorites: [] };
@@ -863,8 +869,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <PhoneStart now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
-            approvals={snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
-              writable={state.status.state !== "readonly"} onOpen={openOnPhone} /> : null}
+            approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
+              writable={state.status.state !== "readonly"} onOpen={openOnPhone} /> : null}{replies.action}</>}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
             onCustomize={openLayout}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}

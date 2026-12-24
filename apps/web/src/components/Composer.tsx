@@ -234,6 +234,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
             value={text}
             disabled={disabled}
             autoFocus={autoFocus}
+            data-autofocus={autoFocus || undefined}
             onChange={(e) => {
               dictation.cancel();
               setText(e.target.value);

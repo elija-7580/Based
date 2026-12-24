@@ -11,7 +11,7 @@ describe("gesture intent", () => {
   it("leaves taps and ordinary scrolling alone", () => {
     expect(lock("tabs", 5, 4)).toBe("wait");
     expect(lock("agenda", -9, 8)).toBeUndefined();
-    expect(lock("ask", 2, -25)).toBeUndefined();
+    expect(lock("agenda", 2, -25)).toBeUndefined();
     expect(lock("pages", 0, 10, false)).toBeUndefined();
     expect(lock("page", -100)).toBeUndefined();
     expect(lock("writing", 65)).toBeUndefined();
@@ -20,10 +20,9 @@ describe("gesture intent", () => {
   });
   it("never wraps sections or reverses edge direction", () => {
     expect(lock("pages", 30)).toBeUndefined();
-    expect(lock("ask", -30)).toBeUndefined();
     expect(lock("back", -30)).toBeUndefined();
     expect(lock("forward", 30)).toBeUndefined();
-    expect(lock("agenda", -30)).toMatchObject({ action: "ask" });
+    expect(lock("agenda", -30)).toBeUndefined();
     expect(lock("agenda", 30)).toMatchObject({ action: "pages" });
   });
   it("accepts a deliberate flick but ignores noise and reversal", () => {

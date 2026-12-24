@@ -22,7 +22,7 @@ async function swipe(row: Locator, moves: [number, number][], cancel = false) {
   }, { moves, cancel });
 }
 
-test("Inbox on a phone: the list is one card and a swipe to the left marks a row done", async ({ page }) => {
+test("Inbox on a phone: thumb-high rows and a swipe to the left marks a row done", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   // A request from an agent gives the Inbox a row without relying on persistent storage (WebKit in CI has none).
@@ -38,15 +38,13 @@ test("Inbox on a phone: the list is one card and a swipe to the left marks a row
   const list = page.getByTestId("notifications-list");
   const row = list.locator(".inbox-row").first();
   await expect(row).toBeVisible();
-  // one card inside the screen, rows a thumb high with a strong title
+  // rows directly on the ground inside the screen, a thumb high with a strong title
   const shape = await list.evaluate((el) => {
-    const r = el.getBoundingClientRect(), s = getComputedStyle(el), t = el.querySelector(".inbox-row")!;
-    return { inside: r.left >= 0 && r.right <= innerWidth, radius: parseFloat(s.borderTopLeftRadius), shadow: s.boxShadow !== "none",
+    const r = el.getBoundingClientRect(), t = el.querySelector(".inbox-row")!;
+    return { inside: r.left >= 0 && r.right <= innerWidth, 
       row: t.getBoundingClientRect().height, weight: Number(getComputedStyle(t.querySelector(".based-row-title")!).fontWeight) };
   });
   expect(shape.inside).toBe(true);
-  expect(shape.radius).toBeGreaterThanOrEqual(16);
-  expect(shape.shadow).toBe(true);
   expect(shape.row).toBeGreaterThanOrEqual(56);
   expect(shape.weight).toBeGreaterThanOrEqual(600);
 

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fileURLToPath } from "node:url";
 import { expect, test, chromium, webkit, type Page } from "@playwright/test";
+import { createNew } from "./phone-helpers.js";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
 // The real capture, file store, offline Inbox and browser audio decoder stay in the test.
@@ -67,7 +68,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         const id = (name: string) => page.getByTestId("phone-" + name);
         const dialog = id("note");
         const action = (name: string) => dialog.getByRole("button", { name, exact: true });
-        await expect(id("text")).toBeVisible();
+        await expect(id("today")).toBeVisible();
         await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);
         // Like the WKWebView shell, serve the bundled app files locally while disconnected.
         await context.route(/^https?:/, route => {
@@ -77,16 +78,15 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           return route.fulfill({ path: fileURLToPath(new URL("../dist" + path, import.meta.url)) });
         });
         await context.setOffline(true);
-        for (const button of [id("text"), id("voice")]) {
-          const box = (await button.boundingBox())!;
-          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-          expect(box.x + box.width).toBeLessThanOrEqual(width);
-        }
-        const targets = await page.locator(".phone-dock button").evaluateAll(items => items.map(b => {
+        const ask = (await id("ask").boundingBox())!;
+        expect(ask.height).toBeGreaterThanOrEqual(44);
+        expect(ask.x + ask.width).toBeLessThanOrEqual(width);
+        // Four places and the microphone between them, all in one row.
+        const targets = (await page.locator(".phone-tabs button, .phone-speak button").evaluateAll(items => items.map(b => {
           const r = b.getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, size: Math.min(r.width, r.height) };
-        }));
-        expect(targets).toHaveLength(6);
+        }))).sort((a, b) => a.left - b.left);
+        expect(targets).toHaveLength(5);
         expect(Math.max(...targets.map(b => b.top)) - Math.min(...targets.map(b => b.top))).toBeLessThan(12);
         for (const [index, box] of targets.entries()) {
           expect(box.left).toBeGreaterThanOrEqual(0);
@@ -97,7 +97,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           }
           expect(box.size).toBeGreaterThanOrEqual(44);
         }
-        await id("text").tap();
+        await createNew(page, "Quick note");
         const field = dialog.getByRole("textbox");
         await expect(field).toBeFocused();
         const visible = width === 320 ? 220 : Math.round(height * 0.45);
@@ -118,14 +118,14 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(dialog).toContainText("Waiting for filing");
         await action("Done").tap();
         if (width === 390) {
-          await id("text").tap();
+          await createNew(page, "Quick note");
           await field.fill("Unsent idea");
           await action("Close").tap();
         }
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
-        await id("speak").getByRole("button").or(page.locator("button[data-testid=phone-speak]")).first().tap();
-        // The recording runs in a capsule above the bar. No dialog opens and the app stays usable (Elija, 24.12.2026).
+        await id("speak").tap();
+        // The recording runs in a row of the console. No dialog opens and the app stays usable (Elija, 24.12.2026).
         const bar = id("recording");
         const stop = bar.getByRole("button", { name: "Stop", exact: true });
         await expect(stop).toBeEnabled();
@@ -197,10 +197,11 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
         if (width === 390) {
-          await id("create").tap();
-          await page.getByRole("menuitem", { name: "Quick note" }).tap();
+          await id("home").tap();
+          await createNew(page, "Quick note");
           await expect(field).toHaveValue("Unsent idea");
           await action("Close").tap();
+          await id("notifications").tap();
         }
         await id("pending").tap();
         const sources = width === 430 ? ["Watch.wav", "Postcard.png"] : ["From watch-1", "From share-1"];

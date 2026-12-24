@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { openAgenda, openPages, openPlace } from "./phone-helpers.js";
 
 const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
 const shots = process.env.BASED_SCREENSHOTS === "1";
@@ -28,7 +29,7 @@ test("Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl", a
   await page.goto(`/#page-${id}`);
   const sidebar = page.getByRole("navigation", { name: "Workspace" });
   await expect(sidebar).toBeHidden();
-  await page.getByTestId("sidebar-show").tap();
+  await openPages(page);
   await expect(sidebar).toBeVisible();
   // Auch ein Tipp auf die schon offene Seite schließt die Leiste – sonst verdeckt sie am Handy den Inhalt.
   await sidebar.getByRole("treeitem", { name: "Tasks", exact: true }).tap();
@@ -99,26 +100,21 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");
   await page.getByTestId("phone-tasks").tap();
   await expect(page.getByTestId("phone-tasks")).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("phone-create").tap();
-  await expect(page.getByRole("menu", { name: "New", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByTestId("phone-more").tap();
-  await expect(page.getByTestId("phone-menu").getByText("Search", { exact: true })).toHaveCount(1);
-  for (const id of ["projects", "team", "chat", "mail", "calendar", "calls", "customers", "settings"]) {
-    await expect(page.getByTestId("phone-" + id)).toBeVisible();
+  // Search with an empty field lists every place that is not in the bar. There is no "More".
+  await page.getByTestId("phone-search").tap();
+  for (const name of ["Calendar", "Mail", "Library", "Agents", "Projects", "Settings", "Chat", "Meetings", "Contacts"]) {
+    await expect(page.getByTestId("qf-command").filter({ hasText: name })).toHaveCount(1);
   }
-  await page.getByTestId("phone-calendar").tap();
+  await page.getByRole("button", { name: "Close search" }).tap();
+  await openPlace(page, "Calendar");
   await expect(page).toHaveURL(/#calendar/);
   const calendar = page.getByTestId("calendar-screen");
   const timeGrid = calendar.locator('[aria-label="Time grid"]');
   await expect(timeGrid).toBeVisible();
   await expect(timeGrid).toHaveAttribute("data-count", "1");
   await expect(page.getByTestId("area-topbar").getByRole("button", { name: /^New event/ })).toBeEnabled();
-  await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("phone-more").tap();
-  await page.getByTestId("phone-projects").tap();
+  await openPlace(page, "Projects");
   await expect(page.getByTestId("projects")).toBeVisible();
-  await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(tabs).toHaveCount(0);
   await expect(shell).not.toHaveAttribute("data-phone", "");
@@ -182,7 +178,7 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
         await c.command({ op: "seedDueTasks" });
         await c.command({ op: "seedDatabase", count: 20 });
       });
-      await page.getByTestId("phone-sections").getByText("Agenda").tap();
+      await openAgenda(page);
       const task = page.getByTestId("home-row").filter({ hasText: "File the tax return" });
       await expect(task).toBeVisible();
       const search = page.getByTestId("phone-search");

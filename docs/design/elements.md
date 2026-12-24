@@ -208,32 +208,39 @@ nichts läuft in einem Chat zum Scrollen auf.
   Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
 - **Zeichen** `BasedStepMark` (zeichnet `StatusCircle`, siehe Punkt 3 oben; Projekte `ProgressCircle`). Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
-### Telefon: kräftig, rund, nativ (seit 22. 12. 2026)
+### Telefon: die Konsole (seit 24. 12. 2026)
 
-Elija, 22. 12. 2026, zur iPhone-App an Bildern aus der laufenden App: erst „zu flach und zu eckig“, dann zur weichen
-Fassung „wirkt alles so dünn, so fragil“ und „nicht nativ“, zum losen Satz unter der Begrüßung „nicht so integrated“,
-zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things, Notion und Linear. Gilt nur unter
-`[data-phone]`; der Desktop bleibt bei den Regeln oben. Umsetzung: `apps/web/src/phone/skin.css` (alle Bereiche),
-`phone/today.css` (Start), Leiste in `phone/phone.css`.
+Elija, 24. 12. 2026, an drei Richtungen aus der laufenden App: „eher in den richtung linear … aber halt sehr an das
+angelehnt was die iphone app sein soll … also kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“. Davor
+am selben Tag zur weißen, linierten Fassung: „das ist so flach“, „das sind keine gold standards“. Weiter gilt vom
+22. 12.: nicht flach, nicht eckig, nicht dünn, nativ. Gilt nur unter `[data-phone]`; der Desktop bleibt bei den Regeln
+oben. Farben, Grund und Flächen stehen nur in `apps/web/src/phone/console.css`, Zeilen und Schrift in `phone/skin.css`,
+Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`.
 
-1. **Grund und Karten.** Der Grund ist getönt (`--phone-ground`), Inhalte stehen auf weißen Karten mit Kante und
-   weichem Schatten (`--shadow-card`) und doppelter Rundung (`--phone-soft` = 2 × `--radius-xl`). Seiten im Editor
-   bleiben weiß. Keine Haarlinien-Rahmen als einzige Abgrenzung, keine farbigen Linien am linken Rand.
-2. **Kräftig.** Zeilentitel 1rem in `--type-heading-weight`, Überschriften der Abschnitte `--type-heading-size`,
-   Striche der Zeichen 2,4 bis 2,5, Zeichen in vollen Farbflächen statt blasser Töne, Zeilen mindestens 60 px hoch.
-3. **Nichts steht lose.** Zustände und Sätze stehen in einer Karte mit Zeichen und Pfeil zum Antippen, nie als
-   einzelne Textzeile zwischen den Karten.
-4. **Wie iOS.** Umschalter als Segment (Spur, gewählte Stelle als weißes erhabenes Feld), Pfeil rechts an Zeilen, die
-   weiterführen, Blätter von unten mit großer Rundung und Knöpfen als volle runde Flächen in Daumenhöhe, Karten und
-   Zeilen geben beim Drücken nach (`--duration-fast`, keine neuen `@keyframes`).
-5. **Leiste.** Die Orte stehen als Zeichen in einer schwebenden Kapsel, der gewählte Ort als volle dunkle Fläche;
-   rechts daneben rund „Create“ und das Mikrofon als die eine blaue Aktion (`phone-speak`, nimmt sofort auf).
-   Namen der Orte bleiben für Screenreader. Alle Ziele mindestens 44 px.
-6. **Start.** Reihenfolge: Begrüßung, Segment Start/Agenda/Ask, Karte „Right now“ (was auf dich wartet, was läuft),
-   „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
-   Main Agent steht als Kapsel fest über der Leiste.
-
-7. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
+1. **Vier Handgriffe zuerst.** Fragen, Idee festhalten, freigeben, nachschauen gehen vom ersten Schirm aus mit einem
+   Tipp. Home hat diese Reihenfolge: Freigabe (`PhoneApprovals`), Answers, Running, Today, Look up. Fehlt etwas, fehlt
+   auch sein Abschnitt; ist alles leer, steht dort nur, was man tun kann. Kein Gruß, kein Umschalter, keine Kennzahl.
+2. **Drei Ebenen.** Der Grund ist ein ruhiger Verlauf (`--phone-ground` nach `--phone-ground-end`). Weiß mit weichem
+   Schatten (`--phone-card`, `--phone-shadow`) sind Flächen, die man anfassen kann. Dunkel (`--phone-dark`) ist alles,
+   womit man etwas *tut*: Konsole, Freigabe, kurze Menüs. Zeilen einer Liste stehen direkt auf dem Grund, nicht in einer
+   Karte. Textseiten im Editor sind Papier (`--phone-paper`). Keine Haarlinien als einzige Abgrenzung.
+3. **Konsole** (`phone/PhoneBar.tsx`). Unten auf jedem Schirm: Home, Inbox, Mikrofon, Tasks, Search, mit Namen. Das
+   Mikrofon ist der einzige weiße Kreis und nimmt sofort auf. Darüber nur auf Home das Feld „Ask Based…“
+   (`BasedAskField`). Der gewählte Ort hat ein gefülltes Zeichen. Auf jedem anderen Schirm bleibt die Zeile an derselben
+   Stelle. Inhalt läuft unter einem Verlauf in den Grund aus, nie hart unter die Konsole. Ziele mindestens 44 px.
+4. **Freigabe** (`BasedReviewCard`). Eine dunkle Karte: wer, was in Klartext („wants to send a mail“, `approvalText`),
+   Titel, höchstens drei Angaben, der Anfang des Textes, „Show all“ für den Rest. Deny links, Allow rechts in
+   `--button`. Warten mehrere, liegt die nächste sichtbar darunter („1 of 2“). Dieselbe Karte steht im Eingang.
+5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
+   sitzt es direkt darauf. Drei Vorschläge, Feld, Antwort im selben Blatt, danach „Save as page“ und „Continue in chat“.
+   Auf einer Seite heißt es „Ask about this page“.
+6. **Nachschauen.** Search zeigt sechs Orte als Kacheln, dann Recent, dann die übrigen Orte als Zeilen
+   (`phone/places.ts`, `phone/navigation.ts`). Es gibt kein „More“ in der Leiste. Look up auf Home hat vier Orte
+   (`BasedPlace`) und zuletzt Geöffnetes.
+7. **Kopf.** Großer Titel links, rechts eine weiße Kapsel mit Plus und „…“ oder dem einen Textknopf des Bereichs.
+   Zurück ist ein runder Knopf links und fehlt auf Home, Inbox und Tasks. Seitenwerkzeuge stehen in derselben Kapsel,
+   Teilen und alles Seltene im Menü dahinter. Umschalter sind Kapseln und lassen sich schieben, statt Wörter zu kürzen.
+8. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
    Sortieren mit dem Finger“). Ein Baustein für alle Listen: `useRowGestures` aus `packages/ui/src/native/rowGestures.ts`,
    Aussehen in `phone/rows.css`. Keine Liste baut eigene Gesten.
    - *Wischen:* nach links erledigt oder räumt weg, nach rechts die zweite Aktion. Hinter der Zeile steht in einer vollen
@@ -255,19 +262,19 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
-8. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
+9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
    dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
    den Block, nur gehalten öffnet das Blockmenü.
-9. **„New“ ist ein kurzes Menü am Plus** (`phone/phoneNew.ts`, Elija zum alten Blatt: „mega unübersichtlich“). Höchstens
+10. **„New“ ist ein kurzes Menü am Plus** (`phone/phoneNew.ts`, Elija zum alten Blatt: „mega unübersichtlich“). Höchstens
    fünf Zeilen mit je einer Aktion: New page, New task, New event, New project, Quick note. Kein Suchfeld, keine
    Kacheln, kein „All actions“; Selteneres steht in der Suche. Tippen öffnet, ein zweiter Tipp schließt, Halten (220 ms)
    öffnet unter dem Finger. Jedes Plus am Telefon öffnet dieses Menü über das Ereignis `based:phone-create`.
 
-9. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
+11. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
    soll wenn als background activity sein die dann transkribiert und in die inbox kommt“). Eine Sprachnotiz öffnet
-   keinen Dialog. Während sie läuft, steht über der Leiste eine dunkle Kapsel (`BasedRecordingBar`): roter Punkt,
+   keinen Dialog. Während sie läuft, steht in der Konsole an der Stelle des Felds eine Zeile (`BasedRecordingBar`): roter Punkt,
    „Recording“, die Zeit, rechts „Stop“ als rote runde Fläche. Sie ist eine eigene Zeile im Fluss der Leiste, verdeckt
    und sperrt nichts; jeder Ort, die Suche, das Schreiben einer Seite bleiben bedienbar, auch bei offener Tastatur.
    „Stop“ sichert von selbst in den Eingang (kurz „Saving voice note…“), dort wird transkribiert und abgelegt; danach
@@ -276,9 +283,9 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
    „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
 
-Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
-(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
-`BasedRecordingBar` (Kapsel der laufenden Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
+Bausteine (Abschnitt 4, nur Telefon): `BasedPhoneRow` (zweizeilige Zeile mit Zeichen oder Kästchen, Angabe rechts),
+`BasedAskField` (Feld in der Konsole, öffnet das Blatt), `BasedReviewCard` (Freigabe), `BasedPlace` (Ort als Kachel),
+`BasedRing` (Fortschritt als Ring), `BasedRecordingBar` (laufende Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
 
 ## Warum es diese Datei gibt
@@ -526,7 +533,7 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 ### Telefon · Suche und Bereiche (J2, 17.12.2026)
 
-Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
+Die Konsole verteilt ihre Orte gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
@@ -608,7 +615,7 @@ Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Bl
 
 ### Notiz auf dem Telefon
 
-Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Kapsel über der Leiste, siehe „Telefon“ Punkt 9). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+Das Mikrofon sitzt in der Mitte der Konsole, die geschriebene Notiz ist „Quick note“ im Menü am Plus. Sie öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Zeile in der Konsole, siehe „Telefon“ Punkt 11). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
 
 ### Telefon · Blockaktionen an der Tastatur
 

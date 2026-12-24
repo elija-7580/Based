@@ -8,7 +8,7 @@ import { nativePort } from "../mobile/nativeInbox.js";
 import type { History } from "../shell/router.js";
 import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
 import { PHONE_PLUS, PLUS_HOLD_MS } from "./phoneNew.js";
-import { QUICK_NOTE } from "./phoneEvents.js";
+import { PHONE_SECTION, QUICK_NOTE } from "./phoneEvents.js";
 
 const captions = { back: "Back", forward: "Forward", pages: "Home", agenda: "Agenda",
   search: "Search", create: "Quick note", close: "Hide keyboard" };
@@ -50,8 +50,7 @@ function originFor(target: Element, x: number, history: History, quickNote: bool
   }
   if (back) return history.canBack ? origin("back") : undefined;
   if (forward) return history.canForward ? origin("forward") : undefined;
-  const section = !horizontal && target.closest(".home:not([data-selected])")
-    ?.querySelector<HTMLElement>(".based-switcher [aria-checked=true]")?.dataset.value;
+  const section = !horizontal && target.closest<HTMLElement>(".home[data-section]:not([data-selected])")?.dataset.section;
   if (section === "pages" || section === "agenda") return origin(section, top);
   return top ? origin("page", true) : undefined;
 }
@@ -187,9 +186,8 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
       else if (action === "create") flushSync(() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" })));
       else if (action === "close") (document.activeElement as HTMLElement | null)?.blur();
       else {
-        const home = d.target.closest(".home:not([data-selected])");
-        if (home?.querySelector(".based-switcher [aria-checked=true][data-value=" + d.zone + "]"))
-          home.querySelector<HTMLButtonElement>(".based-switcher button[data-value=" + action + "]")?.click();
+        // Startseite und Agenda liegen nebeneinander (screens/Home.tsx hört zu).
+        if (d.target.closest(`.home[data-section=${d.zone}]:not([data-selected])`)) flushSync(() => window.dispatchEvent(new CustomEvent(PHONE_SECTION, { detail: action })));
       }
     }
     document.addEventListener("touchstart", begin, { capture: true, passive: true });

@@ -4,12 +4,16 @@
 // „Ask Based“ am Telefon (Elijá, 24.12.2026: „kurze anfragen“): ein Blatt über dem, was man gerade ansieht. Feld mit
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
+import { BrainClient } from "../brain/client.js";
 import { BasedChip, BasedDialog, BasedPhoneRow } from "@based/ui/astryx";
 import { AnswerMarkdown } from "../chat/ChatMessages.js";
 import { Composer } from "../components/Composer.js";
 import { ModelState } from "../components/ModelState.js";
+import type { PaletteCommand } from "../components/NewPalette.js";
+import { homeCommands } from "../components/useComposeCommands.js";
 import { continueAnswer, saveAnswer } from "../home/answers.js";
 import { dismissedCards } from "../home/hooks.js";
 import { TaskCard } from "../home/TaskCard.js";
@@ -33,11 +37,13 @@ export interface PhoneAskProps {
   taskID?: string | undefined;
   /** Die Seite, von der aus gefragt wird. */
   page?: { id: string; title: string } | undefined;
+  /** Was „/“ anlegen kann, dieselben Befehle wie auf Home am Rechner. */
+  create?: readonly PaletteCommand[] | undefined;
   onClose: () => void;
   onNavigate: (r: Route) => void;
 }
 
-export function PhoneAsk({ client, taskID, page, onClose, onNavigate }: PhoneAskProps) {
+export function PhoneAsk({ client, taskID, page, create, onClose, onNavigate }: PhoneAskProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
@@ -58,6 +64,14 @@ export function PhoneAsk({ client, taskID, page, onClose, onNavigate }: PhoneAsk
     setError(undefined);
     void Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
+  const [skills, setSkills] = useState<SkillRecord[]>([]);
+  useEffect(() => {
+    let live = true;
+    void new BrainClient(client).skills().then((list) => { if (live) setSkills(list); }, () => undefined);
+    return () => { live = false; };
+  }, [client]);
+  // Ein Befehl führt woanders hin: das Blatt schließt vorher.
+  const commands = homeCommands((create ?? []).map((c) => ({ ...c, run: () => { onClose(); c.run(); } })), skills);
   const leave = (r: Route) => { onClose(); onNavigate(r); };
   const send = async (text: string) => {
     if (!writable) return false;
@@ -79,7 +93,7 @@ export function PhoneAsk({ client, taskID, page, onClose, onNavigate }: PhoneAsk
         <BasedPhoneRow key={s.text} lead={<Icon name={s.icon} size={20} />} title={s.text} onClick={() => act(() => send(s.text))} />)}</section>}
     {page && !card ? <BasedChip label={`About “${page.title}”`} pressed={withPage} onChange={setWithPage} /> : null}
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
-    <Composer client={client} showDetails={false} onSubmit={send} disabled={!writable} inputID="phone-ask-input" draftKey="phone-ask" autoFocus={!taskID}
+    <Composer client={client} showDetails={false} onSubmit={send} disabled={!writable} inputID="phone-ask-input" draftKey="phone-ask" commands={commands} autoFocus={!taskID}
       label="Ask Based" placeholder={card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…"}
       notice={ui.ready ? null : <ModelState context="planner" ready={ui.ready} onSetup={leave} />} />
   </BasedDialog>;
