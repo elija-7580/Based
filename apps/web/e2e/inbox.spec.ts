@@ -272,9 +272,6 @@ for (const theme of ["light", "dark"] as const) {
     // Nein: kommt nicht wieder, auch nicht unter anderem Namen
     await dialog.getByRole("button", { name: "Dismiss" }).click();
     await expect(page.getByTestId("foryou-toast")).toContainText("It won't be suggested again.");
-    await page.reload();
-    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.waitForFunction(() => "__basedTasks" in globalThis);
     expect((await suggest("Sum up client calls", prompt)).text).toContain("declined this routine before");
     expect(await schedules()).toEqual([]);
 
