@@ -26,11 +26,14 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
   return { name, detail, api, title: name + " · " + detail, ...(effort ? { effort } : {}) };
 }
 
-/** Beschriftung am Knopf, wo wenig Platz ist (Home): „ChatGPT“, mit Denkstufe „ChatGPT · Standard“, bei Kosten je Aufruf „gpt-5 · OpenAI API“. */
+/** Beschriftung am Knopf, wo wenig Platz ist (Home): „ChatGPT“ oder das beim Namen gewählte Modell („GPT-6“), mit Denkstufe „ChatGPT · Standard“, bei Kosten je Aufruf „gpt-5 · OpenAI API“. */
 export function shortTitle(config: AiConfig, row: ModelRow, thinking = false): string {
   if (!row.choice) return row.label;
   const { name, api, title } = modelText(config, row.choice);
-  return api ? title : thinking || row.choice.kind !== "chatgpt" ? name : name.split(" · ")[0]!;
+  if (api) return title;
+  // Liste des Abos gelesen: ein beim Namen gewähltes Modell steht mit diesem da, sonst reicht der Anbieter
+  if (providerInfo(row.choice.kind).viaServer && config.planModels(row.choice.kind)) return name.slice(name.indexOf(" · ") + 3) === "Default" ? name.split(" · ")[0]! : name.slice(name.indexOf(" · ") + 3);
+  return thinking || row.choice.kind !== "chatgpt" ? name : name.split(" · ")[0]!;
 }
 
 export interface ModelRow {

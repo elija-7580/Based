@@ -25,7 +25,7 @@ interface Props {
   };
   testID: string;
   label?: string;
-  /** Am Knopf nur der Name („ChatGPT“); `thinking` nennt dazu die Denkstufe. Was extra kostet, steht immer dabei, alles Übrige im Menü. */
+  /** Am Knopf nur der Name („ChatGPT“); `thinking` nennt dazu die Denkstufe oder zeigt ihre eigene Pille. Was extra kostet, steht immer dabei, alles Übrige im Menü. */
   short?: "name" | "thinking" | undefined;
   fallback?: string;
   disabled?: boolean;
@@ -50,7 +50,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
     if (fixed) fixed.onChange(ref);
     else config.setModel(ref);
   };
-  const title = short && selected ? shortTitle(config, { ...selected, ...(active ? { choice: active } : {}) }, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
+  const title = short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
@@ -90,7 +90,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         };
       })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadPlanModels(); void config.loadCatalogs(); }}
       footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />{!fixed && <BasedKeys keys="Mod+Shift+M" />}</>} />
-    {thinking && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
+    {thinking && short !== "name" && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
       options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
         ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />}
