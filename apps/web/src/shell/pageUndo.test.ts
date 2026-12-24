@@ -52,6 +52,14 @@ describe("Schritte an Seiten zurücknehmen", () => {
     expect(takeStep()?.undo).toEqual({ op: "restore", ids: ["later"] });
     expect(takeStep()).toBeUndefined();
   });
+  it("⇧⌘Z gleich nach dem eigenen „Undo“ wartet auf dieses und wiederholt es", async () => {
+    let at = 1;
+    const back = offerUndo(undefined, async () => { await new Promise((r) => setTimeout(r, 5)); at = 0; }, { label: "Done", redo: async () => { at = 1; } });
+    void back();
+    expect((await redoNext())?.label).toBe("Done");
+    expect(at).toBe(1);
+    takeStep();
+  });
   it("Text im Hinweis", () => {
     expect(trashedText(1)).toBe("Moved to Trash");
     expect(trashedText(3)).toBe("Moved 3 pages to Trash");

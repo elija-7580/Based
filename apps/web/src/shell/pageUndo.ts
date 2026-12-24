@@ -84,7 +84,10 @@ export function offerUndo(text: string | undefined, undo: () => Promise<unknown>
     const step = steps.find((s) => s.seq === mine);
     if (!step) return;
     set(steps.filter((s) => s.seq !== mine));
-    await undo().then(() => tookBack(step), () => { putBack(step); });
+    const job = undo().then(() => tookBack(step), () => { putBack(step); });
+    // Ein ⇧⌘Z gleich danach wartet, bis der Schritt zurückgenommen ist.
+    void inLine(() => job);
+    await job;
   };
 }
 
