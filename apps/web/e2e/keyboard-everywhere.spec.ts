@@ -77,7 +77,7 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   const areas = page.getByTestId("rail");
   await areas.getByRole("button", { name: "Tasks" }).focus();
   await page.keyboard.press("ArrowDown");
-  await expect(areas.getByRole("button", { name: "Projects" })).toBeFocused();
+  await expect(areas.getByRole("button", { name: "Calendar" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(areas.getByRole("button", { name: /^Inbox/ })).toBeFocused();
@@ -87,21 +87,24 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await tools.getByRole("button", { name: /^Trash/ }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
-  // Unter den Bereichen folgt der Seitenbaum: ↓ aus „More“ hinein, ← von ganz außen zurück zu den Bereichen
-  await areas.getByRole("button", { name: "More" }).focus();
+  // Unter den Bereichen folgt der Seitenbaum: ↓ aus dem letzten Bereich hinein, ← von ganz außen zurück zu den Bereichen
+  await areas.getByRole("button", { name: "Library" }).focus();
   await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(() => !!document.activeElement?.closest("[role=tree]"))).toBe(true);
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=rail]"))).toBe(true);
-  // Die selteneren Bereiche in „More“ sind auch mit der Tastatur erreichbar; Esc gibt den Fokus zurück.
-  await areas.getByRole("button", { name: "More" }).focus();
+  // Was zu einem Bereich gehört, steht in seiner Spalte daneben und ist mit der Tastatur erreichbar: Enter öffnet die
+  // Library, → geht in ihre Spalte, ↓ bis Drive, ← zurück in die Leiste.
+  await areas.getByRole("button", { name: "Library" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("sidebar-drive")).toBeVisible();
-  for (let i = 0; i < 8 && !(await page.getByTestId("sidebar-drive").evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
-  await expect(page.getByTestId("sidebar-drive")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(areas.getByRole("button", { name: "More" })).toBeFocused();
+  await expect(page.getByTestId("family-drive")).toBeVisible();
+  await areas.getByRole("button", { name: "Library" }).focus();
+  await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 8 && !(await page.getByTestId("family-drive").evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("family-drive")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=rail]"))).toBe(true);
 
   // Das erste ← oben hat „Private“ zugeklappt; → klappt es wieder auf.
   await page.getByRole("tree", { name: "Pages" }).getByRole("button", { name: "Private" }).focus();

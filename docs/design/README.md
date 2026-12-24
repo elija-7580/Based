@@ -125,8 +125,8 @@ Web-Ansicht — offene Architekturfrage.
   Liste: Zeilen hängen ihren Innenabstand heraus. Galerie: Karten ohne Bild sind eine ruhige Fläche ohne leeres Cover.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
-- **Hülle (22. 12. 2026):** eine beschriftete Leiste mit neun Bereichen, „More“ für die selteneren, darunter Favorites und
-  Private, unten Sync, Papierkorb und Einstellungen. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts` dazu.
+- **Hülle (22. 12. 2026):** eine beschriftete Leiste mit sieben Bereichen (seit 24. 12.; Zugehöriges in der Spalte des
+  Bereichs, siehe `elements.md` Punkt 12), darunter Favorites und Recent, unten Sync, Papierkorb und Einstellungen. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts` dazu.
   Rechtsklick pinnt, verschiebt oder blendet aus, Ziehen sortiert um; das gilt pro Gerät. ⌘\ klappt auf eine schmale
   Spalte mit Symbolen ein; „Show sidebar“ steht dann oben darin (Überfahren zeigt die Leiste daneben). Zeichen in Zeilen
   ohne eigenes Icon sind Strichzeichen in `muted`.

@@ -271,7 +271,9 @@ a.plan-tile:hover { background: var(--surface-raised); }
 
 /* Agents als Arbeitsfläche in drei Spalten (AgentsView.tsx, docs/design/elements.md „Arbeitsfläche in Spalten“):
    jede Spalte rollt für sich, 1-px-Linien trennen sie. Schmal liegt die Vorschau über den Aufgaben. */
-.area-topbar ~ .content[data-fill], .panel .area-topbar ~ .content[data-fill] { flex: 1; min-height: 0; padding: 0; display: flex; }
+.area-topbar ~ .content[data-fill], .panel .area-topbar ~ .content[data-fill] { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; }
+/* Schmales Fenster ohne Spalte des Bereichs: die Reiter stehen über der Fläche, nicht daneben. */
+.content[data-fill] > .area-strip { flex: none; margin: 0; padding-inline: var(--space-4); }
 .content[data-fill] > .column { flex: 1; min-width: 0; min-height: 0; gap: 0; }
 .content[data-fill] .team-usage-warning { padding: var(--space-2) var(--space-4); }
 .agents-view { flex: 1; min-height: 0; display: flex; container: agents / inline-size; border-top: 1px solid var(--line); }
@@ -314,7 +316,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agents-steps li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
 .agents-steps li[data-failed] { color: var(--danger); }
 .agents-back { display: none; }
-@container agents (max-width: 60rem) {
+/* Neben Leiste und Spalte des Bereichs bleiben bei 1280 px rund 51rem: die Vorschau (mit dem Hinweis auf das Modell) bleibt ab 50rem stehen. */
+@container agents (max-width: 50rem) {
   .agents-grid { grid-template-columns: 13rem minmax(0, 1fr); }
   .agents-preview { display: none; }
   .agents-view[data-front] .agents-tasks { display: none; }
