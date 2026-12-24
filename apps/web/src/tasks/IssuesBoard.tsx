@@ -69,6 +69,15 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   useEffect(() => { if (any && paneActive && idleFocus(document.activeElement)) focusCard(selected?.taskID); }, [any, paneActive]);
 
   const open = (c: IssueCard) => { setPicked(c.taskID); setOpened(c.taskID); };
+  // Zurück zur Karte, auch wenn sie inzwischen in einer anderen Spalte steht. Wer schon weiter ist, behält seine Auswahl.
+  const closeSheet = () => {
+    const id = opened;
+    setOpened(undefined);
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (idleFocus(now) || now?.closest("[role=dialog], dialog")) focusCard(id);
+    });
+  };
   const github = (c: IssueCard) => { void openExternal(issueURL(c)); };
   const give = (c: IssueCard, to: Assignee) => {
     setError(undefined);
@@ -121,7 +130,8 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
         {repos.length > 1 ? <BasedPicker label="Repository" options={[{ id: ALL, label: "All repositories" }, ...repos.map((r) => ({ id: r, label: r }))]} value={shownRepo} onChange={setRepo} defaultValue={ALL} testID="issues-repo" /> : null}
         {selected ? <span className="runs-selected" data-testid="issues-selected">
           <span className="t-desc runs-selected-text">#{selected.number}</span>
-          {canAssign(selected) ? <span ref={assign}><BasedMenu label="Assign" keys="A" align="end" items={assignItems(selected)} /></span> : null}
+          {/* Das offene Menü gehört zu genau einem Issue: wechselt die Auswahl, schließt es, statt ein anderes zu vergeben. */}
+          {canAssign(selected) ? <span ref={assign}><BasedMenu key={selected.taskID} label="Assign" keys="A" align="end" items={assignItems(selected)} /></span> : null}
           <BasedButton label="Open on GitHub" variant="ghost" keys="O" onClick={() => github(selected)} />
         </span> : null}
       </div>
@@ -144,7 +154,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           </section>
         ))}
       </div>
-      <BasedSheet open={!!detail} onClose={() => { const id = opened; setOpened(undefined); requestAnimationFrame(() => focusCard(id)); }} title={detail?.title ?? "Issue"} {...(detail ? { subtitle: `${detail.repo} #${detail.number} · ${labelOf(detail)} · ${detail.state}` } : {})} testID="issue-detail">
+      <BasedSheet open={!!detail} onClose={closeSheet} title={detail?.title ?? "Issue"} {...(detail ? { subtitle: `${detail.repo} #${detail.number} · ${labelOf(detail)} · ${detail.state}` } : {})} testID="issue-detail">
         {detail && detailTask ? <span className="issue-detail">
           {result ? <span className="issue-result">{result}</span> : null}
           {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : <span className="t-desc">Nobody works on this yet.</span>}
