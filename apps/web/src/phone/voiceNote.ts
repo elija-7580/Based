@@ -58,15 +58,20 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
       recorder.pause();
       held = performance.now();
     });
-    track?.addEventListener?.("unmute", () => {
+    const resume = () => {
       if (recorder.state !== "paused" || held === undefined) return;
       waited += performance.now() - held;
       held = undefined;
       recorder.resume();
-    });
+    };
+    track?.addEventListener?.("unmute", resume);
+    // "unmute" can get lost while the app sleeps. Back in front, a microphone that is live again goes on.
+    const visible = () => { if (!document.hidden && track && !track.muted) resume(); };
+    document.addEventListener("visibilitychange", visible);
+    const quiet = () => document.removeEventListener("visibilitychange", visible);
     track?.addEventListener?.("ended", () => stop());
-    recorder.addEventListener("stop", deliver, { once: true });
-    recorder.addEventListener("error", release, { once: true });
+    recorder.addEventListener("stop", () => { quiet(); deliver(); }, { once: true });
+    recorder.addEventListener("error", () => { quiet(); release(); }, { once: true });
     recorder.start(1000);
     return { stop, elapsed, paused };
   } catch (error) {

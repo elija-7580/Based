@@ -147,6 +147,9 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(detail).toBeVisible();
   await expect(detail.getByRole("heading", { level: 1 })).toContainText("sync engines");
   await expect(detail.getByTestId("timeline")).toBeVisible();
+  // Die Enden der Achse stehen in einer Zeile (24.12.2026: „1 Jan“ stand unter „10 Dec“)
+  const ends = await detail.getByTestId("timeline").locator(".axis > span").evaluateAll((els) => [els[0]!, els[els.length - 1]!].map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(ends[0]).toBe(ends[1]);
   await expect(detail.getByTestId("agent-started-from")).toContainText("Research open-source sync engines");
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
   await page.goBack();
@@ -203,8 +206,9 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
   const d = page.getByTestId("project-detail");
   await expect(d).toBeVisible();
   await expect(d.getByTestId("project-landed")).toContainText("offline maps");
-  await expect(d.getByRole("region", { name: "Updates from the main agent" })).toContainText("offline maps");
-  await expect(d.getByText("Done this week")).toBeVisible();
+  // Was der Hauptagent ablegt, steht im Text der Projektseite, der hier zum Schreiben offen ist
+  await expect(d.getByTestId("project-body")).toContainText("offline maps");
+  await expect(d.getByRole("region", { name: "Properties" })).toContainText("Active");
 });
 
 test("Work progress opens the matching row and respects the current view", async ({ page }) => {

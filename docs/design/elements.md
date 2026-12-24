@@ -277,6 +277,8 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    Mikrofon weg, steht „Paused“ mit grauem Punkt, und die Aufnahme geht weiter, sobald es zurück ist. Verstecken oder
    Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
    „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
+   In der iPhone-App stehen dieselben drei Teile (Zustand, Zeit, „Stop“) als Live Activity am Sperrbildschirm und
+   in der Dynamic Island, gezeichnet vom System (`apps/mobile/ios/Activity`); die Kapsel bleibt die Quelle.
 
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
 (zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
@@ -672,6 +674,27 @@ zeigt den Namen und darunter in `description` die Adresse; ↑/↓ bewegen die W
 Semikolon, Einfügen und Verlassen des Feldes machen aus gültigem Text einen Eintrag, ungültiger Text bleibt stehen und wird
 beim Absenden am Feld gemeldet. Rücktaste im leeren Feld nimmt den letzten Eintrag weg. Gleicher Eintrag im Design-Kit
 unter „Form fields“.
+
+### Eigenschaften einer Seite und Projekt als Seite (24.12.2026)
+
+Elija 24.12.2026 zur Projektseite: „eher auch wieder wie so 'ne Seite … die man bearbeiten kann“, das Eingabefeld „wie bei
+Overview“. Ein Ding mit eigenem Screen (Projekt) ist eine Seite in **einer Spalte** (höchstens 46rem, eine linke Kante für
+Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Leiste.
+
+- **Titel und Untertitel** sind Text, der beim Anklicken an seiner Stelle zum Feld wird: `BasedEditableText` zeigt, 
+  `BasedInlineName` schreibt. Enter und Verlassen speichern, Escape verwirft. Leer steht gedämpft die Aktion („Add a goal“).
+- **Eigenschaften** stehen als `BasedPropertyRow` darunter: Höhe `md`, links gedämpft der Name, rechts der Wert, keine
+  Fläche, keine Kante. Eine Auswahl ist `BasedMenu` in `ghost` mit dem Wert als Beschriftung, ein Betrag oder Text
+  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Seltenes bleibt unter „More“.
+- **Wie weit** ist eine Aussage in der Zeile „Progress“ mit `ProgressCircle` davor („3 of 8 tasks done · Beta 12 Jan, on track“).
+- **Abschnitte** (Now, Tasks, Milestones, Connected, Activity) sind Überschrift `t-section` plus Zeilen mit `StatusCircle`.
+  Ein leerer Abschnitt erklärt sich nicht in einem Absatz: er fehlt oder zeigt nur seine eine Aktion („Add milestone“, „Link…“).
+- **Der Text** der Seite steht eingebettet zum Schreiben da; gibt es noch keine Seite, steht „Write something…“, und die Seite
+  entsteht erst mit dem ersten Schreiben.
+- **Das Eingabefeld** an den Hauptagenten steht unten fest (außerhalb des rollenden Inhalts), in der Form von Home und mit
+  den Kanten der Spalte. Ist das Ding geschlossen, steht dort ein Satz und „Reopen“.
+
+Gleicher Eintrag im Design-Kit unter „Page properties“.
 
 ### Suchbare Auswahl mit Favoriten
 

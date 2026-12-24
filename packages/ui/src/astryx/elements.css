@@ -168,6 +168,16 @@
   .based-form:has(> .astryx-field) > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
 }
 .based-inline-name { display: block; flex: 1; min-width: 0; max-width: 28rem; }
+/* Eigenschaftenzeile und Text, der an seiner Stelle zum Feld wird (elements.md, „Eigenschaften einer Seite“) */
+.based-property { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); align-items: center; column-gap: var(--space-3); min-height: var(--control-md); }
+.based-property-label { color: var(--muted); font-size: var(--type-ui-size); user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-property-value { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--type-ui-size); color: var(--ink); }
+.based-property-value > .based-inline-name { max-width: 16rem; }
+.based-editable { min-width: 0; overflow-wrap: anywhere; border-radius: var(--radius-sm); }
+.based-editable[role="button"] { cursor: text; }
+.based-editable[role="button"]:hover { background: var(--surface-raised); }
+.based-editable[role="button"]:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: var(--space-half); }
+.based-editable[data-empty] { color: var(--muted); }
 .based-detail { display: flex; flex-direction: column; min-width: 0; gap: var(--space-4); }
 @media (pointer: fine) {
   .page.page-database:has(.based-detail) { padding-top: var(--space-2); }
