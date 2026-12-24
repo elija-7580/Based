@@ -23,6 +23,8 @@ import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
+import { isMemberSession } from "../shell/members.js";
+import { MemberAccount } from "../screens/settings/MemberAccount.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
@@ -136,6 +138,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Gast-Tab (shell/guestScope.ts): es gibt keine Bereiche, also keine Icon-Leiste. Eingeklappt (⌘\, schmales Fenster)
   // ist die Leiste dann ganz weg wie am Handy, „Show sidebar“ steht oben links über der Seite.
   const guest = isGuest();
+  const guestServer = guest ? syncConfig.get() : undefined;
+  const memberServer = guestServer && isMemberSession(guestServer) ? guestServer : undefined;
   // Was das Seitenmenü einem Gast anbietet: ohne Bearbeiten-Rolle nur Öffnen, Link und Export (der Server lehnte
   // alles andere ab, die Seite spränge zurück); Favoriten und „Home“ gehören zum Workspace des Besitzers.
   const guestAccess = (id: string): "edit" | "read" | undefined => !guest ? undefined : guestMayEdit(id, (x) => outline?.nodes[x]?.parent) ? "edit" : "read";
@@ -778,6 +782,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <div className="area-section sidebar-files" role="group" aria-label="Shared view">
           {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} count={outline.trash.length} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
+          {/* Mitglied mit eigenem Konto (24.12.2026): Passwort, zweiter Faktor, abmelden. Gäste über einen Link sehen nichts davon. */}
+          {memberServer ? <MemberAccount server={memberServer} onSignedOut={() => leaveGuest()} /> : null}
         </div>
       ) : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}

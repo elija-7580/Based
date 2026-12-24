@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Anmeldung des eigenen Kontos absichern (24.12.2026): zweiter Faktor an und aus, neue Codes, Firmen-Login verbinden.
+// Ein Baustein für alle Rollen: Besitzer und Admin im Menü „Based account“ (AccountGroup.tsx), Mitglieder im Menü
+// „Your account“ (MemberAccount.tsx).
+import { BasedButton, BasedDialog, BasedField, type BasedMenuItem } from "@based/ui/astryx";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCompanySignIn } from "../../components/CompanySignIn.js";
+import { useSecondFactor } from "../../components/SecondFactor.js";
+import { companySelf, disconnectCompany, startCompanyConnect, type CompanySelf } from "../../shell/companySignIn.js";
+import { copyText } from "../../shell/copyText.js";
+import { qrDataURL } from "../../shell/qr.js";
+import { confirmTwoFactor, newTwoFactorCodes, readableSecret, startTwoFactor, stopTwoFactor, twoFactorState, type TwoFactorState } from "../../shell/twoFactor.js";
+import type { SyncConfig } from "../../worker/protocol.js";
+import { Snippet } from "./parts.js";
+
+type Step = "on" | "scan" | "off" | "codes" | "connect" | "disconnect";
+
+/** Wiederherstellungs-Codes gibt es nur einmal zu sehen: der Dialog schließt allein über „I saved them“. */
+export function RecoveryCodes({ codes, twoFactor, onClose }: { codes: string[]; twoFactor: boolean; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <BasedDialog open form required onClose={onClose} title="Save your recovery codes" testID="account-codes"
+      subtitle={twoFactor
+        ? "If you lose your phone, enter one of these codes instead of the one from the app. Each code works once. Older codes no longer work. They are shown only now."
+        : "If you forget your password, one of these codes lets you set a new one. Each code works once. They are shown only now."}
+      actions={<>
+        <BasedButton label={copied ? "Copied" : "Copy codes"} onClick={() => void copyText(codes.join("\n")).then(setCopied)} />
+        <BasedButton label="I saved them" variant="primary" onClick={onClose} />
+      </>}>
+      <Snippet testID="account-codes-list">{codes.join("\n")}</Snippet>
+    </BasedDialog>
+  );
+}
+
+export interface SignInSecurity {
+  two: TwoFactorState | undefined;
+  company: CompanySelf | undefined;
+  items: BasedMenuItem[];
+  dialogs: ReactNode;
+}
+
+/** `ownCodes`: der Besitzer hat für neue Codes schon einen eigenen Eintrag. `onChanged`: Stand des Kontos neu laden.
+ *  `revision`: zählt hoch, wenn der Besitzer den Firmen-Login ändert; „Connect …“ erscheint dann ohne Neuladen. */
+export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChanged, revision = 0 }: { ownCodes?: boolean; onChanged?: () => void; revision?: number } = {}): SignInSecurity {
+  const [two, setTwo] = useState<TwoFactorState>();
+  const [company, setCompany] = useState<CompanySelf>();
+  const [step, setStep] = useState<Step>();
+  const [current, setCurrent] = useState("");
+  const [code, setCode] = useState("");
+  const [setup, setSetup] = useState<{ secret: string; uri: string }>();
+  const [codes, setCodes] = useState<string[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const second = useSecondFactor();
+
+  const latest = useRef(server);
+  latest.current = server;
+  const asked = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++asked.current;
+    const [t, c] = await Promise.all([twoFactorState(latest.current), companySelf(latest.current)]);
+    if (mine !== asked.current) return;
+    setTwo(t);
+    setCompany(c);
+  }, [server.url, server.token]);
+  useEffect(() => { void load(); }, [load, revision]);
+  const changed = async () => { await load(); onChanged?.(); };
+
+  const browser = useCompanySignIn(async () => { setStep(undefined); await changed(); });
+  const open = (next: Step) => { setStep(next); setCurrent(""); setCode(""); setError(""); second.reset(); browser.cancel(); };
+  const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); setSetup(undefined); } };
+  const run = async (work: () => Promise<void>, fallback: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try { await work(); } catch (e) { setError(second.explain(e, fallback)); } finally { setBusy(false); }
+  };
+  const name = company?.label ?? "your company";
+  const submit = () => {
+    if (step === "scan") return void run(async () => { const r = await confirmTwoFactor(server, code); setStep(undefined); setSetup(undefined); setCodes(r.recoveryCodes); await changed(); }, "Could not turn on two-step sign-in.");
+    if (!current || second.missing) return;
+    if (step === "on") return void run(async () => { setSetup(await startTwoFactor(server, current, second.value)); setStep("scan"); setCurrent(""); }, "Could not start the setup.");
+    if (step === "off") return void run(async () => { await stopTwoFactor(server, current, second.value); setStep(undefined); await changed(); }, "Could not turn off two-step sign-in.");
+    if (step === "codes") return void run(async () => { const r = await newTwoFactorCodes(server, current, second.value); setStep(undefined); setCodes(r.recoveryCodes); await changed(); }, "Could not create recovery codes.");
+    if (step === "disconnect") return void run(async () => { await disconnectCompany(server, current, second.value); setStep(undefined); await changed(); }, "Could not disconnect the company sign-in.");
+    if (step === "connect" && !browser.waiting) {
+      setError("");
+      browser.start(server.url, () => startCompanyConnect(server, current, second.value), (e) => setError(second.explain(e, "Could not start the company sign-in.")));
+    }
+  };
+  const qr = useMemo(() => { try { return setup ? qrDataURL(setup.uri) : undefined; } catch { return undefined; } }, [setup]);
+
+  // Wer nur den Firmen-Login hat, kennt kein Passwort hier: der zweite Schritt ist dort Sache der Firma.
+  const items: BasedMenuItem[] = company?.only ? [] : [
+    ...(!two?.available ? [] : two.enabled ? [
+      ...(ownCodes ? [] : [{ label: "New recovery codes…", description: `${two.recoveryCodes ?? 0} left`, onSelect: () => open("codes") }]),
+      { label: "Turn off two-step sign-in…", description: "On: password and a code", onSelect: () => open("off") },
+    ] : [{ label: "Turn on two-step sign-in…", description: "Password and a code from your phone", onSelect: () => open("on") }]),
+    ...(!company?.configured || !company.account ? [] : company.connected
+      ? [{ label: `Disconnect ${name}…`, ...(company.email ? { description: company.email } : {}), onSelect: () => open("disconnect") }]
+      : [{ label: `Connect ${name}…`, description: "Sign in with your company account", onSelect: () => open("connect") }]),
+  ];
+  const texts: Record<Exclude<Step, "scan">, { title: string; subtitle: string; action: string }> = {
+    on: { title: "Turn on two-step sign-in", subtitle: "After your password, Based also asks for a code from an authenticator app on your phone. Enter your password to start.", action: "Continue" },
+    off: { title: "Turn off two-step sign-in?", subtitle: "After that, your password alone is enough to sign in.", action: "Turn off" },
+    codes: { title: "New recovery codes", subtitle: "Your old codes stop working. Enter your password to continue.", action: "Create codes" },
+    connect: { title: `Connect ${name}`, subtitle: "You sign in there once. After that you can use your company account to sign in here.", action: "Continue" },
+    disconnect: { title: `Disconnect ${name}?`, subtitle: "You then sign in with your email and password again.", action: "Disconnect" },
+  };
+  const shown = step && step !== "scan" ? texts[step] : undefined;
+  const waiting = busy || browser.busy;
+
+  return {
+    two, company, items,
+    dialogs: <>
+      {shown ? (
+        <BasedDialog open form busy={waiting} onClose={close} onSubmit={submit} title={shown.title} subtitle={shown.subtitle} testID="security-dialog"
+          actions={<>
+            <BasedButton label="Cancel" variant="ghost" disabled={waiting} onClick={close} />
+            {browser.waiting ? null : <BasedButton label={shown.action} variant={step === "off" ? "danger" : "primary"} busy={waiting} disabled={!current || second.missing} onClick={submit} keys="Mod+Enter" />}
+          </>}>
+          {browser.waiting ? browser.panel() : <>
+            <BasedField label="Password" type="password" autoComplete="current-password" autoFocus value={current} onChange={setCurrent} disabled={waiting} onEnter={submit} />
+            {second.field({ disabled: waiting, onEnter: submit })}
+          </>}
+          {error || browser.error ? <p role="alert" className="dialog-error">{error || browser.error}</p> : null}
+        </BasedDialog>
+      ) : null}
+      {step === "scan" && setup ? (
+        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Scan this with your authenticator app" testID="security-scan"
+          subtitle="Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows."
+          actions={<>
+            <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
+            <BasedButton label="Turn on" variant="primary" busy={busy} disabled={!code.trim()} onClick={submit} keys="Mod+Enter" />
+          </>}>
+          {qr ? <img className="tailnet-qr security-qr" src={qr} alt="Setup code for your authenticator app" width={192} height={192} /> : null}
+          <Snippet testID="security-secret">{readableSecret(setup.secret)}</Snippet>
+          <BasedField label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus value={code} onChange={setCode} disabled={busy} placeholder="123456" onEnter={submit} hint="No camera? Type the key above into the app." />
+          {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+        </BasedDialog>
+      ) : null}
+      {codes ? <RecoveryCodes codes={codes} twoFactor onClose={() => setCodes(undefined)} /> : null}
+    </>,
+  };
+}

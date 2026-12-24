@@ -5,12 +5,17 @@
 // des Besitzers. Admins arbeiten wie der Besitzer, Mitglieder sehen nur Freigegebenes. Der Server verschickt keine
 // Mail: Einladen und Zurücksetzen geben einen Einmal-Code, den man selbst weitergibt.
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure, thisDeviceName } from "./account.js";
+import { call, failure, sessionFrom, thisDeviceName } from "./account.js";
+import { rememberGuest } from "./guest.js";
+import { secretVault } from "./storage.js";
 
 export type MemberRole = "admin" | "member";
 export interface Member { id: string; login: string; name: string; role: MemberRole; signedIn: number; pages?: number;
   /** Adresse des Admins, mit dessen Einmal-Code dieses Konto zuletzt sein Passwort bekam. */
-  codeBy?: string }
+  codeBy?: string;
+  twoFactor?: boolean;
+  /** Mit dem Firmen-Login verbunden; `companyOnly`: hat gar kein eigenes Passwort. */
+  companySignIn?: boolean; companyOnly?: boolean }
 export interface MemberInvite { id: string; kind: "invite" | "reset"; login: string; name: string; role: MemberRole; expiresAt: number }
 export interface MemberList { owner?: { login: string }; members: Member[]; invites: MemberInvite[] }
 export interface MemberCode { id: string; code: string; expiresAt: number }
@@ -41,6 +46,7 @@ export async function listMembers(server: SyncConfig): Promise<MemberList | unde
     members: rows(data.members).filter((m) => typeof m.id === "string" && typeof m.login === "string").map((m) => ({
       id: m.id as string, login: m.login as string, name: typeof m.name === "string" && m.name ? m.name : m.login as string, role: role(m.role),
       signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}), ...(typeof m.codeBy === "string" && m.codeBy ? { codeBy: m.codeBy } : {}),
+      ...(m.twoFactor === true ? { twoFactor: true } : {}), ...(m.companySignIn === true ? { companySignIn: true } : {}), ...(m.companyOnly === true ? { companyOnly: true } : {}),
     })),
     invites: rows(data.invites).filter((c) => typeof c.id === "string" && typeof c.login === "string").map((c) => ({
       id: c.id as string, kind: c.kind === "reset" ? "reset" as const : "invite" as const, login: c.login as string, name: typeof c.name === "string" ? c.name : "",
@@ -60,8 +66,8 @@ export const resetMemberPassword = (server: SyncConfig, id: string) =>
 export const removeMember = (server: SyncConfig, id: string) =>
   send<{ ok: true }>(server, "/members/v1/accounts/" + encodeURIComponent(id), { method: "DELETE" }, "Could not remove the member.");
 
-export const changeOwnPassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean) =>
-  send<{ signedOut: number }>(server, "/members/v1/me/password", { body: { current, password, signOutOthers } }, "Could not change the password.");
+export const changeOwnPassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean, secondFactor?: string) =>
+  send<{ signedOut: number }>(server, "/members/v1/me/password", { body: { current, password, signOutOthers, secondFactor } }, "Could not change the password.");
 /** Wer ist mit diesem Token angemeldet? `undefined` bei Gästen über einen Link und bei älteren Servern. */
 export async function memberSelf(server: SyncConfig): Promise<{ login: string; role: MemberRole } | undefined> {
   try {
@@ -74,12 +80,21 @@ export async function memberSelf(server: SyncConfig): Promise<{ login: string; r
 export const signOutMember = (server: SyncConfig) => send<{ ok: true }>(server, "/members/v1/me/logout", { body: {} }, "Could not sign out.");
 
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */
-export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch): Promise<SyncConfig> {
-  const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName() }, ...(request ? { request } : {}) });
+export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
+  const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
   if (!r.ok) throw await failure(r, "Could not use this code.");
-  const token = ((await r.json().catch(() => undefined)) as { token?: unknown } | undefined)?.token;
-  if (typeof token !== "string" || !/^bd[ou]_[\w-]+$/.test(token)) throw new Error("Invalid response from the server.");
-  return { url: url.trim().replace(/\/+$/, ""), token };
+  return sessionFrom(url, await r.json().catch(() => undefined));
+}
+
+/** Tokens eines Mitglieds (`bdu_`): es sieht nur Freigegebenes, also kein Token für den Arbeitsbereich dieses Geräts. */
+export const isMemberSession = (device: SyncConfig) => device.token.startsWith("bdu_");
+/**
+ * Ein Mitglied öffnet wie ein eingeladener Gast: eigener Speicher, kein Arbeitsbereich des Besitzers auf diesem Gerät.
+ * Das Token liegt verschlüsselt im Gerät. Lädt die Seite neu.
+ */
+export async function openAsMember(device: SyncConfig): Promise<void> {
+  const id = await rememberGuest(secretVault(), { server: device.url, secret: device.token });
+  location.replace(`${location.pathname}?guest=${id}`);
 }
 
 /** Text zum Weitergeben: Adresse des Servers und Code, in dieser Reihenfolge gebraucht. */

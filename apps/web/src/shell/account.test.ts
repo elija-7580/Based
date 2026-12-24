@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { accountConfigured, passwordHint, recoverAccount, signIn, thisDeviceName } from "./account.js";
+import { accountConfigured, passwordHint, recoverAccount, SecondFactorNeeded, signIn, thisDeviceName } from "./account.js";
 
 it("names this device for the device list", () => {
   expect(thisDeviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", false)).toBe("Safari on Mac");
@@ -42,4 +42,18 @@ it("checks a new password before it is sent", () => {
   expect(passwordHint("short")).toMatch(/12/);
   expect(passwordHint("long enough password", "long enough passwort")).toMatch(/match/);
   expect(passwordHint("long enough password", "long enough password")).toBeUndefined();
+});
+
+it("asks for the second factor only when the server says the password was right", async () => {
+  const seen: unknown[] = [];
+  const server = (async (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { secondFactor?: string };
+    seen.push(body.secondFactor);
+    return body.secondFactor === "123456" ? Response.json({ token: "bdo_abc" }, { status: 201 }) : Response.json({ error: "Enter the code", secondFactor: true }, { status: 401 });
+  }) as typeof fetch;
+  await expect(signIn("https://sync.example", "a@b.c", "x", server)).rejects.toBeInstanceOf(SecondFactorNeeded);
+  expect(await signIn("https://sync.example", "a@b.c", "x", server, "123456")).toMatchObject({ token: "bdo_abc" });
+  expect(seen).toEqual([undefined, "123456"]);
+  const wrong = await signIn("https://sync.example", "a@b.c", "x", (async () => Response.json({ error: "Wrong email or password" }, { status: 401 })) as typeof fetch).catch((e: unknown) => e);
+  expect(wrong).not.toBeInstanceOf(SecondFactorNeeded);
 });
