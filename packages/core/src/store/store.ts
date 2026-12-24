@@ -799,15 +799,20 @@ export class WorkspaceStore {
     if (this.lazySource) {
       // Ebene für Ebene in je einer Abfrage holen statt je Block einzeln.
       let level = ["b:" + id];
+      const levels = new Set<string>([id]);
       while (level.length > 0 && this.lazySource) {
         this.loadGroups(level);
-        level = level.flatMap((p) => this.children(p).map((c) => "b:" + c));
+        // Jede Ebene nur einmal (Kreise, siehe orphans.ts, breakCycles).
+        level = level.flatMap((p) => this.children(p).filter((c) => !levels.has(c) && !!levels.add(c)).map((c) => "b:" + c));
       }
     }
     const out: string[] = [];
     const stack = [...this.children("b:" + id)].reverse();
+    const seen = new Set<string>([id]);
     while (stack.length) {
       const cur = stack.pop()!;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
       out.push(cur);
       stack.push(...[...this.children("b:" + cur)].reverse());
     }
@@ -1453,10 +1458,12 @@ export class WorkspaceStore {
   private nestedTrashables(id: string): string[] {
     const out: string[] = [];
     const stack = [...this.children("b:" + id)].reverse();
+    const seen = new Set<string>([id]);
     while (stack.length) {
       const cur = stack.pop()!;
       const b = this.blocks.get(cur);
-      if (!b) continue;
+      if (!b || seen.has(cur)) continue;
+      seen.add(cur);
       if (this.isTrashable(b)) {
         out.push(cur);
         continue;
@@ -1468,7 +1475,8 @@ export class WorkspaceStore {
 
   containingPage(id: string): string | undefined {
     let cur = this.blocks.get(id);
-    while (cur) {
+    // Grenze gegen Kreise (siehe orphans.ts, breakCycles)
+    for (let n = 0; cur && n < 10_000; n++) {
       if (cur.type === "page" || cur.type === "databasePage") return cur.id;
       if (!cur.parent.startsWith("b:")) return undefined;
       cur = this.blocks.get(cur.parent.slice(2));

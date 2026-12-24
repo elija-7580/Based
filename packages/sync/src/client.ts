@@ -5,6 +5,8 @@
 import {
   compareStamps,
   keyOf,
+  breakCycles,
+  nestedPages,
   orphanCandidates,
   rescueOrphans,
   safeParseRecord,
@@ -356,6 +358,8 @@ export class SyncClient {
   private roundAbort: AbortController | undefined;
   /** Der geschuldete Voll-Pull (`FULL_PULL_OWED_KEY`) wurde in dieser Sitzung schon versucht. */
   private owedTried = false;
+  /** Der ganze Workspace wurde in dieser Sitzung schon auf ineinander geschobene Seiten geprüft. */
+  private cyclesChecked = false;
   /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
@@ -800,6 +804,11 @@ export class SyncClient {
     }
     const rescued = rescueOrphans(this.store, candidates);
     if (rescued.length > 0) log?.("warning", `Sync: recovered ${rescued.length} orphaned block${rescued.length === 1 ? "" : "s"} into the Trash`);
+    // Erst jetzt, mit allen Seiten der Runde: ein Teil eines Kreises kann in einer späteren Pull-Seite aufgelöst sein.
+    // Einmal je Sitzung über alles, damit auch Kreise aus der Zeit vor dieser Regel verschwinden.
+    const apart = breakCycles(this.store, this.cyclesChecked ? candidates : [...candidates, ...nestedPages(this.store)]);
+    this.cyclesChecked = true;
+    if (apart.length > 0) log?.("warning", `Sync: moved ${apart.length} page${apart.length === 1 ? "" : "s"} back to the top level (two devices had moved pages into each other)`);
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
     return result;
