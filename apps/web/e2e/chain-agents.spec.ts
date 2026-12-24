@@ -163,13 +163,13 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   await page.goto("/#notifications");
   await row("Loyalty card for regulars").click();
   const status = page.locator(".inbox-idea");
-  await expect(status).toContainText("Idea filing is off, so this stays in Inbox.");
+  await expect(status).toContainText("Automatic filing is off, so this stays in Inbox.");
   // Die Größen- und Themenprüfung lädt neu. WebKit behält in Playwright ohne festes Profil den lokalen Speicher nicht
   // (andere Specs nehmen dafür `launchPersistentContext`); die noch nicht abgeglichene Idee wäre danach weg.
   if (browserName === "chromium") await polish(page, "r2-kette-a5-ohne-regel", () => status, async () => {
     await page.goto("/#notifications");
     await row("Loyalty card for regulars").click();
-    await expect(status).toContainText("Idea filing is off");
+    await expect(status).toContainText("Automatic filing is off");
   });
   // Von dort geht der Dialog zur Einrichtung direkt auf.
   await status.getByRole("button", { name: "Set up filing" }).click();

@@ -146,6 +146,19 @@ Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnosti
 liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
 Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
 
+**Keine lange Seite (seit 24. 12. 2026).** Elijá: „manche Sachen in den Einstellungen sehr unübersichtlich“. Eine Seite
+der Einstellungen ist höchstens etwa zwei Fensterhöhen lang; was mehr braucht, wird in Reiter geteilt. Agents & AI:
+Models · Agents · Skills · Privacy · Memories. Sync & server: Sync & server · Advanced · This device (kein Knopf
+neben dem Titel mehr). Preferences: Appearance · Sidebar · Home & pages · Meeting notes · Language & region. Was selten
+gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „Save“ steht in der Karte, deren Felder es
+speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
+Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
+
+**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
+verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
+by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
+Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 
 Elija, 22. 12.: „bitte allgemein popups reduzieren“, „eher so einzelne Felder“. Angebote, die man verbindet
