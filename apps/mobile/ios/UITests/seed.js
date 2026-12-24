@@ -60,13 +60,16 @@
     o.pr = w.id; await c.agents({ op: 'inboxSync' });
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
-  const press = (name) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === name)?.click();
-  press("Skip");
-  await wait(300);
   for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
   location.hash = "home";
   await wait(500);
-  press("Skip");
-  await wait(300);
+  // Auf dem frischen Gerät steht an Stelle von Home noch die Tour: überspringen und leer anfangen.
+  const press = (name) => [...document.querySelectorAll(".welcome button")].find((b) => b.textContent.trim().startsWith(name))?.click();
+  for (let i = 0; i < 20 && document.querySelector("[data-testid=welcome]"); i++) {
+    for (const name of ["Skip", "Start empty"]) press(name);
+    await wait(400);
+  }
+  location.hash = "home";
+  await wait(800);
   ready();
 })().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

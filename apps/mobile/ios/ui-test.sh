@@ -6,6 +6,7 @@
 set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
+bundle=$(sed -n "s/^ *BASED_BUNDLE_ID: *//p" project.yml)
 type=${BASED_SIMULATOR:-iPhone 17 Pro}
 # Die App spricht ihren Inhalt über einen festen Port an, und Simulatoren teilen sich die Ports des Mac.
 if lsof -nP -iTCP:54781 -sTCP:LISTEN >/dev/null 2>&1; then
@@ -28,6 +29,8 @@ run build-for-testing
 status=0
 for look in light dark; do
   xcrun simctl ui "$device" appearance "$look"
+  # Jeder Durchgang beginnt auf einem frischen Gerät, sonst öffnet die App dort, wo der letzte aufgehört hat.
+  xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
   TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building || status=1
 done
 exit "$status"

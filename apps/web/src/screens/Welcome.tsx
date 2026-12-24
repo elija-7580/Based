@@ -13,6 +13,7 @@ import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
@@ -133,7 +134,7 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
 
         <footer className="tour-actions">
           {back ? <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /> : null}
-          <p className="t-desc welcome-foot">Your workspace is saved on this device. You can import more later with {keyLabel("N")}.</p>
+          <p className="t-desc welcome-foot">Your workspace is saved on this device. You can import more later{matchMedia(PHONE_LAYOUT_QUERY).matches ? "" : ` with ${keyLabel("N")}`}.</p>
         </footer>
       </div>
     </div>

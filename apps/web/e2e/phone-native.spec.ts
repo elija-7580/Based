@@ -69,3 +69,18 @@ test("ein Blatt nimmt die Leisten weg und gibt sie zurück", async ({ page }) =>
   await expect.poll(async () => (await state(page))?.covered).toBe(false);
   expect((await state(page))!.tab).toBe("home");
 });
+
+test("eine angetippte Zeile bleibt nicht markiert, und unter der Uhr läuft kein Text", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => { (window as Shell).webkit = { messageHandlers: { basedBars: { postMessage: async () => true } } }; });
+  await page.goto("/");
+  await expect(page.locator("html[data-native-bars] .shell[data-phone]")).toBeVisible();
+  const look = await page.evaluate(() => {
+    const strip = getComputedStyle(document.querySelector(".shell")!, "::before");
+    const row = [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => r instanceof CSSStyleRule && r.selectorText === ".based-row:hover");
+    return { position: strip.position, events: strip.pointerEvents, loose: row, hover: matchMedia("(hover: hover)").matches };
+  });
+  expect(look).toEqual({ position: "fixed", events: "none", loose: false, hover: false });
+  await context.close();
+});

@@ -58,7 +58,7 @@
    ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
 .based-row { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-md); cursor: default; user-select: none; -webkit-user-select: none; scroll-margin: var(--space-6) 0 var(--space-2); }
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
-.based-row:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-row:hover { background: var(--surface-raised); } }
 .based-row[aria-selected="true"] { background: var(--accent-soft); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
@@ -101,7 +101,7 @@
   display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-md);
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
-.based-choice-button:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-choice-button:hover { background: var(--surface-raised); } }
 .based-choice-button[aria-current] { background: var(--selected); }
 .based-choice-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc((var(--type-ui-size) * var(--type-ui-leading) - var(--space-2)) / 2); border-radius: var(--radius-pill); background: var(--line); }
 .based-choice[data-tone="active"] .based-choice-dot { background: var(--ink); }
@@ -116,7 +116,7 @@
   display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); padding: 0 var(--space-2); border: 0;
   border-radius: var(--radius-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
-.based-group-head > button:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-group-head > button:hover { background: var(--surface-raised); } }
 .based-group-head[data-tone="danger"] > button { color: var(--accent); }
 .based-group-arrow { display: inline-flex; flex: none; color: var(--muted); }
 .based-group-head > button[aria-expanded="true"] .based-group-arrow { rotate: 90deg; }
@@ -216,7 +216,7 @@
 .based-quick-line[data-default] [role="option"] span:last-of-type { max-width: 60%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .based-quick-line[data-default] [role="option"] span:first-of-type { white-space: normal; }
 .based-quick-line:has([aria-selected="true"]) { background: var(--selected); }
-.based-quick-line:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-quick-line:hover { background: var(--surface-raised); } }
 .based-quick-panel:has(input:focus) .based-quick-line[data-target] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .based-quick-line [role="option"] { flex: 1; cursor: pointer; padding: var(--space-1) var(--space-2); }
 /* Der Name geht vor: er bleibt ganz lesbar (bis drei Viertel der Zeile), die Beschreibung dahinter wird gekürzt. */

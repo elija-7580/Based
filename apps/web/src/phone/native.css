@@ -34,5 +34,7 @@ html[data-native-bars] .settings-screen :is(.settings-leave strong, .settings-ti
 html[data-native-bars] .shell[data-phone] .panel:has(.inbox[data-open]) .area-topbar .breadcrumb { display: none; }
 /* Der erste Start und die Tour haben keinen Kopf: ihr Inhalt beginnt unter der Uhr. */
 html[data-native-bars] .shell[data-phone] .welcome { padding-block-start: var(--bar-top); }
-/* Hinter einem Blatt fehlt der Kopf von iOS: Hier bleibt sein Platz ruhig, damit kein Text durch die Uhr läuft. */
-html[data-bars-covered] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: calc(env(safe-area-inset-top, 0px) + var(--space-2)); background: linear-gradient(var(--phone-ground) 80%, transparent); }
+/* Was nach oben rollt, verblasst hinter Uhr und Knöpfen, wie bei Apple. Hinter einem Blatt fehlt der Kopf, dann endet
+   der Rand unter der Uhr. */
+html[data-native-bars] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: var(--bar-top); pointer-events: none; background: linear-gradient(var(--phone-ground) 45%, transparent); }
+html[data-native-bars][data-bars-covered] .shell[data-phone]::before { height: calc(var(--bar-top) + var(--space-2)); background: linear-gradient(var(--phone-ground) 80%, transparent); }

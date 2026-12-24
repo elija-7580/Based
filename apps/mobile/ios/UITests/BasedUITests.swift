@@ -40,7 +40,7 @@ final class BasedUITests: XCTestCase {
     private func tab(_ name: String, line: UInt = #line) { press(app.tabBars.buttons[name].firstMatch, "tab \(name)", line: line) }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label.length < 160", words)).firstMatch, words, line: line)
+        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label MATCHES %@)", words, "(?s).{160,}")).firstMatch, words, line: line)
     }
 
     func testWalk() throws {
