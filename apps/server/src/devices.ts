@@ -56,6 +56,16 @@ export class OwnerDevices {
     return before > 0;
   }
 
+  /** Gibt es den Eintrag noch? Merkt sich „zuletzt gesehen“ wie `check` (Anmeldung über OAuth, mcp-oauth.ts). */
+  touch(id: string): boolean {
+    const r = this.db.all("SELECT last_seen FROM owner_devices WHERE id = ?", [id])[0];
+    if (!r) return false;
+    const now = this.now(), last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
+    this.seen.set(id, now);
+    if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
+    return true;
+  }
+
   /** Gerät zu einem Token (oder `undefined`); merkt sich „zuletzt gesehen“ (höchstens einmal pro Minute auf Platte). */
   check(token: string, scope: "device" | "mcp" = "device"): OwnerDevice | undefined {
     if (!token.startsWith(scope === "mcp" ? "bdm_" : "bdo_")) return undefined;

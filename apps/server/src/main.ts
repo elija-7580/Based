@@ -389,6 +389,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
+    ...(opts.publicURL ? { publicURL: opts.publicURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
     ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections).engine() } : {}),
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),

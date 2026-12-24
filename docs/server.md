@@ -403,7 +403,12 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current}` → 201 `{recoveryCodes}`; alte Codes verfallen |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
-Noch nicht gebaut: Passkeys als zweiter Weg, OAuth 2.1 für MCP-Clients, Anmeldung im `based`-Werkzeug (es nimmt
+MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
+docs/mcp.md „Sign in from Claude“): öffentlich sind dafür `/.well-known/oauth-protected-resource[/mcp]`,
+`/.well-known/oauth-authorization-server`, `POST /oauth/register`, `GET/POST /oauth/authorize`, `POST /oauth/token`
+und `POST /oauth/revoke`. Der Zugang steht als MCP-App in der Geräteliste und ist dort einzeln widerrufbar.
+
+Noch nicht gebaut: Passkeys als zweiter Weg, Anmeldung im `based`-Werkzeug (es nimmt
 weiter ein Geräte-Token), mehrere Konten.
 
 ## Betrieb und Härtung (BSD-75)
