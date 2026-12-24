@@ -417,7 +417,7 @@ Server lässt die Tabellen liegen.
 | Rolle | Darf | Token |
 | --- | --- | --- |
 | Besitzer | alles, dazu sein eigenes Konto (Passwort, Codes, Haupt-Token) | Haupt-Token oder `bdo_…` |
-| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, Geräte und Kopplung; nicht das Konto des Besitzers, nicht die eigene Rolle | `bdo_…` |
+| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, koppelt eigene Geräte und Apps; nicht das Konto des Besitzers, nicht die eigene Rolle, nicht die Geräte des Besitzers oder anderer Admins | `bdo_…` |
 | `member` | sieht und ändert nur, was über Teilen freigegeben ist (Rollen je Seite, `docs/sharing.md`); zu Beginn nichts. Erreicht weder Agenten noch Mail noch MCP | `bdu_…` |
 
 - **Einladen:** `POST /members/v1/invites` gibt einen Einmal-Code (`bdi_…`, 7 Tage). Der Server verschickt keine
@@ -431,8 +431,14 @@ Server lässt die Tabellen liegen.
 - **Rolle ändern, entfernen, Passwort vergessen:** Rollenwechsel und Entfernen beenden alle Anmeldungen der Person;
   Entfernen löscht auch ihre Freigaben. Ein vergessenes Passwort setzt ein Einmal-Code zurück
   (`POST /members/v1/accounts/:id/reset`, einlösen wieder mit `/members/v1/join`).
-- **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse; zusätzlich 30 Fehlversuche in
-  10 Minuten über alle Mitglieder-Konten.
+- **Was ein Konto anlegt, endet mit ihm:** Geräte und App-Zugänge (MCP), die ein Admin anlegt oder koppelt, gehören
+  zu seinem Konto. Rollenwechsel und Entfernen beenden sie mit, ebenso Einmal-Codes, die er ausgestellt hat, und
+  Links und Einladungen des Teilens, die ein Mitglied angelegt hat (`by` am Link). Gäste, die über so eine Einladung
+  schon beigetreten sind, bleiben und stehen im Teilen-Menü der Seite.
+- **Widerruf gilt sofort:** wird ein Gerät entfernt (auch eines des Besitzers), schließt der Server dessen offene
+  `/collab`- und Terminal-Verbindungen; vorher galt eine offene Verbindung bis zum nächsten Verbindungsaufbau.
+- **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse des Anfragenden; zusätzlich
+  sperren 30 falsche Passwörter in 10 Minuten das eine Konto, an dem geraten wurde, nicht die anderen.
 - `--account-reset` betrifft nur das Konto des Besitzers. `GET /server/info` meldet `capabilities.members: 1`.
 
 | Methode | Pfad | Zugriff | Zweck |

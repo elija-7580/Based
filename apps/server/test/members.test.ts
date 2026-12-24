@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
-import { MEMBER_CODE_MS } from "../src/members.js";
+import { MEMBER_CODE_MS, MEMBER_FAILURE_LIMIT } from "../src/members.js";
 import { TOKEN } from "./helpers.js";
 
 const OWNER = "owner@example.org";
@@ -217,4 +217,102 @@ it("keeps accounts across a restart and leaves an older server's data alone", as
   expect((await b.call("GET", "/members/v1/me", lena.token)).json).toMatchObject({ role: "member" });
   expect((await b.call("GET", "/members/v1/me", ada.token)).json).toMatchObject({ role: "admin" });
   expect((await b.call("GET", "/members/v1", ownerDevice)).json.members.map((m: { login: string }) => m.login)).toEqual(["lena@example.org", "ada@example.org"]);
+});
+
+// Gegenprüfung vom 24.12.2026: was ein Konto angelegt hat, endet mit ihm.
+
+it("removing an admin also ends the devices, app access, pairings and codes that admin created", async () => {
+  const { call, join } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: OWNER, password: PASSWORD });
+  const admin = await join("ada@example.org", "admin");
+  const extra = (await call("POST", "/devices", admin.token, { name: "Spare laptop" })).json.token as string;
+  const app = (await call("POST", "/devices/mcp", admin.token, { name: "Some app", commands: [] })).json;
+  expect(app.token).toMatch(/^bdm_/);
+  // Kopplung: der Admin beginnt und bestätigt, das neue Gerät löst ein.
+  const ticket = (await call("POST", "/pairing/start", admin.token, { name: "Phone" })).json.ticket as string;
+  const claim = (await call("POST", "/pairing/claim", "", { ticket })).json as { receipt: string; code: string };
+  expect((await call("POST", "/pairing/approve", admin.token, { ticket, code: claim.code })).status).toBe(200);
+  const paired = (await call("POST", "/pairing/redeem", "", { receipt: claim.receipt })).json.token as string;
+  // Ein Admin-Code für eine zweite Adresse derselben Person.
+  const backdoor = (await call("POST", "/members/v1/invites", admin.token, { login: "ada.again@example.org", role: "admin" })).json.code as string;
+  for (const token of [extra, paired]) expect((await call("GET", "/server/info", token)).status).toBe(200);
+  // Die Geräteliste des Admins zeigt nur sein Konto; der Besitzer sieht alle.
+  const mine = (await call("GET", "/devices", admin.token)).json.devices as { member?: string }[];
+  expect(mine.length).toBeGreaterThanOrEqual(3);
+  expect(mine.every((d) => d.member === "ada@example.org")).toBe(true);
+
+  const id = (await call("GET", "/members/v1", TOKEN)).json.members[0].id as string;
+  expect((await call("DELETE", `/members/v1/accounts/${id}`, TOKEN)).status).toBe(200);
+  for (const token of [admin.token, extra, paired]) expect((await call("GET", "/server/info", token)).status).toBe(401);
+  expect(((await call("GET", "/devices", TOKEN)).json.devices as { id: string }[]).some((d) => d.id === app.device.id)).toBe(false);
+  expect((await call("POST", "/members/v1/join", "", { code: backdoor, password: MEMBER_PASSWORD })).status).toBe(401);
+  expect((await call("GET", "/members/v1", TOKEN)).json.invites).toEqual([]);
+});
+
+it("demoting an admin ends what they created; a code from the owner stays", async () => {
+  const { call, join, invite } = server();
+  const admin = await join("ada@example.org", "admin");
+  const extra = (await call("POST", "/devices", admin.token, { name: "Spare laptop" })).json.token as string;
+  const theirs = (await call("POST", "/members/v1/invites", admin.token, { login: "x@example.org", role: "admin" })).json.code as string;
+  const owners = await invite("y@example.org", "member");
+  const id = (await call("GET", "/members/v1", TOKEN)).json.members[0].id as string;
+  expect((await call("POST", `/members/v1/accounts/${id}/role`, TOKEN, { role: "member" })).status).toBe(200);
+  expect((await call("GET", "/server/info", extra)).status).toBe(401);
+  expect((await call("POST", "/members/v1/join", "", { code: theirs, password: MEMBER_PASSWORD })).status).toBe(401);
+  expect((await call("POST", "/members/v1/join", "", { code: owners, password: MEMBER_PASSWORD })).status).toBe(201);
+});
+
+it("an admin cannot sign the owner or another admin out", async () => {
+  const { call, join } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: OWNER, password: PASSWORD });
+  const owner = (await call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD })).json as { token: string; device: { id: string } };
+  const ada = await join("ada@example.org", "admin");
+  const ben = await join("ben@example.org", "admin");
+  const all = (await call("GET", "/devices", TOKEN)).json.devices as { id: string; member?: string }[];
+  const bens = all.find((d) => d.member === "ben@example.org")!.id;
+  const adas = all.find((d) => d.member === "ada@example.org")!.id;
+  expect((await call("DELETE", `/devices/${owner.device.id}`, ada.token)).status).toBe(403);
+  expect((await call("DELETE", `/devices/${bens}`, ada.token)).status).toBe(403);
+  expect((await call("GET", "/server/info", owner.token)).status).toBe(200);
+  expect((await call("GET", "/server/info", ben.token)).status).toBe(200);
+  // Das eigene Gerät schon; der Besitzer jedes.
+  expect((await call("DELETE", `/devices/${adas}`, ada.token)).status).toBe(200);
+  expect((await call("DELETE", `/devices/${bens}`, TOKEN)).status).toBe(200);
+  expect((await call("GET", "/server/info", ben.token)).status).toBe(401);
+});
+
+it("links and invitations a member created end when the member is removed", async () => {
+  const { app, call, join } = server();
+  const wiki = app.pages.create({ title: "Team Wiki", markdown: "Welcome" });
+  const lena = await join("lena@example.org", "member");
+  const listed = (await call("GET", "/members/v1", TOKEN)).json.members[0] as { id: string; shareUser: string };
+  await call("POST", "/share/v1/grants", TOKEN, { userID: listed.shareUser, pageID: wiki, role: "full" });
+  const access = (await call("POST", "/share/v1/links", lena.token, { pageID: wiki, kind: "access", role: "edit" })).json as { secret: string };
+  const invitation = (await call("POST", "/share/v1/links", lena.token, { pageID: wiki, kind: "invite", role: "full" })).json as { secret: string };
+  const owners = (await call("POST", "/share/v1/links", TOKEN, { pageID: wiki, kind: "access", role: "view" })).json as { secret: string };
+  expect(access.secret).toMatch(/^bdl_/);
+  expect(invitation.secret).toMatch(/^bdl_/);
+  for (const secret of [access.secret, owners.secret]) expect((await call("GET", "/share/v1/snapshot", secret)).status).toBe(200);
+
+  expect((await call("DELETE", `/members/v1/accounts/${listed.id}`, TOKEN)).status).toBe(200);
+  expect((await call("GET", "/share/v1/snapshot", access.secret)).status).toBe(401);
+  expect(app.share.state.links.filter((l) => l.revokedAt === undefined)).toHaveLength(1);
+  expect((await call("GET", "/share/v1/snapshot", owners.secret)).status).toBe(200);
+});
+
+it("the owner account cannot take a member's address", async () => {
+  const { call, join } = server();
+  await join("lena@example.org", "member");
+  expect((await call("POST", "/account/v1/setup", TOKEN, { login: "lena@example.org", password: PASSWORD })).status).toBe(409);
+  expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).status).toBe(201);
+});
+
+it("wrong passwords lock only the account they were tried on", async () => {
+  const { call, join } = server();
+  await join("lena@example.org", "member");
+  await join("mia@example.org", "member");
+  // Von vielen Adressen, damit die Sperre je Anfragendem nicht greift.
+  for (let i = 0; i < MEMBER_FAILURE_LIMIT; i++) expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: "wrong password " + i }, `198.51.100.${i}`)).status).toBe(401);
+  expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD }, "192.0.2.1")).status).toBe(429);
+  expect((await call("POST", "/account/v1/login", "", { login: "mia@example.org", password: MEMBER_PASSWORD }, "192.0.2.2")).status).toBe(201);
 });

@@ -217,6 +217,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const v = parse(body);
     const login = normalizeLogin(v.login);
     if (!login) return error("Enter a valid email address", 400);
+    if (others?.has(login)) return error("Someone with this email address already has an account here", 409);
     const problem = passwordProblem(v.password, login);
     if (problem) return error(problem, 400);
     const recoveryCodes = account.create(login, v.password as string);

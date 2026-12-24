@@ -600,7 +600,7 @@ export function createApp(opts: AppOptions): App {
   const members = new MemberAccounts(db, opts.nowMillis);
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly);
-  registerPairing(router, devices, opts.nowMillis, mainOnly);
+  registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device));
   const otherAccounts = registerMembers(router, { members, account, devices, share, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
   registerAccount(router, account, devices, opts.nowMillis, otherAccounts);
   registerCloudFolders(router, assets, opts.cloudRoots);
@@ -609,7 +609,10 @@ export function createApp(opts: AppOptions): App {
   // nur gekoppelten Gerät.
   router.add("GET", "/devices", ({ caller }) => {
     const signedIn = new Set(account.sessions());
-    return json({ devices: devices.list().map((d) => { const m = members.byDevice(d.id); return m ? { ...d, signedIn: true, member: m.login } : signedIn.has(d.id) ? { ...d, signedIn: true } : d; }), current: caller?.kind === "owner" ? caller.device : undefined });
+    // Ein Admin sieht und widerruft nur die Geräte seines eigenen Kontos, nicht die des Besitzers oder anderer Admins.
+    const mine = caller?.kind === "owner" ? members.byDevice(caller.device) : undefined;
+    const all = devices.list().map((d) => ({ d, m: members.byDevice(d.id) })).filter(({ m }) => !mine || m?.id === mine.id);
+    return json({ devices: all.map(({ d, m }) => (m ? { ...d, signedIn: true, member: m.login } : signedIn.has(d.id) ? { ...d, signedIn: true } : d)), current: caller?.kind === "owner" ? caller.device : undefined });
   });
   const catalog = () => mcpInventory(pages, assets, mcpExtra);
   const availability = async () => new Set(mcpInventory(pages, assets, await mcpTools()).map(c => c.name));
@@ -655,6 +658,7 @@ export function createApp(opts: AppOptions): App {
     if (typeof name !== "string" || !name.trim()) return error("app name required", 400);
     if (commands !== undefined && !commandList(commands)) return error("expected a list of known commands", 400);
     const r = devices.add(name, "mcp");
+    members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
     if (commands !== undefined) devices.setCommands(r.device.id, commands);
     log.info("MCP access granted", { device: r.device.id });
     return json(r, 201);
@@ -664,11 +668,14 @@ export function createApp(opts: AppOptions): App {
     let name = "";
     try { const v = JSON.parse(body.toString("utf8")) as { name?: unknown }; name = typeof v.name === "string" ? v.name : ""; } catch { /* leer */ }
     const r = devices.add(name);
+    members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
     log.info("device added", { device: r.device.id });
     return json({ device: r.device, token: r.token }, 201);
   });
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
+    const admin = caller?.kind === "owner" ? members.byDevice(caller.device) : undefined;
+    if (admin && members.byDevice(params.id!)?.id !== admin.id) return error("Admins can only remove their own devices", 403);
     if (!devices.remove(params.id!)) return error("device not found", 404);
     account.forgetSession(params.id!);
     log.info("access revoked", { device: params.id });
@@ -750,6 +757,8 @@ export function createApp(opts: AppOptions): App {
   server.timeout = 0;
   // BSD-314: Terminal je Coding-Sitzung (WebSocket /coding/terminal/<id>), nur mit Coding-Agenten.
   const terminals = opts.coding ? new TerminalSockets(opts.coding, ownerToken, log, opts.ptySpawn, undefined, router.guard) : undefined;
+  // Widerruf gilt sofort: offene Echtzeit- und Terminal-Verbindungen des Geräts enden, nicht erst beim nächsten Verbinden.
+  devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
   collab.attach(server, terminals?.handle);
 
   let gc: NodeJS.Timeout | undefined;

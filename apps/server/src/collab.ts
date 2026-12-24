@@ -73,6 +73,24 @@ export class Collab {
   /** Geladene Dokumente mit ihrer Brücke zum Store. */
   readonly sessions = new Map<string, TextSession>();
 
+  /**
+   * Nach einem Widerruf (Gerät entfernt, Konto abgemeldet): Verbindungen schließen, deren Token nicht mehr gilt.
+   * Vorher blieb eine offene Verbindung bis zum nächsten Verbindungsaufbau gültig.
+   */
+  recheck(): number {
+    const { acceptToken, token } = this.opts;
+    let closed = 0;
+    for (const document of this.hocuspocus.documents.values()) {
+      for (const connection of document.getConnections()) {
+        const given = (connection.context as { token?: unknown } | undefined)?.token;
+        if (typeof given !== "string" || (acceptToken ? acceptToken(given) : tokenEquals(given, token))) continue;
+        connection.close({ code: 4401, reason: "unauthorized" });
+        closed++;
+      }
+    }
+    return closed;
+  }
+
   constructor(readonly opts: CollabOptions) {
     const { store, states, token, log } = opts;
     const sessions = this.sessions;
@@ -88,7 +106,8 @@ export class Collab {
         if (documentName.startsWith(DOC_PREFIX)) throw new Error(RETIRED_DOC_MESSAGE);
         const id = documentName.startsWith(TEXT_DOC_PREFIX) ? documentName.slice(TEXT_DOC_PREFIX.length) : "";
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
-        return { page: id };
+        // Das Token bleibt an der Verbindung: nach einem Widerruf wird es neu geprüft (`recheck`).
+        return { page: id, token: given };
       },
       async onLoadDocument({ document, documentName }) {
         const state = states.load(documentName);

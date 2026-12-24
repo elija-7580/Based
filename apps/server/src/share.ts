@@ -62,6 +62,8 @@ export interface SharingLink {
   lastUsed?: SwiftDate;
   /** BSD-236: Veröffentlichung zeigt fremde Embeds (iframes) – Opt-in je Seite; fehlt = nein. */
   allowEmbeds?: boolean;
+  /** Nutzer, der den Link angelegt hat (24.12.2026); fehlt beim Besitzer und bei älteren Links. Endet sein Konto, endet der Link. */
+  by?: string;
 }
 
 export interface ShareState {
@@ -458,6 +460,7 @@ export class ShareService {
     if (opts.label) link.label = opts.label.slice(0, 80);
     if (opts.expiresInDays !== undefined) link.expiresAt = this.now + opts.expiresInDays * 86_400;
     if (kind === "invite" && opts.uses !== undefined) link.usesLeft = opts.uses;
+    if (by.kind === "user") link.by = by.user.id;
     this.state.links.push(link);
     this.save();
     return { link, secret };
@@ -566,6 +569,8 @@ export class ShareService {
     const before = this.state.users.length;
     this.state.users = this.state.users.filter((u) => u.id !== userID);
     this.state.grants = this.state.grants.filter((g) => g.userID !== userID);
+    // Links und Einladungen, die diese Person angelegt hat, enden mit ihr: sonst käme sie darüber zurück.
+    for (const l of this.state.links) if (l.by === userID && l.revokedAt === undefined) l.revokedAt = this.now;
     this.save();
     return this.state.users.length < before;
   }
