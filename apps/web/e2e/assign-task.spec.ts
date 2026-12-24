@@ -144,3 +144,22 @@ async function shots(page: Page, name: string) {
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
   if (back) await page.setViewportSize(back);
 }
+
+test("Projekt ändern: ⌘Z nimmt genau diese Änderung zurück, ⇧⌘Z setzt sie wieder", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch", goal: "Find 50 testers" });
+  await page.goto(`/#project-${p.id}`);
+  const detail = page.getByTestId("project-detail");
+  await expect(detail.getByText("Find 50 testers", { exact: true })).toBeVisible();
+  await page.keyboard.press("F2");
+  const dialog = page.getByTestId("project-edit-dialog");
+  await dialog.getByRole("textbox", { name: "Goal" }).fill("Ship the beta");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(detail.getByText("Ship the beta", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(detail.getByText("Find 50 testers", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(detail.getByText("Ship the beta", { exact: true })).toBeVisible();
+});
