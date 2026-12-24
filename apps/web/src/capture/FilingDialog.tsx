@@ -26,7 +26,7 @@ export const ideaFiling = {
 export function IdeaFilingHost({ client }: { client: StoreClient }) {
   const open = useSyncExternalStore(ideaFiling.subscribe, ideaFiling.get);
   if (!open) return null;
-  return <BasedDialog open onClose={ideaFiling.close} title="Idea filing" testID="idea-filing">
+  return <BasedDialog open onClose={ideaFiling.close} title="File ideas automatically" testID="idea-filing">
     <div className="idea-settings"><Filing client={client} back={ideaFiling.close} /><VoiceModel /></div>
   </BasedDialog>;
 }

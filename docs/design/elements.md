@@ -154,6 +154,11 @@ gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „S
 speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
 Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
 
+**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
+verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
+by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
+Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 
 Elija, 22. 12.: „bitte allgemein popups reduzieren“, „eher so einzelne Felder“. Angebote, die man verbindet

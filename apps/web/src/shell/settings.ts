@@ -70,7 +70,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "meetings", under: "appearance", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "language", under: "appearance", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
   { id: "account", under: "sync", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
-  { id: "ai-apps", under: "connections", group: "system", title: "Connect AI apps", summary: "Use Based from Claude Code, Claude Desktop, Cursor and other MCP apps.", missing: [] },
+  { id: "ai-apps", under: "connections", group: "system", title: "Based MCP", summary: "Let Claude Code, Claude Desktop, Cursor and other AI apps use this workspace.", missing: [] },
   { id: "updates", under: "about", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
   { id: "diagnostics", under: "about", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
   { id: "billing", under: "about", group: "system", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
