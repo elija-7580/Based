@@ -97,7 +97,11 @@ async function lisbonFlow(page: Page) {
   await answer.getByRole("button", { name: /Show details/ }).click();
   await expect(answer.getByTestId("thinking")).toBeVisible();
   await expect(answer.getByTestId("thinking")).toContainText("Thought");
-  await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
+  // Der Verbrauch steht im Menü „More“, nicht ständig unter dem Gespräch
+  await expect(panel(page).getByTestId("chat-usage")).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /2k tokens · ~\$0\.01/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(answer.getByTestId("turn-usage")).toContainText("2k tokens");
 
   // die Seite ist echt: Inhalt aus dem Markdown des Werkzeugs
@@ -110,7 +114,6 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page).getByTestId("user-message")).toHaveText("Make a page for my Lisbon trip");
   await expect(panel(page).getByTestId("tool-card")).toHaveAttribute("data-status", "done");
   await expect(panel(page).getByText("is in your sidebar with a packing list.")).toBeVisible();
-  await expect(panel(page).getByTestId("chat-usage")).toHaveText("2k tokens · ~$0.01");
 
   // Verlaufsliste
   await panel(page).getByRole("button", { name: "Chats", exact: true }).click();
@@ -160,15 +163,18 @@ test("Vollseite und zurück ins Panel", async ({ page }) => {
   await input(page).fill("Asked on Home");
   await input(page).press("Enter");
   await expect(panel(page).getByText("Answer from Home.")).toBeVisible();
-  await panel(page).getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Open as page" }).click();
+  // 24.12.2026: ganz öffnen und zurück ist ein sichtbarer Knopf im Chat-Kopf (und Shift+Mod+J), kein Menüeintrag mehr.
+  await panel(page).getByRole("button", { name: "Open full size" }).click();
   const full = page.getByTestId("chat-page");
   await expect(full).toBeVisible();
   await expect(full.getByText("Answer from Home.")).toBeVisible();
   // Die Chat-Liste steht seit 15.12.2026 in der Leiste des Bereichs, nicht mehr als zweite Spalte im Inhalt.
   await expect(page.getByTestId("chat-side").getByRole("listitem").filter({ hasText: "Asked on Home" })).toBeVisible();
-  await full.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Open as side panel" }).click();
+  await full.getByRole("button", { name: "Open as side panel" }).click();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press(`${mod}+Shift+j`);
+  await expect(full).toBeVisible();
+  await page.keyboard.press(`${mod}+Shift+j`);
   await expect(panel(page)).toBeVisible();
 });
 
@@ -224,8 +230,7 @@ test("Screenshots web-chat-*", async ({ page, browserName }) => {
     await expect(panel(page).getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-panel-${theme}.png` });
-    await panel(page).getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Open as page" }).click();
+    await panel(page).getByRole("button", { name: "Open full size" }).click();
     await expect(page.getByTestId("chat-page").getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-chat-page-${theme}.png` });
@@ -278,13 +283,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     // BSD-600: Bei langem Titel bleibt der Name der Aktion ganz, nur der Titel kürzt – und ist per Tooltip lesbar.
     for (const i of [0, 1]) {
-      const name = cards.nth(i).locator(".astryx-chat-tool-calls span:has(> .astryx-icon) + span");
+      const name = cards.nth(i).locator(".chat-step-label");
       await expect(name).toHaveText("Create page");
       expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth), `Name ganz (Karte ${i})`).toBe(true);
     }
-    const long = cards.nth(1).locator(".astryx-chat-tool-calls span:has(> .astryx-icon) + span + span");
+    const long = cards.nth(1).locator(".chat-step-target");
     expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth), "langer Titel kürzt").toBe(true);
-    await expect(cards.nth(1).locator(".chat-tool-calls")).toHaveAttribute("data-tip", /Porto trip with a very long title .* of the card$/);
+    await expect(long).toHaveAttribute("data-tip", /Porto trip with a very long title .* of the card$/);
     // Den ERSTEN Schritt zurücknehmen, obwohl danach ein zweiter kam: nur die erste Seite verschwindet.
     await undo.click();
     await expect(cards.nth(0).getByTestId("tool-undone")).toHaveText("Undone.");
@@ -342,7 +347,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(m.width, "Hauptspalte behält ihre Breite").toBeGreaterThanOrEqual(480);
     expect(Math.abs(m.width - before.width), "nichts gestaucht").toBeLessThanOrEqual(1);
     expect(d.x, "Panel liegt über der Hauptspalte").toBeLessThan(m.x + m.width);
-    expect(await dock.locator(".chat-panel").evaluate((el) => getComputedStyle(el).boxShadow), "Schatten wie die schwebende Seitenleiste")
+    expect(await dock.evaluate((el) => getComputedStyle(el).boxShadow), "Schatten wie die schwebende Seitenleiste")
       .toBe(await page.locator("html").evaluate(() => { const p = document.createElement("i"); p.style.boxShadow = "var(--shadow-float)"; document.body.append(p); const v = getComputedStyle(p).boxShadow; p.remove(); return v; }));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "kein waagrechter Rollbalken").toBe(true);
     if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-chat-float-${theme}-900.png` });

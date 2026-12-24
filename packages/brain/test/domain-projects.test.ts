@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Gemeinsame Projekt-Leseschnittstelle und additiver Migrationsvorschlag (docs/architecture/task-project-migration.md).
+import { getProjectText } from "../src/tools/runs.js";
 import { addRow, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore, type CreatedTaskTracker } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, domain, fromMs, getRecord, PROJECT_TYPE, type ProjectData } from "../src/index.js";
@@ -133,6 +134,13 @@ describe("Aufgaben eines Agenten-Projekts (Projektseite)", () => {
     expect(before.linked).toMatchObject([{ databaseID: c.databaseID, optionID: launch, name: "Launch", via: "name" }]);
     expect(before.candidates).toEqual([]);
     expect(projectTasks(s.store, "gone")).toBeUndefined();
+    // 24.12.2026: dasselbe sieht der Agent in get_project – „what is done?“ braucht keine Suche durch Datenbanken.
+    const text = getProjectText(s.store, p.id);
+    expect(text).toContain("Tasks: 1 of 4 done, 3 open.");
+    expect(text).toContain(`(database id: ${c.databaseID}), project option “Launch”`);
+    expect(text).toMatch(/- \[x\] Ship \(/);
+    expect(text).toMatch(/- \[ \] Write copy \(.*due 2027-01-05/);
+    expect(text).not.toContain("Unrelated");
 
     linkProjectOption(s.store, p.id, { databaseID: c.databaseID, optionID: launch });
     const t = projectTasks(s.store, p.id)!;

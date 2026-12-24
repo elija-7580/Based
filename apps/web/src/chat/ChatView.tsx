@@ -26,6 +26,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
@@ -37,6 +38,7 @@ import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { keyLabel } from "../shell/keyHints.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS, QuickModelSetup, type QuickProvider } from "./AiSettingsSection.js";
 import { ModelPicker } from "./ModelPicker.js";
@@ -50,7 +52,7 @@ import { dismissViewContext, restoreViewContext, subscribeViewContext, viewConte
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
-import { ChatMark, ChatScope } from "./ChatScope.js";
+import { ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
@@ -69,7 +71,7 @@ function ViewContextBar() {
   if (!s.context) return null;
   return (
     <div className="chat-context" role="group" aria-label="What Based sees" data-testid="chat-context">
-      <span className="t-meta">Looking at</span>
+      <span className="t-meta chat-context-lead">Looking at</span>
       <BasedChip
         label={s.context.label} pressed={!s.dismissed} testID="chat-context-chip"
         tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : "Based knows what you have open. Press to leave it out."}
@@ -112,7 +114,7 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
   return chats.filter((c) => (c.title || "New chat").toLowerCase().includes(q) || (c.summary ?? "").toLowerCase().includes(q));
 }
 
-export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string, message?: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
+export function ChatHistoryList({ client, chats, active = {}, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; /** Chats, in denen gerade gearbeitet wird. */ active?: Readonly<Record<string, "running" | "needs">>; current: string | undefined; onOpen: (id: string, message?: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
   const [query, setQuery] = useState("");
   const [menuFor, setMenuFor] = useState<string>();
   const { retry, attempt } = useRetry();
@@ -136,7 +138,8 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
     <div key={c.id} data-object={objectAttr("chat", c.id)}>
     {actions.renaming?.id === c.id ? <BasedInlineName label="Chat name" value={c.title || "New chat"} testID="chat-rename" onSave={actions.renaming.save} onClose={actions.renaming.close} /> : <ListItem
       label={c.title || "New chat"}
-      description={relative(new Date(fromSwift(c.updatedAt)))}
+      description={active[c.id] === "needs" ? "Needs approval" : active[c.id] ? "Working…" : relative(new Date(fromSwift(c.updatedAt)))}
+      {...(active[c.id] ? { startContent: <StatusCircle state={active[c.id]!} size={16} /> } : {})}
       isSelected={c.id === current}
       onClick={() => onOpen(c.id)}
       endContent={
@@ -219,7 +222,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const route = history?.route;
   const destination = route?.name === "chat" ? route : undefined;
   const { ready, agents, status } = useSyncExternalStore(client.subscribe, client.getState);
-  const loadError = useSnapshot(client, "agents", ready && (mode === "page" || scheduled !== undefined) && !agents);
+  const lastItem = t.items.at(-1);
+  const unfinished = !s.running && !s.loading && lastItem?.kind === "assistant" && !lastItem.turn.done;
+  const loadError = useSnapshot(client, "agents", ready && (mode === "page" || scheduled !== undefined || unfinished) && !agents);
   const view = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(mode === "panel");
   useEffect(() => {
@@ -409,7 +414,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   };
   const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
     ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
-  const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
+  const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, short: p.short, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
   const empty = s.ready ? (
@@ -443,6 +448,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     const side = sideShown ? document.querySelector("[data-testid=area-sidebar]") : view.current;
     side?.querySelector<HTMLInputElement>(".chat-history-search input")?.focus();
   }, [pane, historyToggle, sideShown]);
+  // Ein Lauf eines Agenten schreibt sein Transkript selbst; dort ist eine Antwort ohne Ende nicht abgebrochen.
+  const ownedByRun = (agents?.runs ?? []).some(r => r.data.chatID === s.chatID && r.data.kind !== "chat");
+  const elsewhere = chats.find(c => c.id !== s.chatID && s.active[c.id] === "needs");
   const scope = mode === "page" && history && !showSettings && !showHistory && !cli
     ? <ChatScope snap={agents} history={history} /> : null;
   const nothingNew = !cli && pane === "chat" && t.items.length === 0 && !s.chatID;
@@ -454,7 +462,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
-        {!compact && <ChatMark />}
         {renaming?.at === "title" && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
           : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
         <span className="chat-head-actions">
@@ -473,10 +480,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
               { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => setGithubOpen((n) => n + 1) },
             ] : []),
-            ...(onToggleMode && (mode === "panel" || !compact) ? [{ label: mode === "panel" ? "Open as page" : "Open as side panel", onSelect: onToggleMode }] : []),
             {},
+            ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
             { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
           ]} />}
+          {onToggleMode && !showSettings && (mode === "panel" || !compact) ? <BasedIconButton variant="ghost" testID="chat-size"
+            label={mode === "panel" ? "Open full size" : "Open as side panel"} tooltip={`${mode === "panel" ? "Open full size" : "Open as side panel"} (${keyLabel("j", true)})`}
+            icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null}
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>
@@ -498,12 +508,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           sideShown ? (
             <AreaSidebar label="Chats">
               <div className="chat-side chat-side-area" data-testid="chat-side">
-                <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+                <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
               </div>
             </AreaSidebar>
           ) : (
             <aside className="chat-side" aria-label="Chats" data-testid="chat-side">
-              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </aside>
           )
         ) : null}
@@ -512,7 +522,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
             <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(setupKind ? { initialKind: setupKind } : serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
-              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={deleteChat} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
@@ -521,13 +531,16 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={!!agents && !ownedByRun && writable} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
                     actions={{ ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
                 )}
               </div>
               {away && reading && <aside className="chat-latest">
-                <BasedButton label={s.approvals.length ? "Review request" : "Jump to latest"} icon={<Icon name="down" size={16} />} onClick={latest} />
+                {s.approvals.length ? <BasedButton label="Review request" icon={<Icon name="down" size={16} />} onClick={latest} />
+                  : <BasedIconButton label="Jump to latest" icon={<Icon name="down" size={16} />} onClick={latest} />}
               </aside>}
+              {elsewhere ? <div className="chat-elsewhere"><BasedInlineStatus testID="chat-elsewhere" message={`“${elsewhere.title || "Another chat"}” needs your approval.`}
+                action={<BasedButton variant="ghost" label="Open chat" onClick={() => openHit(elsewhere.id)} />} /></div> : null}
               {s.waiting.length > 0 ? (
                 <ul className="chat-queue" aria-label="Waiting messages" data-testid="chat-queue">
                   {s.waiting.map((w) => (
@@ -555,7 +568,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   }
                 />
               ) : null}
-              {mode === "panel" ? <ViewContextBar /> : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
@@ -584,8 +596,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts">{scope}
-                  {writable && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} />}
+                {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
                   {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
@@ -593,7 +604,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
-                  showDetails={mode === "page" || !!total}
+                  showDetails={false}
+                  tools={writable ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
                   inputID={inputID}
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
                   placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
@@ -625,7 +637,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                       if (p) config.setPermission(p.mode as PermissionMode);
                     }
                   }}
-                  details={total ? <span data-testid={mode === "panel" ? "chat-usage" : undefined} title="Tokens and estimated cost of this chat">{total}</span> : ""}
                 />
               </div>
             </>

@@ -13,7 +13,7 @@ import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
-import { viewContextPrompt } from "./viewContext.js";
+import { pastViewPrompt, viewContextAbout } from "./viewContext.js";
 import { chatPrivateTools } from "./privateActionsClient.js";
 import { connectedTools } from "./stations.js";
 import { computerTools } from "../drive/computerTools.js";
@@ -115,12 +115,13 @@ export function chatController(client: StoreClient): ChatController {
     let computer: Awaited<ReturnType<typeof computerTools>>;
     shared.hooks = {
       ...brain,
+      about: () => viewContextAbout(),
       prepare: async (text, ctx) => {
         computer = undefined;
         await Promise.all([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }).catch(() => undefined), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
-        const view = viewContextPrompt();
+        const view = ctx.about && (ctx.about.prompt ?? pastViewPrompt(ctx.about));
         return view ? { ...prep, system: [prep.system, view].filter(Boolean).join("\n\n") } : prep;
       },
       tools: () => {

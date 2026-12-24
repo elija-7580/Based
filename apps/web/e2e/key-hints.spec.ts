@@ -203,7 +203,7 @@ for (const area of AREAS) {
   });
 }
 
-test("Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus", async ({ page }) => {
+test("Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus", async ({ page, browserName }) => {
   await page.addInitScript(installMailFake, { accounts: 1 as const });
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#mail");
@@ -214,10 +214,15 @@ test("Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet 
   const mod = await hold(page);
   expect((await buttonCaps(page)).some((cap) => cap.startsWith("Compose"))).toBe(true);
   // die Kombination gehört weiter dem Feld: alles markiert, die Kappen sind weg
+  await page.evaluate(() => window.addEventListener("keydown", (e) => { if (e.key === "a") document.documentElement.dataset.taken = String(e.defaultPrevented); }));
   await page.keyboard.press("a");
   await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute("data-show-keys"))).toBe(false);
   await page.keyboard.up(mod);
-  expect(await search.evaluate((input: HTMLInputElement) => [input.value, input.selectionStart, input.selectionEnd])).toEqual(["hello", 0, 5]);
+  // Die App lässt die Taste dem Feld. Das Markieren selbst macht der Browser; WebKit unter Linux nennt sich zwar Mac,
+  // kennt dafür aber nur Strg+A, deshalb zählt dort allein, dass die App nicht dazwischengeht.
+  expect(await page.evaluate(() => document.documentElement.dataset.taken)).toBe("false");
+  const native = browserName !== "webkit" || process.platform === "darwin";
+  expect(await search.evaluate((input: HTMLInputElement) => [input.value, input.selectionStart, input.selectionEnd])).toEqual(["hello", native ? 0 : 5, 5]);
   expect(await buttonCaps(page)).toEqual([]);
 });
 
