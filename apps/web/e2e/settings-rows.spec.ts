@@ -40,7 +40,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/#prefs-sync");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await expect(page.getByText("Database columns").first()).toBeVisible();
+    await expect(page.getByLabel("Server URL")).toBeVisible();
     await page.screenshot({ path: `../../docs/design/screens/web-settings-rows-${theme}.png` });
   });
 }

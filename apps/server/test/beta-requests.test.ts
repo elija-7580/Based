@@ -57,7 +57,7 @@ describe("BSD-609: Rückfragen von KI-Apps auf der Beta", () => {
     const id = await trashedPage(app, call, "Old notes");
     const del = await call("delete_forever", { ids: [id] });
     expect(del.isError).toBeFalsy();
-    expect(textOf(del)).toContain("Asked the user in Based (Settings → Connect AI apps)");
+    expect(textOf(del)).toContain("Asked the user in Based (Settings → Based MCP)");
     expect(textOf(del)).toContain("The request waits there until they answer");
     expect(textOf(del)).not.toContain("Not done");
     // offene Anfrage mit Frage, App und Folge; die Seite bleibt bis zur Zustimmung im Papierkorb
@@ -81,7 +81,7 @@ describe("BSD-609: Rückfragen von KI-Apps auf der Beta", () => {
   it("Beta: Ablehnen lässt die Seite im Papierkorb und schließt die Anfrage", async () => {
     const { app, call, open } = await client(true);
     const id = await trashedPage(app, call, "Keep me");
-    expect(textOf(await call("empty_trash"))).toContain("Asked the user in Based (Settings → Connect AI apps)");
+    expect(textOf(await call("empty_trash"))).toContain("Asked the user in Based (Settings → Based MCP)");
     const [req] = open();
     expect(req?.question).toBe("Empty the Trash (1 page)");
     expect(answerToolRequest(app.sync.store, req!.id, false)).toBe("Declined.");

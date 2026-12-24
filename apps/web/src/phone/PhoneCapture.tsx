@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { derivedID, isGeneratedVoiceTitle } from "@based/core";
 import type { NotificationData, unreadCount } from "@based/brain/inbox";
-import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedRecordingBar, BasedTextArea, BasedToast } from "@based/ui/astryx";
 import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
@@ -18,7 +18,10 @@ import type { StoreClient } from "../worker/client.js";
 type Recording = NonNullable<Awaited<ReturnType<typeof recordNote>>>;
 type Notes = Parameters<typeof unreadCount>[0];
 type Note = Parameters<typeof saveCapture>[1];
-type Panel = "text" | "starting" | "recording" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
+type Panel = "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
+// A voice note never opens a dialog while it works (Elija, 24.12.2026: „das Recording blockt alles“). It lives in a
+// capsule above the bar; Based stays usable. Only a note that could not be saved asks for attention.
+type Voice = "starting" | "recording" | "saving" | "failed";
 
 function textDraft(text: string) {
   return { id: crypto.randomUUID(), source: "inbox" as const, at: Date.now(), text };
@@ -77,21 +80,28 @@ function Playback({ client, file }: { client: StoreClient; file: File | NonNulla
   </>;
 }
 
-function RecordingTime({ session }: { session: Recording }) {
-  const [seconds, setSeconds] = useState(0);
+function RecordingBar({ session, onStop }: { session: Recording; onStop: () => void }) {
+  const [now, setNow] = useState({ seconds: 0, paused: false });
   useEffect(() => {
-    const timer = setInterval(() => setSeconds(Math.floor(session.elapsed())), 250);
+    const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused() }), 250);
     return () => clearInterval(timer);
   }, [session]);
-  // Die Zeit groß in der Mitte, darüber der rote Punkt (Vorbild Voicenotes; Elija, 22.12.2026).
-  return <span className="phone-rec"><span className="phone-rec-state">Recording</span><span className="sr-only"> · </span><strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</strong></span>;
+  return <BasedRecordingBar testID="phone-recording" label={now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
+    time={Math.floor(now.seconds / 60) + ":" + String(now.seconds % 60).padStart(2, "0")}
+    action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;
 }
 
-export function PhoneCapture({ inbox, openRecording, writable, notifications = [], openPage }: {
-  inbox: boolean; openRecording: boolean; writable: boolean; notifications: Notes | undefined; openPage: (id: string) => void;
+export function PhoneCapture({ inbox, openRecording, writable, notifications = [], openPage, openInbox }: {
+  inbox: boolean; openRecording: boolean; writable: boolean; notifications: Notes | undefined; openPage: (id: string) => void; openInbox: () => void;
 }) {
   const client = editorClient();
   const [panel, show] = useState<Panel>();
+  const [voice, setVoice] = useState<Voice>();
+  const [filed, setFiled] = useState(false);
+  const shown = useRef<Panel | undefined>(undefined);
+  shown.current = panel;
+  // A recording that could not be saved while another sheet was open waits here until it is looked at.
+  const kept = useRef<{ item: Note; reason: string } | undefined>(undefined);
   const [unsent] = useState(() => composerDraft("phone-inbox"));
   const [note, setNote] = useState(() => restoredDraft(unsent.read()));
   const { text } = note;
@@ -118,7 +128,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
 
   useEffect(() => {
-    if (!client?.getState().ready || !writable || panel) return;
+    if (!client?.getState().ready || !writable || panel || voice) return;
     let cancelled = false;
     void recoverVoice().then(note => {
       if (cancelled || !note) return;
@@ -127,7 +137,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       show("retry");
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [client, writable, panel, client?.getState().ready]);
+  }, [client, writable, panel, voice, client?.getState().ready]);
 
   const save = useCallback(async (item: Note) => {
     if (!client || saving.current) return;
@@ -155,48 +165,86 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     } finally { saving.current = false; }
   }, [client, unsent]);
 
+  const review = () => {
+    const waiting = kept.current;
+    if (!waiting) return;
+    kept.current = undefined;
+    draft.current = waiting.item;
+    setError(waiting.reason);
+    setVoice(undefined);
+    show("retry");
+  };
+  // After Stop the note saves itself and goes to Inbox, where it is transcribed and filed. No sheet, no "Done".
+  const keep = useCallback(async (item: Note) => {
+    if (!client) return;
+    setVoice("saving");
+    const staged = await stageVoice(item);
+    try {
+      const { persistent, storageWarnings } = client.getState().status;
+      if (!persistent || storageWarnings?.some(w => w.includes("assets:"))) {
+        throw new Error("Storage unavailable. Keep a copy before leaving.");
+      }
+      const page = await saveCapture(client, item);
+      if (page !== derivedID("capture-page-v1", item.source, item.id)) {
+        throw new Error("Inbox hasn’t confirmed the note yet.");
+      }
+      await forgetVoice(item);
+      setVoice(undefined);
+      setFiled(true);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
+      kept.current = { item, reason: staged ? reason : reason + " Only in memory. Download before leaving." };
+      setVoice("failed");
+      if (!shown.current) review();
+    }
+  }, [client]);
+
   const stop = () => {
-    show("saving");
+    setVoice("saving");
     recording.current?.stop();
   };
-  useEffect(() => {
-    const hide = () => { if (document.hidden) recording.current?.stop(); };
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      permission.current?.abort();
-      document.removeEventListener("visibilitychange", hide);
-      recording.current?.stop();
-    };
+  const cancel = () => {
+    permission.current?.abort();
+    setVoice(undefined);
+  };
+  // Hiding the app, locking the phone or opening another tab no longer ends the recording. It ends with Stop.
+  useEffect(() => () => {
+    permission.current?.abort();
+    recording.current?.stop();
   }, []);
 
+  const fail = (reason: string) => {
+    setVoice(undefined);
+    if (shown.current) return;
+    setError(reason);
+    show("error");
+  };
   const start = async () => {
     const request = new AbortController();
     permission.current = request;
-    show("starting");
+    setFiled(false);
+    setVoice("starting");
     try {
       const session = await recordNote(request.signal, (file, duration, id) => {
         recording.current = undefined;
-        if (!file.size) {
-          setError("No audio recorded. Check your microphone.");
-          show("error");
-          return;
-        }
-        void save({ id, source: "inbox", at: Date.now(), duration, file });
+        if (!file.size) { fail("No audio recorded. Check your microphone."); return; }
+        void keep({ id, source: "inbox", at: Date.now(), duration, file });
       });
       if (request.signal.aborted) return;
-      if (!session) { show(undefined); return; }
+      if (!session) { setVoice(undefined); return; }
       recording.current = session;
-      show("recording");
+      setVoice("recording");
     } catch {
       if (request.signal.aborted) return;
-      setError("Microphone unavailable. Check permission or write a note instead.");
-      show("error");
+      fail("Microphone unavailable. Check permission or write a note instead.");
     }
   };
   const capture = useEffectEvent((event: Event) => {
     if (!client || !writable || panel || !client.getState().ready || !(event instanceof CustomEvent)) return;
     if (event.detail === "text") show("text");
-    if (event.detail === "voice") void start();
+    // The microphone starts a note and, while one runs, ends it.
+    if (event.detail === "voice" && voice === "recording") stop();
+    else if (event.detail === "voice" && !voice) void start();
   });
   useEffect(() => {
     const listener = (event: Event) => capture(event);
@@ -217,7 +265,6 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     if (panel === "text" && text.trim()) void save(note);
   };
   const close = () => {
-    permission.current?.abort();
     draft.current = undefined;
     show(undefined);
   };
@@ -227,7 +274,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     catch { setError("Couldn’t remove the recovered file."); show("retry"); return; }
     close();
   };
-  const busy = panel === "recording" || panel === "saving" || panel === "retry" || panel === "discard";
+  const busy = panel === "saving" || panel === "retry" || panel === "discard";
   const saved = panel === "saved" && draft.current
     ? notes.find(n => n.id === derivedID("capture-inbox-v1", "inbox", draft.current!.id))?.data : undefined;
   const status = client.getState().status;
@@ -241,11 +288,18 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     {writable && openRecording ? <section className="phone-capture">
       <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={22} />} onClick={toggleVoiceNote} />
     </section> : null}
-    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
+    {voice === "recording" && recording.current ? <RecordingBar session={recording.current} onStop={stop} />
+      : voice === "starting" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Starting microphone…"
+          action={<BasedButton variant="secondary" label="Cancel" onClick={cancel} />} />
+      : voice === "saving" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Saving voice note…" />
+      : voice === "failed" ? <BasedRecordingBar testID="phone-recording" tone="failed" label="Voice note not saved"
+          action={<BasedButton variant="secondary" label="Review" onClick={review} />} />
+      : null}
+    <BasedToast open={filed && !voice} onClose={() => setFiled(false)} testID="phone-voice-saved"
+      action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(false); openInbox(); }} />}>Voice note saved to Inbox</BasedToast>
+    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
-        : panel === "recording" ? <BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={stop} />
-        : panel === "starting" ? <BasedButton variant="secondary" label="Cancel" onClick={close} />
         : panel === "discard" ? <>
             <BasedButton variant="secondary" label="Keep" onClick={() => show("retry")} />
             <BasedButton variant="danger" label="Discard" onClick={discard} />
@@ -257,8 +311,6 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
       {temporary && panel !== "text" ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
       {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={edit} autoFocus /> : null}
-      {panel === "recording" ? <RecordingTime session={recording.current!} /> : null}
-      {panel === "starting" ? <span role="status">Starting microphone…</span> : null}
       {panel === "saving" ? <span role="status">Saving…</span> : null}
       {panel === "error" || panel === "retry" ? <span role="alert">{error}</span> : null}
       {panel === "discard" ? <span>This removes the unsaved draft from this screen.</span> : null}

@@ -39,7 +39,7 @@ async function useScript(page: Page, script: unknown[]) {
 }
 
 async function importSkills(page: Page) {
-  await page.goto("/#prefs-agents");
+  await page.goto("/#prefs-agent-skills");
   const file = page.getByTestId("skill-import-input");
   await file.setInputFiles(SKILLS.map((s) => ({ name: s.name, mimeType: "text/markdown", buffer: Buffer.from(s.text) })));
   await expect(page.getByRole("status").filter({ hasText: "Imported" })).toContainText("weekly-review");
@@ -76,7 +76,7 @@ test("skills: import, chips appear while typing, swap, the turn shows the chosen
 });
 
 async function redactFlow(page: Page) {
-  await page.goto("/#prefs-agents");
+  await page.goto("/#prefs-agent-privacy");
   await page.getByRole("switch", { name: "Redact sensitive details" }).check();
   await page.goto("/#home");
   await openChat(page);
@@ -106,7 +106,7 @@ test("privacy redact: placeholders go to the engine, the answer gets the real va
 
 test("privacy check (BSD-184): hits shown before sending; redact and send, or send anyway", async ({ page }) => {
   await fresh(page);
-  await page.goto("/#prefs-agents");
+  await page.goto("/#prefs-agent-privacy");
   await page.getByRole("switch", { name: "Ask before sending sensitive details" }).check();
   await page.goto("/#home");
   await openChat(page);
@@ -200,9 +200,8 @@ test("Screenshots web-brain-*", async ({ page, browserName }) => {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}web-brain-chat-${theme}.png` });
-    await page.goto("/#prefs-agents");
+    await page.goto("/#prefs-agent-privacy");
     await expect(page.getByTestId("redact-preview")).toBeVisible();
-    await page.getByRole("heading", { name: "Skills" }).scrollIntoViewIfNeeded();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${SHOTS}web-brain-settings-${theme}.png`, fullPage: true });
   }
@@ -254,7 +253,7 @@ test("Screenshots web-brain-refused-*", async ({ page, browserName }) => {
 for (const theme of ["light", "dark"] as const) {
   test(`learn from my notes: a settled page becomes a memory (${theme})`, async ({ page }) => {
     await fresh(page, theme);
-    await page.goto("/#prefs-agents");
+    await page.goto("/#prefs-agent-memories");
     const toggle = page.getByRole("switch", { name: "Learn from my notes" });
     await expect(toggle).not.toBeChecked();
     await toggle.check();
@@ -274,7 +273,7 @@ for (const theme of ["light", "dark"] as const) {
       return [await g.__basedLearner.tick(), await g.__basedLearner.tick()];
     });
     expect(result).toEqual(["page", "idle"]);
-    await page.goto("/#prefs-agents");
+    await page.goto("/#prefs-agent-memories");
     await expect(page.getByTestId("memory-count")).toHaveText("1");
     // Sichtbar und löschbar: die Zeile zählt das Gelernte, „Forget…“ fragt nach und räumt nur das Gelernte weg.
     await expect(page.getByTestId("learned-count")).toHaveText("1");

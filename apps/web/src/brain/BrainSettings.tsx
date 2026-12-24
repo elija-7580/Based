@@ -228,7 +228,7 @@ function AnywhereSection(_: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "brain-skills", page: "agents", title: "Skills", order: 20, component: SkillsSection, provides: ["Skills"], keywords: ["Import skills", "Agent Brain"] });
-registerSettingsSection({ id: "brain-privacy", page: "agents", title: "Privacy", order: 30, ai: true, component: PrivacySection, keywords: ["Redact", "What to redact"] });
+registerSettingsSection({ id: "brain-skills", page: "agent-skills", title: "Skills", order: 20, component: SkillsSection, provides: ["Skills"], keywords: ["Import skills", "Agent Brain"] });
+registerSettingsSection({ id: "brain-privacy", page: "agent-privacy", title: "Privacy", order: 30, ai: true, component: PrivacySection, keywords: ["Redact", "What to redact"] });
 if (anywhereAvailable()) registerSettingsSection({ id: "brain-anywhere", page: "agents", title: "Write anywhere", order: 45, ai: true, component: AnywhereSection, keywords: ["Write anywhere on this Mac", "Shortcut", "Accessibility"] });
-registerSettingsSection({ id: "brain-memories", page: "agents", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Learn from my notes", "Writing style"] });
+registerSettingsSection({ id: "brain-memories", page: "agent-memories", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Learn from my notes", "Writing style"] });
