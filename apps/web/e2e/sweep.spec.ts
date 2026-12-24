@@ -47,6 +47,8 @@ const test = base.extend<object, { world: World }>({
 });
 
 test.describe.configure({ timeout: 300_000, mode: "parallel" });
+// Rund zehn Minuten Rechenzeit: ein Browser reicht für Aufbau und tote Knöpfe, WebKit prüfen die Tests der Bereiche.
+test.skip(({ browserName }) => browserName !== "chromium", "Durchlauf nur in Chromium");
 
 type Area = { name: string; hash: string | ((w: World) => string); scope?: string; limit?: number };
 const AREAS: Area[] = [
