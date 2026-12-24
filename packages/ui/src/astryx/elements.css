@@ -35,7 +35,8 @@
    Sie liegt über dem Knopf statt in ihm: nichts verschiebt sich, und das Wort bleibt lesbar. Im Menü hält die Kappe ihren Platz. */
 .based-button-keys { position: absolute; z-index: 3; inset-inline-end: 0; inset-block-end: calc(var(--keycap) / -2); display: none; pointer-events: none; }
 :root[data-show-keys] .based-button-keys { display: inline-flex; }
-:is(:disabled, [aria-disabled="true"]) > * .based-button-keys, :is(:disabled, [aria-disabled="true"]) > .based-button-keys { display: none; }
+/* Ein gesperrter Knopf hat keine Taste, also auch keine Kappe (auch beim Halten: gleiche Stärke wie die Regel darüber). */
+:root :is(button:disabled, button[aria-disabled="true"]) .based-button-keys { display: none; }
 .based-button-keys .keycap, .based-menu-keys .keycap { background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .based-menu-keys { display: inline-flex; margin-inline-start: var(--space-2); }
 :root:not([data-show-keys]) .based-menu-keys { visibility: hidden; }
