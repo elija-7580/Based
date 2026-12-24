@@ -512,6 +512,9 @@ for (const [id, label, keys] of [
 (KEYMAP as KeyEntry[]).push(
   { id: "home.idea", label: "Save an idea to Inbox", keys: "Q", scope: "area", area: "Home", group: "Home" },
   { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
+  { id: "home.select", label: "Select the row (Shift: up to here)", keys: "X / Shift+X", scope: "area", area: "Home", group: "Home" },
+  { id: "home.selectMore", label: "Extend the selection by one row", keys: "Shift+J / Shift+K", scope: "area", area: "Home", group: "Home" },
+  { id: "home.selectAll", label: "Select everything that can be marked done", keys: "Mod+A", scope: "area", area: "Home", group: "Home" },
 );
 (KEYMAP as KeyEntry[]).push(
   { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },

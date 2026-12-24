@@ -51,6 +51,9 @@ export function dueRule(db: Database): Rule | undefined {
   return undefined;
 }
 
+/** Elija 24.12.2026: je Datenbank abschaltbar, ob ihre Zeilen auf Home (und im Überblick der Agenten) als fällig zählen. */
+export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => store.blocks.get(db.blockID)?.props?.format?.hideOnHome === true;
+
 /** Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert (höchstens `limit`). */
 export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = 50): DueItem[] {
   const out: DueItem[] = [];
@@ -58,6 +61,7 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
     // Firmen, Personen und Pipelines (Customers) haben Datumsfelder wie „Last interacted“, aber nichts wird dort fällig.
     if (store.blocks.get(db.blockID)?.parent === "b:" + CRM_BLOCK_ID) continue;
+    if (hiddenOnHome(store, db)) continue;
     const rule = dueRule(db);
     if (!rule) continue;
     const dbTitle = plainText(db.title) || "Untitled";
@@ -81,7 +85,7 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
  */
 export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
   const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
-  if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) return [];
+  if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID) || hiddenOnHome(store, db)) return [];
   const rule = dueRule(db);
   if (!rule) return [];
   const dbTitle = plainText(db.title) || "Tasks";

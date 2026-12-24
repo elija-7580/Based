@@ -35,6 +35,9 @@ interface Props {
   nowMs: number;
   since?: number | undefined;
   selected: string | undefined;
+  /** Mehrfachauswahl (24.12.2026): Shift-Klick wählt von der gewählten Zeile bis hierher, ⌘/Strg-Klick einzeln dazu (Tasten in Home.tsx). */
+  picked?: ReadonlySet<string> | undefined;
+  onPick?: ((key: string, how: "range" | "toggle") => void) | undefined;
   desktop: boolean;
   /** Gruppen, die schon links auf der Fläche stehen (Needs you, laufende Schritte im Projektbaum). */
   elsewhere?: ReadonlySet<string> | undefined;
@@ -42,7 +45,7 @@ interface Props {
   onOpen: (item: HomeItem) => void;
 }
 
-export function HomeList({ list, nowMs, since, selected, desktop, elsewhere, onSelect, onOpen }: Props) {
+export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop, elsewhere, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<string>();
   const track = () => {
@@ -75,7 +78,7 @@ export function HomeList({ list, nowMs, since, selected, desktop, elsewhere, onS
     return () => observer.disconnect();
   }, [selected]);
   return (
-    <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
+    <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
       {list.groups.filter((g) => !elsewhere?.has(g.id)).map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
@@ -91,18 +94,24 @@ export function HomeList({ list, nowMs, since, selected, desktop, elsewhere, onS
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected || !!picked?.has(it.key)} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
                 icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
-                data={{ cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
-                onClick={() => {
+                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                onClick={(e) => {
                   if (desktop) ref.current?.focus({ preventScroll: true });
+                  if (onPick && !mail && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+                    // Shift-Klick markiert sonst den Text zwischen den beiden Zeilen
+                    getSelection()?.removeAllRanges();
+                    onPick(it.key, e.shiftKey ? "range" : "toggle");
+                    return;
+                  }
                   onSelect(it.key);
                   if (mail) onOpen(it);
-                }} onDoubleClick={() => { if (!mail) onOpen(it); }} />
+                }} onDoubleClick={(e) => { if (!mail && !e.shiftKey && !e.metaKey && !e.ctrlKey) onOpen(it); }} />
             );
           })}
         </div>

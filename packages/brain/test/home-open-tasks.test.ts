@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Polish 12.12.2026: Offene Aufgaben ohne Datum aus Tasks stehen auf Home unter „No date“.
-import { addRow, createPage, ensureWorkspaceTasks, makeBlock, MemoryPersistence, pv, rowsOf, setValue, trashPages, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore } from "@based/core";
+import { addRow, createPage, ensureWorkspaceTasks, makeBlock, MemoryPersistence, pv, rowsOf, setPageFormat, setValue, trashPages, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { homeItemTime, homeList, openTasks, OpenTodoIndex, openTodos } from "../src/home/index.js";
+import { dueItems, homeItemTime, homeList, openTasks, OpenTodoIndex, openTodos } from "../src/home/index.js";
 import { checkTodo, domain, todoToTask } from "../src/index.js";
 
 describe("openTasks", () => {
@@ -30,6 +30,28 @@ describe("openTasks", () => {
     expect(l.items.map((i) => i.title)).toEqual(["Second", "First"]);
     expect(l.items[0]).toMatchObject({ kind: "due", canDone: true });
     expect(homeItemTime(l.items[0]!, Date.now())).toBe("");
+  });
+
+  // Elija 24.12.2026: „Woher kommen die ganzen Overdue-Sachen?“ – je Datenbank abschaltbar.
+  it("eine Datenbank mit „Show on Home“ aus zählt weder als fällig noch unter „No date“; wieder an zählt sie wieder", () => {
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const t = ensureWorkspaceTasks(store)!;
+    const db = store.databases.get(t.databaseID)!;
+    const due = db.properties.find((p) => p.type === "date" && /due/i.test(p.name))!;
+    addRow(store, t.databaseID, { title: "Undated" });
+    const dated = addRow(store, t.databaseID, { title: "Dated" })!;
+    setValue(store, dated, due.id, pv("date", { start: 0, includeTime: false }));
+    const all = () => dueItems(store, 0, Date.now()).map((d) => d.title);
+    expect(all()).toEqual(["Dated"]);
+    setPageFormat(store, db.blockID, { hideOnHome: true });
+    expect(store.blocks.get(db.blockID)?.props?.format?.hideOnHome).toBe(true);
+    expect(all()).toEqual([]);
+    expect(openTasks(store)).toEqual([]);
+    setPageFormat(store, db.blockID, { hideOnHome: false });
+    // „an“ ist der Standard und steht nicht im Record
+    expect(store.blocks.get(db.blockID)?.props?.format?.hideOnHome).toBeUndefined();
+    expect(all()).toEqual(["Dated"]);
+    expect(openTasks(store).map((o) => o.title)).toEqual(["Undated"]);
   });
 });
 

@@ -50,7 +50,7 @@ import { HomeAgenda } from "../home/HomeAgenda.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
-import { ASSIGN_KEY, HomePreview, type PreviewAssign } from "../home/HomePreview.js";
+import { ASSIGN_KEY, HomeBatch, HomePreview, type PreviewAssign } from "../home/HomePreview.js";
 import { assignables } from "../tasks/assignees.js";
 import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
@@ -360,9 +360,44 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Der Folgeauftrag bleibt gewählt, während er von „Queued“ über „Running“ nach „Finished“ wandert (der Schlüssel
   // des Eintrags wechselt dabei), bis man selbst etwas anderes wählt.
   const [wantRun, setWantRun] = useState<string>();
-  const setSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
+  // Mehrfachauswahl (24.12.2026), Tasten wie in Library und Mail: X wählt die Zeile, ⇧X bis hierher, ⇧Klick und
+  // ⇧J/K einen Bereich, ⌘/Strg-Klick einzelne Zeilen, ⌘A alle, Esc hebt auf. Gewählt wird nur, was sich erledigen
+  // lässt. J/K lassen die Auswahl stehen, ein gewöhnlicher Klick hebt sie auf.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const pickAnchor = useRef<string | undefined>(undefined);
+  const clearPicked = () => { pickAnchor.current = undefined; setPicked((old) => (old.size ? new Set() : old)); };
+  const moveSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
+  const setSelectedKey: typeof selectKey = (next) => { clearPicked(); moveSelectedKey(next); };
   const [stage, setStage] = useState<StageView | "request">(prefs.stage);
-  const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  // Eine Seite, die in der Vorschau offen ist, bleibt offen, auch wenn ihr Eintrag die Liste verlässt (z. B. weil
+  // man das Kästchen in der Seite selbst abhakt): sonst schlösse sich die Seite mitten im Schreiben.
+  const lastSelected = useRef<HomeItem | undefined>(undefined);
+  const inList = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  const selected = inList ?? (selectedKey && lastSelected.current?.key === selectedKey && lastSelected.current.kind === "due" && lastSelected.current.pageID ? lastSelected.current : undefined);
+  lastSelected.current = selected;
+  const pickedItems = useMemo(() => list.items.filter((it) => picked.has(it.key) && it.canDone), [list, picked]);
+  const batch = pickedItems.length ? pickedItems : undefined;
+  const pick = (key: string, how: "range" | "toggle" | "all") => {
+    const items = list.items;
+    const has = (k: string | undefined): k is string => k !== undefined && items.some((it) => it.key === k);
+    if (how === "all") { setPicked(new Set(items.filter((it) => it.canDone).map((it) => it.key))); return; }
+    const from = has(pickAnchor.current) ? pickAnchor.current : has(selectedKey) ? selectedKey : undefined;
+    if (how === "toggle") {
+      if (!items.find((it) => it.key === key)?.canDone) return;
+      const next = new Set(picked);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      if (!has(pickAnchor.current)) pickAnchor.current = key;
+      setPicked(next);
+      if (!has(selectedKey)) moveSelectedKey(key);
+      return;
+    }
+    if (from === undefined) { setSelectedKey(key); return; }
+    const a = items.findIndex((it) => it.key === from), b = items.findIndex((it) => it.key === key);
+    if (b < 0) return;
+    pickAnchor.current = from;
+    setPicked(new Set(items.slice(Math.min(a, b), Math.max(a, b) + 1).filter((it) => it.canDone).map((it) => it.key)));
+    moveSelectedKey(key);
+  };
   const selectedTask = selected?.kind === "finished" && selected.taskID ? snap?.tasks.find(t => t.id === selected.taskID) : undefined;
   const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
   useEffect(() => {
@@ -385,7 +420,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
   } : undefined;
-  const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; streak?: boolean }>();
   const closeToast = useCallback(() => setToast(undefined), []);
 
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
@@ -429,41 +464,66 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     }
   };
 
-  const done = (it: HomeItem) => {
-    if (!it.canDone) return;
-    setSelectedKey((cur) => (cur === it.key ? selectionAfterDone(list.items, it.key) : cur));
+  // Erledigen, einzeln oder mehrere auf einmal. Was kurz nacheinander erledigt wird (Auswahl, „e“ gedrückt halten),
+  // gehört zu einer Folge mit einer Meldung und einem Undo für alles (24.12.2026).
+  const streak = useRef<{ items: HomeItem[]; marked: number; work: Promise<unknown> } | undefined>(undefined);
+  const doneMany = (items: readonly HomeItem[]) => {
+    // schon Erledigtes zählt nicht noch einmal (Tastenwiederholung kann schneller sein als das nächste Bild)
+    const todo = items.filter((it) => it.canDone && !doneItems.get().has(it.key));
+    if (!todo.length) return;
+    const s = (keys.current.toast?.streak ? streak.current : undefined) ?? { items: [], marked: 0, work: Promise.resolve() };
+    streak.current = s;
+    const gone = new Set(todo.map((it) => it.key));
+    const at = list.items.findIndex((it) => it.key === todo[todo.length - 1]!.key);
+    const left = list.items.filter((it) => !gone.has(it.key));
+    const next = (at < 0 ? undefined : list.items.slice(at + 1).find((it) => !gone.has(it.key)) ?? left[left.length - 1])?.key;
+    setSelectedKey((cur) => (cur !== undefined && gone.has(cur) ? next : cur));
     // „e“ räumt auch die Benachrichtigungen des Eintrags aus dem Eingang; Undo holt sie zurück
-    const ids = it.inboxIDs ?? [];
-    if (ids.length) act(() => client.agents({ op: "inboxDone", ids }));
-    const restore = () => { if (ids.length) act(() => client.agents({ op: "inboxUndo", ids })); };
-    const hide = () => {
-      if (it.kind !== "notification") doneItems.add(it.key);
-      setToast({ text: "Done", undo: () => { doneItems.remove(it.key); restore(); } });
-    };
-    if (it.kind !== "due" || !it.pageID) return hide();
-    const row = it.pageID;
-    const todo = it.due?.todoID;
+    const inbox = todo.flatMap((it) => it.inboxIDs ?? []);
+    if (inbox.length) act(() => client.agents({ op: "inboxDone", ids: inbox }));
     // sofort aus der Liste (lokal zuerst), dann in der Datenbank abhaken; kennt sie keinen Erledigt-Wert, bleibt es dabei.
-    // Ein Kästchen aus einer Seite (BSD-686) wird in seiner Seite abgehakt.
-    doneItems.add(it.key);
-    act(async () => {
-      const marked = await (todo ? client.completeTodo(todo) : client.completeDue(row)).catch((error: unknown) => {
-        doneItems.remove(it.key);
-        restore();
-        throw error;
-      });
-      setDueRev((n) => n + 1);
-      setToast({
-        text: marked ? "Marked done" : "Done",
-        undo: () => act(async () => {
-          if (marked) await client.command({ op: "undo" });
-          doneItems.remove(it.key);
-          restore();
-          setDueRev((n) => n + 1);
-        }),
-      });
+    for (const it of todo) if (it.kind !== "notification") doneItems.add(it.key);
+    s.items.push(...todo);
+    const forget = (it: HomeItem) => {
+      doneItems.remove(it.key);
+      const ids = it.inboxIDs ?? [];
+      if (ids.length) act(() => client.agents({ op: "inboxUndo", ids }));
+    };
+    const show = (settled: boolean) => setToast({
+      text: s.items.length > 1 ? `${s.items.length} marked done` : s.items[0]!.kind === "due" && s.items[0]!.pageID && (s.marked || !settled) ? "Marked done" : "Done",
+      streak: true,
+      undo: () => act(async () => {
+        if (streak.current === s) streak.current = undefined;
+        await s.work;
+        for (let i = 0; i < s.marked; i++) await client.command({ op: "undo" });
+        for (const it of s.items) forget(it);
+        setDueRev((n) => n + 1);
+      }),
     });
+    show(false);
+    const rows = todo.filter((it) => it.kind === "due" && it.pageID);
+    if (!rows.length) return show(true);
+    // Ein Kästchen aus einer Seite (BSD-686) wird in seiner Seite abgehakt. Der Reihe nach: jedes ist ein Undo-Schritt.
+    const work = s.work.then(async () => {
+      for (const [i, it] of rows.entries()) {
+        try {
+          if (await (it.due?.todoID ? client.completeTodo(it.due.todoID) : client.completeDue(it.pageID!))) s.marked += 1;
+        } catch (error) {
+          const failed = new Set(rows.slice(i));
+          s.items = s.items.filter((x) => !failed.has(x));
+          for (const x of failed) forget(x);
+          throw error;
+        }
+      }
+    });
+    s.work = work.catch(() => undefined);
+    act(() => work.finally(() => {
+      setDueRev((n) => n + 1);
+      if (streak.current !== s) return;
+      if (s.items.length) show(true); else { streak.current = undefined; setToast(undefined); }
+    }));
   };
+  const done = (it: HomeItem) => doneMany([it]);
 
   // BSD-686: aus einem Kästchen eine Aufgabe machen. Sie steht danach unter „No date“ und im Bereich Tasks.
   const todoToTask = (it: HomeItem) => {
@@ -559,8 +619,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     };
   })() : undefined;
   const openAssign = assign ? () => homeRef.current?.querySelector<HTMLButtonElement>('[data-testid="home-preview-assign"] button:not(:disabled)')?.click() : undefined;
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
+  const extendPick = (delta: 1 | -1) => {
+    const to = selectedKey === undefined ? undefined : moveSelection(list.items, selectedKey, delta);
+    if (to === undefined) return false;
+    pick(to, "range");
+    return true;
+  };
+  const keys = useRef({ list, selectedKey, selected, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
+  keys.current = { list, selectedKey, selected, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -617,6 +683,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         asSplit(() => k.open(k.selected!));
         return;
       }
+      // ⌘A in der Liste: alles wählen, was sich erledigen lässt
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !e.defaultPrevented && !k.phone
+        && e.target instanceof Element && e.target.closest(".home-list") && k.list.items.some((it) => it.canDone)) {
+        e.preventDefault();
+        k.pick("", "all");
+        return;
+      }
       // mitten in einer Tastenfolge der Hülle (g …, s …) gehört die nächste Taste ihr
       if (keysBlocked(e) || document.documentElement.dataset.chord) return;
       const t = e.target instanceof Element ? e.target : null;
@@ -626,7 +699,20 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       // nichts eigene Tasten hat – auch auf einem Knopf, im Kopf der Fläche oder in der Leiste (shell/idleFocus.ts).
       const anywhere = areaKeysApply(t);
       const move = e.key === "j" || (free && e.key === "ArrowDown") ? 1 : e.key === "k" || (free && e.key === "ArrowUp") ? -1 : 0;
-      if (e.key === "q" && k.canCapture && !e.repeat) {
+      // Shift+J/K bzw. Shift+Pfeil: Auswahl bis zur nächsten Zeile erweitern
+      const extend = e.shiftKey && (e.key === "J" || (free && e.key === "ArrowDown")) ? 1 : e.shiftKey && (e.key === "K" || (free && e.key === "ArrowUp")) ? -1 : 0;
+      if (extend) {
+        if (k.extendPick(extend)) e.preventDefault();
+      } else if (k.batch && e.key === "e" && !e.repeat) {
+        e.preventDefault();
+        k.doneMany(k.batch);
+      } else if (k.picked.size && e.key === "Escape") {
+        e.preventDefault();
+        k.clearPicked();
+      } else if (e.key.toLowerCase() === "x" && k.selected && !k.phone && !e.repeat) {
+        e.preventDefault();
+        k.pick(k.selected.key, e.shiftKey ? "range" : "toggle");
+      } else if (e.key === "q" && k.canCapture && !e.repeat) {
         e.preventDefault();
         flushSync(() => setCapture(true));
       } else if (e.key === "r" && k.retry && anywhere && !e.repeat) {
@@ -651,8 +737,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           : cursor ?? moveSelection(k.list.items, undefined, move);
         if (next === undefined) return;
         e.preventDefault();
-        setSelectedKey(next);
-      } else if (e.key === "e" && k.selected?.canDone && !e.repeat) {
+        k.moveSelectedKey(next);
+      } else if (e.key === "e" && k.selected?.canDone) {
+        // „e“ gedrückt halten erledigt der Reihe nach (24.12.2026); die Folge hat ein gemeinsames Undo
         e.preventDefault();
         k.done(k.selected);
       } else if (e.key === "Enter" && free && (k.selected || (!k.phone && t?.matches(".home-list") && k.list.items.length))) {
@@ -717,7 +804,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
     ...(retry ? [{ keys: "R", label: "retry" }] : []),
-    ...(selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
+    ...(batch ? [{ keys: "E", label: "done" }, { keys: "Esc", label: "clear" }] : selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }, { keys: "X", label: "select" }] : []),
     ...(startFollowUp ? [{ keys: "F", label: "follow up" }] : []),
     ...(assign ? [{ keys: ASSIGN_KEY, label: "assign" }] : []),
     ...(toast?.undo ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
@@ -908,7 +995,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : (
         <>
           {!listed && <p className="t-desc home-quiet">No tasks or events coming up.</p>}
-          <HomeList desktop={!phone} elsewhere={elsewhere} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+          <HomeList desktop={!phone} elsewhere={elsewhere} list={list} since={since} nowMs={now} selected={selected?.key} picked={phone ? undefined : picked} onPick={phone ? undefined : pick} onSelect={setSelectedKey} onOpen={open} />
           <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
         </>
       )}
@@ -917,12 +1004,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   );
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   const stageArea = (
-    <aside className="home-side" aria-label={selected || step ? "Preview" : "Projects"}>
-      {selected ? (
+    <aside className="home-side" aria-label={batch ? "Selection" : selected || step ? "Preview" : "Projects"}>
+      {batch ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected ? (
         <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
-          onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined} />
+          onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
+          onPageEdited={() => setDueRev((n) => n + 1)} />
       ) : step && snap ? <StepView step={step} snap={snap} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label={phone ? "What Based is doing" : "Your day"}>
             {!phone && <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={(it) => {

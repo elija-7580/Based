@@ -11,6 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
@@ -419,7 +420,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {menu ? (
         <PageMenu pos={menu} onClose={() => setMenu(undefined)} onHistory={() => { setMenu(undefined); setHistoryOpen(true); }}
           outline={store && page && !dbID && !board && !readOnly ? { hidden: isOutlineHidden(store, pageID), toggle: () => { setMenu(undefined); setOutlineHidden(store, pageID, !isOutlineHidden(store, pageID)); } } : undefined}
-          options={store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined}
+          options={store && page && !storeReadOnly && !guestReadOnly ? {
+            format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch),
+            onHome: dbID !== undefined && store.databases.has(dbID) && dueRule(store.databases.get(dbID)!) ? page.props?.format?.hideOnHome !== true : undefined,
+          } : undefined}
           board={board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined}
           actions={page && !trashed ? {
             jobs: guest || readOnly || board ? [] : ["recall", "add_log"],
@@ -642,9 +646,22 @@ function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: 
 }
 
 /** Seitenmenü (⋯) in der Kopfzeile. */
-interface PageOptionsMenu { format: ReturnType<typeof pageFormat>; isDatabase: boolean; isBoard?: boolean; set: (patch: PageFormatPatch) => void }
+interface PageOptionsMenu {
+  format: ReturnType<typeof pageFormat>; isDatabase: boolean; isBoard?: boolean; set: (patch: PageFormatPatch) => void;
+  /** Datenbank mit Datum und Status oder Checkbox: ob ihre fälligen Zeilen auf Home stehen (24.12.2026). */
+  onHome?: boolean | undefined;
+}
 /** Board-Einstellungen im •••-Menü (Elija 17.11.: Untergrund gehört hierher, mit Vorschau). */
 interface BoardMenuOptions { background: BoardBackground; set: (bg: BoardBackground) => void }
+
+/** Eintrag mit Häkchen im •••-Menü der Seite (Small text, Full width, Show on Home, Lock page). */
+function CheckItem({ icon, label, checked, onClick }: { icon: IconName; label: string; checked: boolean; onClick: () => void }) {
+  return (
+    <button type="button" role="menuitemcheckbox" aria-checked={checked} className="menu-item" onClick={onClick}>
+      <Icon name={icon} size={18} />{label}{checked ? <span className="menu-check" aria-hidden="true">✓</span> : null}
+    </button>
+  );
+}
 
 const FONTS: readonly { id: PageFont; label: string }[] = [{ id: "default", label: "Default" }, { id: "serif", label: "Serif" }, { id: "mono", label: "Mono" }];
 
@@ -754,18 +771,15 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
               checked={options.format.font} onPick={(id) => options.set({ font: id as PageFont })} />
           ) : null}
           {!options.isDatabase ? (
-            <button type="button" role="menuitemcheckbox" aria-checked={options.format.smallText} className="menu-item" onClick={() => options.set({ smallText: !options.format.smallText })}>
-              <Icon name="textSize" size={18} />Small text{options.format.smallText ? <span className="menu-check" aria-hidden="true">✓</span> : null}
-            </button>
+            <CheckItem icon="textSize" label="Small text" checked={options.format.smallText} onClick={() => options.set({ smallText: !options.format.smallText })} />
           ) : null}
           {!options.isBoard ? (
-            <button type="button" role="menuitemcheckbox" aria-checked={options.format.fullWidth} className="menu-item" onClick={() => options.set({ fullWidth: !options.format.fullWidth })}>
-              <Icon name="width" size={18} />Full width{options.format.fullWidth ? <span className="menu-check" aria-hidden="true">✓</span> : null}
-            </button>
+            <CheckItem icon="width" label="Full width" checked={options.format.fullWidth} onClick={() => options.set({ fullWidth: !options.format.fullWidth })} />
           ) : null}
-          <button type="button" role="menuitemcheckbox" aria-checked={options.format.locked} className="menu-item" onClick={() => { options.set({ locked: !options.format.locked }); onClose(); }}>
-            <Icon name="lock" size={18} />Lock page{options.format.locked ? <span className="menu-check" aria-hidden="true">✓</span> : null}
-          </button>
+          {options.onHome !== undefined ? (
+            <CheckItem icon="home" label="Show on Home" checked={options.onHome} onClick={() => options.set({ hideOnHome: options.onHome })} />
+          ) : null}
+          <CheckItem icon="lock" label="Lock page" checked={options.format.locked} onClick={() => { options.set({ locked: !options.format.locked }); onClose(); }} />
         </>
       ) : null}
       {actions && (actions.trash || actions.stats || actions.edited) ? (

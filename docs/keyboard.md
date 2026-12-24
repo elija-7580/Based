@@ -44,6 +44,8 @@ Bei Fokus in der ganzen Ansicht außerhalb von Texteingaben führt ⌥V zu den A
 In der Tabelle öffnet ⌥C den Spaltentyp. ⇧ und Pfeile markieren Zellen. ⇧Leertaste wählt die betroffenen Zeilen oder hebt die Wahl auf. In einem mehrzeiligen Zellbereich füllt ⌘D (Strg+D) jede bearbeitbare, einfügbare Spalte mit ihrem obersten Wert aus. Leere Werte löschen den Inhalt darunter. ⌘Z nimmt das gemeinsam zurück. Ohne Zellbereich dupliziert ⌘D wie bisher.
 
 Auf Home öffnet Q „New idea“. Tippen und mit ⌘Enter oder Strg+Enter im Eingang speichern. H stellt den ausgewählten erledigbaren Eintrag auf Home in diesem Tab für eine Stunde zurück. Die Fälligkeit bleibt unverändert. Z holt ihn zurück, solange der Hinweis sichtbar ist. Auf einer Mailfreigabe öffnet Enter die Prüfung, ohne zu senden.
+
+Mehrere Einträge auf Home (seit 24. 12. 2026): X wählt die Zeile, ⇧X wählt von der ersten gewählten bis hierher, ⇧J und ⇧K erweitern um eine Zeile, ⌘A wählt alles, was sich erledigen lässt, Esc hebt die Auswahl auf. Mit der Maus: ⇧Klick für einen Bereich, ⌘Klick für einzelne Zeilen. E erledigt die Auswahl. E gedrückt halten erledigt Zeile für Zeile. In beiden Fällen holt ein Z alles zurück, solange der Hinweis sichtbar ist.
 Bei einem gescheiterten Unteragenten, einer Routine oder einem Schritt im laufenden Plan startet R den gewählten Lauf erneut.
 
 ### Schnellsuche am Desktop

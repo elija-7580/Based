@@ -8,7 +8,7 @@ import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
 import { slots } from "../slots.js";
@@ -28,8 +28,15 @@ function eventTime(it: HomeItem): string {
   return `${dayLabel(it.atMs)} · ${clock(it.atMs)}${end}`;
 }
 
-/** Inhalt einer Seite, nur zum Lesen: geschrieben wird auf der Seite selbst („Open“). */
-function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void }) {
+/**
+ * Inhalt einer Seite. Seit 24.12.2026 (Elija: „eigentlich sollte das ja einfach eine Seite sein“) lässt sie sich hier
+ * auch bearbeiten und ihre Kästchen abhaken, wenn der Workspace schreibbar ist. `onEdited` meldet beim Verlassen der
+ * Seite, dass sich etwas geändert hat – nicht währenddessen, sonst fiele der gewählte Eintrag mitten im Schreiben
+ * aus der Liste.
+ */
+function PagePreview({ client, pageID, focusBlock, writable, onEdited, onOpenPage }: { client: StoreClient; pageID: string; focusBlock?: string | undefined; writable: boolean; onEdited?: (() => void) | undefined; onOpenPage: (id: string) => void }) {
+  const edited = useRef(onEdited);
+  edited.current = onEdited;
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -37,20 +44,25 @@ function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; page
     let opened: PageReplica | undefined;
     setReplica(undefined);
     setFailed(false);
+    let before = 0;
     client.openPage(pageID).then((r) => {
-      if (alive) { opened = r; setReplica(r); } else r.close();
+      if (alive) { opened = r; before = r.store.revision; setReplica(r); } else r.close();
     }, () => alive && setFailed(true));
-    return () => { alive = false; opened?.close(); };
+    return () => {
+      alive = false;
+      if (opened && opened.store.revision !== before) edited.current?.();
+      opened?.close();
+    };
   }, [client, pageID]);
   if (failed) return <p className="t-desc" role="status">This page could not be opened.</p>;
   if (!replica) return <p className="t-desc" aria-busy="true">Opening…</p>;
-  if (replica.store.children("b:" + pageID).length === 0) return <p className="t-desc home-preview-sub" data-testid="home-preview-page">Nothing written on this page yet.</p>;
+  if (!writable && replica.store.children("b:" + pageID).length === 0) return <p className="t-desc home-preview-sub" data-testid="home-preview-page">Nothing written on this page yet.</p>;
   const Editor = slots.PageEditor;
   return (
     <div className="home-preview-page" data-testid="home-preview-page">
       {Editor
-        ? <Editor key={pageID} store={replica.store} pageID={pageID} readOnly onOpenPage={onOpenPage} />
-        : <BlockView key={pageID} store={replica.store} pageID={pageID} readOnly onOpenPage={onOpenPage} />}
+        ? <Editor key={pageID} store={replica.store} pageID={pageID} readOnly={!writable} focusBlock={focusBlock} onOpenPage={onOpenPage} />
+        : <BlockView key={pageID} store={replica.store} pageID={pageID} readOnly={!writable} onOpenPage={onOpenPage} />}
     </div>
   );
 }
@@ -96,6 +108,8 @@ export interface PreviewHandlers {
   assign?: PreviewAssign | undefined;
   /** Offenes Kästchen aus einer Seite (BSD-686): daraus eine Aufgabe im Bereich Tasks machen. */
   onTodoToTask?: (() => void) | undefined;
+  /** Die Seite in der Vorschau wurde bearbeitet (gemeldet, wenn die Vorschau die Seite verlässt). */
+  onPageEdited?: (() => void) | undefined;
   /** Handler der Auftragskarte für eine Rückfrage aus der Liste. */
   taskHandlers: (taskID: string) => TaskCardHandlers;
   projectName: (id: string) => string | undefined;
@@ -190,7 +204,27 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {item.kind === "finished" && item.card?.canUndo && item.taskID ? (
         <div className="home-preview-actions"><BasedButton label="Undo" icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
       ) : null}
-      {item.pageID ? <PagePreview client={client} pageID={item.pageID} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
+      {item.pageID ? <PagePreview client={client} pageID={item.pageID} focusBlock={item.due?.todoID} writable={!!h.writable} onEdited={h.onPageEdited} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
+    </section>
+  );
+}
+
+/** Mehrere Einträge gewählt (24.12.2026): die Aktionen der Auswahl stehen dort, wo sonst die Vorschau eines Eintrags steht. */
+export function HomeBatch({ items, onDone, onClear }: { items: readonly HomeItem[]; onDone: () => void; onClear: () => void }) {
+  const shown = items.slice(0, 8);
+  return (
+    <section className="home-preview" data-testid="home-batch" aria-label={`${items.length} selected`}>
+      <header className="home-preview-head">
+        <span className="home-preview-kind t-meta">Selection</span>
+        <span className="home-preview-tools">
+          <span className="home-preview-done">
+            <BasedButton label="Mark done" icon={<Icon name="check" size={16} />} keys="E" onClick={onDone} />
+          </span>
+          <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={onClear} />
+        </span>
+      </header>
+      <h2 tabIndex={-1} className="t-section home-preview-title">{items.length} selected</h2>
+      <p className="t-desc home-preview-sub">{shown.map((it) => it.title).join(" · ")}{items.length > shown.length ? ` · and ${items.length - shown.length} more` : ""}</p>
     </section>
   );
 }

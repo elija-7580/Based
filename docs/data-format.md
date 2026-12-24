@@ -300,3 +300,10 @@ Systemton der Mac-App über 15 Minuten besteht aus mehreren Spuren `system` mit 
 ### 22.12.2026 · Papierkorb eines Gastes
 
 Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.
+
+### 24.12.2026 · Datenbank zählt nicht auf Home
+
+`props.format.hideOnHome` (optional, `true`) am Block einer Datenbank: ihre Zeilen stehen nicht unter „Overdue“,
+„Today“ und „No date“ auf Home und nicht im Überblick der Agenten (`dueItems`, `openTasks`). Fehlt das Feld, zählt die
+Datenbank wie bisher. Geschrieben wird es nur, wenn jemand „Show on Home“ im Menü der Datenbank abschaltet; beim
+Einschalten wird es wieder entfernt. Ältere Versionen lassen das Feld stehen und zeigen die Zeilen weiter.
