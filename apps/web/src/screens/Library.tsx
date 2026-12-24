@@ -292,7 +292,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
         }
       />
       {/* Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten). */}
-      <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search titles, locations or types" value={text} onChange={setText} /></span>
+      <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>
       </div>
 
       {n > 0 ? (

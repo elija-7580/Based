@@ -27,7 +27,7 @@ test("⌘N zeigt jede Objektart nach den festen Ziffern 1–4", async ({ page })
   const options = palette.getByRole("option");
   // Die festen Ziffern 1–4 bleiben erhalten. Der Eingang belegt Ziffer 5 vor den Objektarten.
   const commands = [
-    "New page", "New AI chat", "New meeting notes", "New database", "Save to Inbox",
+    "New page", "New AI chat", "New meeting notes", "New database", "New idea",
     "New task", "New person", "New company", "New event", "Upload a file",
     "New agent", "New squad", "New routine", "New plan",
   ];
@@ -38,7 +38,7 @@ test("⌘N zeigt jede Objektart nach den festen Ziffern 1–4", async ({ page })
   // 5 öffnet eine leere Erfassung. Erst eine Eingabe darf das Speichern erlauben.
   await page.keyboard.press("5");
   await expect(palette).toBeHidden();
-  const capture = page.getByRole("dialog", { name: "Save to Inbox" });
+  const capture = page.getByRole("dialog", { name: "New idea" });
   const save = capture.getByRole("button", { name: "Save to Inbox" });
   await expect(save).toBeDisabled();
   await capture.getByLabel("Note or link").fill("A sample note");
@@ -138,7 +138,7 @@ test("New task returns from Requests and creates just one editable row", async (
 
 // Audit 21.12.2026: Wer nach „New…“ gleich weitertippt, verlor die ersten Buchstaben oder alles (shell/holdTyping.ts).
 for (const [kind, text, field] of [
-  ["Save to Inbox", "Idea for the garden", (p: Page) => p.getByLabel("Note or link")],
+  ["New idea", "Idea for the garden", (p: Page) => p.getByLabel("Note or link")],
   ["New company", "Example Ltd", (p: Page) => p.getByRole("dialog").getByLabel("Company name")],
   ["New agent", "Researcher", (p: Page) => p.getByRole("form").getByRole("textbox", { name: /^Name/ })],
   ["New event", "Dentist", (p: Page) => p.getByTestId("event-dialog").getByLabel("Title")],

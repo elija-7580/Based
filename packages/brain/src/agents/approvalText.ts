@@ -24,7 +24,27 @@ export function memoryFacts(args: unknown): string[] {
     .map((f) => f.trim()).filter(Boolean);
 }
 
-/** Was ein Agent darf, wenn man zustimmt. Eine Formulierung für Home, Eingang, Agents und Runs. */
+/** Die Werkzeuge von Based als Satzteil. Was hier fehlt (Werkzeuge anderer Server), liest sich aus dem
+ * Namen. Die Schlüssel stehen in Wörtern, nicht als Werkzeugnamen: der Eingang läuft auch auf beta, und dort darf im Paket
+ * kein Werkzeug der Agenten stehen (beta-build.spec). */
+const PHRASES: Record<string, string> = {
+  "create page": "create a page", "update page": "change a page", "append markdown": "add text to a page", "edit blocks": "edit a page",
+  "replace page content": "replace the text of a page", "find replace": "find and replace text", "move page": "move a page", "duplicate page": "duplicate a page",
+  "trash page": "move a page to the Trash", "restore page": "restore a page", "restore version": "restore an older version of a page",
+  "delete forever": "delete a page forever", "empty trash": "empty the Trash", "set favorite": "change Favorites",
+  "create database": "create a database", "update database": "change a database", "add row": "add a row", "add rows": "add rows", "update row": "change a row", "update rows": "change rows",
+  "create view": "create a view", "update view": "change a view", "delete view": "delete a view",
+  "create project": "create a project", "update project": "change a project", "update project status": "post a project update",
+  "create teamspace": "create a teamspace", "update teamspace": "change a teamspace", "delete teamspace": "delete a teamspace", "update workspace": "change the workspace settings",
+  "create schedule": "create a routine", "update schedule": "change a routine", "create plan": "create a plan", "update plan": "change a plan", "start plan": "start a plan", "cancel plan": "cancel a plan",
+  "assign task": "assign a task", "delegate task": "hand on a task", "create issue": "create an issue", "save skill": "save a skill", "update meeting": "change a meeting",
+  "send mail": "send an email", "mail send": "send an email", "mail draft": "draft an email", "calendar create": "create an event",
+  "workspace calendar create event": "create an event", "workspace calendar update event": "change an event", "workspace calendar delete event": "delete an event",
+  "drive add file": "add a file", "drive create folder": "create a folder", "drive move": "move a file", "drive rename": "rename a file", "drive trash": "move a file to the Trash", "drive delete forever": "delete a file forever",
+  "crm save": "save a contact", "crm merge": "merge contacts", "crm link": "link a contact", "crm deal": "change a deal", "undo last": "undo the last change",
+};
+
+/** Was ein Agent darf, wenn man zustimmt. Eine Formulierung für Home, Eingang, Tasks, Agents und Runs. */
 export function approvalText(tool: string, args?: unknown): string {
   if (tool === "remember") {
     const n = memoryFacts(args).length;
@@ -32,5 +52,9 @@ export function approvalText(tool: string, args?: unknown): string {
   }
   if (PLAIN[tool]) return `Wants to ${PLAIN[tool]}`;
   const words = tool.replace(/_+/g, " ").trim();
+  if (Object.hasOwn(PHRASES, words)) return `Wants to ${PHRASES[words]!}`;
   return VERBS.has(words.split(" ")[0]!) ? `Wants to ${words}` : `Wants to use ${words}`;
 }
+
+/** Derselbe Text als ganzer Satz über den Knöpfen: „Writer wants to create a page.“ */
+export const approvalSentence = (who: string, tool: string, args?: unknown): string => `${who} w${approvalText(tool, args).slice(1)}.`;

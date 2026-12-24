@@ -4,7 +4,7 @@
 // Freigabe eines Laufs: dieselbe Fläche auf der Lauf-Seite und in der Vorschau unter Agents (21.12.2026). Zeigt, was
 // der Agent genau tun will, und schreibt „Always allow“ als Regel in die Einstellungen des Hauptagenten.
 import type { AgentSnapshot, Rec, RunData } from "@based/brain";
-import { approvalText } from "@based/brain/home";
+import { approvalSentence } from "@based/brain/home";
 import { BasedApproval, BasedButton } from "@based/ui/astryx";
 import type { Route } from "../shell/router.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
@@ -30,7 +30,7 @@ export function RunApproval({ client, snap, run, title, approval, agents, onNavi
       ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} />
       : <BasedApproval testID="run-approval"
         always={canRemember}
-        text={`${title} ${approvalText(approval.name, approval.input).replace(/^W/, "w")}.`}
+        text={approvalSentence(title, approval.name, approval.input)}
         onAnswer={async (choice) => {
           if (choice === "always") {
             if (!canRemember) throw new Error("Only a one-time approval is available.");

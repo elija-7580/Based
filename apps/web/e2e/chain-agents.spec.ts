@@ -120,9 +120,9 @@ test("A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein,
     await page.getByTestId("team-work").getByText("Answer offers").click();
   };
   await open();
-  await expect(approval).toContainText("wants to write a mail draft", { timeout: 30_000 });
+  await expect(approval).toContainText("wants to draft an email", { timeout: 30_000 });
   await approval.getByRole("button", { name: /^Allow/ }).click();
-  await expect(approval).toContainText("wants to send a mail", { timeout: 30_000 });
+  await expect(approval).toContainText("wants to send an email", { timeout: 30_000 });
   // Wer freigibt, sieht, an wen die Antwort geht und was darin steht (vorher stand dort nur die Kennung der Mail).
   await expect(details).toContainText("Lena Hoffmann <lena@northwind.test> · “Offer for the workshop”");
   await expect(details).toContainText("Thursday at ten works for me.");

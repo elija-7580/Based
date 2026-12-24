@@ -68,7 +68,11 @@
 .based-row-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: var(--type-ui-size); }
 .based-row[data-unread] .based-row-title { font-weight: var(--type-label-weight); }
 .based-row-desc { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.based-row-fill { flex: 1 1 0; }
+/* Titel und Zusatz in einer Zeile (24. 12. 2026): Bleiben dem Zusatz keine 5rem, fällt er ganz weg, statt als „W…“
+   dazustehen. Er bricht dann in die zweite Zeile um, und die ist abgeschnitten. */
+.based-fit { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: var(--space-2); height: var(--space-6); line-height: var(--space-6); overflow: hidden; }
+.based-fit > * { line-height: inherit; }
+.based-fit > .t-desc { line-height: inherit; flex: 1 1 5rem; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Zwei Zeilen (Eingang, Vorbild Linear, 22. 12. 2026): Zeichen 24, Titel, darunter was passiert ist. */
 .based-row-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .based-row[data-lines="2"] .based-row-desc { flex: none; }
@@ -259,9 +263,8 @@
 .based-work-row:hover { background: var(--hover); }
 .based-work-row[data-selected] { background: var(--accent-soft); }
 .based-work-name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.based-work-row:not([data-child]) .based-work-title { flex: none; max-width: 100%; font-weight: var(--weight-heading); }
-.based-work-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.based-work-name > .t-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-work-row:not([data-child]) .based-work-title { font-weight: var(--weight-heading); }
+.based-work-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-work-row[data-state="done"] .based-work-title { color: var(--muted); }
 .based-work-status { color: var(--muted); font-size: var(--type-description-size); white-space: nowrap; }
 .based-work-row[data-state="needs"] .based-work-status { color: var(--accent); font-weight: var(--weight-heading); }
@@ -358,3 +361,6 @@
 .shell[data-phone] .based-review .based-review-actions .astryx-button:first-child:not(:only-child) { background: var(--phone-panel-raised); color: var(--ink); }
 /* Die halbe Sekunde Ruhe nach dem Wechsel der Karte sieht man nicht: Die Knöpfe bleiben voll. */
 .based-review[data-arming] .astryx-button { opacity: 1; }
+/* Astryx blendet bei Tab in eine Leiste „← → to navigate“ ein, beim Schließen auch kurz oben links über dem Namen des
+   Workspace. Tastenhinweise zeigt Based nur beim Halten von ⌘ (docs/keyboard.md), deshalb bleibt dieser aus. */
+[popover]:has(> span[aria-hidden="true"] > span:first-child > .astryx-kbd) { display: none; }

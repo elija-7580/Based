@@ -28,7 +28,7 @@ import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
-import { approvalText } from "@based/brain/home";
+import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
 import { IssuesBoard } from "./IssuesBoard.js";
 import { isIssue, openIssues } from "./issues.js";
@@ -279,7 +279,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <><ApprovalDetails input={a.input} /><BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} ${approvalText(a.name, a.input).replace(/^W/, "w")}.`}
+                      : <><ApprovalDetails input={a.input} /><BasedApproval always={false} text={approvalSentence(snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent", a.name, a.input)}
                       onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} /></>}
                   </VStack>
                 </Card>
