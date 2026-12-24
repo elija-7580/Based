@@ -550,3 +550,21 @@ Neue Nachricht, Konto, Signatur und der Name eines Ordners stehen als `BasedInli
 (`.mail-fill` in `MailScreen.tsx`, die Liste ist solange `hidden`). Esc oder „Cancel“ führt zur Liste zurück, ⌘↵ sendet
 bzw. speichert. Fenster bleiben die Rückfragen (Ordner löschen, Entwurf verwerfen) und die Auswahl für „@“; Esc in so
 einem Fenster schließt nur dieses, nicht das Formular darunter. „New task“ im Bereich „Connected“ steht dort als Zeile.
+
+## Auswahl, Lesefläche und Bilder (24. 12. 2026)
+
+Rückmeldung von Elijá aus dem Test der Mac-App 0.1.526.
+
+- **Auswahl:** Jede Zeile zeigt beim Überfahren ein Kästchen (16 px) an der Stelle des Punkts für Ungelesenes; gewählte
+  Zeilen tragen eine ruhige Fläche in der Farbe der Auswahl, keinen Rahmen. Die Aktionen stehen über der Liste
+  (`PickedBar`, elements.md „Zeilen“), nie im Fuß. Steht die Liste neben der Lesefläche, nennt der Kopf die Anzahl und
+  die Aktionen stehen rechts an der Stelle der Mail (wie in Apple Mail); die Liste verschiebt sich dabei nicht.
+- **Volle Höhe:** Eine HTML-Mail steht in voller Höhe, es rollt nur die Lesefläche (`MailFrame`). Der Rahmen bleibt
+  abgeschottet (fremder Ursprung, kein `allow-same-origin`). Er führt genau ein Skript der App aus, freigegeben über
+  einen Zufallswert je Dokument in der CSP (`frameNonce`); Skripte und `on…`-Attribute der Mail bleiben gesperrt. Das
+  Skript meldet die Höhe und Tasten außerhalb von Eingabefeldern, die App prüft den Absender der Meldung. So gelten
+  J, K, E, ⌘Z usw. auch nach einem Klick in den Mailtext. `allow-scripts` und `allow-same-origin` nie zusammen setzen.
+  (In WebKit feuern Hörer der App in einem Rahmen ohne `allow-scripts` nicht, deshalb nicht der Weg über `allow-same-origin`.)
+- **Bilder:** Bilder aus dem Netz bleiben aus, bis man sie lädt; der Hinweis sagt jetzt, warum („… so the sender cannot
+  see that you opened this mail“). Automatisches Laden über den Based-Server als Zwischenstation ist nicht gebaut.
+- **Reihenfolge:** Unter der Mail steht „Reply“ vor „Forward“ und „Move to“.

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { MailMessage } from "@based/brain/mail";
 import { printDocument } from "./print.js";
-import { dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+import { FRAME_MESSAGE, frameNonce, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
 
@@ -53,6 +53,20 @@ describe("Mail anzeigen", () => {
     expect(open).toContain("img-src data: https:;");
     expect(open).toContain(" src=\"https://t.example/p.gif\"");
     expect(open).not.toContain("script-src");
+  });
+
+  it("mit Zufallswert läuft nur das eine Skript der App; Skripte der Mail bleiben gesperrt, ein falscher Wert lässt keines zu", () => {
+    const nonce = frameNonce();
+    expect(nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(frameNonce()).not.toBe(nonce);
+    const doc = mailDocument("<p>Hi</p><script>alert(1)</script>", { ...frame, nonce });
+    expect(doc).toContain(`script-src 'nonce-${nonce}'`);
+    expect(doc).not.toContain("unsafe-inline'; script-src 'unsafe");
+    // genau ein Skript trägt den Wert, und es steht vor dem Inhalt der Mail
+    expect(doc.split(`nonce="${nonce}"`)).toHaveLength(2);
+    expect(doc.indexOf(`nonce="${nonce}"`)).toBeLessThan(doc.indexOf("<p>Hi</p>"));
+    expect(doc).toContain(FRAME_MESSAGE);
+    expect(mailDocument("<p>Hi</p>", { ...frame, nonce: "x' 'unsafe-inline" })).not.toContain("script-src");
   });
 
   it("Mails mit eigenen Farben stehen auf hellem Papier, schlichte in den Farben der App", () => {

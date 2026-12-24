@@ -96,7 +96,31 @@ export interface MailDocumentOptions {
   line: string;
   font: string;
   dark: boolean;
+  /**
+   * Zufallswert je Dokument (`frameNonce()`): nur damit läuft das eine eigene Skript des Rahmens, das Höhe und Tasten
+   * an die App meldet. Skripte und `on…`-Attribute der Mail sperrt die CSP weiter. Ohne Wert läuft gar kein Skript.
+   */
+  nonce?: string;
 }
+
+/** Zufallswert für `MailDocumentOptions.nonce`: je Dokument neu, die Mail kann ihn nicht kennen. */
+export function frameNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Kennung der Meldungen aus dem Rahmen (`postMessage`); die App prüft zusätzlich den Absender (`event.source`). */
+export const FRAME_MESSAGE = "based-mail-frame";
+
+// Das eine Skript im Rahmen: meldet die Höhe des Inhalts (die Mail steht in voller Höhe, nichts rollt in sich) und
+// Tasten außerhalb von Eingabefeldern (J, K, E … gelten auch nach einem Klick in den Mailtext). Es liest nichts aus
+// der Mail aus und der Rahmen hat einen fremden Ursprung: an die App und ihre Daten kommt er nicht.
+const FRAME_SCRIPT = `(function(){var P=parent,T="${FRAME_MESSAGE}";`
+  + `function h(){var b=document.body;if(b)P.postMessage({source:T,type:"height",height:Math.max(b.offsetHeight,b.scrollHeight)},"*")}`
+  + `function k(e){var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;`
+  + `P.postMessage({source:T,type:e.type,key:e.key,code:e.code,shiftKey:e.shiftKey,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,repeat:e.repeat},"*")}`
+  + `addEventListener("keydown",k,true);addEventListener("keyup",k,true);addEventListener("load",h,true);addEventListener("resize",h);`
+  + `addEventListener("DOMContentLoaded",function(){h();if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})})()`;
 
 export const escapeHTML = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 /** Bilder aus dem Netz verlieren ihre Adresse; der Alt-Text bleibt. */
@@ -112,7 +136,8 @@ const cssValue = (s: string) => s.replace(/[<>{};]/g, "").trim();
  * stehen auf hellem Papier (Systemfarben), damit dunkle Schrift nicht auf dunklem Grund landet.
  */
 export function mailDocument(html: string, o: MailDocumentOptions): string {
-  const csp = `default-src 'none'; img-src data:${o.images ? " https:" : ""}; style-src 'unsafe-inline'`;
+  const nonce = o.nonce && /^[0-9a-f]{32}$/.test(o.nonce) ? o.nonce : undefined;
+  const csp = `default-src 'none'; img-src data:${o.images ? " https:" : ""}; style-src 'unsafe-inline'${nonce ? `; script-src 'nonce-${nonce}'` : ""}`;
   const paper = hasOwnColors(html);
   const colors = paper
     ? "html{color-scheme:light}body{background:Canvas;color:CanvasText}a{color:LinkText}"
@@ -123,7 +148,7 @@ export function mailDocument(html: string, o: MailDocumentOptions): string {
   // Breiten gegen das Fenster des Rahmens (vw): nur so schrumpfen Tabellen und Bilder mit fester Breite (Newsletter, 560–600 px)
   // in einer schmalen Lesefläche, statt seitlich herauszulaufen.
   const base = `body{margin:0;padding:1rem;font:0.875rem/1.55 ${cssValue(o.font)};overflow-wrap:anywhere}img,table{max-width:min(100%,calc(100vw - 2rem))}img{height:auto}td,th{max-width:calc(100vw - 2rem)}pre{white-space:pre-wrap}blockquote{margin:0.5rem 0;padding-left:0.75rem}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHTML(csp)}"><base target="_blank"><style>${base}${colors}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHTML(csp)}"><base target="_blank">${nonce ? `<script nonce="${nonce}">${FRAME_SCRIPT}</script>` : ""}<style>${base}${colors}</style></head><body>${body}</body></html>`;
 }
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
