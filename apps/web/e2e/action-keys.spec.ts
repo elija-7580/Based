@@ -181,3 +181,40 @@ test("Aufgaben: E erledigt, ⌘Z öffnet sie wieder", async ({ page }) => {
   await page.keyboard.press(`${MOD}+z`);
   await expect(row.getByRole("button", { name: "Status: Not started" })).toBeVisible();
 });
+
+// Fund vom 24.12.2026: die Listen von Home und Inbox sind selbst eine Listbox; mit dem Fokus darin galten sie als offenes Menü.
+test("Fokus in der Liste von Home und Inbox: ⌘Z, ⇧⌘Z und „.“ wirken wie überall", async ({ page }) => {
+  await open(page, "home");
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+  const home = page.getByTestId("home-list");
+  const rent = home.getByText("Pay rent", { exact: true });
+  await rent.click();
+  await expect(home).toBeFocused();
+  await page.keyboard.press("e");
+  await expect(rent).toHaveCount(0);
+  await expect(home).toBeFocused();
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(rent).toHaveCount(1);
+  await page.keyboard.press(`${MOD}+Shift+z`);
+  await expect(rent).toHaveCount(0);
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(rent).toHaveCount(1);
+  await home.focus();
+  await page.keyboard.press(".");
+  await expect(page.getByRole("menu").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await go(page, "notifications");
+  const inbox = page.getByTestId("notifications-list");
+  const rows = inbox.getByRole("option");
+  await expect(rows.first()).toBeVisible();
+  const n = await rows.count();
+  await inbox.focus();
+  await page.keyboard.press("j");
+  await page.keyboard.press("e");
+  await expect(rows).toHaveCount(n - 1);
+  await expect(inbox).toBeFocused();
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(rows).toHaveCount(n);
+});
