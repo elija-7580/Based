@@ -63,8 +63,13 @@ export interface SharingLink {
   lastUsed?: SwiftDate;
   /** BSD-236: Veröffentlichung zeigt fremde Embeds (iframes) – Opt-in je Seite; fehlt = nein. */
   allowEmbeds?: boolean;
-  /** Nutzer, der den Link angelegt hat (24.12.2026); fehlt beim Besitzer und bei älteren Links. Endet sein Konto, endet der Link. */
+  /**
+   * Wer den Link angelegt hat (24.12.2026): Nutzer des Teilens oder Konto eines Admins (members.ts); fehlt beim Besitzer
+   * und bei älteren Links. Endet das Konto, endet der Link.
+   */
   by?: string;
+  /** Jemand anderes hat die Rolle angehoben: wer, und was vorher galt. Endet sein Konto, gilt wieder die alte Rolle. */
+  raised?: { by: string; from: ShareRole };
 }
 
 export interface ShareState {
@@ -447,7 +452,7 @@ export class ShareService {
 
   // MARK: Verwalten
 
-  createLink(kind: LinkKind, pageID: string, role: ShareRole, by: SharePrincipal, opts: { label?: string | undefined; expiresInDays?: number | undefined; uses?: number | undefined } = {}) {
+  createLink(kind: LinkKind, pageID: string, role: ShareRole, by: SharePrincipal, opts: { label?: string | undefined; expiresInDays?: number | undefined; uses?: number | undefined; creator?: string | undefined } = {}) {
     const page = this.store.blocks.get(pageID);
     if (!page || !isPageLike(page)) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, pageID);
@@ -467,7 +472,8 @@ export class ShareService {
     if (opts.label) link.label = opts.label.slice(0, 80);
     if (opts.expiresInDays !== undefined) link.expiresAt = this.now + opts.expiresInDays * 86_400;
     if (kind === "invite" && opts.uses !== undefined) link.usesLeft = opts.uses;
-    if (by.kind === "user") link.by = by.user.id;
+    const creator = by.kind === "user" ? by.user.id : opts.creator;
+    if (creator !== undefined) link.by = creator;
     this.state.links.push(link);
     this.save();
     return { link, secret };
@@ -487,7 +493,7 @@ export class ShareService {
    * Rolle eines Links ändern, ohne ihn zu ersetzen: wer den Link schon hat, behält ihn (wie „Can view → Can comment“
    * bei Notion oder Google Docs). Regeln wie beim Anlegen; ein widerrufener oder abgelaufener Link bleibt tot.
    */
-  setLinkRole(id: string, role: ShareRole, by: SharePrincipal) {
+  setLinkRole(id: string, role: ShareRole, by: SharePrincipal, account?: string) {
     const l = this.state.links.find((x) => x.id === id);
     if (!l) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, l.pageID) ?? (by.kind === "owner" ? "full" : undefined);
@@ -497,6 +503,8 @@ export class ShareService {
     if (RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
     if (l.kind === "access" && role === "full") throw new ShareError(400, "Anonymous links can't have full access; use an invite.");
     if (l.role !== role) {
+      const who = by.kind === "user" ? by.user.id : account, from = l.raised?.from ?? l.role;
+      if (who !== undefined && who !== l.by && RANK[role] > RANK[from]) l.raised = { by: who, from }; else delete l.raised;
       l.role = role;
       this.save();
     }
@@ -577,9 +585,20 @@ export class ShareService {
     this.state.users = this.state.users.filter((u) => u.id !== userID);
     this.state.grants = this.state.grants.filter((g) => g.userID !== userID);
     // Links und Einladungen, die diese Person angelegt hat, enden mit ihr: sonst käme sie darüber zurück.
-    for (const l of this.state.links) if (l.by === userID && l.revokedAt === undefined) l.revokedAt = this.now;
+    this.endLinksOf(userID);
     this.save();
     return this.state.users.length < before;
+  }
+
+  /** Links und Einladungen, die `who` angelegt hat, widerrufen; von ihm angehobene Rollen zurücknehmen. Gibt die Zahl der widerrufenen zurück. */
+  endLinksOf(who: string): number {
+    let ended = 0, changed = false;
+    for (const l of this.state.links) {
+      if (l.by === who && l.revokedAt === undefined) { l.revokedAt = this.now; ended++; }
+      if (l.raised?.by === who) { l.role = l.raised.from; delete l.raised; changed = true; }
+    }
+    if (ended > 0 || changed) this.save();
+    return ended;
   }
 
   setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal) {

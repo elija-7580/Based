@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
+import { AuditLog } from "./audit.js";
 import { OwnerAccount } from "./account.js";
 import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
@@ -340,6 +341,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     // Apps, die sich mit dem Konto verbunden haben (claude.ai), verlieren ihren Zugang mit.
     new McpGrants(db, resetDevices).removeAll();
     const had = new OwnerAccount(db).reset(resetDevices);
+    if (had) new AuditLog(db).add("account_reset", { actor: { kind: "server", label: "Server console" } });
     db.close();
     process.stderr.write(had ? `based-server: the account is removed (${opts.db}). The main token works from anywhere again; restart the server and set up a new account.\n` : `based-server: ${opts.db} has no account.\n`);
     return;

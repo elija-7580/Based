@@ -9,11 +9,13 @@ import type { PaletteCommand } from "../components/NewPalette.js";
 import { settingsRegistry } from "../screens/settings/registry.js";
 import { TABS, type Tab } from "../team/tabs.js";
 import { CHANNEL, commandVisible, settingsPageVisible, type Channel } from "./beta.js";
+import { isGuest } from "./guest.js";
 import { guestAllowsRoute } from "./guestScope.js";
 import { hiddenRoute } from "./hiddenRoute.js";
 import { routeFromHash, routeToHash, type Route } from "./router.js";
 import { listedSettingsPages, searchSettings, SETTINGS_PAGES, visibleSettingsPages } from "./settings.js";
 import type { NavCommand } from "./sidebarNav.js";
+import { syncConfig } from "./storage.js";
 
 export interface QuickCommand extends NavCommand {
   icon: IconName;
@@ -69,7 +71,7 @@ export function quickCommands(query: string, opts: { ai: boolean; create: readon
     .map((c): QuickCommand => ({ id: CREATE + c.id, label: c.title, keywords: [], icon: c.icon, noun: "Command" }));
   const places = ranked(PLACES.filter((p) => !hiddenRoute(p.route, opts.ai, (id) => commandVisible(id, channel))), (p) => matches(q, p.label, `${p.where} ${p.keywords}`))
     .map((p): QuickCommand => ({ id: GO + routeToHash(p.route), label: p.label, keywords: [], icon: p.icon, noun: "Go to", where: p.where }));
-  const view = { ai: opts.ai };
+  const view = { ai: opts.ai, server: !!syncConfig.get() && !isGuest() };
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const settings = fold(query).trim().length < 3 ? [] : searchSettings(query, pages, settingsRegistry, view, 3)
     .map((h): QuickCommand => ({ id: SETTING + h.page + "/" + (h.section ?? ""), label: h.label, keywords: [], icon: "settings", noun: "Setting", ...(h.where !== "Page" && h.where !== h.label ? { where: h.where } : {}) }));

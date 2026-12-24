@@ -93,10 +93,10 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
       ? "Admins see and change everything in this workspace, including mail and agents, and manage members."
-      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again.`,
+      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again. Links and invitations they created stop working.`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {
-    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Pages and changes they made stay.`, action: "Remove", danger: true,
+    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
     title: `Reset the password of ${ask.member.name}?`, description: "You get a code to pass on. With it they choose a new password. Their current password works until then.", action: "Create code", danger: false,
   } : ask?.kind === "withdraw" ? {

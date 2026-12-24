@@ -8,7 +8,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
 import { CARDDAV_USER, mobileconfig, type CardDav } from "./carddav.js";
-import { error, json, tooMany, type Router } from "./router.js";
+import { error, json, tooMany, type Caller, type Router } from "./router.js";
 
 /** Host, Port und HTTPS aus der Anfrage (hinter `tailscale serve` kommt HTTPS als X-Forwarded-Proto oder am .ts.net-Namen). */
 export function hostOf(req: IncomingMessage): { host: string; port: number; ssl: boolean } {
@@ -20,8 +20,10 @@ export function hostOf(req: IncomingMessage): { host: string; port: number; ssl:
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function registerContactRoutes(router: Router, carddav: CardDav) {
-  router.add("GET", "/contacts/v1/phone", ({ req }) => {
+/** `admin`: gehört die Anfrage einem Admin (members.ts)? Er bekommt das Passwort nicht: es gilt für alle und überlebte sein Konto. */
+export function registerContactRoutes(router: Router, carddav: CardDav, admin?: (caller: Caller<unknown> | undefined) => boolean) {
+  router.add("GET", "/contacts/v1/phone", ({ req, caller }) => {
+    if (admin?.(caller)) return error("Only the owner can set up contacts on a phone", 403);
     const h = hostOf(req);
     const base = `${h.ssl ? "https" : "http"}://${h.host}${(h.ssl && h.port === 443) || (!h.ssl && h.port === 80) ? "" : `:${h.port}`}`;
     return json({

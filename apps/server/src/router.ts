@@ -120,6 +120,8 @@ export interface RouterConfig {
   /** Gilt das Haupt-Token für diese Anfrage? Ohne: immer. Mit Based-Konto lässt es sich von außen abschalten (account.ts). */
   mainToken?: ((req: IncomingMessage) => boolean) | undefined;
   /** `WWW-Authenticate` für ein 401 an dieser Route (MCP: wo die Anmeldung beginnt, mcp-oauth.ts); ohne: keiner. */
+  /** Führt den Handler im Namen des Aufrufers aus (Protokoll, audit.ts); ohne: direkt. */
+  within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult) => Promise<RouteResult>) | undefined;
   challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
 }
 
@@ -290,7 +292,8 @@ export class Router {
       }
       throw e;
     }
-    return route.handler({ req, res, url, body, signal, caller, params: matchPath(route.path, path) ?? {} });
+    const run = () => route.handler({ req, res, url, body, signal, caller, params: matchPath(route.path, path) ?? {} });
+    return this.config.within ? this.config.within(caller, run) : run();
   }
 }
 

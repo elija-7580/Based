@@ -316,3 +316,94 @@ it("wrong passwords lock only the account they were tried on", async () => {
   expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD }, "192.0.2.1")).status).toBe(429);
   expect((await call("POST", "/account/v1/login", "", { login: "mia@example.org", password: MEMBER_PASSWORD }, "192.0.2.2")).status).toBe(201);
 });
+
+// MARK: Was ein Admin angefangen oder verteilt hat, überlebt sein Konto nicht (Gegenprüfung vom 24.12.2026)
+
+type Call = ReturnType<typeof server>["call"];
+const memberID = async (call: Call, login: string) => (await call("GET", "/members/v1", TOKEN)).json.members.find((m: { login: string }) => m.login === login).id as string;
+
+it.each(["stays", "is removed", "is demoted", "signs out"])("a pairing an admin approved, when the admin %s before the new device picks it up", async (what) => {
+  const { call, join } = server();
+  const admin = (await join("mara@example.org", "admin")).token, id = await memberID(call, "mara@example.org");
+  const { ticket } = (await call("POST", "/pairing/start", admin, { name: "Phone" })).json;
+  const { receipt, code } = (await call("POST", "/pairing/claim", "", { ticket })).json;
+  expect((await call("POST", "/pairing/approve", admin, { ticket, code })).status).toBe(200);
+  if (what === "is removed") expect((await call("DELETE", `/members/v1/accounts/${id}`, TOKEN)).status).toBe(200);
+  if (what === "is demoted") expect((await call("POST", `/members/v1/accounts/${id}/role`, TOKEN, { role: "member" })).status).toBe(200);
+  if (what === "signs out") expect((await call("POST", "/members/v1/me/logout", admin)).status).toBe(200);
+  const paired = await call("POST", "/pairing/redeem", "", { receipt });
+  if (what !== "stays") {
+    expect(paired.status).toBe(410);
+    expect(paired.json.token).toBeUndefined();
+    expect((await call("GET", "/devices", TOKEN)).json.devices).toEqual([]);
+    return;
+  }
+  expect(paired.status).toBe(201);
+  expect((await call("GET", "/devices", paired.json.token)).status).toBe(200);
+  // Später entfernt: das gekoppelte Gerät geht mit.
+  await call("DELETE", `/members/v1/accounts/${id}`, TOKEN);
+  expect((await call("GET", "/devices", paired.json.token)).status).toBe(401);
+});
+
+it("a pairing the owner started works as before, with the server token and a signed-in device", async () => {
+  const { call } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: OWNER, password: PASSWORD });
+  const device = (await call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD })).json.token as string;
+  for (const by of [TOKEN, device]) {
+    const { ticket } = (await call("POST", "/pairing/start", by, { name: "Phone" })).json;
+    const { receipt, code } = (await call("POST", "/pairing/claim", "", { ticket })).json;
+    expect((await call("POST", "/pairing/redeem", "", { receipt })).status).toBe(202);
+    await call("POST", "/pairing/approve", by, { ticket, code });
+    expect((await call("POST", "/pairing/redeem", "", { receipt })).json.token).toMatch(/^bdo_/);
+  }
+});
+
+it.each(["removed", "demoted"])("links and invitations of an admin end when the admin is %s; the owner's stay", async (what) => {
+  const { app, call, join } = server();
+  const page = app.pages.create({ title: "Team wiki", markdown: "Welcome" }), other = app.pages.create({ title: "Handbook", markdown: "Hello" });
+  const admin = (await join("mara@example.org", "admin")).token, id = await memberID(call, "mara@example.org");
+  const link = async (by: string, kind: string, role: string, pageID = page) => (await call("POST", "/share/v1/links", by, { kind, pageID, role })).json as { id: string; secret: string };
+  const theirs = { invite: await link(admin, "invite", "full"), access: await link(admin, "access", "edit"), publish: await link(admin, "publish", "view") };
+  const own = { invite: await link(TOKEN, "invite", "edit"), access: await link(TOKEN, "access", "view"), publish: await link(TOKEN, "publish", "view", other) };
+  // Der Admin hebt den Link des Besitzers an: auch das endet mit ihm.
+  expect((await call("POST", `/share/v1/links/${own.access.id}/role`, admin, { role: "edit" })).status).toBe(200);
+  const guest = await call("POST", "/share/v1/invites/accept", "", { secret: theirs.invite.secret, name: "Ada" });
+  expect(guest.status).toBeLessThan(300);
+
+  const ended = what === "removed" ? await call("DELETE", `/members/v1/accounts/${id}`, TOKEN) : await call("POST", `/members/v1/accounts/${id}/role`, TOKEN, { role: "member" });
+  expect(ended.status).toBe(200);
+
+  expect((await call("POST", "/share/v1/invites/accept", "", { secret: theirs.invite.secret, name: "Eve" })).status).toBeGreaterThanOrEqual(400);
+  expect((await call("GET", "/share/v1/me", theirs.access.secret)).status).toBe(401);
+  expect((await call("GET", `/p/${theirs.publish.id}`, "")).status).toBe(404);
+  expect((await call("POST", "/share/v1/invites/accept", "", { secret: own.invite.secret, name: "Bo" })).status).toBeLessThan(300);
+  expect((await call("GET", "/share/v1/me", own.access.secret)).status).toBe(200);
+  expect((await call("GET", `/p/${own.publish.id}`, "")).status).toBe(200);
+  const links = app.share.state.links;
+  expect(links.find((l) => l.id === own.access.id)).toMatchObject({ role: "view" });
+  expect(links.find((l) => l.id === own.access.id)!.raised).toBeUndefined();
+  // Wer schon beigetreten ist, bleibt und steht im Teilen-Menü der Seite.
+  expect((await call("GET", "/share/v1/me", guest.json.token)).status).toBe(200);
+});
+
+it("a role the owner confirms after an admin raised it stays", async () => {
+  const { app, call, join } = server();
+  const page = app.pages.create({ title: "Team wiki", markdown: "Welcome" });
+  const admin = (await join("mara@example.org", "admin")).token;
+  const l = (await call("POST", "/share/v1/links", TOKEN, { kind: "access", pageID: page, role: "view" })).json;
+  const role = (by: string, r: string) => call("POST", `/share/v1/links/${l.id}/role`, by, { role: r });
+  await role(admin, "edit");
+  await role(TOKEN, "comment");
+  await call("DELETE", `/members/v1/accounts/${await memberID(call, "mara@example.org")}`, TOKEN);
+  expect(app.share.state.links[0]).toMatchObject({ role: "comment" });
+});
+
+it("an admin does not get the address book password, which would outlive the account", async () => {
+  const { call, join } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: OWNER, password: PASSWORD });
+  const owner = (await call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD })).json.token as string;
+  const refused = await call("GET", "/contacts/v1/phone", (await join("mara@example.org", "admin")).token);
+  expect(refused.status).toBe(403);
+  expect(refused.json.password).toBeUndefined();
+  for (const by of [TOKEN, owner]) expect((await call("GET", "/contacts/v1/phone", by)).json.password).toBeTruthy();
+});

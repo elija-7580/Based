@@ -440,9 +440,13 @@ Server lässt die Tabellen liegen.
   Entfernen löscht auch ihre Freigaben. Ein vergessenes Passwort setzt ein Einmal-Code zurück
   (`POST /members/v1/accounts/:id/reset`, einlösen wieder mit `/members/v1/join`).
 - **Was ein Konto anlegt, endet mit ihm:** Geräte und App-Zugänge (MCP), die ein Admin anlegt oder koppelt, gehören
-  zu seinem Konto. Rollenwechsel und Entfernen beenden sie mit, ebenso Einmal-Codes, die er ausgestellt hat, und
-  Links und Einladungen des Teilens, die ein Mitglied angelegt hat (`by` am Link). Gäste, die über so eine Einladung
-  schon beigetreten sind, bleiben und stehen im Teilen-Menü der Seite.
+  zu seinem Konto. Rollenwechsel und Entfernen beenden sie mit, ebenso Einmal-Codes, die er ausgestellt hat, eine
+  offene Gerätekopplung und die Links, Einladungen und veröffentlichten Seiten des Teilens, die ein Admin oder Mitglied
+  angelegt hat (`by` am Link; auch über eine App oder einen Agenten). Hat jemand die Rolle eines fremden Links
+  angehoben, gilt danach wieder die vorherige (`raised`). Gäste, die über so eine Einladung schon beigetreten sind,
+  bleiben und stehen im Teilen-Menü der Seite.
+- **Adressbuch am iPhone:** `GET /contacts/v1/phone` gibt Admins 403. Das Passwort gilt für alle Geräte und ließe sich
+  einem entfernten Admin nicht einzeln nehmen; einrichten kann es der Besitzer.
 - **Widerruf gilt sofort:** wird ein Gerät entfernt (auch eines des Besitzers), schließt der Server dessen offene
   `/collab`- und Terminal-Verbindungen; vorher galt eine offene Verbindung bis zum nächsten Verbindungsaufbau.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse des Anfragenden; zusätzlich
@@ -466,7 +470,36 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
-freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC), Oberfläche in den Einstellungen.
+freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC).
+
+## Protokoll (24.12.2026)
+
+Der Server schreibt mit, wer sich anmeldet, wer eingeladen, geändert oder entfernt wird, welche Geräte und Apps dazukommen
+oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt oder ablehnt. Code:
+`apps/server/src/audit.ts`, Tests: `apps/server/test/audit.test.ts`. In der App: Settings → Sync & server → „Activity log“.
+
+- **Eigene Tabelle** `audit_log` in der Server-Datenbank, leer ab dem Update; nichts wird nachgetragen. Sie ist kein Teil
+  des Arbeitsbereichs und geht über keinen Sync. Sicherungen der Server-Datenbank enthalten sie.
+- **Lesen und Exportieren** dürfen Besitzer (Haupt-Token oder angemeldetes Gerät) und Admins, sonst niemand: 403 für
+  Mitglieder, Gäste, nur gekoppelte Geräte und MCP-Apps. Jeder Export steht selbst im Protokoll.
+- **Nur anhängen:** keine Route ändert oder löscht Einträge, und Trigger in der Datenbank lehnen beides ab. Wer Zugriff
+  auf den Server selbst hat, kann die Datei trotzdem verändern.
+- **Was nicht drinsteht:** Passwörter, Tokens, Codes, Links, Inhalte und Titel von Seiten, Inhalte von Mails, IP-Adressen.
+  Seiten und Läufe stehen mit ihrer Kennung da, Agenten-Freigaben nur mit dem Namen des Werkzeugs. Die App zeigt den
+  Seitentitel, wenn das Gerät die Seite hat.
+- **Falsche Anmeldungen** stehen je Adresse höchstens einmal pro Minute da. Eine unbekannte Adresse wird nicht genannt,
+  weil in dem Feld auch ein vertipptes Passwort stehen kann.
+- **Was fehlt:** die Links, die ein Rollenwechsel oder Entfernen beendet, stehen als Anzahl am Eintrag, nicht einzeln.
+  Scheitert das Schreiben eines Eintrags, geht die Aktion weiter und der Fehler steht im Log des Servers.
+- **Personenbezogene Daten:** Einträge enthalten E-Mail-Adressen und Namen, auch nachdem ein Konto entfernt wurde, und
+  bleiben ohne Frist. Eine Aufbewahrungsfrist gibt es noch nicht.
+
+| Methode | Pfad | Zugriff | Zweck |
+| --- | --- | --- | --- |
+| GET | `/audit/v1?category=&before=&limit=` | verwaltend | `{entries[], more}`, neueste zuerst, höchstens 200 je Anfrage; Bereiche `sign_in, members, devices, sharing, agents, log` |
+| GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel |
+
+`GET /server/info` meldet `capabilities.audit: 1`.
 
 ## Betrieb und Härtung (BSD-75)
 

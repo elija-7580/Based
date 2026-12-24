@@ -16,7 +16,7 @@ import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
-import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals } from "./router.js";
+import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
@@ -45,7 +45,8 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
-import { MemberAccounts, registerMembers } from "./members.js";
+import { MemberAccounts, memberOf, registerMembers } from "./members.js";
+import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
@@ -61,11 +62,12 @@ import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
 import { registerVoiceTranscripts } from "./voice-transcripts.js";
 import { registerCaptureTriage } from "./capture-triage.js";
-import { shareTools } from "./share-tools.js";
+import { shareTools, type ShareToolRun } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
 import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
+import type { SharePrincipal } from "./share.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
 export interface AppOptions extends SyncServiceOptions {
@@ -248,8 +250,24 @@ export function createApp(opts: AppOptions): App {
   const account = new OwnerAccount(db, opts.nowMillis);
   // Anmeldung für MCP-Clients ohne Token im Header (claude.ai): Tokens auf Zeit zu einem Eintrag der Geräteliste.
   const grants = new McpGrants(db, devices, opts.nowMillis);
+  // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
+  const members = new MemberAccounts(db, opts.nowMillis);
+  const audit = new AuditLog(db, opts.nowMillis, log);
+  const actorOf = (caller: Caller<unknown> | undefined): AuditActor => {
+    if (!caller) return { kind: "unknown", label: "Someone" };
+    const m = memberOf(members, caller);
+    if (m) return { kind: m.role, id: m.id, label: m.login, account: m.id };
+    if (caller.kind === "shared") {
+      const p = caller.principal as SharePrincipal;
+      return p.kind === "user" ? { kind: "guest", id: p.user.id, label: p.user.name } : p.kind === "link" ? { kind: "link", id: p.link.id, label: "Someone with a link" } : SERVER_ACTOR;
+    }
+    // Ein App-Zugang eines Admins gehört zu dessen Konto, handelt aber unter eigenem Namen.
+    if (caller.kind === "mcp") return { kind: "app", id: caller.device, label: devices.name(caller.device) ?? "App", account: members.byDevice(caller.device)?.id };
+    if (caller.device === undefined) return { kind: "token", label: "Server token" };
+    return account.isSession(caller.device) ? { kind: "owner", id: "owner", label: account.state().login ?? "Owner" } : { kind: "device", id: caller.device, label: devices.name(caller.device) ?? "Device" };
+  };
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  const router = new Router({ within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
@@ -262,7 +280,10 @@ export function createApp(opts: AppOptions): App {
     { ...(opts.maxAssetBytes !== undefined ? { maxBytes: opts.maxAssetBytes } : {}), ...(opts.nowMillis ? { nowMillis: opts.nowMillis } : {}) },
   );
   // Agenten-Werkzeuge zum Teilen; zugestimmte Rückfragen (Inbox in der App), die nur der Server ausführen kann.
-  pages.shareTools = shareTools(share);
+  // Ein Link aus einer Rückfrage gehört dem Admin, dessen App sie gestellt oder der sie erlaubt hat, und endet mit ihm.
+  // Dürfen Agenten frei arbeiten, läuft das Werkzeug ohne Rückfrage in der Anfrage der App selbst.
+  let shareRun: ShareToolRun | undefined;
+  pages.shareTools = shareTools(share, "", { run: () => shareRun ?? { creator: audit.actor().account }, audit });
   let requestTimer: ReturnType<typeof setTimeout> | undefined;
   // Mail und Kalender für MCP-Clients (docs/mcp.md „Email and calendar“); Senden/Einladen/Löschen nach „Allow“ im Eingang.
   // `mcpExtra` führt zugestimmte Rückfragen aus; die Liste für einen Client zeigt nur, was verbunden ist (`mcpTools`).
@@ -304,7 +325,12 @@ export function createApp(opts: AppOptions): App {
     queued.clear();
     for (const id of ids) {
       try {
-        if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
+        const actor = audit.approver(id);
+        // Zugestimmt hat ein Admin, den es inzwischen nicht mehr gibt: nichts Neues mehr in seinem Namen anlegen.
+        if (actor?.account && members.get(actor.account)?.role !== "admin") { failed(id); continue; }
+        shareRun = { creator: members.byDevice(ledger.device(id))?.id ?? actor?.account, actor };
+        const ran = pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
+        if (ran) continue;
         const pending = requests.run(id)?.data;
         if (pending?.status !== "queued" || !pending.resume?.ok) continue;
         if (pending.resume.name.startsWith("mcp__")) {
@@ -316,7 +342,7 @@ export function createApp(opts: AppOptions): App {
         }
         if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
         void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
-      } catch { failed(id); }
+      } catch { failed(id); } finally { shareRun = undefined; }
     }
   };
   for (const { id, data } of requests.runs()) {
@@ -328,6 +354,7 @@ export function createApp(opts: AppOptions): App {
       failed(id);
     }
   }
+  const unwatchApprovals = audit.watchApprovals(sync.store);
   const unobserveRequests = sync.store.observe(change => {
     for (const key of change.keys) {
       if (!key.startsWith("block:")) continue;
@@ -491,10 +518,10 @@ export function createApp(opts: AppOptions): App {
   );
 
   // MARK: Teilen (docs/sharing.md)
-  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL });
+  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL, account: (caller) => (caller?.kind === "owner" ? members.byDevice(caller.device)?.id : undefined), audit });
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
   const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token, guard: router.guard });
-  registerContactRoutes(router, carddav);
+  registerContactRoutes(router, carddav, (caller) => caller?.kind === "owner" && members.byDevice(caller.device) !== undefined);
   // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
   const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
     ...(opts.mail === false ? {} : { gmail: mail }),
@@ -619,17 +646,17 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, members: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, members: 1, audit: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
-  const members = new MemberAccounts(db, opts.nowMillis);
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly);
-  registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device));
-  const otherAccounts = registerMembers(router, { members, account, devices, share, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts);
-  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL });
+  registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
+  const otherAccounts = registerMembers(router, { members, account, devices, share, audit, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts, audit);
+  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit });
+  registerAudit(router, audit, mainOnly, opts.nowMillis);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem
@@ -675,6 +702,7 @@ export function createApp(opts: AppOptions): App {
         requests.updateRun(request, { status: "cancelled", result: "App permission revoked.", approval: null, resume: null });
     }
     devices.setCommands(id, commands);
+    audit.add("app_commands_changed", { target: { kind: "app", id, label: devices.name(id) }, detail: { allowed: commands.length } });
     return json({ ok: true });
   });
   // A separate endpoint prevents older servers from silently issuing an owner token.
@@ -688,6 +716,7 @@ export function createApp(opts: AppOptions): App {
     members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
     if (commands !== undefined) devices.setCommands(r.device.id, commands);
     log.info("MCP access granted", { device: r.device.id });
+    audit.add("app_added", { target: { kind: "app", id: r.device.id, label: r.device.name }, detail: { allowed: commands === undefined ? undefined : commands.length } });
     return json(r, 201);
   });
   router.add("POST", "/devices", ({ caller, body }) => {
@@ -697,16 +726,20 @@ export function createApp(opts: AppOptions): App {
     const r = devices.add(name);
     members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
     log.info("device added", { device: r.device.id });
+    audit.add("device_added", { target: { kind: "device", id: r.device.id, label: r.device.name } });
     return json({ device: r.device, token: r.token }, 201);
   });
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
     const admin = caller?.kind === "owner" ? members.byDevice(caller.device) : undefined;
     if (admin && members.byDevice(params.id!)?.id !== admin.id) return error("Admins can only remove their own devices", 403);
+    const who = audit.actor(), name = devices.name(params.id!), owner = members.byDevice(params.id!)?.login;
     if (!devices.remove(params.id!)) return error("device not found", 404);
     account.forgetSession(params.id!);
     grants.forget(params.id!);
     log.info("access revoked", { device: params.id });
+    const app = params.id!.startsWith("mcp-");
+    audit.add(app ? "app_revoked" : "device_revoked", { actor: who, target: { kind: app ? "app" : "device", id: params.id, label: name }, detail: { member: owner } });
     return json({ ok: true });
   });
 
@@ -885,6 +918,7 @@ export function createApp(opts: AppOptions): App {
       github.stop();
       contactsSync?.stop();
       unobserveRequests();
+      unwatchApprovals();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
       connections.close();
