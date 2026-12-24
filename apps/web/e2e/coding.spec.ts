@@ -350,7 +350,8 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
         const box = (await term.boundingBox())!;
         expect(box.x + box.width).toBeLessThanOrEqual(w);
         // xterm füllt die Fläche (Größe folgt dem Fenster)
-        await expect.poll(async () => (await term.locator(".xterm-screen").boundingBox())!.width).toBeGreaterThan(box.width * 0.85);
+        // Beide im selben Moment messen: ab 1120 px kommt die Spalte des Bereichs einen Takt später dazu und macht die Fläche schmaler
+        await expect.poll(() => term.evaluate((el) => el.querySelector(".xterm-screen")!.getBoundingClientRect().width / el.getBoundingClientRect().width)).toBeGreaterThan(0.85);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
         await page.screenshot({ path: join(screens, `web-coding-terminal-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
