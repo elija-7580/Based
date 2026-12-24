@@ -12,7 +12,7 @@ import { runResearch, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
 import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
-import type { AiConfig, ProviderKind } from "./aiConfig.js";
+import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 
 /** Anbieter, die als Sitzung einer CLI auf dem Server laufen (ChatGPT über Codex, Claude-Abo über Claude Code). */
 const viaSession = (kind: ProviderKind): boolean => kind === "chatgpt" || kind === "claude";
@@ -152,7 +152,10 @@ interface Slot {
   error: string | undefined;
   plan: ChatViewState["plan"];
   reconnecting: boolean;
+  compacting: boolean;
   lastRoute?: ChatViewState["lastRoute"];
+  /** So viele Schritte schreiben gerade ohne laufende Antwort in den Chat (Bearbeiten, Zusammenfassen, Plan). */
+  held: number;
 }
 
 /** BSD-245: Regeln (global, Pfade) für Werkzeugaufrufe im Chat; je Turn neu geholt. */
@@ -254,13 +257,29 @@ export class ChatController {
   private get queue(): PromptQueue<TurnRequest> { return this.slot.queue; }
 
   private newSlot(chatID?: string): Slot {
-    const slot: Slot = { chatID, queue: new PromptQueue<TurnRequest>((req) => this.startTurn(slot, req)), events: [], approvals: [], error: undefined, plan: undefined, reconnecting: false };
+    const slot: Slot = { chatID, queue: new PromptQueue<TurnRequest>((req) => this.startTurn(slot, req)), events: [], approvals: [], error: undefined, plan: undefined, reconnecting: false, compacting: false, held: 0 };
     slot.queue.onChange = () => {
       if (slot === this.slot) this.set({ waiting: slot.queue.waiting, running: slot.queue.isBusy });
-      else if (!slot.queue.isBusy) this.background.delete(slot);
+      else this.settle(slot);
       this.noteActive();
     };
     return slot;
+  }
+
+  /** Ein verlassener Chat, in dem nichts mehr läuft, muss nicht im Speicher bleiben. */
+  private settle(slot: Slot) {
+    if (!slot.queue.isBusy && slot.held === 0) this.background.delete(slot);
+  }
+
+  /** `work` gehört zu `slot`, auch wenn der Mensch währenddessen in einen anderen Chat wechselt. */
+  private async hold<T>(slot: Slot, work: () => Promise<T>): Promise<T> {
+    slot.held += 1;
+    try {
+      return await work();
+    } finally {
+      slot.held -= 1;
+      this.settle(slot);
+    }
   }
 
   /** Zustand eines Chats ändern; sichtbar wird es nur, wenn er offen ist. */
@@ -281,7 +300,7 @@ export class ChatController {
   /** Den offenen Chat verlassen. Wird darin gearbeitet, geht das mit allen wartenden Nachrichten weiter. */
   private leave() {
     this.view += 1;
-    if (this.slot.queue.isBusy) this.background.add(Object.assign(this.slot, { events: this.state.events }));
+    if (this.slot.queue.isBusy || this.slot.held > 0) this.background.add(this.slot);
   }
 
   private show(slot: Slot, loading: boolean) {
@@ -289,7 +308,7 @@ export class ChatController {
     this.slot = slot;
     this.set({
       chatID: slot.chatID, events: slot.events, loading, lastRoute: slot.lastRoute, error: slot.error, approvals: slot.approvals, plan: slot.plan,
-      running: slot.queue.isBusy, waiting: slot.queue.waiting, reconnecting: slot.reconnecting, editing: undefined,
+      running: slot.queue.isBusy, waiting: slot.queue.waiting, reconnecting: slot.reconnecting, compacting: slot.compacting, editing: undefined,
     });
     this.noteActive();
   }
@@ -381,7 +400,8 @@ export class ChatController {
     if (editing !== undefined && !this.state.running) {
       // Bearbeitete Nachricht: sie und alles danach weichen, dann geht die neue Fassung raus.
       this.set({ editing: undefined });
-      void this.rewindTo(this.userIndex(editing)).then(() => { this.queue.submit(t, req); }, (e: unknown) => this.set({ error: message(e) }));
+      const slot = this.slot, index = this.userIndex(editing);
+      void this.hold(slot, async () => { await this.rewindTo(index, slot); slot.queue.submit(t, req); }).catch((e: unknown) => this.patch(slot, { error: message(e) }));
       return undefined;
     }
     return this.queue.submit(t, req);
@@ -423,23 +443,26 @@ export class ChatController {
    * zusammengefasst, der offene Verlauf behält sie bis zum Neuladen. Gezählt wird deshalb nach Turn-Grenzen – mit dem
    * offenen Index schnitte „Regenerate“ ab der zweiten Frage hinter dem Ende, und die alte Antwort bliebe gespeichert.
    */
-  private async storedIndex(id: string, index: number): Promise<number> {
+  private async storedIndex(id: string, index: number, events: readonly StoredChatEvent[]): Promise<number> {
     const edge = (e: StoredChatEvent) => e.type === "userMessage" || e.type === "compacted";
     const saved = (await this.o.backend.chatLoad(id)).events;
-    if (index >= this.state.events.length) return saved.length;
-    let n = this.state.events.slice(0, index).filter(edge).length;
+    if (index >= events.length) return saved.length;
+    let n = events.slice(0, index).filter(edge).length;
     const at = saved.findIndex((e) => edge(e) && n-- === 0);
     return at < 0 ? saved.length : at;
   }
 
   /** Transkript ab Index `index` verwerfen (gespeichert). Nur ohne laufende Antwort. */
-  private async rewindTo(index: number): Promise<void> {
-    const id = this.state.chatID;
-    if (!id || index < 0 || this.state.running) throw new Error("Can't change the chat while Based is answering.");
+  private async rewindTo(index: number, slot: Slot): Promise<void> {
+    const id = slot.chatID;
+    if (!id || index < 0 || slot.queue.isBusy) throw new Error("Can't change the chat while Based is answering.");
     await this.saving;
-    const r = await this.o.backend.chatSave(id, await this.storedIndex(id, index), [], undefined, this.stored.get(id));
+    const events = slot.events;
+    const r = await this.o.backend.chatSave(id, await this.storedIndex(id, index, events), [], undefined, this.stored.get(id));
     this.stored.set(id, r.events);
-    if (this.state.chatID === id) this.set({ events: this.state.events.slice(0, index), plan: undefined });
+    this.patch(slot, { events: events.slice(0, index), plan: undefined });
+    // Die Sitzung eines Abo-Modells erinnert sich sonst weiter an die verworfenen Nachrichten.
+    this.o.config?.resetSessions(id);
   }
 
   /** Text der Antwort auf Nutzer-Nachricht `ordinal` (die aktuelle Fassung). */
@@ -497,14 +520,12 @@ export class ChatController {
     }
     const last = variants[variants.length - 1];
     const slot = this.slot;
-    await this.rewindTo(start);
-    if (slot !== this.slot) return; // inzwischen in einen anderen Chat gewechselt
     const req: TurnRequest = { text, label: kind, ...(variants.length ? { variants } : {}), ...(about ? { about: { key: about.key, label: about.label } } : {}) };
     if (kind !== "again" && last) {
       req.modelPrompt = REWRITE_PROMPTS[kind];
       req.extraHistory = [{ role: "user", content: text }, { role: "assistant", content: last.text }];
     }
-    this.queue.submit(text, req);
+    await this.hold(slot, async () => { await this.rewindTo(start, slot); slot.queue.submit(text, req); });
   }
 
   /** Neuer Chat mit allem bis einschließlich der Antwort auf `ordinal` (ohne: der ganze Chat); öffnet ihn. */
@@ -512,9 +533,10 @@ export class ChatController {
     const id = this.state.chatID;
     const fork = this.o.backend.chatFork;
     if (!id || !fork || this.state.running) return;
+    const events = this.state.events, upTo = ordinal === undefined ? events.length : this.turnEnd(ordinal);
     await this.saving;
-    const upTo = await this.storedIndex(id, ordinal === undefined ? this.state.events.length : this.turnEnd(ordinal));
-    const info = await fork.call(this.o.backend, id, upTo);
+    const at = await this.storedIndex(id, upTo, events);
+    const info = await fork.call(this.o.backend, id, at);
     this.stored.set(info.id, info.events);
     await this.open(info.id);
   }
@@ -531,10 +553,10 @@ export class ChatController {
 
   /**
    * Nach der ersten Antwort bekommt der Chat einen Namen, der sagt, worum es ging; bis dahin steht dort die Frage. Nur
-   * mit einem echten Modell (nicht in Skripten), einmal je Chat und nie über einen Namen, den der Mensch vergeben hat.
+   * mit dem Modell, das geantwortet hat (sonst ginge eine lokal beantwortete Frage nach außen; nicht in Skripten), einmal je Chat und nie über einen Namen, den der Mensch vergeben hat.
    */
-  private async nameChat(id: string, asked: string, turn: readonly StoredChatEvent[], prep?: TurnPrep): Promise<void> {
-    const cfg = this.o.config, choice = cfg?.activeModel();
+  private async nameChat(id: string, asked: string, turn: readonly StoredChatEvent[], choice: ModelChoice | undefined, prep?: TurnPrep): Promise<void> {
+    const cfg = this.o.config;
     const item = foldTranscript([...turn]).items.find((i) => i.kind === "assistant");
     const answer = item?.kind === "assistant" && !item.turn.isError ? item.turn.text.trim() : "";
     if (this.override || !cfg || !choice || cfg.needsApproval() || !answer) return;
@@ -546,7 +568,7 @@ export class ChatController {
     if (viaSession(choice.kind)) {
       const engine = await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch });
       raw = await this.oneShot(prep?.wrapEngine ? prep.wrapEngine(engine) : engine, TITLE_SYSTEM, prompt, AbortSignal.timeout(60_000));
-    } else raw = await this.complete(TITLE_SYSTEM, prompt, prep?.wrapProvider);
+    } else raw = await this.complete(TITLE_SYSTEM, prompt, choice, prep?.wrapProvider);
     const title = cleanTitle(raw);
     if (title && await unnamed()) await this.rename(title, id);
   }
@@ -561,7 +583,8 @@ export class ChatController {
    * sichtbar; ab der Marke bekommt das Modell nur die Zusammenfassung. Gibt die Zahl zusammengefasster Turns zurück.
    */
   async compact(): Promise<number> {
-    if (this.state.running || this.state.compacting || !this.state.chatID) return 0;
+    const slot = this.slot, id = slot.chatID;
+    if (this.state.running || slot.compacting || !id) return 0;
     const events = this.state.events;
     const lastMark = events.findLastIndex((e) => e.type === "compacted");
     const since = events.slice(lastMark + 1);
@@ -570,16 +593,22 @@ export class ChatController {
     const prior = lastMark >= 0 ? (events[lastMark] as ChatEventOf<"compacted">) : undefined;
     const transcript = historyFromEvents(since).filter((m) => m.role === "user" || m.role === "assistant").map((m) => `${m.role === "user" ? "Person" : "Based"}: ${m.content}`).join("\n\n");
     const prompt = (prior ? `Earlier summary:\n${prior.summary}\n\n` : "") + `Conversation to summarize:\n\n${transcript.slice(-60_000)}`;
-    this.set({ compacting: true });
-    try {
-      const summary = (await this.write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
-      if (!summary) throw new Error("The model returned an empty summary.");
-      const total = turns + (prior?.turns ?? 0);
-      await this.appendEvents([{ type: "compacted", summary, turns: total, at: Date.now() }]);
-      return total;
-    } finally {
-      this.set({ compacting: false });
-    }
+    const before = this.stored.get(id);
+    return this.hold(slot, async () => {
+      this.patch(slot, { compacting: true });
+      try {
+        const summary = (await this.write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
+        if (!summary) throw new Error("The model returned an empty summary.");
+        // Stünde die Marke hinter einer neueren Nachricht, vergäße das Modell diese.
+        if (slot.queue.isBusy || this.stored.get(id) !== before) throw new Error("The chat went on while Based was summarizing it. Try again.");
+        const total = turns + (prior?.turns ?? 0);
+        await this.appendEvents([{ type: "compacted", summary, turns: total, at: Date.now() }], slot);
+        this.o.config?.resetSessions(id);
+        return total;
+      } finally {
+        this.patch(slot, { compacting: false });
+      }
+    });
   }
 
   stop() {
@@ -632,15 +661,18 @@ export class ChatController {
     }
     // The user can switch chats, dismiss the plan or click twice while the worker loads permissions.
     if (this.state.plan !== plan || this.state.chatID !== plan.chatID || this.state.running) return;
-    this.patch(this.slot, { plan: undefined, error: undefined });
+    const slot = this.slot;
+    this.patch(slot, { plan: undefined, error: undefined });
     const events: StoredChatEvent[] = [];
     const host = this.toolHost();
     await this.catalog?.catch(() => undefined);
-    const results = await runPlan(host, plan.steps, { rules }, new AbortController().signal, (e) => events.push(e));
-    const failed = results.filter((r) => r.result.isError).length;
-    events.push({ type: "notice", text: `Ran the plan: ${results.length} ${results.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}.` });
-    this.o.config?.leavePlan();
-    await this.appendEvents(events);
+    await this.hold(slot, async () => {
+      const results = await runPlan(host, plan.steps, { rules }, new AbortController().signal, (e) => events.push(e));
+      const failed = results.filter((r) => r.result.isError).length;
+      events.push({ type: "notice", text: `Ran the plan: ${results.length} ${results.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}.` });
+      this.o.config?.leavePlan();
+      await this.appendEvents(events, slot);
+    });
   }
 
   /** BSD-245: den gesammelten Plan verwerfen (nichts wird ausgeführt). */
@@ -684,10 +716,10 @@ export class ChatController {
     return extra ? combineToolHosts(base, extra) : base;
   }
 
-  private async engine(ctx: EngineContext, prep?: TurnPrep, system?: string, prompt?: string, slot = this.slot): Promise<ChatEngine | undefined> {
+  private async engine(ctx: EngineContext, prep?: TurnPrep, system?: string, prompt?: string, slot = this.slot): Promise<{ engine: ChatEngine; choice?: ModelChoice } | undefined> {
     if (this.override) {
       const e = await this.override(ctx);
-      return e && prep?.wrapEngine ? prep.wrapEngine(e) : e;
+      return e && { engine: prep?.wrapEngine ? prep.wrapEngine(e) : e };
     }
     const cfg = this.o.config;
     // BSD-242: Low/Auto/High wählt das Modell je Aufgabe; die Wahl steht am Chat (lastRoute).
@@ -698,7 +730,7 @@ export class ChatController {
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: ChatGPT (Codex) ist eine Engine ohne Anbieter-Schnittstelle (wie eine CLI) → wrapEngine.
     const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider, connections: true, onReconnect: (reconnecting) => this.patch(slot, { reconnecting }) });
-    return viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e;
+    return { engine: viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e, choice };
   }
 
   /** Wohin das eingestellte Modell spricht. */
@@ -754,9 +786,8 @@ export class ChatController {
   }
 
   /** Ein einzelner Modellaufruf ohne Werkzeuge (Memory-Vorschläge). Ohne Modell: Fehler. */
-  private async complete(system: string, prompt: string, wrap?: (p: AIProvider) => AIProvider): Promise<string> {
+  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, wrap?: (p: AIProvider) => AIProvider): Promise<string> {
     const cfg = this.o.config;
-    const choice = cfg?.activeModel();
     if (!cfg || !choice) throw new Error(this.modelHint());
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
@@ -786,14 +817,14 @@ export class ChatController {
     return id;
   }
 
-  async appendEvents(events: StoredChatEvent[]): Promise<void> {
-    const id = this.state.chatID;
+  async appendEvents(events: StoredChatEvent[], slot = this.slot): Promise<void> {
+    const id = slot.chatID;
     if (!id || events.length === 0) return;
     await this.saving;
     const base = this.stored.get(id) ?? (await this.o.backend.chatLoad(id)).events.length;
     const r = await this.o.backend.chatSave(id, base, events, undefined, base);
     this.stored.set(id, r.events);
-    if (this.state.chatID === id) this.set({ events: [...this.state.events, ...events] });
+    this.patch(slot, { events: [...slot.events, ...events] });
   }
 
   private permission(): PermissionMode {
@@ -825,7 +856,7 @@ export class ChatController {
     }
     const id = chatID;
     // Ereignisse vor diesem Turn: so viele, wie gespeichert sind (der Turn schreibt nur seinen Teil neu).
-    let before: StoredChatEvent[] | undefined = live() ? this.state.events : slot.events;
+    let before: StoredChatEvent[] | undefined = slot.events;
     let base = this.stored.get(id);
     if (!before || base === undefined) {
       const loaded = (await this.o.backend.chatLoad(id)).events;
@@ -894,9 +925,14 @@ export class ChatController {
     }
     const policy: ToolPolicy = {
       mode: this.permission(),
-      approve: (call) => new Promise<boolean>((resolve) => {
-        if (signal.aborted) return resolve(false);
+      approve: (call, ended) => new Promise<boolean>((resolve) => {
+        if (signal.aborted || ended?.aborted) return resolve(false);
         const approval = { call, resolve };
+        // Der Turn ist vorbei, ohne dass jemand geantwortet hat (Server neu gestartet): die Karte fragt sonst ins Leere.
+        ended?.addEventListener("abort", () => {
+          resolve(false);
+          if (slot.approvals.some((a) => a.call.id === call.id)) this.patch(slot, { approvals: slot.approvals.filter((a) => a.call.id !== call.id) });
+        }, { once: true });
         this.patch(slot, { approvals: [...slot.approvals, approval] });
         void this.o.backend.chatPreview?.(call.name, call.arguments).then(preview => {
           if (!preview || signal.aborted || !slot.approvals.includes(approval)) return;
@@ -918,9 +954,11 @@ export class ChatController {
       turn.push(...prep.events);
       show();
     }
-    let engine: ChatEngine | undefined;
+    let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
     try {
-      engine = await this.engine({ tools, policy, chatID: id }, prep, undefined, text, slot);
+      const picked = await this.engine({ tools, policy, chatID: id }, prep, undefined, text, slot);
+      engine = picked?.engine;
+      choice = picked?.choice;
     } catch (e) {
       turn.push({ type: "failed", message: message(e) });
     }
@@ -946,10 +984,10 @@ export class ChatController {
     await save();
     if (engine) this.o.onTurnEnd?.({ chatID: id, prompt: text, events: turn });
     if (plan.steps.length > 0) this.patch(slot, { plan: { chatID: id, steps: plan.steps } });
-    if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, prep).catch(() => undefined);
+    if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
     if (engine && !signal.aborted && this.hooks.after) {
-      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, prep?.wrapProvider) }).catch(() => undefined);
-      if (more?.length && live()) await this.appendEvents(more).catch(() => undefined);
+      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep?.wrapProvider) }).catch(() => undefined);
+      if (more?.length && live()) await this.appendEvents(more, slot).catch(() => undefined);
     }
   }
 }

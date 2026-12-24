@@ -34,6 +34,14 @@ describe("Modell über den Server, der neu startet", () => {
     expect((await run([() => new Response("", { status: 503 })], false)).calls).toBe(1);
   });
 
+  it("bricht der Strom als Netzfehler immer wieder ab, ist nach drei Aufrufen Schluss (sonst verbraucht jeder Versuch Tokens)", async () => {
+    const cut = () => {
+      let sent = false;
+      return new Response(new ReadableStream({ pull(c) { if (sent) c.error(new TypeError("network error")); else { sent = true; c.enqueue(new TextEncoder().encode(JSON.stringify(text("Hel")) + "\n")); } } }));
+    };
+    expect(await run([cut, cut, cut, cut])).toMatchObject({ calls: 3, error: expect.objectContaining({ message: expect.stringContaining("interrupted") }) });
+  }, 15_000);
+
   it("ein Fehler des Modells ist kein Aussetzer", async () => {
     expect(await run([() => lines({ error: "No credit" })])).toMatchObject({ calls: 1, error: expect.objectContaining({ message: "No credit" }) });
     expect((await run([() => new Response("", { status: 401 })])).calls).toBe(1);

@@ -37,8 +37,9 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
         let pending = "";
         try {
           for (;;) {
-            const { value, done } = await reader.read();
-            // Bricht der Strom immer wieder mitten drin ab, ist es kein Neustart: nicht weiter Tokens verbrauchen.
+            // Bricht der Strom immer wieder mitten drin ab (sauber zu Ende oder als Netzfehler), ist es kein Neustart:
+            // nicht weiter Tokens verbrauchen.
+            const { value, done } = await reader.read().catch((e: unknown) => { if (signal?.aborted) throw e; return { value: undefined, done: true as const }; });
             if (done) throw ++cuts > 2 ? new Error("Model response interrupted. Try again.") : gone("Model response interrupted. Try again.");
             const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
             pending = lines.pop()!;

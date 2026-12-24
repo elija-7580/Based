@@ -82,8 +82,8 @@ export type RuleEffect = "allow" | "ask" | "deny";
 
 export interface ToolPolicy {
   mode: PermissionMode;
-  /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. */
-  approve?: ((call: ToolCall) => Promise<boolean>) | undefined;
+  /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. `ended`: niemand wartet mehr. */
+  approve?: ((call: ToolCall, ended?: AbortSignal) => Promise<boolean>) | undefined;
   /**
    * Ein fortgesetzter Lauf: Eingabe des Aufrufs, den der Nutzer schon erlaubt hat. Ein Modell schreibt lange Texte beim
    * Wiederholen nie Zeichen für Zeichen gleich; ausgeführt wird deshalb genau das Erlaubte, statt erneut zu fragen.

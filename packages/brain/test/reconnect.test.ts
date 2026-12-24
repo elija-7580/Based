@@ -51,6 +51,35 @@ describe("Antwort bei einem Neustart des Servers", () => {
     expect(closed.at(-1)).toMatchObject({ type: "failed", message: SERVER_RESTARTED });
   });
 
+  it("eine offene Freigabe hält den Turn nach dem Neustart nicht fest und ihre Karte verschwindet", async () => {
+    const { b } = backend([() => new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("gone"), { status: 404 })), 30))]);
+    const idle = b.inbox;
+    let first = true;
+    const answered: string[] = [];
+    b.answer = async (id) => { answered.push(id); };
+    b.inbox = (v, w, signal) => {
+      if (!first) return idle(v, w, signal);
+      first = false;
+      return Promise.resolve({ version: 1, items: [{ id: "i", sessionId: "s1", toolCallId: "t", title: "Write", kind: "edit", options: [], detail: "" }] as never });
+    };
+    let ended: AbortSignal | undefined;
+    const ev = await run(b, { policy: { mode: "askEdits", approve: (_call, signal) => { ended = signal; return new Promise(() => undefined); } } });
+    expect(ev.at(-1)).toMatchObject({ type: "failed", message: SERVER_RESTARTED });
+    expect(ended?.aborted).toBe(true);
+    expect(answered).toEqual([]);
+  });
+
+  it("schließt beim Aufräumen keine Sitzung, über die der Server gerade nichts sagt", async () => {
+    const { b, closed } = backend([async () => ({ events: end, next: 2, state: "idle" })]);
+    const known = b.session;
+    b.session = (id) => id === "silent" ? down() : id === "gone" ? http(404) : known(id);
+    const sessions = new Map([["a", "silent"], ["b", "gone"], ["d", "old"]]);
+    await run(b, { sessions });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(closed).toEqual(["gone", "old"]);
+    expect([...sessions.values()]).toEqual(["silent", "s1"]);
+  });
+
   it("Stop beendet auch das Warten", async () => {
     const stop = new AbortController();
     const { b } = backend(Array.from({ length: 50 }, () => down));
