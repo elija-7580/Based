@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* Inhalt einer Chat-Antwort (docs/design/elements.md, Abschnitt 4). Nur Tokens. */
+
+/* Fremde Links: wie Links in einer Seite – Tinte mit feiner Unterstreichung, beim Überfahren kräftiger. */
+.chat-text .answer-link {
+  color: inherit; text-decoration: underline; text-decoration-color: var(--muted);
+  text-underline-offset: var(--space-half); border-radius: var(--radius-xs);
+}
+.chat-text .answer-link:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* Erwähnung im Satz: wie die Seiten-Erwähnung im Editor (.bx2-mention), bricht aber mit dem Satz um. */
+.chat-text .answer-mention {
+  color: var(--ink); text-decoration: none; border-radius: var(--radius-xs); padding-inline: var(--space-1);
+  background: var(--surface-soft); -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.chat-text .answer-mention:hover { background: var(--surface-raised); }
+.answer-mention-head { white-space: nowrap; }
+.answer-mention-icon { margin-inline-end: var(--space-1); color: var(--muted); -webkit-user-select: none; user-select: none; }
+.answer-mention-icon :is(svg, .bx-phosphor) { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; }
+.chat-text .answer-mention-title {
+  color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: var(--space-1);
+}
+.chat-text .answer-mention[data-gone] .answer-mention-title { color: var(--muted); }
+.chat-text .answer-mention-flag {
+  margin-inline-start: var(--space-1); color: var(--muted); font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight); -webkit-user-select: none; user-select: none;
+}
+
+/* Ein Ding allein im Absatz oder Listenpunkt: Objektzeile ohne Fläche. Mehrere hintereinander stehen dicht. */
+.answer-row { display: block; min-width: 0; }
+.answer-row .backlink {
+  margin: 0; min-height: var(--control-md); padding-inline: var(--space-2); border-radius: var(--radius-md);
+  font-size: var(--type-ui-size); line-height: var(--type-ui-leading);
+}
+.chat-text .answer-row .backlink-title { color: var(--ink); }
+.chat-text .answer-row :is(.backlink-icon, .connected-label) { color: var(--muted); }
+.answer-row .backlink-icon :is(svg, .bx-phosphor) { width: var(--icon-sm); height: var(--icon-sm); }
+.answer-row .connected-label { margin-inline-start: auto; flex: none; }
+.chat-text .answer-row[data-gone] .backlink-title { color: var(--muted); }
+.chat-text [role="paragraph"]:has(> .answer-row) { margin-block: 0; margin-inline: calc(-1 * var(--space-2)); }
+.chat-text [role="paragraph"]:has(> .answer-row) + :not(:has(> .answer-row)) { margin-block-start: var(--space-2); }
+.chat-text :not(:has(> .answer-row)) + [role="paragraph"]:has(> .answer-row) { margin-block-start: var(--space-2); }
+/* Im Listenpunkt ersetzt die Zeile den Punkt; Nummern bleiben stehen. */
+.chat-text ul > li:has(.answer-row) > span:first-child { display: none; }
+.chat-text li:has(.answer-row) > span:last-child, .chat-text li:has(.answer-row) > span:last-child > span { flex: 1; min-width: 0; display: block; }
+.chat-text ul:has(> li .answer-row) { padding-inline-start: 0; margin-inline: calc(-1 * var(--space-2)); }
+.chat-text ul > li:has(.answer-row) { padding: 0; }
+
+/* Code: rollt waagerecht, bricht nicht mitten im Wort. Tabellen rollen in sich. */
+.answer-code { margin-block: var(--space-2); min-width: 0; max-width: 100%; }
+.answer-code pre { max-width: 100%; }
+.answer-code :is(pre, code) { overflow-wrap: normal; word-break: normal; }
+.chat-text .astryx-markdown-table { max-width: 100%; min-width: 0; overflow-x: auto; }
+.chat-text .astryx-markdown-table :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.chat-text .astryx-markdown-table :is(th, td):not(:has(a)) { hyphens: manual; }
+.chat-text :is(.katex-display, .eq.is-block) { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.answer-math { margin-block: var(--space-2); min-width: 0; max-width: 100%; overflow-x: auto; }
+
+/* Kurze ruhige Zeile: Fehler, Host, Ladezustand. */
+.chat-text .answer-note { color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); margin: 0; overflow-wrap: anywhere; }
+p.answer-note { margin-block-start: var(--space-1); }
+
+/* Bilder */
+.answer-image {
+  display: block; max-width: 100%; max-height: calc(var(--space-8) * 6); width: auto; height: auto;
+  border-radius: var(--radius-md); margin-block: var(--space-2); cursor: zoom-in;
+}
+.answer-image-ask {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); min-height: var(--control-md);
+  margin-block: var(--space-1); min-width: 0;
+}
+.answer-image-icon { display: inline-flex; color: var(--muted); flex: none; }
+.chat-text .answer-image-name { color: var(--ink); font-size: var(--type-ui-size); min-width: 0; overflow-wrap: anywhere; }
+.answer-image-ask > .answer-note { margin-inline-end: auto; }
+
+/* Gezeichnetes: Diagramm und SVG stehen als Bild in der Spalte. */
+.answer-figure { position: relative; margin: var(--space-2) 0; min-width: 0; max-width: 100%; }
+.answer-figure-image { display: block; max-width: 100%; height: auto; border-radius: var(--radius-md); cursor: zoom-in; }
+.answer-graphic .answer-figure-image { max-height: calc(var(--space-8) * 8); }
+.answer-figure-actions {
+  position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); display: flex; gap: var(--space-half);
+  background: var(--bg); border-radius: var(--radius-md); box-shadow: var(--shadow-control);
+  opacity: 0; transition: opacity var(--duration-fast) var(--ease-out);
+}
+.answer-figure:hover .answer-figure-actions, .answer-figure-actions:focus-within { opacity: 1; }
+@media (hover: none) { .answer-figure-actions { opacity: 1; } }
+:is(.answer-image, .answer-figure-image):focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: var(--space-half); }
+.answer-graphic-line { display: flex; align-items: center; gap: var(--space-half); min-height: var(--control-md); margin-block-start: var(--space-1); min-width: 0; }
+.chat-text .answer-graphic-title, .answer-graphic-title {
+  color: var(--ink); font-size: var(--type-ui-size); font-weight: var(--type-label-weight);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.answer-graphic-line .answer-graphic-title { margin-inline-end: auto; }
+
+/* HTML und Dokumente laufen nur auf Wunsch: ruhiger Rahmen (Haarlinie, Radius) mit Titel, Art und „Show“. */
+.answer-frame {
+  display: flex; align-items: center; gap: var(--space-2); margin-block: var(--space-2); min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg);
+}
+.answer-frame-icon { display: inline-flex; color: var(--muted); flex: none; }
+.answer-frame-text { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex: 1; }
+.answer-frame-text .t-meta { flex: none; color: var(--muted); }
+.answer-frame-show { flex: none; display: inline-flex; }
+html[data-phone] :is(.answer-frame, .answer-graphic-line, .answer-figure-actions, .answer-image-ask) button {
+  min-height: var(--phone-hit); min-width: var(--phone-hit);
+}

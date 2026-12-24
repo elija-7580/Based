@@ -15,7 +15,7 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
-import { createContext, memo, useSyncExternalStore, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { Icon } from "../icons.js";
@@ -25,6 +25,8 @@ import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
+import { AnswerLink, AnswerSource, answerComponents } from "./AnswerParts.js";
+import { prepareAnswer } from "./answerText.js";
 
 /** Erweiterungen der Antwortanzeige (Agent Brain: Zitate → nummerierte Quellen mit Sprung zum Block). */
 export interface AnswerHooks {
@@ -41,7 +43,7 @@ export const AnswerHooksContext = createContext<AnswerHooks>({ useText: identity
 function MarkdownLink({ href, children }: { href: string; children: ReactNode }) {
   const { Link } = useContext(AnswerHooksContext);
   if (Link && href.startsWith("based-cite:")) return <Link href={href}>{children}</Link>;
-  return href.startsWith("#") ? <a href={href}>{children}</a> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+  return <AnswerLink href={href}>{children}</AnswerLink>;
 }
 
 /**
@@ -54,22 +56,24 @@ export const internalLinks = (md: string) => md.replaceAll(PAGE_URI, "#page-").r
   return r ? "#" + routeToHash(r) : link;
 });
 
-const MD_COMPONENTS = {
-  // Keine Bilder von fremden Servern: der Link bleibt, geladen wird nichts.
-  image: ({ src, alt }: { src: string; alt: string }) => (
-    <a className="chat-image-link" href={src} target="_blank" rel="noopener noreferrer">{alt ? `Image: ${alt}` : "Image"}</a>
-  ),
+// Inhalt einer Antwort (AnswerParts.tsx): Links und Erwähnungen, Bilder nur auf Wunsch, Formeln, Diagramme; Code
+// rollt waagerecht statt umzubrechen.
+const MD_COMPONENTS = answerComponents({
   link: MarkdownLink,
-};
+  code: ({ code, language }) => <CodeBlock code={code} language={language ?? "plaintext"} isCollapsible />,
+});
 
 /** Markdown einer Antwort; nur neu geparst, wenn sich der Text ändert (BSD-74: kein Re-Parse je Delta anderer Teile). */
 export const AnswerMarkdown = memo(function AnswerMarkdown({ text, streaming }: { text: string; streaming: boolean }) {
   const hooks = useContext(AnswerHooksContext);
   const shown = hooks.useText(text, streaming);
+  const source = useMemo(() => ({ text: shown, streaming }), [shown, streaming]);
   return (
-    <Markdown isStreaming={streaming} density="compact" contentWidth="100%" headingLevelStart={3} components={MD_COMPONENTS}>
-      {internalLinks(shown)}
-    </Markdown>
+    <AnswerSource.Provider value={source}>
+      <Markdown isStreaming={streaming} density="compact" contentWidth="100%" headingLevelStart={3} components={MD_COMPONENTS} autolink="gfm">
+        {prepareAnswer(shown, streaming)}
+      </Markdown>
+    </AnswerSource.Provider>
   );
 });
 
