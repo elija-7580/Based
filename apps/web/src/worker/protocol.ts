@@ -148,7 +148,7 @@ export type Command =
   /** BSD-666 (Messung): Datenbank „Tasks“ mit `count` Zeilen und einer Relation auf die Datenbank der Seite `target`; die erste Zeile verknüpft. */
   | { op: "seedRelated"; target: string; count: number }
   /** BSD-278 (Tests): Datenbank „Due tasks“ (Status + Datum) mit offenen und erledigten Zeilen für heute. */
-  | { op: "seedDueTasks" }
+  | { op: "seedDueTasks"; overdue?: number }
   /** ADR 0017 Stufe B (Tests, Diagnose): wie viel des Workspaces im Speicher liegt und was alles nachgeladen hat. */
   | { op: "storeInfo" };
 
