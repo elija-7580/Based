@@ -8,6 +8,7 @@
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ACTION_KEYS } from "../actionKeys.js";
+import { openOverlay } from "../native/openOverlay.js";
 import { StatusCircle, type CircleState } from "../StatusCircle.js";
 import { BasedButton } from "./index.js";
 
@@ -63,6 +64,9 @@ export function behindModal(el: Element | null, doc: Pick<Document, "querySelect
   return Array.from(doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")).some((d) => !el || !d.contains(el));
 }
 
+/** Ist ein Menü oder eine Auswahl offen? Nicht am Fokus ablesen: WebKit setzt ihn erst nach dem Öffnen hinein, bis dahin liegt er am Knopf. */
+export const behindMenu = (doc: Pick<Document, "querySelector" | "querySelectorAll">): boolean => !!openOverlay(doc, "[role=menu], [popover] [role=listbox]");
+
 /** Welche Antwort eine Taste meint (ohne Mod/Alt), sonst `undefined`. */
 export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"> & { repeat?: boolean }, always: boolean): BasedApprovalChoice | undefined {
   // Gehalten ist nicht noch einmal gedrückt: sonst beantwortet ein langes Y auch die nächste Freigabe.
@@ -99,7 +103,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
     if (!active || done) return;
     const onKey = (e: KeyboardEvent) => {
       // mitten in einer Tastenfolge der Hülle (g d = „Go to Calendar“) gehört die Taste ihr; gehaltene Taste antwortet nicht
-      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document)) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document) || behindMenu(document)) return;
       const c = approvalKey(e, always);
       if (!c) return;
       e.preventDefault();

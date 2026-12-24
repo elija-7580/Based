@@ -122,6 +122,11 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   await expect(page.getByRole("menuitem", { name: /Customize overview/ })).toBeVisible();
   await page.keyboard.press("y");
   await page.keyboard.press("d");
+  // Auch bei offenem Menü und Fokus noch am Knopf (so kurz nach dem Klick in WebKit) entscheidet keine Taste.
+  await page.getByRole("button", { name: "More", exact: true }).evaluate((el: HTMLElement) => el.focus());
+  await expect(page.getByRole("menuitem", { name: /Customize overview/ })).toBeVisible();
+  await page.keyboard.press("y");
+  await page.keyboard.press("d");
   await page.keyboard.press("Escape");
   await expect(approval(page)).toBeVisible();
   // offener Dialog
