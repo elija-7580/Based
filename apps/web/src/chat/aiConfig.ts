@@ -373,6 +373,12 @@ export class AiConfig {
   async setKey(kind: ProviderKind, key: string | undefined): Promise<void> {
     const value = key?.trim() || undefined;
     await this.secretStore().setSecret(secretName(kind), value);
+    // Ein anderer Schlüssel hat andere Modelle: die gemerkte Liste des alten nicht weiter zeigen.
+    if (this.catalogs[kind]) {
+      const { [kind]: _old, ...rest } = this.catalogs;
+      this.catalogs = rest;
+      try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
+    }
     this.set({ hasKey: { ...this.state.hasKey, [kind]: value !== undefined } });
   }
 
@@ -434,11 +440,20 @@ export class AiConfig {
   }
 
   taskModel(ref?: string) {
-    if (ref) return this.withChoice(this.models().find(m => m.usable && (this.rowRef(m.ref) === this.rowRef(ref) || (!splitModelRef(ref) && m.model === ref))), ref);
+    if (ref) return this.withChoice(this.models().find(m => m.usable && (this.rowRef(m.ref) === this.rowRef(ref) || (!splitModelRef(ref) && m.model === ref))), ref) ?? this.planFallback(this.models(), ref);
     const saved = this.state.settings.taskDefault;
     if (!saved) return this.activeModel();
     if (saved === "server") return this.serverDefault();
-    return this.withChoice(this.models().find(m => m.usable && this.rowRef(m.ref) === this.rowRef(saved)), saved);
+    return this.withChoice(this.models().find(m => m.usable && this.rowRef(m.ref) === this.rowRef(saved)), saved) ?? this.planFallback(this.models(), saved);
+  }
+
+  /**
+   * Eine ausdrückliche Abo-Wahl gilt, solange das Abo bereit ist, auch wenn die Modellliste der CLI hier (noch) fehlt:
+   * gewählt auf einem anderen Gerät oder vor dem Laden. Ein Modell, das die CLI nicht kennt, fängt die Sitzung ab.
+   */
+  private planFallback(rows: readonly ModelChoice[], ref: string): ModelChoice | undefined {
+    const c = splitModelRef(ref);
+    return c && isPlanKind(c.kind) ? this.withChoice(rows.find((m) => m.usable && m.kind === c.kind), ref) : undefined;
   }
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
@@ -751,7 +766,7 @@ export class AiConfig {
   private localChoice(loopbackOnly = false): ModelChoice | undefined {
     const all = this.deviceModels().filter((m) => m.usable && (!loopbackOnly || this.isLocal(m)));
     const saved = this.state.settings.model;
-    return (saved ? this.withChoice(all.find((m) => this.rowRef(m.ref) === this.rowRef(saved)), saved) : undefined) ?? all[0];
+    return (saved ? this.withChoice(all.find((m) => this.rowRef(m.ref) === this.rowRef(saved)), saved) ?? this.planFallback(all, saved) : undefined) ?? all[0];
   }
 
   /** BSD-257: ChatGPT (über Codex) ein- oder ausschalten; eingeschaltet wird es das gewählte Modell. */
@@ -794,8 +809,13 @@ export class AiConfig {
     this.approvedDefault = undefined;
     this.codexSessions.clear();
     // Ein anderer Server hat eine andere Anmeldung und damit andere Modelle.
-    this.planLists = {};
+    try {
+      this.planLists = readPlanModels(JSON.parse(this.storage?.getItem(PLAN_MODELS_KEY) ?? "null"), this.server()?.url);
+    } catch {
+      this.planLists = {};
+    }
     this.set({});
+    void this.loadPlanModels();
   }
 
   /** Client für den verbundenen based-server (ChatGPT-Status); `undefined` ohne Verbindung. */

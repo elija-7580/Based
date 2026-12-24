@@ -112,4 +112,18 @@ describe("Modelle der Abos in der Auswahl", () => {
     const other = new AiConfig({ storage, secrets: () => new SecretStore(memoryKV()), server: () => ({ url: "http://other", token: "t" }) });
     expect(other.planModels("chatgpt")).toBeUndefined();
   });
+
+  it("eine Abo-Wahl mit Modell gilt auch ohne gelesene Liste (anderes Gerät, vor dem Laden)", () => {
+    const { config } = setup({ lists: false, model: "chatgpt/gpt-a@high" });
+    expect(config.taskModel("chatgpt/gpt-a@high")).toMatchObject({ ref: "chatgpt/gpt-a@high", kind: "chatgpt", model: "gpt-a@high", usable: true });
+    expect(config.activeModel()?.ref).toBe("chatgpt/gpt-a@high");
+    expect(config.taskModel("claude/opus")).toBeUndefined();
+  });
+
+  it("nach einem Serverwechsel kommt die gemerkte Liste dieses Servers wieder", () => {
+    const { config } = setup({ model: "chatgpt/gpt-a@high" });
+    config.serverChanged();
+    expect(config.planModels("chatgpt")?.models.length).toBe(3);
+    expect(config.taskModel("chatgpt/gpt-a@high")?.ref).toBe("chatgpt/gpt-a@high");
+  });
 });

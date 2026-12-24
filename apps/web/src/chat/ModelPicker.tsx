@@ -86,7 +86,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
           icon: <Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
             : row.connect ? "plus" : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
         };
-      })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadCatalogs(); }}
+      })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadPlanModels(); void config.loadCatalogs(); }}
       footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />{!fixed && <BasedKeys keys="Mod+Shift+M" />}</>} />
     {thinking && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
