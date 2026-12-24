@@ -105,6 +105,9 @@
 .dbui-chip.ghost:hover { background: var(--surface-raised); color: var(--ink); }
 .dbui-chip.primary { background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink); font-weight: var(--type-meta-weight); }
 .dbui-chip.primary:hover { background: var(--surface-raised); }
+/* Eine Datenbank als ganze Seite hat eine Haupthandlung: „New“ trägt dort die Farbe (Elijá, 24. 12. 2026, wie die Vorschau). */
+.dbui-root:not(.inline) .dbui-chip.primary { background: var(--button); box-shadow: none; color: var(--button-ink); }
+.dbui-root:not(.inline) .dbui-chip.primary:hover { background: color-mix(in srgb, var(--button) 88%, var(--ink)); }
 .dbui-rowcount { padding: 0 var(--space-2); }
 /* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
    immer voll sichtbar – vorher traten sie auf 45 % zurück und waren erst beim Überfahren zu erkennen. */
@@ -231,6 +234,9 @@
 .dbui-vrow.wrap .dbui-cell { align-items: flex-start; padding-top: var(--cell-pad); padding-bottom: var(--cell-pad); }
 .dbui-cell.title { font-weight: var(--type-meta-weight); }
 .dbui-cell.active { box-shadow: inset 0 0 0 2px var(--focus-ring); border-radius: var(--radius-xs); }
+/* Beim Öffnen eines Bereichs fokussiert, aber noch keine Taste: nur eine leise Zeile, kein Rahmen, keine Werkzeuge. */
+.dbui-table[data-rest] .dbui-cell.active { box-shadow: none; }
+.dbui-table[data-rest] .dbui-vrow[data-active] { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
 /* Zellbereich (⇧-Pfeile, Ziehen): getönt; die aktive Zelle behält ihren Rahmen. */
 .dbui-cell.in-range { background: var(--selected); }
 .dbui-table[data-range] { user-select: none; -webkit-user-select: none; }
@@ -249,7 +255,7 @@
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
 .dbui-vrow[data-hot] .dbui-row-tools-in, .dbui-vrow[data-active] .dbui-row-tools-in, .dbui-row-tools-in:focus-within { opacity: 1; pointer-events: auto; }
-.dbui-table[data-editing] .dbui-row-tools-in, .dbui-table[data-range] .dbui-row-tools-in { opacity: 0; pointer-events: none; }
+.dbui-table[data-rest] .dbui-vrow[data-active]:not([data-hot]) .dbui-row-tools-in, .dbui-table[data-editing] .dbui-row-tools-in, .dbui-table[data-range] .dbui-row-tools-in { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .dbui-row-tools-in { transition: none; } }
 .dbui-row-handle { border: 0; background: transparent; color: var(--muted); padding: 0; opacity: 0; display: inline-flex; border-radius: var(--radius-xs); }
 .dbui-vrow[data-hot] .dbui-row-handle, .dbui-list-row:hover .dbui-row-handle, .dbui-row-handle:focus-visible { opacity: 1; }
@@ -274,6 +280,10 @@
 .dbui-tfoot:hover .dbui-calc-btn.idle { color: var(--muted); }
 .dbui-calc-label { color: var(--muted); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
 .dbui-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); min-height: var(--space-7); }
+/* Der Pfeil zeigt sich erst beim Überfahren, mit dem Fokus darauf oder wenn die Gruppe zu ist: davor bleibt der Rand leer. */
+@media (hover: hover) {
+  .dbui-group-head[aria-expanded="true"]:not(:hover, :focus-within) .dbui-group-toggle { opacity: 0; }
+}
 .dbui-group-title { font-weight: var(--weight-heading); font-size: var(--type-ui-size); color: var(--ink); }
 .dbui-group-page { display: inline-flex; min-width: 0; margin-left: calc(-1 * var(--space-2)); font-weight: var(--weight-heading); }
 /* Aufgaben nach Status (22.12.2026, v13): Kreis und Name halbfett wie eine Überschrift, der Pfeil steht im Rand davor. */
