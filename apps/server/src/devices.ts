@@ -43,6 +43,11 @@ export class OwnerDevices {
     return { device, token };
   }
 
+  name(id: string): string | undefined {
+    const r = this.db.all("SELECT name FROM owner_devices WHERE id = ?", [id])[0];
+    return r ? String(r.name) : undefined;
+  }
+
   list(): OwnerDevice[] {
     return this.db.all("SELECT id, name, created, last_seen FROM owner_devices ORDER BY created").map((r) => ({
       ...(String(r.id).startsWith("mcp-") ? { scope: "mcp" as const } : {}),

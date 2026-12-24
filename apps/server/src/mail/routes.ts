@@ -4,6 +4,7 @@
 // Mail: die Routen /mail/v1/… (Liste in `MailApi`, packages/brain/src/mail/types.ts). Alle nur für den Besitzer – das
 // ist der Standard des Routers; ein Gast-Token bekommt 403. Eingaben werden mit zod geprüft, Fehler des Dienstes
 // (`MailError`) gehen als `{error, field?}` mit ihrem Status zurück.
+import { MAIL_IMAGE_COUNT, mailImageLoader, type MailImageLoader } from "./images.js";
 import { z } from "zod";
 import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
@@ -59,6 +60,8 @@ const withFiles = sendInput.extend({ attachments: z.array(z.object({
   filename: z.string().min(1).max(255), contentType: text(150), base64: text(20 << 20),
 }).strict()).min(1).max(MAIL_FILE_COUNT) });
 
+const imagesInput = z.object({ urls: z.array(z.string().min(1).max(4096)).min(1).max(MAIL_IMAGE_COUNT) }).strict();
+
 /** Erste Beanstandung als Satz („imap.port: …“) und – bei einem Kontofeld – das Feld dazu. */
 function invalid(e: z.ZodError): RouteResult {
   const issue = e.issues[0];
@@ -86,7 +89,7 @@ export function contentDisposition(filename: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
 }
 
-export function registerMailRoutes(router: Router, mail: MailService, contacts?: ContactsSync, calendar = false) {
+export function registerMailRoutes(router: Router, mail: MailService, contacts?: ContactsSync, calendar = false, images: MailImageLoader = mailImageLoader()) {
   const flag = (url: URL, name: string) => { const v = url.searchParams.get(name); return v === "1" || v === "true" ? true : undefined; };
   /** Ganzzahl aus der Query; `null` = ungültig. */
   const int = (url: URL, name: string, min: number, max: number): number | undefined | null => {
@@ -234,6 +237,12 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     const input = read(z.object({ id: text(200) }).strict(), body);
     if (!input.ok) return input.reply;
     try { await mail.deleteSearch(input.value.id); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  // Bilder einer Mail holt der Server, nie das Gerät: der Absender sieht weder Adresse noch Browser des Lesenden.
+  router.add("POST", "/mail/v1/images", async ({ body, signal }) => {
+    const input = read(imagesInput, body);
+    if (!input.ok) return input.reply;
+    return json({ images: await images(input.value.urls, signal) });
   });
   router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
     try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }

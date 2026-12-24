@@ -28,16 +28,18 @@ export interface SettingsPageDef {
    * (Preferences: Appearance · Home & pages · Meeting notes · Language & region). Kennung und Adresse bleiben.
    */
   under?: string;
+  /** Nur mit verbundenem Server (und nicht als Gast): ohne ihn gibt es auf der Seite nichts zu sehen. */
+  server?: true;
   /** Name in der Leiste, wenn die Seite andere unter sich hat („Preferences“ statt „Appearance“). */
   navTitle?: string;
 }
 
-/** Was die Ansicht über den AI-Schalter weiß; fehlt `ai`, gilt an. */
-export interface SettingsViewOpts { ai?: boolean }
+/** Was die Ansicht über den AI-Schalter und den Server weiß; fehlt `ai` oder `server`, gilt an. */
+export interface SettingsViewOpts { ai?: boolean; server?: boolean }
 
-/** Seiten, die gerade erscheinen (ohne AI fallen reine AI-Seiten weg). */
+/** Seiten, die gerade erscheinen (ohne AI fallen reine AI-Seiten weg, ohne Server die, die ihn brauchen). */
 export const visibleSettingsPages = (pages: readonly SettingsPageDef[], opts: SettingsViewOpts = {}) =>
-  pages.filter((p) => opts.ai !== false || p.ai !== "page");
+  pages.filter((p) => (opts.ai !== false || p.ai !== "page") && (opts.server !== false || !p.server));
 
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; title: string }[] = [
   { id: "workspace", title: "Workspace" },
@@ -49,6 +51,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   // Elijá, 24.12.2026: Status, Geräte und der eigene Rechner zuerst; Seltenes und dieses Gerät sind Reiter daneben.
   // „This computer“ bleibt auf der Seite: das Koppeln eines Geräts (#prefs-pair) und die Sicherungen führen dorthin.
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
+  { id: "activity", under: "sync", group: "workspace", title: "Activity log", summary: "Who signed in, was invited, shared pages or allowed an agent to act.", server: true, missing: [] },
   { id: "sync-advanced", under: "sync", group: "workspace", title: "Advanced", summary: "Beta features and how this workspace is stored. You rarely need these.", missing: [] },
   { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
   // Elijá, 24.12.2026 („manche Sachen in den Einstellungen sehr unübersichtlich“): Agents & AI war eine einzige lange

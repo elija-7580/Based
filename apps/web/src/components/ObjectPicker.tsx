@@ -45,7 +45,9 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   const seen = new Set(exclude);
   // Wie im Blockeditor: Kontakte und Firmen sind auch Zeilen. Die Fachansicht kennt den Rückverweis.
   const typed = new Map(objects.filter(o => o.type === "person" || o.type === "company").map(o => [o.id, o]));
-  for (const o of [...pages.map(p => typed.get(p.id) ?? p), ...objects]) {
+  // Läufe von Agenten heißen wie die Aufgabe, aus der sie kamen: sie stehen hinter allem, was man eher meint.
+  const rest = [...objects.filter(o => o.type !== "run"), ...objects.filter(o => o.type === "run")];
+  for (const o of [...pages.map(p => typed.get(p.id) ?? p), ...rest]) {
     if (seen.has(o.id)) continue;
     seen.add(o.id);
     out.push(o);
@@ -54,16 +56,11 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   return out;
 }
 
-export const ObjectPicker = guarded("ObjectPicker", ObjectPickerContent);
-function ObjectPickerContent({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
-  const [q, setQ] = useState("");
+/** Die eine Suche über Seiten und Objekt-Verzeichnis: für den Dialog und für die Liste am Textfeld (@). */
+export function useObjectHits(client: StoreClient, q: string, types?: readonly string[], exclude: readonly string[] = [], limit = 12) {
   const [hits, setHits] = useState<PickedObject[]>([]);
-  const [at, setAt] = useState(0);
-  const [pickError, setPickError] = useState(false);
-  const [busy, setBusy] = useState(false);
   const { failed, setFailed, retry, attempt } = useRetry();
   const [loading, setLoading] = useState(true);
-  const listID = useId();
   const allowed = (t: string) => (types ? types.includes(t) : t !== "mail");
   const excludeKey = exclude.join(",");
   const typesKey = types?.join(",") ?? "";
@@ -85,12 +82,23 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
       void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;
         setLoading(false);
-        setHits(mergeHits(p.filter(x => !dir?.hidden?.(x.id)), o, new Set(exclude)));
-        setAt(0);
+        setHits(mergeHits(p.filter(x => !dir?.hidden?.(x.id)), o, new Set(exclude), limit));
       });
     }, q ? 120 : 0);
     return () => { ++seq.current; clearTimeout(t); };
-  }, [client, q, excludeKey, typesKey, attempt]);
+  }, [client, q, excludeKey, typesKey, attempt, limit]);
+  return { hits, loading, failed, retry };
+}
+
+export const ObjectPicker = guarded("ObjectPicker", ObjectPickerContent);
+function ObjectPickerContent({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
+  const [pickError, setPickError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { hits, loading, failed, retry } = useObjectHits(client, q, types, exclude);
+  useEffect(() => setAt(0), [hits]);
+  const listID = useId();
   const choose = async (o: PickedObject | undefined) => {
     if (!o || busy) return;
     setBusy(true);

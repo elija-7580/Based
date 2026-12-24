@@ -67,6 +67,9 @@ it("only the owner changes the rules, with the password", async () => {
   const phone = (await post(`${app.url}/devices`, { name: "Phone" })).body!.token as string;
   expect((await set({}, phone)).status).toBe(403);
   expect(app.sync.agentPolicy.current()).toMatchObject({ groups: { mail: "deny" } });
+  // Im Protokoll steht nur die eine gelungene Änderung, ohne den Text der Regeln.
+  const log = (await get(`${app.url}/audit/v1?category=agents`)).body!.entries as { action: string; actor: { kind: string }; detail: unknown }[];
+  expect(log).toEqual([expect.objectContaining({ action: "agent_rules_changed", actor: expect.objectContaining({ kind: "owner", label: OWNER }), detail: { everyChange: false, blocked: 1, asked: 0, toolRules: 0 } })]);
 });
 
 it("a server without an account can't set rules, because nothing would protect them", async () => {

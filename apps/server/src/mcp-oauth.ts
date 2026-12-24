@@ -14,6 +14,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
 import type { OwnerAccount } from "./account.js";
+import type { AuditLog } from "./audit.js";
 import { normalizeLogin } from "./account.js";
 import type { OwnerDevices } from "./devices.js";
 import { tooMany, type RouteResult, type Router } from "./router.js";
@@ -240,9 +241,10 @@ export interface McpOAuthDeps {
   /** Passwortprüfung über die gemeinsame Sperre (account.ts). */
   attempt: (req: IncomingMessage, secret: string, path: string, verify: () => boolean) => { ok: true } | { ok: false; retryAfter?: number };
   publicURL?: string | undefined;
+  audit?: AuditLog | undefined;
 }
 
-export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL }: McpOAuthDeps) {
+export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit }: McpOAuthDeps) {
   const open = { access: "public" as const, bodyLimit: 16 * 1024 };
   const meta = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "max-age=300", "Access-Control-Allow-Origin": "*" } });
   const fail = (code: string, description: string, status = 400): RouteResult => ({ status, json: { error: code, error_description: description }, headers: { "Cache-Control": "no-store" } });
@@ -345,6 +347,7 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     if (!password) return consent(get, c.client, c.redirect, "Enter your email and password.", 400);
     const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/oauth/authorize", () => account.verify(login, password));
     if (!found.ok) {
+      audit?.failedSignIn(login === account.state().login ? login : undefined);
       if (found.retryAfter !== undefined) return { ...consent(get, c.client, c.redirect, "Too many failed attempts. Try again later.", 429)!, headers: { ...PAGE_HEADERS, ...tooMany(found.retryAfter)!.headers } };
       return consent(get, c.client, c.redirect, "Wrong email or password.", 401);
     }
@@ -362,13 +365,19 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     const tokens = grant === "authorization_code"
       ? grants.exchange({ code: get("code"), verifier: get("code_verifier"), client, redirect: get("redirect_uri") })
       : grants.refresh(get("refresh_token"), client);
+    if (tokens && grant === "authorization_code") {
+      audit?.add("app_added", { actor: { kind: "owner", id: "owner", label: account.state().login ?? "Owner" }, target: { kind: "app", id: grants.device(tokens.access_token), label: grants.client(client)?.name } });
+    }
     if (!tokens) return fail("invalid_grant", grant === "authorization_code" ? "The code is wrong, used or expired." : "The refresh token is no longer valid. Connect again.");
     return { status: 200, json: tokens, headers: { "Cache-Control": "no-store", Pragma: "no-cache" } };
   }, open);
 
   router.add("POST", "/oauth/revoke", ({ body }) => {
     const device = grants.revoke(new URLSearchParams(body.toString("utf8")).get("token") ?? undefined);
-    if (device) router.config.log.info("access revoked", { device });
+    if (device) {
+      router.config.log.info("access revoked", { device });
+      audit?.add("app_revoked", { actor: { kind: "app", id: device, label: "The app itself" }, target: { kind: "app", id: device } });
+    }
     return { status: 200, json: {}, headers: { "Cache-Control": "no-store" } };
   }, open);
 }

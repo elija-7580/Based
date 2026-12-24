@@ -6,13 +6,14 @@
 // Besitzers. Ein Record im Workspace trägt sie in die Apps. Weicht er ab (gelöscht, Backup zurückgespielt), schreibt
 // der Server ihn neu.
 import {
-  addCompanyPolicySource, checkCompanyPolicy, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicyRecord, dataOf, limitsAnything, putRecord, removeRecord,
+  addCompanyPolicySource, checkCompanyPolicy, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicyRecord, dataOf, limitsAnything, parseCompanyRules, putRecord, removeRecord,
   type CompanyPolicy, type CompanyPolicyData,
 } from "@based/brain";
 import { canonicalEqual, keyOf, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import type { SqlDatabase } from "@based/sync";
 import type { OwnerAccount } from "./account.js";
 import { canManage } from "./account.js";
+import type { AuditLog } from "./audit.js";
 import { error, type Caller, type RouteResult, type Router } from "./router.js";
 
 export const POLICY_KEY: RecordKeyString = keyOf("block", COMPANY_POLICY_ID);
@@ -103,7 +104,7 @@ export class AgentPolicy {
 
 const noStore = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "no-store" } });
 
-export function registerAgentPolicy(router: Router, policy: AgentPolicy, account: OwnerAccount, withPassword: (req: Parameters<Parameters<Router["add"]>[2]>[0]["req"], caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult | undefined) {
+export function registerAgentPolicy(router: Router, policy: AgentPolicy, account: OwnerAccount, withPassword: (req: Parameters<Parameters<Router["add"]>[2]>[0]["req"], caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult | undefined, audit?: AuditLog) {
   // Nur der Besitzer: das Haupt-Token oder ein Gerät, das mit seinem Konto angemeldet ist. Ein Admin sieht die Regeln.
   const owner = canManage(account);
   const view = (caller: Caller<unknown> | undefined) => {
@@ -118,10 +119,12 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     try { v = (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return error("invalid request", 400); }
     const checked = checkCompanyPolicy(v.policy);
     if (!checked.ok) return error(checked.error, 400);
-    // Mit Passwort: das Haupt-Token kennt auch ein Agent, den dieser Server selbst startet.
+    // Mit Passwort: ein Agent mit Befehlszeile auf dem Server kann an das Haupt-Token kommen, an das Passwort nicht.
     const refused = withPassword(req, caller, v, "/agents/v1/policy");
     if (refused) return refused;
     policy.set(checked.policy);
+    const groups = Object.values(checked.policy.groups ?? {});
+    audit?.add("agent_rules_changed", { detail: { everyChange: checked.policy.askBeforeChanges === true, blocked: groups.filter((e) => e === "deny").length, asked: groups.filter((e) => e === "ask").length, toolRules: parseCompanyRules(checked.policy.rules ?? "").rules.length } });
     router.config.log.info("rules for all agents changed", { areas: Object.keys(checked.policy.groups ?? {}).length, askBeforeChanges: checked.policy.askBeforeChanges === true });
     return view(caller);
   }, { bodyLimit: 64 * 1024 });

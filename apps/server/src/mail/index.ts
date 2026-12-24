@@ -17,6 +17,8 @@ export { createImapSmtpTransport, classifyError, type ImapSmtpOptions } from "./
 export { FakeMailTransport, FakeMailbox, type FakeMailInput, type FakeFailure } from "./fake-transport.js";
 export { MailStore, MailVault, messageIdFor } from "./store.js";
 export { assignRoles, folderRole, providerStoresSent } from "./roles.js";
+import { mailImageLoader } from "./images.js";
+export { mailImageLoader, MAIL_IMAGE_COUNT, MAIL_IMAGE_BYTES, type LoadedMailImage } from "./images.js";
 export { sanitizeMailHtml, scrubCss, type SanitizedHtml, type InlineImage } from "./sanitize.js";
 export { parseMail, composeMail, threadKey, threadIdFor, safeFilename } from "./message.js";
 
@@ -28,6 +30,8 @@ export interface MailAppOptions extends Pick<MailServiceOptions, "googleFetch" |
   file?: string | SqlDatabase | undefined;
   /** Schlüsseldatei für die Passwörter (Standard `<db>.mail.key`; ohne Datei gilt der Schlüssel nur für diesen Prozess). */
   keyFile?: string | undefined;
+  /** Holt die Bilder einer Mail (Tests: ohne Netz). Standard: geschützt über `guardedGet`. */
+  imageGet?: Parameters<typeof mailImageLoader>[0] | undefined;
 }
 
 /** Wo Zwischenspeicher und Schlüssel neben der Hauptdatenbank liegen (`undefined` = im Speicher). */

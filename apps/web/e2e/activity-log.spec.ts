@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test, type Page } from "@playwright/test";
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Protokoll (24.12.2026) gegen einen echten TS-Server: Settings → Sync & server → „Activity log“. Einträge lesen,
+// filtern, ältere nachladen, als CSV und JSON holen; dazu leer, abgelehnt, älterer Server und Server nicht erreichbar.
+
+const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
+const TOKEN = "e2e-activity-token-0123456789abcdef";
+const LOGIN = "owner@example.org";
+const PASSWORD = "correct horse battery";
+const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
+const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+let server: ChildProcess;
+let dataDir: string;
+let serverURL: string;
+
+test.beforeAll(async ({ browserName }) => {
+  const port = 20_000 + webPort + 1700 + (browserName === "webkit" ? 100 : 0);
+  serverURL = `http://127.0.0.1:${port}`;
+  dataDir = mkdtempSync(join(tmpdir(), "based-e2e-activity-"));
+  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {
+    cwd: serverDir, env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
+  });
+  for (let i = 0; i < 150; i++) {
+    try { if ((await fetch(`${serverURL}/health`)).ok) return; } catch { /* startet noch */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("based-server did not start");
+});
+test.afterAll(async () => {
+  if (server?.pid && server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); } setTimeout(r, 5000); });
+  try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* /tmp */ }
+});
+
+const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
+/** Drei Größen, hell und dunkel; mit BASED_SCREENSHOTS=1 schreibt Chromium die Bilder nach docs/design/screens. */
+async function shots(page: Page, name: string, browserName: string, themes: readonly ("light" | "dark")[] = ["light", "dark"]) {
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} ${theme} ${width}`).toBe(true);
+      if (process.env.BASED_SCREENSHOTS && browserName === "chromium") {
+        await page.waitForTimeout(300); // Einblendung des Menüs abwarten
+        await page.screenshot({ path: join(screens, `activity-${name}-${theme}-${width}.png`) });
+      }
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 820 });
+}
+
+const api = async (path: string, body?: unknown, token = TOKEN) => {
+  const r = await fetch(serverURL + path, { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  return { status: r.status, json: await r.json().catch(() => undefined) as Record<string, unknown> | undefined };
+};
+
+test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein kann", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#prefs-sync");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tabs = page.getByTestId("settings-tabs");
+  // Ohne Server kein Reiter.
+  await expect(tabs.getByRole("radio")).toHaveText(["Sync & server", "Advanced", "This device"]);
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token").fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+
+  await tabs.getByRole("radio", { name: "Activity log" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log" })).toBeVisible();
+  await expect(page.getByTestId("activity-empty")).toContainText("Nothing recorded yet");
+  await shots(page, "empty", browserName);
+
+  // Beispieldaten: Konto, Admin, Mitglied, viele Geräte (mehr als eine Seite), ein Name, der wie eine Formel aussieht.
+  expect((await api("/account/v1/setup", { login: LOGIN, password: PASSWORD })).status).toBe(201);
+  for (let i = 1; i <= 50; i++) await api("/devices", { name: `Test device ${i}` });
+  const code = (await api("/members/v1/invites", { login: "mara@example.org", role: "admin", name: "Mara" })).json!.code as string;
+  const mara = (await api("/members/v1/join", { code, password: "maras long password", device: "Chrome on Mac" }, "")).json!.token as string;
+  await api("/account/v1/login", { login: LOGIN, password: "not the password" }, "");
+  await api("/devices", { name: "=1+1" }, mara);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const list = page.getByTestId("activity-list");
+  await expect(list).toContainText("Joined as admin");
+  await expect(list).toContainText("mara@example.org · Admin");
+  await expect(list).toContainText(`Failed sign-in for ${LOGIN}`);
+  await expect(page.getByTestId("settings-page")).not.toContainText(code);
+  await shots(page, "list", browserName);
+
+  // Ältere nachladen: der erste Eintrag steht erst danach da.
+  await expect(list).not.toContainText("Created the owner account");
+  await page.getByRole("button", { name: "Show older" }).click();
+  await expect(list).toContainText(`Created the owner account ${LOGIN}`);
+  await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
+
+  // Filtern.
+  await page.getByTestId("activity-filter").getByRole("button").click();
+  await expect(page.getByRole("menuitem", { name: "Members" })).toBeVisible();
+  await shots(page, "filter", browserName, ["light"]);
+  await page.getByRole("menuitem", { name: "Members" }).click();
+  await expect(list).toContainText("Invited mara@example.org as admin");
+  await expect(list).not.toContainText("Test device");
+  await page.getByTestId("activity-filter").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Agents" }).click();
+  await expect(page.getByTestId("activity-empty")).toContainText("Nothing here yet");
+  await page.getByTestId("activity-filter").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "All" }).click();
+
+  // Export: beide Formate, als Datei; danach steht der Export selbst im Protokoll.
+  const save = async (format: "CSV" | "JSON") => {
+    await page.getByTestId("activity-export").getByRole("button").click();
+    const waiting = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: new RegExp("^" + format) }).click();
+    const file = await waiting;
+    expect(file.suggestedFilename()).toMatch(new RegExp(`^based-activity-\\d{4}-\\d\\d-\\d\\d\\.${format.toLowerCase()}$`));
+    return readFileSync((await file.path())!, "utf8");
+  };
+  const csv = await save("CSV");
+  expect(csv.split("\r\n")[0]).toContain('"number","time","action"');
+  expect(csv).toContain(`"'=1+1"`);
+  expect(csv).toContain("account_created");
+  await expect(list).toContainText("Exported this log as CSV");
+  expect((JSON.parse(await save("JSON")) as { entries: unknown[] }).entries.length).toBeGreaterThan(50);
+
+  // Kein Recht, älterer Server, nicht erreichbar: je ein Satz, kein leeres Feld.
+  const visit = async (status: number | "abort") => {
+    await page.route("**/audit/v1*", (r) => (status === "abort" ? r.abort() : r.fulfill({ status, json: { error: "x" }, headers: { "Access-Control-Allow-Origin": "*" } })));
+    await tabs.getByRole("radio", { name: "Advanced" }).click();
+    await tabs.getByRole("radio", { name: "Activity log" }).click();
+  };
+  await visit(403);
+  await expect(page.getByTestId("activity-refused")).toBeVisible();
+  await shots(page, "refused", browserName, ["light"]);
+  await page.unroute("**/audit/v1*");
+  await visit(404);
+  await expect(page.getByTestId("activity-missing")).toBeVisible();
+  await page.unroute("**/audit/v1*");
+  await visit("abort");
+  await expect(page.getByTestId("settings-page").getByRole("alert")).toContainText("Could not reach the server");
+  await shots(page, "offline", browserName, ["light"]);
+  await page.unroute("**/audit/v1*");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(list).toContainText("Exported this log as JSON");
+});

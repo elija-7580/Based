@@ -12,6 +12,10 @@ describe("Mitglieder in den Einstellungen", () => {
     expect(memberLine({ id: "2", login: "noah@example.org", name: "Noah", role: "admin", signedIn: 1 }, true)).toBe("noah@example.org · Admin · you · signed in on 1 device");
   });
 
+  it("nennt den Admin, von dem der Code kam", () => {
+    expect(memberLine({ id: "1", login: "mia@example.org", name: "Mia", role: "member", signedIn: 0, codeBy: "noah@example.org" })).toContain(" · code from noah@example.org");
+  });
+
   it("nennt den Ablauf eines Codes in ganzen Tagen", () => {
     const now = 1_000_000;
     expect(expiryLine(now + 7 * 86_400_000 - 1, now)).toBe("expires in 6 days");

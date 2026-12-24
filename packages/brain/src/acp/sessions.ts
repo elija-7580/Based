@@ -124,6 +124,8 @@ export class CodingSessions {
   readonly onClosed = new Set<(id: string) => void>();
   private readonly sessions = new Map<string, Session>();
   private counter = 0;
+  /** Je Prozess anders: nach einem Neustart darf eine alte Kennung nie die Sitzung eines anderen Chats treffen. */
+  private readonly boot = Math.random().toString(36).slice(2, 8);
   private inboxVer = 0;
   private inboxWaiters: Waiter[] = [];
   private readonly modelLists = new Map<string, { at: number; list: Promise<PlanModels> }>();
@@ -173,7 +175,7 @@ export class CodingSessions {
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
-    const s = new Session(`cs-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
+    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];

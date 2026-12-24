@@ -62,6 +62,19 @@ describe("Terminal (BSD-314)", () => {
     delete process.env.BASED_TEST_SECRET_TOKEN;
   });
 
+  it("ein Admin (members.ts) bekommt weder Terminal noch Sitzungen: beides öffnete den Server selbst", async () => {
+    const { app, id } = await setup();
+    const code = (await post(`${app.url}/members/v1/invites`, { login: "ada@example.org", role: "admin" })).body!.code as string;
+    const { token } = (await post(`${app.url}/members/v1/join`, { code, password: "four calm words here" })).body as { token: string };
+    const as = (path: string, method = "GET") => fetch(app.url + path, { method, headers: { Authorization: `Bearer ${token}` }, ...(method === "POST" ? { body: "{}" } : {}) }).then((r) => r.status);
+    expect(await as("/members/v1")).toBe(200);
+    expect(await as("/coding/agents")).toBe(200);
+    for (const [path, method] of [["/coding/sessions", "GET"], ["/coding/sessions", "POST"], [`/coding/sessions/${id}`, "GET"], ["/coding/inbox", "GET"]] as const) expect(await as(path, method), `${method} ${path}`).toBe(403);
+    const t = open(app.url, id, token);
+    await t.ready;
+    await expect.poll(t.closed, { timeout: 5000 }).toBe(4401);
+  });
+
   it("falsches Token, unbekannte Sitzung: geschlossen", async () => {
     const { app } = await setup();
     const bad = open(app.url, "cs-1", "wrong");

@@ -123,9 +123,15 @@ export class AcpEngine implements ChatEngine {
     blocks.push({ type: "text", text: request.prompt });
     for (const f of request.files ?? []) blocks.push({ type: "resource_link", uri: f.uri, name: f.name });
 
-    let text = "";
+    // Der Agent schreibt zwischen seinen Schritten weiter. Jeder Abschnitt ist ein eigener Absatz: sonst klebt die
+    // Zwischenmeldung am Ergebnis („…Meldung.Aufgabe erstellt“, Elijá 24.12.2026), im Chat wie in den Läufen.
+    const segments: string[] = [""];
     const tools = new Map<string, { title: string; input: JSONValue; diffs: AcpDiff[]; output: string | undefined }>();
-    c.onUpdate = (u, sid) => { if (sid === sessionId || sid === "") this.map(u, emit, tools, (t) => { text += t; }); };
+    c.onUpdate = (u, sid) => {
+      if (sid !== sessionId && sid !== "") return;
+      if ((u.type === "toolCall" || u.type === "toolCallUpdate" || u.type === "plan") && segments.at(-1) !== "") segments.push("");
+      this.map(u, emit, tools, (t) => { segments[segments.length - 1] += t; });
+    };
     c.onPermission = (req) => this.permission(req, signal, emit);
 
     const onAbort = () => { c.cancel(); this.o.inbox.cancelSession(sessionId); };
@@ -136,8 +142,10 @@ export class AcpEngine implements ChatEngine {
       for (const [id, t] of tools) if (t.output === undefined) emit({ type: "toolResult", id, output: "", isError: false });
       const stop = STOP_TEXT[reason];
       if (stop) emit({ type: "notice", text: stop });
-      emit({ type: "text", text });
-      emit({ type: "result", text, sessionID: sessionId, isError: reason === "refusal" });
+      // `text` schließt nur den letzten, noch offenen Abschnitt; die früheren stehen schon als eigene Teile im Verlauf.
+      const written = segments.map((x) => x.trim()).filter((x) => x !== "");
+      if (segments.at(-1) !== "") emit({ type: "text", text: segments.at(-1)! });
+      emit({ type: "result", text: written.join("\n\n"), sessionID: sessionId, isError: reason === "refusal" });
     } finally {
       signal.removeEventListener("abort", onAbort);
       c.onUpdate = undefined;

@@ -48,8 +48,8 @@ function Download({ file }: { file: File }) {
 }
 
 /** One in-flight permission request, recording or save, even on repeated key presses. */
-export function VoiceNote({ client, enabled, onSaved }: {
-  client: StoreClient; enabled: boolean; onSaved: (page: string) => void;
+export function VoiceNote({ client, enabled, recover = true, onSaved }: {
+  client: StoreClient; enabled: boolean; recover?: boolean; onSaved: (page: string) => void;
 }) {
   const [state, setState] = useState<State>();
   const current = useRef<State | undefined>(undefined);
@@ -129,15 +129,16 @@ export function VoiceNote({ client, enabled, onSaved }: {
     }
   }, [enabled]);
   // Eine Aufnahme, die vor „Stop“ abgerissen ist (App beendet, Absturz): als ungespeicherter Entwurf anbieten.
+  // On the phone the capture sheet offers the same recording (phone/PhoneCapture.tsx). One offer, not two dialogs.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !recover) return;
     let cancelled = false;
     void recoverRecordings(isGuest() ? undefined : deviceNode.get()).then(([cut]) => {
       if (cancelled || !cut || current.current) return;
       change({ kind: "error", draft: cut, message: "A recording was interrupted before it was saved. Save it to Inbox or download it." });
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [enabled]);
+  }, [enabled, recover]);
   // Keep Stop available even if the workspace loses write access mid-recording.
   useEffect(() => {
     const subscription = listenForVoiceNote(toggleVoiceNote).catch(() => undefined);

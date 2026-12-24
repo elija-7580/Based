@@ -99,6 +99,7 @@ export type AgentAction =
   | { op: "projectLinks" }
   /** Roadmap: Meilensteine am Projekt (domain/roadmap.ts). `nowMs` vom Aufrufer, damit „heute“ sein Tag ist. */
   | { op: "projectRoadmap"; id: string; nowMs: number }
+  | { op: "ensureProjectPage"; id: string }
   | { op: "addMilestone"; id: string; name: string; day: string }
   | { op: "updateMilestone"; id: string; milestoneID: string; patch: domain.MilestonePatch; nowMs: number }
   | { op: "removeMilestone"; id: string; milestoneID: string }
@@ -390,6 +391,7 @@ export class AgentHost {
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
+      case "ensureProjectPage": return this.checked(() => s.ensureProjectPage(a.id));
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
       case "projectsWork": return domain.projectsWork(this.store);

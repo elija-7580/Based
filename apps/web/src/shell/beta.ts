@@ -82,10 +82,11 @@ export function hiddenBlockTypes(channel: Channel = CHANNEL): ReadonlySet<string
 /**
  * Einstellungsseiten, die auf beta fehlen (Review 16.11.2026, BSD-458): Agents & AI und Connections gehören zu
  * AI/Agenten, My notifications handelt nur von Agenten. BSD-460: die „Not yet“-Seiten ohne eigene Einstellungen
- * (My connections, People, Teamspaces, Security) – Konten, Mitglieder und Freigaben sind nicht in der Beta.
+ * (My connections, People, Teamspaces, Security) – Konten, Mitglieder und Freigaben sind nicht in der Beta, das
+ * Protokoll dazu (activity) auch nicht.
  * Alte Links (#settings/agents) fallen auf Appearance zurück.
  */
-export const BETA_HIDDEN_SETTINGS: ReadonlySet<string> = new Set(["agents", "agent-work", "agent-skills", "agent-privacy", "agent-memories", "connections", "notifications", "my-connections", "people", "teamspaces", "security"]);
+export const BETA_HIDDEN_SETTINGS: ReadonlySet<string> = new Set(["agents", "agent-work", "agent-skills", "agent-privacy", "agent-memories", "connections", "notifications", "my-connections", "people", "teamspaces", "security", "activity"]);
 
 /** Darf die Einstellungsseite mit dieser ID in diesem Kanal erscheinen? */
 export function settingsPageVisible(id: string, channel: Channel = CHANNEL): boolean {

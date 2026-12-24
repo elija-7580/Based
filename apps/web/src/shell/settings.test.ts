@@ -5,7 +5,7 @@ describe("Einstellungen: Modell", () => {
   it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
     expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["Workspace", "App", "System"]);
     expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Sidebar", "Home & pages", "Meeting notes", "Language & region", "About"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(14);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(15);
     expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Based MCP", "Updates", "Diagnostics", "Billing"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
     for (const p of SETTINGS_PAGES) expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
@@ -31,7 +31,9 @@ describe("Einstellungen: Modell", () => {
     expect(tabs("language")).toEqual(tabs("appearance"));
     expect(tabs("ai-apps")).toEqual(["connections", "ai-apps"]);
     expect(tabs("diagnostics")).toEqual(["about", "updates", "diagnostics", "billing"]);
-    expect(tabs("sync")).toEqual(["sync", "sync-advanced", "account"]);
+    expect(tabs("sync")).toEqual(["sync", "activity", "sync-advanced", "account"]);
+    // Das Protokoll gehört zum Server: ohne ihn gibt es den Reiter nicht.
+    expect(settingsTabs(resolveSettingsPage("sync"), visibleSettingsPages(SETTINGS_PAGES, { server: false })).map((p) => p.id)).toEqual(["sync", "sync-advanced", "account"]);
     expect(settingsHome(resolveSettingsPage("updates"), SETTINGS_PAGES).id).toBe("about");
     // Fehlt die Seite darüber (ohne Abschnitte nicht gelistet), steht der Reiter wieder selbst in der Leiste.
     const lone = SETTINGS_PAGES.filter((p) => p.id !== "about");

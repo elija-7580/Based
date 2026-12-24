@@ -20,6 +20,7 @@ export function hostOf(req: IncomingMessage): { host: string; port: number; ssl:
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+/** `/contacts/v1/phone` ist Admins gesperrt (members.ts, `ownerOnlyRoute`): das Passwort gilt für alle und überlebte ihr Konto. */
 export function registerContactRoutes(router: Router, carddav: CardDav) {
   router.add("GET", "/contacts/v1/phone", ({ req }) => {
     const h = hostOf(req);

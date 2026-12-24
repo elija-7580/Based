@@ -248,15 +248,44 @@ test("Frisches Gerät: Admin meldet sich an und verwaltet Mitglieder, aber nicht
     await page.getByTestId("members-list").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shots(page, "admin", browserName);
 
+    // Admins verwaltet nur der Besitzer: weder im Menü noch beim Einladen angeboten.
+    await list.getByRole("button", { name: "Manage" }).click();
+    await expect(page.getByRole("menuitem", { name: /Reset password/ })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Make admin/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Ein Konto, dessen Code vom Admin kam, trägt dessen Adresse; der Besitzer sieht es beim Entfernen des Admins.
+    const adminToken = (await api("/account/v1/login", { login: ADMIN, password: ADMIN_PASSWORD })).json!.token as string;
+    const invited = await (await fetch(serverURL + "/members/v1/invites", { method: "POST", headers: { Authorization: `Bearer ${adminToken}` }, body: JSON.stringify({ login: "lea@example.org", role: "member", name: "Lea" }) })).json() as { code: string };
+    expect((await api("/members/v1/join", { code: invited.code, password: ADMIN_PASSWORD })).status).toBe(201);
+
     // Entfernen: mit Rückfrage; danach ist das Mitglied weg und sein Zugang beendet.
     await list.getByRole("button", { name: "Manage" }).click();
     await page.getByRole("menuitem", { name: /Remove/ }).click();
     await expect(page.getByRole("alertdialog")).toContainText("Remove Mia?");
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
     await expect(list).not.toContainText(MEMBER);
-    expect(((await api("/members/v1")).json!.members as unknown[]).length).toBe(1);
+    expect(((await api("/members/v1")).json!.members as { codeBy?: string }[]).map((m) => m.codeBy ?? "").sort()).toEqual(["", ADMIN]);
   } finally {
     await context.close();
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* /tmp */ }
   }
+});
+
+test("Admin entfernen: die Rückfrage nennt Konten, die ihren Code von ihm haben", async ({ page, browserName }) => {
+  await connect(page);
+  const list = page.getByTestId("members-list");
+  await expect(list).toContainText("lea@example.org · Member · nothing shared yet · signed in on 1 device · code from " + ADMIN);
+  await list.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await shots(page, "code-from", browserName);
+  // Noah steht vor Lea; sein Menü ist das erste.
+  await list.getByRole("button", { name: "Manage" }).first().click();
+  await page.getByRole("menuitem", { name: /Remove/ }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Remove Noah?");
+  await expect(confirm).toContainText("they keep access: lea@example.org");
+  await shots(page, "remove-admin", browserName);
+  await confirm.getByRole("button", { name: "Remove" }).click();
+  await expect(list).not.toContainText("Noah");
+  await expect(list).toContainText("lea@example.org");
 });
