@@ -7,7 +7,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
+import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
@@ -30,11 +30,13 @@ import { availableSlots } from "./availability.js";
 import { nudgeEvent, nudgeView, movable, remoteTimes, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import { QuickEntry } from "./QuickEntryLine.js";
-import type { DueItem } from "@based/brain/home";
+import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import { tasksByDay, type DayTask } from "./dayTasks.js";
 import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
+// Seiten mit Datum stehen als Termine im Raster: Kennung der Seite bzw. ihrer Datenbank hinter diesen Vorsätzen.
+const PAGE_EVENT = "page:", PAGE_CALENDAR = "based:pages:";
 const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
 function when(event: CalendarEvent) {
   const {startMs, endMs, allDay} = event;
@@ -217,11 +219,31 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     if(!name) return;
     calendarSets.set([...sets.filter(x=>x.name!==name),{name,hidden:[...hidden]}].slice(-9));
   };
+  // Seiten mit Datum aus gewählten Datenbanken (Elija, 24.12.2026). Sie belegen keine Zeit (`free`) und lassen sich
+  // hier nicht ändern: ein Klick öffnet die Seite.
+  const pageSources=useSyncExternalStore(calendarPageSources.subscribe,calendarPageSources.get);
+  const [sources,setSources]=useState<DatedSource[]>([]);
+  const [pages,setPages]=useState<DatedPage[]>([]);
+  useEffect(()=>{
+    let active=true;
+    void client.datedSources().then(rows=>{if(active)setSources(rows);},()=>undefined);
+    return ()=>{active=false;};
+  },[client,titles,panel]);
+  useEffect(()=>{
+    if(!pageSources.length) {setPages([]);return;}
+    let active=true;
+    void client.datedPages(from,to,pageSources).then(rows=>{if(active)setPages(rows);},()=>{if(active)setPages([]);});
+    return ()=>{active=false;};
+  },[client,pageSources,from,to,titles,reload]);
+  const pageEvents=useMemo(()=>pages.map((p):CalendarEvent=>({id:PAGE_EVENT+p.rowID,title:p.title,startMs:p.startMs,endMs:p.endMs,allDay:p.allDay,
+    free:true,calendar:p.databaseTitle,calendarID:PAGE_CALENDAR+p.databaseID})),[pages]);
   const visible=useMemo(()=>{
     const q=query.trim().toLowerCase();
-    return events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
+    const own=events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
       (!q || matchesEvent(e,q)));
-  },[events,from,to,query,included,choices]);
+    const extra=pageEvents.filter(e=>!q || matchesEvent(e,q));
+    return extra.length ? [...own,...extra].sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title)) : own;
+  },[events,from,to,query,included,choices,pageEvents]);
   useEffect(()=>{
     const made=fresh && visible.find(e=>e.title===fresh.title && e.startMs===fresh.startMs);
     if(made) {setSel(eventKey(made));setFresh(undefined);}
@@ -238,6 +260,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     if(v!==view){setView(v);calendarViewPref.set(v);}
   };
   const pick=(event:CalendarEvent)=>{
+    if(event.id.startsWith(PAGE_EVENT)) {onNavigate({name:"page",id:event.id.slice(PAGE_EVENT.length)});return;}
     setDraft(undefined);
     setSel(eventKey(event));
     setDialog({event,readOnly:!event.ref || !!event.locked || !s.writable.some(c=>c.id===event.calendarID&&!c.readOnly)});
@@ -518,7 +541,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
           <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
-            color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
+            color={id=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
           <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
@@ -540,6 +563,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <BasedCheck label="Show weekends in the week" checked={weekends} onChange={v=>calendarWeekends.set(v)}/>
             <BasedPicker label="Week view shows" value={String(daysShown)} options={[{id:"0",label:"One week"},...[2,3,4,5,7,10,14].map(n=>({id:String(n),label:n+" days"}))]} onChange={id=>calendarDays.set(+id)} />
             <BasedPicker label="Month view shows" value={String(weeksShown)} options={[{id:"0",label:"One month"},...[1,2,3,4,6,8,12].map(n=>({id:String(n),label:n===1?"1 week":n+" weeks"}))]} onChange={id=>calendarWeeks.set(+id)} />
+            {sources.length ? <p className="t-desc">Pages from databases, on their date. A click opens the page.</p> : null}
+            {sources.map(x=><BasedCheck key={x.databaseID} label={x.title} description={"By “"+x.property+"”"} checked={pageSources.includes(x.databaseID)}
+              onChange={on=>calendarPageSources.set(on?[...pageSources.filter(id=>id!==x.databaseID),x.databaseID].slice(-50):pageSources.filter(id=>id!==x.databaseID))}/>)}
             <BasedCheck label="Show tasks on their due date" description="Overdue tasks move to today until they are done." checked={dueOn} onChange={v=>calendarDueTasks.set(v)}/>
             <BasedPicker label="Remind me before events" value={String(remind)} options={[{id:"-1",label:"Off"},{id:"0",label:"At the start"},...[5,10,15,30,60].map(n=>({id:String(n),label:n+" minutes before"}))]}
               onChange={id=>{calendarRemind.set(+id); if(+id>=0 && typeof Notification!=="undefined" && Notification.permission==="default") void Notification.requestPermission().catch(()=>undefined);}} />

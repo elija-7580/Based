@@ -15,7 +15,7 @@ import {
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { LayeredMap } from "./titleMap.js";
 import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, PrintDocument, WorkspaceExportFormat } from "./interop.js";
-import type { DueItem } from "@based/brain/home";
+import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
@@ -462,6 +462,14 @@ export class StoreClient {
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */
   dueItems(fromMs: number, toMs: number): Promise<DueItem[]> {
     return this.request({ type: "dueItems", fromMs, toMs });
+  }
+
+  /** Kalender: Datenbanken mit Datum, deren Seiten dort stehen können, und ihre Seiten im Fenster. */
+  datedSources(): Promise<DatedSource[]> {
+    return this.request({ type: "datedSources" });
+  }
+  datedPages(fromMs: number, toMs: number, databaseIDs: string[]): Promise<DatedPage[]> {
+    return this.request({ type: "datedPages", fromMs, toMs, databaseIDs });
   }
 
   /** Startseite: offene Aufgaben ohne Datum aus dem Tracker des Bereichs Tasks (Gruppe „No date“). */
