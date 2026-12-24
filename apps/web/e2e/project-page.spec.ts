@@ -31,9 +31,9 @@ test("Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle", a
   await d.getByTestId("project-name-text").click();
   const name = d.getByTestId("project-name").getByRole("textbox");
   await expect(name).toBeFocused();
-  await name.fill("Gsst");
+  await name.fill("Reservations");
   await page.keyboard.press("Enter");
-  await expect(d.getByRole("heading", { level: 1 })).toHaveText("Gsst");
+  await expect(d.getByRole("heading", { level: 1 })).toHaveText("Reservations");
 
   // Ziel: leer steht nur „Add a goal“; Escape verwirft, Enter speichert
   const goal = d.getByTestId("project-goal-text");
@@ -63,10 +63,10 @@ test("Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle", a
   await expect(props.getByRole("button", { name: "Paused" })).toBeVisible();
   await expect(d.getByRole("textbox", { name: /Tell Based about/ })).toHaveCount(0);
   await d.getByRole("button", { name: "Reopen" }).click();
-  await expect(d.getByRole("textbox", { name: /Tell Based about Gsst/ })).toBeVisible();
+  await expect(d.getByRole("textbox", { name: /Tell Based about Reservations/ })).toBeVisible();
 
   const p = await stored(page, id);
-  expect(p.name).toBe("Gsst");
+  expect(p.name).toBe("Reservations");
   expect(p.data.goal).toBe("Take reservations online");
   expect(p.data.budgetEUR).toBe(20);
   expect(p.data.status).toBe("active");
@@ -113,7 +113,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (${width} × ${height}, ${theme})`, async ({ page, browserName }) => {
       await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.setViewportSize({ width, height });
-      const id = await openProject(page, "Gsst", "Take reservations for the restaurant online, with a confirmation by mail");
+      const id = await openProject(page, "Reservations", "Take reservations for the restaurant online, with a confirmation by mail");
       const day = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
       await agents(page, { op: "addMilestone", id, name: "Beta is out", day: day(19) });
       await agents(page, { op: "addMilestone", id, name: "Public launch", day: day(50) });
