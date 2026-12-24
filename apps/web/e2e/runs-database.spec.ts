@@ -89,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(db.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
     for (const column of ["Queued", "Needs you", "Working", "Done", "Failed"]) await expect(db.getByText(column, { exact: true }).first()).toBeVisible();
     await expect(db).toContainText("Clean up the wiki and archive outdated pages");
-    await expect(db).toContainText("Wants to trash page");
+    await expect(db).toContainText("Wants to move a page to the Trash");
     await expect(db).toContainText("The mail account is not connected.");
     await expect(db).toContainText("Researcher");
     await shots(page, "board", theme, browserName);
