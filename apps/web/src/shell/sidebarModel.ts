@@ -11,6 +11,21 @@ export type SidebarRow =
   | { kind: "empty"; key: string; depth: number; parent: string };
 
 export const FAVORITES = "favorites";
+export const RECENT = "recent";
+/** So viele zuletzt geöffnete Seiten zeigt die Leiste ohne Seitenbaum. */
+export const RECENT_ROWS = 6;
+
+/**
+ * Plätze für „Recent“, die sich nicht von selbst verschieben (Elija 24.12.2026: „immer zur gleichen Position“): Was in
+ * der Liste steht, behält seinen Platz, auch wenn man es gerade geöffnet hat. Neu Geöffnetes nimmt den Platz dessen
+ * ein, das herausfällt, und kommt sonst unten dazu.
+ */
+export function steadyRecent(shown: readonly string[], recent: readonly string[], max = RECENT_ROWS): string[] {
+  const top = recent.slice(0, max);
+  const fresh = top.filter((id) => !shown.includes(id));
+  const slots = shown.slice(0, max).map((id) => (top.includes(id) ? id : fresh.shift()));
+  return [...slots.filter((id): id is string => id !== undefined), ...fresh].slice(0, max);
+}
 export const TEAMSPACES = "teamspaces";
 
 /**
@@ -18,7 +33,7 @@ export const TEAMSPACES = "teamspaces";
  * Unterseiten nur unter aufgeklappten Seiten. `collapsed` enthält zugeklappte Abschnitte (`favorites`, `teamspaces`,
  * `private`) und zugeklappte Teamspaces (ihre ID).
  */
-export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, collapsed: ReadonlySet<string> = new Set(), opts: { guest?: boolean } = {}): SidebarRow[] {
+export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, collapsed: ReadonlySet<string> = new Set(), opts: { guest?: boolean; /** Ohne Seitenbaum (Elija 24.12.2026): nur Favorites und diese zuletzt geöffneten Seiten. */ recent?: readonly string[] } = {}): SidebarRow[] {
   const rows: SidebarRow[] = [];
   const pages = (ids: readonly string[], depth: number, scope: string, path: Set<string>) => {
     for (const id of ids) {
@@ -48,6 +63,16 @@ export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, 
     const c = collapsed.has(PRIVATE_SECTION);
     rows.push({ kind: "header", key: "h/" + PRIVATE_SECTION, label: "Shared with you", group: PRIVATE_SECTION, collapsed: c });
     if (!c) for (const s of [...outline.sections].reverse()) pages(outline.children[sectionKey(s.id)] ?? [], 0, "s:" + s.id, new Set());
+    return rows;
+  }
+  if (opts.recent) {
+    // Was schon unter Favorites steht, wird nicht wiederholt; Seiten im Papierkorb fehlen im Gerüst und fallen weg.
+    const ids = opts.recent.filter((id) => outline.nodes[id] && !outline.favorites.includes(id)).slice(0, RECENT_ROWS);
+    if (ids.length > 0) {
+      const c = collapsed.has(RECENT);
+      rows.push({ kind: "header", key: "h/" + RECENT, label: "Recent", group: RECENT, collapsed: c });
+      if (!c) pages(ids, 0, "rec", new Set());
+    }
     return rows;
   }
   const teamspaces = outline.sections.filter((s) => s.id !== PRIVATE_SECTION);

@@ -10,15 +10,24 @@
 //     </AreaSection>
 //   </AreaSidebar>
 //
-// Seit 22.12.2026 (eine beschriftete Leiste) hat ein Bereich zwei Plätze: `sub` sind seine Unterseiten; sie stehen
-// eingerückt direkt unter dem Bereich in der Leiste (Tasks → Task list, Requests). Die Kinder sind Sammlungen, durch die
-// man blättert (Mail-Ordner, Kalender, Drive-Ordner); sie stehen darunter an der Stelle des Seitenbaums. Bereiche ohne
-// Kinder zeigen dort weiter den Seitenbaum mit Favoriten. In der geteilten Ansicht gilt die Leiste der aktiven Hälfte.
+// Ein Bereich hat zwei Plätze: `sub` sind seine Unterseiten (Tasks → Task list, Requests), die Kinder sind Sammlungen,
+// durch die man blättert (Mail-Ordner, Kalender, Drive-Ordner).
+// Elija 24.12.2026 („es verändert sich die ganze Sidebar … springt voll hin und her, das mag ich gar nicht“): Beides
+// steht nicht mehr in der Hauptleiste, sondern in einer eigenen Spalte des Bereichs daneben (`AreaColumn`). Die
+// Hauptleiste zeigt überall dieselben Bereiche und darunter den Seitenbaum. In der geteilten Ansicht gilt die Spalte
+// der aktiven Hälfte.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** Ist diese Fläche die aktive Hälfte (oder die einzige)? Setzt App.tsx um jede Fläche. */
 export const ActivePane = createContext(true);
+
+/**
+ * Ab dieser Fensterbreite (1120 px bei üblicher Schrift) steht die Spalte des Bereichs neben der Leiste; darunter bliebe dem Inhalt zu wenig Platz,
+ * und der Umschalter im Kopf übernimmt. Dieselbe Grenze steht in styles.css (`.area-column`).
+ */
+const AREA_COLUMN_QUERY = "(min-width: 70rem)";
+const roomForColumn = () => typeof window === "undefined" || window.matchMedia(AREA_COLUMN_QUERY).matches;
 
 let slot: HTMLElement | null = null;
 let subSlot: HTMLElement | null = null;
@@ -83,16 +92,33 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
 export function useAreaSidebarShown(): boolean {
   const active = useContext(ActivePane);
   const slot = useSyncExternalStore(areaSlot.subscribe, areaSlot.element, () => null);
-  const [folded, setFolded] = useState(() => typeof document !== "undefined" && !!document.documentElement.dataset.sidebar);
+  const [folded, setFolded] = useState(() => typeof document !== "undefined" && (!!document.documentElement.dataset.sidebar || !roomForColumn()));
   useEffect(() => {
     const root = document.documentElement;
-    const read = () => setFolded(!!root.dataset.sidebar);
+    const read = () => setFolded(!!root.dataset.sidebar || !roomForColumn());
     read();
     const mo = new MutationObserver(read);
     mo.observe(root, { attributes: true, attributeFilter: ["data-sidebar"] });
-    return () => mo.disconnect();
+    const mq = window.matchMedia(AREA_COLUMN_QUERY);
+    mq.addEventListener("change", read);
+    return () => { mo.disconnect(); mq.removeEventListener("change", read); };
   }, []);
   return active && !!slot && !folded;
+}
+
+/**
+ * Spalte des offenen Bereichs zwischen Hauptleiste und Fläche: oben seine Unterseiten, darunter seine Sammlungen.
+ * Ohne beides ist sie nicht da. Ist die Hauptleiste eingeklappt (⌘\, schmales Fenster), blendet das Stylesheet sie
+ * aus, und der Umschalter im Kopf des Bereichs übernimmt (`useAreaSidebarShown`).
+ */
+export function AreaColumn() {
+  const shown = useSyncExternalStore(subscribe, () => filled > 0 || subs > 0, () => false);
+  return (
+    <aside className="area-column" hidden={!shown} data-testid="area-column">
+      <div className="area-sub-slot" ref={areaSlot.setSub} />
+      <div className="area-slot" ref={areaSlot.set} />
+    </aside>
+  );
 }
 
 /** Abschnitt mit Überschrift; `action` steht rechts in der Überschrift (z. B. ein Plus als BasedIconButton). */

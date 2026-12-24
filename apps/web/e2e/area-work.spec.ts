@@ -33,7 +33,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und √∂ffnet nach E die n√
   const toast = (await feedback.boundingBox())!;
   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
-  const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
+  const side = (await page.locator(".sidebar .tree:visible").first().boundingBox())!;
   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();

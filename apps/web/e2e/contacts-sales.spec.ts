@@ -322,7 +322,8 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await customers(page, { op: "createPipeline", name: "Sales" });
   const area = page.getByTestId("area-sidebar");
   await expect(area).toHaveAttribute("aria-label", "People");
-  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  // Elija 24.12.2026: Die Leiste bleibt, wie sie ist; die Listen stehen in der Spalte des Bereichs daneben
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   // People öffnet mit den Personen (13.12.2026); Companies steht darunter
   await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
   await area.getByRole("button", { name: /^Companies/ }).click();
