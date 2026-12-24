@@ -182,6 +182,7 @@ nichts läuft in einem Chat zum Scrollen auf.
   `BasedApprovalText` (Titel, darunter „Writer wants to create page“). Eine Freigabe wird in der Zeile beantwortet
   (Deny D, Allow A), alles andere trägt einen Knopf dorthin („Answer“, „Review“, „Review in Inbox“). Klick auf die Zeile
   öffnet die Einzelheiten. Drei stehen gleich da, der Rest hinter „N more“. Wartet nichts, fehlt der Abschnitt.
+  Ist die Mitte schmal (≤ 26rem), stehen Titel und Wunsch ungekürzt da und die Knöpfe darunter.
 - **Projects** (`home/WorkStage.tsx`): Überschrift, rechts `BasedSwitcher` „Overview“ und „Timeline“ und, solange eine
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.
 - **Agenda** rechts: heute ist ein voller blauer Kreis, Überfälliges trägt sein Datum in `ink` und kräftig statt rot,

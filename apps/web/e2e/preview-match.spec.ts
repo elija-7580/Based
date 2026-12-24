@@ -45,6 +45,11 @@ test("Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohn
     await expect.poll(async () => { const d = await box(dock), p = await box(projects); return Math.max(Math.abs(d.x - p.x), Math.abs(d.x + d.width - p.x - p.width)); }, { message: `${size.width}` }).toBeLessThanOrEqual(2);
     expect(await overflows(page), `${size.width}`).toEqual([]);
   }
+  // Auch im kleinen Fenster steht ganz da, was man erlaubt; Deny und Allow rücken dafür unter den Text
+  await page.setViewportSize(SIZES[1]!);
+  const asks = page.locator(".home-needs :is(.based-approval-title, .based-approval-detail)");
+  await expect(asks.first()).toBeVisible();
+  expect(await asks.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
   await shoot(page, "home", browserName);
 });
 
