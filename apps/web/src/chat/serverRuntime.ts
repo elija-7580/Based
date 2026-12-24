@@ -69,6 +69,8 @@ export class ServerRuntime {
   }
   private pending: Promise<void> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private again: ReturnType<typeof setTimeout> | undefined;
+  private misses = 0;
 
   constructor(private readonly o: { server: () => Server | undefined; fetch?: typeof fetch; now?: () => number }) {}
 
@@ -135,14 +137,26 @@ export class ServerRuntime {
       });
       if (reply.ok) body = await reply.json() as Providers;
     } catch { /* Unreachable or invalid response. Keep the local runtime available. */ }
-    if (mine === this.asked) this.note(body, s);
+    if (mine !== this.asked) return;
+    this.note(body, s);
+    this.watch(body !== undefined);
+  }
+
+  /**
+   * Ist der Server weg (Neustart, Update), bald wieder fragen statt erst nach fünf Minuten: sonst steht am Chat
+   * „Server offline“, während die Synchronisierung längst wieder läuft.
+   */
+  private watch(reached: boolean) {
+    clearTimeout(this.again);
+    this.misses = reached ? 0 : this.misses + 1;
+    if (!reached && this.timer) this.again = setTimeout(() => void this.refresh(), Math.min(30_000, 2500 * 2 ** (this.misses - 1)));
   }
 
   /** Alle fünf Minuten nachfragen (eine Anmeldung auf dem Server kann sich ändern). */
   start(everyMs = 5 * 60_000) {
     if (this.timer) return;
-    if (!this.pending || !this.serverModel()?.checking) void this.refresh();
     this.timer = setInterval(() => void this.refresh(), everyMs);
+    if (!this.pending || !this.serverModel()?.checking) void this.refresh();
   }
 }
 
