@@ -100,7 +100,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await page.getByTestId("phone-tasks").tap();
   await expect(page.getByTestId("phone-tasks")).toHaveAttribute("aria-current", "page");
   await page.getByTestId("phone-create").tap();
-  await expect(page.getByTestId("new-palette")).toBeVisible();
+  await expect(page.getByRole("menu", { name: "New", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("phone-more").tap();
   await expect(page.getByTestId("phone-menu").getByText("Search", { exact: true })).toHaveCount(1);

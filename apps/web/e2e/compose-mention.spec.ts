@@ -50,6 +50,31 @@ async function insert(page: Page, field: Locator, touch = false, mod = false) {
   await expect(field).toHaveValue(/^ann@example.org \[Weekend .*\]\(based:\/\/page\/[^)]+\)x!$/);
 }
 
+/** Im Chat (24.12.2026): kein Dialog. Die Liste steht am Feld, der Fokus bleibt im Text, Tippen filtert, Enter fügt ein. */
+async function insertInline(page: Page, field: Locator) {
+  const list = page.getByTestId("mention-list");
+  await field.fill("ann@example.org !");
+  await field.press("ArrowLeft");
+  await page.keyboard.type("@");
+  await expect(list).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Mention", exact: true })).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(field).toHaveValue("ann@example.org @!");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("@Weekend");
+  await expect(field).toBeFocused();
+  const hit = list.getByRole("option").filter({ hasText: "Weekend" }).first();
+  await expect(hit).toBeVisible();
+  await expect(hit).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await page.keyboard.type("x");
+  await expect(field).toHaveValue(/^ann@example.org \[Weekend .*\]\(based:\/\/page\/[^)]+\)x!$/);
+}
+
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
   const phone = width < 600;
   test.describe("Mention from mail " + width, () => {
@@ -119,7 +144,7 @@ test("a submitted chat reference opens its target", async ({ page }) => {
   await page.waitForFunction(() => "__basedChat" in globalThis);
   await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(steps: unknown[], ms: number): void } }).__basedChat.useScript([{ text: "Done." }], 0));
   const field = page.getByLabel("Ask Based", { exact: true }).first();
-  await insert(page, field);
+  await insertInline(page, field);
   await page.keyboard.press("Enter");
   const link = page.getByTestId("user-message").getByRole("link", { name: "Weekend plan" });
   await expect(link).toHaveAttribute("href", "#page-" + id);

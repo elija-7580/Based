@@ -87,9 +87,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
         await expect(phone.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
         expect(leaked).toBe(false);
         await phone.getByTestId("phone-create").tap();
-        const newPage = phone.getByTestId("new-palette").getByRole("option", { name: "New page", exact: true });
-        await expect(newPage).toHaveAttribute("aria-keyshortcuts", "1");
-        await newPage.tap();
+        await phone.getByRole("menuitem", { name: "New page", exact: true }).tap();
         const title = "Reiseplanung " + randomUUID().slice(0, 8);
         const field = phone.getByLabel("Page title", { exact: true });
         await field.fill(title);

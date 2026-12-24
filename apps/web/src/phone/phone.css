@@ -615,12 +615,8 @@ html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, 
 .phone-quick .nav-row:active { background: var(--selected); }
 .phone-quick .nav-row-icon { color: inherit; }
 .phone-quick .nav-row-label { flex: none; font-size: var(--type-ui-size); }
-.qf .phone-quick { padding: var(--space-3) var(--space-3) 0; }
 html[data-phone] [data-testid="new-palette"] { max-height: min(100%, 35rem); }
 
-html[data-phone] [data-testid="new-palette"] > .astryx-button { min-height: var(--phone-hit); margin: var(--space-2); }
-html[data-phone] [data-testid="new-palette"] .qf-field .icon-btn { min-width: var(--phone-hit); min-height: var(--phone-hit); }
-html[data-phone-typing] [data-testid="new-palette"] .phone-quick { display: none; }
 
 /* The header action slot holds workspace search on touch screens. */
 html[data-phone] .topbar :is(.area-split, .page-split):has([data-testid="phone-search"]) { display: inline-flex; }
@@ -737,3 +733,30 @@ html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-h
   .phone-bar { gap: var(--space-1); }
   .phone-create button[data-testid="phone-create"], .phone-speak button, .phone-capture button, .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
 }
+
+/* Menüs am Telefon (langes Drücken und das Plus): Zeilen für den Daumen, der Eintrag unter dem Finger deutlich gefüllt. */
+html[data-phone] .nf-menu { min-width: 14rem; border-radius: calc(var(--radius-xl) + var(--space-1)); }
+html[data-phone] .nf-menu .nf-item { gap: var(--space-3); padding-inline: var(--space-3); font-size: 1rem; }
+html[data-phone] .nf-menu .nf-item[data-active] { background: var(--selected); }
+.phone-create, [data-testid="phone-head-create"] { -webkit-touch-callout: none; }
+
+/* „/“ und „@“ in einem Eingabefeld (components/useComposeCommands.tsx, useComposeMention.tsx): dieselbe Liste wie in
+   Seiten, so breit wie das Feld und direkt darüber, Zeilen in Fingergröße, ohne Tastenhinweise. */
+html[data-phone] .mention-list {
+  max-width: none;
+  max-height: min(calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+html[data-phone] .mention-row { flex: none; min-height: var(--phone-hit); gap: var(--space-3); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
+html[data-phone] .mention-icon svg { width: var(--space-5); height: var(--space-5); }
+html[data-phone] .mention-empty { padding: var(--space-3) var(--space-4); }
+html[data-phone] .mention-foot { display: none; }
+
+/* Wer in „Ask Based…“ schreibt, sieht nur das Feld, direkt auf der Tastatur: Modellwahl und Hinweis kommen mit dem
+   Schließen zurück. iOS schiebt die Seite beim Fokus nach oben; der Abstand oben holt den Kopf wieder ins Bild. */
+html[data-phone-typing]:has(#home-ask:focus) .shell[data-phone] { padding-top: max(env(safe-area-inset-top), var(--phone-pan)); }
+html[data-phone-typing] .shell[data-phone] .home .home-dock:has(#home-ask:focus) > .home-planner { display: none; }
+html[data-phone-typing] .shell[data-phone] .home .home-bottom:has(#home-ask:focus) { padding-bottom: var(--space-2); }

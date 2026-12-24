@@ -20,7 +20,7 @@ it("opens projects and meetings, and offers capture only in writable workspaces"
   const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn();
   const render = (writable: boolean, homePage?: string) => flushSync(() => root.render(
     <PhoneBar history={history} route={{ name: "home" }} homePage={homePage} titles={new Map()} notifications={undefined}
-      ai advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} onCreate={writable ? create : undefined} />,
+      ai advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} create={writable ? [{ id: "page", title: "New page", icon: "page", run: create }] : undefined} />,
   ));
   const button = (id: string) => document.querySelector<HTMLElement>('[data-testid="phone-' + id + '"]');
   const tap = (id: string) => flushSync(() => button(id)!.click());
@@ -35,6 +35,12 @@ it("opens projects and meetings, and offers capture only in writable workspaces"
     expect(button("menu")).toBeNull();
     render(true);
     tap("create");
+    const entries = [...document.querySelectorAll<HTMLElement>(".nf-menu [role=menuitem]")];
+    expect(entries.map(e => e.textContent)).toEqual(["New page"]);
+    tap("create");
+    expect(document.querySelector(".nf-menu")).toBeNull();
+    tap("create");
+    document.querySelector<HTMLElement>(".nf-menu [role=menuitem]")!.click();
     expect(create).toHaveBeenCalledTimes(1);
     tap("more");
     tap("projects");

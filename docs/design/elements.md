@@ -236,6 +236,9 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    - *Langes Drücken* (450 ms) öffnet dasselbe Menü wie der Rechtsklick. Ist die Zeile sortierbar, hebt es sie an:
      ziehen sortiert, loslassen ohne Bewegung öffnet das Menü. Die angehobene Zeile hängt als Karte am Finger, das Ziel
      ist eine kräftige Linie, am Rand rollt die Liste mit. In einer sortierten Ansicht bietet der Hinweis „Sort by hand“ an.
+   - *Halten, ziehen, loslassen* (Elija, 24. 12. 2026: „bitte lange drücken mit so gesten“). Der Finger, der ein Menü
+     durch Halten geöffnet hat, zieht ohne abzusetzen zum Eintrag und wählt ihn beim Loslassen; jeder Eintrag darunter
+     tickt. Neben dem Menü losgelassen bleibt es offen. Das macht der Baustein für jedes Kontextmenü (`slideMenu`).
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
@@ -244,6 +247,10 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
    dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
    den Block, nur gehalten öffnet das Blockmenü.
+9. **„New“ ist ein kurzes Menü am Plus** (`phone/phoneNew.ts`, Elija zum alten Blatt: „mega unübersichtlich“). Höchstens
+   fünf Zeilen mit je einer Aktion: New page, New task, New event, New project, Quick note. Kein Suchfeld, keine
+   Kacheln, kein „All actions“; Selteneres steht in der Suche. Tippen öffnet, ein zweiter Tipp schließt, Halten (220 ms)
+   öffnet unter dem Finger. Jedes Plus am Telefon öffnet dieses Menü über das Ereignis `based:phone-create`.
 
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
 (zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
@@ -577,9 +584,13 @@ Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindest
 
 ### Telefon · Blockaktionen an der Tastatur
 
-Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation. Die Aktionen sind Blockmenü, Einrücken, Ausrücken, Aufgabe, Erwähnung und Rückgängig. Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Die bestehenden Menüs für Blöcke und Erwähnungen liegen unmittelbar über der Reihe und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
+Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation (seit 24. 12. 2026 eine einzige Reihe in voller Breite direkt auf der Tastatur, weiß, eine Linie oben; keine Kapsel, keine zweite Ebene). Sie rollt seitlich: Aufgabe, Liste, Überschrift, Erwähnung, Blockmenü, Fett, Kursiv, Unterstrichen, Einrücken, Ausrücken, Rückgängig. Rechts steht fest „Hide keyboard“. Was am Cursor gilt, steht gedrückt. Die graue Leiste von iOS darüber ist abgeschaltet (`BasedWebView`). Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Ist Text markiert, liegt die Formatleiste des Editors auf derselben Reihe statt über dem Text. Die bestehenden Menüs für Blöcke („/“) und Erwähnungen („@“) liegen in voller Breite unmittelbar auf der Reihe, höchstens fünf Zeilen, und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
 
 Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste kurz den Platz der Tasten ein. Damit bleiben ein vollständiger Treffer und eine Zeile des Dokuments sichtbar. Nach der Auswahl erscheinen die Tasten wieder.
+
+### „/“ im Eingabefeld (24. 12. 2026)
+
+Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle in `SlashMenu`, nie zwei Listen zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
 
 ### Netzstatus am Telefon
 

@@ -88,6 +88,35 @@ test("bottom search and quick note respect the switch, overlays and cancelled re
   await expect(search).toBeFocused();
 });
 
+test("holding the plus, sliding to an entry and letting go creates it", async ({ page }) => {
+  const slide = (to: string | undefined) => page.getByTestId("phone-create").evaluate(async (node, to) => {
+    const box = node.getBoundingClientRect();
+    let p = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, identifier: 7 };
+    const send = (type: string, end = false) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }),
+      { touches: end ? [] : [p], changedTouches: [p] }));
+    send("touchstart");
+    await new Promise(done => setTimeout(done, 400));
+    const items = [...document.querySelectorAll(".nf-menu [role=menuitem]")];
+    const target = items.find(item => item.textContent === to)?.getBoundingClientRect();
+    p = { ...p, clientX: target ? target.x + 40 : 8, clientY: target ? target.y + target.height / 2 : 8 };
+    send("touchmove");
+    send("touchend", true);
+    return items.length;
+  }, to);
+  const menu = page.getByRole("menu", { name: "New", exact: true });
+  // Letting go beside the menu leaves it open for a tap.
+  expect(await slide(undefined)).toBe(5);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await slide("Quick note");
+  await expect(page.getByTestId("phone-note").getByRole("textbox")).toBeFocused();
+  await expect(menu).toBeHidden();
+  await page.getByTestId("phone-note").getByRole("button", { name: "Close" }).tap();
+  await slide("New page");
+  await expect(page).toHaveURL(/#page-/);
+});
+
 test("toolbar swipes keep the insertion point and never type a command", async ({ page }) => {
   await page.getByTestId("phone-today").getByRole("button", { name: "Start writing" }).tap();
   await focusEditorEnd(page);
@@ -98,12 +127,13 @@ test("toolbar swipes keep the insertion point and never type a command", async (
   });
   const tools = page.getByTestId("phone-writing");
   await expect(tools).toBeVisible();
+  // Sideways the row rolls by itself; the gesture never switches or types anything.
   await drag(tools, [[-99, 0]]);
-  await expect(tools.getByRole("button", { name: "Bold" })).toBeVisible();
   await drag(tools, [[99, 0]]);
-  await expect(tools.getByRole("button", { name: "Indent" })).toBeVisible();
   await page.keyboard.insertText(" two");
   await expect(editorFields(page).last()).toHaveText("One two");
+  await drag(tools, [[0, 15], [2, 90]]);
+  await expect(editorFields(page).last()).not.toBeFocused();
 });
 
 test("browser touch arbitration keeps a released drag from triggering the button under it", async ({ page, browserName }) => {
@@ -127,7 +157,7 @@ test("browser touch arbitration keeps a released drag from triggering the button
     await expect(page.getByTestId("phone-today")).toBeVisible();
     await slide("phone-create", -105);
     await expect(page.getByTestId("phone-note").getByRole("textbox")).toBeFocused();
-    await expect(page.getByTestId("new-palette")).toBeHidden();
+    await expect(page.getByRole("menu", { name: "New", exact: true })).toBeHidden();
     await page.getByTestId("phone-note").getByRole("button", { name: "Close" }).tap();
   }
 });

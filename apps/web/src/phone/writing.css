@@ -5,46 +5,110 @@
 html[data-phone-writing] {
   --writing-top: max(env(safe-area-inset-top), var(--phone-pan));
   --writing-height: var(--writing-rail, calc(var(--phone-hit) + var(--space-1)));
-  --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .38), 18rem);
+  --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
 }
 html[data-phone-writing] .shell[data-phone] { padding-top: var(--writing-top); }
 html[data-phone-writing] .shell[data-phone] .sidebar-show {
   top: calc(var(--writing-top) + var(--space-1));
 }
+/* Eine Reihe in voller Breite direkt auf der Tastatur: weiß, eine Linie oben, keine schwebende Kapsel. */
 html[data-phone-writing] .phone-writing {
   display: flex;
   flex: none;
+  box-sizing: border-box;
   height: var(--writing-height);
   align-items: center;
-  justify-content: space-evenly;
-  width: min(100%, 26rem);
-  align-self: center;
-  background: var(--surface-raised);
-  border-radius: var(--radius-xl);
+  width: 100%;
+  align-self: stretch;
+  background: var(--bg);
+  border-block-start: 1px solid var(--line);
 }
+.phone-writing-row {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-inline: max(var(--space-1), env(safe-area-inset-left)) var(--space-2);
+  /* Senkrecht gehört die Leiste der Geste „Tastatur schließen“, seitlich rollt sie. */
+  touch-action: pan-x;
+}
+.phone-writing-row::-webkit-scrollbar { display: none; }
+.phone-writing-row > * { flex: none; }
+.phone-writing-close { flex: none; border-inline-start: 1px solid var(--line); padding-inline: var(--space-half) max(var(--space-half), env(safe-area-inset-right)); }
 .phone-writing button {
-  min-width: var(--phone-hit);
+  min-width: calc(var(--phone-hit) + var(--space-1));
   min-height: var(--phone-hit);
   color: var(--ink);
   font: inherit;
-  font-size: var(--type-body-size);
+  touch-action: inherit;
 }
+/* Text markiert: die Formatleiste des Editors liegt auf derselben Reihe, statt über dem Text zu schweben (dort steht
+   schon das Menü von iOS). „Hide keyboard“ rechts bleibt frei. */
+html[data-phone-writing]:has([data-testid="format-bar"]) .phone-writing-row { visibility: hidden; }
+html[data-phone-writing] [data-testid="format-bar"] {
+  --close: calc(var(--phone-hit) + 2 * var(--space-1) + 1px);
+  box-sizing: border-box;
+  inset: auto auto calc(100% - var(--phone-height)) 0 !important;
+  width: calc(100% - var(--close) - env(safe-area-inset-right));
+  height: calc(var(--writing-height) - 1px);
+  padding: 0 var(--space-2) 0 max(var(--space-1), env(safe-area-inset-left));
+  gap: 0;
+  transform: none;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Auszeichnung zuerst; „Turn into“, „Ask AI“ und Kommentar folgen beim Rollen. */
+html[data-phone-writing] [data-testid="format-bar"] > :is(.astryx-button:not([data-testid]), [data-testid="format-comment"]) { order: 2; }
+html[data-phone-writing] [data-testid="format-bar"] > .bx2-format-sep { order: 1; margin-block: var(--space-3); }
+html[data-phone-writing] [data-testid="format-bar"] .astryx-button { min-width: calc(var(--phone-hit) + var(--space-1)); min-height: var(--phone-hit); }
+html[data-phone-writing] [data-testid="format-bar"] .bx-menu-icon { width: 1.375rem; height: 1.375rem; }
+html[data-phone-writing] .bx2-color-menu {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--phone-height) + var(--writing-height));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  max-height: var(--writing-menu);
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-phone-writing] .bx2-color-menu .bx2-menu-item { min-height: var(--phone-hit); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
+.phone-writing-letter { font-size: 1.25rem; font-weight: var(--type-label-weight); line-height: 1; }
 html[data-phone-writing]:has(.bx2-slash) .phone-writing { margin-top: var(--writing-menu); }
-/* Override only the editor's inline desktop placement. Both menus keep the
+/* „/“ und „@“: die Liste sitzt in voller Breite auf der Leiste, höchstens fünf Zeilen, kein schwebendes Fenster.
+   Override only the editor's inline desktop placement. Both menus keep the
    editor's own keyboard selection, query, options and dismissal behaviour. */
 html[data-phone-writing] .bx2-slash {
   box-sizing: border-box;
-  top: calc(var(--phone-height) - var(--writing-height) - var(--writing-menu)) !important;
-  left: 50% !important;
-  translate: -50% 0;
-  width: min(calc(100% - 2 * var(--touch-side)), 26rem);
+  inset: auto 0 calc(100% - var(--phone-height) + var(--writing-height)) !important;
+  width: 100%;
   max-width: none;
-  height: var(--writing-menu);
   max-height: var(--writing-menu) !important;
-  background: var(--surface-card);
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  overscroll-behavior: contain;
 }
-html[data-phone-writing] .bx2-slash .bx2-menu-item { min-height: var(--phone-hit); }
-html[data-phone-writing] .bx2-slash :is(.bx2-menu-hint, .bx2-menu-label) { display: none; }
+html[data-phone-writing] .bx2-slash .bx2-menu-item { min-height: var(--phone-hit); gap: var(--space-3); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
+html[data-phone-writing] .bx2-slash .bx2-menu-icon { width: var(--space-6); height: var(--space-6); background: none; box-shadow: none; color: var(--ink); }
+html[data-phone-writing] .bx2-slash .bx2-menu-icon .bx-menu-icon { width: var(--space-5); height: var(--space-5); }
+html[data-phone-writing] .bx2-slash .bx2-menu-empty { padding: var(--space-3) var(--space-4); }
+html[data-phone-writing] .bx2-slash :is(.bx2-menu-hint:not(.bx2-menu-path), .bx2-menu-label, .based-option-key) { display: none; }
 html[data-phone-compact] :is(.page-topbar, .sidebar-show) { display: none; }
 @media (max-height: 32rem) {
   html[data-phone-writing] :is(.page-topbar, .sidebar-show) { display: none; }
@@ -54,14 +118,14 @@ html[data-phone-compact] :is(.page-topbar, .sidebar-show) { display: none; }
 html[data-phone-short]:has(.bx2-slash) {
   --writing-rail: 0rem;
 }
+html[data-phone-short]:has(.bx2-slash) .phone-writing { border: 0; }
 html[data-phone-short]:has(.bx2-slash) .phone-writing > * { display: none; }
 
 /* When the header returns, Chromium otherwise adds its height to scrollTop,
    even with an active text selection and the keyboard already closed. */
 html[data-phone] .panel:has(.bx2-field:focus) { overflow-anchor: none; }
 
-.phone-writing button[aria-pressed="true"] { background: var(--button); color: var(--button-ink); }
-.phone-writing button :is(b, strong, i, u) { font-size: var(--size-body); }
+.phone-writing button[aria-pressed="true"] { background: var(--selected); color: var(--ink); }
 
 /* Keep the title readable even when the iOS anti-zoom rule applies to the textarea. */
 html[data-phone] .panel .page:not(.page-database) > .page-grid { row-gap: var(--space-2); }

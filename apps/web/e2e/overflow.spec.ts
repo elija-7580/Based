@@ -287,11 +287,10 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     if (w === 640) {
       await page.getByTestId("phone-create").click();
-      const palette = page.getByTestId("new-palette");
-      await palette.getByRole("button", { name: "All actions" }).click();
-      await expect(palette.getByRole("option", { name: "New database", exact: true })).toBeVisible();
+      const menu = page.getByRole("menu", { name: "New", exact: true });
+      await expect(menu.getByRole("menuitem", { name: "New page" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(palette).toBeHidden();
+      await expect(menu).toBeHidden();
     } else {
       await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
     }

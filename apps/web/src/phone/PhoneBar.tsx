@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -10,6 +10,8 @@ import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
 import { QUICK_NOTE } from "./PhoneQuickActions.js";
+import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
+import type { PaletteCommand } from "../components/NewPalette.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
@@ -29,7 +31,8 @@ interface PhoneBarProps {
   onHome: () => void;
   onNavigate: (r: Route) => void;
   onSearch: () => void;
-  onCreate: (() => void) | undefined;
+  /** Was sich anlegen lässt; `undefined`: nur lesen. */
+  create: readonly PaletteCommand[] | undefined;
 }
 
 const labels: Record<Area, string> = {
@@ -117,7 +120,7 @@ function watchOfflineEditor() {
   };
 }
 
-export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
+export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
   usePhoneHistory(history, route);
   const [gestures, setGestures] = useState(() => {
     try { return localStorage.getItem("based.phone.gestures") !== "off"; } catch { return true; }
@@ -127,7 +130,17 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   useEffect(watchOfflineEditor, []);
   const [choice, setChoice] = useState(readShortcut);
   const { tabs, more, shortcut, options } = phoneNavigation({ ai, advanced }, choice);
-  const quickNote = !!writable && !!onCreate && tabs.includes("notifications");
+  const quickNote = !!writable && !!create?.length && tabs.includes("notifications");
+  const onCreate = (at: Element) => openPhoneNew(at, phoneNewEntries(create ?? [], quickNote));
+  const createAt = useEffectEvent((e: Event) => {
+    const at = (e as CustomEvent<Element | undefined>).detail ?? [...document.querySelectorAll(PHONE_PLUS)].find(el => el.getClientRects().length)
+      ?? document.querySelector(PHONE_PLUS);
+    if (at && create?.length) onCreate(at);
+  });
+  useEffect(() => {
+    window.addEventListener(PHONE_CREATE, createAt);
+    return () => window.removeEventListener(PHONE_CREATE, createAt);
+  }, []);
   function choose(id: string) {
     setChoice(id);
     try { localStorage.setItem(shortcutKey, id); } catch { /* Private browsing: session only. */ }
@@ -160,7 +173,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   return (
     <>
       <PhoneWriting />
-      <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} />
+      <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} onCreate={create?.length ? onCreate : undefined} />
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar">
@@ -169,9 +182,10 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
             <BasedNavRow label="More" current={open || onOverview || !tabs.includes(active)} icon={<Icon name="more" size={22} />}
               testID="phone-more" onClick={() => setOpen(true)} />
           </nav>
-          {onCreate ? (
+          {create?.length ? (
             <div className="phone-create">
-              <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />} onClick={onCreate} />
+              <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />}
+                onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE))} />
             </div>
           ) : null}
           {/* Eine Idee ist einen Daumen entfernt: das Mikrofon nimmt sofort auf (Elija, 22.12.2026). */}
@@ -205,12 +219,13 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
               <dl>
                 <dt>Find a page</dt><dd>Swipe up from any tab or pull down at the top of a page.</dd>
                 {quickNote && <><dt>Quick note</dt><dd>Swipe up from the plus button.</dd></>}
+                {create?.length ? <><dt>New</dt><dd>Hold the plus, slide to what you want and let go.</dd></> : null}
                 <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
                 <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
                 <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
                 <dt>Rows</dt><dd>Swipe left to finish or clear a row: complete a task, archive mail, mark a notification done. Swipe right for its date, for unread mail, or to open it.</dd>
-                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
-                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools. Swipe down to hide the keyboard.</dd></>}
+                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. Slide to an entry and let go to use it. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
+                {writable && <><dt>Writing</dt><dd>Swipe the toolbar sideways for more tools, or down to hide the keyboard.</dd></>}
               </dl>
               <p className="t-meta">Slide back to where you started to cancel.</p>
             </details>

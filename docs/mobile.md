@@ -13,11 +13,13 @@ Der bisherige native Watch-Eingang in `Application Support/watch-inbox` wird ebe
 ## Gesten auf dem iPhone
 
 - **Suchen** – Von einem Tab nach oben wischen, auch mitten in einem Dokument. Am Seitenanfang kannst du auch nach unten ziehen.
-- **Schnellnotiz** – Vom Plus nach oben wischen. Die Textnotiz öffnet sich mit dem letzten Entwurf, sofern du einen hast. Ein Tipp aufs Plus öffnet alle Schnellaktionen.
+- **Neu** – Das Plus halten, zum gewünschten Eintrag ziehen und loslassen: New page, New task, New event, New project, Quick note. Ein Tipp öffnet dasselbe Menü zum Antippen, ein zweiter schließt es. Alles Seltenere findest du in der Suche („new database“).
+- **Schnellnotiz** – Vom Plus nach oben wischen. Die Textnotiz öffnet sich mit dem letzten Entwurf, sofern du einen hast.
+- **Menüs** – Auch an Zeilen, Karten und Links gilt: halten, ohne abzusetzen zum Eintrag ziehen, loslassen.
 - **Tab wechseln** – Den Finger über die untere Leiste führen und auf dem gewünschten Tab loslassen.
 - **Home** – Seitlich über die Seite wischen, um zwischen Pages, Agenda und Ask zu wechseln.
 - **Verlauf** – Vom linken Rand nach innen wischen, um zurückzugehen. Der rechte Rand führt wieder vor.
-- **Schreiben** – Auf der Werkzeugleiste nach links wischen für die Formatierung, nach rechts für die Blockwerkzeuge. Die Textauswahl bleibt im Editor.
+- **Schreiben** – Die Werkzeugleiste über der Tastatur rollt seitlich, nach unten gewischt schließt sie die Tastatur. „/“ öffnet Blöcke, „@“ Erwähnungen, beide als Liste direkt über der Leiste. Im Feld „Ask Based…“ öffnet „/“ am Anfang, was du anlegen kannst, und deine Skills.
 
 Das Häkchen zeigt, dass du loslassen kannst. Zum Abbrechen den Finger vor dem Loslassen zum Startpunkt zurückführen. Unter **More → Gestures** kannst du die Wischgesten auf diesem Gerät abschalten. Prüfe beim ersten Wechsel zwischen den Tabs auf dem iPhone auch das haptische Feedback und wiederhole den Test mit „Bewegung reduzieren“.
 

@@ -25,7 +25,6 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   });
   const tools = page.getByTestId("phone-writing");
   const tap = (name: string) => tools.getByRole("button", { name, exact: true }).tap();
-  await tap("Formatting");
   await tap("Bold");
   await page.keyboard.insertText("First light");
   const field = editorFields(page).last();
@@ -37,7 +36,7 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await expect(field).toHaveClass(/bx2-t-text/);
   await tap("Bulleted list");
   await expect(field).toHaveClass(/bx2-t-bulletedList/);
-  await tap("Finish writing");
+  await tap("Hide keyboard");
   await expect(tools).toBeHidden();
   await expect(page.getByTestId("phone-tabs")).toBeVisible();
 });
@@ -123,25 +122,62 @@ test("Start, Agenda and Ask share a stable switcher and Quick note keeps the dra
   expect(await position()).toBe(top);
   await tabs.getByText("Start").tap();
   await page.getByTestId("phone-create").tap();
-  await page.getByTestId("new-palette").getByTestId("new-text").tap();
+  const menu = page.getByRole("menu", { name: "New", exact: true });
+  await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").fill("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
   await favorite.tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
   await page.getByTestId("phone-create").tap();
-  const palette = page.getByTestId("new-palette");
-  await expect(palette.getByRole("combobox")).not.toBeFocused();
-  await palette.getByTestId("new-text").tap();
+  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", "Quick note"]);
+  await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   await expect(note.getByRole("textbox")).toHaveValue("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
+  // A second tap closes the menu. Everything rarer is in Search.
   await page.getByTestId("phone-create").tap();
-  await palette.getByRole("button", { name: "All actions" }).tap();
-  await expect(palette.getByText("New database", { exact: true })).toBeVisible();
-  await palette.getByRole("combobox").fill("import");
-  await expect(palette.getByRole("option").first()).toContainText("Import");
-  await palette.getByRole("button", { name: "Close" }).tap();
+  await expect(menu).toBeVisible();
+  await page.getByTestId("phone-create").tap();
+  await expect(menu).toBeHidden();
+  await page.getByTestId("phone-search").first().tap();
+  await page.getByRole("combobox", { name: "Search pages" }).fill("new database");
+  await expect(page.getByRole("option", { name: /New database/ })).toBeVisible();
+  await page.getByRole("button", { name: "Close search" }).tap();
   await page.getByTestId("phone-home").tap();
   await expect(favorite).toBeVisible();
   await expect(page.getByTestId("home-recent").getByText("Weekend in Lisbon")).toHaveCount(1);
+});
+
+test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await page.evaluate(() => (window as unknown as Harness).__based.client.command({ op: "createPage", title: "Weekend in Lisbon" }));
+  const ask = page.locator("#home-ask");
+  await ask.tap();
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 480 });
+    visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  const commands = page.getByTestId("compose-commands");
+  await page.keyboard.type("/");
+  await expect(commands.getByRole("option").first()).toHaveText("New page");
+  // Field and list are both above the keyboard, the rows are finger sized.
+  await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
+  const row = (await commands.getByRole("option").first().boundingBox())!;
+  expect(row.height).toBeGreaterThanOrEqual(44);
+  expect(row.y).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(commands).toBeHidden();
+  await ask.fill("Plan the @week");
+  await ask.fill("");
+  await page.keyboard.type("Plan @Lis");
+  await page.getByTestId("mention-list").getByRole("option", { name: /Weekend in Lisbon/ }).tap();
+  await expect(ask).toHaveValue(/Weekend in Lisbon/);
+  await expect(ask).toBeFocused();
+  await ask.fill("");
+  await page.keyboard.type("/new pa");
+  await commands.getByRole("option", { name: "New page" }).tap();
+  await expect(page).toHaveURL(/#page-/);
+  await page.goto("/#home");
+  await expect(ask).toHaveValue("");
 });
