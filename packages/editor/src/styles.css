@@ -145,7 +145,8 @@
 
 /* Schwebende Gliederung am rechten Rand: Balken, bei Hover/Fokus aufgeklappt */
 .bx-outline {
-  position: fixed; right: var(--space-4); top: 50%; transform: translateY(-50%); z-index: 15; max-height: 60vh; overflow: hidden auto;
+  position: fixed; right: calc(var(--bx-outline-inset, 0%) + var(--space-4)); top: var(--bx-outline-mid, 50%); transform: translateY(-50%); z-index: 15;
+  max-height: min(60vh, calc(var(--bx-outline-room, 100vh) - var(--space-4))); overflow: hidden auto;
   padding: var(--space-2); border-radius: var(--radius-lg); border: 1px solid transparent; font-family: var(--font-ui);
   transition: background var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }

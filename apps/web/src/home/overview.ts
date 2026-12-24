@@ -13,7 +13,7 @@ export function workList(source: HomeList, view: WorkView, day?: number): HomeLi
     if (g.id === "needs") return [g];
     const items = g.items.filter(it => {
       if (view === "agents") return !!it.agent || !!it.runID;
-      if (view === "tasks" && it.kind !== "due") return false;
+      if (view === "tasks" && it.kind !== "due" && it.kind !== "more") return false;
       if (view === "events" && it.kind !== "event") return false;
       return day === undefined || onAgendaDay(it, day) || (view === "all" && it.group === "overdue");
     });

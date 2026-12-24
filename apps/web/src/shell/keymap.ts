@@ -542,6 +542,10 @@ for (const [id, label, keys] of [
 (KEYMAP as KeyEntry[]).push(
   on("home.idea", "idea", "Save an idea to Inbox", "Home"),
   { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
+  on("home.select", "select", "Select the row", "Home"),
+  on("home.selectRange", "selectRange", "Select up to this row", "Home"),
+  { id: "home.selectMore", label: "Extend the selection by one row", keys: "Shift+J / Shift+K", scope: "area", area: "Home", group: "Home" },
+  on("home.selectAll", "selectAll", "Select everything that can be marked done", "Home"),
 );
 (KEYMAP as KeyEntry[]).push(
   { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },

@@ -48,10 +48,10 @@ export function paperBrief({ list, snap, nowMs, capped, waitingReplies = 0 }: Br
   const sections: Section[] = [];
   for (const group of list.groups) {
     if (focus && !["needs", "running", "overdue", "today", "queued"].includes(group.id)) continue;
-    const rows = group.items.map(item => {
+    const rows = group.items.filter(item => item.kind !== "more").map(item => {
       const project = item.projectID ?? (item.runID && runs.get(item.runID));
       const label = item.needs?.kind === "approval" ? "Approve " + item.needs.tool.replace(/_/g, " ")
-        : item.card?.state === "failed" ? "Stopped" : labels[item.kind];
+        : item.card?.state === "failed" ? "Stopped" : labels[item.kind as keyof typeof labels];
       const detail = [time(item, nowMs), label, project && projects.get(project)].filter(Boolean).join(" · ");
       return { title: item.title, detail };
     });

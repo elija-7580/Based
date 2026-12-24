@@ -313,7 +313,7 @@ export class StoreHost {
         case "datedPages": reply(datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(this.todoIndex().list(this.store)); break;
+        case "openTodos": reply(this.todoIndex().list(this.store, msg.limit)); break;
         case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           reply(this.command({ op: "todoToTask", blockID: msg.blockID }));

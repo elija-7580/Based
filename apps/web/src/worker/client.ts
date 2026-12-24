@@ -483,8 +483,8 @@ export class StoreClient {
   }
 
   /** Startseite (BSD-686): offene Kästchen aus allen Seiten, zuletzt geänderte zuerst. */
-  openTodos(): Promise<{ items: DueItem[]; total: number }> {
-    return this.request({ type: "openTodos" });
+  openTodos(limit?: number): Promise<{ items: DueItem[]; total: number }> {
+    return this.request(limit === undefined ? { type: "openTodos" } : { type: "openTodos", limit });
   }
 
   /** Startseite: ein Kästchen in seiner Seite abhaken. Rückgängig mit „undo“. */
