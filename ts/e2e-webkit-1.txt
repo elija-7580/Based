@@ -1,61 +1,61 @@
-success 3b0d199107437ba208505bdc11136650403bb9a1
-  ✓  301 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · dark (7.3s)
-  ✓  302 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (4.4s)
-  ✓  304 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (4.8s)
-  ✓  303 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · light (7.6s)
-  ✓  305 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (4.2s)
-  ✓  307 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (4.0s)
-  ✓  306 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · dark (8.3s)
-  ✓  308 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (4.3s)
-  ✓  309 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (4.8s)
-  ✓  310 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (4.8s)
-  ✓  311 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (3.6s)
-  ✓  312 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (3.8s)
-  ✓  313 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (2.9s)
-  ✓  314 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (3.1s)
-  ✓  315 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.1s)
-  ✓  316 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (4.8s)
-  ✓  317 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (4.4s)
-  ✓  318 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.5s)
-  ✓  319 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (4.7s)
-  ✓  320 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (2.9s)
+success 1d0efd2a9355d0c0d9d0e0cfa94356b8b287c116
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  268 [webkit] › e2e/chat.spec.ts:145:1 › Fehler mit Retry (5.0s)
+{"t":"2026-12-24T16:58:05.252Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  270 [webkit] › e2e/chat.spec.ts:157:1 › Vollseite und zurück ins Panel (6.8s)
+  ✓  269 [webkit] › e2e/chatgpt.spec.ts:78:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (12.0s)
+(node:26982) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  271 [webkit] › e2e/chat.spec.ts:175:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (7.0s)
+  -  273 [webkit] › e2e/chat.spec.ts:203:1 › Screenshots web-chat-*
+  ✓  272 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (9.5s)
+  ✓  274 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (10.6s)
+  ✓  275 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (9.7s)
+  ✓  277 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (4.7s)
+  ✓  278 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (327ms)
+  ✓  276 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (10.5s)
+  ✓  279 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (3.0s)
+  ✓  280 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (8.3s)
+  ✓  281 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (11.8s)
+  ✓  282 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (6.6s)
+  ✓  283 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (6.2s)
+  ✓  284 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · light (8.8s)
+  ✓  285 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (4.4s)
+  ✓  287 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (5.2s)
+  ✓  286 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · dark (8.6s)
+(node:28353) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  288 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (2.0s)
+  ✓  289 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · light (9.3s)
+  ✓  290 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (11.7s)
+  ✓  291 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · dark (6.8s)
+  ✓  292 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (6.2s)
+  ✓  293 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · light (9.0s)
+  ✓  294 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (9.1s)
+  ✓  295 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · dark (7.9s)
+  ✓  296 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (7.7s)
+  ✓  297 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · light (8.5s)
+  ✓  298 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (5.9s)
+  ✓  300 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (5.5s)
+  ✓  299 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · dark (8.4s)
+  ✓  301 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (5.7s)
+  ✓  302 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · light (8.9s)
+  ✓  303 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (5.6s)
+  ✓  305 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (6.5s)
+  ✓  304 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · dark (9.0s)
+  ✓  306 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (5.9s)
+  ✓  307 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (5.5s)
+  ✓  309 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (4.7s)
+  ✓  308 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (5.7s)
+  ✓  310 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (3.7s)
+  ✓  311 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (3.7s)
+  ✓  312 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (3.7s)
+  ✓  313 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.9s)
+  ✓  314 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (5.7s)
+  ✓  315 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.0s)
+  ✓  316 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.9s)
+  ✓  317 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (5.4s)
+  ✓  318 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.2s)
 
-
-  1) [webkit] › e2e/beta-data.spec.ts:133:1 › BSD-469 Beta-Weg 2: Notion-Export importieren, als Markdown/HTML/Archiv exportieren und wieder importieren, Sicherung vor dem Update zurückspielen 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByTestId('based-root')
-    Expected: ""
-    Received: serializes to the same string
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
-      - waiting for getByTestId('based-root')
-        12 × locator resolved to <div class="shell" data-testid="based-root">…</div>
-           - unexpected value "null"
-
-
-      167 |     if (await page.getByTestId("sync-status").getAttribute("data-state") === "local") {
-      168 |       await page.reload();
-    > 169 |       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-          |                                                    ^
-      170 |       expect(await snapshot(page)).toEqual(original);
-      171 |     }
-      172 |
-        at /home/runner/work/Based/Based/apps/web/e2e/beta-data.spec.ts:169:52
-
-    Error Context: test-results/beta-data-BSD-469-Beta-Weg-66f75-or-dem-Update-zurückspielen-webkit/error-context.md
-
-  2) [webkit] › e2e/chat-focus.spec.ts:48:1 › a project schedule retains its project without submitting a request 
-
-    Test timeout of 30000ms exceeded.
-
-    Error Context: test-results/chat-focus-a-project-sched-a4b6c-ithout-submitting-a-request-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/beta-data.spec.ts:133:1 › BSD-469 Beta-Weg 2: Notion-Export importieren, als Markdown/HTML/Archiv exportieren und wieder importieren, Sicherung vor dem Update zurückspielen 
-    [webkit] › e2e/chat-focus.spec.ts:48:1 › a project schedule retains its project without submitting a request 
   21 skipped
-  295 passed (15.7m)
+  297 passed (18.5m)
