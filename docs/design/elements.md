@@ -149,6 +149,19 @@ Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnosti
 liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
 Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
 
+**Keine lange Seite (seit 24. 12. 2026).** Elijá: „manche Sachen in den Einstellungen sehr unübersichtlich“. Eine Seite
+der Einstellungen ist höchstens etwa zwei Fensterhöhen lang; was mehr braucht, wird in Reiter geteilt. Agents & AI:
+Models · Agents · Skills · Privacy · Memories. Sync & server: Sync & server · Advanced · This device (kein Knopf
+neben dem Titel mehr). Preferences: Appearance · Sidebar · Home & pages · Meeting notes · Language & region. Was selten
+gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „Save“ steht in der Karte, deren Felder es
+speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
+Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
+
+**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
+verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
+by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
+Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 
 Elija, 22. 12.: „bitte allgemein popups reduzieren“, „eher so einzelne Felder“. Angebote, die man verbindet
@@ -190,8 +203,8 @@ nichts läuft in einem Chat zum Scrollen auf.
   Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau. Was
   die Liste zeigt (All, Agents, Tasks), wählt man in „Customize overview“.
 - **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
-  Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“; mit „Show agent details“ auch die
-  Denkstufe), alles Weitere im Menü. Keine Technik-Zeile daneben. Ein
+  Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
+  „Show agent details“ auch die Denkstufe oder ihre Pille), alles Weitere im Menü. Keine Technik-Zeile daneben. Ein
   Hinweis zum Modell steht im Feld darüber (`notice`). In schmalen Fenstern rücken die Knöpfe in eine zweite Zeile.
 - **Projektbaum** `BasedWorkRow`: Projekt, darunter eingerückt höchstens vier Schritte. Spalten Status, Progress, Agents,
   Activity. Offen steht, wo etwas passiert. Klick auf ein Projekt wählt es für das Eingabefeld, der Pfeil am Zeilenende
@@ -252,8 +265,20 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
    den Block, nur gehalten öffnet das Blockmenü.
 
+9. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
+   soll wenn als background activity sein die dann transkribiert und in die inbox kommt“). Eine Sprachnotiz öffnet
+   keinen Dialog. Während sie läuft, steht über der Leiste eine dunkle Kapsel (`BasedRecordingBar`): roter Punkt,
+   „Recording“, die Zeit, rechts „Stop“ als rote runde Fläche. Sie ist eine eigene Zeile im Fluss der Leiste, verdeckt
+   und sperrt nichts; jeder Ort, die Suche, das Schreiben einer Seite bleiben bedienbar, auch bei offener Tastatur.
+   „Stop“ sichert von selbst in den Eingang (kurz „Saving voice note…“), dort wird transkribiert und abgelegt; danach
+   der Hinweis „Voice note saved to Inbox“ mit „Open“ (`BasedToast`). Kein Blatt mit „Done“. Nimmt das System das
+   Mikrofon weg, steht „Paused“ mit grauem Punkt, und die Aufnahme geht weiter, sobald es zurück ist. Verstecken oder
+   Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
+   „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
+
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
-(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
+(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
+`BasedRecordingBar` (Kapsel der laufenden Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
 
 ## Warum es diese Datei gibt
@@ -583,7 +608,7 @@ Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Bl
 
 ### Notiz auf dem Telefon
 
-Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt. Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Kapsel über der Leiste, siehe „Telefon“ Punkt 9). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
 
 ### Telefon · Blockaktionen an der Tastatur
 
@@ -646,3 +671,11 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
+und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
+der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle
+eines Anbieters), lädt beim Öffnen des Menüs (`onOpen`), nie im Hintergrund.
+In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz lesbar, die Beschreibung dahinter wird gekürzt.
+Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
+(`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
+Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus nur sein Zeichen; die Denkstufe bleibt lesbar.

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AiConfig, ModelChoice } from "./aiConfig.js";
 import { shortTitle, type ModelRow } from "./modelChoices.js";
 
-const config = { isLocal: (c: ModelChoice) => c.kind === "ollama" } as unknown as AiConfig;
+const config = { isLocal: (c: ModelChoice) => c.kind === "ollama", planModels: () => undefined } as unknown as AiConfig;
 const row = (kind: string, model: string): ModelRow => ({ id: model, label: "Auto", group: "", detail: "", keywords: "", api: false,
   choice: { kind, model, ref: `${kind}/${model}`, source: "device" } as unknown as ModelChoice });
 
@@ -14,6 +14,12 @@ describe("Beschriftung am Modellknopf auf Home", () => {
     expect(shortTitle(config, row("chatgpt", "auto"), true)).toBe("ChatGPT · Standard");
     expect(shortTitle(config, row("claude", "auto"), true)).toBe("Claude");
     expect(shortTitle(config, row("ollama", "llama3"))).toBe("llama3");
+  });
+  it("nennt ein beim Namen gewähltes Abo-Modell, die Denkstufe hat dann ihre eigene Pille", () => {
+    const plan = { isLocal: () => false, planModel: () => undefined, planModels: () => ({ models: [{ id: "gpt-a", name: "GPT A" }] }) } as unknown as AiConfig;
+    expect(shortTitle(plan, row("chatgpt", "gpt-a"))).toBe("GPT A");
+    expect(shortTitle(plan, row("chatgpt", "auto"))).toBe("ChatGPT");
+    expect(shortTitle(plan, row("chatgpt", "auto"), true)).toBe("ChatGPT");
   });
   it("sagt weiter dazu, wenn jeder Aufruf kostet", () => {
     expect(shortTitle(config, row("openai", "gpt-5"))).toBe("gpt-5 · OpenAI API");
