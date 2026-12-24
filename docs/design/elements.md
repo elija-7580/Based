@@ -269,6 +269,8 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    Mikrofon weg, steht „Paused“ mit grauem Punkt, und die Aufnahme geht weiter, sobald es zurück ist. Verstecken oder
    Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
    „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
+   In der iPhone-App stehen dieselben drei Teile (Zustand, Zeit, „Stop“) als Live Activity am Sperrbildschirm und
+   in der Dynamic Island, gezeichnet vom System (`apps/mobile/ios/Activity`); die Kapsel bleibt die Quelle.
 
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
 (zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
