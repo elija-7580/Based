@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Läufe als Zeilen der Datenbank „Runs“ (Elija 24.12.2026): Zeile je Lauf, Ergebnis als Inhalt der Seite.
+import { isRunsDatabase, trashPages, MemoryPersistence, plainText, RUN_ROW_PROPERTIES as P, runRowStatusOption, valueCase, WORKSPACE_RUNS_DATABASE_ID, WorkspaceStore } from "@based/core";
+import { describe, expect, it } from "vitest";
+import { AgentStore, ChatStore, fromMs, linkObjects, RunRows, runAnswer, runOfRow, runRowID, TaskRowAgents } from "../src/index.js";
+import { dueItems } from "../src/home/due.js";
+
+function setup() {
+  let t = fromMs(Date.UTC(2026, 11, 24, 8));
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
+  const agents = new AgentStore(store);
+  const errors: unknown[] = [];
+  const rows = new RunRows(store, agents, { onError: (e) => errors.push(e) });
+  const tasks = new TaskRowAgents(store, agents, { remoteDelayMs: () => 0, onError: (e) => errors.push(e) });
+  store.observe((c) => { rows.noteChange(c); tasks.noteChange(c); });
+  return { store, agents, rows, errors };
+}
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+const status = (store: WorkspaceStore, rowID: string) => valueCase(store.blocks.get(rowID)!.values?.[P.status])?.[1];
+const pageText = (store: WorkspaceStore, rowID: string) => store.children("b:" + rowID).map((id) => plainText(store.blocks.get(id)!.text));
+
+describe("Läufe als Datenbank", () => {
+  it("ein neuer Lauf legt die Datenbank und seine Zeile an; aus dem Agenten-Feld entsteht kein weiterer Lauf", async () => {
+    const { store, agents, errors } = setup();
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare three calendar APIs");
+    await tick();
+    await tick();
+    const db = store.databases.get(WORKSPACE_RUNS_DATABASE_ID)!;
+    expect(isRunsDatabase(store.blocks.get(db.blockID))).toBe(true);
+    const row = store.blocks.get(runRowID(run.id))!;
+    expect(row.parent).toBe("d:" + WORKSPACE_RUNS_DATABASE_ID);
+    expect(plainText(row.text)).toBe("Compare three calendar APIs");
+    expect(runOfRow(row)).toBe(run.id);
+    expect(status(store, row.id)).toBe(runRowStatusOption("queued"));
+    expect(valueCase(row.values?.[P.agent])).toEqual(["person", ["agent:" + a.id]]);
+    expect(agents.runs()).toHaveLength(1);
+    // „Started“ ist keine Fälligkeit: ein offener Lauf steht nicht als fällige Aufgabe auf Home oder im Eingang
+    expect(dueItems(store, 0, Date.now() + 86_400_000)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it("fertig: Stand, Dauer und Kosten in der Zeile; die ganze Antwort aus dem Transkript als formatierter Inhalt, einmal", async () => {
+    const { store, agents, rows } = setup();
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare three calendar APIs");
+    const chats = new ChatStore(store);
+    const chat = chats.create({ title: "Agent run" });
+    chats.save(chat.id, 0, [
+      { type: "text", text: "I am checking the docs first." },
+      { type: "toolUse", id: "c1", name: "search", input: {} },
+      { type: "toolResult", id: "c1", output: "ok", isError: false },
+      { type: "text", text: "## Comparison\n\n- **A** is the cheapest\n- **B** has the best docs" },
+    ]);
+    agents.updateRun(run.id, { status: "running", chatID: chat.id });
+    await tick();
+    expect(status(store, runRowID(run.id))).toBe(runRowStatusOption("running"));
+    expect(pageText(store, runRowID(run.id))).toEqual([]);
+    agents.updateRun(run.id, { status: "done", result: "I am checking the docs first.\n\n## Comparison", });
+    await tick();
+    const row = store.blocks.get(runRowID(run.id))!;
+    expect(status(store, row.id)).toBe(runRowStatusOption("done"));
+    expect(valueCase(row.values?.[P.minutes])?.[0]).toBe("number");
+    const kids = store.children("b:" + row.id).map((id) => store.blocks.get(id)!);
+    expect(kids.map((b) => b.type)).toEqual(["heading2", "bulletedList", "bulletedList"]);
+    expect(pageText(store, row.id)).toEqual(["Comparison", "A is the cheapest", "B has the best docs"]);
+    rows.sync(run.id);
+    agents.updateRun(run.id, { model: "test" });
+    await tick();
+    expect(store.children("b:" + row.id)).toHaveLength(3);
+  });
+
+  it("gescheitert: der Grund steht in „Summary“, nicht in der Seite; der zweite Versuch schreibt sein Ergebnis", async () => {
+    const { store, agents } = setup();
+    const run = agents.assign({ agentID: agents.createAgent({ name: "Writer", role: "writes" }).id }, "Draft the note");
+    agents.updateRun(run.id, { status: "failed", result: "The mail account is not connected." });
+    await tick();
+    expect(pageText(store, runRowID(run.id))).toEqual([]);
+    expect(valueCase(store.blocks.get(runRowID(run.id))!.values?.[P.summary])).toEqual(["text", "The mail account is not connected."]);
+    agents.updateRun(run.id, { retry: true, status: "running", result: "" });
+    agents.updateRun(run.id, { status: "done", result: "The note is ready." });
+    await tick();
+    expect(pageText(store, runRowID(run.id))).toEqual(["The note is ready."]);
+  });
+
+  it("eine Zeile im Papierkorb bleibt dort; Läufe von vorher bekommen beim Nachtragen eine Zeile, jede einmal", async () => {
+    const { store, agents } = setup();
+    const a = agents.createAgent({ name: "Writer", role: "writes" });
+    const first = agents.assign({ agentID: a.id }, "First");
+    await tick();
+    trashPages(store, [runRowID(first.id)]);
+    agents.updateRun(first.id, { status: "done", result: "Done." });
+    await tick();
+    expect(store.blocks.get(runRowID(first.id))!.trashedAt).toBeDefined();
+    expect(status(store, runRowID(first.id))).toBe(runRowStatusOption("queued"));
+
+    // Läufe aus der Zeit vor der Datenbank: angelegt, bevor jemand zusieht
+    let t = fromMs(Date.UTC(2026, 11, 24, 8));
+    const old = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
+    const before = new AgentStore(old);
+    const run = before.assign({ agentID: before.createAgent({ name: "Writer", role: "writes" }).id }, "Old run");
+    const late = new RunRows(old, before);
+    expect(old.blocks.has(runRowID(run.id))).toBe(false);
+    expect(late.backfill()).toBe(1);
+    expect(late.backfill()).toBe(0);
+    expect(plainText(old.blocks.get(runRowID(run.id))!.text)).toBe("Old run");
+  });
+
+  it("linkObjects: eine nackte Seitenadresse wird ein Link mit dem Titel der Seite; fertige Links bleiben", async () => {
+    const { store, agents } = setup();
+    const a = agents.createAgent({ name: "Writer", role: "writes" });
+    const run = agents.assign({ agentID: a.id }, "Briefing for Monday");
+    await tick();
+    const id = runRowID(run.id);
+    expect(linkObjects(store, "I created the page **Briefing** (`based://page/" + id.toUpperCase() + "`).")).toBe(`I created the page **Briefing** ([Briefing for Monday](based://page/${id})).`);
+    expect(linkObjects(store, `See [the page](based://page/${id}).`)).toBe(`See [the page](based://page/${id}).`);
+    expect(linkObjects(store, "based://page/00000000-0000-4000-8000-00000000dead")).toBe("[Open page](based://page/00000000-0000-4000-8000-00000000dead)");
+  });
+
+  it("runAnswer: Text nach dem letzten Werkzeug; ohne Werkzeug aller Text", () => {
+    expect(runAnswer([{ type: "text", text: "a" }, { type: "text", text: "b" }])).toBe("a\n\nb");
+    expect(runAnswer([{ type: "text", text: "a" }, { type: "toolResult", id: "x", output: "", isError: false }])).toBe("a");
+  });
+});

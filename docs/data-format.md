@@ -300,3 +300,19 @@ Systemton der Mac-App über 15 Minuten besteht aus mehreren Spuren `system` mit 
 ### 22.12.2026 · Papierkorb eines Gastes
 
 Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.
+
+### 24.12.2026 · Läufe als Datenbank
+
+Die Läufe der Agenten stehen zusätzlich als gewöhnliche Datenbank „Runs“ im Workspace (`ensureWorkspaceRuns`, feste Kennungen
+`00000000-0000-4000-8000-0000A6E5xxxx` für Block, Datenbank, Eigenschaften, Optionen und Ansichten, damit zwei Geräte dieselben
+Records anlegen; `props.tracker: "runs"` am Block). Sie entsteht erst, wenn jemand Agents → Runs öffnet oder ein Lauf sich auf
+diesem Gerät ändert; kein Update legt sie für einen bestehenden Workspace von selbst an oder schreibt ihn um. Der Record
+`agentRun` bleibt unverändert und bleibt die Quelle: die Zeile ist ein Abbild (Status, Agent, Summary, Started, Minutes, Cost,
+Source, Follows, bei Aufgabenläufen die später angelegte Relation „Task“), geschrieben nur dort, wo sich der Lauf lokal ändert
+(Herkunft „local“), und nur die Werte, die sich geändert haben. Zeile eines Laufs: `derivedID("run-row", runID)`, neues
+optionales Feld `props.runID` an der Zeile. Das Ergebnis eines fertigen Laufs wird einmal je Versuch als Blöcke in die Zeilenseite
+geschrieben (erster Block `derivedID("run-row-result", runID, retryCount)`); was jemand danach auf der Seite ändert, bleibt.
+Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
+eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
+und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
+Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.

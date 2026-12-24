@@ -192,11 +192,14 @@ describe("Aufträge über den Store-Worker", () => {
     await settle();
     const snap = b.client.getState().agents ?? (await b.client.agentSnapshot());
     expect(snap.tasks[0]!.data.state).toBe("done");
-    expect([...b.client.getState().titles.values()]).toContain("Write a page about tea");
+    // Die Seite des Agenten und die Zeile seines Laufs in der Datenbank „Runs“ heißen gleich (24.12.2026).
+    const named = () => [...b.client.getState().titles.values()].filter((x) => x === "Write a page about tea").length;
+    expect(named()).toBe(2);
     expect(snap.runs.some((x) => x.data.kind === "main" && x.data.taskID === t.id)).toBe(true);
     expect(await b.client.command({ op: "undo" })).toBe("Main agent: Creates a page");
     await settle();
-    expect([...b.client.getState().titles.values()]).not.toContain("Write a page about tea");
+    // ⌘Z nimmt nur die Seite zurück, die Zeile des Laufs bleibt
+    expect(named()).toBe(1);
   });
 });
 

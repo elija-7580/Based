@@ -285,10 +285,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.planEdit", label: "Plans: edit the steps", keys: "E", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planBudget", label: "Plans: set or raise the budget", keys: "B", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planDelete", label: "Plans: delete a draft or finished plan", keys: "Mod+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
-  // Läufe (team/RunsBoard.tsx, team/AgentsView.tsx, home/AgentDetail.tsx)
+  // Läufe (team/RunRow.tsx, team/AgentsView.tsx, home/AgentDetail.tsx)
   { id: "team.follow", label: "On a finished run: write a follow-up", keys: "F", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.select", label: "Runs: select", keys: "X", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.search", label: "Runs: search", keys: "Mod+F", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
   { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
