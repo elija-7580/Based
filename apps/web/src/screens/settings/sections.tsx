@@ -8,7 +8,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { BasedButton, BasedConfirm, BasedField, BasedPopover } from "@based/ui/astryx";
+import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover } from "@based/ui/astryx";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
@@ -582,8 +582,28 @@ function UpdatesSection() {
   );
 }
 
+/** Lizenztexte der eingebauten Pakete; die Datei schreibt der Build (scripts/third-party-licenses.ts). */
+function LicensesDialog({ onClose }: { onClose: () => void }) {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    fetch("/third-party-licenses.txt")
+      // Ein Server ohne die Datei antwortet oft mit der App selbst (index.html): das ist keine Lizenzliste.
+      .then(async (r) => { if (!r.ok || r.headers.get("content-type")?.includes("html")) throw new Error(); return r.text(); })
+      .then((t) => { if (live) setText(t); }, () => { if (live) setText("The license list is part of the finished app and isn’t available here. It is also in the source code."); });
+    return () => { live = false; };
+  }, []);
+  return (
+    <BasedDialog open onClose={onClose} title="Open source licenses" subtitle="Based is built with these packages. Thank you." width={720} testID="licenses-dialog"
+      actions={<BasedButton label="Close" variant="secondary" onClick={onClose} />}>
+      <pre className="licenses-text" tabIndex={0} aria-label="License texts">{text ?? "Loading…"}</pre>
+    </BasedDialog>
+  );
+}
+
 function AboutSection() {
   const id = useId();
+  const [licenses, setLicenses] = useState(false);
   return (
     <Group>
       <Row label={productName()} labelID={id} hint={productBlurb()} />
@@ -597,6 +617,10 @@ function AboutSection() {
       <Row label="Icons" hint="Phosphor Icons (MIT License, © Phosphor Icons)">
         <Text type="supporting" color="secondary">phosphoricons.com</Text>
       </Row>
+      <Row label="Open source packages" hint="Names and license texts of everything built into Based">
+        <BasedButton label="Show licenses" onClick={() => setLicenses(true)} />
+      </Row>
+      {licenses ? <LicensesDialog onClose={() => setLicenses(false)} /> : null}
     </Group>
   );
 }
@@ -785,5 +809,5 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
-  registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Source code", "Fonts", "Icons", "Open source"] });
+  registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

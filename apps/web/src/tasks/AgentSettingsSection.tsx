@@ -62,7 +62,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
       {/* Elijá, 24.12.2026 („unübersichtlich“): was sofort gilt, steht oben; Regeln und Budget stehen mit ihrem „Save“ in einer Karte. */}
       <Group>
         <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
-          <Selector label="Planner model" isLabelHidden width={240} value={main.model ?? SAME}
+          <Selector label="Planner model" isLabelHidden width={240} value={main.model ? config.rowRef(main.model) : SAME}
             options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref }))]}
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
         </Row>

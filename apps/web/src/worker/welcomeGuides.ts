@@ -128,6 +128,18 @@ export const EVERYTHING: readonly FeatureGroup[] = [
 /** Beta-Zeilen in features.csv, die keine Funktion für Tester sind (nicht auf der Seite). */
 export const EVERYTHING_INTERNAL: readonly string[] = ["CI build on every push"];
 
+/**
+ * Bereiche des vollen Builds, die die Tester-Beta ausblendet. Eigene Liste, weil EVERYTHING nur Zeilen mit beta = beta
+ * nennen darf. Agenten fehlen hier: sie sind aus, bis man sie einschaltet („Your data“ sagt das).
+ */
+const FULL_BUILD: readonly string[] = [
+  "Tasks and projects: one list of what is open, waiting and done.",
+  "Calendar: events, tasks and your subscribed calendars side by side.",
+  "Mail: your own mailbox in Based. It needs a Based server; the Mac app can run one locally.",
+  "People, calls and files, under More in the sidebar.",
+  "Share a page with a link, and use the same workspace on several devices, through your own Based server.",
+];
+
 /** Was auf beta noch fehlt (nur auf beta; ohne AI, BSD-551/552). */
 const NOT_YET: readonly string[] = [
   "The iPhone and iPad app.",
@@ -143,7 +155,10 @@ export function everythingGuide(channel: Channel = CHANNEL): WelcomeGuide {
     lines.push(["heading2", g.title]);
     for (const l of g.lines) lines.push(["bulletedList", l.text]);
   }
-  if (channel === "beta") {
+  if (channel !== "beta") {
+    lines.push(["heading2", "Work and other people"]);
+    for (const t of FULL_BUILD) lines.push(["bulletedList", t]);
+  } else {
     lines.push(["heading2", "Not in this beta yet"]);
     for (const t of NOT_YET) lines.push(["bulletedList", t]);
   }
@@ -191,7 +206,7 @@ const GUIDES: readonly WelcomeGuide[] = [
   {
     title: "Your data",
     lines: [
-      ["text", "Based works without an account. Your workspace lives in a file on this Mac and nothing leaves it unless you ask."],
+      ["text", "Based works without an account. Your workspace lives in a file on this device and nothing leaves it unless you ask."],
       ["bulletedList", "Export a page or the whole workspace as Markdown, HTML or a Based archive at any time."],
       ["bulletedList", "Connect your own sync server in Settings to use the same workspace on other devices."],
       AI_LINE,

@@ -184,7 +184,7 @@ export const canManage = (account: OwnerAccount, adminDevice?: (device: string) 
 /** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
 export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown): RouteResult }
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, others?: OtherAccounts) {
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }, others?: OtherAccounts) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
@@ -247,6 +247,8 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.useRecoveryCode(login, code));
     if (!found.ok) return denied(found, "Wrong email or recovery code");
     account.setPassword(v.password as string);
+    // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: damit verbundene Apps enden (mcp-oauth.ts).
+    apps?.removeAll();
     router.config.log.info("account recovered");
     return signIn(v.name);
   }, open);
@@ -284,6 +286,8 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
         account.forgetSession(id);
         signedOut++;
       }
+      // Auch Apps, die sich mit diesem Passwort verbunden haben (mcp-oauth.ts).
+      signedOut += apps?.removeAll() ?? 0;
     }
     router.config.log.info("account password changed", { signedOut });
     return noStore({ ok: true, signedOut });
@@ -308,4 +312,5 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     router.config.log.info("main token remote access", { remote: v.remote });
     return noStore({ ok: true, tokenRemote: v.remote });
   }, small);
+  return { attempt };
 }

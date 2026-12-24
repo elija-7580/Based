@@ -23,6 +23,7 @@ export type AcpUpdate =
   | { type: "notice"; text: string }
   | { type: "modeChanged"; modeId: string }
   | { type: "commands"; commands: AcpCommand[] }
+  | { type: "configOptions"; options: AcpConfigOption[] }
   | { type: "other"; kind: string };
 
 export type AcpStopReason = "end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled" | "unknown";
@@ -46,11 +47,56 @@ export type AcpPromptBlock =
   | { type: "resource"; uri: string; text: string; mimeType?: string }
   | { type: "resource_link"; uri: string; name: string; mimeType?: string };
 
+/**
+ * Eine Auswahl der Sitzung, die der Agent selbst meldet (ACP `configOptions`): Modell (`category: "model"`),
+ * Denkstufe (`thought_level`) und andere. Die Werte kommen vom Agenten, Based trägt keine Modellnamen fest ein.
+ */
+export interface AcpConfigOption {
+  id: string;
+  name: string;
+  category: string | undefined;
+  current: string;
+  options: { value: string; name: string; description?: string }[];
+  /** Ältere Adapter melden nur `models` und nehmen `session/set_model`. */
+  legacy?: true;
+}
+
 type Obj = { [k: string]: JSONValue };
 const obj = (v: JSONValue | undefined): Obj | undefined => (v && typeof v === "object" && !Array.isArray(v) ? v : undefined);
 const arr = (v: JSONValue | undefined): JSONValue[] => (Array.isArray(v) ? v : []);
 const s = (v: JSONValue | undefined): string | undefined => (typeof v === "string" ? v : undefined);
 const n = (v: JSONValue | undefined): number | undefined => (typeof v === "number" ? v : undefined);
+
+/** ACP `configOptions` lesen: nur Auswahllisten, Gruppen flach, Unlesbares übersprungen. */
+export function parseConfigOptions(raw: JSONValue | undefined): AcpConfigOption[] {
+  return arr(raw).flatMap((x) => {
+    const o = obj(x);
+    const id = s(o?.id), current = s(o?.currentValue);
+    if (!o || !id || current === undefined || (o.type !== undefined && o.type !== "select")) return [];
+    const options = arr(o.options).flatMap((entry) => {
+      const e = obj(entry);
+      return e && Array.isArray(e.options) ? e.options : [entry];
+    }).flatMap((entry) => {
+      const e = obj(entry);
+      const value = s(e?.value);
+      const description = s(e?.description);
+      return value === undefined ? [] : [{ value, name: s(e?.name) ?? value, ...(description ? { description } : {}) }];
+    });
+    return [{ id, name: s(o.name) ?? id, category: s(o.category), current, options }];
+  });
+}
+
+/** Ältere Form (`models: { availableModels, currentModelId }`) als Modell-Auswahl. */
+function legacyModels(raw: JSONValue | undefined): AcpConfigOption[] {
+  const m = obj(raw);
+  const options = arr(m?.availableModels).flatMap((x) => {
+    const o = obj(x);
+    const value = s(o?.modelId);
+    const description = s(o?.description);
+    return value === undefined ? [] : [{ value, name: s(o?.name) ?? value, ...(description ? { description } : {}) }];
+  });
+  return options.length > 0 ? [{ id: "model", name: "Model", category: "model", current: s(m?.currentModelId) ?? "", options, legacy: true }] : [];
+}
 
 /** `content` eines Tool-Calls: Diffs heraus. */
 function diffsOf(content: JSONValue | undefined): AcpDiff[] {
@@ -113,6 +159,7 @@ export function parseSessionUpdate(params: JSONValue | undefined): AcpUpdate | u
           return name ? [{ name, description: s(o?.description) ?? "", ...(hint ? { hint } : {}) }] : [];
         }),
       };
+    case "config_option_update": return { type: "configOptions", options: parseConfigOptions(u.configOptions) };
     default: return { type: "other", kind };
   }
 }
@@ -134,6 +181,8 @@ export class AcpClient {
   currentMode: string | undefined;
   /** BSD-313: zuletzt gemeldete Slash-Befehle (kommen meist kurz nach `session/new`, auch außerhalb eines Turns). */
   availableCommands: AcpCommand[] = [];
+  /** Auswahlen der Sitzung (Modell, Denkstufe …), wie der Agent sie meldet; leer, wenn er keine kennt. */
+  configOptions: AcpConfigOption[] = [];
   /** Modus oder Befehle haben sich geändert (auch außerhalb eines Turns). */
   onStateChange: (() => void) | undefined;
   onUpdate: ((u: AcpUpdate, sessionId: string) => void) | undefined;
@@ -147,7 +196,8 @@ export class AcpClient {
       if (!u) return;
       if (u.type === "modeChanged") this.currentMode = u.modeId;
       if (u.type === "commands") this.availableCommands = u.commands;
-      if (u.type === "modeChanged" || u.type === "commands") this.onStateChange?.();
+      if (u.type === "configOptions") this.configOptions = u.options;
+      if (u.type === "modeChanged" || u.type === "commands" || u.type === "configOptions") this.onStateChange?.();
       this.onUpdate?.(u, s(obj(params)?.sessionId) ?? this.sessionId ?? "");
     };
     peer.onRequest = (method, params) => this.handleRequest(method, params);
@@ -177,6 +227,7 @@ export class AcpClient {
     if (!id) throw RpcError.internal("session/new returned no sessionId");
     this.sessionId = id;
     this.readModes(r.modes);
+    this.readConfig(r);
     return id;
   }
 
@@ -184,6 +235,38 @@ export class AcpClient {
     const r = obj(await this.peer.request("session/load", { sessionId: id, cwd, mcpServers: mcpServers.map(mcpServerJSON) }));
     this.sessionId = id;
     this.readModes(r?.modes);
+    this.readConfig(r);
+  }
+
+  /** Die Auswahl einer Art („model“, „thought_level“), wenn der Agent eine meldet. */
+  configOption(category: string): AcpConfigOption | undefined {
+    return this.configOptions.find((o) => o.category === category) ?? (category === "model" ? this.configOptions.find((o) => o.id === "model") : undefined);
+  }
+
+  /**
+   * Einen Wert setzen (ACP `session/set_config_option`, bei älteren Adaptern `session/set_model`). Nur Werte, die der
+   * Agent selbst anbietet: `false`, wenn es die Auswahl oder den Wert nicht gibt. Die Antwort bringt alle Auswahlen neu
+   * (ein anderes Modell hat andere Denkstufen).
+   */
+  async setConfigOption(category: string, value: string): Promise<boolean> {
+    const option = this.configOption(category);
+    if (!this.sessionId || !option || !option.options.some((o) => o.value === value)) return false;
+    if (option.current === value) return true;
+    if (option.legacy) {
+      await this.peer.request("session/set_model", { sessionId: this.sessionId, modelId: value });
+      this.configOptions = this.configOptions.map((o) => (o === option ? { ...o, current: value } : o));
+    } else {
+      const r = obj(await this.peer.request("session/set_config_option", { sessionId: this.sessionId, configId: option.id, value }));
+      const next = parseConfigOptions(r?.configOptions);
+      this.configOptions = next.length > 0 ? next : this.configOptions.map((o) => (o === option ? { ...o, current: value } : o));
+    }
+    this.onStateChange?.();
+    return true;
+  }
+
+  private readConfig(r: Obj | undefined): void {
+    const options = parseConfigOptions(r?.configOptions);
+    this.configOptions = options.length > 0 ? options : legacyModels(r?.models);
   }
 
   async setMode(modeId: string): Promise<void> {

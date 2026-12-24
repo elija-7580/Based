@@ -110,7 +110,7 @@ docker compose up -d based backup</code></pre>
 <p>Right after the very first start the backup log says "backup failed, trying again in 10 min" once, because the database is not there yet. The next try says "backup ok".</p>
 
 <h2>The token</h2>
-<p>The token is the only key to your workspace. Anyone who has it can read and change everything, so treat it like a password. The server refuses to start without one. To change it, edit <code>.env</code>, run <code>docker compose up -d</code> and enter the new token on every device.</p>
+<p>The token is the main key to your workspace. Anyone who has it can read and change everything, so treat it like a password. The server refuses to start without one. To change it, edit <code>.env</code>, run <code>docker compose up -d</code> and enter the new token on every device that uses it. Devices that signed in with an <a href="/docs/connect/">account</a> have their own key and stay connected.</p>
 
 <h2>Without Docker</h2>
 <p>You need Node 22 and git. This starts the server on port 8787 without HTTPS, so put your own reverse proxy in front of it.</p>
