@@ -8,6 +8,7 @@
 //
 // Zwei Ebenen: der Bereich aus der Route (`setRouteContext`, setzt App.tsx) und darüber die Auswahl im Bereich
 // (`setViewDetail`, setzt der Screen: die offene Mail, der gewählte Termin, die Firma …). Die Auswahl gewinnt.
+import { useEffect } from "react";
 import type { Route } from "../shell/router.js";
 
 export interface ViewContext {
@@ -44,7 +45,7 @@ function update() {
 const quote = (title: string | undefined) => `“${title?.trim() || "Untitled"}”`;
 
 /** Was die Route allein über den offenen Bereich sagt. Der Vollseiten-Chat und die Einstellungen haben keinen. */
-export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>): ViewContext | undefined {
+export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>, projectName?: (id: string) => string | undefined): ViewContext | undefined {
   switch (route.name) {
     case "page": {
       const title = quote(titles.get(route.id));
@@ -58,7 +59,10 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
     case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
     case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
-    case "project": return { key: `project:${route.id}`, label: "Project", prompt: `The user has a project open (project id: ${route.id}).` };
+    case "project": {
+      const name = projectName?.(route.id)?.trim();
+      return { key: `project:${route.id}`, label: name ? `Project ${quote(name)}` : "Project", prompt: `The user has ${name ? `the project ${quote(name)}` : "a project"} open (project id: ${route.id}).` };
+    }
     case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
     case "calls": return { key: "calls", label: "Calls", prompt: "The user is looking at their calls: recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };
     case "call": return { key: `call:${route.id}`, label: "Call", prompt: `The user has a recorded call open (meeting id: ${route.id}). Read it with read_meeting; part=transcript reads what was said.` };
@@ -96,6 +100,21 @@ export function setViewDetail(source: string, context: ViewContext | undefined) 
   if (context) details.set(source, context);
   update();
 }
+
+/**
+ * Für einen Screen, der weiß, was genau offen ist (die Mail mit Betreff, die Person, der Call): meldet es, solange er
+ * steht, und nimmt es beim Verlassen zurück. `label` ist der Text der Zeile „Looking at“, `prompt` der Satz fürs Modell.
+ */
+export function useViewDetail(source: string, key: string | undefined, label: string, prompt: string) {
+  useEffect(() => {
+    if (key === undefined) return;
+    setViewDetail(source, { key, label, prompt });
+    return () => setViewDetail(source, undefined);
+  }, [source, key, label, prompt]);
+}
+
+/** „Mail “Betreff”“: Art und Name, so wie die Zeile über dem Eingabefeld sie zeigt. */
+export const namedView = (kind: string, title: string | undefined) => `${kind} ${quote(title)}`;
 
 /** Diesen Stand nicht mitschicken, bis etwas anderes offen ist. */
 export function dismissViewContext() {

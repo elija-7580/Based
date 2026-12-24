@@ -98,6 +98,13 @@ async function prompt(p) {
     await new Promise((resolve) => { s.onCancel = resolve; });
     return { stopReason: "cancelled" };
   }
+  if (t === "steps") {
+    // Zwischenmeldung, ein Schritt, dann das Ergebnis: zwei Absätze, nicht ein Satz.
+    text(sid, "I check the inbox.");
+    update(sid, { sessionUpdate: "tool_call", toolCallId: "c1", title: "based: mail_list", kind: "execute", status: "completed" });
+    text(sid, "Task created.");
+    return { stopReason: "end_turn" };
+  }
   if (t === "plan") {
     update(sid, { sessionUpdate: "plan", entries: [{ content: "Look", status: "completed", priority: "high" }, { content: "Fix", status: "pending", priority: "high" }] });
     return { stopReason: "end_turn" };

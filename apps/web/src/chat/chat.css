@@ -1,25 +1,30 @@
 /* BSD-159: Chat im Based-Look – Panel rechts (Fläche wie die Seite), Vollseite, Composer-Feld mehrzeilig.
    Nur Tokens (ADR 0009). */
 
+/* v13 (24.12.2026): volle Fläche bis zum Fensterrand, von der Hauptspalte durch eine Linie getrennt – keine runde
+   Karte mit Schatten mehr. Der Griff liegt auf der Linie und zeigt sich erst unter dem Zeiger. */
 .chat-dock {
-  position: relative; flex: none; display: flex; min-width: 0;
-  padding: var(--space-3) var(--space-3) var(--space-3) 0; height: 100%;
+  position: relative; flex: none; display: flex; min-width: 0; height: 100%; border-inline-start: 1px solid var(--line);
 }
 .chat-resize {
-  width: var(--space-3); flex: none; cursor: col-resize; display: flex; justify-content: center; touch-action: none;
+  position: absolute; z-index: 6; top: 0; bottom: 0; inset-inline-start: calc(-1 * var(--space-1)); width: var(--space-2);
+  cursor: col-resize; display: flex; justify-content: center; touch-action: none;
 }
 .chat-resize::after {
-  content: ""; width: var(--marker-width); margin-block: auto; height: var(--space-8); border-radius: var(--radius-pill); background: var(--line);
+  content: ""; width: var(--marker-width); height: 100%; background: transparent;
   transition: background var(--duration-fast) var(--ease-out);
 }
 .chat-resize:hover::after, .chat-resize:focus-visible::after { background: var(--muted); }
 .chat-resize:focus-visible { outline: none; }
 
 .chat-view { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; background: var(--bg); color: var(--ink); }
-.chat-panel { border-radius: var(--radius-xl); box-shadow: var(--shadow-panel); overflow: hidden; }
+.chat-panel { overflow: hidden; }
 .chat-page { height: 100%; }
 
-.chat-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-2) var(--space-5); min-height: var(--space-8); }
+/* Der Kopf ist so hoch wie die Kopfzeile daneben; beide Linien treffen sich. */
+.chat-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-4); min-height: var(--topbar-height); box-sizing: border-box; flex: none; }
+.chat-panel .chat-head { border-bottom: 1px solid var(--line); }
+.chat-panel .chat-scroll { padding-top: var(--space-3); }
 .chat-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-head-actions { display: inline-flex; gap: var(--space-1); flex: none; }
 
@@ -49,13 +54,20 @@
 .chat-thinking-text { white-space: pre-wrap; padding: var(--space-1) 0 var(--space-1) var(--space-5); }
 .chat-image-link { color: var(--muted); }
 
-.chat-tool { display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
-/* Werkzeug-Zeile mit „Undo“ rechts: der Knopf hat seinen Platz von Anfang an, die Zeile springt nicht. */
-.chat-tool-row { display: flex; align-items: flex-start; gap: var(--space-2); }
-.chat-tool-row > :first-child { flex: 1; min-width: 0; }
-/* BSD-600: Der Name der Aktion („Create page“) bleibt ganz; nur der Titel daneben kürzt mit „…“. Der Name ist die
-   Spanne direkt nach dem Status-Icon (Astryx setzt sonst beiden flex-shrink: 1). */
-.chat-tool-calls .astryx-chat-tool-calls span:has(> .astryx-icon) + span { flex-shrink: 0; }
+/* Schritte des Agenten (24. 12. 2026): eine Zeile je Schritt, ohne Karte (elements.md „Schritte im Chat“). */
+.chat-steps { display: flex; flex-direction: column; min-width: 0; }
+.chat-step { display: flex; flex-direction: column; min-width: 0; }
+.chat-step-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; user-select: none; }
+.chat-step-row > .status-circle { flex: none; }
+.chat-step-label { flex: none; color: var(--ink-2); font-size: var(--type-ui-size); }
+.chat-step-target { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--type-ui-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-step-count { flex: none; color: var(--muted); }
+.chat-step-failed { flex: none; color: var(--danger); font-size: var(--type-ui-size); }
+.chat-step-end { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
+.chat-step-end button { color: var(--muted); }
+.chat-step-error { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); color: var(--danger); overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-step-list { margin: 0 0 var(--space-2); padding: 0 0 0 calc(var(--space-4) + var(--space-2)); list-style: none; color: var(--muted); overflow-wrap: anywhere; }
+.chat-step-output { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); min-width: 0; max-height: calc(var(--space-8) * 4); overflow: auto; }
 .chat-tool-undone { flex: none; display: flex; align-items: center; min-height: var(--control-md); padding: 0 var(--space-3); user-select: none; }
 .chat-tool-note { margin: 0; }
 
@@ -64,7 +76,11 @@
 .chat-queued-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* „Looking at …“: was der Chat von der offenen Ansicht mitbekommt (chat/viewContext.ts). */
-.chat-context { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); min-width: 0; user-select: none; }
+.chat-context { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; user-select: none; }
+.chat-context-lead { flex: none; }
+.chat-context :is(button, .astryx-button) { min-width: 0; max-width: 100%; }
+.chat-context button span { min-width: 0; max-width: 100%; }
+.chat-context button span span span span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-composer { padding: 0 var(--space-3) var(--space-3); }
 /* .composer-input und .composer-bar .stop stehen in styles.css (der Composer steht auch auf Home, ohne Chat). */
 
@@ -74,12 +90,11 @@
 
 /* BSD-607: Bliebe der Hauptspalte neben dem Panel zu wenig Platz (dockLayout.ts), schwebt es über dem Inhalt – Ebene
    und Schatten wie die schwebende Seitenleiste (.sidebar.peek in styles.css); die Hauptspalte behält ihre Breite. */
-.chat-dock[data-floating] { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; padding: var(--space-3); }
-.chat-dock[data-floating] .chat-panel { box-shadow: var(--shadow-float); }
+.chat-dock[data-floating] { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; box-shadow: var(--shadow-float); }
 .chat-dock[data-floating] .chat-resize { display: none; }
 
 @media (max-width: 760px) {
-  .chat-dock { position: fixed; inset: 0; width: auto !important; padding: var(--space-2); z-index: 20; background: var(--canvas); }
+  .chat-dock { position: fixed; inset: 0; width: auto !important; z-index: 20; background: var(--bg); border: 0; }
   .chat-resize { display: none; }
 }
 
@@ -89,10 +104,8 @@
 .chat-text, .chat-text :where(:not(svg, svg *, code, pre, pre *)) { color: var(--chat-ink); }
 .chat-text :where(strong, b, h3, h4, h5, h6, th) { color: var(--ink); }
 .chat-text :where(td, th) { border-color: var(--line); }
-.chat-tool, .chat-tool :where(:not(svg, svg *, .based-approval *)) { color: var(--ink-2); }
-.chat-tool :where(button:not(.based-approval *)) { background: transparent; }
-/* Freigabe in der Tool-Karte: die Karte ist schon die Fläche, der Baustein liegt flach darin. */
-.chat-tool .based-approval { padding: 0; background: transparent; }
+/* Freigabe an einem Schritt: liegt flach an der Zeile, ohne eigene Fläche. */
+.chat-step .based-approval { padding: 0; background: transparent; }
 .chat-user-text { display: block; background: var(--surface-raised); color: var(--ink); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
 .chat-thinking, .chat-thinking :where(:not(svg, svg *)) { color: var(--muted); }
 .chat-view :where(h3) { color: var(--ink); }
@@ -117,7 +130,11 @@
 
 /* Gesprächsführung nach Odysseus (14. 12. 2026): Aktionen an Nachrichten, Fassungen einer Antwort, /compact,
    Slash-Menü über dem Feld, „Editing a message“. Elemente: Icon-Button, Menü, Tastenkappe (docs/design/elements.md). */
-.chat-user { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); max-width: 100%; }
+/* Die Aktionen einer eigenen Nachricht stehen links neben ihr statt in einer eigenen Zeile darunter: die Zeile hielt
+   auch unsichtbar ihren Platz frei, und zwischen Frage und Antwort stand eine Lücke (24.12.2026). */
+.chat-user { display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-1); max-width: 100%; }
+.chat-user > .astryx-chat-message-bubble { max-width: 100%; min-width: 0; }
+.chat-user > :not(.astryx-chat-message-bubble, .chat-actions) { flex: 1 0 100%; text-align: end; }
 .chat-research-tag { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-bottom: var(--space-1); color: var(--muted); }
 .chat-actions { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); user-select: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 /* Erscheint beim Überfahren und mit Fokus; hält seinen Platz vorher schon (die Zeile springt nicht). Letzte Antwort: immer. */
@@ -173,7 +190,6 @@
 .chat-view .composer .option:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
 .chat-view .composer .popover-head { flex-wrap: wrap; }
 .chat-view .composer .popover-foot { overflow-wrap: anywhere; }
-.chat-view[data-compact] .chat-head { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
@@ -249,11 +265,35 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .chat-activity time { min-width: var(--space-6); }
 .chat-view .chat-text :where(p, li, td, th) { font-size: var(--size-body); line-height: var(--leading-body); }
 .chat-view .chat-user-text { font-size: var(--size-body); line-height: var(--leading-body); }
-.chat-view .composer-field:focus-within { box-shadow: var(--shadow-control); }
-.chat-view .composer-field:has(.composer-input:focus-visible) { outline: var(--space-1) solid var(--focus-ring); outline-width: calc(var(--space-1) / 2); }
 .chat-timing { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
 .chat-timing > * { min-width: 0; flex: 1 1 7rem; }
 .chat-timing > .based-picker { flex: 0 1 auto; }
 .chat-runner { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
 .chat-runner p { margin: var(--space-1) 0 0; }
 html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }
+
+/* Eingabefeld (24.12.2026): ein Rahmen statt Feld im grauen Feld, dieselbe Art wie auf Home. Wahl von Modell und
+   Erlaubnis sind ruhige Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte Knopf, Stop sein leeres Gegenstück. */
+.chat-view .composer { background: none; padding: 0; border-radius: var(--radius-xl); }
+.shell:not([data-phone]) .chat-view.chat-view .composer-field {
+  background: var(--surface-card); border-radius: var(--radius-xl); box-shadow: inset 0 0 0 1px var(--control-edge);
+  padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3);
+}
+.shell:not([data-phone]) .chat-view .composer-field:has(.composer-input:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.chat-view .composer-input { padding: 0 var(--space-1) var(--space-2); }
+.chat-view .composer-bar { gap: var(--space-1); }
+.chat-view .composer-bar > .pill, .chat-view .composer-bar .based-quick-trigger {
+  min-height: var(--control-md); padding-inline: var(--space-2); gap: var(--space-1); border-radius: var(--radius-md);
+  background: none; box-shadow: none; color: var(--muted); font: var(--type-label-weight) var(--type-label-size)/var(--type-label-leading) var(--font-ui);
+}
+.chat-view .composer-bar > .pill:hover, .chat-view .composer-bar .based-quick-trigger:hover,
+.chat-view .composer-bar > .pill[aria-expanded="true"], .chat-view .composer-bar .based-quick-trigger[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
+.chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
+.chat-view .composer-bar .send, .chat-view .composer-bar .stop { width: var(--control-md); height: var(--control-md); border-radius: 50%; }
+.chat-view .composer-bar .stop { background: none; box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink); }
+.chat-view .composer-bar .stop:hover { background: var(--selected); }
+.chat-view .composer-bar .send:disabled { background: var(--selected); color: var(--muted); opacity: 1; }
+/* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
+.chat-contexts { flex-wrap: nowrap; }
+.chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
+.chat-contexts > .chat-context + * { margin-inline-start: auto; }

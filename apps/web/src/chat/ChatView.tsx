@@ -37,6 +37,7 @@ import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { keyLabel } from "../shell/keyHints.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS, QuickModelSetup, type QuickProvider } from "./AiSettingsSection.js";
 import { ModelPicker } from "./ModelPicker.js";
@@ -50,7 +51,7 @@ import { dismissViewContext, restoreViewContext, subscribeViewContext, viewConte
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
-import { ChatMark, ChatScope } from "./ChatScope.js";
+import { ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
@@ -69,7 +70,7 @@ function ViewContextBar() {
   if (!s.context) return null;
   return (
     <div className="chat-context" role="group" aria-label="What Based sees" data-testid="chat-context">
-      <span className="t-meta">Looking at</span>
+      <span className="t-meta chat-context-lead">Looking at</span>
       <BasedChip
         label={s.context.label} pressed={!s.dismissed} testID="chat-context-chip"
         tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : "Based knows what you have open. Press to leave it out."}
@@ -454,7 +455,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
-        {!compact && <ChatMark />}
         {renaming?.at === "title" && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
           : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
         <span className="chat-head-actions">
@@ -473,10 +473,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
               { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => setGithubOpen((n) => n + 1) },
             ] : []),
-            ...(onToggleMode && (mode === "panel" || !compact) ? [{ label: mode === "panel" ? "Open as page" : "Open as side panel", onSelect: onToggleMode }] : []),
             {},
             { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
           ]} />}
+          {onToggleMode && !showSettings && (mode === "panel" || !compact) ? <BasedIconButton variant="ghost" testID="chat-size"
+            label={mode === "panel" ? "Open full size" : "Open as side panel"} tooltip={`${mode === "panel" ? "Open full size" : "Open as side panel"} (${keyLabel("j", true)})`}
+            icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null}
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>
@@ -555,7 +557,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   }
                 />
               ) : null}
-              {mode === "panel" ? <ViewContextBar /> : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
@@ -584,7 +585,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts">{scope}
+                {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
                   {writable && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} />}
                   {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}

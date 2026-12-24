@@ -106,7 +106,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const mention = useComposeMention(client, setText);
+  const mention = useComposeMention(client, setText, "inline");
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -214,6 +214,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
   return (
     <div className="composer" ref={ref}>
       {mention.dialog}
+      {mention.list}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -233,7 +234,9 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
               setText(e.target.value);
               mention.onInput(e);
             }}
+            onBlur={mention.dismiss}
             onKeyDown={(e) => {
+              if (mention.onKeyDown(e)) return;
               if (modelPicker && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -272,7 +275,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
                   setOpen(m.key);
                 }
               }}>
-              <span className="pill-icon"><Icon name={m.icon} size={15} /></span>
+              <span className="pill-icon"><Icon name={m.icon} size={16} /></span>
               <span className="sr-only">{m.title}: </span>
               <span className="pill-label">{picked[m.key]}</span>
               <Icon name="chevron" size={14} />
@@ -282,11 +285,11 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
           {live && dictation.button}
           {busy && onStop ? (
             <button type="button" className={"icon-btn stop" + (showDetails ? "" : " push")} aria-label="Stop" title="Stop the answer" onClick={onStop}>
-              <Icon name="stop" size={16} />
+              <Icon name="stop" size={14} />
             </button>
           ) : null}
           <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
-            <Icon name="send" size={18} />
+            <Icon name="send" size={16} />
           </button>
         </div>
       </form>
