@@ -316,6 +316,7 @@
 .based-phone-check:active > span { border-color: var(--ink); background: var(--ink); }
 /* Feld über der Leiste: eine schwebende Fläche wie „Ask Linear…“, kein dunkler Balken. */
 .based-ask { box-sizing: border-box; width: 100%; height: 3rem; padding: 0 var(--space-5) 0 1.125rem; border: 0; border-radius: var(--radius-pill); background: var(--phone-panel, var(--surface-card)); color: var(--phone-on-panel-quiet, var(--muted)); box-shadow: var(--phone-float, var(--shadow-panel)); font: inherit; font-size: 1rem; font-weight: var(--type-body-weight); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.based-ask-note { float: inline-end; font-size: .8125rem; }
 .based-ask:active { background: var(--phone-panel-well, var(--hover)); }
 /* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
 .based-menu-source { display: contents; }
@@ -328,15 +329,10 @@
 .based-jump-end { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
 /* Freigabe: dieselbe Fläche wie jede Karte, etwas höher als der Rest. Die nächsten schauen unten hervor. */
 .based-review { --ink: var(--phone-on-panel); --muted: var(--phone-on-panel-quiet); position: relative; display: grid; gap: .625rem; padding: var(--space-4); border-radius: 1.125rem; background: var(--phone-panel); color: var(--phone-on-panel); box-shadow: var(--phone-float, var(--shadow-panel)); }
-.based-review[data-waiting] { margin-block-end: var(--space-2); }
-.based-review[data-waiting="2"] { margin-block-end: var(--space-4); }
-.based-review[data-waiting]::before, .based-review[data-waiting="2"]::after { content: ""; position: absolute; z-index: -1; inset: auto var(--space-3) calc(-1 * var(--space-2)); height: var(--space-7); border-radius: 0 0 1rem 1rem; background: var(--phone-panel); box-shadow: var(--phone-shadow); }
-.based-review[data-waiting="2"]::after { z-index: -2; inset: auto var(--space-5) calc(-1 * var(--space-4)); }
 .based-review-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-ui-size); line-height: 1.1875rem; color: var(--muted); }
 .based-review-mark { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); background: var(--phone-panel-raised); color: var(--ink); font-size: .75rem; font-weight: var(--type-heading-weight); }
 .based-review-who { flex: 1; min-width: 0; }
 .based-review-who > b { color: var(--ink); font-weight: var(--type-label-weight); }
-.based-review-count { flex: none; font-variant-numeric: tabular-nums; }
 .based-review-title { margin: 0; color: inherit; font-size: 1.0625rem; line-height: 1.375rem; font-weight: var(--type-tab-label-weight); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* Angaben wie die Eigenschaften einer Notion-Seite: Name in Grau, Wert daneben. */
 .based-review-fields { display: grid; gap: .125rem; margin: 0; font-size: .9375rem; line-height: 1.375rem; }

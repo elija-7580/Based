@@ -231,11 +231,13 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    „Ask Based…“ (`BasedAskField`). Inhalt läuft unter einem Verlauf aus. Ziele mindestens 44 px.
 4. **Freigabe** (`BasedReviewCard`). Eine helle Karte: wer, was in Klartext („wants to send a mail“, `approvalText`),
    Titel, Angaben wie die Eigenschaften einer Notion-Seite, der Anfang des Textes, „Show all“ für den Rest. Deny links
-   getönt, Allow rechts in `--button`, beide mit 12-px-Ecken. Warten mehrere, liegt die nächste sichtbar darunter („1 of 2“).
+   getönt, Allow rechts in `--button`, beide mit 12-px-Ecken. Warten mehrere, stehen
+   die übrigen als Zeilen darunter (höchstens drei, dann „n more in Inbox“); ein Tipp holt sie in die Karte.
    Dieselbe Karte steht im Eingang. Bei Mails kommen Konto und Empfänger aus `mailEnvelope`, nie aus den Angaben des Agenten.
 5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
-   „Save as page“ und „Continue in chat“. Auf einer Seite fragt das Blatt zu dieser Seite.
+   die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Continue in chat“. Fehlt ein Modell,
+   sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
 6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
    Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
    gibt kein „More“ in der Leiste.

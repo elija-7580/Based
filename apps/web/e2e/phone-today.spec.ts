@@ -105,10 +105,20 @@ test("Several requests wait behind the first and the Inbox shows the same card",
   await request(page, "Second email", "two@example.invalid");
   const card = page.getByTestId("phone-approval");
   await expect(card).toHaveCount(1);
+  // Die zweite steht als Zeile darunter; ein Tipp holt sie an die Stelle der ersten.
+  const row = page.getByTestId("phone-approval-row");
+  await expect(row).toHaveCount(1);
+  const [top, next] = (await card.innerText()).includes("First email") ? ["First email", "Second email"] : ["Second email", "First email"];
+  await expect(row).toContainText(next);
+  await row.tap();
+  await expect(card).toContainText(next);
+  await expect(row).toContainText(top);
+  await row.tap();
   const first = await card.innerText();
   await card.getByRole("button", { name: "Deny", exact: true }).tap();
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(first.includes("First email") ? "Second email" : "First email");
+  await expect(row).toHaveCount(0);
   await page.getByTestId("phone-notifications").tap();
   await page.getByRole("option", { name: first.includes("First email") ? /Second email/ : /First email/ }).first().tap();
   await expect(card).toHaveCount(1);

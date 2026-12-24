@@ -56,7 +56,7 @@
     const q = await c.agents({ op: 'createTask', input: 'When does the lease for the studio end?', source: 'composer' });
     const plan = { actions: [{ type: 'answer', id: 'a1', text: 'x', reason: '', confidence: 1 }] };
     try { await c.agents({ op: 'apply', id: q.id, event: { type: 'understand' } }); await c.agents({ op: 'apply', id: q.id, event: { type: 'planned', plan, decisions: { a1: 'auto' }, next: 'executing' } });
-      await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March**. You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
+      await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March** ([Launch plan](based://page/' + o.p1 + ')). You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
     o.pr = w.id; await c.agents({ op: 'inboxSync' });
   for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
   location.hash = "home";

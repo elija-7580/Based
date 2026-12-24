@@ -872,7 +872,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
-              writable={state.status.state !== "readonly"} onOpen={openOnPhone} /> : null}{replies.action}</>}
+              writable={state.status.state !== "readonly"} onOpen={openOnPhone} onAll={() => onNavigate({ name: "notifications" })} /> : null}{replies.action}</>}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
             onCustomize={openLayout}
             onBriefing={prefs.briefing ? () => setBriefOpen((n) => n + 1) : undefined}

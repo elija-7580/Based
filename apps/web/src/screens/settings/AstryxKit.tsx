@@ -247,7 +247,7 @@ export function AstryxKit() {
         {/* Nur am Telefon: dort gibt es Leiste, Freigabekarte und Karten (elements.md, „Telefon“). */}
         {phone ? <>
           <Heading level={2}>Phone</Heading>
-          <BasedReviewCard testID="kit-review" who="Researcher" action="wants to send a mail" title="Send the issue to 240 readers" waiting={1}
+          <BasedReviewCard testID="kit-review" who="Researcher" action="wants to send a mail" title="Send the issue to 240 readers"
             fields={[{ label: "To", value: "readers@example.org" }]} body="The new calendar is live." onAnswer={() => undefined} />
           <BasedAskField label="Ask Based…" onClick={() => undefined} />
           <HStack gap={2}><BasedJumpCard title="Launch plan" end="Now" icon={<Icon name="page" size={20} />} onClick={() => undefined} /></HStack>

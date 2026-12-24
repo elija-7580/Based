@@ -19,6 +19,7 @@ import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import { barsPort, followBars } from "../mobile/nativeBars.js";
 import { systemSymbol } from "../mobile/systemSymbols.js";
+import { useModelMissing } from "./useModelMissing.js";
 import { scrollBehavior } from "../shell/motion.js";
 import "./phone.css";
 import "./skin.css";
@@ -131,6 +132,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
     if (at && create?.length) onCreate(at);
   });
   const active = currentArea(route);
+  const missing = useModelMissing(ai && writable ? client : undefined);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
   const [asking, setAsking] = useState<{ taskID?: string | undefined }>();
   const searchNow = useEffectEvent(() => onSearch());
@@ -161,7 +163,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   const bars = useRef<ReturnType<typeof followBars>>(undefined);
   const barTabs = useEffectEvent(() => ({
     tabs: tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
-    tab: last.current, ...(ai && writable ? { ask: "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
+    tab: last.current, ...(ai && writable ? { ask: missing ? "Ask Based… (no model yet)" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
   }));
   const barTab = useEffectEvent((id: string) => {
     // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
@@ -200,7 +202,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar" data-ask={field ? "" : undefined}>
-          {field ? <BasedAskField testID="phone-ask" label="Ask Based…" onClick={() => setAsking({})} /> : null}
+          {field ? <BasedAskField testID="phone-ask" label="Ask Based…" note={missing ? "No model yet" : undefined} onClick={() => setAsking({})} /> : null}
           {tabs.includes("notifications") ? (
             <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
               openRecording={false} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />

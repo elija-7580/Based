@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Freigaben am Telefon (Elijá, 24.12.2026: „sachen approven“): die nächste liegt offen da, die übrigen schauen darunter
-// hervor. Lesen und entscheiden an einer Stelle, ohne Umweg über den Eingang. Zwei Arten von Freigaben:
+// Freigaben am Telefon (Elijá, 24.12.2026: „sachen approven“): eine liegt offen da, die übrigen stehen darunter als
+// Zeilen; ein Tipp öffnet sie an derselben Stelle. Lesen und entscheiden an einer Stelle, ohne Umweg über den Eingang. Zwei Arten von Freigaben:
 //   Lauf eines Agenten   – `rt.agents.approve(runID, callID, ok)`
 //   Anfrage einer AI-App – `reviewRequest` mit der gelesenen Fassung (`revision`); hat sie sich geändert, scheitert es.
 import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { approvalText, type HomeItem } from "@based/brain/home";
 import { mailEnvelope, type MailEnvelope } from "@based/brain/mail";
-import { BasedReviewCard } from "@based/ui/astryx";
+import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
+import { StatusCircle } from "@based/ui";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import type { Review } from "../inbox/approval.js";
 import { mailApi } from "../mail/store.js";
@@ -50,21 +51,41 @@ function useEnvelope(tool: string | undefined, input: unknown): MailEnvelope | u
   return asked && found?.asked === asked ? found.envelope : undefined;
 }
 
-export function PhoneApprovals({ client, snap, items, approvals, writable, onOpen }: {
-  client: StoreClient; snap: AgentSnapshot; items: readonly HomeItem[]; approvals: TasksUiState["approvals"]; writable: boolean; onOpen: (item: HomeItem) => void;
+const ROWS = 3;
+
+/** Wer etwas will und was, für die Zeile einer wartenden Freigabe. */
+function asks(it: HomeItem, runs: ReadonlyMap<string, AgentSnapshot["runs"][number]>, snap: AgentSnapshot): string {
+  const run = runs.get(it.runID ?? "");
+  const who = agentName(run, snap) ?? (run?.data.kind === "request" ? "An AI app" : "Based");
+  if (it.needs?.kind !== "approval") return `${who} ${it.kind === "question" ? "has a question" : "stopped and needs you"}`;
+  return `${who} ${approvalText(it.needs.tool, it.needs.args).replace(/^W/, "w")}`;
+}
+
+const agentName = (run: AgentSnapshot["runs"][number] | undefined, snap: AgentSnapshot) =>
+  run?.data.agentID === MAIN_AGENT_ID ? "Main agent" : snap.agents?.find((a) => a.id === run?.data.agentID)?.name;
+
+export function PhoneApprovals({ client, snap, items, approvals, writable, onOpen, onAll }: {
+  client: StoreClient; snap: AgentSnapshot; items: readonly HomeItem[]; approvals: TasksUiState["approvals"]; writable: boolean; onOpen: (item: HomeItem) => void; onAll: () => void;
 }) {
   const runs = useMemo(() => new Map(snap.runs.map((r) => [r.id, r])), [snap.runs]);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [receipt, setReceipt] = useState("");
   const open = items.filter((it) => !answered.has(it.key));
-  const item = open[0];
+  const [chosen, setChosen] = useState<string>();
+  const item = open.find((it) => it.key === chosen) ?? open[0];
+  const others = open.filter((it) => it !== item);
+  // Bleibt nur eine über „mehr“, steht sie selbst da.
+  const shown = others.length > ROWS + 1 ? others.slice(0, ROWS) : others;
   const { reviews, failed, reload } = useReviews(client, snap, items.some((it) => it.kind === "approval" && runs.get(it.runID ?? "")?.data.kind === "request"));
   const review = item && reviews?.find((r) => r.id === item.runID);
   return <>
     <p className="sr-only" role="status">{receipt}</p>
-    {item ? <Approval key={item.key + (review?.revision ?? "")} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} waiting={open.length - 1} approvals={approvals}
+    {item ? <Approval key={item.key + (review?.revision ?? "")} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} approvals={approvals}
       review={review} failed={failed} reload={reload} writable={writable} onOpen={() => onOpen(item)}
       onAnswered={(allow) => { setReceipt(`${allow ? "Allowed" : "Denied"}: ${item.title}`); setAnswered((s) => new Set(s).add(item.key)); }} /> : null}
+    {others.length ? <div className="phone-group phone-waiting" role="group" aria-label={`${others.length} more waiting`}>
+      {shown.map((it) => <BasedPhoneRow key={it.key} testID="phone-approval-row" lead={<StatusCircle state="needs" size={24} />} title={it.title} detail={asks(it, runs, snap)} onClick={() => setChosen(it.key)} />)}
+      {shown.length < others.length ? <BasedPhoneRow title={`${others.length - shown.length} more in Inbox`} onClick={onAll} /> : null}</div> : null}
   </>;
 }
 
@@ -76,7 +97,7 @@ export function PhoneRequest({ client, snap, runID, writable, onOpen }: { client
   const review = reviews?.find((r) => r.id === runID);
   const item: HomeItem = { key: "request:" + runID, kind: "approval", group: "needs", title: run.data.title ?? run.name, atMs: 0, canDone: false, runID,
     needs: { kind: "approval", id: `approval:${runID}:${ask.callID}`, runID, callID: ask.callID, title: run.data.title ?? run.name, tool: ask.name, args: ask.arguments } };
-  return <Approval key={review?.revision ?? ""} client={client} snap={snap} item={item} run={run} waiting={0} approvals={[]} review={review} failed={failed} reload={reload} writable={writable}
+  return <Approval key={review?.revision ?? ""} client={client} snap={snap} item={item} run={run} approvals={[]} review={review} failed={failed} reload={reload} writable={writable}
     onOpen={onOpen} onAnswered={() => undefined} />;
 }
 
@@ -84,8 +105,8 @@ function parsed(json: string): unknown {
   try { return JSON.parse(json); } catch { return json; }
 }
 
-function Approval({ client, snap, item, run, waiting, approvals, review, failed, reload, writable, onOpen, onAnswered }: {
-  client: StoreClient; snap: AgentSnapshot; item: HomeItem; run: AgentSnapshot["runs"][number] | undefined; waiting: number; approvals: TasksUiState["approvals"];
+function Approval({ client, snap, item, run, approvals, review, failed, reload, writable, onOpen, onAnswered }: {
+  client: StoreClient; snap: AgentSnapshot; item: HomeItem; run: AgentSnapshot["runs"][number] | undefined; approvals: TasksUiState["approvals"];
   review: Review | undefined; failed: boolean; reload: () => void; writable: boolean; onOpen: () => void; onAnswered: (allow: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -95,10 +116,10 @@ function Approval({ client, snap, item, run, waiting, approvals, review, failed,
   // Bei einer Anfrage gilt, was in der gelesenen Fassung steht: genau darüber wird mit `revision` entschieden.
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID ? run.data.approval.arguments : approvals.find((a) => a.callID === needs.callID)?.input ?? needs.args : undefined;
   const envelope = useEnvelope(needs?.tool, input);
-  const agent = run?.data.agentID === MAIN_AGENT_ID ? "Main agent" : snap.agents?.find((a) => a.id === run?.data.agentID)?.name;
+  const agent = agentName(run, snap);
   const who = agent ?? (review && review.app !== "An AI app" ? review.app : request ? "An AI app" : "Based");
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={item.kind === "question" ? "has a question" : "stopped and needs you"} title={item.title}
-    waiting={waiting} open={{ label: item.kind === "question" ? "Answer" : "Review", onClick: onOpen }} />;
+    open={{ label: item.kind === "question" ? "Answer" : "Review", onClick: onOpen }} />;
   const { fields, body } = approvalSummary(input, envelope);
   const answer = async (allow: boolean) => {
     setBusy(true);
@@ -115,7 +136,7 @@ function Approval({ client, snap, item, run, waiting, approvals, review, failed,
       setBusy(false);
     }
   };
-  return <BasedReviewCard testID="phone-approval" who={who} action={approvalText(needs.tool, input).replace(/^W/, "w")} title={item.title} waiting={waiting}
+  return <BasedReviewCard testID="phone-approval" who={who} action={approvalText(needs.tool, input).replace(/^W/, "w")} title={item.title}
     fields={fields} body={review?.preview || body}
     details={input === undefined && !review ? undefined : <>
       {review ? <p>{review.effect}</p> : null}

@@ -42,8 +42,8 @@ export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", onC
 }
 
 /** Das Feld in der Konsole: sieht aus wie ein Eingabefeld, öffnet beim Antippen das Blatt mit der Tastatur. */
-export function BasedAskField({ label, onClick, testID }: { label: string; onClick: () => void; testID?: string }) {
-  return <button type="button" className="based-ask" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>{label}</button>;
+export function BasedAskField({ label, note, onClick, testID }: { label: string; /** Was vor dem Tippen zu wissen ist („No model yet“). */ note?: string | undefined; onClick: () => void; testID?: string }) {
+  return <button type="button" className="based-ask" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>{label}{note ? <span className="based-ask-note">{note}</span> : null}</button>;
 }
 
 /** Zuletzt Geöffnetes als Karte (Vorbild Notion, „Jump back in“): Streifen oben, Zeichen auf der Kante, Name. */
@@ -67,8 +67,6 @@ export interface BasedReviewCardProps {
   body?: string | undefined;
   /** Alles, was der Agent übergibt; klappt an Ort und Stelle auf. */
   details?: ReactNode;
-  /** Wie viele danach noch warten; die nächsten schauen unter der Karte hervor. */
-  waiting?: number;
   /** Deny und Allow. Fehlt sie, steht nur `open`. */
   onAnswer?: ((allow: boolean) => void) | undefined;
   /** Statt Deny und Allow ein Knopf („Answer“). */
@@ -82,16 +80,15 @@ export interface BasedReviewCardProps {
  * Freigabe am Telefon (Elijá, 24.12.2026: „sachen approven“): lesen und entscheiden an derselben Stelle. Wer was will,
  * Empfänger und Anfang des Textes stehen offen da; „Show all“ zeigt jede Angabe. Deny links, Allow rechts.
  */
-export function BasedReviewCard({ who, action, title, fields = [], body, details, waiting = 0, onAnswer, open, busy = false, error, testID }: BasedReviewCardProps) {
+export function BasedReviewCard({ who, action, title, fields = [], body, details, onAnswer, open, busy = false, error, testID }: BasedReviewCardProps) {
   const [all, setAll] = useState(false);
   // Nach einer Antwort rückt die nächste Karte an dieselbe Stelle: ein zweiter, zu schneller Tipp darf sie nicht treffen.
   const [armed, setArmed] = useState(false);
   useEffect(() => { const t = setTimeout(() => setArmed(true), 500); return () => clearTimeout(t); }, []);
-  return <article className="based-review" data-waiting={Math.min(2, waiting) || undefined} data-arming={armed ? undefined : ""} aria-label={`${who} ${action}: ${title}`} {...(testID ? { "data-testid": testID } : {})}>
+  return <article className="based-review" data-arming={armed ? undefined : ""} aria-label={`${who} ${action}: ${title}`} {...(testID ? { "data-testid": testID } : {})}>
     <header className="based-review-head">
       <span className="based-review-mark" aria-hidden="true">{who.slice(0, 1).toUpperCase()}</span>
       <span className="based-review-who"><b>{who}</b> {action}</span>
-      {waiting ? <span className="based-review-count">1 of {waiting + 1}</span> : null}
     </header>
     <h3 className="based-review-title">{title}</h3>
     {all ? <div className="based-review-all">{details}</div> : <>

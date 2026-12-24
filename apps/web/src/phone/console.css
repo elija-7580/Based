@@ -80,6 +80,8 @@ html[data-phone] dialog[data-testid="phone-ask-sheet"] .task-cardx > .input { di
 html[data-phone] dialog[data-testid="phone-ask-sheet"] .astryx-heading { font-size: 1.125rem; line-height: 1.4375rem; font-weight: var(--type-tab-label-weight); overflow-wrap: anywhere; }
 html[data-phone] dialog[data-testid="phone-ask-sheet"] .task-answer-x { display: block; padding: 0; background: none; white-space: normal; font-size: 1.0625rem; line-height: 1.5; }
 .phone-ideas { display: grid; }
+.phone-sources > h2 { margin: 0 0 var(--space-2); font-size: .8125rem; line-height: 1.125rem; font-weight: var(--type-label-weight); color: var(--muted); }
+.phone-sources .phone-group { margin-inline: 1px; background: var(--phone-card); }
 .phone-ideas .based-phone-row { min-height: 2.75rem; }
 
 /* Menüs am Plus und beim langen Drücken: dieselbe helle Fläche wie die Leiste. */
