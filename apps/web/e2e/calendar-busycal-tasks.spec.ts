@@ -71,7 +71,42 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Calendar sets: save the selection under a name, switch with 1 and 0, remove", async ({ page, browserName }) => {
+// Elija, 24.12.2026 (Bild aus 0.1.526): viel Überfälliges stand in einer engen Zeile, die einzeln rollte, und die Woche
+// begann bei 00:00. Jetzt: höchstens drei Aufgaben je Tag, darunter ein Knopf zur Liste; beim Öffnen steht „jetzt“ im Blick.
+for (const theme of ["light", "dark"] as const) {
+  test(`Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (${theme})`, async ({ page, browserName }) => {
+    test.slow();
+    await page.clock.install({ time: new Date(2026, 11, 24, 14, 50) });
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    const screen = await openCalendar(page);
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks", overdue: 9 }));
+    const today = screen.locator(".cal-whole").filter({ has: page.getByTestId("calendar-due-task") }).first();
+    await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
+    const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
+    await expect(more).toHaveText("+9 more");
+    // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
+    const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
+      const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+      return !!line && line.top > head.bottom + 40 && line.top < box.bottom - 40;
+    });
+    expect(await nowInView()).toBe(true);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      // Die Zeile rollt nicht einzeln, und kein Titel bricht um.
+      expect(await today.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+      expect(await today.getByTestId("calendar-due-task").first().evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(34);
+      await expect(more).toBeVisible();
+      await shot(page, browserName, `overdue-many-${theme}-${size.width}`);
+    }
+    // Der Knopf führt zur Liste mit allen.
+    await more.click();
+    await expect(page.getByTestId("calendar-agenda").getByTestId("calendar-due-task")).toHaveCount(13);
+  });
+}
+
+test("Calendar sets: save the selection under a name, switch with Alt+1 and Alt+0, remove", async ({ page, browserName }) => {
   await page.setViewportSize(SIZES[0]!);
   await page.goto("/#prefs-connections");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -108,10 +143,10 @@ test("Calendar sets: save the selection under a name, switch with 1 and 0, remov
   await shot(page, browserName, "set-saved-light-1280");
 
   await screen.locator(".cal-body").focus();
-  await page.keyboard.press("0");
+  await page.keyboard.press("Alt+0");
   await expect(count).not.toContainText("of 2 calendars");
   await expect(set).not.toHaveAttribute("aria-current", "page");
-  await page.keyboard.press("1");
+  await page.keyboard.press("Alt+1");
   await expect(count).toContainText("1 of 2 calendars");
   await expect(set).toHaveAttribute("aria-current", "page");
   // Bleibt nach dem Neuladen (Gerät).
