@@ -96,28 +96,26 @@
   --cover-gradient-10-to: #4E4376;
   --cover-gradient-11-from: #E0C3FC;
   --cover-gradient-11-to: #8EC5FC;
-  --phone-ground: #ECEDF0;
-  --phone-ground-end: #E0E2E7;
+  --phone-ground: #F7F7F6;
+  --phone-ground-end: #F4F4F2;
   --phone-card: #FFFFFF;
   --phone-paper: #FFFFFF;
   --phone-chosen: #FFFFFF;
-  --phone-picked: #1D1D1F;
-  --phone-quiet: #595C66;
-  --phone-dark: #1D1D1F;
-  --phone-dark-well: #2C2D32;
-  --phone-dark-raised: #3A3B41;
-  --phone-on-dark: #FFFFFF;
-  --phone-on-dark-quiet: #B4B6BF;
-  --phone-on-dark-ink: #1D1D1F;
+  --phone-picked: #E9E9E6;
+  --phone-quiet: #66666A;
+  --phone-panel: #FFFFFF;
+  --phone-panel-well: #F1F1EF;
+  --phone-panel-raised: #E9E9E6;
+  --phone-on-panel: #1D1D1F;
+  --phone-on-panel-quiet: #66666A;
+  --phone-line: rgba(20,20,18,0.09);
   --phone-scrim: rgba(0,0,0,0.4);
   --shadow-menu: 0 0 0 0.5px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.05), 0 10px 30px rgba(0,0,0,0.12);
   --shadow-control: 0 0 0 0.5px rgba(0,0,0,0.14), 0 1px 2px rgba(0,0,0,0.08);
   --shadow-float: 0 0 0 0.5px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.05), 0 10px 30px rgba(0,0,0,0.09);
   --shadow-panel: 0 0 0 1px #EBEBEF;
-  --phone-shadow: 0 1px 2px rgba(18,20,26,0.14), 0 3px 8px rgba(18,20,26,0.07);
-  --phone-float: inset 0 1px 0 rgba(255,255,255,0.12), 0 16px 40px rgba(18,20,26,0.32);
-  --phone-lift: 0 4px 12px rgba(0,0,0,0.35);
-  --phone-inset: inset 0 1px 3px rgba(0,0,0,0.3);
+  --phone-shadow: 0 0 0 1px rgba(20,20,18,0.07), 0 1px 3px rgba(20,20,18,0.06);
+  --phone-float: 0 0 0 1px rgba(20,20,18,0.08), 0 2px 6px rgba(20,20,18,0.06), 0 12px 32px rgba(20,20,18,0.14);
 }
 
 [data-theme="dark"] {
@@ -215,28 +213,26 @@
   --cover-gradient-10-to: #4E4376;
   --cover-gradient-11-from: #E0C3FC;
   --cover-gradient-11-to: #8EC5FC;
-  --phone-ground: #141519;
-  --phone-ground-end: #0C0D10;
-  --phone-card: #202228;
-  --phone-paper: #141519;
-  --phone-chosen: #4A4D57;
-  --phone-picked: #4A4D57;
-  --phone-quiet: #9A9DA7;
-  --phone-dark: #24262B;
-  --phone-dark-well: #33363D;
-  --phone-dark-raised: #43464E;
-  --phone-on-dark: #FFFFFF;
-  --phone-on-dark-quiet: #B4B6BF;
-  --phone-on-dark-ink: #1D1D1F;
+  --phone-ground: #141517;
+  --phone-ground-end: #0F1011;
+  --phone-card: #1C1D20;
+  --phone-paper: #141517;
+  --phone-chosen: #2B2D31;
+  --phone-picked: #34363B;
+  --phone-quiet: #9B9CA3;
+  --phone-panel: #202125;
+  --phone-panel-well: #2B2D31;
+  --phone-panel-raised: #383A40;
+  --phone-on-panel: #F5F5F6;
+  --phone-on-panel-quiet: #A6A7AE;
+  --phone-line: rgba(255,255,255,0.09);
   --phone-scrim: rgba(0,0,0,0.6);
   --shadow-menu: 0 0 0 0.5px rgba(255,255,255,0.14), 0 10px 30px rgba(0,0,0,0.5);
   --shadow-control: 0 0 0 0.5px rgba(255,255,255,0.14), 0 1px 2px rgba(0,0,0,0.4);
   --shadow-float: 0 0 0 0.5px rgba(255,255,255,0.14), 0 10px 30px rgba(0,0,0,0.45);
   --shadow-panel: 0 0 0 1px #303033;
-  --phone-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 1px 2px rgba(0,0,0,0.4);
-  --phone-float: inset 0 1px 0 rgba(255,255,255,0.12), 0 16px 40px rgba(0,0,0,0.7);
-  --phone-lift: 0 4px 12px rgba(0,0,0,0.35);
-  --phone-inset: inset 0 1px 3px rgba(0,0,0,0.3);
+  --phone-shadow: 0 0 0 1px rgba(255,255,255,0.07), 0 1px 2px rgba(0,0,0,0.3);
+  --phone-float: 0 0 0 1px rgba(255,255,255,0.10), 0 12px 32px rgba(0,0,0,0.55);
 }
 
 :root {

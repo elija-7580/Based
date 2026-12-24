@@ -18,8 +18,8 @@ export function useHomeMail(client: StoreClient, ready: boolean, showLink: boole
   const count = useSyncExternalStore(store.subscribe, () => enabled ? pendingMail(store.getState()).count : 0);
   const review = () => setOpen(pendingMail(store.getState()).first);
   const action = enabled && <>
-    {showLink && count > 0 && <BasedPhoneRow lead={<span className="phone-tile"><Icon name="mail" size={20} /></span>} title={mailBriefLabel(count)}
-      testID="home-review-replies" onClick={review} />}
+    {showLink && count > 0 && <div className="phone-group"><BasedPhoneRow lead={<Icon name="mail" size={20} />} title={mailBriefLabel(count)}
+      testID="home-review-replies" onClick={review} /></div>}
     {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
       <Dialog store={store} client={client} initialAccount={open} onClose={() => setOpen(undefined)} />
     </Suspense>}

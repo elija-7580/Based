@@ -9,30 +9,26 @@
   --phone-edge: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 .shell[data-phone] .topbar .area-title, .shell[data-phone] .topbar .crumb-current { font-size: 1rem; font-weight: var(--type-heading-weight); color: var(--ink); }
-.shell[data-phone] :is(.topbar, .sidebar-show, .phone-dock, .panel > :not(.page)) svg path[stroke] { stroke-width: 2.4; }
+.shell[data-phone] :is(.topbar, .sidebar-show, .phone-dock, .panel > :not(.page)) svg path[stroke] { stroke-width: 2; }
 .shell[data-phone] .sidebar-show { color: var(--ink); }
 /* Knöpfe: rund und kräftig; der eine Textknopf im Kopf ist die volle dunkle Fläche. */
-.shell[data-phone] .topbar .astryx-button, .shell[data-phone] .based-picker .astryx-button { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .topbar .astryx-button, .shell[data-phone] .based-picker .astryx-button { border-radius: var(--radius-pill); font-weight: var(--type-label-weight); }
 .shell[data-phone] .topbar .area-action-main .astryx-button { background: var(--ink); color: var(--bg); border-color: transparent; box-shadow: none; padding-inline: var(--space-4); }
 .shell[data-phone] .based-picker .astryx-button { background: var(--surface-card); box-shadow: var(--phone-edge); border-color: transparent; }
-/* Umschalter wie ein iOS-Segment. */
-.shell[data-phone] .based-switcher .astryx-segmented-control { min-height: var(--phone-hit); padding: var(--space-half); border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: none; }
-.shell[data-phone] .based-switcher .astryx-segmented-control-item { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
-.shell[data-phone] .based-switcher .astryx-segmented-control-item[aria-checked="true"] { background: var(--phone-chosen); box-shadow: var(--shadow-control); }
 /* Leerzustand als Karte. */
 .shell[data-phone] :is(.inbox-empty, .based-empty) .tile { border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); }
 /* Blätter von unten: große Rundung oben, kräftiger Titel, Knöpfe als volle runde Flächen in Daumenhöhe. */
-.shell[data-phone] ~ * dialog.astryx-dialog, html[data-phone] dialog.astryx-dialog, html[data-phone] .create-palette { border-radius: calc(var(--radius-xl) * 2.8) calc(var(--radius-xl) * 2.8) calc(var(--radius-xl) * 2) calc(var(--radius-xl) * 2); box-shadow: var(--shadow-menu); }
+.shell[data-phone] ~ * dialog.astryx-dialog, html[data-phone] dialog.astryx-dialog, html[data-phone] .create-palette { border-radius: 1.5rem; box-shadow: var(--shadow-menu); }
 html[data-phone] dialog.astryx-dialog .astryx-heading { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
-html[data-phone] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: 1; min-height: calc(var(--phone-hit) + var(--space-1)); border-radius: var(--radius-pill); font-size: 1rem; font-weight: var(--type-heading-weight); }
+html[data-phone] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: 1; min-height: calc(var(--phone-hit) + var(--space-1)); border-radius: .75rem; font-size: 1rem; font-weight: var(--type-label-weight); }
 html[data-phone] dialog.astryx-dialog .astryx-dialog-header-end-content .astryx-button { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 html[data-phone] dialog.astryx-dialog :is(.astryx-text-area, .astryx-text-input) { border-radius: var(--radius-xl); }
 html[data-phone] dialog.astryx-dialog .astryx-text-area-control { font-size: 1.0625rem; line-height: 1.45; min-height: 7rem; }
-html[data-phone] dialog.astryx-dialog svg path[stroke], html[data-phone] .create-palette svg path[stroke] { stroke-width: 2.4; }
+html[data-phone] dialog.astryx-dialog svg path[stroke], html[data-phone] .create-palette svg path[stroke] { stroke-width: 2; }
 /* Anlegen: kräftige Zeilen. */
 html[data-phone] .create-palette .qf-item { min-height: calc(var(--phone-hit) + var(--space-2)); border-radius: var(--radius-xl); font-size: 1rem; }
 html[data-phone] .create-palette .qf-item strong { font-weight: var(--type-heading-weight); }
-html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-height: var(--phone-hit); border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
+html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-height: var(--phone-hit); border-radius: .75rem; font-weight: var(--type-label-weight); }
 /* Eingabe für Agenten und Chat: überall dieselbe schwebende Kapsel. */
 .shell[data-phone] .composer { padding: 0; background: none; border-radius: var(--phone-soft); }
 .shell[data-phone] .composer-field { border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-float); }
@@ -41,11 +37,11 @@ html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-heigh
 .shell[data-phone] .composer-input { font-size: 1rem; font-weight: var(--type-label-weight); }
 .shell[data-phone] .composer-input::placeholder { color: var(--muted); opacity: 1; }
 /* Knöpfe im Inhalt: rund, kräftig, in Daumenhöhe. */
-.shell[data-phone] .panel > :not(.page, .topbar) .astryx-button { border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .panel > :not(.page, .topbar) .astryx-button { border-radius: .75rem; font-weight: var(--type-label-weight); }
 /* Gruppen als weiße Karten mit Kante: Projektbaum, Kennzahlen, Kästen in Projekt und Agenten. */
 .shell[data-phone] :is(.work-stage, .metrics, .panel-box, .detail-col > section:not(.panel-box)) { box-sizing: border-box; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
 .shell[data-phone] :is(.work-stage, .panel-box, .agents-tasks) :is(h2, h3) { font-size: var(--type-section-size); font-weight: var(--type-title-weight); }
-.shell[data-phone] .based-work-title, .shell[data-phone] .stage-tree strong { font-size: 1rem; font-weight: var(--type-heading-weight); }
+.shell[data-phone] .based-work-title, .shell[data-phone] .stage-tree strong { font-size: 1rem; font-weight: var(--type-label-weight); }
 .shell[data-phone] .based-work-status { font-weight: var(--type-heading-weight); }
 .shell[data-phone] .project-overview h1 { font-size: var(--type-title-size); font-weight: var(--type-title-weight); letter-spacing: -0.02em; }
 .shell[data-phone] .metric .v { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
@@ -55,8 +51,8 @@ html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-heigh
 /* Listen: Zeilen in Daumenhöhe mit kräftigem Titel, die Liste als weiße Karte; Vorschau ebenso. */
 .shell[data-phone] :is(ul, ol, div):has(> .based-row, > li > .based-row):not(:has(> .based-row .based-row), .inbox-list, .dbui-root *) { padding: var(--space-1) var(--space-3); border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
 .shell[data-phone] .based-row { min-height: calc(var(--space-8) + var(--space-1)); border-radius: var(--radius-xl); }
-.shell[data-phone] .based-row-title { font-size: 1rem; font-weight: var(--type-heading-weight); }
-.shell[data-phone] .based-row-desc, .shell[data-phone] .based-row-meta { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
+.shell[data-phone] .based-row-title { font-size: 1rem; font-weight: var(--type-label-weight); }
+.shell[data-phone] .based-row-desc, .shell[data-phone] .based-row-meta { font-size: var(--type-ui-size); font-weight: var(--type-body-weight); }
 .shell[data-phone] .inbox-preview:not(:has(> .inbox-empty)) { padding: var(--space-4); border: 0; border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
 .shell[data-phone] .inbox-preview h2 { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
 /* Suchfelder: rund und weiß. */
@@ -69,5 +65,5 @@ html[data-phone-typing] dialog.astryx-dialog .astryx-heading { font-size: var(--
 /* Eingang am Telefon (Vorbild Linear): die Liste als eine Karte in voller Breite, Zeilen zweizeilig; Wischen nach
    links zieht die Zeile mit und zeigt dahinter „Done“ (Gesten aller Zeilen: rows.css). */
 .shell[data-phone] .inbox-list { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: flex-start; min-height: 0; overflow: hidden; }
-.shell[data-phone] .inbox-list .inbox-divider { padding: var(--space-3) var(--space-1) var(--space-1); font-weight: var(--type-heading-weight); }
+.shell[data-phone] .inbox-list .inbox-divider { padding: var(--space-3) var(--space-1) var(--space-1); font-weight: var(--type-label-weight); }
 .shell[data-phone] .based-faces > span { font-weight: var(--type-heading-weight); }

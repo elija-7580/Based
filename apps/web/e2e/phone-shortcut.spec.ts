@@ -36,7 +36,7 @@ test("Phone shortcut survives reload, opens Settings and leaves every button rea
   }
 });
 
-test("The console keeps its place on every screen and the microphone stays in the middle", async ({ page }) => {
+test("The bar keeps its place on every screen and the microphone stands beside it, inside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() => localStorage.setItem("based.phone.shortcut", "calendar"));
   await page.goto("/#home");
@@ -47,6 +47,8 @@ test("The console keeps its place on every screen and the microphone stays in th
     const box = item.getBoundingClientRect();
     return [Math.round(box.left), Math.round(box.top)];
   }));
+  // name and date fit beside the buttons on the smallest iPhone
+  expect(await page.locator(".phone-home-head small").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const home = await row();
   for (const id of ["phone-calendar", "phone-notifications"]) {
     await page.getByTestId(id).tap();
@@ -55,7 +57,11 @@ test("The console keeps its place on every screen and the microphone stays in th
     await expect(page.getByTestId("phone-ask")).toHaveCount(0);
   }
   const mic = (await page.getByTestId("phone-speak").boundingBox())!;
-  expect(Math.abs(mic.x + mic.width / 2 - 160)).toBeLessThan(2);
+  const bar = (await tabs.boundingBox())!;
+  expect(mic.x).toBeGreaterThan(bar.x + bar.width);
+  expect(mic.x + mic.width).toBeLessThanOrEqual(320);
+  expect(Math.abs(mic.y + mic.height / 2 - (bar.y + bar.height / 2))).toBeLessThan(2);
+  expect(Math.min(mic.width, mic.height)).toBeGreaterThanOrEqual(44);
 });
 
 test("Agenda keeps all seven dates tappable and respects customization", async ({ page }) => {

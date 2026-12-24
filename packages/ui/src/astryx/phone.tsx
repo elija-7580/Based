@@ -3,7 +3,7 @@
 //
 // Bausteine fürs Telefon (docs/design/elements.md, „Telefon“; Elijá, 24.12.2026: nah an Linear, gebaut um „kurze
 // Anfragen, Ideen geben, Sachen approven, kurz was nachschauen“): Feld zum Fragen, Karte für eine Freigabe, Zeile,
-// Ort, Ring und laufende Aufnahme. Aussehen in elements.css, Farben der Konsole in apps/web/src/phone/console.css.
+// Karte für zuletzt Geöffnetes, Ring und laufende Aufnahme. Aussehen in elements.css, Farben der Konsole in apps/web/src/phone/console.css.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { BasedButton } from "./button.js";
 
@@ -46,10 +46,12 @@ export function BasedAskField({ label, onClick, testID }: { label: string; onCli
   return <button type="button" className="based-ask" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>{label}</button>;
 }
 
-/** Ort zum Nachschauen als Kachel: Zeichen und Name. */
-export function BasedPlace({ label, icon, onClick, testID }: { label: string; icon: ReactNode; onClick: () => void; testID?: string }) {
-  return <button type="button" className="based-place" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
-    <span aria-hidden="true">{icon}</span><span>{label}</span>
+/** Zuletzt Geöffnetes als Karte (Vorbild Notion, „Jump back in“): Streifen oben, Zeichen auf der Kante, Name. */
+export function BasedJumpCard({ title, icon, end, onClick, testID }: { title: string; icon: ReactNode; end?: string | undefined; onClick: () => void; testID?: string }) {
+  return <button type="button" className="based-jump" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+    <span className="based-jump-icon" aria-hidden="true">{icon}</span>
+    <span className="based-jump-title">{title}</span>
+    {end ? <span className="based-jump-end">{end}</span> : null}
   </button>;
 }
 

@@ -38,7 +38,7 @@ test("Inbox on a phone: thumb-high rows and a swipe to the left marks a row done
   const list = page.getByTestId("notifications-list");
   const row = list.locator(".inbox-row").first();
   await expect(row).toBeVisible();
-  // rows directly on the ground inside the screen, a thumb high with a strong title
+  // rows directly on the ground inside the screen, a thumb high; the title carries more weight than the text under it (500 like Linear)
   const shape = await list.evaluate((el) => {
     const r = el.getBoundingClientRect(), t = el.querySelector(".inbox-row")!;
     return { inside: r.left >= 0 && r.right <= innerWidth, 
@@ -46,7 +46,7 @@ test("Inbox on a phone: thumb-high rows and a swipe to the left marks a row done
   });
   expect(shape.inside).toBe(true);
   expect(shape.row).toBeGreaterThanOrEqual(56);
-  expect(shape.weight).toBeGreaterThanOrEqual(600);
+  expect(shape.weight).toBeGreaterThanOrEqual(500);
 
   // scrolling, a short swipe and a cancelled swipe leave the row alone
   expect(await swipe(row, [[-4, 40], [-8, 90]])).toEqual([null, null]);

@@ -3,13 +3,14 @@
 //
 // Start am Telefon (Elijá, 24.12.2026: „eher in den richtung linear … aber sehr an das angelehnt, was die iphone app sein
 // soll: kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“). Fragen und Ideen stehen in der Konsole
-// unten (PhoneBar). Hier steht der Reihe nach: was auf eine Entscheidung wartet, Antworten auf kurze Fragen, was läuft,
-// Heute, und zum Nachschauen die Orte und das zuletzt Geöffnete. Leeres entfällt.
+// unten (PhoneBar). Hier steht der Reihe nach: was auf eine Entscheidung wartet, das zuletzt Geöffnete als Karten zum
+// Schieben (Vorbild Notion, „Jump back in“), Antworten auf kurze Fragen, was läuft, Heute und die Orte, je als weiße
+// Gruppe mit Haarlinien. Leeres entfällt.
 import { useMemo, type ReactNode } from "react";
 import { toMs, type AgentSnapshot } from "@based/brain";
 import { homeItemTime, taskCard, type HomeItem } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
-import { BasedIconButton, BasedMenu, BasedPhoneRow, BasedPlace, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedIconButton, BasedJumpCard, BasedMenu, BasedPhoneRow, type BasedMenuItem } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useDismissed } from "../home/hooks.js";
 import { ago } from "../home/WorkStage.js";
@@ -22,7 +23,8 @@ import "./console.css";
 export interface StartPage { id: string; title: string; kind: string; tile: ReactNode; at?: number | undefined }
 
 export interface PhoneStartProps {
-  pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number; ai: boolean;
+  /** Name des Workspace, wie in der Seitenleiste am Desktop. */
+  name: string; pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number; ai: boolean;
   /** Karten der Freigaben (PhoneApprovals). */
   approvals: ReactNode;
   onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onDone: (item: HomeItem) => void;
@@ -46,7 +48,12 @@ export function answers(snap: AgentSnapshot | undefined, now: number, dismissed:
 
 const plain = (markdown: string) => markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
 
-export function PhoneStart({ pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize }: PhoneStartProps) {
+// The keyboard can reach a card that is cut off at the edge: bring it in whole. A tap moves nothing.
+const showFocused = (e: { target: Element }) => {
+  if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
+
+export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize }: PhoneStartProps) {
   const minute = Math.floor(now / 60_000);
   const dismissed = useDismissed();
   const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
@@ -62,7 +69,8 @@ export function PhoneStart({ pages, snap, items, now, ai, approvals, onOpenPage,
   ];
   return <div className="phone-home" data-testid="phone-today">
     <header className="phone-home-head">
-      <h1>{new Date(now).toLocaleDateString("en-GB", { weekday: "long" })}<small>{new Date(now).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}</small></h1>
+      <span className="phone-home-mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+      <h1>{name}<small>{new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</small></h1>
       <div className="phone-home-tools">
         <BasedIconButton label="Create" testID="phone-head-create" icon={<Icon name="plus" size={24} />}
           onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: document.querySelector("[data-testid=phone-head-create]") }))} />
@@ -70,20 +78,19 @@ export function PhoneStart({ pages, snap, items, now, ai, approvals, onOpenPage,
       </div>
     </header>
     {approvals}
-    {answered.length ? <section data-testid="phone-answers"><h2>Answers</h2>{answered.map((a) =>
-      <BasedPhoneRow key={a.id} lead={<span className="phone-tile" data-tone="answer"><Icon name="chat" size={20} /></span>} title={questionOnly(a.card.input)} detail={plain(a.card.answer!)}
-        end={seen(a.at)} onClick={() => openPhoneAsk(a.id)} />)}</section> : null}
-    {running.length ? <section data-testid="phone-running"><h2>Running</h2>{running.slice(0, 3).map((it) =>
-      <BasedPhoneRow key={it.key} lead={<StatusCircle state="running" size={24} />} title={questionOnly(it.title)} detail={agentName(it)} end={homeItemTime(it, now)} onClick={() => onItem(it)} />)}</section> : null}
-    {today.length ? <section data-testid="phone-agenda"><h2>Today</h2>{today.slice(0, 4).map((it) =>
+    {pages.length || onStart ? <section data-testid="home-recent"><h2>Jump back in</h2><div className="phone-jump" onFocus={showFocused}>
+      {pages.slice(0, 6).map((p) => <BasedJumpCard key={p.id} icon={p.tile} title={p.title} end={seen(p.at)} onClick={() => onOpenPage(p.id)} />)}
+      {onStart ? <BasedJumpCard icon={<Icon name="edit" size={20} />} title="Start writing" onClick={onStart} /> : null}</div></section> : null}
+    {answered.length ? <section data-testid="phone-answers"><h2>Answers</h2><div className="phone-group">{answered.map((a) =>
+      <BasedPhoneRow key={a.id} lead={<Icon name="chat" size={20} />} title={questionOnly(a.card.input)} detail={plain(a.card.answer!)}
+        end={seen(a.at)} onClick={() => openPhoneAsk(a.id)} />)}</div></section> : null}
+    {running.length ? <section data-testid="phone-running"><h2>Running</h2><div className="phone-group">{running.slice(0, 3).map((it) =>
+      <BasedPhoneRow key={it.key} lead={<StatusCircle state="running" size={24} />} title={questionOnly(it.title)} detail={agentName(it)} end={homeItemTime(it, now)} onClick={() => onItem(it)} />)}</div></section> : null}
+    {today.length ? <section data-testid="phone-agenda"><h2>Today</h2><div className="phone-group">{today.slice(0, 4).map((it) =>
       <BasedPhoneRow key={it.key} title={it.title} end={when(it)} endTone={it.group === "overdue" ? "danger" : "muted"} onClick={() => onItem(it)}
         {...(it.kind === "event" ? { lead: <Icon name="calendar" size={22} /> } : it.canDone ? { onCheck: () => onDone(it) } : { lead: <StatusCircle state="open" size={24} /> })} />)}
-      {today.length > 4 ? <BasedPhoneRow title={`${today.length - 4} more today`} testID="phone-all-agenda" onClick={onAgenda} /> : null}</section> : null}
-    <section data-testid="home-recent"><h2>Look up</h2>
-      <nav className="phone-places" aria-label="Places">{PLACES.filter((p) => ai || !p.ai).map((p) =>
-        <BasedPlace key={p.label} label={p.label} icon={<Icon name={routeIcon(p.route)} size={22} />} onClick={() => onNavigate(p.route)} />)}</nav>
-      {pages.slice(0, 5).map((p) => <BasedPhoneRow key={p.id} lead={<span className="phone-tile">{p.tile}</span>} title={p.title} end={seen(p.at)} onClick={() => onOpenPage(p.id)} />)}
-      {onStart ? <BasedPhoneRow lead={<span className="phone-tile"><Icon name="edit" size={20} /></span>} title="Start writing" onClick={onStart} /> : null}
-    </section>
+      {today.length > 4 ? <BasedPhoneRow title={`${today.length - 4} more today`} testID="phone-all-agenda" onClick={onAgenda} /> : null}</div></section> : null}
+    <section aria-label="Places"><h2>Places</h2><div className="phone-group">{PLACES.filter((p) => ai || !p.ai).map((p) =>
+      <BasedPhoneRow key={p.label} lead={<Icon name={routeIcon(p.route)} size={20} />} title={p.label} onClick={() => onNavigate(p.route)} />)}</div></section>
   </div>;
 }

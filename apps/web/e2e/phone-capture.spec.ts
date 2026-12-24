@@ -135,6 +135,17 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         expect(capsule.x).toBeGreaterThanOrEqual(0);
         expect(capsule.x + capsule.width).toBeLessThanOrEqual(width);
         expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+        // "Stop" stays readable on its red in both looks (white on the light red of dark mode was 2.4:1)
+        for (const colorScheme of ["dark", "light"] as const) {
+          await page.emulateMedia({ colorScheme });
+          await expect.poll(() => stop.evaluate((el) => {
+            const light = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number)
+              .map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+              .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+            const style = getComputedStyle(el), [a, b] = [light(style.color), light(style.backgroundColor)];
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          }), colorScheme).toBeGreaterThanOrEqual(4.5);
+        }
         await id("home").tap();
         await expect(page.locator(".phone-home").first()).toBeVisible();
         await expect(bar).toContainText("Recording");
@@ -230,7 +241,7 @@ test("Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurüc
     const page = await context.newPage();
     await page.addInitScript(devices);
     await page.goto("/#home");
-    await expect(page.getByTestId("phone-text")).toBeVisible();
+    await expect(page.getByTestId("phone-speak")).toBeVisible();
     await page.evaluate(async () => {
       const recorder = new MediaRecorder(await navigator.mediaDevices.getUserMedia({ audio: true }));
       const data = await new Promise<Blob>(resolve => { recorder.ondataavailable = e => resolve(e.data); recorder.start(); recorder.stop(); });

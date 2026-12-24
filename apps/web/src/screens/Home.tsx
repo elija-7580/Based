@@ -866,7 +866,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
         {phone && state.ready && section === "pages" && !selected && <>
-          <PhoneStart now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}

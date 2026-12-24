@@ -18,9 +18,6 @@ export function placeIcon(id: Area): IconName {
   return id === "search" ? "search" : id === "projects" ? "teamspace" : id === "customers" ? "person" : routeIcon(destination(id));
 }
 
-/** So viele Orte stehen als Kacheln da (zwei Reihen), die übrigen als Zeilen unter dem zuletzt Geöffneten. */
-export const PLACE_TILES = 6;
-
 /** Orte der Suche; eine eigene Startseite steht vorn, weil „Home“ am Telefon immer der Überblick ist. */
 export function phonePlaces(ids: readonly Area[], homePage: string | undefined, titles: ReadonlyMap<string, string>): { id: string; label: string; icon: IconName }[] {
   return [

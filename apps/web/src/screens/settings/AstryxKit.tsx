@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAskField, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPhoneRow, BasedPicker, BasedPlace, BasedPopover, BasedRecordingBar, BasedReviewCard, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
+import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAskField, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPhoneRow, BasedPicker, BasedJumpCard, BasedPopover, BasedRecordingBar, BasedReviewCard, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
@@ -244,13 +244,13 @@ export function AstryxKit() {
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />
           <BasedRecordingBar testID="kit-recording" label="Recording" time="0:22" action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={() => undefined} />} />
         </Card>
-        {/* Nur am Telefon: dort gibt es Konsole, Freigabekarte und Kacheln (elements.md, „Telefon“). */}
+        {/* Nur am Telefon: dort gibt es Leiste, Freigabekarte und Karten (elements.md, „Telefon“). */}
         {phone ? <>
           <Heading level={2}>Phone</Heading>
           <BasedReviewCard testID="kit-review" who="Researcher" action="wants to send a mail" title="Send the issue to 240 readers" waiting={1}
             fields={[{ label: "To", value: "readers@example.org" }]} body="The new calendar is live." onAnswer={() => undefined} />
           <BasedAskField label="Ask Based…" onClick={() => undefined} />
-          <HStack gap={2}><BasedPlace label="Calendar" icon={<Icon name="calendar" size={20} />} onClick={() => undefined} /></HStack>
+          <HStack gap={2}><BasedJumpCard title="Launch plan" end="Now" icon={<Icon name="page" size={20} />} onClick={() => undefined} /></HStack>
           <BasedPhoneRow title="Review the landing page copy" end="Today" onCheck={() => undefined} onClick={() => undefined} />
         </> : null}
       </VStack>

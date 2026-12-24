@@ -24,7 +24,7 @@ export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navr
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, BasedMoment, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
-export { BasedAskField, BasedPhoneRow, BasedPlace, BasedRecordingBar, BasedReviewCard, BasedRing, type BasedPhoneRowProps, type BasedReviewCardProps } from "./phone.js";
+export { BasedAskField, BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedReviewCard, BasedRing, type BasedPhoneRowProps, type BasedReviewCardProps } from "./phone.js";
 export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";

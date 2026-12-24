@@ -80,7 +80,7 @@ export function PhoneAsk({ client, taskID, page, create, onClose, onNavigate }: 
     setAsked(task.id);
     return true;
   };
-  return <BasedDialog open title={card ? "Your question" : "Ask Based"} onClose={onClose} testID="phone-ask-sheet">
+  return <BasedDialog open title={card ? card.input : "Ask Based"} onClose={onClose} testID="phone-ask-sheet">
     {card ? <TaskCard card={card} projectName={projectName} answerView={card.answer === undefined ? undefined : <AnswerMarkdown text={card.answer} streaming={false} />}
       onAnswer={(o) => act(() => rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
       onUndo={() => act(() => rt.runner.undo(card.id))} onRetry={() => act(() => rt.runner.retry(card.id))}

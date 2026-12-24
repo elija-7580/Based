@@ -108,8 +108,9 @@ function watchOfflineEditor() {
 
 /**
  * Die Konsole (Elijá, 24.12.2026: „nah an Linear“, gebaut um „kurze anfragen, ideen geben, sachen approven, kurz was
- * nachschauen“): oben das Feld zum Fragen, darunter die Orte und in der Mitte groß das Mikrofon für eine Idee. Kein
- * „More“: Orte zeigt die Suche, Einstellungen stehen in den Einstellungen.
+ * nachschauen“; am Abend: „die Ui Elemente mehr wie Notion und linear“): oben das Feld zum Fragen, darunter wie bei
+ * Linear eine schwebende Leiste nur mit Zeichen und daneben ein eigener runder Knopf, das Mikrofon für eine Idee. Die
+ * Namen liest der Screenreader und zeigt das Streichen über die Leiste. Kein „More“: Orte zeigt die Suche.
  */
 export function PhoneBar({ client, writable, history, route, titles, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
   usePhoneHistory(history, route);
@@ -161,8 +162,6 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   // Auf Home ist das Feld offen da; anderswo bleibt die Konsole eine Zeile hoch, fragen geht dort über den Kopf.
   const field = ai && !!writable && active === "home";
   const page = route.name === "page" ? { id: route.id, title: titles.get(route.id)?.trim() || "this page" } : undefined;
-  // Links und rechts vom Mikrofon gleich viele Orte.
-  const half = Math.ceil(tabs.length / 2);
 
   return (
     <>
@@ -176,10 +175,9 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
             <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
               openRecording={false} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
           ) : null}
+          <div className="phone-row">
           <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
-            {tabs.slice(0, half).map(row)}
-            {writable ? <span className="phone-tabs-gap" /> : null}
-            {tabs.slice(half).map(row)}
+            {tabs.map(row)}
           </nav>
           {/* Eine Idee ist einen Daumen entfernt: tippen nimmt sofort auf, halten öffnet die getippte Notiz. */}
           {writable ? (
@@ -189,6 +187,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
                 : <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={26} />} onClick={toggleVoiceNote} />}
             </div>
           ) : null}
+          </div>
         </div>
       </footer>
       {asking && client ? <Suspense fallback={null}>

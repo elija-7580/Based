@@ -23,7 +23,6 @@ import { useChatSearch } from "../chat/useChatSearch.js";
 import { settingsRegistry } from "../screens/settings/registry.js";
 import { quickCommands, type QuickCommand } from "../shell/quickCommands.js";
 import type { PaletteCommand } from "./NewPalette.js";
-import { PLACE_TILES } from "../phone/places.js";
 import { contactRows, objectDirectory, objectNoun } from "../shell/objectDirectory.js";
 
 interface Props {
@@ -40,7 +39,7 @@ interface Props {
   onClose: () => void;
   /** BSD-281: Befehle („All tasks“, „Graph“, „Settings“ …) – alles bleibt über ⌘K erreichbar. */
   onCommand?: (id: string) => void;
-  /** Telefon: Orte im leeren Feld, die ersten sechs als Kacheln über dem zuletzt Geöffneten, die übrigen darunter (Elijá, 24.12.2026: „kurz was nachschauen“). */
+  /** Telefon: Orte im leeren Feld, als Zeilen unter dem zuletzt Geöffneten (Elijá, 24.12.2026: „kurz was nachschauen“). */
   places?: readonly { id: string; label: string; icon: IconName }[] | undefined;
   /** Was „New“ anlegen kann (App.tsx), damit ⌘K dasselbe findet. */
   create?: readonly PaletteCommand[];
@@ -202,7 +201,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   }, [directory, q, filters.inPage, attempt]);
   const directoryHits = !filters.inPage && found && found.q === q ? found.refs : [];
 
-  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
+  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
@@ -235,8 +234,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   if (desktop) commands.sort((a, b) => Number(fold(b.label) === fold(q)) - Number(fold(a.label) === fold(q)));
   const jumps: Item[] = desktop && !q && onCommand ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
     .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
-  const tiles = !q && onCommand && places ? places.slice(0, PLACE_TILES) : [];
-  const further = !q && onCommand && places ? places.slice(PLACE_TILES) : [];
+  const further = !q && onCommand && places ? places : [];
   // Funktionen, Reiter und Einstellungen: nach den ersten Seiten, damit Enter weiter die gefundene Seite öffnet. Nur wer
   // „new …“ tippt, will anlegen und bekommt das zuerst.
   const quick = onCommand && create && !linked && !filtered(filters) ? quickCommands(query, { ai, create }) : { create: [], more: [] };
@@ -247,7 +245,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const first = [...quick.create, ...named, ...commands];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const { ahead, rest } = namesFirst(q, pageItems.map((it) => "object" in it ? it.object : it as QuickFindHit), others.filter(o => !matched.has(o.link)));
-  const items: Item[] = [...tiles.map((c) => ({ command: { ...c, keywords: [] } })), ...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
+  const items: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => {
     if ("command" in it) return "command:" + it.command.id;
@@ -378,7 +376,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
-    : q ? "Searching…" : tiles.length ? "Places" : pages.length ? "Recent" : jumps.length ? "Go to" : "";
+    : q ? "Searching…" : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf quick-find" data-desktop={desktop || undefined} onKeyDown={(e) => {
@@ -482,10 +480,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             ))}
           </ul>
         ) : null}
-        <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" data-places={tiles.length ? "" : undefined} hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
+        <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
           {items.map((h, i) => <Fragment key={"object" in h ? h.object.link : identity(h)}>
-            {tiles.length > 0 && i === tiles.length && pages.length > 0 && <li role="presentation" className="qf-head t-meta">Recent</li>}
-            {further.length > 0 && i === items.length - further.length && <li role="presentation" className="qf-head t-meta">More places</li>}
+            {further.length > 0 && i > 0 && i === items.length - further.length && <li role="presentation" className="qf-head t-meta">Go to</li>}
             {desktop && !q && (i === 0 || i === pages.length) && <li role="presentation" className="qf-head t-meta">{i < pages.length ? "Recent" : "Go to"}</li>}
             {"command" in h ? (
               <li id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"

@@ -20,7 +20,7 @@ describe("design tokens", () => {
       ["button-ink", "button"], ["ink", "marker"], ["ink", "selected"], ["danger", "bg"],
       // iPhone (24.12.2026): Schrift auf Grund, Flächen und auf dem Dunklen der Konsole
       ["ink", "phone-ground-end"], ["ink", "phone-card"], ["phone-quiet", "phone-ground"], ["phone-quiet", "phone-ground-end"], ["phone-quiet", "phone-card"],
-      ["phone-on-dark", "phone-dark-raised"], ["phone-on-dark-quiet", "phone-dark"], ["phone-on-dark-quiet", "phone-dark-well"], ["phone-on-dark", "phone-picked"], ["ink", "phone-chosen"],
+      ["phone-on-panel", "phone-panel-raised"], ["phone-on-panel-quiet", "phone-panel"], ["phone-on-panel-quiet", "phone-panel-well"], ["phone-on-panel", "phone-picked"], ["ink", "phone-chosen"],
       ["ink", "status-ready"], ["ink", "status-review"], ["ink", "status-blocked"],
     ];
     for (const [fg, bg] of pairs) expect(contrast(color(fg, t), color(bg, t)), `${fg} on ${bg} (${t})`).toBeGreaterThanOrEqual(4.5);
