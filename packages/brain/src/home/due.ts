@@ -19,6 +19,8 @@ export interface DueItem {
   undated?: boolean;
   /** Offenes Kästchen in einer Seite (`openTodos`): Kennung des To-do-Blocks; `rowID` ist dann die Seite, auf der es steht. */
   todoID?: string;
+  /** Kästchen: zuletzt geändert (ms seit 1970). Home klappt damit ältere Kästchen ein. */
+  changedMs?: number;
 }
 
 const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
@@ -158,7 +160,7 @@ export class OpenTodoIndex {
     found.sort((a, b) => b.block.updatedAt - a.block.updatedAt || (a.block.id < b.block.id ? -1 : 1));
     const items = found.slice(0, limit).map(({ block, pageID }): DueItem => ({
       rowID: pageID, title: plainText(block.text).trim(), databaseID: "", databaseTitle: titleOf(store, pageID) || "Untitled",
-      dueMs: 0, allDay: true, undated: true, todoID: block.id,
+      dueMs: 0, allDay: true, undated: true, todoID: block.id, changedMs: toMs(block.updatedAt),
     }));
     return { items, total: found.length };
   }

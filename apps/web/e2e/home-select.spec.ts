@@ -18,7 +18,7 @@ const settled = (page: Page) => page.evaluate(async () => {
 });
 const command = (page: Page, c: unknown) => page.evaluate((x) => (globalThis as unknown as Hooks).__based.client.command(x), c);
 const group = (page: Page, id: string) => page.locator(`[data-testid=home-group][data-group=${id}]`);
-const rows = (page: Page) => group(page, "todos").getByTestId("home-row");
+const rows = (page: Page) => group(page, "open").getByTestId("home-row");
 
 async function openHome(page: Page) {
   await page.goto("/#home");
@@ -43,7 +43,7 @@ async function longPage(page: Page, sections: number) {
   }
   await expect(editor.locator('.bx2-block[data-type="todo"]')).toHaveCount(sections);
   await openHome(page);
-  await expect(rows(page)).toHaveCount(sections);
+  await expect(rows(page)).toHaveCount(Math.min(sections, 8));
 }
 
 const shots = async (page: Page, name: string) => {
@@ -143,7 +143,7 @@ test("Home: die Seite in der Vorschau lässt sich bearbeiten, und ihre Gliederun
   // beim Schließen holt Home die Liste neu: das abgehakte Kästchen ist weg
   await page.getByTestId("home-preview-close").click();
   await expect(rows(page)).toHaveCount(7);
-  await expect(group(page, "todos")).not.toContainText("Step 7");
+  await expect(group(page, "open")).not.toContainText("Step 7");
 });
 
 test("Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen Zeilen ab und wieder an", async ({ page }) => {
@@ -169,4 +169,38 @@ test("Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen 
   await settled(page);
   await openHome(page);
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toBeVisible({ timeout: 10_000 });
+});
+
+// 24.12.2026 (Elija: „was ist der Unterschied zwischen To-dos und Tasks? Das macht irgendwie keinen Sinn.“): Kästchen aus
+// Seiten stehen bei den Aufgaben ohne Datum in einer Gruppe. Höchstens acht frische stehen offen, der Rest ist eine
+// Zeile, die mit Klick oder Enter aufklappt.
+test("Home: Kästchen aus Seiten und Aufgaben sind eine Liste, ältere klappen mit einer Zeile auf", async ({ page }) => {
+  await longPage(page, 10);
+  await expect(page.locator("[data-testid=home-group][data-group=todos]")).toHaveCount(0);
+  const open = group(page, "open");
+  await expect(open.locator(".home-group-label")).toContainText("No date");
+  await expect(open.locator(".home-group-count")).toHaveText("8");
+  const more = open.getByTestId("home-more");
+  await expect(more).toContainText("2 more to-dos in pages");
+  await shots(page, "one-list");
+  // Klick klappt auf, ohne eine Vorschau zu öffnen
+  await more.click();
+  await expect(rows(page)).toHaveCount(10);
+  await expect(more).toContainText("Show fewer to-dos");
+  await expect(page.getByTestId("home-preview")).toHaveCount(0);
+  await shots(page, "one-list-open");
+  // Tastatur: J bis zur Zeile, Enter klappt zu; genau eine Zeile ist gewählt
+  await rows(page).last().click();
+  await page.keyboard.press("j");
+  await expect(more).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("home-preview")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(rows(page)).toHaveCount(8);
+  await expect(more).toContainText("2 more to-dos in pages");
+  await expect(more).toHaveAttribute("aria-selected", "true");
+  // ⌘A wählt nur Abhakbares: die Zeile zum Aufklappen gehört nicht zur Auswahl
+  await page.keyboard.press("k");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.getByTestId("home-batch")).toContainText("8 selected");
+  await expect(more).not.toHaveAttribute("data-picked", "");
 });

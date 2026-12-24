@@ -13,11 +13,11 @@ import { MAIL_REVIEW } from "./today.js";
 import { objectAttr } from "../shell/objects.js";
 
 const KIND_ICON: Record<HomeItemKind, IconName> = {
-  approval: "perm", question: "ask", stale: "stop", running: "agent", queued: "agent", due: "tasks", event: "calendar", finished: "agent", notification: "inbox",
+  approval: "perm", question: "ask", stale: "stop", running: "agent", queued: "agent", due: "tasks", event: "calendar", finished: "agent", notification: "inbox", more: "chevron",
 };
 
 export const KIND_LABEL: Record<HomeItemKind, string> = {
-  approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", queued: "Queued", due: "Due", event: "Event", finished: "Finished", notification: "Notification",
+  approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", queued: "Queued", due: "Due", event: "Event", finished: "Finished", notification: "Notification", more: "More",
 };
 
 /** Das Ding hinter einer Zeile (für Rechtsklick und „Copy link“, shell/objects.ts). */
@@ -84,25 +84,28 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
-            <span className="home-group-count">{g.items.length}</span>
+            <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}</span>
           </div>
           {g.items.map((it) => {
             const mail = it.key === MAIL_REVIEW;
+            const more = it.kind === "more";
             const time = mail ? "Review" : homeItemTime(it, nowMs);
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected || !!picked?.has(it.key)} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected || !!picked?.has(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
-                icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+                icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : more && it.expanded ? "up" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
                 data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
                 onClick={(e) => {
                   if (desktop) ref.current?.focus({ preventScroll: true });
+                  // „… more to-dos in pages“ klappt auf, statt eine Vorschau zu öffnen
+                  if (more) { onOpen(it); return; }
                   if (onPick && !mail && (e.shiftKey || e.metaKey || e.ctrlKey)) {
                     // Shift-Klick markiert sonst den Text zwischen den beiden Zeilen
                     getSelection()?.removeAllRanges();
@@ -111,7 +114,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
                   }
                   onSelect(it.key);
                   if (mail) onOpen(it);
-                }} onDoubleClick={(e) => { if (!mail && !e.shiftKey && !e.metaKey && !e.ctrlKey) onOpen(it); }} />
+                }} onDoubleClick={(e) => { if (!mail && !more && !e.shiftKey && !e.metaKey && !e.ctrlKey) onOpen(it); }} />
             );
           })}
         </div>

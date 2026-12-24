@@ -96,6 +96,8 @@ const RECENT_DESKTOP = 6;
 const shortTitle = (t: string) => (t.length > 28 ? t.slice(0, 27).trimEnd() + "…" : t);
 /** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
 const DUE_LIMIT = 50;
+/** So viele Kästchen aus Seiten holt Home, wenn die älteren aufgeklappt sind. */
+const TODOS_OPEN_LIMIT = 200;
 
 const requestAsked = (snap: AgentSnapshot, id: string) => toMs(snap.tasks.find((t) => t.id === id)?.data.createdAt ?? 0);
 
@@ -171,8 +173,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [dueRev, setDueRev] = useState(0);
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
-  // BSD-686: offene Kästchen aus allen Seiten (Gruppe „To-dos in pages“), mit denselben Auslösern neu geholt
-  const [openTodos, setOpenTodos] = useState<readonly DueItem[]>([]);
+  // BSD-686: offene Kästchen aus allen Seiten, mit denselben Auslösern neu geholt. Seit 24.12.2026 stehen sie bei den
+  // Aufgaben ohne Datum; ältere sind eine Zeile, die aufklappt (dann werden bis zu TODOS_OPEN_LIMIT geholt).
+  const [openTodos, setOpenTodos] = useState<{ items: readonly DueItem[]; total: number }>({ items: [], total: 0 });
+  const [todosOpen, setTodosOpen] = useState(false);
   // Aufgaben der Projekte für den Projektbaum (22.12.2026, „ein Projekt“), mit denselben Auslösern neu geholt
   const [projectWork, setProjectWork] = useState<ProjectsWork>();
   const minute = Math.floor(now / 60_000);
@@ -187,14 +191,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     let live = true;
     const w = briefWindow(Date.now());
     client.agents<ProjectsWork>({ op: "projectsWork" }).then((x) => { if (live) setProjectWork(x); }, () => undefined);
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos()]).then(([a, b, o, t]) => {
+    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined)]).then(([a, b, o, t]) => {
       if (!live) return;
       setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
       setOpenTasks(o);
-      setOpenTodos(t.items);
+      setOpenTodos(t);
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev, state.agents?.projects]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, state.agents?.projects, todosOpen]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
@@ -237,8 +241,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos, events, inbox, held, hidden }),
-    [now, model, briefDue, openTasks, openTodos, events, inbox, held, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden }),
+    [now, model, briefDue, openTasks, openTodos, todosOpen, events, inbox, held, hidden],
   );
 
   const [focusDay, setFocusDay] = useState<number>();
@@ -372,7 +376,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Eine Seite, die in der Vorschau offen ist, bleibt offen, auch wenn ihr Eintrag die Liste verlässt (z. B. weil
   // man das Kästchen in der Seite selbst abhakt): sonst schlösse sich die Seite mitten im Schreiben.
   const lastSelected = useRef<HomeItem | undefined>(undefined);
-  const inList = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  const atKey = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  // Die Zeile „… more to-dos in pages“ lässt sich mit J/K erreichen, hat aber keine Vorschau: Enter klappt auf.
+  const moreKey = atKey?.kind === "more" ? atKey.key : undefined;
+  const inList = moreKey ? undefined : atKey;
   const selected = inList ?? (selectedKey && lastSelected.current?.key === selectedKey && lastSelected.current.kind === "due" && lastSelected.current.pageID ? lastSelected.current : undefined);
   lastSelected.current = selected;
   const pickedItems = useMemo(() => list.items.filter((it) => picked.has(it.key) && it.canDone), [list, picked]);
@@ -427,6 +434,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const eventBusy = useRef(false);
   const open = (it: HomeItem) => {
     if (it.key === MAIL_REVIEW) { replies.review(); return; }
+    if (it.kind === "more") { setTodosOpen((v) => !v); return; }
     if (it.event) {
       if (state.status.state === "readonly") {
         flushSync(() => setSelectedKey(it.key));
@@ -625,8 +633,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     pick(to, "range");
     return true;
   };
-  const keys = useRef({ list, selectedKey, selected, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
-  keys.current = { list, selectedKey, selected, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
+  const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
+  keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -733,7 +741,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         }
       } else if (move) {
         const cursor = t?.matches(".home-list") ? t.querySelector<HTMLElement>("[data-cursor]")?.dataset.key : undefined;
-        const next = k.selected?.key ? moveSelection(k.list.items, k.selected.key, move)
+        const from = k.selected?.key ?? k.moreKey;
+        const next = from ? moveSelection(k.list.items, from, move)
           : cursor ?? moveSelection(k.list.items, undefined, move);
         if (next === undefined) return;
         e.preventDefault();
@@ -742,6 +751,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         // „e“ gedrückt halten erledigt der Reihe nach (24.12.2026); die Folge hat ein gemeinsames Undo
         e.preventDefault();
         k.done(k.selected);
+      } else if (e.key === "Enter" && free && k.moreKey) {
+        e.preventDefault();
+        k.open(k.list.items.find((it) => it.key === k.moreKey)!);
       } else if (e.key === "Enter" && free && (k.selected || (!k.phone && t?.matches(".home-list") && k.list.items.length))) {
         e.preventDefault();
         const item = k.selected ?? k.list.items.find(it => it.key === t?.querySelector<HTMLElement>("[data-cursor]")?.dataset.key);
@@ -995,7 +1007,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : (
         <>
           {!listed && <p className="t-desc home-quiet">No tasks or events coming up.</p>}
-          <HomeList desktop={!phone} elsewhere={elsewhere} list={list} since={since} nowMs={now} selected={selected?.key} picked={phone ? undefined : picked} onPick={phone ? undefined : pick} onSelect={setSelectedKey} onOpen={open} />
+          <HomeList desktop={!phone} elsewhere={elsewhere} list={list} since={since} nowMs={now} selected={selected?.key ?? moreKey} picked={phone ? undefined : picked} onPick={phone ? undefined : pick} onSelect={setSelectedKey} onOpen={open} />
           <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
         </>
       )}

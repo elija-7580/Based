@@ -345,7 +345,7 @@ export type Request =
   /** Startseite, „e“: eine fällige Zeile abhaken (Status in die Erledigt-Gruppe bzw. Checkbox an). Antwort: boolean. */
   | { type: "completeDue"; rowID: string }
   /** BSD-686: offene Kästchen aus allen Seiten (Antwort: `{ items: DueItem[]; total }`), eines abhaken (boolean), eines zur Aufgabe machen (Antwort: Kennung der Zeile). */
-  | { type: "openTodos" }
+  | { type: "openTodos"; limit?: number }
   | { type: "completeTodo"; blockID: string }
   | { type: "todoToTask"; blockID: string }
   /** Chats, Transkripte und Agent-Werkzeuge (BSD-159, worker/chat.ts). */

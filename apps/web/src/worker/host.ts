@@ -311,7 +311,7 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(this.todoIndex().list(this.store)); break;
+        case "openTodos": reply(this.todoIndex().list(this.store, msg.limit)); break;
         case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           const made = todoToTask(this.store, msg.blockID);
