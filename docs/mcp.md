@@ -67,7 +67,9 @@ grammars moved out of the descriptions into `based_guide` (topics `blocks`, `boa
 When an email account (docs/mail.md) or a CalDAV calendar (docs/calendar.md) is connected on the server, `POST /mcp`
 also lists their tools: `mail_list`, `mail_read`, `mail_mark`, `mail_move`, `mail_draft`, `mail_send` and
 `calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event`, `calendar_invite`,
-`calendar_delete_event`. Without an account they are not in the list (no tokens spent). The tools come from the
+`calendar_delete_event`. With a public address (`BASED_SHARE_URL`) the scheduling links are listed too:
+`booking_link_list`, `booking_link_create` (slots of one length inside working hours between two dates, busy times
+left out, the address is returned once) and `booking_link_delete`. Without an account they are not in the list (no tokens spent). The tools come from the
 server's own hosts (`mailToolHost`, `caldav.tools`; `extra` in `createMcpServer`), not from `WorkspaceTools`, so
 `more_tools` does not show them; they are always in the list, compact or not. Writing calls follow the permission
 rules like every other tool.

@@ -140,6 +140,11 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   ziehen legt einen Termin über die Tage dazwischen an; der untere Rand eines Termins lässt sich in spätere Tage
   ziehen (bei mehrtägigen sitzt der Griff am letzten Tag); in der Ganztagszeile ergibt Ziehen über Spalten einen
   mehrtägigen Ganztagstermin. Rückwärts ziehen zählt genauso.
+- **Agenten und Buchungslinks** (24.12., Elija: der Agent soll „Scheduling Links ausschicken“ können):
+  `booking_link_create` (Titel, von/bis als Datum, Dauer, Arbeitszeit, Zone) legt denselben Link an wie „Booking
+  link“ in der App und gibt die Adresse einmal zurück; `booking_link_list`, `booking_link_delete`. Server-Agenten und
+  MCP-Clients haben sie (`bookingToolHost`, apps/server/src/booking-routes.ts), der Chat in der App noch nicht.
+  Verschickt wird mit `mail_send`, das immer fragt. `workspace_calendar_create_event`/`_update_event` kennen `remind` (Minuten, -1 = keine) und `remindDefault`.
 - **Wochenenden** (Runde 5, BusyCal „Show Weekends“): `H` oder „Show weekends in the week“ unter „Calendars and
   display“ blendet Samstag und Sonntag in der Wochenansicht aus (je Gerät, `calendarWeekends`). Monat und Liste zeigen
   sie weiter.
