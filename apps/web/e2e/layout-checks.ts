@@ -121,6 +121,12 @@ export async function overlaps(page: Page): Promise<string[]> {
         const top = hit && (a.el.contains(hit) || hit.contains(a.el) ? a : b.el.contains(hit) || hit.contains(b.el) ? b : undefined);
         if (!top) continue; // etwas Drittes liegt darüber
         const other = top === a ? b : a;
+        // Eine Leiste mit Verlauf als Grund (Eingabefeld auf Home) lässt den Text dahinter auslaufen: auch verdeckt.
+        const veiled = (el: Element, from: Element) => {
+          for (let p: Element | null = el; p && !p.contains(from); p = p.parentElement) if (getComputedStyle(p).backgroundImage.includes("gradient")) return true;
+          return false;
+        };
+        if (veiled(a.el, b.el) || veiled(b.el, a.el)) continue;
         let covered = false;
         for (let p: Element | null = top.el; p && !p.contains(other.el); p = p.parentElement) {
           const bg = getComputedStyle(p).backgroundColor;
