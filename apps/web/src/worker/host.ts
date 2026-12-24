@@ -103,7 +103,7 @@ import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
+import { datedPages, datedSources, doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
 import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 import { changeWorkspaceEvent } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
@@ -309,6 +309,8 @@ export class StoreHost {
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
+        case "datedSources": reply(datedSources(this.store)); break;
+        case "datedPages": reply(datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "openTodos": reply(this.todoIndex().list(this.store)); break;
@@ -685,7 +687,8 @@ export class StoreHost {
       case "seed": return this.seed(c.count, c.prefix ?? "Page");
       case "seedDatabase": return this.seedDatabase(c.count);
       case "seedRelated": return this.seedRelated(c.target, c.count);
-      case "seedDueTasks": return this.seedDueTasks();
+      case "seedDueTasks": return this.seedDueTasks(c.overdue);
+      case "seedDatedPages": return this.seedDatedPages();
       case "storeInfo": return { partial: store.isPartial, loadedBlocks: store.blocks.loadedSize, totalBlocks: store.blocks.size, fullLoads: [...this.fullLoads] } satisfies StoreInfo;
     }
   }
@@ -816,7 +819,7 @@ export class StoreHost {
     return true;
   }
 
-  private seedDueTasks(): string {
+  private seedDueTasks(overdue = 0): string {
     const store = this.store;
     const made = createDatabase(store, { parent: "w", title: "Due tasks", viewType: "board", sampleRows: 0, undoable: false });
     const db = structuredClone(store.databases.get(made.databaseID)!);
@@ -835,6 +838,8 @@ export class StoreHost {
       ["File the tax return", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3).getTime()), false, open!],
       ["Plan the offsite", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 3).getTime()), false, open!],
     ];
+    // Kalender (24.12.2026): viel Überfälliges auf einmal, wie nach einem Import.
+    for (let i = 1; i <= overdue; i++) rows.push(["Overdue item " + i, sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3 - i).getTime()), false, open!]);
     const keys = keysBetween(rows.length, undefined, undefined);
     store.transact("Seed due tasks", (tx) => {
       tx.put({ kind: "database", data: db });
@@ -847,6 +852,35 @@ export class StoreHost {
       });
     }, { undoable: false });
     return made.blockID;
+  }
+
+  /** Für Tests: eine Datenbank „Journal“ mit Datum (keine Aufgabenliste) und drei Seiten: heute, morgen 10:00, ein Bereich. */
+  private seedDatedPages(): string {
+    const store = this.store;
+    const made = createDatabase(store, { parent: "w", title: "Journal", viewType: "table", sampleRows: 0, undoable: false });
+    const db = structuredClone(store.databases.get(made.databaseID)!);
+    db.properties = db.properties.filter((p) => p.type !== "status" && p.type !== "checkbox");
+    const date = { id: crypto.randomUUID(), name: "Date", type: "date" };
+    db.properties.push(date);
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    const sw = (ms: number) => (ms - 978_307_200_000) / 1000;
+    const at = (days: number, hours = 0) => sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, hours).getTime());
+    const rows: [string, { start: number; includeTime: boolean; end?: number }][] = [
+      ["Review of the year", { start: at(0), includeTime: false }],
+      ["Podcast recording", { start: at(1, 10), includeTime: true }],
+      ["Retreat", { start: at(2), end: at(3), includeTime: false }],
+    ];
+    const keys = keysBetween(rows.length, undefined, undefined);
+    store.transact("Seed dated pages", (tx) => {
+      tx.put({ kind: "database", data: db });
+      const now = store.now();
+      rows.forEach(([text, value], i) => tx.put({ kind: "block", data: {
+        id: crypto.randomUUID().toUpperCase(), type: "page", parent: "d:" + db.id, sk: keys[i]!, text, createdAt: now, updatedAt: now,
+        values: { [date.id]: { date: { _0: value } } },
+      } }));
+    }, { undoable: false });
+    return made.databaseID;
   }
 
   // MARK: Änderungen → UI

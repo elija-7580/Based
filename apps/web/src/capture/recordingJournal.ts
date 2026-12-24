@@ -14,6 +14,7 @@
 
 import type { AudioTrackRole } from "@based/core";
 import { wavPieces } from "../meeting/nativeSystemAudio.js";
+import { whenReleased } from "../shell/leftoverLock.js";
 
 const DB = "based-recording-journal-v1";
 const lockName = (id: string) => "based-recording:" + id;
@@ -99,7 +100,7 @@ export async function discardRecording(id: string): Promise<void> {
 async function idle(id: string): Promise<boolean> {
   if (live.has(id)) return false;
   if (!navigator.locks) return true;
-  return navigator.locks.request(lockName(id), { ifAvailable: true }, async lock => lock !== null);
+  return await whenReleased(navigator.locks, lockName(id), async () => true) ?? false;
 }
 
 async function kept(device: string | undefined): Promise<Meta[]> {

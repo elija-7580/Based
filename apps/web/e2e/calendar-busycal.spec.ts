@@ -177,3 +177,152 @@ test("Keys sit on the buttons: Today shows T, the selected event shows Enter and
     }
   }
 });
+
+test("Views on 1 to 5, plus and minus change the days or weeks shown, H hides weekends", async ({ page, browserName }) => {
+  await page.addInitScript(() => localStorage.setItem("based.calendar.view", JSON.stringify("week")));
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await screen.locator(".cal-body").focus();
+  const tab = (name: string) => screen.getByRole("radio", { name, exact: true });
+  // Wie BusyCal ⌘1–5: Tag, Woche, Monat, Jahr, Liste.
+  for (const [key, name] of [["1", "Day"], ["3", "Month"], ["4", "Year"], ["5", "List"], ["2", "Week"]] as const) {
+    await page.keyboard.press(key);
+    await expect(tab(name)).toBeChecked();
+  }
+  const columns = screen.locator(".cal-hours");
+  await expect(columns).toHaveCount(7);
+  // Minus und Plus: ein Tag weniger, ein Tag mehr; sieben Tage sind wieder „One week“.
+  await page.keyboard.press("-");
+  await expect(columns).toHaveCount(6);
+  await page.keyboard.press("-");
+  await expect(columns).toHaveCount(5);
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await expect(columns).toHaveCount(7);
+  expect(await page.evaluate(() => localStorage.getItem("based.calendar.days"))).toBe("0");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("+");
+  await expect(columns).toHaveCount(14);
+  for (let i = 0; i < 7; i++) await page.keyboard.press("-");
+  await expect(columns).toHaveCount(7);
+  // E blendet Samstag und Sonntag aus: fünf Spalten, keine heißt Sat oder Sun.
+  await page.keyboard.press("h");
+  await expect(columns).toHaveCount(5);
+  await expect(screen.locator(".cal-day").filter({ hasText: /Sat|Sun/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    await page.screenshot({ path: "../../docs/design/screens/web-calendar-workweek-light-1280.png" });
+  }
+  await page.keyboard.press("h");
+  await expect(columns).toHaveCount(7);
+  // Monat: Plus und Minus ändern die Wochen.
+  await page.keyboard.press("3");
+  const rows = screen.locator(".cal-date");
+  await page.keyboard.press("-");
+  await expect(rows).toHaveCount(35);
+  await page.keyboard.press("-");
+  await expect(rows).toHaveCount(28);
+});
+
+// Elija, 24.12.2026 (Anruf): „ich kann im Kalender nicht über Tage hinweg mit der Maus Events schedulen … ich kann das
+// nicht länger ziehen … nicht Freitag, Samstag, Sonntag oben entlang ziehen.“ Wie in BusyCal: aufziehen über Spalten,
+// am unteren Rand in den nächsten Tag verlängern, in der Ganztagszeile über Tage ziehen.
+test("Mouse: drag across days in the grid and in the all-day row, stretch an event into the next day", async ({ page, browserName }) => {
+  test.slow();
+  await page.addInitScript(() => localStorage.setItem("based.calendar.view", JSON.stringify("week")));
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  const columns = screen.locator(".cal-hours");
+  await expect(columns).toHaveCount(7);
+  const box = async (i: number, of = columns) => (await of.nth(i).boundingBox())!;
+  const save = async (title: string) => {
+    await page.getByRole("textbox", { name: "Title" }).fill(title);
+    await page.getByRole("textbox", { name: "Title" }).press("Enter");
+  };
+
+  // 1. Im Raster von Spalte 2 bis Spalte 4 ziehen: die Auswahl steht in drei Spalten, der Termin danach auch.
+  // Die Spalten sind höher als das Fenster: gezogen wird im sichtbaren Teil unter dem Kopf.
+  const top = await screen.locator(".cal-grid-head").evaluate((el) => el.getBoundingClientRect().bottom);
+  const a = await box(1), c = await box(3);
+  await page.mouse.move(a.x + a.width / 2, top + 40);
+  await page.mouse.down();
+  await page.mouse.move(c.x + c.width / 2, top + 120, { steps: 6 });
+  await expect(screen.getByTestId("calendar-selection")).toHaveCount(3);
+  // Die Spanne steht einmal, mit Wochentagen.
+  await expect(screen.getByTestId("calendar-selection").first()).toHaveText(/^\w{3} \d\d:\d\d – \w{3} \d\d:\d\d$/);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-calendar-drag-days-light-1280.png" });
+  await page.mouse.up();
+  await save("Conference");
+  await expect(columns.locator(".cal-event", { hasText: "Conference" })).toHaveCount(3);
+  await page.keyboard.press("Escape");
+
+  // 2. Ganztagszeile: von der fünften bis zur siebten Spalte ziehen ergibt einen dreitägigen Ganztagstermin.
+  const whole = screen.locator(".cal-whole");
+  const e = await box(4, whole), g = await box(6, whole);
+  await page.mouse.move(e.x + e.width / 2, e.y + e.height - 6);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height - 6, { steps: 6 });
+  await expect(screen.locator(".cal-whole[data-over]")).toHaveCount(3);
+  await page.mouse.up();
+  await save("Trip");
+  await expect(whole.locator(".cal-event", { hasText: "Trip" })).toHaveCount(3);
+  await page.keyboard.press("Escape");
+
+  // 3. Am unteren Rand in die nächste Spalte ziehen: der Termin reicht in den nächsten Tag.
+  const last = columns.nth(3).locator(".cal-event", { hasText: "Conference" });
+  const grip = (await last.locator(".cal-resize").boundingBox())!;
+  const d = await box(4);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(d.x + d.width / 2, top + 200, { steps: 6 });
+  await page.mouse.up();
+  await expect(columns.locator(".cal-event", { hasText: "Conference" })).toHaveCount(4);
+  await page.mouse.move(5, 400);
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    expect(await noSideScroll(page)).toBe(true);
+    await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-multi-day-light-${size.width}.png` });
+  }
+});
+
+// Elija, 24.12.2026 (Anruf): „wenn man dann gewisse Seiten auch im Kalender sieht.“ Datenbanken mit Datum lassen sich
+// unter „Calendars and display“ einzeln einschalten; ihre Seiten stehen am Tag, ein Klick öffnet die Seite.
+for (const theme of ["light", "dark"] as const) {
+  test(`Pages with a date show in the calendar once their database is switched on (${theme})`, async ({ page, browserName }) => {
+    test.slow();
+    await page.addInitScript((t) => { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); localStorage.setItem("based.calendar.view", JSON.stringify("week")); }, theme);
+    await page.setViewportSize(SIZES[0]!);
+    const screen = await openCalendar(page);
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDatedPages" }));
+    // Aus: nichts steht im Kalender.
+    await expect(screen.locator(".cal-event")).toHaveCount(0);
+    await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();
+    await page.getByRole("menuitem", { name: /Calendars and display/ }).click();
+    const box = page.getByRole("checkbox", { name: /Journal/ });
+    await expect(box).not.toBeChecked();
+    await box.check();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      await box.scrollIntoViewIfNeeded();
+      await expect(box).toBeVisible();
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-switch-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize(SIZES[0]!);
+    await page.getByRole("button", { name: "Done" }).click();
+    // Heute ganztägig, morgen mit Uhrzeit, der Bereich über zwei Tage.
+    await expect(screen.locator(".cal-whole .cal-event", { hasText: "Review of the year" })).toHaveCount(1);
+    await expect(screen.locator(".cal-hours .cal-event", { hasText: "Podcast recording" })).toHaveCount(1);
+    await expect(screen.locator(".cal-whole .cal-event", { hasText: "Retreat" })).toHaveCount(2);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize(SIZES[0]!);
+    // Ein Klick öffnet die Seite, kein Termin-Formular.
+    await screen.locator(".cal-whole .cal-event", { hasText: "Review of the year" }).click();
+    await expect(page).toHaveURL(/#page-/);
+    await expect(page.getByText("Review of the year").first()).toBeVisible();
+  });
+}

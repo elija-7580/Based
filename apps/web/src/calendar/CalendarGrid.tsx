@@ -28,6 +28,8 @@ interface GridProps {
   move:(e:CalendarEvent,start:number,end:number,copy?:boolean)=>void; movable:(e:CalendarEvent)=>boolean;
   /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
   count:number; flow?:boolean; go:(day:number,view:View)=>void;
+  /** `false`: die Wochenansicht zeigt Samstag und Sonntag nicht. */
+  weekends?:boolean;
   task: { current:Task | undefined }; color:(id?:string)=>number;
   /** Fällige Aufgaben je Tag (dayTasks.ts). Ohne `finish` (nur lesen) stehen sie ohne Häkchen da. */
   /** Mehr als ein Kalender: nur dann steht der Name des Kalenders an der Zeile der Liste. */
@@ -69,7 +71,13 @@ export function MiniMonth({day,first,onSelect,now,marked,month}:{
 }
 
 type Drag = {item:CalendarEvent; offset:number};
-type Select = {day:number; start:number; end:number; item?:CalendarEvent};
+// `to` ist der Tag unter dem Zeiger, wenn über Tage hinweg gezogen wird (wie in BusyCal); fehlt er, gilt `day`.
+type Select = {day:number; start:number; end:number; to?:number; item?:CalendarEvent};
+/** Anfang und Ende einer Auswahl als Zeitpunkte, in zeitlicher Folge (rückwärts gezogen zählt genauso). */
+const span = (s:Select) => {
+  const a=atMinutes(s.day,s.start), b=atMinutes(s.to??s.day,s.end);
+  return a<=b ? {from:a,to:b} : {from:b,to:a};
+};
 const position = (el:HTMLElement, y:number, snap=15) => {
   const rect=el.getBoundingClientRect();
   return Math.min(1440-snap,Math.max(0,Math.floor((y-rect.top)/rect.height*1440/snap)*snap));
@@ -79,12 +87,19 @@ const keyboard = (open:()=>void) => (e:React.KeyboardEvent<HTMLElement>)=>{
 };
 export function CalendarGrid(p:GridProps) {
   const {view,day,from,now,events,first}=p;
-  const days=useMemo(()=>weekDates(from,view==="list"?7:p.count),[from,view,p.count]);
+  // Ohne Wochenenden fallen Samstag und Sonntag nur in der Wochenansicht weg; bleibt dabei kein Tag übrig, stehen alle da.
+  const days=useMemo(()=>{
+    const all=weekDates(from,view==="list"?7:p.count);
+    const work=view==="week" && p.weekends===false ? all.filter(d=>{const n=new Date(d).getDay(); return n!==0 && n!==6;}) : all;
+    return work.length ? work : all;
+  },[from,view,p.count,p.weekends]);
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
   const [selection,setSelection]=useState<Select>();
   const [over,setOver]=useState<{day:number;min?:number}>();
+  // Ganztagszeile: mit der Maus über mehrere Tage ziehen legt einen mehrtägigen Termin an.
+  const [whole,setWhole]=useState<{from:number;to:number}>();
   const canvas=useRef<HTMLDivElement>(null);
   const timeline=useRef<HTMLDivElement>(null);
   const selected=useRef<HTMLDivElement>(null);
@@ -102,7 +117,9 @@ export function CalendarGrid(p:GridProps) {
     const windowKey = view + ":" + from + ":" + today;
     if (!canvas.current || !timeline.current) { scrolled.current = undefined; return; }
     // Wait for the initial range. Refreshes, filters and edits must not reset manual scrolling.
-    if (p.loading || scrolled.current === windowKey) return;
+    // Ohne Höhe (Bereich noch verdeckt oder nicht ausgelegt) griffe das Rollen ins Leere und gälte doch als erledigt:
+    // dann später noch einmal (`now` tickt jede Minute, die Größe ändert sich beim Einblenden).
+    if (p.loading || scrolled.current === windowKey || !canvas.current.clientHeight || !timeline.current.offsetHeight) return;
     scrolled.current = windowKey;
     if (!p.selected) {
       const hourHeight=timeline.current.offsetHeight/24;
@@ -135,7 +152,7 @@ export function CalendarGrid(p:GridProps) {
         {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
-      {rows.length>limit ? <span className="t-meta">+{rows.length-limit} more tasks</span> : null}
+      {rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
     </div>;
   };
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
@@ -182,7 +199,7 @@ export function CalendarGrid(p:GridProps) {
       },
     };
   }
-  function chip(e:CalendarEvent,style?:CSSProperties,compact=false) {
+  function chip(e:CalendarEvent,style?:CSSProperties,compact=false,on?:number) {
     const draggable=p.movable(e)&&p.writable;
     const clash=p.conflicts.has(eventKey(e));
     const description=[timeRange(e),e.title,e.location,e.calendar,clash?"Overlaps another event":undefined,e.free?"Free":undefined].filter(Boolean).join(" · ");
@@ -199,14 +216,14 @@ export function CalendarGrid(p:GridProps) {
       {compact && !e.allDay ? <span className="t-meta">{clock(e.startMs)} </span>:null}
       <strong>{clash?<span className="cal-clash" aria-hidden="true">! </span>:null}{e.taskID?"Task · ":""}{e.title}</strong>
       {!compact ? <span className="t-meta">{timeRange(e)}{e.location?" · "+e.location:""}</span>:null}
-      {!compact && draggable && startOfDay(e.startMs)===startOfDay(e.endMs-1) ? <span className="cal-resize" title="Drag to change end time" draggable={false}
+      {!compact && draggable && (on===undefined ? startOfDay(e.startMs)===startOfDay(e.endMs-1) : on===startOfDay(e.endMs-1)) ? <span className="cal-resize" title="Drag to change end time" draggable={false}
         onPointerDown={(ev)=>{
           if(ev.button!==0 || ev.pointerType==="touch") return;
           ev.stopPropagation();ev.preventDefault();
           const col=ev.currentTarget.closest<HTMLElement>(".cal-hours");
           if(!col) return;
           col.setPointerCapture(ev.pointerId);
-          setSelection({day:startOfDay(e.startMs),start:minutes(e.startMs),end:minutes(e.endMs)||1440,item:e});
+          setSelection({day:startOfDay(e.startMs),start:minutes(e.startMs),to:startOfDay(e.endMs-1),end:minutes(e.endMs)||1440,item:e});
         }} />:null}
     </div>;
   }
@@ -234,16 +251,33 @@ export function CalendarGrid(p:GridProps) {
   const allDay=days.map((d)=>dayEntries(events,d).filter((e)=>e.allDay));
   const stop=(ev:PointerEvent<HTMLDivElement>)=>{
     if(!selection || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
-    const {day:date,start,end,item}=selection;
+    const {start,end,item}=selection;
     setSelection(undefined);
     ev.currentTarget.releasePointerCapture(ev.pointerId);
     if(item) {
-      const finish=atMinutes(date,Math.min(1440,Math.max(start+15,end)));
-      if(finish>item.startMs && item.endMs!==finish) p.move(item,item.startMs,finish);
+      const finish=Math.max(item.startMs+15*60000,atMinutes(selection.to??selection.day,Math.min(1440,end)));
+      if(item.endMs!==finish) p.move(item,item.startMs,finish);
     } else {
-      const a=atMinutes(date,Math.min(start,end)), b=atMinutes(date,Math.max(start,end)+(start===end?60:15));
-      if(b>a)p.edit({defaultStart:a,defaultEnd:b});
+      const at=span(selection), same=at.from===at.to;
+      p.edit({defaultStart:at.from,defaultEnd:atMinutes(startOfDay(at.to),minutes(at.to)+(same&&start===end?60:15))});
     }
+  };
+  /** Der Tag unter dem Zeiger: die Spalten von Kopf und Raster sind gleich breit. */
+  const dayAt=(x:number)=>{
+    const box=timeline.current?.getBoundingClientRect();
+    if(!box || !box.width) return days[0]!;
+    return days[Math.max(0,Math.min(days.length-1,Math.floor((x-box.left)/(box.width/days.length))))]!;
+  };
+  /** Der Teil der Auswahl an diesem Tag in Minuten, oder nichts. */
+  const part=(s:Select,d:number)=>{
+    const at=span(s);
+    const a=s.item ? s.item.startMs : at.from;
+    const b=s.item ? Math.max(a+15*60000,atMinutes(s.to??s.day,s.end)) : atMinutes(startOfDay(at.to),minutes(at.to)+(at.from===at.to?60:15));
+    if(b<=d || a>=nextDay(d)) return undefined;
+    // Über mehrere Tage steht die ganze Spanne einmal, am ersten sichtbaren Tag; die übrigen Teile bleiben still.
+    const several=startOfDay(a)!==startOfDay(b-1), first=a>=d || d===days[0];
+    const label=!several ? clock(a)+" – "+clock(b) : first ? weekday.format(a)+" "+clock(a)+" – "+weekday.format(b-1)+" "+clock(b) : "";
+    return {a:a<=d?0:minutes(a),b:b>=nextDay(d)?1440:minutes(b),label};
   };
   return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
     <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} style={{"--cal-columns":days.length} as CSSProperties}>
@@ -251,10 +285,25 @@ export function CalendarGrid(p:GridProps) {
         <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}<span>Local</span></div>
         {days.map(d=><div className="cal-day" key={d} data-today={d===today||undefined}>{dayButton(d)}</div>)}
         <div className="cal-zone t-meta">All day</div>
-        {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined||undefined} {...dropDay(d)}
-          onClick={ev=>{if(ev.target===ev.currentTarget && p.writable)p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
+        {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined || (whole && d>=Math.min(whole.from,whole.to) && d<=Math.max(whole.from,whole.to)) || undefined} {...dropDay(d)}
+          onPointerDown={ev=>{
+            pointer.current=ev.pointerType;
+            if(!p.writable || ev.button!==0 || ev.target!==ev.currentTarget || ev.pointerType==="touch") return;
+            ev.currentTarget.setPointerCapture(ev.pointerId);
+            setWhole({from:d,to:d});
+          }} onPointerMove={ev=>{
+            if(!whole || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
+            const to=dayAt(ev.clientX);
+            if(to!==whole.to) setWhole({...whole,to});
+          }} onPointerUp={ev=>{
+            if(!whole || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
+            ev.currentTarget.releasePointerCapture(ev.pointerId);
+            setWhole(undefined);
+            p.edit({defaultStart:Math.min(whole.from,whole.to),defaultEnd:nextDay(Math.max(whole.from,whole.to)),defaultAllDay:true});
+          }} onPointerCancel={()=>setWhole(undefined)}
+          onClick={ev=>{if(ev.target===ev.currentTarget && p.writable && pointer.current==="touch")p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
           {allDay[i]!.map(e=>chip(e,undefined,true))}
-          {due(d,days.length>7?2:4)}
+          {due(d,days.length>7?2:3)}
         </div>)}
       </div>
       <div className="cal-time-labels" aria-hidden="true">
@@ -262,7 +311,7 @@ export function CalendarGrid(p:GridProps) {
       </div>
       <div className="cal-lanes" ref={timeline}>
         {days.map(d=>{
-          const sel=selection?.day===d?selection:undefined;
+          const sel=selection ? part(selection,d) : undefined;
           const focus=over?.day===d?over.min:undefined;
           return <div className="cal-hours" key={d} data-weekend={weekend(d)||undefined} data-today={d===today||undefined} data-editable={p.writable||undefined}
             aria-label={keyForDay(d)} {...dropDay(d,true)}
@@ -274,14 +323,15 @@ export function CalendarGrid(p:GridProps) {
               setSelection({day:d,start,end:start});
             }} onPointerMove={ev=>{
               if(!selection || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
-              const end=position(ev.currentTarget,ev.clientY);
-              if(selection.end!==end) setSelection({...selection,end});
+              // Mit gehaltener Maus in eine andere Spalte: der Termin reicht über die Tage dazwischen.
+              const end=position(ev.currentTarget,ev.clientY), to=dayAt(ev.clientX);
+              if(selection.end!==end || (selection.to??selection.day)!==to) setSelection({...selection,end,to});
             }} onPointerUp={stop} onPointerCancel={()=>setSelection(undefined)}
             onClick={ev=>{if(p.writable && ev.target===ev.currentTarget && pointer.current==="touch")
               p.edit({defaultStart:atMinutes(d,position(ev.currentTarget,ev.clientY))});}}>
-            {place(events,d).map(({item,from:a,to:b,column,columns})=>chip(item,{top:pct(a),height:"calc("+pct(b-a)+" - 1px)",left:100*column/columns+"%",width:"calc("+100/columns+"% - 2px)"}))}
-            {sel ? <div className="cal-selection t-meta" style={{top:pct(Math.min(sel.start,sel.end)),height:pct(Math.abs(sel.end-sel.start)+(sel.item?0:sel.start===sel.end?60:15))}}>
-              {clock(atMinutes(d,Math.min(sel.start,sel.end)))} – {clock(atMinutes(d,Math.max(sel.start,sel.end)+(sel.item?0:sel.start===sel.end?60:15)))}</div> : null}
+            {place(events,d).map(({item,from:a,to:b,column,columns})=>chip(item,{top:pct(a),height:"calc("+pct(b-a)+" - 1px)",left:100*column/columns+"%",width:"calc("+100/columns+"% - 2px)"},false,d))}
+            {sel ? <div className="cal-selection t-meta" data-testid="calendar-selection" style={{top:pct(sel.a),height:pct(sel.b-sel.a)}}>
+              {sel.label}</div> : null}
             {focus!==undefined ? <div className="cal-selection t-meta" style={{top:pct(focus),height:pct(60)}}>{clock(atMinutes(d,focus))}</div> : null}
             {d===today ? <div className="cal-now" style={{top:pct(minutes(now))}}><span>{clock(now)}</span></div>:null}
           </div>;

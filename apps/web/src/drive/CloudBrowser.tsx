@@ -137,7 +137,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => void act(async () => { await disconnectKDrive(); retry(); })} />
       </>}
       {computer && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
-      {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync" })} />}
+      {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}
       {!!directory?.entries.length && <div className="drive-search">
         <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />
       </div>}

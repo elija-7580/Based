@@ -62,6 +62,10 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     if (isRunsDatabase(store.blocks.get(db.blockID))) continue;
     const rule = dueRule(db);
     if (!rule) continue;
+    // 24.12.2026 (Elija: „manche gehen weg, manche nicht … macht wenig Sinn“): Nur was sich erledigen lässt, ist eine
+    // Aufgabe. Ein Status ohne Erledigt-Gruppe galt als „nie erledigt“: solche Zeilen standen mit Kästchen auf Home und
+    // im Kalender, und das Abhaken ging nicht. `dueRule` bleibt, wie es ist (andere lesen daraus nur die Datums-Spalte).
+    if (!doneValue(db)) continue;
     const dbTitle = plainText(db.title) || "Untitled";
     for (const row of rowsOf(store, db.id)) {
       if (row.props?.isTemplate) continue;

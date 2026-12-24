@@ -558,7 +558,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
     await shot("question");
     await card(page).getByRole("button", { name: "File as note" }).click();
-    await page.goto("/#prefs-agents");
+    await page.goto("/#prefs-agent-work");
     const s = page.getByTestId("agent-settings");
     await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
     await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");

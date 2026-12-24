@@ -181,7 +181,7 @@ export function AgentsView(p: Props) {
                 {agent.last ? <BasedButton key="last" label="Last run" variant="ghost" {...(agent.now ? {} : { keys: "W" })} ariaLabel={`Last run of ${agent.name}`} onClick={() => onNavigate({ name: "agent", id: agent.last!.runID })} /> : null}
                 <BasedIconButton label={`What ${agent.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => p.onMemory(agent.id)} />
                 {agent.main
-                  ? <BasedIconButton label="Main agent settings" tooltip="Settings" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "agents" })} />
+                  ? <BasedIconButton label="Main agent settings" tooltip="Settings" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "agent-work" })} />
                   : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
                 {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: "A" })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
               </span>

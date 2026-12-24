@@ -177,7 +177,7 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   // 2 = Board, j setzt den Fokus auf eine Karte, e schließt sie ab; 1 = zurück zur Liste
   await page.keyboard.press("2");
   await expect(tracker.getByRole("tab", { name: "Board", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-row-id]") !== null)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-row-id]"))).toBe(true);
   await page.keyboard.press("e");
   await page.keyboard.press("1");
   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");

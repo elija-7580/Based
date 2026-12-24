@@ -245,7 +245,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     liveText = true;
     // Echtzeit-Text an: Seitentext liegt am Server zusätzlich als eigenes Dokument (server.collab.sqlite)
     for (const p of [a, b]) {
-      await p.goto("/#prefs-sync");
+      await p.goto("/#prefs-sync-advanced");
       const live = p.getByRole("switch", { name: /Real-time text/ });
       await live.click();
       await expect(live).toBeChecked();
