@@ -27,13 +27,16 @@ export const ActivePane = createContext(true);
  * und der Umschalter im Kopf übernimmt. Dieselbe Grenze steht in styles.css (`.area-column`).
  */
 const AREA_COLUMN_QUERY = "(min-width: 70rem)";
-const roomForColumn = () => typeof window === "undefined" || window.matchMedia(AREA_COLUMN_QUERY).matches;
+/** Ohne `matchMedia` (Server, Unit-Tests) gilt das Fenster als breit genug. */
+const columnQuery = (): MediaQueryList | null => (typeof window === "undefined" || typeof window.matchMedia !== "function" ? null : window.matchMedia(AREA_COLUMN_QUERY));
+const roomForColumn = () => columnQuery()?.matches ?? true;
 
 /** Hat das Fenster Platz für die Spalte des Bereichs? Sonst zeigt die Leiste „More“ (components/Sidebar.tsx). */
 export function useAreaColumnRoom(): boolean {
   const [room, setRoom] = useState(roomForColumn);
   useEffect(() => {
-    const mq = window.matchMedia(AREA_COLUMN_QUERY);
+    const mq = columnQuery();
+    if (!mq) return;
     const read = () => setRoom(mq.matches);
     read();
     mq.addEventListener("change", read);
@@ -131,9 +134,9 @@ export function useAreaSidebarShown(): boolean {
     read();
     const mo = new MutationObserver(read);
     mo.observe(root, { attributes: true, attributeFilter: ["data-sidebar"] });
-    const mq = window.matchMedia(AREA_COLUMN_QUERY);
-    mq.addEventListener("change", read);
-    return () => { mo.disconnect(); mq.removeEventListener("change", read); };
+    const mq = columnQuery();
+    mq?.addEventListener("change", read);
+    return () => { mo.disconnect(); mq?.removeEventListener("change", read); };
   }, []);
   return active && !!slot && !folded;
 }

@@ -149,6 +149,8 @@ input::placeholder { color: var(--muted); }
 .area-column .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
 .area-slot:empty, .area-sub-slot:empty, .area-family-slot:empty { display: none; }
 .area-family-slot { flex: none; }
+/* Reiter eines Bereichs über dem Inhalt, wenn seine Spalte fehlt (schmales Fenster, Leiste eingeklappt). */
+.area-strip { display: block; overflow-x: auto; margin-bottom: var(--space-4); }
 /* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
 .sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
 .sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
