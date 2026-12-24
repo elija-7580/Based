@@ -46,12 +46,12 @@ export function world() {
       { id: "domain", title: "Check the domain renewal", who: "Researcher", status: "failed", detail: "The page asked for a login.", steps: ["Opened the registrar", "Stopped at the login page"] },
     ],
     mails: [
-      { id: "offer", from: "Priya Raman", addr: "priya@harbour.example", subject: "Can you send the offer by Thursday?", at: "09:22", unread: true, file: "Menu-spring.pdf", text: ["Hi Ann,", "we talked it through and would like to go ahead with the new site. Could you send me the final offer by Thursday? We need the menu page and online reservations, the shop can wait.", "Priya"] },
-      { id: "contract", from: "Jonas Weber", addr: "jonas@atelier.example", subject: "Contract draft v3", at: "08:28", unread: true, file: "Contract-v3.docx", text: ["Dear Ann,", "please find my comments on the third draft. Clause 7 still needs a second look from your side.", "Jonas"] },
+      { id: "offer", from: "Priya Raman", addr: "priya@harbour.example", subject: "Can you send the offer by Thursday?", at: "09:22", unread: true, file: "Menu-spring.pdf", text: ["Hi Ann,", "We talked it through and would like to go ahead with the new site. Could you send me the final offer by Thursday? We need the menu page and online reservations, the shop can wait.", "Priya"] },
+      { id: "contract", from: "Jonas Weber", addr: "jonas@atelier.example", subject: "Contract draft v3", at: "08:28", unread: true, file: "Contract-v3.docx", text: ["Dear Ann,", "Please find my comments on the third draft. Clause 7 still needs a second look from your side.", "Jonas"] },
       { id: "offsite", from: "Mara Lindqvist", addr: "mara@studio.example", subject: "Offsite planning", at: "07:40", text: ["Hi all,", "I booked the house by the lake, 4 to 6 March. Please tell me by Friday whether you can make it.", "Mara"] },
-      { id: "notes", from: "Lena Hoffmann", addr: "lena@studio.example", subject: "Interview notes, round two", at: "06:10", text: ["Hi Ann,", "two people got stuck at the import step, both for the same reason. Notes are on the project page.", "Lena"] },
+      { id: "notes", from: "Lena Hoffmann", addr: "lena@studio.example", subject: "Interview notes, round two", at: "06:10", text: ["Hi Ann,", "Two people got stuck at the import step, both for the same reason. Notes are on the project page.", "Lena"] },
       { id: "photos", from: "Tomás Ortega", addr: "tomas@studio.example", subject: "Photos for the case study", at: "Yesterday", file: "Selection.zip", text: ["Hi Ann,", "I uploaded the selection to the shared folder. The first six are my favourites.", "Tomás"] },
-      { id: "room", from: "Ines Kowalski", addr: "ines@verein.example", subject: "Room for the workshop on 2 February", at: "Yesterday", text: ["Hi Ann,", "the big room is free that day. Do you need the projector?", "Ines"] },
+      { id: "room", from: "Ines Kowalski", addr: "ines@verein.example", subject: "Room for the workshop on 2 February", at: "Yesterday", text: ["Hi Ann,", "The big room is free that day. Do you need the projector?", "Ines"] },
     ],
     events: [
       { id: "s0", title: "Standup", day: 0, from: 9.5, to: 9.75 }, { id: "s1", title: "Standup", day: 1, from: 9.5, to: 9.75 },

@@ -90,17 +90,18 @@ export function preview(out) {
   rmSync(out, { recursive: true, force: true });
   const pics = pictures(out), name = (p) => p === "/" ? "home" : p.replace(/^\/|\/$/g, "").replace(/\//g, "-");
   const known = new Set(PAGES.map((p) => p.path));
-  const links = (h) => pics(h).replace(/(href|src|srcset)="([^"]*)"/g, (m, a, v) => {
+  const links = (h) => pics(h.replaceAll("-1360.webp", ".webp")).replace(/(href|src|srcset)="([^"]*)"/g, (m, a, v) => {
     if (a === "href") { const [p, frag] = v.split("#"); return known.has(p) ? `href="#${name(p)}"` : v.startsWith("#") && frag ? `href="#" data-to="${frag}"` : m; }
-    return `${a}="${v.replace(/(^|, )\/assets\//g, "$1assets/")}"`;
+    // One file per picture is enough here: the large one.
+    return `${a}="${v.split(", ").at(-1).replace(/^\/assets\//, "assets/")}"`;
   });
   put(out, "site.css", read("site.css"));
   put(out, "site.js", `${bundle()}
 const view = document.getElementById("main"), pages = new Map([...document.querySelectorAll("template[data-page]")].map((t) => [t.dataset.page, t]));
-function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo(0, 0); M.site.page(); }
+function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo(0, 0); }
 document.addEventListener("click", (e) => { const a = e.target.closest("a[data-to]"); if (a) { e.preventDefault(); document.getElementById(a.dataset.to)?.scrollIntoView({ behavior: "smooth" }); } });
 document.addEventListener("submit", (e) => { if (e.target.matches("[data-waitlist]")) { e.preventDefault(); e.stopImmediatePropagation(); const n = e.target.querySelector(".note"); n.textContent = "This is a preview, so nothing was sent."; n.dataset.state = "ok"; } }, true);
-addEventListener("hashchange", show);
+addEventListener("hashchange", () => { show(); M.site.page(); });
 show(); M.site.start();
 `);
   put(out, "index.html", `<!doctype html>
@@ -122,6 +123,8 @@ ${PAGES.filter((p) => p.path !== "/404.html").map((p) => `<template data-page="$
 </body>
 </html>
 `);
+  const html = readFileSync(join(out, "index.html"), "utf8");
+  for (const f of readdirSync(join(out, "assets", "shots"))) if (!html.includes(f)) rmSync(join(out, "assets", "shots", f));
   return PAGES.length;
 }
 
