@@ -5,7 +5,10 @@
 import {
   compareStamps,
   keyOf,
+  breakCycles,
+  nestedPages,
   orphanCandidates,
+  orphanedBlocks,
   rescueOrphans,
   safeParseRecord,
   StoreReadOnlyError,
@@ -15,7 +18,7 @@ import {
   type WireRecord,
   type WorkspaceStore,
 } from "@based/core";
-import type { SqlitePersistence } from "./persistence.js";
+import type { ChangeEntry, SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
@@ -241,6 +244,34 @@ function listOf(value: unknown, what: string): unknown[] {
   return value;
 }
 
+/** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
+const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
+
+/** Der Eintrag, ohne den ein anderes Gerät diesen Block für verwaist hält (`rescueOrphans`). */
+function parentKey(r: WireRecord): RecordKeyString | undefined {
+  if (r.kind !== "block") return undefined;
+  const parent = r.data.parent, id = parent.slice(2);
+  return parent.startsWith("b:") ? keyOf("block", id) : parent.startsWith("d:") ? keyOf("database", id) : undefined;
+}
+
+/** Eltern vor ihren Kindern, sonst in der alten Reihenfolge. */
+function parentsFirst(records: readonly WireRecord[]): WireRecord[] {
+  const open = new Map(records.map((r) => [keyOf(r.kind, r.data.id), r]));
+  const out: WireRecord[] = [];
+  for (const r of records) {
+    const line: WireRecord[] = [];
+    for (let key: RecordKeyString | undefined = keyOf(r.kind, r.data.id); key !== undefined; ) {
+      const next = open.get(key);
+      if (!next) break;
+      open.delete(key); // auch die Grenze bei Kreisen
+      line.push(next);
+      key = parentKey(next);
+    }
+    out.push(...line.reverse());
+  }
+  return out;
+}
+
 /** Höchstens so viele Bereiche merkt sich `PULL_SKIPPED_KEY`; darüber werden sie zu einem zusammengelegt. */
 const PULL_SKIPPED_MAX = 200;
 /** Gemerkte Bereiche werden je Sitzung einmal und danach höchstens so oft noch einmal gelesen. */
@@ -262,6 +293,15 @@ function mergeRanges(ranges: SkippedRange[]): SkippedRange[] {
 
 /** Höchstens so viele Schlüssel merkt sich `PUSH_DEFERRED_KEY` (darüber bleibt der Cursor vor dem Batch). */
 const PUSH_DEFERRED_MAX = 10_000;
+/** Nennt der Server einen ungültigen Eintrag, geht der Rest der Seite in so kleinen Paketen hinaus: jede weitere Ablehnung wiederholt nur noch diese. */
+const PUSH_SEARCH_SIZE = 32;
+/** So viele Ablehnungen sucht eine Runde höchstens einzeln heraus; der Rest der Seite wartet auf die nächste. */
+const PUSH_REFUSALS_PER_ROUND = 200;
+/** Einen abgelehnten Eintrag unverändert noch einmal schicken: nach einer Stunde, dann in doppelten Abständen bis zu einem Tag. */
+const PUSH_REFUSED_RETRY_MS = 60 * 60_000;
+const PUSH_REFUSED_RETRY_MAX_MS = 24 * 60 * 60_000;
+/** Die Ablehnung eines einzelnen Eintrags (apps/server/src/sync.ts, `decodePush`). */
+const BAD_PUSH = /bad push: (record|deletion) (\d+) /;
 
 export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp> } {
   const keys: RecordKeyString[] = [];
@@ -356,6 +396,14 @@ export class SyncClient {
   private roundAbort: AbortController | undefined;
   /** Der geschuldete Voll-Pull (`FULL_PULL_OWED_KEY`) wurde in dieser Sitzung schon versucht. */
   private owedTried = false;
+  /**
+   * Vom Server als ungültig abgelehnt: bei welcher Änderung, bei welchem Serverstart, wann und wie oft. Bis sich davon
+   * etwas ändert oder die Wartezeit um ist, geht der Eintrag nicht noch einmal hinaus (ein älterer Server lehnt ihn
+   * sonst in jeder Runde wieder ab, mit einer Anfrage je Eintrag).
+   */
+  private refused = new Map<RecordKeyString, { seq: number | undefined; boot: string | undefined; at: number; tries: number }>();
+  /** Der ganze Workspace wurde in dieser Sitzung schon auf ineinander geschobene Seiten geprüft. */
+  private cyclesChecked = false;
   /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
   private skippedTriedAt: number | undefined;
   /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
@@ -539,6 +587,83 @@ export class SyncClient {
     }
     alive();
 
+    /**
+     * Wie `push`, aber ein einzelner Eintrag, den der Server als ungültig ablehnt, hält den Rest nicht auf. Der Server
+     * weist dann das ganze Paket ab (400 „bad push: record 6 is invalid“); vorher scheiterte daran jede weitere Runde,
+     * und das Gerät glich nie wieder etwas ab. Gibt die Schlüssel zurück, die nicht hinausgingen.
+     */
+    let budget = PUSH_REFUSALS_PER_ROUND;
+    /**
+     * Was der Server (noch) nicht hat. Ein Kind davon wartet mit: Käme es allein an, hielten andere Geräte es für
+     * verwaist und legten es für alle in den Papierkorb.
+     */
+    const held = new Set<RecordKeyString>();
+    /** Mit einem Kind vorgezogen (Eintrag liegt noch hinter dem Cursor) → `seq` des gesendeten Stands. */
+    const early = new Map<RecordKeyString, number>();
+    const pushValid = async (all: WireRecord[], deletions: WireDeletion[]): Promise<RecordKeyString[]> => {
+      const kept: RecordKeyString[] = [];
+      const keep = (key: RecordKeyString) => {
+        held.add(key);
+        kept.push(key);
+      };
+      let waits = 0;
+      /** Ohne die Kinder zurückgehaltener Einträge (Eltern stehen vorn, also auch ohne deren Kinder). */
+      const free = (list: WireRecord[]) => list.filter((r) => {
+        const parent = parentKey(r);
+        if (parent === undefined || !held.has(parent)) return true;
+        keep(keyOf(r.kind, r.data.id));
+        waits++;
+        return false;
+      });
+      let records = free(parentsFirst(all));
+      let refused = 0, size = Infinity;
+      while (records.length > 0 || deletions.length > 0) {
+        // Löschungen erst mit dem letzten Paket: was aus einem gelöschten Block herausgezogen wurde, ist dann schon da.
+        const part = records.slice(0, size), rest = records.slice(part.length), gone = rest.length > 0 ? [] : deletions;
+        try {
+          await push(part, gone);
+          for (const r of part) held.delete(keyOf(r.kind, r.data.id));
+          if (rest.length === 0) break;
+          records = rest;
+        } catch (e) {
+          const named = e instanceof SyncHTTPError && e.status === 400 ? BAD_PUSH.exec(e.message) : null;
+          const list = named?.[1] === "record" ? part : gone, index = Number(named?.[2]);
+          if (!named || index >= list.length) throw e;
+          if (named[1] === "deletion") {
+            deletions = deletions.filter((_, i) => i !== index);
+            // Die Records dieses Pakets sind gültig: der Server prüft sie zuerst.
+            continue;
+          }
+          // Gleich alle, die auch diese Version nicht gelten lässt: sonst eine Anfrage je Eintrag.
+          const bad = new Set(records.filter((r, i) => i === index || !safeParseRecord(r).ok));
+          for (const r of bad) {
+            const key = keyOf(r.kind, r.data.id);
+            keep(key);
+            this.refused.set(key, { seq: this.persistence.change(key)?.seq, boot: this.boot, at: Date.now(), tries: (this.refused.get(key)?.tries ?? 0) + 1 });
+          }
+          refused += bad.size;
+          records = free(records.filter((r) => !bad.has(r)));
+          size = PUSH_SEARCH_SIZE;
+          if (--budget <= 0) {
+            for (const r of records) keep(keyOf(r.kind, r.data.id));
+            records = [];
+          }
+        }
+      }
+      if (refused > 0) log?.("warning", `Sync: the server refused ${refused} change${refused === 1 ? "" : "s"} as invalid; everything else was synced${waits > 0 ? `, except ${waits} inside ${waits === 1 ? "it" : "them"}` : ""}`);
+      return kept;
+    };
+    /** Der Eintrag wurde genau so schon abgelehnt, und es ist noch zu früh für einen weiteren Versuch. */
+    const stillRefused = (key: RecordKeyString, seq: number) => {
+      const r = this.refused.get(key);
+      if (!r) return false;
+      if (r.seq !== seq) {
+        this.refused.delete(key);
+        return false;
+      }
+      return r.boot === this.boot && Date.now() - r.at < Math.min(PUSH_REFUSED_RETRY_MS * 2 ** (r.tries - 1), PUSH_REFUSED_RETRY_MAX_MS);
+    };
+
     /** Ein Push samt Antwort. `sent`: Stempel der gesendeten Records (Löschungen: `undefined`). */
     const push = async (records: WireRecord[], deletions: WireDeletion[]) => {
       type PushReply = { newer?: unknown; deleted?: unknown; seq?: number; boot?: unknown; rejected?: unknown; restamped?: unknown };
@@ -551,7 +676,7 @@ export class SyncClient {
       } catch (e) {
         // Etwas zwischen Gerät und Server (Proxy) nimmt den komprimierten Körper nicht an: einmal unkomprimiert
         // wiederholen und für diese Sitzung dabei bleiben – sonst scheitert jede Runde gleich.
-        if (!(caps.gzip && !this.gzipRefused && e instanceof SyncHTTPError && (e.status === 400 || e.status === 415))) throw e;
+        if (!(caps.gzip && !this.gzipRefused && e instanceof SyncHTTPError && (e.status === 415 || (e.status === 400 && !BAD_PUSH.test(e.message))))) throw e;
         this.gzipRefused = true;
         log?.("warning", `Sync: compressed push was refused (HTTP ${e.status}); sending uncompressed`);
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), { records, deletions }, signal, false, epoch);
@@ -583,6 +708,28 @@ export class SyncClient {
 
     // Push: jede lokale Änderung nach `pushed`.
     let pushed = this.persistence.metaInt(PUSHED_KEY);
+    const pushAll = this.persistence.metaInt(PUSH_ALL_KEY);
+    /** Geht der Eintrag hinaus? Eine fremde Löschung ohne Stempel bekäme beim Server einen neuen und schlüge dort jede jüngere Bearbeitung. */
+    const goesOut = (e: ChangeEntry) => e.local || (e.seq <= pushAll && !e.derived && (!e.deleted || !!e.deletedStamp));
+    /** Eltern, die erst hinter `cursor` an die Reihe kämen, gehen mit ihren Kindern hinaus (siehe `held`). */
+    const checkedParents = new Set<RecordKeyString>();
+    const withParents = (records: WireRecord[], cursor: number): WireRecord[] => {
+      const out = [...records];
+      for (const r of out) {
+        const key = parentKey(r);
+        if (key === undefined || checkedParents.has(key)) continue;
+        checkedParents.add(key);
+        const e = this.persistence.change(key);
+        if (!e || e.deleted || e.seq <= cursor || !goesOut(e)) continue;
+        const parent = this.store.record(key);
+        if (!parent) held.add(key);
+        else {
+          early.set(key, e.seq);
+          out.push(parent); // die Schleife kommt auch zu dessen Elternteil
+        }
+      }
+      return out;
+    };
     // Zuerst, was frühere Runden zurückstellen mussten (Record war nicht lesbar) und jetzt lesbar ist.
     const waiting = this.deferredKeys();
     if (waiting.length > 0) {
@@ -593,15 +740,21 @@ export class SyncClient {
         // Erledigt sich von selbst: kein Eintrag mehr, vom Server ersetzt (nicht lokal), gelöscht (ging als Löschung
         // hinaus) oder neu geändert (liegt hinter dem Cursor und kommt unten an die Reihe).
         if (!e || !e.local || e.deleted || e.seq > pushed) continue;
+        if (stillRefused(key, e.seq)) {
+          keep.push(key);
+          continue;
+        }
         const r = this.store.record(key);
         if (r) ready.push(r);
         else keep.push(key);
       }
-      for (let i = 0; i < ready.length; i += this.pageSize) await push(ready.slice(i, i + this.pageSize), []);
+      for (const key of keep) held.add(key);
+      const queue = parentsFirst(withParents(ready, pushed));
+      for (let i = 0; i < queue.length; i += this.pageSize) keep.push(...(await pushValid(queue.slice(i, i + this.pageSize), [])));
       if (keep.length !== waiting.length) this.saveDeferred(keep);
-      if (ready.length > 0) log?.("info", `Sync: pushed ${ready.length} change${ready.length === 1 ? "" : "s"} that could not be read earlier`);
+      const late = waiting.length - keep.length;
+      if (ready.length > 0 && late > 0) log?.("info", `Sync: pushed ${late} change${late === 1 ? "" : "s"} that could not be sent earlier`);
     }
-    const pushAll = this.persistence.metaInt(PUSH_ALL_KEY);
     for (;;) {
       const entries = this.persistence.changes(pushed, this.pageSize);
       const last = entries[entries.length - 1];
@@ -610,8 +763,7 @@ export class SyncClient {
       const deletions: WireDeletion[] = [];
       const unread: RecordKeyString[] = [];
       for (const e of entries) {
-        // Eine fremde Löschung ohne Stempel bekäme beim Server einen neuen und schlüge dort jede jüngere Bearbeitung.
-        if (!e.local && !(e.seq <= pushAll && !e.derived && (!e.deleted || e.deletedStamp))) continue;
+        if (!goesOut(e) || early.get(e.key) === e.seq) continue;
         const i = e.key.indexOf(":");
         const kind = e.key.slice(0, i) as RecordKind, id = e.key.slice(i + 1);
         // Nur eine echte Löschung ist eine Löschung. Ein Eintrag ohne Record im Speicher ist eine Zeile, die diese
@@ -624,7 +776,8 @@ export class SyncClient {
         }
       }
       if (unread.length > 0) log?.("warning", `Sync: ${unread.length} undecodable records not pushed`);
-      if (records.length > 0 || deletions.length > 0) await push(records, deletions);
+      for (const key of unread) held.add(key);
+      if (records.length > 0 || deletions.length > 0) unread.push(...(await pushValid(withParents(records, last.seq), deletions)));
       // Der Cursor geht an den unlesbaren Einträgen vorbei (sie dürfen den Rest nicht aufhalten); damit sie nicht für
       // immer liegen bleiben, werden ihre Schlüssel gemerkt, bevor der Cursor weiterrückt.
       if (unread.length > 0) this.saveDeferred([...this.deferredKeys(), ...unread]);
@@ -798,11 +951,52 @@ export class SyncClient {
       if (incomplete !== owed) this.persistence.setMeta(FULL_PULL_OWED_KEY, incomplete ? "1" : undefined);
       this.owedTried = true;
     }
-    const rescued = rescueOrphans(this.store, candidates);
-    if (rescued.length > 0) log?.("warning", `Sync: recovered ${rescued.length} orphaned block${rescued.length === 1 ? "" : "s"} into the Trash`);
+    this.tidyTree(candidates);
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
     return result;
+  }
+
+  /**
+   * Nach dem Pull: Blöcke ohne Elternteil in den Papierkorb, Kreise auflösen. Beides geht als Änderung an alle Geräte,
+   * darum nur mit vollständigem Stand: Kann diese Version etwas nicht lesen (z. B. Einträge einer neueren), ist das
+   * fehlende Elternteil vielleicht genau das. Dann warten die Blöcke, bis alles gelesen ist.
+   */
+  private tidyTree(arrived: readonly string[]) {
+    const log = this.opts.log;
+    const incomplete = this.persistence.meta(FULL_PULL_OWED_KEY) === "1" || this.skippedRanges().length > 0;
+    const before = this.persistence.meta(ORPHANS_WAITING_KEY);
+    let waiting: string[] = [];
+    try {
+      const v = JSON.parse(before ?? "[]") as unknown;
+      if (Array.isArray(v)) waiting = v.filter((id) => typeof id === "string");
+    } catch { /* unlesbar: wie leer */ }
+    const orphans = orphanedBlocks(this.store, [...waiting, ...arrived]);
+    const wait = new Set(orphans.filter((id) => {
+      if (incomplete) return true;
+      // Das Elternteil liegt auf diesem Gerät, nur kann diese Version es nicht lesen.
+      const r = this.store.record(keyOf("block", id));
+      const key = r && parentKey(r);
+      const e = key && this.persistence.change(key);
+      return !!e && !e.deleted;
+    }));
+    const rescued = rescueOrphans(this.store, orphans.filter((id) => !wait.has(id)));
+    // Erst aufräumen, dann vergessen: nach einem Abbruch dazwischen wird höchstens zu viel angesehen.
+    const after = wait.size > 0 ? JSON.stringify([...wait]) : undefined;
+    if (after !== before) {
+      this.persistence.setMeta(ORPHANS_WAITING_KEY, after);
+      if (after) log?.("warning", `Sync: ${wait.size} block${wait.size === 1 ? " is" : "s are"} waiting for a parent this version can't read`);
+    }
+    if (rescued.length > 0) log?.("warning", `Sync: recovered ${rescued.length} orphaned block${rescued.length === 1 ? "" : "s"} into the Trash`);
+    if (incomplete) {
+      this.cyclesChecked = false;
+      return;
+    }
+    // Erst jetzt, mit allen Seiten der Runde: ein Teil eines Kreises kann in einer späteren Pull-Seite aufgelöst sein.
+    // Einmal je Sitzung über alles, damit auch Kreise aus der Zeit vor dieser Regel verschwinden.
+    const apart = breakCycles(this.store, this.cyclesChecked ? arrived : [...arrived, ...nestedPages(this.store)]);
+    this.cyclesChecked = true;
+    if (apart.length > 0) log?.("warning", `Sync: moved ${apart.length} page${apart.length === 1 ? "" : "s"} back to the top level (two devices had moved pages into each other)`);
   }
 
   /**

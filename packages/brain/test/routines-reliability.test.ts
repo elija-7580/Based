@@ -43,6 +43,22 @@ describe("Zeitzonen und Sommerzeit", () => {
     expect(nextFire(d, Date.UTC(2026, 11, 12), "Mars/Base")).toBe(nextFire(d, Date.UTC(2026, 11, 12)));
   });
 
+  // 24.12.2026: weit weg von Greenwich lief eine Routine am Tag der Umstellung eine Stunde zu früh oder zu spät.
+  it("Tag der Umstellung in jeder Zone: jede Uhrzeit, die es gibt, wird getroffen", () => {
+    for (const [tz, days] of [["America/Los_Angeles", [[2, 8], [10, 1]]], ["America/New_York", [[2, 8], [10, 1]]], ["Australia/Sydney", [[3, 5], [9, 4]]],
+      ["Pacific/Auckland", [[3, 5], [8, 27]]], ["Europe/Berlin", [[2, 29], [9, 25]]]] as const) {
+      const clock = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", day: "numeric", hour: "numeric" });
+      const off: string[] = [];
+      for (const [mo, d] of days) for (let h = -24; h < 48; h++) {
+        const wall = new Date(Date.UTC(2026, mo, d, h));
+        const p = Object.fromEntries(clock.formatToParts(zonedTime(2026, wall.getUTCMonth(), wall.getUTCDate(), wall.getUTCHours(), 0, tz)).map((x) => [x.type, Number(x.value)]));
+        if (p.hour !== wall.getUTCHours() || p.day !== wall.getUTCDate()) off.push(`${tz} ${wall.toISOString().slice(0, 13)}`);
+      }
+      expect(off, tz).toHaveLength(1); // nur 02:00 im Frühjahr, das es nicht gibt
+    }
+    expect(iso(nextFire(parseSchedule("daily 06:00")!, Date.UTC(2026, 2, 7, 20), "America/Los_Angeles"))).toBe("2026-03-08T13:00");
+  });
+
   it("neue Routine hält ihre Zone fest; ein anderes Gerät übernimmt mit derselben Zone", () => {
     const s = open();
     const r = s.agents.createSchedule("Brief", "daily 07:00", "Brief me", { timeZone: "Europe/Berlin" });

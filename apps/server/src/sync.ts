@@ -278,7 +278,7 @@ export class SyncService {
     }
     const decisions = this.executesTasks ? this.taskDecisions(p, restamped) : undefined;
     this.adoptDeviceWorkspace(p.records);
-    const merge = this.store.applyRemote(p.records, p.deletions, p.stamps);
+    const merge = this.store.applyRemote(p.records, p.deletions, p.stamps, undefined, { keepUnknownDeletions: true });
     decisions?.();
     const newer: WireRecord[] = [];
     // `stale` enthält auch Löschungen, die gegen einen neueren Stand verloren: der Record existiert noch → newer.

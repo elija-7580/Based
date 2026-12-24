@@ -406,6 +406,8 @@ export const calendarDays = devicePref<number>("based.calendar.days", 0, (v): v 
 export const calendarWeeks = devicePref<number>("based.calendar.weeks", 0, isCount(12));
 /** Wie BusyCal („Show Weekends“): aus blendet Samstag und Sonntag in der Wochenansicht aus. */
 export const calendarWeekends = devicePref<boolean>("based.calendar.weekends", true, isBool);
+/** Datenbanken, deren Seiten mit Datum im Kalender stehen (Kennungen; je Gerät, Standard: keine). */
+export const calendarPageSources = devicePref<string[]>("based.calendar.pages", [], (v): v is string[] => Array.isArray(v) && v.length <= 50 && v.every((x) => typeof x === "string" && x.length <= 80));
 /** Wie BusyCal: fällige Aufgaben stehen an ihrem Tag im Kalender, Überfälliges wandert auf heute. */
 export const calendarDueTasks = devicePref<boolean>("based.calendar.dueTasks", true, isBool);
 /** Gespeicherte Sets von Kalendern (BusyCal: Smart Filter). `hidden` sind dieselben abgeleiteten Schlüssel wie in `hiddenCalendarIDs`. */
