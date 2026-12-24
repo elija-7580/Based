@@ -114,7 +114,7 @@ export function preview(out) {
   put(out, "site.css", Object.values(FONTS).reduce((c, f) => c.replace(`url("${f}")`, `url("data:font/woff2;base64,${readFileSync(join(NEXT, f)).toString("base64")}")`), read("site.css")));
   put(out, "site.js", `${bundle()}
 const view = document.getElementById("main"), pages = new Map([...document.querySelectorAll("template[data-page]")].map((t) => [t.dataset.page, t]));
-function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo(0, 0); }
+function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo({ top: 0, behavior: "instant" }); }
 document.addEventListener("click", (e) => { const a = e.target.closest("a[data-to]"); if (a) { e.preventDefault(); document.getElementById(a.dataset.to)?.scrollIntoView({ behavior: "smooth" }); } });
 document.addEventListener("submit", (e) => { if (e.target.matches("[data-waitlist]")) { e.preventDefault(); e.stopImmediatePropagation(); const n = e.target.querySelector(".note"); n.textContent = "This is a preview, so nothing was sent."; n.dataset.state = "ok"; } }, true);
 addEventListener("hashchange", () => { show(); M.site.page(); });
