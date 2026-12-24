@@ -425,7 +425,7 @@ Server lässt die Tabellen liegen.
 | Rolle | Darf | Token |
 | --- | --- | --- |
 | Besitzer | alles, dazu sein eigenes Konto (Passwort, Codes, Haupt-Token) | Haupt-Token oder `bdo_…` |
-| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, koppelt eigene Geräte und Apps; nicht das Konto des Besitzers, nicht die eigene Rolle, nicht die Geräte des Besitzers oder anderer Admins | `bdo_…` |
+| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, koppelt eigene Geräte und Apps; nicht das Konto des Besitzers, nicht andere Admins oder die eigene Rolle, keine Coding-Sitzungen und kein Terminal, nicht die Geräte des Besitzers oder anderer Admins | `bdo_…` |
 | `member` | sieht und ändert nur, was über Teilen freigegeben ist (Rollen je Seite, `docs/sharing.md`); zu Beginn nichts. Erreicht weder Agenten noch Mail noch MCP | `bdu_…` |
 
 - **Einladen:** `POST /members/v1/invites` gibt einen Einmal-Code (`bdi_…`, 7 Tage). Der Server verschickt keine
@@ -445,8 +445,16 @@ Server lässt die Tabellen liegen.
   angelegt hat (`by` am Link; auch über eine App oder einen Agenten). Hat jemand die Rolle eines fremden Links
   angehoben, gilt danach wieder die vorherige (`raised`). Gäste, die über so eine Einladung schon beigetreten sind,
   bleiben und stehen im Teilen-Menü der Seite.
-- **Adressbuch am iPhone:** `GET /contacts/v1/phone` gibt Admins 403. Das Passwort gilt für alle Geräte und ließe sich
-  einem entfernten Admin nicht einzeln nehmen; einrichten kann es der Besitzer.
+- **Admins verwaltet nur der Besitzer:** einladen, ernennen, zurückstufen, zurücksetzen und entfernen; ein Admin bekommt
+  dafür 403. Sonst könnte er sich über einen selbst eingelösten Code ein zweites Admin-Konto behalten.
+- **Konten mit einem Code vom Admin:** löst jemand den Code eines Admins ein (Einladung oder Zurücksetzen), könnte es der
+  Admin selbst gewesen sein. Das Konto trägt deshalb dessen Adresse (`codeBy`), die Liste zeigt sie, und die Rückfrage
+  beim Entfernen oder Zurückstufen des Admins nennt diese Konten. Sie bleiben bestehen; setzt der Besitzer das Passwort
+  zurück, verschwindet der Hinweis. Im Protokoll steht der Aussteller am Beitritt und am Zurücksetzen (`codeFrom`).
+- **Nur für den Besitzer** (`ownerOnlyRoute`, Admins bekommen 403): das Adressbuch-Passwort (`/contacts/v1/phone`) und das
+  Webhook-Geheimnis von GitHub (`/github/v1/connection/webhook`), weil sie für alle gelten und das Konto überlebten;
+  Coding-Sitzungen, ihr Terminal und die Abo-Anmeldungen (`/coding/*`), weil man damit Befehle am Server ausführt und
+  das Haupt-Token lesen könnte. Den Stand der Modelle lesen Admins weiter.
 - **Widerruf gilt sofort:** wird ein Gerät entfernt (auch eines des Besitzers), schließt der Server dessen offene
   `/collab`- und Terminal-Verbindungen; vorher galt eine offene Verbindung bis zum nächsten Verbindungsaufbau.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse des Anfragenden; zusätzlich
@@ -458,8 +466,8 @@ Server lässt die Tabellen liegen.
 
 | Methode | Pfad | Zugriff | Zweck |
 | --- | --- | --- | --- |
-| GET | `/members/v1` | verwaltend | `{owner, members[], invites[]}`; je Mitglied `id, login, name, role, signedIn`, bei `member` auch `shareUser, pages` |
-| POST | `/members/v1/invites` | verwaltend | `{login, role, name?}` → 201 `{id, code, expiresAt}`; 409 bei vergebener Adresse |
+| GET | `/members/v1` | verwaltend | `{owner, members[], invites[]}`; je Mitglied `id, login, name, role, signedIn, codeBy?`, bei `member` auch `shareUser, pages` |
+| POST | `/members/v1/invites` | verwaltend | `{login, role, name?}` → 201 `{id, code, expiresAt}`; 409 bei vergebener Adresse; 403, wenn ein Admin einen Admin einlädt |
 | DELETE | `/members/v1/invites/:id` | verwaltend | Code zurückziehen |
 | POST | `/members/v1/accounts/:id/role` | verwaltend | `{role}` → `{signedOut}`; nicht für sich selbst |
 | POST | `/members/v1/accounts/:id/reset` | verwaltend | → 201 `{code}` zum Zurücksetzen des Passworts |
@@ -485,7 +493,9 @@ oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt 
 - **Nur anhängen:** keine Route ändert oder löscht Einträge, und Trigger in der Datenbank lehnen beides ab. Wer Zugriff
   auf den Server selbst hat, kann die Datei trotzdem verändern.
 - **Was nicht drinsteht:** Passwörter, Tokens, Codes, Links, Inhalte und Titel von Seiten, Inhalte von Mails, IP-Adressen.
-  Seiten und Läufe stehen mit ihrer Kennung da, Agenten-Freigaben nur mit dem Namen des Werkzeugs. Die App zeigt den
+  Seiten und Läufe stehen mit ihrer Kennung da, Agenten-Freigaben nur mit dem Namen des Werkzeugs
+  (freier Text an dieser Stelle wird zu „other“, Läufe außerhalb des Arbeitsbereichs zählen nicht). Bei veröffentlichten
+  Seiten fehlt die Kennung des Links, sie wäre die Adresse. Die App zeigt den
   Seitentitel, wenn das Gerät die Seite hat.
 - **Falsche Anmeldungen** stehen je Adresse höchstens einmal pro Minute da. Eine unbekannte Adresse wird nicht genannt,
   weil in dem Feld auch ein vertipptes Passwort stehen kann.
@@ -497,7 +507,7 @@ oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt 
 | Methode | Pfad | Zugriff | Zweck |
 | --- | --- | --- | --- |
 | GET | `/audit/v1?category=&before=&limit=` | verwaltend | `{entries[], more}`, neueste zuerst, höchstens 200 je Anfrage; Bereiche `sign_in, members, devices, sharing, agents, log` |
-| GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel |
+| GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel, auch nicht nach `;`, `,`, `\|` oder Tab im Text |
 
 `GET /server/info` meldet `capabilities.audit: 1`.
 

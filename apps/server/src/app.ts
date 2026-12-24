@@ -45,7 +45,7 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
-import { MemberAccounts, memberOf, registerMembers } from "./members.js";
+import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./members.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
@@ -267,7 +267,7 @@ export function createApp(opts: AppOptions): App {
     return account.isSession(caller.device) ? { kind: "owner", id: "owner", label: account.state().login ?? "Owner" } : { kind: "device", id: caller.device, label: devices.name(caller.device) ?? "Device" };
   };
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
@@ -521,7 +521,7 @@ export function createApp(opts: AppOptions): App {
   registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL, account: (caller) => (caller?.kind === "owner" ? members.byDevice(caller.device)?.id : undefined), audit });
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
   const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token, guard: router.guard });
-  registerContactRoutes(router, carddav, (caller) => caller?.kind === "owner" && members.byDevice(caller.device) !== undefined);
+  registerContactRoutes(router, carddav);
   // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
   const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
     ...(opts.mail === false ? {} : { gmail: mail }),
@@ -819,8 +819,8 @@ export function createApp(opts: AppOptions): App {
   const extraServers: ReturnType<typeof makeServer>[] = [];
   // Long-Polls dauern bis 55 s; alles andere bricht nach requestTimeout ab.
   server.timeout = 0;
-  // BSD-314: Terminal je Coding-Sitzung (WebSocket /coding/terminal/<id>), nur mit Coding-Agenten.
-  const terminals = opts.coding ? new TerminalSockets(opts.coding, ownerToken, log, opts.ptySpawn, undefined, router.guard) : undefined;
+  // BSD-314: Terminal je Coding-Sitzung (WebSocket /coding/terminal/<id>), nur mit Coding-Agenten. Nicht für Admins (ownerOnlyRoute).
+  const terminals = opts.coding ? new TerminalSockets(opts.coding, (t) => ownerToken(t) && !members.byDevice(devices.check(t)?.id), log, opts.ptySpawn, undefined, router.guard) : undefined;
   // Widerruf gilt sofort: offene Echtzeit- und Terminal-Verbindungen des Geräts enden, nicht erst beim nächsten Verbinden.
   devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
   collab.attach(server, terminals?.handle);

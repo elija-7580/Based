@@ -74,7 +74,9 @@ export class AuditLog {
   add(action: AuditAction, o: { actor?: AuditActor | undefined; target?: AuditTarget | undefined; detail?: AuditDetail | undefined } = {}) {
     try {
       const actor = o.actor ?? this.actor(), t = o.target;
-      const detail = Object.entries(o.detail ?? {}).filter((e): e is [string, string | number | boolean] => e[1] !== undefined).map(([k, v]) => [k, typeof v === "string" ? clean(v) : v] as const);
+      // Bei einer veröffentlichten Seite ist die Kennung des Links ihre Adresse.
+      const given = o.detail?.kind === "publish" ? { ...o.detail, link: undefined } : o.detail ?? {};
+      const detail = Object.entries(given).filter((e): e is [string, string | number | boolean] => e[1] !== undefined).map(([k, v]) => [k, typeof v === "string" ? clean(v) : v] as const);
       this.db.run("INSERT INTO audit_log(at, action, actor_kind, actor_id, actor_label, actor_account, target_kind, target_id, target_label, detail) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         this.now(), action, actor.kind, actor.id ?? null, clean(actor.label), actor.account ?? null,
         t?.kind ?? null, t?.id === undefined ? null : clean(t.id), t?.label === undefined ? null : clean(t.label),
@@ -143,7 +145,10 @@ export class AuditLog {
     const look = (id: string) => {
       const run = getRecord<RunData>(store, RUN_TYPE, id)?.data;
       if (run?.status === "needsYou" && run.approval) {
-        waiting.set(id, { name: run.approval.name, memories: run.approval.name === "remember" && !isToolRequest(run) });
+        // Läufe liegen immer direkt im Arbeitsbereich. Was ein Mitglied unter eine geteilte Seite schiebt, ist keiner,
+        // und sein „Werkzeugname“ wäre freier Text im Protokoll.
+        if (store.blocks.get(id)?.parent !== "w") return;
+        waiting.set(id, { name: /^[\w.:/-]{1,100}$/.test(run.approval.name) ? run.approval.name : "other", memories: run.approval.name === "remember" && !isToolRequest(run) });
         return;
       }
       const asked = waiting.get(id);
@@ -181,6 +186,8 @@ export const AUDIT_COLUMNS = ["number", "time", "action", "actor_type", "actor",
  */
 export function csvCell(value: string | number | undefined): string {
   let s = value === undefined ? "" : String(value);
+  // Auch hinter einem Trennzeichen im Text: wer die Datei mit anderem Trenner öffnet, bekommt dort eine neue Zelle.
+  if (typeof value === "string") s = s.replace(/(?<!^)([;,|\t]\s*)(?=[=+\-@＝＋－＠])/gu, "$1'");
   if (typeof value === "string" && /^\s*[=+\-@\t\r\n＝＋－＠]/u.test(s)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
 }

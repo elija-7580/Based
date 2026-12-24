@@ -18,7 +18,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function memberLine(m: Member, self = false): string {
   const access = m.role === "admin" ? "" : m.pages ? ` · ${plural(m.pages, "page", "pages")} shared` : " · nothing shared yet";
   const devices = m.signedIn ? ` · signed in on ${plural(m.signedIn, "device", "devices")}` : " · not signed in";
-  return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}`;
+  return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}${m.codeBy ? ` · code from ${m.codeBy}` : ""}`;
 }
 
 /** „expires in 6 days“, „expires today“. */
@@ -87,16 +87,20 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
     } catch (e) { setError(message(e, "Could not save the change.")); } finally { setBusy(false); setAsk(undefined); }
   };
 
+  // Admins verwaltet nur der Besitzer (der Server lehnt es sonst ab).
+  const mayAdmins = !self;
+  const joinedBy = ask?.kind === "remove" || ask?.kind === "role" ? (list?.members ?? []).filter((m) => m.codeBy === ask.member.login && m.id !== ask.member.id).map((m) => m.login) : [];
+  const check = joinedBy.length ? ` Check these accounts: ${ask && "member" in ask ? ask.member.name : ""} gave them their sign-in code, and they keep access: ${joinedBy.join(", ")}.` : "";
   // Ältere Server und Geräte ohne Verwaltung: nichts zeigen.
   if (!list) return error ? <p role="alert" className="dialog-error">{error}</p> : null;
   const text = ask?.kind === "role" ? {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
       ? "Admins see and change everything in this workspace, including mail and agents, and manage members."
-      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again. Links and invitations they created stop working.`,
+      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again. Links and invitations they created stop working.${check}`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {
-    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.`, action: "Remove", danger: true,
+    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.${check}`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
     title: `Reset the password of ${ask.member.name}?`, description: "You get a code to pass on. With it they choose a new password. Their current password works until then.", action: "Create code", danger: false,
   } : ask?.kind === "withdraw" ? {
@@ -112,9 +116,9 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
       {list.members.map((m) => {
         const mine = !!self && m.login === self;
         return <Row key={m.id} label={m.name} hint={memberLine(m, mine)}>
-          {mine ? null : <BasedMenu label="Manage" align="end" items={[
-            m.role === "admin" ? { label: "Make member…", description: ROLE_HINT.member, onSelect: () => setAsk({ kind: "role", member: m, role: "member" }) }
-              : { label: "Make admin…", description: ROLE_HINT.admin, onSelect: () => setAsk({ kind: "role", member: m, role: "admin" }) },
+          {mine || (m.role === "admin" && !mayAdmins) ? null : <BasedMenu label="Manage" align="end" items={[
+            ...(!mayAdmins ? [] : [m.role === "admin" ? { label: "Make member…", description: ROLE_HINT.member, onSelect: () => setAsk({ kind: "role", member: m, role: "member" }) }
+              : { label: "Make admin…", description: ROLE_HINT.admin, onSelect: () => setAsk({ kind: "role", member: m, role: "admin" }) }]),
             { label: "Reset password…", onSelect: () => setAsk({ kind: "reset", member: m }) },
             {},
             { label: "Remove…", danger: true, onSelect: () => setAsk({ kind: "remove", member: m }) },
@@ -122,7 +126,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
         </Row>;
       })}
       {list.invites.map((c) => <Row key={c.id} label={c.login} hint={`${c.kind === "invite" ? `Invited as ${ROLE_LABEL[c.role].toLowerCase()}` : "Password reset"} · code ${expiryLine(c.expiresAt)}`}>
-        <BasedButton label="Withdraw" ariaLabel={"Withdraw the code for " + c.login} variant="ghost" onClick={() => setAsk({ kind: "withdraw", invite: c })} />
+        {c.role === "admin" && !mayAdmins ? null : <BasedButton label="Withdraw" ariaLabel={"Withdraw the code for " + c.login} variant="ghost" onClick={() => setAsk({ kind: "withdraw", invite: c })} />}
       </Row>)}
     </Lines>
     {!list.members.length && !list.invites.length ? <Note testID="members-empty">No one else yet. Sharing a single page with a guest still works from the Share menu of that page.</Note> : null}
@@ -138,7 +142,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
         <BasedField label="Email" type="email" inputMode="email" autoComplete="off" autoFocus value={login} onChange={(v) => { setLogin(v); setFormError(""); }} disabled={busy} hint="Their sign-in name." />
         <BasedField label="Name" autoComplete="off" value={name} onChange={setName} disabled={busy} placeholder="Optional" />
         <BasedPicker label="Role" value={role} onChange={(id) => setRole(id === "admin" ? "admin" : "member")} testID="members-role"
-          options={[{ id: "member", label: ROLE_LABEL.member, description: ROLE_HINT.member }, { id: "admin", label: ROLE_LABEL.admin, description: ROLE_HINT.admin }]} />
+          options={[{ id: "member", label: ROLE_LABEL.member, description: ROLE_HINT.member }, ...(mayAdmins ? [{ id: "admin", label: ROLE_LABEL.admin, description: ROLE_HINT.admin }] : [])]} />
         {formError ? <p role="alert" className="dialog-error">{formError}</p> : null}
       </BasedDialog>
     ) : null}

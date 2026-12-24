@@ -68,6 +68,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
   const link = LINK[String(d.kind)] ?? "a link", role = ROLE[String(d.role)];
   const ended = [typeof d.signedOut === "number" && d.signedOut ? plural(d.signedOut, "sign-in ended", "sign-ins ended") : "", typeof d.linksEnded === "number" && d.linksEnded ? plural(d.linksEnded, "link ended", "links ended") : ""].filter(Boolean).join(", ");
   const and = ended ? ` (${ended})` : "";
+  const from = d.codeFrom ? ` from ${d.codeFrom}` : "";
   switch (e.action) {
     case "sign_in": return `Signed in on ${name ?? "a device"}`;
     case "sign_in_failed": return name ? `Failed sign-in for ${name}` : "Failed sign-in with an unknown email";
@@ -80,10 +81,10 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "server_token_access_changed": return d.fromOtherDevices ? "Allowed the server token from other devices" : "Blocked the server token from other devices";
     case "member_invited": return `Invited ${name ?? "someone"} as ${d.role === "admin" ? "admin" : "member"}`;
     case "member_code_withdrawn": return `Withdrew the code for ${name ?? "someone"}`;
-    case "member_joined": return `Joined as ${d.role === "admin" ? "admin" : "member"}`;
+    case "member_joined": return `Joined as ${d.role === "admin" ? "admin" : "member"}${d.codeFrom ? ` with a code from ${d.codeFrom}` : ""}`;
     case "member_role_changed": return `Made ${name ?? "someone"} ${d.to === "admin" ? "an admin" : "a member"}${and}`;
     case "member_reset_code_created": return `Created a password reset code for ${name ?? "someone"}`;
-    case "member_password_reset": return "Set a new password with a code";
+    case "member_password_reset": return `Set a new password with a code${from}`;
     case "member_removed": return `Removed ${name ?? "someone"}${and}`;
     case "device_added": return `Added the device ${name ?? ""}`.trim();
     case "device_paired": return `Paired the device ${name ?? ""}`.trim();

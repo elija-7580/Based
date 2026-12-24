@@ -8,7 +8,9 @@ import type { SyncConfig } from "../worker/protocol.js";
 import { call, failure, thisDeviceName } from "./account.js";
 
 export type MemberRole = "admin" | "member";
-export interface Member { id: string; login: string; name: string; role: MemberRole; signedIn: number; pages?: number }
+export interface Member { id: string; login: string; name: string; role: MemberRole; signedIn: number; pages?: number;
+  /** Adresse des Admins, mit dessen Einmal-Code dieses Konto zuletzt sein Passwort bekam. */
+  codeBy?: string }
 export interface MemberInvite { id: string; kind: "invite" | "reset"; login: string; name: string; role: MemberRole; expiresAt: number }
 export interface MemberList { owner?: { login: string }; members: Member[]; invites: MemberInvite[] }
 export interface MemberCode { id: string; code: string; expiresAt: number }
@@ -38,7 +40,7 @@ export async function listMembers(server: SyncConfig): Promise<MemberList | unde
     ...(typeof data.owner?.login === "string" ? { owner: { login: data.owner.login } } : {}),
     members: rows(data.members).filter((m) => typeof m.id === "string" && typeof m.login === "string").map((m) => ({
       id: m.id as string, login: m.login as string, name: typeof m.name === "string" && m.name ? m.name : m.login as string, role: role(m.role),
-      signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}),
+      signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}), ...(typeof m.codeBy === "string" && m.codeBy ? { codeBy: m.codeBy } : {}),
     })),
     invites: rows(data.invites).filter((c) => typeof c.id === "string" && typeof c.login === "string").map((c) => ({
       id: c.id as string, kind: c.kind === "reset" ? "reset" as const : "invite" as const, login: c.login as string, name: typeof c.name === "string" ? c.name : "",
