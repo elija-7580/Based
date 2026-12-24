@@ -2,7 +2,7 @@ import { buildOutline, createPage, createTeamspace, MemoryPersistence, setFavori
 import { describe, expect, it, vi } from "vitest";
 import { backSteps } from "./backSteps.js";
 import { browserTabsStorage, History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf } from "./sidebarModel.js";
+import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf, steadyRecent } from "./sidebarModel.js";
 
 // Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
 
@@ -45,6 +45,22 @@ describe("Seitenleisten-Zeilen", () => {
     expect(rows.map((r) => r.key)).toEqual(["h/favorites", "h/teamspaces", "ts/" + t, "h/private", "s:private/" + a, `s:private/${a}/${b}`, `s:private/${a}/${b}/${c}`, `s:private/${a}/${b}/${c}/empty`]);
     expect(rowIndexOf(rows, c)).toBe(6);
     expect(ancestorsInOutline(o, c)).toEqual([a, b]);
+  });
+
+  // Elija 24.12.2026: ohne Seitenbaum stehen nur Favorites und Recent in der Leiste, Teamspaces und Private nicht.
+  it("ohne Seitenbaum: Favorites und Recent, kein Teamspace, kein Private, nichts doppelt", () => {
+    const { o, a, b, c, d } = outline();
+    const rows = flattenSidebar(o, new Set(), new Set(), { recent: [d, b, "gone", a, c] });
+    expect(rows.map((r) => r.key)).toEqual(["h/favorites", "fav/" + b, "h/recent", "rec/" + d, "rec/" + a, "rec/" + c]);
+    expect(flattenSidebar(o, new Set(), new Set(["recent"]), { recent: [d] }).map((r) => r.key)).toEqual(["h/favorites", "fav/" + b, "h/recent"]);
+    expect(flattenSidebar(o, new Set(), new Set(), { recent: [] }).map((r) => r.key)).toEqual(["h/favorites", "fav/" + b]);
+  });
+
+  it("Recent hält seine Plätze: Öffnen ordnet nicht um, Neues nimmt den frei gewordenen Platz", () => {
+    expect(steadyRecent(["a", "b", "c"], ["c", "a", "b"], 3)).toEqual(["a", "b", "c"]);
+    expect(steadyRecent(["a", "b", "c"], ["d", "c", "a", "b"], 3)).toEqual(["a", "d", "c"]);
+    expect(steadyRecent(["a", "b"], ["c", "b", "a"], 3)).toEqual(["a", "b", "c"]);
+    expect(steadyRecent([], ["x", "y"], 3)).toEqual(["x", "y"]);
   });
 
   it("ohne Teamspaces: kein leerer Abschnitt, „Private“ bietet das Anlegen an", () => {

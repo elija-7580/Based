@@ -185,11 +185,11 @@ for (const theme of ["light", "dark"] as const) {
     await jump("d", "calendar");
     await jump("e", "meetings");
     await expect(page.getByTestId("calls-screen")).toBeVisible();
-    // seltenere Bereiche stehen als eigene Zeile da, solange sie offen sind
-    await expect(rail(page).getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
+    // was zu einem Bereich gehört, markiert dessen Eintrag in der Leiste
+    await expect(rail(page).getByRole("button", { name: "Calendar", exact: true })).toHaveAttribute("aria-current", "page");
     await jump("g", "graph");
     await expect(page.getByTestId("graph")).toBeVisible();
-    await expect(rail(page).getByRole("button", { name: "Graph" })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("button", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
     await jump("k", "coding");
     await expect(rail(page).getByRole("button", { name: /^(Agents|Coding)$/ })).toHaveAttribute("aria-current", "page");
   });

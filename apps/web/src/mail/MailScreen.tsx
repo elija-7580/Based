@@ -62,8 +62,8 @@ const COMPACT_TABS = 3;
 const SKELETON_ROWS = 9;
 
 const LAYOUT_KEY = "based.mail.layout";
-/** Ab dieser Breite des Bereichs (rem) passen Liste und Lesefläche nebeneinander. */
-const SPLIT_REM = 60;
+/** Ab dieser Breite des Bereichs (rem) passen Liste und Lesefläche nebeneinander: 50rem, damit sie bei 1280 px neben Leiste und Spalte des Bereichs (rund 51rem) noch nebeneinander stehen. */
+const SPLIT_REM = 50;
 
 function tokenPx(name: string, fallback: number): number {
   if (typeof document === "undefined") return fallback;
