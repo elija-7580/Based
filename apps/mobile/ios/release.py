@@ -101,10 +101,10 @@ def verify(app, version, dist, team=None, distribution=False):
         if folder in (".", WATCH):
             check((path / "Assets.car").is_file(), f"Missing compiled assets in {folder}.")
             check(info.get("NSMicrophoneUsageDescription"), f"Missing microphone declaration in {folder}.")
+            check((path / "PrivacyInfo.xcprivacy").exists(), f"Missing privacy manifest in {folder}.")
         if folder == WATCH:
             check(info.get("WKCompanionAppBundleIdentifier") == ROOT_ID and info.get("WKApplication"),
                   "Watch companion identifier mismatch.")
-            check((path / "PrivacyInfo.xcprivacy").exists(), "Missing Watch privacy manifest.")
         if suffix in ("", ".share"):
             check(info.get("BasedAppGroup") == GROUP, f"Wrong App Group in {folder}.")
         if not team:

@@ -136,6 +136,20 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   führt „+9 more“ in die Liste mit allen. Die Zeile rollt nicht einzeln. Im Kalender und auf Home stehen nur Zeilen
   aus Datenbanken, die sich erledigen lassen (Checkbox oder Status mit Erledigt-Gruppe, `doneValue`); vorher standen
   auch andere mit Kästchen da, und das Abhaken meldete „This list has no status or checkbox“.
+- **Ziehen über Tage** (24.12., BusyCal „drag across days“): im Raster mit gehaltener Maus in eine andere Spalte
+  ziehen legt einen Termin über die Tage dazwischen an; der untere Rand eines Termins lässt sich in spätere Tage
+  ziehen (bei mehrtägigen sitzt der Griff am letzten Tag); in der Ganztagszeile ergibt Ziehen über Spalten einen
+  mehrtägigen Ganztagstermin. Rückwärts ziehen zählt genauso.
+- **Agenten und Buchungslinks** (24.12., Elija: der Agent soll „Scheduling Links ausschicken“ können):
+  `booking_link_create` (Titel, von/bis als Datum, Dauer, Arbeitszeit, Zone) legt denselben Link an wie „Booking
+  link“ in der App und gibt die Adresse einmal zurück; `booking_link_list`, `booking_link_delete`. Server-Agenten und
+  MCP-Clients haben sie (`bookingToolHost`, apps/server/src/booking-routes.ts), der Chat in der App noch nicht.
+  Verschickt wird mit `mail_send`, das immer fragt. `workspace_calendar_create_event`/`_update_event` kennen `remind` (Minuten, -1 = keine) und `remindDefault`.
+- **Seiten im Kalender** (24.12., Elija: „gewisse Seiten auch im Kalender“): unter „Calendars and display“ steht jede
+  Datenbank mit Datums-Spalte, die keine Aufgabenliste ist (`datedSources`, packages/brain/src/home/dated.ts). Eingeschaltet
+  (je Gerät, `calendarPageSources`, Standard: keine) stehen ihre Seiten am Tag: ohne Uhrzeit in der Ganztagszeile, mit
+  Bereich über alle Tage, mit Uhrzeit im Raster (eine Stunde, wenn kein Ende gesetzt ist). Sie belegen keine Zeit, lassen
+  sich im Kalender nicht verschieben, und ein Klick öffnet die Seite. Nichts wird dafür in Records geschrieben.
 - **Wochenenden** (Runde 5, BusyCal „Show Weekends“): `H` oder „Show weekends in the week“ unter „Calendars and
   display“ blendet Samstag und Sonntag in der Wochenansicht aus (je Gerät, `calendarWeekends`). Monat und Liste zeigen
   sie weiter.

@@ -51,7 +51,7 @@ export class FakeServer {
     const del = decodeDeletions(body.deletions);
     // Ungestempelte Löschungen stempelt der Server beim Empfang.
     for (const k of del.keys) if (!del.stamps.has(k)) del.stamps.set(k, this.store.clock.now());
-    const merge = this.store.applyRemote(records, del.keys, del.stamps);
+    const merge = this.store.applyRemote(records, del.keys, del.stamps, undefined, { keepUnknownDeletions: true });
     const newer: WireRecord[] = [];
     for (const k of merge.stale) {
       const r = this.store.record(k);

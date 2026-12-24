@@ -44,6 +44,19 @@ describe("Based calendar tools shared by chat, background agents and MCP", () =>
     expect(tools.callSync(create, { ...draft, taskID: "unknown" }).isError).toBe(true);
   });
 
+  // Elija, 24.12.2026: der Agent soll alles können, was die Oberfläche kann – auch die Erinnerung je Termin (PR 353).
+  it("sets, changes and clears the reminder of an event", () => {
+    const { call, tools, store } = setup();
+    const made = call(create, { ...draft, remind: 30 }).event as unknown as { ref: string; remind?: number };
+    expect(made.remind).toBe(30);
+    const off = call(edit, { ref: made.ref, remind: -1 }).event as unknown as { ref: string; remind?: number };
+    expect(off.remind).toBe(-1);
+    const cleared = call(edit, { ref: off.ref, remindDefault: true }).event as unknown as { ref: string; remind?: number };
+    expect(cleared).not.toHaveProperty("remind");
+    expect(workspaceEvents(store)[0]).not.toHaveProperty("remind");
+    expect(tools.callSync(edit, { ref: cleared.ref, remind: 99999 }).isError).toBe(true);
+  });
+
   it("merges overlapping events within half-open bounds and returns exact non-overlapping UTC suggestions", () => {
     const { call } = setup();
     call(create, { ...draft, start: "2026-12-18T07:00Z", end: "2026-12-18T08:00Z" });
