@@ -4,14 +4,6 @@
 /** Werkzeugnamen, die mit einem Verb beginnen, lesen sich als Satz („trash_page“ → „trash page“). */
 const VERBS = new Set(["add", "append", "archive", "assign", "ask", "cancel", "capture", "create", "delegate", "delete", "duplicate", "edit", "empty", "find", "get", "list", "load", "merge", "move", "notify", "open", "prepare", "query", "read", "rename", "replace", "resolve", "restore", "run", "save", "search", "send", "set", "settle", "start", "trash", "undo", "update", "write"]);
 
-/** Werkzeuge, deren Name mit dem Bereich beginnt: in Worten, was dann geschieht (Elijá, 24.12.2026, iPhone: Klartext statt „use mail send“). */
-const PLAIN: Readonly<Record<string, string>> = {
-  mail_send: "send a mail", mail_reply: "answer a mail", mail_draft: "write a mail draft", mail_archive: "archive a mail", mail_trash: "move a mail to the trash", mail_move: "move a mail",
-  calendar_create_event: "add a calendar event", calendar_update_event: "change a calendar event", calendar_delete_event: "delete a calendar event",
-  drive_add_file: "add a file", drive_create_folder: "create a folder", drive_move: "move a file", drive_rename: "rename a file",
-  drive_trash: "move a file to the trash", drive_restore: "restore a file", drive_delete_forever: "delete a file forever", task_assign: "assign a task",
-};
-
 /** Kennung der einen Freigabe, in der ein Lauf am Ende seine Merksätze vorlegt (22.12.2026). */
 export const MEMORIES_CALL = "memories:";
 
@@ -38,9 +30,9 @@ const PHRASES: Record<string, string> = {
   "create teamspace": "create a teamspace", "update teamspace": "change a teamspace", "delete teamspace": "delete a teamspace", "update workspace": "change the workspace settings",
   "create schedule": "create a routine", "update schedule": "change a routine", "create plan": "create a plan", "update plan": "change a plan", "start plan": "start a plan", "cancel plan": "cancel a plan",
   "assign task": "assign a task", "delegate task": "hand on a task", "create issue": "create an issue", "save skill": "save a skill", "update meeting": "change a meeting",
-  "send mail": "send an email", "mail send": "send an email", "mail draft": "draft an email", "calendar create": "create an event",
+  "send mail": "send an email", "mail send": "send an email", "mail draft": "draft an email", "calendar create": "create an event", "calendar create event": "create an event", "calendar update event": "change an event", "calendar delete event": "delete an event", "calendar invite": "send calendar invitations",
   "workspace calendar create event": "create an event", "workspace calendar update event": "change an event", "workspace calendar delete event": "delete an event",
-  "drive add file": "add a file", "drive create folder": "create a folder", "drive move": "move a file", "drive rename": "rename a file", "drive trash": "move a file to the Trash", "drive delete forever": "delete a file forever",
+  "drive add file": "add a file", "drive create folder": "create a folder", "drive move": "move a file", "drive rename": "rename a file", "drive trash": "move a file to the Trash", "drive restore": "restore a file", "drive delete forever": "delete a file forever",
   "crm save": "save a contact", "crm merge": "merge contacts", "crm link": "link a contact", "crm deal": "change a deal", "undo last": "undo the last change",
 };
 
@@ -50,7 +42,6 @@ export function approvalText(tool: string, args?: unknown): string {
     const n = memoryFacts(args).length;
     return n > 1 ? `Wants to save ${n} memories` : "Wants to save a memory";
   }
-  if (PLAIN[tool]) return `Wants to ${PLAIN[tool]}`;
   const words = tool.replace(/_+/g, " ").trim();
   if (Object.hasOwn(PHRASES, words)) return `Wants to ${PHRASES[words]!}`;
   return VERBS.has(words.split(" ")[0]!) ? `Wants to ${words}` : `Wants to use ${words}`;

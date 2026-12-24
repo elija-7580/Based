@@ -58,7 +58,7 @@ export function BasedJumpCard({ title, icon, end, onClick, testID }: { title: st
 export interface BasedReviewCardProps {
   /** Wer fragt; der erste Buchstabe steht in der Kachel. */
   who: string;
-  /** Was geschehen soll, in Worten („wants to send a mail“). */
+  /** Was geschehen soll, in Worten („wants to send an email“). */
   action: string;
   title: string;
   /** Das Wichtigste zum Entscheiden: Empfänger, Betreff, Zeit. */
