@@ -230,7 +230,7 @@ function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approv
             <BasedButton variant="ghost" label="Undo" ariaLabel={`Undo ${what}`} busy={result?.pending === true} onClick={() => undo.run(part.id, token)} />
           ) : null}
           {result && !result.pending && result.ok ? <span className="t-desc chat-tool-undone" role="status" data-testid="tool-undone">{result.text}</span> : null}
-          {more ? <BasedIconButton label={open ? "Hide details" : "Show details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
+          {more ? <BasedIconButton label={open ? "Hide step details" : "Show step details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
         </span>
       </div>
       {failed && part.output ? <p className="t-desc chat-step-error" role="alert">{part.output}</p> : null}

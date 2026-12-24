@@ -28,13 +28,19 @@ interface Inline { field: HTMLTextAreaElement; at: number; query: string }
  * Die Liste direkt am Feld (elements.md J7, 24.12.2026): der Fokus bleibt im Textfeld, Tippen filtert, ↑/↓ wählt,
  * ↩ oder Tab fügt ein, Esc schließt und lässt den getippten Text stehen.
  */
-function MentionList({ client, state, active, setActive, hitsRef, onPick }: {
+function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPick }: {
   client: StoreClient; state: Inline; active: number; setActive: (n: number) => void;
-  hitsRef: { current: readonly PickedObject[] }; onPick: (o: PickedObject) => void;
+  hitsRef: { current: readonly PickedObject[] }; busyRef: { current: boolean }; onPick: (o: PickedObject) => void;
 }) {
-  const { hits, loading } = useObjectHits(client, state.query, mentionTypes, [], 8);
+  const found = useObjectHits(client, state.query, mentionTypes, [], 8);
   const id = useId();
+  // Während die nächste Suche läuft, bleiben die letzten Treffer stehen: die Liste flackert nicht, und ein schnelles
+  // Enter trifft, was man sieht.
+  const last = useRef<readonly PickedObject[]>([]);
+  if (!found.loading) last.current = found.hits;
+  const hits = last.current, loading = found.loading;
   hitsRef.current = hits;
+  busyRef.current = loading;
   useEffect(() => setActive(0), [hits]);
   useEffect(() => {
     state.field.setAttribute("aria-controls", id);
@@ -65,6 +71,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
   const [inline, setInline] = useState<Inline>();
   const [active, setActive] = useState(0);
   const hits = useRef<readonly PickedObject[]>([]);
+  const busy = useRef(false);
   const useList = context === "inline" && !globalThis.document?.documentElement.hasAttribute("data-phone");
   const open = (field: HTMLTextAreaElement, typed = false) => {
     if (!client || field.disabled || field.readOnly) return;
@@ -90,7 +97,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     if (inline) {
       const cursor = field.selectionStart;
       const query = field.value.slice(inline.at + 1, cursor);
-      if (field.value[inline.at] !== "@" || cursor <= inline.at || query.includes("\n") || (/\s$/.test(query) && hits.current.length === 0)) setInline(undefined);
+      if (field.value[inline.at] !== "@" || cursor <= inline.at || query.includes("\n") || (/\s$/.test(query) && hits.current.length === 0 && !busy.current)) setInline(undefined);
       else setInline({ ...inline, query });
       return;
     }
@@ -116,6 +123,8 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     if (e.key === "ArrowUp" && n) { setActive((active + n - 1) % n); return stop(); }
     if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
       const hit = hits.current[active];
+      // Noch am Suchen: die Taste verfällt, statt eine halbe Erwähnung abzuschicken.
+      if (!hit && busy.current) return stop();
       if (!hit) { setInline(undefined); return e.key === "Enter" ? false : stop(); }
       pick(hit);
       return stop();
@@ -142,6 +151,6 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
       flushSync(() => write(next.text));
       close(next.cursor);
     }} />;
-  const list = client && inline ? <MentionList client={client} state={inline} active={active} setActive={setActive} hitsRef={hits} onPick={pick} /> : null;
+  const list = client && inline ? <MentionList client={client} state={inline} active={active} setActive={setActive} hitsRef={hits} busyRef={busy} onPick={pick} /> : null;
   return { open, onInput, onKeyDown, dialog, list, dismiss: () => setInline(undefined) };
 }

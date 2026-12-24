@@ -537,6 +537,12 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   Mailtext und Antwort) öffnet ein direkt getipptes @ am Wortanfang denselben ObjectPicker wie der Knopf in Home.
   Die Auswahl nutzt das Objektverzeichnis aus dem Editor. Enter setzt am Cursor ein, Esc lässt das @ stehen.
   Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
+- Seit 24. 12. 2026 (Elijá: „dann öffnet sich so eine Seite“) gilt im Eingabefeld von Home und Chat
+  (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
+  (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
+  Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
+  den Text stehen. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
+  öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
 - Ein Titel in einem gesendeten Kommentar oder Chatbeitrag ist ein BasedObjectLink mit internem Sprungziel,
   im Mailentwurf folgt er dem Textfeld. Linear zeigt das Ziel im Satz, Notion lässt es an Ort und Stelle wählen.
   Klick und Enter führen über dieselbe Route. Das erspart Kopieren und Suchen. Unterstreichung und Umbruch ohne
@@ -636,3 +642,23 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+
+### Schritte im Chat (24.12.2026)
+
+Was ein Agent in einer Antwort tut, steht als Liste aus Zeilen, nicht als Karten (`StepRow` in `chat/ChatMessages.tsx`, Namen und
+Zusammenfassen in `chat/steps.ts`). Eine Zeile ist `md` hoch und einzeilig: `StatusCircle` für den Stand, der Name in Klartext
+(„Read mail“, „Run command“, nie der Werkzeugname oder „execute“), dahinter gedämpft das Ziel, das am Ende kürzt und ganz im
+Hinweis steht. Gleiche lesende Schritte hintereinander sind eine Zeile mit „3 times“; derselbe Schritt, der am selben Ziel
+mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Gescheitert zeigt der rote Kreis
+und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
+ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
+Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
+
+### Chat als Fläche (24.12.2026)
+
+Das Chat-Panel ist eine volle Fläche bis zum Fensterrand mit einer Linie zur Hauptspalte, keine Karte. Sein Kopf ist so hoch
+wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu, „More“, „Open full size“ (zurück:
+„Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
+dem Zeiger. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
+(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), rechts „Schedule“. Das Eingabefeld hat einen Rahmen wie auf Home;
+Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
