@@ -80,6 +80,25 @@ export function fillWidths(widths: readonly number[], available: number, stored:
   return widths.map((w) => Math.floor(w * f));
 }
 
+/** Spalten der Aufgabenliste nach dem Namen: Breite, die ihr Inhalt braucht, und die angelegte Breite. */
+const TASK_STATUS = [104, 120] as const;
+const TASK_REST = [[120, 160], [96, 110], [112, 120], [112, 130]] as const;
+
+/**
+ * Aufgabenliste, solange niemand ihre Breiten geändert hat: der Name bekommt den freien Platz (bis 560), die übrigen
+ * Spalten (Status, Zuständig, Priorität, Fällig, Projekt) werden dafür so schmal, wie ihr Inhalt es zulässt. Erst wenn
+ * auch das nicht reicht, kürzt der Name, höchstens bis `min`; darunter rollt die Tabelle. `undefined` = andere Breiten
+ * als die angelegten, die gelten dann genau.
+ */
+export function taskWidths(widths: readonly number[], available: number, min: number): number[] | undefined {
+  const rest = widths.length === 6 ? [TASK_STATUS, ...TASK_REST] : TASK_REST;
+  if (widths.join() !== [260, ...rest.map(([, w]) => w)].join()) return undefined;
+  const tight = rest.reduce((n, [w]) => n + w, 0), roomy = rest.reduce((n, [, w]) => n + w, 0);
+  const name = Math.min(560, Math.max(min, available - tight));
+  const grown = Math.min(1, Math.max(0, (available - name - tight) / (roomy - tight)));
+  return [name, ...rest.map(([small, wide]) => Math.floor(small + (wide - small) * grown))];
+}
+
 /** Hat die Ansicht für eine ihrer Spalten eine gespeicherte Breite? */
 export function hasStoredWidths(view: DatabaseView): boolean {
   return view.properties?.some((p) => p.width !== undefined && p.width > 0) ?? false;

@@ -57,7 +57,7 @@
 .dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell):nth-child(2)::after {
   content: ""; pointer-events: none; position: absolute; inset: auto 0 0; border-bottom: thin solid var(--line);
 }
-.dbui-scroll[data-freeze] .dbui-vrow:hover .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
+.dbui-scroll[data-freeze] :is(.dbui-vrow[data-hot], [data-rest] .dbui-vrow[data-active]) .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
 .dbui-scroll[data-freeze] .dbui-vrow.selected .dbui-cell:nth-child(2),
 .dbui-scroll[data-freeze] .dbui-vrow .dbui-cell.in-range:nth-child(2) { background-color: var(--selected); }
 /* Die Shell setzt .group auf Spaltenfluss. Ein Tabellenkopf gehört an den Zeilenanfang. */
