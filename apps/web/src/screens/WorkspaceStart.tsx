@@ -7,6 +7,9 @@ import { parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
 import { assertEmptyDevice, inspectWorkspace, joinTarget } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
+import { joinWithCode } from "../shell/members.js";
+import { rememberGuest } from "../shell/guest.js";
+import { secretVault } from "../shell/storage.js";
 import { LogoIntro } from "../components/LogoIntro.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
 import "./welcome.css";
@@ -21,7 +24,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const ticket = token.startsWith("bdp_");
   // Based-Konto (21.12.2026): hat der Server eines, ist die Anmeldung mit E-Mail und Passwort der erste Weg; das
   // Geräte-Token bleibt daneben. Wer selbst gewählt hat, wird nicht mehr umgestellt.
-  const [mode, setMode] = useState<"token" | "account" | "recover">("token");
+  const [mode, setMode] = useState<"token" | "account" | "recover" | "invite">("token");
   const [chosen, setChosen] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -36,7 +39,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     return () => { live = false; clearTimeout(timer); };
   }, [join, ticket, chosen, busy, typedToken, url]);
   const byAccount = !ticket && mode !== "token";
-  const ready = byAccount ? !!login.trim() && !!password && (mode === "account" || !!code.trim()) : !!token.trim();
+  // „invite“ (24.12.2026): Einmal-Code eines Mitglieds (Einladung oder Zurücksetzen); die Adresse steckt im Code.
+  const ready = byAccount ? !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
   useInvitation((incoming) => {
     if (busy) return;
     setJoin(true);
@@ -60,12 +64,21 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
       let target = { url, token };
       if (byAccount) {
-        const weak = mode === "recover" ? passwordHint(password) : undefined;
+        const weak = mode === "recover" || mode === "invite" ? passwordHint(password) : undefined;
         if (weak) throw new Error(weak);
         // Adresse wie bei jedem anderen Weg prüfen (HTTPS oder Tailnet), bevor das Passwort irgendwohin geht.
         const server = joinTarget({ url, token: "account" }).url;
-        target = mode === "recover" ? await recoverAccount(server, login, code, password) : await signIn(server, login, password);
+        target = mode === "invite" ? await joinWithCode(server, code, password) : mode === "recover" ? await recoverAccount(server, login, code, password) : await signIn(server, login, password);
         // Wie bei der Kopplung: das ausgestellte Geräte-Token bleibt hier, falls das Speichern scheitert.
+        // Mitglied (24.12.2026): es sieht nur Freigegebenes und öffnet deshalb wie ein eingeladener Gast – eigener
+        // Speicher, kein Arbeitsbereich des Besitzers auf diesem Gerät. Das Token liegt verschlüsselt im Gerät.
+        if (target.token.startsWith("bdu_")) {
+          setPassword("");
+          setCode("");
+          const id = await rememberGuest(secretVault(), { server: target.url, secret: target.token });
+          location.replace(`${location.pathname}?guest=${id}`);
+          return;
+        }
         setUrl(target.url);
         setToken(target.token);
         setPassword("");
@@ -98,18 +111,23 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
           ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
             : mode === "account" ? "Sign in with the account on your Based server."
             : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once."
+            : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
             : "Open Sync & server on your other device and choose Pair a device. Paste the link here or enter your server and device token."
           : "Start with an empty workspace stored on this device, or pair with your existing Based server to sync across devices."}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <BasedField label="Server address or pairing link" autoFocus={!ticket} autoComplete="off" disabled={busy} value={url} onChange={changeAddress} />
         {ticket ? null : byAccount ? <>
-          <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={busy} value={login} onChange={setLogin} />
+          {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={busy} value={code} onChange={setCode} placeholder="bdi_…" />
+            : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={busy} value={login} onChange={setLogin} />}
           {mode === "recover" ? <BasedField label="Recovery code" autoComplete="off" disabled={busy} value={code} onChange={setCode} placeholder="xxxx-xxxx-xxxx" /> : null}
-          <BasedField label={mode === "recover" ? "New password" : "Password"} type="password" autoComplete={mode === "recover" ? "new-password" : "current-password"} disabled={busy} value={password} onChange={setPassword}
-            {...(mode === "recover" ? { hint: "At least 12 characters." } : {})} />
+          <BasedField label={mode === "account" ? "Password" : "New password"} type="password" autoComplete={mode === "account" ? "current-password" : "new-password"} disabled={busy} value={password} onChange={setPassword}
+            {...(mode === "account" ? {} : { hint: "At least 12 characters." })} />
           <div className="tour-actions">
-            <BasedButton label={mode === "recover" ? "Back to sign in" : "Forgot password?"} type="button" variant="ghost" disabled={busy} onClick={() => choose(mode === "recover" ? "account" : "recover")} />
+            {mode === "account" ? <>
+              <BasedButton label="Forgot password?" type="button" variant="ghost" disabled={busy} onClick={() => choose("recover")} />
+              <BasedButton label="Have a code?" type="button" variant="ghost" disabled={busy} onClick={() => { setCode(""); choose("invite"); }} />
+            </> : <BasedButton label="Back to sign in" type="button" variant="ghost" disabled={busy} onClick={() => { setCode(""); choose("account"); }} />}
             <BasedButton label="Use a device token" type="button" variant="ghost" disabled={busy} onClick={() => choose("token")} />
           </div>
         </> : <>
@@ -123,7 +141,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         {error ? <p role="alert" className="t-desc dialog-error">{error}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); changeAddress(""); setMode("token"); setChosen(false); setPassword(""); setCode(""); }} />
-          <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={!url.trim() || !ready} />
+          <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : mode === "invite" ? "Set password and sign in" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={!url.trim() || !ready} />
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
