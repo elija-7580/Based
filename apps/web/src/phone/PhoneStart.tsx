@@ -52,7 +52,7 @@ export function PhoneStart({ date, pages, snap, items, now, onOpenPage, onNaviga
     <header className="phone-head">
       <h1 aria-label={"Home, " + date}>{short}</h1>
       <BasedIconButton label="Search" testID="phone-head-search" icon={<Icon name="search" size={22} />} onClick={() => fire(PHONE_SEARCH)} />
-      <BasedIconButton label="Create" testID="phone-head-create" icon={<Icon name="plus" size={24} />} onClick={() => fire(PHONE_CREATE)} />
+      <BasedIconButton label="Create" testID="phone-head-create" icon={<Icon name="plus" size={24} />} onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: document.querySelector('[data-testid="phone-head-create"]') }))} />
     </header>
     {needs.length || running.length ? <section className="phone-start" aria-labelledby="start-needs" data-testid="phone-now">
       <h2 id="start-needs">{needs.length ? "Needs you" : "Working"}</h2>
