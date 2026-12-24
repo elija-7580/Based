@@ -2,6 +2,8 @@
 // und Pfeil. Öffnet das eine Menü; der gewählte Eintrag trägt ein Häkchen. Ist ein Filter gesetzt (nicht der
 // Standardwert), steht die Pille auf `selected`.
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { systemUI } from "../native/systemUI.js";
+import { SystemMenuButton } from "./systemMenu.js";
 import { CHECK, Glyph } from "./mediaIcons.js";
 import { pickerText, type BasedPickerOption } from "./variants.js";
 
@@ -22,17 +24,20 @@ export interface BasedPickerProps {
 
 export function BasedPicker({ label, options, value, onChange, defaultValue, emptyLabel, testID }: BasedPickerProps) {
   const active = defaultValue !== undefined && value !== defaultValue;
+  const text = emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value);
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID}>
-      <DropdownMenu
-        button={{ label: emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value), variant: "secondary" }}
+      {systemUI() ? <SystemMenuButton label={text} variant="secondary"
+        entries={() => options.map((o) => ({ label: o.label, checked: o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}) }))} />
+      : <DropdownMenu
+        button={{ label: text, variant: "secondary" }}
         items={options.map((o) => ({
           label: o.label,
           ...(o.description ? { description: o.description } : {}),
           onClick: () => onChange(o.id),
           ...(o.id === value ? { endContent: <Glyph d={CHECK} size={16} /> } : {}),
         }))}
-      />
+      />}
     </span>
   );
 }

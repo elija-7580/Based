@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import UIKit
+import WebKit
+
+/// What the workspace says about its bars (apps/web/src/mobile/nativeBars.ts). iOS draws them.
+struct BarsState: Decodable, Equatable {
+    struct Tab: Decodable, Equatable { let id: String; let label: String; let symbol: String; let badge: Int? }
+    struct Action: Decodable, Equatable {
+        let id: String; let label: String; let symbol: String?
+        let menu: Bool?; let on: Bool?; let disabled: Bool?
+    }
+    struct Recording: Decodable, Equatable { let label: String; let time: String?; let action: String?; let live: Bool }
+    let tabs: [Tab]
+    let tab: String
+    let title: String
+    let subtitle: String?
+    let showsTitle: Bool
+    let back: String?
+    let actions: [Action]
+    let covered: Bool
+    let ask: String?
+    let speak: String?
+    let recording: Recording?
+    let dark: Bool
+}
+
+struct BarsMenuItem: Decodable {
+    let label: String?; let symbol: String?; let detail: String?; let heading: String?
+    let checked: Bool?; let disabled: Bool?; let danger: Bool?
+
+    /// Sections come from separators (an item without any text) and headings, as in every iOS menu.
+    static func menu(_ items: [BarsMenuItem], pick: @escaping (Int) -> Void) -> [UIMenuElement] {
+        var sections: [(title: String, items: [UIMenuElement])] = [("", [])]
+        for (index, item) in items.enumerated() {
+            guard let label = item.label else {
+                sections.append((item.heading ?? "", []))
+                continue
+            }
+            var attributes: UIMenuElement.Attributes = []
+            if item.disabled == true { attributes.insert(.disabled) }
+            if item.danger == true { attributes.insert(.destructive) }
+            sections[sections.count - 1].items.append(UIAction(
+                title: label, subtitle: item.detail, image: item.symbol.flatMap { UIImage(systemName: $0) },
+                attributes: attributes, state: item.checked == true ? .on : .off) { _ in pick(index) })
+        }
+        let filled = sections.filter { !$0.items.isEmpty }
+        if filled.count == 1, filled[0].title.isEmpty { return filled[0].items }
+        return filled.map { UIMenu(title: $0.title, options: .displayInline, children: $0.items) }
+    }
+}
+
+struct BarsConfirm: Decodable { let title: String; let message: String; let action: String; let danger: Bool }
+struct BarsRect: Decodable { let x: Double; let y: Double; let width: Double; let height: Double }
+
+/// A page of the tab bar. All tabs show the one workspace, so the web view moves to whichever page is visible.
+/// It moves in viewIsAppearing: by then the page is in the window and WebKit never sees itself hidden, which would
+/// pause a running recording.
+final class BarsPage: UIViewController {
+    var appear: ((BarsPage) -> Void)?
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        appear?(self)
+    }
+}
+
+/// "Ask Based…" with the microphone, or the running recording. On iOS 26 this is the tab bar's own accessory.
+final class AskAccessory: UIView {
+    var ask: (() -> Void)?
+    var speak: ((String) -> Void)?
+    var stop: (() -> Void)?
+    private let field = UIButton(type: .system)
+    private let mic = UIButton(type: .system)
+    private let dot = UIView()
+    private let status = UILabel()
+    private let time = UILabel()
+    private let end = UIButton(type: .system)
+    private let idle = UIStackView()
+    private let live = UIStackView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        var look = UIButton.Configuration.plain()
+        look.baseForegroundColor = .secondaryLabel
+        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 8)
+        look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
+            var new = old
+            new.font = UIFont.preferredFont(forTextStyle: .body)
+            return new
+        }
+        field.configuration = look
+        field.contentHorizontalAlignment = .leading
+        field.accessibilityIdentifier = "native-ask"
+        field.addAction(UIAction { [weak self] _ in self?.ask?() }, for: .touchUpInside)
+        var round = UIButton.Configuration.plain()
+        round.image = UIImage(systemName: "mic")
+        round.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .title3, scale: .medium)
+        round.baseForegroundColor = .label
+        mic.configuration = round
+        mic.accessibilityIdentifier = "native-speak"
+        mic.addAction(UIAction { [weak self] _ in self?.speak?("voice") }, for: .touchUpInside)
+        // Hold for the typed note. The tap keeps recording at once.
+        mic.menu = UIMenu(children: [
+            UIAction(title: "Record an idea", image: UIImage(systemName: "mic")) { [weak self] _ in self?.speak?("voice") },
+            UIAction(title: "Type an idea", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.speak?("text") }
+        ])
+        idle.addArrangedSubview(field)
+        idle.addArrangedSubview(mic)
+
+        dot.backgroundColor = .systemRed
+        dot.layer.cornerRadius = 5
+        status.font = .preferredFont(forTextStyle: .body)
+        time.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedDigitSystemFont(ofSize: 17, weight: .semibold))
+        for label in [status, time] { label.adjustsFontForContentSizeCategory = true }
+        time.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        end.configuration = .borderless()
+        end.accessibilityIdentifier = "native-recording-action"
+        end.addAction(UIAction { [weak self] _ in self?.stop?() }, for: .touchUpInside)
+        end.setContentHuggingPriority(.required, for: .horizontal)
+        for part in [dot, status, time, end] { live.addArrangedSubview(part) }
+        live.spacing = 10
+        live.alignment = .center
+        live.isLayoutMarginsRelativeArrangement = true
+        live.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 6)
+        for row in [idle, live] {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
+                row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor)
+            ])
+        }
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 10), dot.heightAnchor.constraint(equalToConstant: 10),
+            mic.widthAnchor.constraint(equalToConstant: 56), end.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ state: BarsState) {
+        field.configuration?.title = state.ask
+        field.isHidden = state.ask == nil
+        mic.isHidden = state.speak == nil
+        mic.accessibilityLabel = state.speak
+        idle.isHidden = state.recording != nil
+        live.isHidden = state.recording == nil
+        guard let recording = state.recording else { return }
+        status.text = recording.label
+        time.text = recording.time
+        dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
+        end.isHidden = recording.action == nil
+        end.configuration?.title = recording.action
+        end.configuration?.baseForegroundColor = recording.live ? .systemRed : .label
+    }
+}
+
+/// The tab bar, the navigation bar and the accessory of Based on iPhone. Real UIKit elements, so they look and behave
+/// like the installed iOS: Liquid Glass on 26, the flat bars before.
+final class BarsController: UITabBarController, UITabBarControllerDelegate {
+    private let browser: WKWebView
+    private let send: (String, [Any]) -> Void
+    private let ask: (String, [Any], @escaping (Any?) -> Void) -> Void
+    private let accessory = AskAccessory()
+    private var plate: UIView?
+    private var state: BarsState?
+    private weak var visible: BarsPage?
+    private var pages: [UINavigationController] = []
+
+    init(browser: WKWebView, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
+        self.browser = browser
+        self.send = send
+        self.ask = ask
+        super.init(nibName: nil, bundle: nil)
+        delegate = self
+        accessory.ask = { [weak self] in self?.send("ask", []) }
+        accessory.speak = { [weak self] kind in self?.send("speak", [kind]) }
+        accessory.stop = { [weak self] in self?.send("recording", []) }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // Ink like the rest of Based; blue stays for what waits for a decision.
+        tabBar.tintColor = .label
+        if #available(iOS 18, *) { mode = .tabBar }
+    }
+
+    func show(_ next: BarsState) {
+        let old = state
+        state = next
+        if old?.dark != next.dark { overrideUserInterfaceStyle = next.dark ? .dark : .light }
+        if old?.tabs.map(\.id) != next.tabs.map(\.id) { buildTabs(next) }
+        select(next.tab)
+        if #available(iOS 18, *) {
+            for (tab, item) in zip(next.tabs, tabs) { item.badgeValue = tab.badge.map(String.init) }
+        } else {
+            for (tab, item) in zip(next.tabs, tabBar.items ?? []) { item.badgeValue = tab.badge.map(String.init) }
+        }
+        fill(from: old)
+        accessory.show(next)
+        cover(next.covered, was: old?.covered ?? false)
+        showAccessory(next)
+    }
+
+    /// Tab bars use filled symbols (Human Interface Guidelines).
+    private static func filled(_ symbol: String) -> UIImage? { UIImage(systemName: symbol + ".fill") ?? UIImage(systemName: symbol) }
+
+    private func page() -> UINavigationController {
+        let page = BarsPage()
+        page.appear = { [weak self] in self?.adopt($0) }
+        let made = UINavigationController(rootViewController: page)
+        made.setNavigationBarHidden(state?.covered == true, animated: false)
+        pages.append(made)
+        return made
+    }
+
+    private func buildTabs(_ next: BarsState) {
+        pages = []
+        if #available(iOS 18, *) {
+            tabs = next.tabs.map { tab in
+                let made: UITab = tab.id == "search"
+                    ? UISearchTab { [weak self] _ in self?.page() ?? UIViewController() }
+                    : UITab(title: tab.label, image: Self.filled(tab.symbol), identifier: tab.id) { [weak self] _ in self?.page() ?? UIViewController() }
+                return made
+            }
+        } else {
+            viewControllers = next.tabs.map { tab in
+                let made = page()
+                made.tabBarItem = tab.id == "search" ? UITabBarItem(tabBarSystemItem: .search, tag: 0)
+                    : UITabBarItem(title: tab.label, image: Self.filled(tab.symbol), tag: 0)
+                return made
+            }
+        }
+    }
+
+    private func index(of id: String) -> Int? { state?.tabs.firstIndex { $0.id == id } }
+
+    private func select(_ id: String) {
+        guard let index = index(of: id) else { return }
+        if #available(iOS 18, *) {
+            if tabs.indices.contains(index), selectedTab != tabs[index] { selectedTab = tabs[index] }
+        } else if selectedIndex != index { selectedIndex = index }
+    }
+
+    /// The workspace decides where it goes. Search opens over the current place, so its tab is never selected.
+    private func chose(_ index: Int?) -> Bool {
+        guard let index, let state, state.tabs.indices.contains(index) else { return false }
+        let id = state.tabs[index].id
+        send("tab", [id])
+        return id != "search"
+    }
+
+    func tabBarController(_ controller: UITabBarController, shouldSelect page: UIViewController) -> Bool {
+        chose(viewControllers?.firstIndex(of: page))
+    }
+
+    @available(iOS 18, *)
+    func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        chose(tabs.firstIndex(of: tab))
+    }
+
+    private func adopt(_ page: BarsPage) {
+        visible = page
+        if browser.superview !== page.view {
+            browser.translatesAutoresizingMaskIntoConstraints = false
+            page.view.addSubview(browser)
+            NSLayoutConstraint.activate([
+                browser.topAnchor.constraint(equalTo: page.view.topAnchor), browser.bottomAnchor.constraint(equalTo: page.view.bottomAnchor),
+                browser.leadingAnchor.constraint(equalTo: page.view.leadingAnchor), browser.trailingAnchor.constraint(equalTo: page.view.trailingAnchor)
+            ])
+        }
+        fill(from: nil)
+    }
+
+    // MARK: Navigation bar
+
+    private func fill(from old: BarsState?) {
+        guard let state, let item = visible?.navigationItem else { return }
+        let title = state.showsTitle ? state.title : ""
+        if item.title != title { item.title = title }
+        item.largeTitleDisplayMode = .never
+        if old?.back != state.back || old == nil {
+            item.leftBarButtonItem = state.back.map { id in
+                let back = UIBarButtonItem(primaryAction: UIAction(title: "", image: UIImage(systemName: "chevron.backward")) { [weak self] _ in self?.send("press", [id]) })
+                back.accessibilityLabel = "Back"
+                back.accessibilityIdentifier = "native-back"
+                back.tintColor = .label
+                return back
+            }
+        }
+        if old?.actions != state.actions || old == nil {
+            item.rightBarButtonItems = state.actions.reversed().map(button)
+        }
+    }
+
+    private func button(_ action: BarsState.Action) -> UIBarButtonItem {
+        let image = action.symbol.flatMap { UIImage(systemName: $0) }
+        let made: UIBarButtonItem
+        if action.menu == true {
+            // Ask when it opens: the workspace knows what applies right now.
+            let children = UIDeferredMenuElement.uncached { [weak self] done in
+                guard let self else { done([]); return }
+                self.ask("menu", [action.id]) { [weak self] value in
+                    done(BarsMenuItem.menu(Self.decode([BarsMenuItem].self, value) ?? []) { self?.send("pick", [$0]) })
+                }
+            }
+            made = UIBarButtonItem(title: image == nil ? action.label : nil, image: image, menu: UIMenu(children: [children]))
+        } else {
+            made = UIBarButtonItem(primaryAction: UIAction(title: image == nil ? action.label : "", image: image) { [weak self] _ in
+                self?.send("press", [action.id])
+            })
+        }
+        made.accessibilityLabel = action.label
+        made.accessibilityIdentifier = "native-" + action.label
+        made.isEnabled = action.disabled != true
+        made.tintColor = .label
+        return made
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {
+        guard let value, JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    // MARK: Accessory and sheets
+
+    private func showAccessory(_ state: BarsState) {
+        let wanted = !state.covered && (state.ask != nil || state.speak != nil || state.recording != nil)
+        if #available(iOS 26, *) {
+            if wanted, bottomAccessory == nil { setBottomAccessory(UITabAccessory(contentView: accessory), animated: false) }
+            else if !wanted, bottomAccessory != nil { setBottomAccessory(nil, animated: false) }
+            return
+        }
+        if plate == nil {
+            let made = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+            made.layer.cornerRadius = 24
+            made.clipsToBounds = true
+            made.translatesAutoresizingMaskIntoConstraints = false
+            accessory.translatesAutoresizingMaskIntoConstraints = false
+            made.contentView.addSubview(accessory)
+            view.insertSubview(made, belowSubview: tabBar)
+            NSLayoutConstraint.activate([
+                accessory.topAnchor.constraint(equalTo: made.contentView.topAnchor), accessory.bottomAnchor.constraint(equalTo: made.contentView.bottomAnchor),
+                accessory.leadingAnchor.constraint(equalTo: made.contentView.leadingAnchor), accessory.trailingAnchor.constraint(equalTo: made.contentView.trailingAnchor),
+                made.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                made.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+                made.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -8), made.heightAnchor.constraint(equalToConstant: 48)
+            ])
+            plate = made
+        }
+        plate?.isHidden = !wanted
+        for page in pages { page.additionalSafeAreaInsets.bottom = wanted ? 64 : 0 }
+    }
+
+    /// A sheet of the workspace takes the whole screen, as a sheet from iOS would.
+    private func cover(_ covered: Bool, was: Bool) {
+        guard covered != was else { return }
+        if #available(iOS 18, *) { setTabBarHidden(covered, animated: false) } else { tabBar.isHidden = covered }
+        for page in pages { page.setNavigationBarHidden(covered, animated: false) }
+    }
+}
+
+/// Opens a menu of iOS at a control inside the workspace and says what was chosen.
+final class MenuAnchor: UIButton {
+    private var finish: ((Int) -> Void)?
+
+    func open(_ items: [BarsMenuItem], done: @escaping (Int) -> Void) {
+        finish = done
+        showsMenuAsPrimaryAction = true
+        accessibilityElementsHidden = true
+        menu = UIMenu(children: BarsMenuItem.menu(items) { [weak self] in self?.end($0) })
+        if #available(iOS 17.4, *) { performPrimaryAction() } else { end(-1) }
+    }
+
+    private func end(_ index: Int) {
+        finish?(index)
+        finish = nil
+        removeFromSuperview()
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                         animator: (any UIContextMenuInteractionAnimating)?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        // The chosen action runs around the same time; only a menu closed without one ends here.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.end(-1) }
+    }
+}
+
+/// The bridge. Same rule as NativeInbox: only the bundled main frame may talk to it.
+final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
+    weak var host: UIViewController?
+    weak var webView: WKWebView?
+    var enabled = false
+    private(set) var controller: BarsController?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard enabled, message.webView === webView, message.frameInfo.isMainFrame, origin.protocol == "http",
+              origin.host == AppRoutes.host, origin.port == Int(AppRoutes.port),
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
+            reply(nil, "Invalid request.")
+            return
+        }
+        switch op {
+        case "bars":
+            if let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty { install().show(state) } else { remove() }
+            reply(true, nil)
+        case "menu":
+            guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),
+                  let at = BarsController.decode(BarsRect.self, body["at"]), let webView else { reply(-1, nil); return }
+            choose(items, at: at, in: webView) { reply($0, nil) }
+        case "confirm":
+            guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]), let host else { reply(false, nil); return }
+            let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
+            alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
+            top(host).present(alert, animated: true)
+        default: reply(nil, "Unknown request.")
+        }
+    }
+
+    private func top(_ from: UIViewController) -> UIViewController {
+        var at = from
+        while let next = at.presentedViewController, !next.isBeingDismissed { at = next }
+        return at
+    }
+
+    private func choose(_ items: [BarsMenuItem], at: BarsRect, in webView: WKWebView, done: @escaping (Int) -> Void) {
+        let rect = CGRect(x: at.x, y: at.y, width: max(at.width, 1), height: max(at.height, 1))
+        guard #available(iOS 17.4, *) else {
+            // Before 17.4 no app can open a menu by itself; the action sheet is the element for that.
+            guard let host else { done(-1); return }
+            let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+            for (index, item) in items.enumerated() {
+                guard let label = item.label else { continue }
+                let action = UIAlertAction(title: label, style: item.danger == true ? .destructive : .default) { _ in done(index) }
+                action.isEnabled = item.disabled != true
+                sheet.addAction(action)
+            }
+            sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(-1) })
+            sheet.popoverPresentationController?.sourceView = webView
+            sheet.popoverPresentationController?.sourceRect = rect
+            top(host).present(sheet, animated: true)
+            return
+        }
+        webView.endEditing(true)
+        let anchor = MenuAnchor(frame: rect)
+        webView.addSubview(anchor)
+        anchor.open(items, done: done)
+    }
+
+    private func call(_ name: String, _ values: [Any], then: ((Any?) -> Void)? = nil) {
+        guard enabled, let webView else { then?(nil); return }
+        webView.callAsyncJavaScript("return await window.basedBars?.[name]?.(...values) ?? null", arguments: ["name": name, "values": values],
+                                    in: nil, in: .page) { result in
+            if case .success(let value) = result { then?(value) } else { then?(nil) }
+        }
+    }
+
+    private func install() -> BarsController {
+        if let controller { return controller }
+        let made = BarsController(browser: webView!, send: { [weak self] in self?.call($0, $1) },
+                                  ask: { [weak self] in self?.call($0, $1, then: $2) })
+        controller = made
+        guard let host else { return made }
+        host.addChild(made)
+        made.view.frame = host.view.bounds
+        made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.view.addSubview(made.view)
+        made.didMove(toParent: host)
+        return made
+    }
+
+    /// Without bars (iPad, a shared link, a reload) the workspace fills the screen itself.
+    func remove() {
+        guard let made = controller, let host, let webView else { return }
+        controller = nil
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        host.view.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: host.view.topAnchor), webView.bottomAnchor.constraint(equalTo: host.view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: host.view.leadingAnchor), webView.trailingAnchor.constraint(equalTo: host.view.trailingAnchor)
+        ])
+        made.willMove(toParent: nil)
+        made.view.removeFromSuperview()
+        made.removeFromParent()
+    }
+}

@@ -128,7 +128,7 @@ export type IconName = keyof typeof P;
 
 export function Icon({ name, size = 20, filled = false, cut }: { name: IconName; size?: number; filled?: boolean; cut?: IconName }) {
   return (
-    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" style={{ flex: "none" }}>
+    <svg aria-hidden="true" data-icon={name} data-filled={filled ? "" : undefined} width={size} height={size} viewBox="0 0 24 24" style={{ flex: "none" }}>
       <path d={P[name]} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       {cut && filled ? <path d={P[cut]} fill="none" stroke="var(--bg)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /> : null}
     </svg>

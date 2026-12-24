@@ -48,6 +48,7 @@ final class BasedWebView: WKWebView {
 
 final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     let inbox = NativeInbox()
+    private let bars = NativeBars()
     private let host = BundleHost()
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var browser: WKWebView!
@@ -61,10 +62,13 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         view.backgroundColor = .systemBackground
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
+        config.userContentController.addScriptMessageHandler(bars, contentWorld: .page, name: "basedBars")
         config.allowsInlineMediaPlayback = true
         config.websiteDataStore = .default()
         browser = BasedWebView(frame: .zero, configuration: config)
         inbox.webView = browser
+        bars.webView = browser
+        bars.host = self
         browser.navigationDelegate = self
         browser.uiDelegate = self
         browser.scrollView.contentInsetAdjustmentBehavior = .never
@@ -135,12 +139,22 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
 
     private func openWorkspace() {
         inbox.enabled = true
+        bars.enabled = true
+        #if DEBUG
+        // UI tests fill the workspace of their simulator with examples (ios/UITests). Never part of a release build.
+        if let script = ProcessInfo.processInfo.environment["BASED_UI_TEST_SCRIPT"] {
+            browser.configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        #endif
         browser.load(URLRequest(url: AppRoutes.origin))
     }
 
     private func failed() {
         opening?.cancel()
         inbox.enabled = false
+        bars.enabled = false
+        bars.remove()
         browser.stopLoading()
         host.stop()
         browser.isHidden = true

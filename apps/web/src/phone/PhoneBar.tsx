@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedAskField, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -17,10 +17,13 @@ import { destination, placeIcon } from "./places.js";
 import type { StoreClient } from "../worker/client.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
+import { barsPort, followBars } from "../mobile/nativeBars.js";
+import { systemSymbol } from "../mobile/systemSymbols.js";
 import "./phone.css";
 import "./skin.css";
 import "./rows.css";
 import "./console.css";
+import "./native.css";
 
 // Das Blatt zum Fragen lädt nach dem Start im Hintergrund, damit es beim ersten Tipp sofort da ist.
 const loadAsk = () => import("./PhoneAsk.js");
@@ -150,6 +153,32 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
     else if (id === "home" && !ai) onHome();
     else onNavigate(destination(id));
   }
+
+  // In der iPhone-App zeichnet iOS Leiste und Kopf (mobile/nativeBars.ts); was hier steht, bleibt als Quelle im DOM.
+  const last = useRef<Area>("home");
+  if (tabs.includes(active)) last.current = active;
+  const bars = useRef<ReturnType<typeof followBars>>(undefined);
+  const barTabs = useEffectEvent(() => ({
+    tabs: tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
+    tab: last.current, ...(ai && writable ? { ask: "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
+  }));
+  const barTab = useEffectEvent((id: string) => {
+    // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
+    if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: "smooth" });
+    go(id as Area);
+  });
+  const barSpeak = useEffectEvent((kind: "voice" | "text") => {
+    if (quickNote) window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: kind }));
+    else toggleVoiceNote();
+  });
+  const barCreate = useEffectEvent(() => phoneNewEntries(create ?? [], quickNote));
+  useLayoutEffect(() => {
+    const port = barsPort();
+    if (!port) return;
+    bars.current = followBars(port, () => barTabs(), { tab: (id) => barTab(id), ask: () => setAsking({}), speak: (kind) => barSpeak(kind), create: () => barCreate() });
+    return () => bars.current?.stop();
+  }, []);
+  useEffect(() => { bars.current?.update(); });
 
   function row(id: Area) {
     const icon = placeIcon(id), selected = active === id;
