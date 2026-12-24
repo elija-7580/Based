@@ -163,12 +163,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     done();
     setValue(store, row, to.propertyID, pv("status", to.optionID));
     // Im Board wandert die Karte in eine andere Spalte und wird neu gebaut: der Fokus geht mit, sonst ist die nächste Taste tot.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!idleFocus(document.activeElement)) return;
-      const card = root.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row)}"]`);
-      const item = card?.matches(FOCUS_ITEMS) ? card : card?.querySelector<HTMLElement>(FOCUS_ITEMS);
-      if (item) item.focus({ preventScroll: true }); else focusView(root);
-    }));
+    if (inView && !a.matches("[role=grid]")) followRow(root, row, a);
   } else if (key === "x" && !readOnly) {
     // Markieren wie der Haken vor der Zeile; Shift+X markiert bis zur zuletzt markierten Zeile.
     const row = focusedRow(root);
@@ -184,6 +179,27 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     // Die neue Ansicht bekommt den Fokus, sobald sie gezeichnet ist: j/k gehen sofort weiter.
     requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
   }
+}
+
+/**
+ * Fokus der Karte `row` nachtragen, sobald ihr alter Platz `from` verschwindet. Wann das Board neu zeichnet, steht nicht
+ * fest (unter Last erst nach mehreren Bildern); wer inzwischen woanders hingeht, behält seinen Fokus.
+ */
+function followRow(root: HTMLElement, row: string, from: HTMLElement) {
+  const until = performance.now() + 1000;
+  let lost = 0;
+  const look = () => {
+    const now = document.activeElement;
+    if (now === from && from.isConnected) { if (performance.now() < until) requestAnimationFrame(look); return; }
+    if (!idleFocus(now)) return;
+    const card = root.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row)}"]`);
+    const item = card?.matches(FOCUS_ITEMS) ? card : card?.querySelector<HTMLElement>(FOCUS_ITEMS);
+    if (item) item.focus({ preventScroll: true });
+    // Die Ansicht zeigt Erledigtes nicht: dann zum ersten Eintrag.
+    else if (++lost > 3) focusView(root);
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
 }
 
 /** Fokus in die Ansicht: das Raster der Tabelle (die erste Zelle wird aktiv) oder der erste Eintrag. */

@@ -112,7 +112,8 @@ test("Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy li
   await expect(hint("Duplicate")).toHaveText(mac ? "⌘D" : "Ctrl+D");
   await expect(hint("Move to")).toHaveText(mac ? "⇧⌘P" : "Ctrl+Shift+P");
   await expect(hint("Move up")).toHaveText(mac ? "⇧⌘↑" : "Ctrl+Shift+↑");
-  await expect(hint("Delete")).toHaveText(mac ? "⌫" : "Backspace");
+  // ⌫ steht auf jeder Tastatur und passt an schmale Knöpfe (Belegung „entfernen“, packages/ui/src/actionKeys.ts)
+  await expect(hint("Delete")).toHaveText("⌫");
 });
 
 test("Slash-Menü schließt bei Klick daneben, der Text bleibt", async ({ page }) => {
