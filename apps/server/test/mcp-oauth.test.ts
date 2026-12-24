@@ -177,13 +177,24 @@ it("turns a code into short-lived tokens that work on /mcp only, and rotates the
   t.advance(ACCESS_TTL_MS + 1);
   expect((await t.mcp(next.body.access_token)).status).toBe(401);
   const third = await renew(next.body.refresh_token!);
-  expect((await renew(again.body.refresh_token!)).body.error).toBe("invalid_grant");
   expect((await t.mcp(third.body.access_token)).status).toBe(200);
-  // Ein altes Erneuerungstoken taucht später wieder auf: der ganze Zugang endet.
-  t.advance(REFRESH_REUSE_GRACE_MS + 1);
-  expect((await renew(refresh)).body.error).toBe("invalid_grant");
+  // Das zweite Paar meldet sich danach doch noch: zwei Stellen hatten den Zugang, er endet ganz.
+  expect((await renew(again.body.refresh_token!)).body.error).toBe("invalid_grant");
   expect((await t.mcp(third.body.access_token)).status).toBe(401);
   expect((await renew(third.body.refresh_token!)).body.error).toBe("invalid_grant");
+});
+
+it("ends the whole connection when an old refresh token shows up after the grace time", async () => {
+  const t = await setup();
+  const client = String((await t.register([CLAUDE])).body!.client_id);
+  await t.account();
+  const first = (await t.token({ grant_type: "authorization_code", code: (await t.allow(client)).to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client })).body;
+  const renew = (r: string) => t.token({ grant_type: "refresh_token", refresh_token: r, client_id: client });
+  const next = await renew(first.refresh_token!);
+  t.advance(REFRESH_REUSE_GRACE_MS + 1);
+  expect((await renew(first.refresh_token!)).body.error).toBe("invalid_grant");
+  expect((await t.mcp(next.body.access_token)).status).toBe(401);
+  expect((await renew(next.body.refresh_token!)).body.error).toBe("invalid_grant");
 });
 
 it("ends access when the app is removed in Based or disconnects itself", async () => {
@@ -203,9 +214,12 @@ it("ends access when the app is removed in Based or disconnects itself", async (
   expect((await t.form("/oauth/revoke", { token: "unknown" })).status).toBe(200);
   // „Überall abmelden“ beim Ändern des Passworts trennt auch verbundene Apps.
   const c = await connect();
+  const pending = (await t.allow(client)).to!.searchParams.get("code")!;
   const changed = await post(t.app.url + "/account/v1/password", { current: PASSWORD, password: "another long password", signOutOthers: true });
   expect(changed.body).toMatchObject({ ok: true, signedOut: 1 });
   expect((await t.mcp(c.access_token)).status).toBe(401);
+  // Eine Zustimmung von vorher lässt sich danach nicht mehr einlösen.
+  expect((await t.token({ grant_type: "authorization_code", code: pending, code_verifier: VERIFIER, client_id: client })).body.error).toBe("invalid_grant");
   expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
   // Das Haupt-Token bleibt, wie es war.
   expect((await t.mcp(TOKEN)).status).toBe(200);

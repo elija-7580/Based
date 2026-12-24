@@ -50,8 +50,8 @@ Allow. What happens:
   to create one; the main token is never accepted there.
 - `POST /oauth/token` gives an access token for one hour (`bdm_…`) and a refresh token (`bdr_…`, 90 days, replaced on
   every use; an old one is honoured once more within a minute, for a lost answer, and ends the whole connection
-  when it shows up later). Only SHA-256 hashes are stored. `--account-reset` and „sign out other devices“ when
-  changing the password remove these apps too.
+  when it shows up later). Only SHA-256 hashes are stored. `--account-reset`, recovering the account with a code
+  and „sign out other devices“ when changing the password remove these apps too.
 - The connection is an entry in the same list as the tokens above (named after the app, „Claude“, „Claude 2“ …):
   only `POST /mcp`, the same approvals in the inbox for deleting, sending and other protected writes, commands can
   be limited per app, and removing the entry (or disconnecting in Claude, `POST /oauth/revoke`) ends access at once.

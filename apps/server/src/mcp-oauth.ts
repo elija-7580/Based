@@ -135,9 +135,11 @@ export class McpGrants {
       return undefined;
     }
     if (Number(r.expires) <= now || !this.devices.touch(device)) return undefined;
+    // Andere Paare dieses Zugangs enden hier. Ein zweites Erneuerungstoken (aus der Kulanz oben) gilt ab jetzt als
+    // verbraucht und abgelaufen: meldet es sich doch noch, hatten zwei Stellen den Zugang, und er endet ganz.
+    this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ? AND kind = 'access'", [device]);
+    this.db.run("UPDATE mcp_oauth_tokens SET spent = ? WHERE device = ? AND kind = 'refresh' AND spent IS NULL", [now - REFRESH_REUSE_GRACE_MS - 1, device]);
     this.db.run("UPDATE mcp_oauth_tokens SET spent = ? WHERE hash = ?", [now, sha(token)]);
-    // Ältere Paare dieses Zugangs enden hier, auch eines, das nach einer verlorenen Antwort nie benutzt wurde.
-    this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ? AND (kind = 'access' OR (spent IS NULL AND expires < ?))", [device, now + REFRESH_TTL_MS - REFRESH_REUSE_GRACE_MS]);
     return this.issue(device, String(r.client));
   }
 
@@ -165,6 +167,7 @@ export class McpGrants {
     const ids = this.db.all("SELECT DISTINCT device FROM mcp_oauth_tokens").map((r) => String(r.device));
     for (const id of ids) this.devices.remove(id);
     this.db.run("DELETE FROM mcp_oauth_tokens");
+    this.codes.clear(); // auch Zustimmungen, die noch nicht eingelöst sind
     return ids.length;
   }
 

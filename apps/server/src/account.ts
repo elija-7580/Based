@@ -240,6 +240,8 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.useRecoveryCode(login, code));
     if (!found.ok) return denied(found, "Wrong email or recovery code");
     account.setPassword(v.password as string);
+    // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: damit verbundene Apps enden (mcp-oauth.ts).
+    apps?.removeAll();
     router.config.log.info("account recovered");
     return signIn(v.name);
   }, open);
