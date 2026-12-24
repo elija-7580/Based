@@ -167,16 +167,22 @@ function writingState() {
   return on.join(" ");
 }
 
-function watchState(change: (state: string) => void, moved: () => void) {
-  let frame = 0, stale = false;
-  const schedule = (e: Event) => {
-    if (e.type !== "keydown") stale = true;
+/** Wo die Schreibmarke steht: Block, Text davor und Text insgesamt. iOS meldet nach jedem Tipp auf die Leiste
+ *  „selectionchange“, auch wenn sich nichts bewegt hat; erst ein anderer Wert heißt: weitergegangen oder getippt. */
+function caretSpot() {
+  const field = activeField(), s = document.getSelection();
+  if (!field || !s?.rangeCount || !field.contains(s.focusNode)) return "";
+  const before = document.createRange();
+  before.setStart(field, 0);
+  before.setEnd(s.focusNode!, s.focusOffset);
+  return JSON.stringify([field.dataset.editableId, s.isCollapsed, before.toString().length, field.textContent]);
+}
+
+function watchState(change: () => void) {
+  let frame = 0;
+  const schedule = () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      change(writingState());
-      if (stale) moved();
-      stale = false;
-    });
+    frame = requestAnimationFrame(change);
   };
   const events = ["selectionchange", "focusin", "beforeinput", "keydown"] as const;
   for (const event of events) document.addEventListener(event, schedule);
@@ -195,14 +201,17 @@ export function PhoneWriting() {
   const [state, setState] = useState("");
   useEffect(followEditing, []);
   // „Bold“ ohne markierten Text gilt erst für das nächste Zeichen: bis dahin steht es nur hier, nicht im Text.
-  const [next, setNext] = useState<string[]>([]);
-  useEffect(() => watchState(setState, () => setNext(now => now.length ? [] : now)), []);
+  const [next, setNext] = useState<{ at: string; marks: string[] }>({ at: "", marks: [] });
+  useEffect(() => watchState(() => {
+    setState(writingState());
+    setNext(now => now.marks.length && now.at !== caretSpot() ? { at: "", marks: [] } : now);
+  }), []);
   const text = state.split(" ");
-  const on = [...text.filter(id => !next.includes(id)), ...next.filter(id => !text.includes(id))];
+  const on = [...text.filter(id => !next.marks.includes(id)), ...next.marks.filter(id => !text.includes(id))];
   const press = (tool: Tool) => {
     tool.run();
     if (marks.includes(tool) && document.getSelection()?.isCollapsed)
-      setNext(now => now.includes(tool.id) ? now.filter(id => id !== tool.id) : [...now, tool.id]);
+      setNext(now => ({ at: caretSpot(), marks: now.marks.includes(tool.id) ? now.marks.filter(id => id !== tool.id) : [...now.marks, tool.id] }));
   };
   return (
     <div className="phone-writing" role="group" aria-label="Block actions" data-testid="phone-writing"

@@ -25,8 +25,16 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   });
   const tools = page.getByTestId("phone-writing");
   const tap = (name: string) => tools.getByRole("button", { name, exact: true }).tap();
+  const bold = tools.getByRole("button", { name: "Bold", exact: true });
   await tap("Bold");
+  // iOS reports a selection change after every tap, even when the caret stays where it was.
+  await page.evaluate(async () => {
+    document.dispatchEvent(new Event("selectionchange"));
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.insertText("First light");
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   const field = editorFields(page).last();
   await expect(field).toHaveText("First light");
   await expect.poll(() => field.evaluate(el => Number(getComputedStyle(el.firstElementChild ?? el).fontWeight))).toBeGreaterThanOrEqual(600);
