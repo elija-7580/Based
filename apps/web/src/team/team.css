@@ -209,6 +209,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 @container team-rows (max-width: 36rem) {
   .team-open { display: none; }
   [data-testid="team-squads"] .based-row-line { flex-wrap: wrap; row-gap: 0; }
+  [data-testid="team-squads"] .based-fit { display: contents; }
   [data-testid="team-squads"] .based-row-end { margin-inline-start: auto; }
   [data-testid="team-squads"] .based-row-desc { order: 1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
   .team-squad-dots { max-width: 4rem; flex-wrap: wrap; }
