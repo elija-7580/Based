@@ -90,8 +90,9 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Zusammenfassung, außer per Skript in Tests).
   let config: AiConfig | undefined;
   if (AI_OPTION) {
-    void import("../chat/aiConfig.js").then(({ aiConfig }) => {
+    void Promise.all([import("../chat/aiConfig.js"), import("../brain/mask.js"), import("../brain/client.js")]).then(([{ aiConfig }, { maskPeople }, { BrainClient }]) => {
       config = aiConfig();
+      maskPeople(() => new BrainClient(client).personNames());
       if (!config.getState().loaded) void config.load();
       config.subscribe(notify);
       notify();

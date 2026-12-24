@@ -225,7 +225,7 @@ describe("AiConfig", () => {
     expect(again.activeModel()?.ref).toBe("ollama/llama");
     // kein Netz beim Bauen des Anbieters
     const calls: string[] = [];
-    const p = await again.provider(again.activeModel()!, (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch);
+    const p = await again.provider(again.activeModel()!, { fetch: (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch });
     expect(p.id).toBe("ollama");
     expect(calls).toEqual([]);
     await again.setKey("anthropic", undefined);

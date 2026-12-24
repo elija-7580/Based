@@ -5,6 +5,7 @@ import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
 import { BrainClient } from "../brain/client.js";
 import { Learner } from "../brain/learner.js";
+import { maskPeople } from "../brain/mask.js";
 import { brainSettings } from "../brain/settings.js";
 import { installBrain } from "../brain/setup.js";
 import { aiEnabled } from "../shell/ai.js";
@@ -74,6 +75,7 @@ export function needsModelSetup(config = aiConfig()) {
 
 export function chatController(client: StoreClient): ChatController {
   if (!shared) {
+    maskPeople(() => new BrainClient(client).personNames());
     shared = new ChatController({
       backend: client, config: aiConfig(),
       // Deep Research (nach Odysseus): das Web erreicht der Based-Server (chat/web.ts).
