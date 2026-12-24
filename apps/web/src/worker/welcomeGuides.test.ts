@@ -75,6 +75,12 @@ describe("welcomeGuides", () => {
     expect(beta.includes("Meeting notes")).toBe(!("meetings" in BETA_HIDDEN));
   });
 
+  it("der volle Build nennt Tasks, Kalender, Mail und Teilen, die Beta nicht", () => {
+    const of = (channel: "dev" | "beta") => everythingGuide(channel).lines.map((l) => l[1]).join("\n");
+    expect(of("dev")).toMatch(/Work and other people[\s\S]*Tasks and projects[\s\S]*Calendar[\s\S]*Mail[\s\S]*Share a page/);
+    expect(of("beta")).not.toMatch(/Based server; the Mac app/);
+  });
+
   it("BSD-552: kurz genug für unter drei Minuten (≈ 200 Wörter pro Minute)", () => {
     const words = everythingGuide("beta").lines.map((l) => l[1]).join(" ").split(/\s+/).length;
     expect(words).toBeLessThan(600);

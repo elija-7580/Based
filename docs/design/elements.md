@@ -265,8 +265,20 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    Kacheln, kein „All actions“; Selteneres steht in der Suche. Tippen öffnet, ein zweiter Tipp schließt, Halten (220 ms)
    öffnet unter dem Finger. Jedes Plus am Telefon öffnet dieses Menü über das Ereignis `based:phone-create`.
 
+9. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
+   soll wenn als background activity sein die dann transkribiert und in die inbox kommt“). Eine Sprachnotiz öffnet
+   keinen Dialog. Während sie läuft, steht über der Leiste eine dunkle Kapsel (`BasedRecordingBar`): roter Punkt,
+   „Recording“, die Zeit, rechts „Stop“ als rote runde Fläche. Sie ist eine eigene Zeile im Fluss der Leiste, verdeckt
+   und sperrt nichts; jeder Ort, die Suche, das Schreiben einer Seite bleiben bedienbar, auch bei offener Tastatur.
+   „Stop“ sichert von selbst in den Eingang (kurz „Saving voice note…“), dort wird transkribiert und abgelegt; danach
+   der Hinweis „Voice note saved to Inbox“ mit „Open“ (`BasedToast`). Kein Blatt mit „Done“. Nimmt das System das
+   Mikrofon weg, steht „Paused“ mit grauem Punkt, und die Aufnahme geht weiter, sobald es zurück ist. Verstecken oder
+   Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
+   „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
+
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
-(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring), alle aus
+(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
+`BasedRecordingBar` (Kapsel der laufenden Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
 
 ## Warum es diese Datei gibt
@@ -596,7 +608,7 @@ Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Bl
 
 ### Notiz auf dem Telefon
 
-Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt. Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Kapsel über der Leiste, siehe „Telefon“ Punkt 9). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
 
 ### Telefon · Blockaktionen an der Tastatur
 
@@ -663,3 +675,11 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
+und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
+der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle
+eines Anbieters), lädt beim Öffnen des Menüs (`onOpen`), nie im Hintergrund.
+In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz lesbar, die Beschreibung dahinter wird gekürzt.
+Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
+(`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
+Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus nur sein Zeichen; die Denkstufe bleibt lesbar.

@@ -125,7 +125,21 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
         await id("speak").getByRole("button").or(page.locator("button[data-testid=phone-speak]")).first().tap();
-        await expect(action("Stop")).toBeEnabled();
+        // The recording runs in a capsule above the bar. No dialog opens and the app stays usable (Elija, 24.12.2026).
+        const bar = id("recording");
+        const stop = bar.getByRole("button", { name: "Stop", exact: true });
+        await expect(stop).toBeEnabled();
+        await expect(bar).toContainText("Recording");
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
+        const capsule = (await bar.boundingBox())!;
+        expect(capsule.x).toBeGreaterThanOrEqual(0);
+        expect(capsule.x + capsule.width).toBeLessThanOrEqual(width);
+        expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+        await id("home").tap();
+        await expect(page.locator(".phone-home").first()).toBeVisible();
+        await expect(bar).toContainText("Recording");
+        await id("tasks").tap();
+        await expect(page.locator(".tasks-screen")).toBeVisible();
         if (width === 320) {
           // Lost acknowledgement after a real write. Retry must reuse the same transfer ID.
           await page.evaluate(() => {
@@ -148,7 +162,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
             client.assetPut = async () => { throw new Error("Write interrupted"); };
           });
         }
-        await action("Stop").tap();
+        await stop.tap();
         await expect(page.locator("html")).toHaveAttribute("data-released", "");
         if (width === 360) {
           await expect(dialog).toContainText("Write interrupted");
@@ -161,11 +175,21 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           await page.keyboard.press("Escape");
           await action("Retry").tap();
         }
-        await expect(dialog).toContainText("Waiting for filing");
-        await action("Play").tap();
-        await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
-        await action("Done").tap();
-        await id("notifications").tap();
+        if (width === 360 || width === 320) {
+          // Only a note that could not be saved asks for attention; after Retry it ends like any saved note.
+          await expect(dialog).toContainText("Waiting for filing");
+          await action("Play").tap();
+          await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+          await action("Done").tap();
+          await id("notifications").tap();
+        } else {
+          // Saved by itself: a short note with the way to Inbox, no sheet to dismiss.
+          const note = page.getByTestId("phone-voice-saved");
+          await expect(note).toContainText("Voice note saved to Inbox");
+          await expect(bar).toHaveCount(0);
+          await expect(page.locator("dialog[open]")).toHaveCount(0);
+          await note.getByRole("button", { name: "Open", exact: true }).tap();
+        }
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
         expect((await page.getByTestId("notifications-list").boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -196,3 +220,37 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
     });
   }
 }
+
+// 24.12.2026: Das Fach für ungesicherte Aufnahmen hält den Ton jetzt als Bytes. Was eine frühere Version als Datei
+// hineingelegt hat, muss nach dem Update trotzdem wiederkommen, abspielbar auch nach dem Sichern.
+test("Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück", async ({ browserName, baseURL }) => {
+  const context = await (browserName === "webkit" ? webkit : chromium).launchPersistentContext("", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(devices);
+    await page.goto("/#home");
+    await expect(page.getByTestId("phone-text")).toBeVisible();
+    await page.evaluate(async () => {
+      const recorder = new MediaRecorder(await navigator.mediaDevices.getUserMedia({ audio: true }));
+      const data = await new Promise<Blob>(resolve => { recorder.ondataavailable = e => resolve(e.data); recorder.start(); recorder.stop(); });
+      const device = JSON.parse(localStorage.getItem("based.device")!) as string;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("based-phone-voice-v1", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("kv");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put({ id: crypto.randomUUID(), source: "inbox", at: Date.now(), duration: 1.5, file: new File([data], "Voice note.wav", { type: "audio/wav" }) }, device);
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+      db.close();
+    });
+    await page.reload();
+    const dialog = page.getByTestId("phone-note");
+    await expect(dialog).toContainText("recording was recovered");
+    await dialog.getByRole("button", { name: "Retry", exact: true }).tap();
+    await expect(dialog).toContainText("Saved on this device");
+    await dialog.getByRole("button", { name: "Play", exact: true }).tap();
+    await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+  } finally { await context.close(); }
+});

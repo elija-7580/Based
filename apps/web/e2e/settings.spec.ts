@@ -351,6 +351,27 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
+// Release 24.12.2026: MIT, BSD und Apache verlangen den Lizenztext beim Programm. Der Build legt ihn bei, About zeigt ihn.
+test("About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete", async ({ page }) => {
+  await page.goto("/#prefs-about");
+  await page.getByRole("button", { name: "Show licenses" }).click();
+  const dialog = page.getByTestId("licenses-dialog");
+  await expect(dialog).toContainText("Permission is hereby granted");
+  await expect(dialog).toContainText(/react \d+\./);
+  for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(dialog.getByRole("button", { name: "Close" }).last()).toBeInViewport();
+      if (process.env.BASED_SCREENSHOTS) await page.waitForTimeout(300); // Farbwechsel abwarten
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-licenses-${theme}-${width}.png` });
+    }
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 // Elijá, 24.12.2026: „Ich finde, dass manche Sachen in den Einstellungen sehr unübersichtlich sind“ und zu Sync & server
 // „irgendwie auch sehr weird von der UI her“. Lange Seiten sind in Reiter geteilt; keine Seite ist mehr als zwei
 // Fensterhöhen lang, die Reiter passen in jede Größe und nichts läuft über den Rand.

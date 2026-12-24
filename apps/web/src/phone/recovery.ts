@@ -9,14 +9,24 @@ import { discardRecording, recoverRecordings } from "../capture/recordingJournal
 type Note = Parameters<typeof saveCapture>[1];
 // Temporary, owner-only recovery slot. Never overwrite another tab's recording.
 const drafts = indexedDBKV("based-phone-voice-v1");
+/**
+ * Der Ton liegt als Bytes im Fach, nicht als `File`: WebKit nimmt im privaten Modus keine Dateien in die IndexedDB, und
+ * eine daraus gelesene Datei hängt am Eintrag – nach dem Sichern (Eintrag gelöscht) ließ sie sich nicht mehr abspielen.
+ * Einträge früherer Versionen enthalten noch die Datei selbst (`file`).
+ */
+interface Slot extends Omit<Note, "file"> { file?: File; audio?: { bytes: ArrayBuffer; name: string; type: string; modified: number } }
 const key = () => isGuest() ? undefined : deviceNode.get();
 
 async function staged(): Promise<Note | undefined> {
   const device = key();
   if (!device) return;
-  const note = await drafts.get(device) as Note | undefined;
-  if (note?.source === "inbox" && note.file instanceof File && note.file.type.startsWith("audio/") &&
-      typeof note.id === "string" && Number.isFinite(note.at)) return note;
+  const slot = await drafts.get(device) as Slot | undefined;
+  if (!slot) return;
+  const { audio, ...rest } = slot;
+  const { file: old } = rest;
+  const file = audio ? new File([audio.bytes], audio.name, { type: audio.type, lastModified: audio.modified })
+    : old instanceof File ? new File([await old.arrayBuffer()], old.name, { type: old.type, lastModified: old.lastModified }) : undefined;
+  if (rest.source === "inbox" && file?.type.startsWith("audio/") && typeof rest.id === "string" && Number.isFinite(rest.at)) return { ...rest, file };
 }
 
 /**
@@ -33,7 +43,8 @@ export async function recoverVoice(): Promise<Note | undefined> {
 export async function stageVoice(note: Note) {
   const device = key();
   if (!device || !note.file) return false;
-  try { await drafts.add(device, note); }
+  const { file, ...rest } = note;
+  try { await drafts.add(device, { ...rest, audio: { bytes: await file.arrayBuffer(), name: file.name, type: file.type, modified: file.lastModified } } satisfies Slot); }
   catch { if ((await staged().catch(() => undefined))?.id !== note.id) return false; }
   // The whole file is in the slot now. The chunks written while recording are no longer needed.
   await discardRecording(note.id);

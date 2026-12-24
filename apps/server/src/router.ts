@@ -119,6 +119,8 @@ export interface RouterConfig {
   ownerDevice?: ((token: string) => string | undefined) | undefined;
   /** Gilt das Haupt-Token für diese Anfrage? Ohne: immer. Mit Based-Konto lässt es sich von außen abschalten (account.ts). */
   mainToken?: ((req: IncomingMessage) => boolean) | undefined;
+  /** `WWW-Authenticate` für ein 401 an dieser Route (MCP: wo die Anmeldung beginnt, mcp-oauth.ts); ohne: keiner. */
+  challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
 }
 
 /** Pfade des öffentlichen Tors: Teilen-Links, veröffentlichte Seiten, Teilen-API und Sync für Gäste. */
@@ -256,7 +258,10 @@ export class Router {
     if (route.access !== "public") {
       if (auth && !auth.ok && auth.retryAfter !== undefined) return tooMany(auth.retryAfter);
       if (!token) this.guard.missing(clientAddress(req), route.path);
-      if (!caller) return error("unauthorized", 401);
+      if (!caller) {
+        const challenge = this.config.challenge?.(req, route, !!token);
+        return challenge ? { status: 401, json: { error: "unauthorized" }, headers: { "WWW-Authenticate": challenge } } : error("unauthorized", 401);
+      }
       // Ein gültiger Gast-Token reicht nicht für Owner-Routen (MCP, Assets-GC, Sandbox …).
       if (caller.kind === "mcp") {
         if (route.path !== "/mcp" || method !== "POST") return error("forbidden", 403);

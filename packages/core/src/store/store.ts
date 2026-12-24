@@ -44,6 +44,11 @@ export interface Persistence {
   write(upserts: WireRecord[], deletions: RecordKeyString[], tombstones: Map<RecordKeyString, Stamp>, local: boolean, derived?: boolean): void;
   /** Stempel der Löschung, falls der Record hier gelöscht wurde (und die Löschung einen Stempel hatte). */
   tombstone(key: RecordKeyString): Stamp | undefined;
+  /**
+   * Eine spätere Löschung von etwas, das hier schon fehlt: der neuere Zeitpunkt gilt. `unknown`: auch für Records, von
+   * denen dieser Speicher nichts weiß, eine Löschung eintragen. Vorhandene Zeilen (auch unlesbare) bleiben unberührt.
+   */
+  raiseTombstones?(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void;
   /** Schreibt eine Probe; wirft, wenn die Datenbank nicht beschreibbar ist (für `retryWrites`). */
   checkWritable?(): void;
   /** ADR 0017 Stufe B: Laden nach Bedarf. Fehlt es, lädt der Store immer alles. */
@@ -109,6 +114,13 @@ export class MemoryPersistence implements Persistence {
   }
   tombstone(key: RecordKeyString): Stamp | undefined {
     return this.tombs.get(key);
+  }
+  raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
+    for (const [k, s] of stamps) {
+      if (this.records.has(k) || (!unknown && !this.tombs.has(k))) continue;
+      const old = this.tombs.get(k);
+      if (!old || compareStamps(s, old) > 0) this.tombs.set(k, s);
+    }
   }
   private *storedBlocks(): Iterable<Block> {
     for (const r of this.records.values()) if (r.kind === "block") yield r.data;
@@ -799,15 +811,20 @@ export class WorkspaceStore {
     if (this.lazySource) {
       // Ebene für Ebene in je einer Abfrage holen statt je Block einzeln.
       let level = ["b:" + id];
+      const levels = new Set<string>([id]);
       while (level.length > 0 && this.lazySource) {
         this.loadGroups(level);
-        level = level.flatMap((p) => this.children(p).map((c) => "b:" + c));
+        // Jede Ebene nur einmal (Kreise, siehe orphans.ts, breakCycles).
+        level = level.flatMap((p) => this.children(p).filter((c) => !levels.has(c) && !!levels.add(c)).map((c) => "b:" + c));
       }
     }
     const out: string[] = [];
     const stack = [...this.children("b:" + id)].reverse();
+    const seen = new Set<string>([id]);
     while (stack.length) {
       const cur = stack.pop()!;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
       out.push(cur);
       stack.push(...[...this.children("b:" + cur)].reverse());
     }
@@ -1360,8 +1377,11 @@ export class WorkspaceStore {
    * `force` (BSD-285): Records, die der Server abgelehnt hat (Freigabe ohne Bearbeiten-Recht) – seine Kopie gilt,
    * auch wenn die lokale Version einen neueren Stempel trägt; die lokale Änderung käme sonst nie an und bliebe stehen.
    */
-  applyRemote(records: WireRecord[], deletions: RecordKeyString[] = [], deletionStamps = new Map<RecordKeyString, Stamp>(), force?: ReadonlySet<RecordKeyString>): RemoteMergeResult {
+  applyRemote(records: WireRecord[], deletions: RecordKeyString[] = [], deletionStamps = new Map<RecordKeyString, Stamp>(), force?: ReadonlySet<RecordKeyString>, opts: { keepUnknownDeletions?: boolean } = {}): RemoteMergeResult {
     const tx = new Tx(this);
+    // Löschungen von etwas, das hier schon fehlt. Bliebe der ältere Zeitpunkt stehen, nähme dieser Stand später eine
+    // Bearbeitung von dazwischen an, die das löschende Gerät für immer ablehnt: beide liefen auseinander.
+    const later = new Map<RecordKeyString, Stamp>();
     tx.lww = true;
     const stale: RecordKeyString[] = [];
     const tombstoned = new Map<RecordKeyString, Stamp>();
@@ -1394,8 +1414,14 @@ export class WorkspaceStore {
     }
     for (const key of deletions) {
       const local = this.record(key);
-      if (!local) continue;
       const ts = deletionStamps.get(key);
+      if (!local) {
+        if (ts) {
+          this.clock.observe(ts);
+          later.set(key, ts);
+        }
+        continue;
+      }
       if (ts) {
         this.clock.observe(ts);
         if (compareStamps(stampOf(local), ts) > 0) {
@@ -1408,6 +1434,7 @@ export class WorkspaceStore {
     }
     // Ohne Speichern darf der Sync seinen Cursor nicht weiterschieben: werfen statt still verwerfen.
     if (!this.commit(tx, "Sync", undefined, "remote", false)) throw new StoreReadOnlyError(this.writeFailure?.message ?? "write failed");
+    if (later.size > 0) this.persistence?.raiseTombstones?.(later, opts.keepUnknownDeletions === true);
     for (const hook of afterRemoteMerge) hook(this, records);
     return { stale, tombstoned };
   }
@@ -1453,10 +1480,12 @@ export class WorkspaceStore {
   private nestedTrashables(id: string): string[] {
     const out: string[] = [];
     const stack = [...this.children("b:" + id)].reverse();
+    const seen = new Set<string>([id]);
     while (stack.length) {
       const cur = stack.pop()!;
       const b = this.blocks.get(cur);
-      if (!b) continue;
+      if (!b || seen.has(cur)) continue;
+      seen.add(cur);
       if (this.isTrashable(b)) {
         out.push(cur);
         continue;
@@ -1468,7 +1497,8 @@ export class WorkspaceStore {
 
   containingPage(id: string): string | undefined {
     let cur = this.blocks.get(id);
-    while (cur) {
+    // Grenze gegen Kreise (siehe orphans.ts, breakCycles)
+    for (let n = 0; cur && n < 10_000; n++) {
       if (cur.type === "page" || cur.type === "databasePage") return cur.id;
       if (!cur.parent.startsWith("b:")) return undefined;
       cur = this.blocks.get(cur.parent.slice(2));
